@@ -161,6 +161,37 @@ class TestManualReloadAll(ReloadAllTestBase):
         await self.app_handler.start_app(stopped.app_key)
         assert module_value(self.running(stopped.app_key)) == 4
 
+    async def test_a_stopped_app_stays_stopped_when_only_its_class_name_changed(self) -> None:
+        """A config-only reimport field is not a file edit, so it doesn't bring a hand-stopped autostart app back."""
+        self.write_helper("VALUE = 1\n")
+        kept, stopped = await self.deploy("rakeptcls", "rastoppedcls")
+        await self.app_handler.stop_app(stopped.app_key)
+        renamed_class = "RenamedStoppedApp"
+        write_app(self.app_dir, stopped.filename, APP_SOURCE.format(helper=self.helper, class_name=renamed_class))
+        renamed = stopped.model_copy(update={"class_name": renamed_class})
+        write_app_toml(self.toml_file, app_dir=self.app_dir, apps=[kept, renamed])
+
+        result = await self.app_handler.reload_all()
+
+        assert stopped.app_key not in result.apps
+        assert self.app_handler.registry.get(stopped.app_key) is None
+        assert kept.app_key in result.apps
+
+    async def test_a_stopped_app_whose_own_file_changed_restarts_under_a_watcher_event(self) -> None:
+        """The watcher's reimport rule still holds: an edit to a hand-stopped autostart app's own file restarts it."""
+        self.write_helper("VALUE = 1\n")
+        (stopped,) = await self.deploy("rastoppedfile")
+        await self.app_handler.stop_app(stopped.app_key)
+        write_app(
+            self.app_dir, stopped.filename, APP_SOURCE.format(helper=self.helper, class_name=stopped.class_name) + "\n"
+        )
+
+        await self.app_handler.lifecycle.handle_change_event(frozenset({stopped.full_path}))
+
+        await wait_for(
+            lambda: self.app_handler.registry.get(stopped.app_key) is not None, desc="the edited stopped app restarts"
+        )
+
     async def test_a_busy_reload_refuses_without_waiting(self) -> None:
         self.write_helper("VALUE = 1\n")
         (manifest,) = await self.deploy("rabusy")
