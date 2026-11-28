@@ -78,7 +78,7 @@ These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/rel
 
 ### Reload All
 
-**Reload all**, in the Apps page header, reloads every app from disk without restarting the Hassette process. The Home Assistant connection and the state cache stay up, so a deploy that changes shared helpers no longer leaves a gap with no listeners while the container restarts. After you confirm it, Hassette:
+**Reload all**, in the Apps page header, reloads every app from disk without restarting the Hassette process. The process, the Home Assistant connection and the state cache stay up, so a deploy that changes shared helpers doesn't wait on a container restart. Apps stop before any of them starts again, so their listeners are down for as long as the apps take to restart. After you confirm it, Hassette:
 
 1. Re-reads `hassette.toml` for the app configuration: which apps exist, their settings, and the `--app` filter. Every other setting, such as the Home Assistant URL, the token, the log level or the web API's, keeps the value Hassette started with and needs a Hassette restart to change. When such a setting differs on disk, Hassette logs its name at `INFO`.
 2. Checks every Python file it is about to import for syntax errors.
@@ -88,12 +88,19 @@ These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/rel
 
 It also stops apps the new config removed or disabled, and starts apps it added (unless they have `autostart = false`). An app you stopped by hand stays stopped, and it imports the new code when you start it. While the reload runs, starting or reloading a single app answers that a reload is still running; try again once it finishes. Apps that import each other's modules share one copy of them after the reload.
 
+!!! warning "Module-level code runs again"
+    Each app module and helper is imported fresh, so code at the top level of a file runs on every Reload all. A helper that starts a thread, opens a session or registers an `atexit` hook at import time does it again, and the copy from the previous import isn't cleaned up. Do that work in an app's `on_initialize` instead, where `on_shutdown` can undo it.
+
 Reload all refuses, and stops nothing, when:
 
 - `hassette.toml` is invalid. The message names each error.
 - A file it would import has a syntax error. The message gives the file, relative to its app directory, and the line: `helpers/notify.py:12: invalid syntax`.
 - Another reload, or an action on one of the apps it restarts, is still running.
 - Hassette is still starting up and hasn't started the apps yet.
+
+The syntax check covers the files Hassette knows it will import: modules already loaded from your app directories and each enabled app's own file. Two cases fall outside it. A helper no app had imported before isn't checked, and neither is a file broken while the reload waits for another action. The apps that import such a file go `FAILED` with the import error, and the other apps still start.
+
+A `git pull` or deploy that writes files more slowly than the file watcher's batch window can trigger more than one Reload all. Each one runs in turn, and the last ends on the settled tree.
 
 Once it has run, a toast says how many apps it reloaded, stopped and started. It gives the number that succeeded, failed and were refused, and names each app that didn't succeed. If the request fails without an answer from Hassette, such as a proxy timeout, the toast says the reload may not have finished. Check the app list for each app's status. An app whose import fails for any reason other than a syntax error, such as an `ImportError`, ends up `FAILED` with the error as its last error. The other apps still start.
 
@@ -123,7 +130,6 @@ What a reload picks up depends on what triggered it:
 
 Reload all has limits of its own:
 
-- **Module-level code runs again.** Each app module and helper is imported fresh, so code at the top level of a file runs on every Reload all. A helper that starts a thread, opens a session or registers an `atexit` hook at import time does it again, and the copy from the previous import isn't cleaned up. Do that work in an app's `on_initialize` instead, where `on_shutdown` can undo it.
 - **Dynamic imports aren't seen by the file watcher.** The watcher reads `import` statements to tell whether a saved app file is imported by another app. An app that loads another with `importlib.import_module` isn't counted, so saving the imported file reloads only that app. Run Reload all by hand in that case.
 - **Code outside your app directories stays loaded.** Installed packages, including a copy of your own package installed with `pip`, keep the code from their first import. Restart Hassette after upgrading one.
 

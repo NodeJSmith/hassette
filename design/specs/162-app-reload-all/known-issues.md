@@ -43,3 +43,24 @@ If a deploy script needs to confirm the code was evicted with no app running, ad
 
 Acceptance criteria:
 - A reload-all with no tracked apps reports that it re-read the config and how many modules it evicted.
+
+## KI-003: The precheck can't vouch for a first-time helper or a file broken during the lock wait
+
+Status: open
+Recorded: 2026-11-28 (4498)
+Source: pr-review
+Reason not fixed now: accepted-limitation
+Affected files:
+- src/hassette/utils/app_modules.py
+
+Issue:
+The syntax precheck compiles only the loaded app-code modules and the enabled apps' own files (D2). A helper no app had imported before isn't compiled, and the precheck runs before the lock wait, so a file broken while the reload waits for another action isn't compiled either. In both cases every app has already stopped when the import fails, and the apps importing the file go FAILED with the import error.
+
+Why deferred:
+Covering a first-time helper means resolving imports statically, which the watcher's import reading already can't do for dynamic imports. Re-running the precheck after the lock wait only narrows the second case. AppDaemon and pyscript fail the same way (design/research/2026-11-28-reload-all-guarantees/prior-art.md), and the user accepted both. manage-apps.md documents them.
+
+Recommended follow-up:
+If users report a reload-all stopping every app over a first-time helper's syntax error, compile every `.py` file under the app directories in the precheck, and run it again once the lock is held.
+
+Acceptance criteria:
+- A reload-all refuses with `reload_syntax_error`, and stops nothing, when a helper no app had imported before has a syntax error.
