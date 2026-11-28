@@ -1,5 +1,6 @@
 import asyncio
 import typing
+from collections.abc import Callable
 from copy import deepcopy
 
 import pytest
@@ -377,9 +378,12 @@ class TestPerInstanceSelectiveRestart:
             force_reload: bool = False,
             *,
             outcomes: ActionOutcomes,
+            release_creation: Callable[[], None] | None = None,
         ) -> None:
             call_order.append(f"create_{instance_name}_start")
-            await orig_create(app_key, instance_name, app_manifest, force_reload, outcomes=outcomes)
+            await orig_create(
+                app_key, instance_name, app_manifest, force_reload, outcomes=outcomes, release_creation=release_creation
+            )
 
         lifecycle._stop_instance_unlocked = instrumented_stop
         lifecycle._create_instance_unlocked = instrumented_create
