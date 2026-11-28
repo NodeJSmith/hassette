@@ -1,31 +1,43 @@
 """Reload-all through the real lifecycle, loader and config on app files a test edits (spec 162).
 
-Like ``test_hot_reload``, watcher cases emit the file-watcher event directly instead of running the watcher.
+Like ``test_hot_reload``, most watcher cases emit the file-watcher event directly instead of running the watcher;
+``TestRealWatcherBurst`` runs the real ``FileWatcherService``. Reloads are observed through app state events and
+instance state, never log text.
 """
 
 import asyncio
-import logging
 import os
 import shutil
 import sys
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 from hassette_wire import ResourceStatus
 
 import hassette.core.app_lifecycle_changes as app_lifecycle_changes
 from hassette.config.classes import AppManifest
+from hassette.core.file_watcher import STEP_MILLISECONDS
+from hassette.events import HassetteAppStateEvent
 from hassette.exceptions import ReloadBusyError, ReloadConfigInvalidError, ReloadSyntaxError
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.testing import HassetteHarness, wait_for
+from hassette.types import Topic
 from tests.support.harness import preserve_config
-from tests.support.helpers import create_app_manifest, emit_change_and_wait_for_app_status, write_app, write_app_toml
+from tests.support.helpers import (
+    create_app_manifest,
+    emit_change_and_wait_for_app_status,
+    wire_up_app_state_listener,
+    write_app,
+    write_app_toml,
+)
 
 if TYPE_CHECKING:
     from hassette.app.app import App
     from hassette.app.app_config import AppConfig
+    from hassette.config import HassetteConfig
     from hassette.core.app_handler import AppHandler
 
 APP_SOURCE = """
@@ -34,26 +46,87 @@ from {helper} import VALUE
 
 
 class {class_name}(App):
-    pass
+    def helper_value(self) -> int:
+        return VALUE
 """
+
+COUNTER_APP_SOURCE = """
+from hassette import App
+import {helper}
+
+
+class {class_name}(App):
+    def bump(self) -> None:
+        {helper}.COUNTER += 1
+
+    def counter(self) -> int:
+        return {helper}.COUNTER
+"""
+
+RELOAD_WAIT_SECONDS = 10.0
+"""Generous bound on one reload finishing; every wait on it is gated on a signal, so it only bounds a hang."""
 
 
 @pytest.fixture
-def harness(hassette_with_app_handler_custom_config: HassetteHarness) -> Iterator[HassetteHarness]:
-    """The harness, with its config restored and its temp app dir emptied after each test."""
-    app_dir = hassette_with_app_handler_custom_config.config.apps.directory
-    with preserve_config(hassette_with_app_handler_custom_config.config):
-        yield hassette_with_app_handler_custom_config
-    for path in app_dir.iterdir():
-        if path.is_file():
-            path.unlink()
-        elif path.is_dir() and path.name == "__pycache__":
-            shutil.rmtree(path)
+async def harness(
+    request: pytest.FixtureRequest,
+    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
+    test_config_with_temp_path: "HassetteConfig",
+) -> "AsyncIterator[HassetteHarness]":
+    """The app handler harness (plus the real file watcher when the test class sets ``with_real_watcher``).
+
+    Its config is restored and its temp app dir emptied after each test.
+    """
+    builder = hassette_harness(test_config_with_temp_path).with_app_handler().with_scheduler()
+    if getattr(request.cls, "with_real_watcher", False):
+        builder = builder.with_file_watcher()
+    async with builder as started:
+        app_dir = started.config.apps.directory
+        with preserve_config(started.config):
+            yield started
+        for path in app_dir.iterdir():
+            if path.is_file():
+                path.unlink()
+            elif path.is_dir() and path.name == "__pycache__":
+                shutil.rmtree(path)
 
 
 def module_value(app: "App[AppConfig]") -> int:
-    """The ``VALUE`` the app's module imported from its helper."""
-    return sys.modules[type(app).__module__].VALUE
+    """The ``VALUE`` this instance's own class sees, which an instance left on old code would report as old."""
+    return app.helper_value()  # pyright: ignore[reportAttributeAccessIssue]
+
+
+@dataclass
+class ReconcileObserver:
+    """Records the bus's app state changes and reconcile completions, so a test counts reloads by event."""
+
+    transitions: list[tuple[str, ResourceStatus]] = field(default_factory=list)
+    completed: int = 0
+    watcher_events: int = 0
+
+    @classmethod
+    async def attach(cls, harness: HassetteHarness) -> "ReconcileObserver":
+        observer = cls()
+        bus = harness.hassette.bus
+
+        async def on_state(event: HassetteAppStateEvent) -> None:
+            data = event.payload.data
+            observer.transitions.append((data.app_key, data.status))
+
+        async def on_completed() -> None:
+            observer.completed += 1
+
+        async def on_watcher() -> None:
+            observer.watcher_events += 1
+
+        await bus.on_app_state_changed(handler=on_state, name="tests.reload_all.observer.state")
+        await bus.on(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED, handler=on_completed, name="tests.reload_all.done")
+        await bus.on(topic=Topic.HASSETTE_EVENT_FILE_WATCHER, handler=on_watcher, name="tests.reload_all.watcher")
+        return observer
+
+    def count(self, app_key: str, status: ResourceStatus) -> int:
+        """How many times ``app_key`` reached ``status``."""
+        return sum(1 for key, reached in self.transitions if key == app_key and reached is status)
 
 
 class ReloadAllTestBase:
@@ -64,6 +137,7 @@ class ReloadAllTestBase:
     app_dir: Path
     toml_file: Path
     helper: str
+    with_real_watcher: ClassVar[bool] = False
 
     @pytest.fixture(autouse=True)
     def setup(self, harness: HassetteHarness) -> None:
@@ -77,23 +151,55 @@ class ReloadAllTestBase:
     def write_helper(self, source: str) -> Path:
         return write_app(self.app_dir, f"{self.helper}.py", source)
 
-    async def deploy(self, *suffixes: str, status: ResourceStatus = ResourceStatus.RUNNING) -> list[AppManifest]:
-        """Write each app (importing the helper) and the TOML, announce them, and wait for ``status``."""
+    def write_apps(
+        self,
+        *suffixes: str,
+        helpers: Mapping[str, str] | None = None,
+        source: str = APP_SOURCE,
+    ) -> list[AppManifest]:
+        """Write each app (importing its helper, ``self.helper`` unless ``helpers`` maps its suffix) and the TOML."""
         manifests = [create_app_manifest(suffix=suffix, app_dir=self.app_dir) for suffix in suffixes]
-        for manifest in manifests:
-            write_app(
-                self.app_dir,
-                manifest.filename,
-                APP_SOURCE.format(helper=self.helper, class_name=manifest.class_name),
-            )
+        for suffix, manifest in zip(suffixes, manifests, strict=True):
+            helper = (helpers or {}).get(suffix, self.helper)
+            write_app(self.app_dir, manifest.filename, source.format(helper=helper, class_name=manifest.class_name))
         write_app_toml(self.toml_file, app_dir=self.app_dir, apps=manifests)
+        return manifests
+
+    async def deploy(
+        self,
+        *suffixes: str,
+        status: ResourceStatus = ResourceStatus.RUNNING,
+        helpers: Mapping[str, str] | None = None,
+        source: str = APP_SOURCE,
+    ) -> list[AppManifest]:
+        """Write the apps and announce them, then wait for ``status`` and for the reconcile to release its lock."""
+        manifests = self.write_apps(*suffixes, helpers=helpers, source=source)
+        completed = asyncio.Event()
+
+        async def on_completed() -> None:
+            self.harness.hassette.task_bucket.post_to_loop(completed.set)
+
+        await self.harness.hassette.bus.on(
+            topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
+            handler=on_completed,
+            once=True,
+            name="tests.reload_all.deploy_done",
+            if_exists="replace",
+        )
         await emit_change_and_wait_for_app_status(
             self.harness.hassette,
             {self.toml_file, *(manifest.full_path for manifest in manifests)},
             *(manifest.app_key for manifest in manifests),
             status=status,
         )
+        # The app-state event fires while the reconcile still holds the lock, and an immediate fail-fast
+        # reload_all() would get ReloadBusyError.
+        await asyncio.wait_for(completed.wait(), timeout=RELOAD_WAIT_SECONDS)
+        await wait_for(self.is_idle, timeout=RELOAD_WAIT_SECONDS, desc="the deploy's reconcile to release its lock")
         return manifests
+
+    def is_idle(self) -> bool:
+        return not self.app_handler.is_reload_running()
 
     def running(self, app_key: str) -> "App[AppConfig]":
         app = self.app_handler.registry.get(app_key)
@@ -245,9 +351,7 @@ class TestManualReloadAll(ReloadAllTestBase):
         assert at_eviction == [None]
         assert module_value(self.running(manifest.app_key)) == 8
 
-    async def test_a_failed_eviction_still_restarts_the_apps(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    async def test_a_failed_eviction_still_restarts_the_apps(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.write_helper("VALUE = 1\n")
         (manifest,) = await self.deploy("raevictfail")
         before = self.running(manifest.app_key)
@@ -257,12 +361,47 @@ class TestManualReloadAll(ReloadAllTestBase):
 
         monkeypatch.setattr(app_lifecycle_changes, "evict_apps_package", failing_evict)
 
-        with caplog.at_level(logging.ERROR):
-            result = await self.app_handler.reload_all()
+        result = await self.app_handler.reload_all()
 
-        assert self.running(manifest.app_key) is not before
+        after = self.running(manifest.app_key)
+        assert after is not before
+        assert self.app_handler.registry.get_status(manifest.app_key, after.instance_name) is ResourceStatus.RUNNING
         assert result.count(OutcomeResult.SUCCEEDED) == 1
-        assert any("Evicting the app-code modules failed" in record.message for record in caplog.records)
+
+    async def test_a_helper_that_raises_fails_only_the_apps_importing_it(self) -> None:
+        """One bad helper marks the apps that import it FAILED; an app on another helper starts on the new code."""
+        sound_helper = f"helper_{os.urandom(4).hex()}"
+        self.write_helper("VALUE = 1\n")
+        write_app(self.app_dir, f"{sound_helper}.py", "VALUE = 1\n")
+        broken, sound = await self.deploy("rabroken", "rasound", helpers={"rasound": sound_helper})
+        self.write_helper('raise RuntimeError("helper exploded")\n')
+        write_app(self.app_dir, f"{sound_helper}.py", "VALUE = 2\n")
+
+        result = await self.app_handler.reload_all()
+
+        registry = self.app_handler.registry
+        assert registry.get_status(broken.app_key, broken.app_key) is ResourceStatus.FAILED
+        assert registry.get(broken.app_key) is None
+        failure = result.apps[broken.app_key].outcomes[0]
+        assert failure.result is OutcomeResult.FAILED
+        assert "helper exploded" in (failure.reason or "")
+        assert result.apps[sound.app_key].outcomes[0].result is OutcomeResult.SUCCEEDED
+        assert module_value(self.running(sound.app_key)) == 2
+
+    async def test_module_state_a_running_app_changed_is_discarded(self) -> None:
+        """A reload-all re-executes the helper, so a counter an app bumped is back at its initial value."""
+        self.write_helper("COUNTER = 0\n")
+        (manifest,) = await self.deploy("racounter", source=COUNTER_APP_SOURCE)
+        old = self.running(manifest.app_key)
+        for _ in range(3):
+            old.bump()  # pyright: ignore[reportAttributeAccessIssue]
+        assert old.counter() == 3, "Precondition: the running app changed module state"  # pyright: ignore[reportAttributeAccessIssue]
+
+        await self.app_handler.reload_all()  # the helper's file is unchanged
+
+        new = self.running(manifest.app_key)
+        assert new is not old
+        assert new.counter() == 0  # pyright: ignore[reportAttributeAccessIssue]
 
     async def test_modules_under_an_app_dir_the_edit_removed_are_evicted(self) -> None:
         self.write_helper("VALUE = 1\n")
@@ -418,56 +557,58 @@ class TestManualReloadAll(ReloadAllTestBase):
 class TestWatcherReloadAll(ReloadAllTestBase):
     """The file watcher's half: a helper edit reloads every app; a syntax error reloads none of them."""
 
-    async def test_a_helper_edit_reloads_every_app_once(self, caplog: pytest.LogCaptureFixture) -> None:
+    async def settle(self, observer: "ReconcileObserver", *, completed: int) -> None:
+        """Wait for ``completed`` reconciles to finish and the reconcile lock to be free."""
+        await wait_for(
+            lambda: observer.completed >= completed,
+            timeout=RELOAD_WAIT_SECONDS,
+            desc=f"{completed} reconcile(s) to complete",
+        )
+        await wait_for(self.is_idle, timeout=RELOAD_WAIT_SECONDS, desc="the reconcile to release its lock")
+
+    async def test_a_helper_edit_reloads_every_app_once(self) -> None:
         self.write_helper("VALUE = 1\n")
         first, second = await self.deploy("rawfirst", "rawsecond")
+        observer = await ReconcileObserver.attach(self.harness)
         helper = self.write_helper("VALUE = 6\n")
 
-        with caplog.at_level(logging.INFO):
-            await emit_change_and_wait_for_app_status(
-                self.harness.hassette, {helper, first.full_path}, first.app_key, second.app_key
-            )
-            await wait_for(
-                lambda: any("File-watcher reload-all finished" in record.message for record in caplog.records),
-                timeout=10,
-                desc="the reload-all summary line",
-            )
+        await emit_change_and_wait_for_app_status(
+            self.harness.hassette, {helper, first.full_path}, first.app_key, second.app_key
+        )
+        await self.settle(observer, completed=1)
 
         assert module_value(self.running(first.app_key)) == 6
         assert module_value(self.running(second.app_key)) == 6
-        finished = [record for record in caplog.records if "File-watcher reload-all finished" in record.message]
-        assert len(finished) == 1
+        assert observer.completed == 1
+        for manifest in (first, second):
+            assert observer.count(manifest.app_key, ResourceStatus.STOPPED) == 1
+            assert observer.count(manifest.app_key, ResourceStatus.RUNNING) == 1
 
-    async def test_one_event_with_several_helpers_reloads_once(self, caplog: pytest.LogCaptureFixture) -> None:
-        """The watcher batches a burst of saves into one event (watchfiles' debounce); that event reloads once."""
+    async def test_one_event_with_several_helpers_reloads_once(self) -> None:
+        """A single watcher event naming several helpers reloads once. The control for the real-watcher burst below."""
         self.write_helper("VALUE = 1\n")
         (manifest,) = await self.deploy("rawburst")
+        observer = await ReconcileObserver.attach(self.harness)
         helper = self.write_helper("VALUE = 9\n")
         other = write_app(self.app_dir, f"other_{self.helper}.py", "OTHER = 1\n")
 
-        with caplog.at_level(logging.INFO):
-            await emit_change_and_wait_for_app_status(self.harness.hassette, {helper, other}, manifest.app_key)
-            await wait_for(
-                lambda: any("File-watcher reload-all finished" in record.message for record in caplog.records),
-                timeout=10,
-                desc="the reload-all summary line",
-            )
+        await emit_change_and_wait_for_app_status(self.harness.hassette, {helper, other}, manifest.app_key)
+        await self.settle(observer, completed=1)
 
         assert module_value(self.running(manifest.app_key)) == 9
-        finished = [record for record in caplog.records if "File-watcher reload-all finished" in record.message]
-        assert len(finished) == 1
+        assert observer.completed == 1
+        assert observer.count(manifest.app_key, ResourceStatus.RUNNING) == 1
 
-    async def test_a_helper_syntax_error_restarts_nothing(self, caplog: pytest.LogCaptureFixture) -> None:
+    async def test_a_helper_syntax_error_restarts_nothing(self) -> None:
         self.write_helper("VALUE = 1\n")
         (manifest,) = await self.deploy("rawsyntax")
         before = self.running(manifest.app_key)
         helper = self.write_helper("def broken(:\n")
 
-        with caplog.at_level(logging.ERROR):
-            await self.app_handler.lifecycle.handle_change_event(frozenset({helper}))
+        await self.app_handler.lifecycle.handle_change_event(frozenset({helper}))
 
         assert self.running(manifest.app_key) is before
-        assert any(f"{self.helper}.py:1:" in record.message for record in caplog.records)
+        assert module_value(before) == 1
 
     async def test_an_invalid_config_skips_the_reload_all(self) -> None:
         self.write_helper("VALUE = 1\n")
@@ -492,3 +633,52 @@ class TestWatcherReloadAll(ReloadAllTestBase):
         after = self.running(manifest.app_key)
         assert after is not before
         assert module_value(after) == 1
+
+
+class TestRealWatcherBurst(ReloadAllTestBase):
+    """A burst of saves through the real ``FileWatcherService`` (watchfiles) reloads every app once."""
+
+    with_real_watcher: ClassVar[bool] = True
+
+    async def quiet(self, observer: ReconcileObserver) -> None:
+        """Wait out the watcher's own follow-up events until the reconcile lock is free and none are still due.
+
+        The watcher emits a change after the next poll that finds nothing newly changed, so a split burst's second
+        event arrives within a couple of polls of the first.
+        """
+        # timing: absence of a late watcher event can only be shown by waiting out the polls that could carry it
+        await asyncio.sleep(STEP_MILLISECONDS * 3 / 1000)
+        await wait_for(self.is_idle, timeout=RELOAD_WAIT_SECONDS, desc="the reconcile to release its lock")
+
+    async def test_a_burst_of_saves_reloads_every_app_once_on_the_final_helper(self) -> None:
+        other_helper = f"helper_{os.urandom(4).hex()}"
+        self.write_helper("VALUE = 1\n")
+        write_app(self.app_dir, f"{other_helper}.py", "VALUE = 1\n")
+        first, second = self.write_apps("rabfirst", "rabsecond", helpers={"rabsecond": other_helper})
+        keys = (first.app_key, second.app_key)
+        observer = await ReconcileObserver.attach(self.harness)
+        running = {key: asyncio.Event() for key in keys}
+        for key, reached in running.items():
+            await wire_up_app_state_listener(self.harness.hassette.bus, reached, key, ResourceStatus.RUNNING)
+        # The apps start from the watcher's own event for the files just written.
+        await asyncio.wait_for(asyncio.gather(*(reached.wait() for reached in running.values())), RELOAD_WAIT_SECONDS)
+        await self.quiet(observer)
+        completed_before, watcher_before = observer.completed, observer.watcher_events
+        starts_before = {key: observer.count(key, ResourceStatus.RUNNING) for key in keys}
+
+        # Several saves of both helpers in a row with no await between them: one burst inside a watcher poll.
+        for revision in range(2, 8):
+            self.write_helper(f"VALUE = {revision}\n")
+            write_app(self.app_dir, f"{other_helper}.py", f"VALUE = {revision}\n")
+        await wait_for(
+            lambda: observer.completed > completed_before,
+            timeout=RELOAD_WAIT_SECONDS,
+            desc="the burst's reconcile to complete",
+        )
+        await self.quiet(observer)
+
+        assert observer.watcher_events - watcher_before == 1, "The watcher grouped the burst into one event"
+        assert observer.completed - completed_before == 1
+        for key in keys:
+            assert observer.count(key, ResourceStatus.RUNNING) - starts_before[key] == 1
+            assert module_value(self.running(key)) == 7
