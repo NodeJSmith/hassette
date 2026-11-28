@@ -19,12 +19,15 @@ from hassette_wire import ResourceStatus
 
 import hassette.core.app_lifecycle_changes as app_lifecycle_changes
 from hassette.config.classes import AppManifest
+from hassette.core.app_lifecycle_changes import AppRestart
+from hassette.core.app_lifecycle_common import ActionOutcomes
 from hassette.core.file_watcher import STEP_MILLISECONDS
 from hassette.events import HassetteAppStateEvent
 from hassette.exceptions import ReloadBusyError, ReloadConfigInvalidError, ReloadSyntaxError
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.testing import HassetteHarness, wait_for
 from hassette.types import Topic
+from hassette.utils.app_modules import evict_apps_package
 from tests.support.harness import preserve_config
 from tests.support.helpers import (
     create_app_manifest,
@@ -338,7 +341,7 @@ class TestManualReloadAll(ReloadAllTestBase):
         (manifest,) = await self.deploy("raorder")
         self.write_helper("VALUE = 8\n")
         at_eviction: list[object] = []
-        evict = app_lifecycle_changes.evict_apps_package
+        evict = evict_apps_package
 
         def recording_evict(roots: frozenset[Path]) -> list[str]:
             at_eviction.append(self.app_handler.registry.get(manifest.app_key))
@@ -514,7 +517,10 @@ class TestManualReloadAll(ReloadAllTestBase):
 
         await self.app_handler.reload_all()
 
-        assert type(self.running(importer.app_key)).shared is type(self.running(imported.app_key)).shared
+        # `shared` is a class attribute the generated apps define; App itself doesn't declare it.
+        assert (
+            vars(type(self.running(importer.app_key)))["shared"] is vars(type(self.running(imported.app_key)))["shared"]
+        )
         assert exec_log.read_text() == "x"
         exec_log.unlink()
 
@@ -533,10 +539,10 @@ class TestManualReloadAll(ReloadAllTestBase):
         gate = asyncio.Event()
         stop_restarts = lifecycle._stop_restarts_unlocked
 
-        async def gated_stop_restarts(*args: object, **kwargs: object) -> object:
+        async def gated_stop_restarts(restarts: list[AppRestart]) -> dict[str, ActionOutcomes]:
             entered.set()
             await gate.wait()
-            return await stop_restarts(*args, **kwargs)
+            return await stop_restarts(restarts)
 
         monkeypatch.setattr(lifecycle, "_stop_restarts_unlocked", gated_stop_restarts)
         reload_task = asyncio.create_task(self.app_handler.reload_all(wait=True))
