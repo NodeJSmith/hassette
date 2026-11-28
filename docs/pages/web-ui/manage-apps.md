@@ -80,7 +80,7 @@ These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/rel
 
 **Reload all**, in the Apps page header, reloads every app from disk without restarting the Hassette process. The Home Assistant connection and the state cache stay up, so a deploy that changes shared helpers no longer leaves a gap with no listeners while the container restarts. After you confirm it, Hassette:
 
-1. Re-reads `hassette.toml` for the app configuration: which apps exist, their settings, and the `--app` filter. Settings outside the apps, such as the Home Assistant URL, the log level or the web API's, need a Hassette restart to take effect.
+1. Re-reads `hassette.toml` for the app configuration: which apps exist, their settings, and the `--app` filter. Every other setting, such as the Home Assistant URL, the token, the log level or the web API's, keeps the value Hassette started with and needs a Hassette restart to change. When such a setting differs on disk, Hassette logs its name at `INFO`.
 2. Checks every Python file it is about to import for syntax errors.
 3. Stops every app that is running or `FAILED`.
 4. Forgets every module loaded from your app directories, helpers included.

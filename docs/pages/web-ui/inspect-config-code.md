@@ -14,7 +14,7 @@ Each field row shows its human-readable label, the exact `hassette.toml` key bes
 
 The page is accessible from the sidebar under **Config**.
 
-Values reflect the configuration loaded at startup, or at the most recent automatic reload when the file watcher picks up a saved change. Automatic reloads need [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) set in `hassette.toml`. The **Reload** button on the [Manage Apps](manage-apps.md) page does not re-read `hassette.toml`. Without automatic reloads, an edit to `hassette.toml` needs a Hassette restart. Refresh the browser after a reload to see updated values.
+Values reflect the configuration loaded at startup. A reload, whether the file watcher picks up a saved change or you use **Reload all**, updates only the apps section and the `--app` filter; every other setting keeps its startup value until Hassette restarts. Automatic reloads need [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) set in `hassette.toml`. The **Reload** button on the [Manage Apps](manage-apps.md) page does not re-read `hassette.toml`. Without automatic reloads, an edit to `hassette.toml` needs a Hassette restart. Refresh the browser after a reload to see updated values.
 
 See [Configuration](../core-concepts/configuration/index.md) for the full settings reference.
 

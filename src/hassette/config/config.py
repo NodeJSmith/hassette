@@ -73,6 +73,13 @@ TOKEN_LONG_PREFIX_LENGTH = 6
 PYDANTIC_INSTANCE_STATE = BaseModel.__slots__
 """Pydantic's own instance-state slots, which `HassetteConfig.reload` swaps wholesale."""
 
+APP_FACING_FIELDS = ("apps", "only_apps")
+"""The settings a live reload adopts: the app manifests (``apps``) and the ``--app`` filter (``only_apps``).
+
+``apps`` also carries the apps directory the manifests resolve against. Every other setting is a process
+setting that services read once at construction, so it keeps its running value until a restart.
+"""
+
 
 @dataclass(frozen=True)
 class LoadInputs:
@@ -461,12 +468,18 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         self._locations = locations
 
     def reload(self) -> None:
-        """Reload the configuration from all sources, replacing this config only if the new one is valid.
+        """Re-read every setting from all sources, replacing this config only if the new one is valid.
+
+        This swaps the whole object, so it suits a config nothing has been built from yet (the test harness
+        resets with it). A running Hassette reloads through `build_reload_candidate` and `adopt`, which take
+        only the app-facing settings.
 
         Raises:
             ConfigError: The configuration on disk is invalid; the running config is unchanged.
         """
-        self.adopt(self.build_reload_candidate())
+        candidate = self.build_reload_candidate()
+        for attr in PYDANTIC_INSTANCE_STATE:
+            object.__setattr__(self, attr, getattr(candidate, attr))
 
     def build_reload_candidate(self) -> "HassetteConfig":
         """Build and validate a fresh config from this config's sources, without changing this one.
@@ -490,14 +503,34 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         return candidate
 
     def adopt(self, candidate: "HassetteConfig") -> None:
-        """Become ``candidate`` in place, so every holder of this config sees the reload.
+        """Take the app-facing settings (`APP_FACING_FIELDS`) from ``candidate``; leave every other setting as is.
 
-        The private state (_load_inputs, _locations) moves with it. object.__setattr__ bypasses
-        validate_assignment. Sub-model objects read from the old config (e.g. a saved `config.websocket`) keep the
-        old values.
+        Process settings (websocket, token, base_url, web_api, logging, database, dev_mode,
+        allow_reload_in_prod, ...) keep their running values until a restart, so `hassette.config` reports what
+        the process is using, as AppDaemon and Home Assistant do for their own process settings. The private
+        load inputs also stay: the candidate was built from them, and a location added after startup (such as
+        a new ``.local`` overlay) takes effect on the next restart. A process setting that differs on disk is
+        logged by name, never by value.
+
+        The app fields are replaced on this object, so every holder of this config sees them. Sub-model objects
+        read earlier (e.g. a saved ``config.apps``) keep the old values. object.__setattr__ bypasses
+        validate_assignment.
         """
-        for attr in PYDANTIC_INSTANCE_STATE:
-            object.__setattr__(self, attr, getattr(candidate, attr))
+        pending_restart = [
+            name
+            for name in type(self).model_fields
+            if name not in APP_FACING_FIELDS and getattr(self, name) != getattr(candidate, name)
+        ]
+        if pending_restart:
+            LOGGER.info(
+                "Settings changed on disk need a Hassette restart to take effect: %s", ", ".join(pending_restart)
+            )
+        for name in APP_FACING_FIELDS:
+            object.__setattr__(self, name, getattr(candidate, name))
+            if name in candidate.model_fields_set:
+                self.model_fields_set.add(name)
+            else:
+                self.model_fields_set.discard(name)
 
     def model_post_init(self, *args: Any) -> None:
         """Set default values for any unset fields after initialization."""
