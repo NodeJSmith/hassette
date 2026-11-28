@@ -186,7 +186,7 @@ class TestApps:
 
         changes = make_change_set(reload_apps={"my_app"})
 
-        await self.app_handler.apply_changes(changes, original_config, self.app_handler.registry.manifests)
+        await self.app_handler.lifecycle.apply_changes(changes, original_config, self.app_handler.registry.manifests)
         await wait_for(
             lambda: (
                 "my_app" in self.app_handler.registry
@@ -364,7 +364,7 @@ class TestApps:
 
         changes = make_change_set(reload_apps={"no_autostart_app"})
 
-        await self.app_handler.apply_changes(changes, original_app_config, new_app_config)
+        await self.app_handler.lifecycle.apply_changes(changes, original_app_config, new_app_config)
         await wait_for(
             lambda: "no_autostart_app" in self.app_handler.registry,
             desc="no_autostart_app still running after reload",

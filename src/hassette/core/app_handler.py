@@ -14,7 +14,6 @@ from hassette_wire import LogLevel
 from hassette.app.app import DEBUG_CAPTURE_ENDS
 from hassette.bus import Bus
 from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
-from hassette.core.app_change_detector import ChangeSet
 from hassette.core.app_lifecycle_common import AppAdmissionMode, ManualReload
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.core.app_registry import AppRegistry
@@ -28,7 +27,6 @@ from hassette.types import Topic
 if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
     from hassette.app.app import App
-    from hassette.config.classes import AppManifest
     from hassette.schemas.app_outcomes import InstanceOutcome, ReconcileResult
 
 
@@ -271,14 +269,3 @@ class AppHandler(Service):
             ReloadSyntaxError: A file the reload would import has a syntax error.
         """
         return await self.lifecycle.reconcile_from_disk(ManualReload(wait=wait))
-
-    # dup-ignore-start: every hop of apply_changes takes the same (changes, original, current) config parameters
-    async def apply_changes(
-        self,
-        changes: ChangeSet,
-        original_config: dict[str, "AppManifest"],
-        current_config: dict[str, "AppManifest"],
-    ) -> None:
-        # dup-ignore-end
-        """Apply detected changes — delegates to lifecycle service."""
-        await self.lifecycle.apply_changes(changes, original_config, current_config)
