@@ -323,6 +323,97 @@ class TestManualReloadAll(ReloadAllTestBase):
 
         assert module_value(self.running(manifest.app_key)) == 5
 
+    async def test_apps_importing_each_others_modules_share_one_copy(self) -> None:
+        """An app that imports another app's module by package name loads it before that app restarts.
+
+        The imported app's restart then reuses that copy instead of executing the file a second time, so both apps
+        hold the same module and classes (spec 162, one generation).
+        """
+        self.write_helper("VALUE = 1\n")
+        pkg = self.app_dir.name
+        exec_log = self.app_dir.parent / f"exec_{os.urandom(4).hex()}.log"
+        imported = create_app_manifest(suffix="rbimported", app_dir=self.app_dir)
+        importer = create_app_manifest(suffix="raimporter", app_dir=self.app_dir)  # sorts first, so it restarts first
+        write_app(
+            self.app_dir,
+            imported.filename,
+            f"""
+            from hassette import App
+
+            with open({str(exec_log)!r}, "a") as log:
+                log.write("x")
+
+
+            class Shared:
+                pass
+
+
+            class {imported.class_name}(App):
+                shared = Shared
+            """,
+        )
+        write_app(
+            self.app_dir,
+            importer.filename,
+            f"""
+            from hassette import App
+            from {pkg}.{imported.full_path.stem} import Shared
+
+
+            class {importer.class_name}(App):
+                shared = Shared
+            """,
+        )
+        write_app_toml(self.toml_file, app_dir=self.app_dir, apps=[imported, importer])
+        await emit_change_and_wait_for_app_status(
+            self.harness.hassette,
+            {self.toml_file, imported.full_path, importer.full_path},
+            imported.app_key,
+            importer.app_key,
+        )
+        exec_log.unlink(missing_ok=True)
+
+        await self.app_handler.reload_all()
+
+        assert type(self.running(importer.app_key)).shared is type(self.running(imported.app_key)).shared
+        assert exec_log.read_text() == "x"
+        exec_log.unlink()
+
+    async def test_a_start_cannot_interleave_with_a_reload_all(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A start of an app the reload-all isn't restarting waits for the reload-all, then loads the new code.
+
+        Every path that creates instances runs under the reconcile lock, so a bootstrap start can't load the old
+        helper in the window between the reload-all's restart plan and its eviction.
+        """
+        self.write_helper("VALUE = 1\n")
+        restarted, parked = await self.deploy("rarestarted", "raparked")
+        await self.app_handler.stop_app(parked.app_key)
+        self.write_helper("VALUE = 2\n")
+        lifecycle = self.app_handler.lifecycle
+        entered = asyncio.Event()
+        gate = asyncio.Event()
+        stop_restarts = lifecycle._stop_restarts_unlocked
+
+        async def gated_stop_restarts(*args: object, **kwargs: object) -> object:
+            entered.set()
+            await gate.wait()
+            return await stop_restarts(*args, **kwargs)
+
+        monkeypatch.setattr(lifecycle, "_stop_restarts_unlocked", gated_stop_restarts)
+        reload_task = asyncio.create_task(self.app_handler.reload_all(wait=True))
+        await asyncio.wait_for(entered.wait(), timeout=10)
+
+        start_task = asyncio.create_task(lifecycle.start_apps({parked.app_key}))
+        lock = lifecycle._reconcile_lock
+        await wait_for(lambda: start_task.done() or lock.claims == 2, desc="the start waiting for the reconcile lock")
+        interleaved = start_task.done()
+        gate.set()
+        await asyncio.wait_for(asyncio.gather(reload_task, start_task), timeout=10)
+
+        assert not interleaved
+        assert module_value(self.running(restarted.app_key)) == 2
+        assert module_value(self.running(parked.app_key)) == 2
+
 
 class TestWatcherReloadAll(ReloadAllTestBase):
     """The file watcher's half: a helper edit reloads every app; a syntax error reloads none of them."""
