@@ -720,7 +720,7 @@ class TestRealWatcherBurst(ReloadAllTestBase):
             await wait_for(lambda key=key: self.runs_value(key, 1), timeout=RELOAD_WAIT_SECONDS, desc=f"{key} to start")
         await wait_for(self.is_idle, timeout=RELOAD_WAIT_SECONDS, desc="the start's reconcile to release its lock")
         # timing: a save of a file the watcher saw change less than its grouping window ago is absorbed into that
-        # group and never emitted, and nothing observable says the window has closed
+        # group and never emitted, and nothing observable says the window has closed (#4526)
         await asyncio.sleep(max(0.0, written_at + DEBOUNCE_MILLISECONDS / 1000 - asyncio.get_running_loop().time()))
 
         # Several saves of both helpers in a row with no await between them: one burst inside a watcher poll.
