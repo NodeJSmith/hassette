@@ -29,7 +29,7 @@ where the instance's cache lives. But it still belongs here: `App.__init__` buil
 edit to `cache_key` alone doesn't touch `app_config`, so `reload_apps`'s per-instance diff (which
 only compares `app_config` old-vs-new) would see no change and silently no-op, leaving the
 running instance reading and writing its old cache file indefinitely. Routing it through
-`reimport_apps` instead forces a full restart (re-importing the module if its file changed), which
+`reimport_field_apps` instead forces a full restart (re-importing the module if its file changed), which
 rebuilds the instance -- and its cache -- against the new manifest.
 
 See `REIMPORT_PATH_PATTERN`."""
@@ -82,9 +82,14 @@ class ChangeSet:
     new_apps: frozenset[str]
     """Apps added to config."""
 
-    reimport_apps: frozenset[str]
-    """Apps needing class reimport (source file content changed, the manifest's implementation
-    target -- `filename`/`class_name`/`app_dir` -- changed, or `cache_key` changed)."""
+    file_changed_apps: frozenset[str]
+    """Apps whose own source file is among the paths the watcher reported as changed. They need a class
+    reimport."""
+
+    reimport_field_apps: frozenset[str]
+    """Apps needing a class reimport only because a manifest field in `REIMPORT_FIELDS` changed -- the
+    implementation target (`filename`/`class_name`/`app_dir`) or `cache_key` -- with no watcher-reported edit
+    to their own file. Disjoint from `file_changed_apps`."""
 
     reload_apps: frozenset[str]
     """Apps needing config reload."""
@@ -94,6 +99,11 @@ class ChangeSet:
     doesn't require a reload, reimport, or lifecycle action -- but which still means the
     persisted manifest differs from what any connected dashboard last fetched. An order-only edit
     isn't one of these; see `has_any_change`."""
+
+    @property
+    def reimport_apps(self) -> frozenset[str]:
+        """Every app needing a class reimport, whether its own file changed or a reimport field did."""
+        return self.file_changed_apps | self.reimport_field_apps
 
     @property
     def has_changes(self) -> bool:
@@ -117,7 +127,8 @@ class ChangeSet:
     def __repr__(self) -> str:
         return (
             f"ChangeSet(orphans={set(self.orphans)}, new={set(self.new_apps)}, "
-            f"reimport={set(self.reimport_apps)}, reload={set(self.reload_apps)}, "
+            f"file_changed={set(self.file_changed_apps)}, reimport_field={set(self.reimport_field_apps)}, "
+            f"reload={set(self.reload_apps)}, "
             f"metadata={set(self.metadata_apps)})"
         )
 
@@ -209,13 +220,14 @@ class AppChangeDetector:
         # (filename/class_name/app_dir/cache_key) change. Exclude new apps (they haven't been
         # imported yet) and apps not in current_keys (filtered by only_apps).
         changed = changed_file_paths or frozenset()
-        reimport_apps = {
-            app.app_key
+        reimportable = {
+            app.app_key: app
             for app in current_config.values()
-            if app.app_key not in new_apps
-            and app.app_key in current_keys
-            and (app.full_path in changed or app.app_key in reimport_field_changed_keys)
+            if app.app_key not in new_apps and app.app_key in current_keys
         }
+        file_changed_apps = {key for key, app in reimportable.items() if app.full_path in changed}
+        reimport_field_apps = (set(reimportable) & reimport_field_changed_keys) - file_changed_apps
+        reimport_apps = file_changed_apps | reimport_field_apps
 
         # Apps with config changes (excluding those in other categories)
         reload_apps = {
@@ -249,7 +261,8 @@ class AppChangeDetector:
         return ChangeSet(
             orphans=frozenset(orphans),
             new_apps=frozenset(new_apps),
-            reimport_apps=frozenset(reimport_apps),
+            file_changed_apps=frozenset(file_changed_apps),
+            reimport_field_apps=frozenset(reimport_field_apps),
             reload_apps=frozenset(reload_apps),
             metadata_apps=frozenset(metadata_apps),
         )

@@ -363,20 +363,22 @@ def make_change_set(
     *,
     orphans: Iterable[str] = (),
     new_apps: Iterable[str] = (),
-    reimport_apps: Iterable[str] = (),
+    file_changed_apps: Iterable[str] = (),
+    reimport_field_apps: Iterable[str] = (),
     reload_apps: Iterable[str] = (),
     metadata_apps: Iterable[str] = (),
 ) -> ChangeSet:
     """Build a ChangeSet from plain iterables, defaulting every unlisted bucket to empty.
 
-    `ChangeSet` has no defaults of its own -- every one of its four lifecycle buckets is a
+    `ChangeSet` has no defaults of its own -- every one of its lifecycle buckets is a
     required field -- so constructing one to exercise a single bucket otherwise means spelling
     out three empty `frozenset()` arguments that carry no meaning for the test.
     """
     return ChangeSet(
         orphans=frozenset(orphans),
         new_apps=frozenset(new_apps),
-        reimport_apps=frozenset(reimport_apps),
+        file_changed_apps=frozenset(file_changed_apps),
+        reimport_field_apps=frozenset(reimport_field_apps),
         reload_apps=frozenset(reload_apps),
         metadata_apps=frozenset(metadata_apps),
     )

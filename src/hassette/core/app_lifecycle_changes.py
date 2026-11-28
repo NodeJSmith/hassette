@@ -126,8 +126,7 @@ class AppChangeApplierMixin:
                     changes,
                     original_config,
                     current_config,
-                    in_reload_all=app_key in reload_all_keys,
-                    still_tracked=app_key in still_tracked,
+                    full_reimport=app_key in reload_all_keys and app_key in still_tracked,
                 )
                 if restart is None:
                     self._get_app_key_lock(app_key).release()
@@ -227,34 +226,27 @@ class AppChangeApplierMixin:
         original_config: dict[str, "AppManifest"],
         current_config: dict[str, "AppManifest"],
         *,
-        in_reload_all: bool,
-        still_tracked: bool,
+        full_reimport: bool,
     ) -> "AppRestart | None":
         # dup-ignore-end
         """Decide what one restart key needs: a restart, or None for nothing. Caller must hold the key's lock.
 
-        A reload-all restart key restarts as a full reimport whatever its autostart says, so an app that failed on the
-        old code recovers, but only while it still has an instance entry now that its lock is held (spec 162 D1). One
-        without an entry (stopped by hand, or its in-flight action was a stop) stays stopped, unless its own file
-        changed: that follows the watcher's reimport rule, as it would without the reload-all. Every other key follows
-        the watcher's rules.
+        A key that restarts in a reload-all and still has an instance entry now that its lock is held restarts as a
+        full reimport whatever its autostart says, so an app that failed on the old code recovers (spec 162 D1).
+        Every other key follows the watcher's rules by its bucket. The reload-all already took its restart keys'
+        config reloads and every config-only reimport out of the change set (``ReloadAllPlan.absorb``), so a key
+        stopped while the reload waited has only its own file's change left to restart it.
 
         Args:
             app_key: The key to decide.
             changes: The reconcile's change set.
             original_config: The app manifests before the change.
             current_config: The app manifests after the change.
-            in_reload_all: Whether ``app_key`` is one of the reload-all's restart keys.
-            still_tracked: Whether ``app_key`` has an instance entry now that its lock is held.
+            full_reimport: Whether ``app_key`` is a reload-all restart key that still has an instance entry.
         """
-        if in_reload_all:
-            if still_tracked:
-                return AppRestart(app_key, force_reload=True)
-            if app_key not in changes.reimport_apps:
-                # A config reload alone would restart it through the watcher's autostart rule.
-                self.logger.debug("Not restarting app %s for the reload-all: it has no instance entry", app_key)
-                return None
-        elif app_key not in changes.reimport_apps and app_key not in changes.reload_apps:
+        if full_reimport:
+            return AppRestart(app_key, force_reload=True)
+        if app_key not in changes.reimport_apps and app_key not in changes.reload_apps:
             return None
         if not self._should_restart(app_key):
             return None

@@ -155,9 +155,11 @@ class AppReconcilePlannerMixin:
                     manual=manual,
                     old_roots=old_roots,
                     new_roots=new_roots,
-                    excluded=changes.new_apps | changes.orphans,
+                    changes=changes,
                     only_apps=only_apps,
                 )
+                if reload_all is not None:
+                    changes = reload_all.absorb(changes)
 
             adopt = functools.partial(self._adopt, candidate, clear_pending=pending is not None)
             if not changes.has_changes and reload_all is None:
@@ -214,7 +216,7 @@ class AppReconcilePlannerMixin:
         manual: bool,
         old_roots: frozenset[Path],
         new_roots: frozenset[Path],
-        excluded: frozenset[str],
+        changes: ChangeSet,
         only_apps: frozenset[str],
     ) -> ReloadAllPlan | None:
         """Decide whether this reconcile runs a reload-all, and plan it; None when it doesn't.
@@ -230,7 +232,8 @@ class AppReconcilePlannerMixin:
             manual: Whether this is a manual reload-all, which refuses where a watcher event logs and drops it.
             old_roots: The running config's resolved app roots; evicted under too, for an ``app_dir`` the edit removed.
             new_roots: The new config's resolved app roots, which the scans read.
-            excluded: Keys the other buckets already handle (new and orphaned apps), never reload-all restarts.
+            changes: The detected changes: its new and orphaned apps are left to their buckets, and the apps whose
+                own file changed restart even when untracked.
             only_apps: The ``--app`` filter; a key it blocks is not restarted.
 
         Raises:
@@ -252,27 +255,35 @@ class AppReconcilePlannerMixin:
             )
             return None
         return ReloadAllPlan(
-            restart_keys=self._reload_all_restart_keys(current_config, excluded, only_apps),
+            restart_keys=self._reload_all_restart_keys(current_config, changes, only_apps),
             evict_roots=old_roots | new_roots,
         )
 
     def _reload_all_restart_keys(
-        self, current_config: dict[str, "AppManifest"], excluded: frozenset[str], only_apps: frozenset[str]
+        self, current_config: dict[str, "AppManifest"], changes: ChangeSet, only_apps: frozenset[str]
     ) -> frozenset[str]:
-        """Every key the new config runs that is tracked or has an action in flight (spec 162 D1).
+        """The keys a reload-all restarts, each decided by ``restarts_in_reload_all`` (spec 162 D1).
 
-        A key with any instance entry, live or FAILED, restarts; one with none (someone stopped it) doesn't. A key
-        whose lock is held or awaited is included too, so a start already under way finishes before the eviction and
-        is restarted onto the new code, not left on the old one. ``_decide_restart`` rechecks tracking once the lock
-        is held, so a key whose in-flight action was a stop stays stopped. A key the new config removes, disables or
-        blocks with ``--app`` is left to the other buckets.
+        A key whose lock is held or awaited counts as tracked, so a start already under way finishes before the
+        eviction and is restarted onto the new code, not left on the old one. ``apply_changes`` rechecks tracking
+        once the lock is held, so a key whose in-flight action was a stop stays stopped.
         """
-        runnable = {
-            key for key, manifest in current_config.items() if manifest.enabled and (not only_apps or key in only_apps)
+        tracked = set(self.registry.tracked_app_keys()) | {
+            key for key in current_config if self._get_app_key_lock(key).busy
         }
-        busy = {key for key in runnable if self._get_app_key_lock(key).busy}
-        tracked = set(self.registry.tracked_app_keys()) | busy
-        return frozenset((tracked & runnable) - excluded)
+        excluded = changes.new_apps | changes.orphans
+        return frozenset(
+            key
+            for key, manifest in current_config.items()
+            if restarts_in_reload_all(
+                key,
+                manifest,
+                tracked=key in tracked,
+                file_changed=key in changes.file_changed_apps,
+                excluded=excluded,
+                only_apps=only_apps,
+            )
+        )
 
     async def _adopt(
         self, candidate: "HassetteConfig | None", changes: ChangeSet, *, clear_pending: bool = False
@@ -412,6 +423,38 @@ class AppReconcilePlannerMixin:
             HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED),
         )
         return result
+
+
+def restarts_in_reload_all(
+    app_key: str,
+    manifest: "AppManifest",
+    *,
+    tracked: bool,
+    file_changed: bool,
+    excluded: frozenset[str],
+    only_apps: frozenset[str],
+) -> bool:
+    """Whether a key restarts in a reload-all: the one rule for the restart set (spec 162 D1).
+
+    A key restarts when the new config runs it and either something tracks it (an instance entry, live or FAILED,
+    or an action in flight) or the watcher reported an edit to its own file. The edit is the watcher's reimport
+    rule, which restarts an autostart app that someone stopped. A config-only change to a reimport field is not an
+    edit, so it never brings a stopped app back.
+
+    A key the new config doesn't run -- removed, disabled, blocked by ``--app``, or named in ``excluded`` (a new
+    or orphaned app, left to its own bucket) -- never restarts.
+
+    Args:
+        app_key: The key to decide.
+        manifest: The key's manifest in the new config.
+        tracked: Whether the key has an instance entry or an action in flight.
+        file_changed: Whether the watcher reported a change to the key's own file.
+        excluded: Keys the other buckets handle (new and orphaned apps).
+        only_apps: The ``--app`` filter; empty means no filter.
+    """
+    if not manifest.enabled or app_key in excluded or (only_apps and app_key not in only_apps):
+        return False
+    return tracked or file_changed
 
 
 def config_error_summary(exc: Exception) -> str:

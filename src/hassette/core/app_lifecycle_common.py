@@ -2,13 +2,14 @@
 
 import typing
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from logging import Logger
 from pathlib import Path
 
 from hassette_wire import ResourceStatus
 
+from hassette.core.app_change_detector import ChangeSet
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
 
 if typing.TYPE_CHECKING:
@@ -117,11 +118,27 @@ class ReloadAllPlan:
     """
 
     restart_keys: frozenset[str]
-    """Every key the new config still runs that had an instance entry, live or FAILED, or an action in flight
-    when the reload-all was planned (spec 162 D1). Each restarts as a full re-import, whatever its autostart says,
-    if it is still tracked once its lock is held."""
+    """Every key that restarts in this reload-all, decided once by ``restarts_in_reload_all`` when it was planned
+    (spec 162 D1). A key with an instance entry (live or FAILED) or an action in flight restarts as a full re-import,
+    whatever its autostart says, if it is still tracked once its lock is held. A key with neither restarts only if
+    its own file changed, by the watcher's reimport rule."""
     evict_roots: frozenset[Path]
     """The old config's app roots and the new one's, so modules loaded from a root the change removed go too."""
+
+    def absorb(self, changes: ChangeSet) -> ChangeSet:
+        """Leave the reload-all to decide what it covers: drop the entries of ``changes`` that it supersedes.
+
+        A restart key's config reload is covered by its full re-import. A config-only reimport (a changed
+        ``class_name``, ``filename``, ``app_dir`` or ``cache_key``, with no edit to the app's own file) is no
+        reason to restart an app the reload-all leaves stopped, so none restarts on that alone: a tracked app
+        re-imports anyway, being a restart key, and a hand-stopped one stays stopped. The apps whose own file
+        changed keep their entry, so a stopped one still follows the watcher's reimport rule.
+        """
+        return replace(
+            changes,
+            reimport_field_apps=frozenset(),
+            reload_apps=changes.reload_apps - self.restart_keys,
+        )
 
 
 class ActionOutcomes:

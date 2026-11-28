@@ -102,7 +102,7 @@ class TestChangeSet:
 
     @pytest.mark.parametrize(
         "bucket",
-        ["orphans", "new_apps", "reimport_apps", "reload_apps"],
+        ["orphans", "new_apps", "file_changed_apps", "reimport_field_apps", "reload_apps"],
     )
     def test_has_changes_with_bucket(self, bucket: str) -> None:
         changes = make_change_set(**{bucket: {"app1"}})
@@ -110,7 +110,9 @@ class TestChangeSet:
 
     def test_repr(self) -> None:
         """Test string representation."""
-        changes = make_change_set(orphans={"a"}, new_apps={"b"}, reimport_apps={"c"}, reload_apps={"d"})
+        changes = make_change_set(
+            orphans={"a"}, new_apps={"b"}, file_changed_apps={"c"}, reimport_field_apps={"e"}, reload_apps={"d"}
+        )
         repr_str = repr(changes)
 
         assert "orphans" in repr_str
@@ -208,7 +210,7 @@ class TestAppChangeDetector:
 
         changes = detector.detect_changes(original, current, frozenset())
 
-        assert changes.reimport_apps == frozenset({"app1"})
+        assert changes.reimport_field_apps == frozenset({"app1"})
 
     def test_detect_orphans(self, detector: AppChangeDetector, make_manifest: Callable) -> None:
         """Test detecting removed apps (orphans)."""
@@ -255,7 +257,7 @@ class TestAppChangeDetector:
         original_config: dict | None,
         current_config: dict | None,
     ) -> None:
-        """A file-watcher event for an app's source file routes that app to reimport_apps, and
+        """A file-watcher event for an app's source file routes that app to file_changed_apps, and
         keeps it out of reload_apps even when its app_config changed in the same pass -- a forced
         reimport reloads config too, so a reload entry would be redundant.
         """
@@ -265,7 +267,7 @@ class TestAppChangeDetector:
 
         changes = detector.detect_changes(original, current, changed_file_paths=frozenset({changed_path}))
 
-        assert changes.reimport_apps == frozenset({"app1"})
+        assert changes.file_changed_apps == frozenset({"app1"})
         assert "app1" not in changes.reload_apps
         assert not changes.orphans
         assert not changes.new_apps
@@ -433,9 +435,23 @@ class TestAppChangeDetector:
 
         changes = detector.detect_changes(original, current)
 
-        assert changes.reimport_apps == frozenset({"app1"})
+        assert changes.reimport_field_apps == frozenset({"app1"})
         assert "app1" not in changes.reload_apps
         assert "app1" not in changes.metadata_apps
+
+    def test_a_field_change_alongside_an_own_file_change_lands_in_file_changed_apps_only(
+        self, detector: AppChangeDetector, make_manifest: Callable
+    ) -> None:
+        """The two reimport buckets are disjoint: an own-file edit claims the app even when a field changed too."""
+        changed_path = Path("/apps/app1.py")
+        original = {"app1": make_manifest("app1", full_path=changed_path, class_name="Old")}
+        current = {"app1": make_manifest("app1", full_path=changed_path, class_name="New")}
+
+        changes = detector.detect_changes(original, current, changed_file_paths=frozenset({changed_path}))
+
+        assert changes.file_changed_apps == frozenset({"app1"})
+        assert not changes.reimport_field_apps
+        assert changes.reimport_apps == frozenset({"app1"})
 
     def test_new_app_not_in_reload(self, detector: AppChangeDetector, make_manifest: Callable) -> None:
         """Test that new apps are not also in reload_apps."""
@@ -551,7 +567,7 @@ class TestAppChangeDetector:
 
         assert changes.orphans == frozenset({"app1"})
         assert changes.new_apps == frozenset({"app4"})
-        assert changes.reimport_apps == frozenset({"app2"})
+        assert changes.file_changed_apps == frozenset({"app2"})
         assert changes.reload_apps == frozenset({"app3"})
 
     # dup-ignore-start: only_apps guarantee -- a non-selected app's config change stays out of reload_apps;
@@ -618,7 +634,7 @@ class TestAppChangeDetector:
 
         changes = detector.detect_changes(original, current)
 
-        assert changes.reimport_apps == frozenset({"app1"})
+        assert changes.reimport_field_apps == frozenset({"app1"})
         assert "app1" not in changes.reload_apps
         assert not changes.orphans
         assert not changes.new_apps

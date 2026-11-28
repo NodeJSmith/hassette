@@ -52,7 +52,7 @@ class TestApplyChanges:
         changes = make_change_set(
             orphans={"orphan_app"},
             new_apps={"new_app"},
-            reimport_apps={"reimport_app"},
+            file_changed_apps={"reimport_app"},
             reload_apps={"reload_app"},
         )
 
@@ -91,7 +91,7 @@ class TestApplyChanges:
         lifecycle_service.should_auto_reconcile = Mock(return_value=True)
 
         changes = make_change_set(
-            new_apps={"blocked_app", "healthy_app"}, reimport_apps={"blocked_reimport", "reimport_app"}
+            new_apps={"blocked_app", "healthy_app"}, file_changed_apps={"blocked_reimport", "reimport_app"}
         )
 
         await lifecycle_service.apply_changes(changes, {}, {})  # must not raise
@@ -397,7 +397,7 @@ class TestApplyChangesPerInstanceRestart:
         lifecycle_service.should_auto_reconcile = Mock(return_value=True)
         lifecycle_service._stop_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
 
-        changes = make_change_set(reimport_apps={"app_a"})
+        changes = make_change_set(file_changed_apps={"app_a"})
 
         # original/current configs are irrelevant to the reimport_apps branch — it always does
         # a full reload, so pass configs that (if they leaked into the reload_apps branch) would
@@ -731,7 +731,7 @@ class TestApplyChangesLockScope:
             await release_stop.wait()
 
         stubs.stop_app_unlocked.side_effect = gated_stop
-        changes = make_change_set(reimport_apps={"a_restarts"}, reload_apps={"b_no_op"})
+        changes = make_change_set(file_changed_apps={"a_restarts"}, reload_apps={"b_no_op"})
         task = asyncio.create_task(lifecycle_service.apply_changes(changes, {}, {}))
 
         await asyncio.wait_for(stop_entered.wait(), timeout=1)
@@ -751,7 +751,7 @@ class TestApplyChangesLockScope:
         stubs = stub_full_restarts(lifecycle_service, mock_registry)
         lifecycle_service.should_auto_reconcile = Mock(return_value=True)
         lifecycle_service._plan_reload = Mock(side_effect=RuntimeError("bad plan"))  # pyright: ignore[reportAttributeAccessIssue]
-        changes = make_change_set(reimport_apps={"a_restarts"}, reload_apps={"b_raises"})
+        changes = make_change_set(file_changed_apps={"a_restarts"}, reload_apps={"b_raises"})
 
         with pytest.raises(RuntimeError, match="bad plan"):
             await lifecycle_service.apply_changes(changes, {}, {})
@@ -768,7 +768,7 @@ class TestApplyChangesLockScope:
         """
         stubs = stub_full_restarts(lifecycle_service, mock_registry)
         lifecycle_service.should_auto_reconcile = Mock(return_value=True)
-        changes = make_change_set(reimport_apps={"a_restarts", "b_contended"})
+        changes = make_change_set(file_changed_apps={"a_restarts", "b_contended"})
         contended = lifecycle_service._get_app_key_lock("b_contended")
 
         async with contended:
