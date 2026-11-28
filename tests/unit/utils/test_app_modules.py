@@ -309,14 +309,21 @@ class TestNeedsReloadAll:
 
         assert needs_reload_all([imported], [imported, importer], [root])
 
-    def test_an_app_that_imports_only_itself_changed_does_not(self, root: Path, prefix: str) -> None:
-        """Two changed app files importing each other are both reimported anyway."""
-        first = write(root / "first.py", f"import {prefix}second\n")
-        second = write(root / "second.py", "VALUE = 1\n")
-        load(f"{prefix}second", second)
-        load(f"{prefix}first", first)
+    def test_an_importer_changed_with_the_app_file_it_imports_needs_one(self, root: Path, prefix: str) -> None:
+        """A forced reimport of the importer reuses the stale imported module still in ``sys.modules``."""
+        consumer = write(root / "consumer.py", f"import {prefix}provider\n")
+        provider = write(root / "provider.py", "VALUE = 1\n")
+        load(f"{prefix}provider", provider)
+        load(f"{prefix}consumer", consumer)
 
-        assert not needs_reload_all([first, second], [first, second], [root])
+        assert needs_reload_all([consumer, provider], [consumer, provider], [root])
+
+    def test_a_changed_app_file_that_imports_only_itself_does_not(self, root: Path, prefix: str) -> None:
+        """A module's own name in its imports (a self-import) isn't another module depending on it."""
+        app_file = write(root / "selfish.py", f"import {prefix}selfish\n")
+        load(f"{prefix}selfish", app_file)
+
+        assert not needs_reload_all([app_file], [app_file], [root])
 
 
 class TestImportedModuleNames:
