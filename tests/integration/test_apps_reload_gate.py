@@ -414,7 +414,9 @@ class TestActionOutcomes:
         """A failing create half still reports the stop failure before it (spec 140 D6)."""
         fail_each_stop(running, monkeypatch, flags=False)
 
-        async def create_fails(_app_key: str, name: str, *_args: object, outcomes: ActionOutcomes) -> None:
+        async def create_fails(
+            _app_key: str, name: str, *_args: object, outcomes: ActionOutcomes, **_kwargs: object
+        ) -> None:
             outcomes.failed(name, "class failed to load")
 
         monkeypatch.setattr(running, "_create_instance_unlocked", create_fails)
