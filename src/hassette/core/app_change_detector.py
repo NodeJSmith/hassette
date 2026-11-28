@@ -6,6 +6,7 @@ from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
 from deepdiff import DeepDiff
+from deepdiff.model import DiffLevel
 from deepdiff.operator import BaseOperator
 
 if TYPE_CHECKING:
@@ -62,11 +63,20 @@ class PathByValueOperator(BaseOperator):
     def __init__(self) -> None:
         super().__init__(types=[PurePath])
 
-    def normalize_value_for_hashing(self, parent, obj):
+    def normalize_value_for_hashing(self, parent: object, obj: object) -> object:
         """Hash a path by its string form; `ignore_order=True` calls this on every object, so others pass through."""
         return str(obj) if isinstance(obj, PurePath) else obj
 
-    def give_up_diffing(self, level, diff_instance) -> bool:
+    def give_up_diffing(self, level: DiffLevel, diff_instance: DeepDiff) -> bool:
+        """Report a differing path pair as one changed value and stop DeepDiff descending into it.
+
+        Args:
+            level: The DeepDiff node holding the two compared paths (`t1` old, `t2` new).
+            diff_instance: The running diff that receives the `values_changed` entry.
+
+        Returns:
+            Always True, so DeepDiff does not walk into the path's attributes.
+        """
         if level.t1 != level.t2:
             diff_instance.custom_report_result("values_changed", level, {"new_value": level.t2, "old_value": level.t1})
         return True
@@ -187,7 +197,7 @@ class AppChangeDetector:
         # A live edit to any of these means the app must be fully reimported -- either because
         # its class now loads from a (possibly different) source file, or because its AsyncCache
         # was bound to the old cache_key at construction time and never rebuilds on its own --
-        # so these apps route into reimport_apps below, not reload_apps (whose per-instance path
+        # so these apps route into reimport_field_apps below, not reload_apps (whose per-instance path
         # only diffs app_config and would silently no-op on a cache_key-only change). The file
         # watcher can't catch the filename/class_name/app_dir case on its own: it reports the
         # changed *configuration* file (e.g. hassette.toml), never the newly-configured source

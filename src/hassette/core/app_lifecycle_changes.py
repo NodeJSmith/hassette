@@ -63,7 +63,7 @@ class AppChangeApplierMixin:
     _create_instance_unlocked: Callable[..., Awaitable[None]]
     _stop_instance_unlocked: Callable[..., Awaitable[None]]
 
-    # dup-ignore-start: every hop of apply_changes takes the same (changes, original, current) config parameters
+    # dup-ignore-start: the change-apply hops take the same (changes, original, current) parameters
     async def apply_changes(
         self,
         changes: ChangeSet,
@@ -224,7 +224,7 @@ class AppChangeApplierMixin:
             self.registry.clear_debug_capture(app_key)
         return outcomes.finish()
 
-    # dup-ignore-start: every hop of apply_changes takes the same (changes, original, current) config parameters
+    # dup-ignore-start: the change-apply hops take the same (changes, original, current) parameters
     def _decide_restart(
         self,
         app_key: str,
@@ -236,6 +236,8 @@ class AppChangeApplierMixin:
     ) -> "AppRestart | None":
         # dup-ignore-end
         """Decide what one restart key needs: a restart, or None for nothing. Caller must hold the key's lock.
+
+        ``restarts_in_reload_all`` (app_lifecycle_reconcile.py) owns the rule for which keys restart.
 
         A key that restarts in a reload-all and still has an instance entry now that its lock is held restarts as a
         full reimport whatever its autostart says, so an app that failed on the old code recovers (spec 162 D1).

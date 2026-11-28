@@ -306,9 +306,9 @@ class ActionInProgressError(ConflictError):
 
     Nothing was done.
 
-    On a reload-all it means another reload, or an action on an app the reload restarts, is running; on a start or
-    reload of one app, it can also mean a reload is running, a manual one or one the file watcher started.
-    ``problem.detail`` says which.
+    On a reload-all it means another app start or reload, or an action on an app the reload restarts, is running; on a
+    start or reload of one app, it can also mean a reload-all, a reload the file watcher started, or another app's
+    start or reload is creating instances. ``problem.detail`` says which.
     """
 
 

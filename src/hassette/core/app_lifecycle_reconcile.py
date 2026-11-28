@@ -380,7 +380,7 @@ class AppReconcilePlannerMixin:
             await self._reconcile_changes(changes, original_apps_config, current_apps_config)
             return True
 
-    # dup-ignore-start: every hop of apply_changes takes the same (changes, original, current) config parameters
+    # dup-ignore-start: the change-apply hops take the same (changes, original, current) parameters
     async def _reconcile_changes(
         self,
         changes: ChangeSet,

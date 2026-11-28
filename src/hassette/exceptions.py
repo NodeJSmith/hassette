@@ -388,9 +388,9 @@ class AppRemovedError(HassetteError):
 
 
 class ReloadBusyError(HassetteError):
-    """Raised when a reload-all asked not to wait finds another reload, or an action on one of its apps, running.
+    """Raised when a reload-all asked not to wait finds an app start or reload, or an action on its apps, running.
 
-    Nothing was done. The message names the busy app, or says another reload is running.
+    Nothing was done. The message names the busy app, or says another app start or reload is running.
     """
 
 

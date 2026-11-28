@@ -128,6 +128,8 @@ class ReloadAllPlan:
     def absorb(self, changes: ChangeSet) -> ChangeSet:
         """Leave the reload-all to decide what it covers: drop the entries of ``changes`` that it supersedes.
 
+        ``restarts_in_reload_all`` (app_lifecycle_reconcile.py) owns the restart rule; this applies it to a ChangeSet.
+
         A restart key's config reload is covered by its full re-import. A config-only reimport (a changed
         ``class_name``, ``filename``, ``app_dir`` or ``cache_key``, with no edit to the app's own file) is no
         reason to restart an app the reload-all leaves stopped, so none restarts on that alone: a tracked app
