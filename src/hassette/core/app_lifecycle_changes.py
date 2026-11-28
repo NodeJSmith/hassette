@@ -7,7 +7,7 @@ Each app's restart decision (``_decide_restart``) is made here, because it needs
 import asyncio
 import typing
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from logging import Logger
 from pathlib import Path
 
@@ -37,7 +37,8 @@ class AppRestart:
     created if still configured, so a removed name is only stopped and an added one only created."""
     force_reload: bool = False
     """Re-import the app class from disk, if its file changed, before recreating. Only set with ``names=None``:
-    a re-import always restarts every instance."""
+    a re-import always restarts every instance. A reload-all whose eviction succeeded clears it for every restart
+    (``apply_changes``), since a plain import after eviction is already fresh."""
 
 
 class AppChangeApplierMixin:
@@ -52,7 +53,7 @@ class AppChangeApplierMixin:
     _resolve_manifest: Callable[[str], "AppManifest | None"]
     should_autostart: Callable[[str], bool]
     should_auto_reconcile: Callable[[str], bool]
-    start_app: Callable[..., Awaitable[tuple["InstanceOutcome", ...]]]
+    start_app_under_reconcile_lock: Callable[..., Awaitable[tuple["InstanceOutcome", ...]]]
     _start_app_unlocked: Callable[..., Awaitable[None]]
     _stop_app_unlocked: Callable[..., Awaitable[None]]
     _stop_targets: Callable[[str], set[str]]
@@ -83,8 +84,10 @@ class AppChangeApplierMixin:
 
         The lock of every orphan, reimport, reload and reload-all restart key is taken first, in sorted order, each
         exactly once. Then ``adopt`` commits the new config, the orphans stop, every restart stops, the app-code
-        modules are evicted (``reload_all`` only), every restart's replacements are created, and the new apps start,
-        each ``start_app`` taking its own key's lock.
+        modules are evicted (``reload_all`` only, which then also drops each restart's forced re-import), every
+        restart's replacements are created, and the new apps start,
+        each start taking its own key's lock. The caller holds the reconcile lock throughout (``reconcile_from_disk``
+        and the pre-release replay take it), so no other path creates instances while this runs.
 
         Args:
             changes: The set of changes to apply
@@ -135,8 +138,10 @@ class AppChangeApplierMixin:
                     restarts.append(restart)
 
             restart_outcomes = await self._stop_restarts_unlocked(restarts)
-            if reload_all is not None:
-                self._evict_app_code(reload_all.evict_roots)
+            if reload_all is not None and self._evict_app_code(reload_all.evict_roots):
+                # Eviction made every import fresh, so a plain load re-executes nothing. A forced one would
+                # re-execute a module another app already imported in this generation, leaving two copies.
+                restarts = [replace(restart, force_reload=False) for restart in restarts]
             for app_key, outcomes in (await self._create_restarts_unlocked(restarts, restart_outcomes)).items():
                 results[app_key] = AppResult(ReconcileAction.RELOAD, outcomes)
         finally:
@@ -155,7 +160,7 @@ class AppChangeApplierMixin:
 
             self.logger.debug("Starting new app %s", app_key)
             try:
-                results[app_key] = AppResult(ReconcileAction.START, await self.start_app(app_key))
+                results[app_key] = AppResult(ReconcileAction.START, await self.start_app_under_reconcile_lock(app_key))
             except AppBlockedError:
                 self.logger.error("Skipping start of blocked app %s — this should not be reachable", app_key)
             except AppRemovedError:
@@ -166,18 +171,19 @@ class AppChangeApplierMixin:
                 log_refusals(self.logger, app_key, result.outcomes)
         return ReconcileResult(apps=results)
 
-    def _evict_app_code(self, roots: frozenset[Path]) -> None:
-        """Evict the app-code modules between a reload-all's stops and its creates.
+    def _evict_app_code(self, roots: frozenset[Path]) -> bool:
+        """Evict the app-code modules between a reload-all's stops and its creates; whether it succeeded.
 
-        A failure is logged and the creates still run: the apps come back, some possibly on modules the eviction
-        missed, rather than every restarted app staying stopped.
+        A failure is logged and the creates still run, with their forced re-imports: the apps come back, some
+        possibly on modules the eviction missed, rather than every restarted app staying stopped.
         """
         try:
             evicted = evict_apps_package(roots)
         except Exception:
             self.logger.exception("Evicting the app-code modules failed; apps restart, some possibly on old code")
-            return
+            return False
         self.logger.debug("Evicted %d app-code module(s): %s", len(evicted), evicted)
+        return True
 
     async def _take_key_locks(self, app_keys: list[str], fail_fast: bool) -> list[str]:
         """Take each key's lock in the given (sorted) order, and return the keys taken.

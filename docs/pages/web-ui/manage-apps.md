@@ -86,7 +86,7 @@ These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/rel
 4. Forgets every module loaded from your app directories, helpers included.
 5. Starts those apps again, so each one imports the current code.
 
-It also stops apps the new config removed or disabled, and starts apps it added (unless they have `autostart = false`). An app you stopped by hand stays stopped, and it imports the new code when you start it. While the reload runs, starting or reloading a single app answers that a reload is still running; try again once it finishes.
+It also stops apps the new config removed or disabled, and starts apps it added (unless they have `autostart = false`). An app you stopped by hand stays stopped, and it imports the new code when you start it. While the reload runs, starting or reloading a single app answers that a reload is still running; try again once it finishes. Apps that import each other's modules share one copy of them after the reload.
 
 Reload all refuses, and stops nothing, when:
 

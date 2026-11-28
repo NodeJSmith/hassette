@@ -369,8 +369,8 @@ class TestPerInstanceLifecycleLocking:
         await asyncio.wait_for(first_entered.wait(), timeout=1)
 
         task2 = asyncio.create_task(lifecycle_service.reload_app("test_app"))
-        lock = lifecycle_service._get_app_key_lock("test_app")
-        await wait_for(lambda: bool(lock._waiters), desc="reload_app queued on the app-key lock")
+        lock = lifecycle_service._reconcile_lock
+        await wait_for(lambda: bool(lock._waiters), desc="reload_app queued on the reconcile lock")
 
         assert lock.locked()
         assert call_order == ["instance_start"]

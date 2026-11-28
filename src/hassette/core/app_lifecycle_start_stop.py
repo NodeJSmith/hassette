@@ -50,6 +50,7 @@ class AppStartStopMixin:
     factory: "AppFactory"
     _admit_start: Callable[..., Awaitable[None]]
     _get_app_key_lock: Callable[[str], "AppKeyLock"]
+    _reconcile_lock: "AppKeyLock"
     _resolve_manifest: Callable[[str], "AppManifest | None"]
     initialize_instances: Callable[..., Awaitable[None]]
     shutdown_instance: "Callable[..., Awaitable[ShutdownOutcome | None]]"
@@ -88,12 +89,26 @@ class AppStartStopMixin:
 
         await self._admit_start(app_key=app_key, admission_mode=admission_mode)
 
+        async with self._reconcile_lock:
+            return await self.start_app_under_reconcile_lock(app_key, force_reload)
+
+    async def start_app_under_reconcile_lock(
+        self, app_key: str, force_reload: bool = False
+    ) -> "tuple[InstanceOutcome, ...]":
+        """``start_app`` for a caller that already holds the reconcile lock and has passed admission.
+
+        The reconcile lock is not reentrant, so a path that holds it (a reconcile's new apps, bootstrap's start of
+        every app) calls this instead of ``start_app``.
+
+        Raises:
+            AppRemovedError: The app has no manifest (disabled, or removed from config).
+            AppBlockedError: The app is blocked by the ``--app`` filter.
+        """
         async with self._get_app_key_lock(app_key):
-            # Re-fetch under the lock: _admit_start() can block indefinitely (WAIT_FOR_RELEASE
-            # awaits AppBootstrapCoordinator's release latch), and a concurrent file-watcher
-            # reconciliation can remove or replace this app's manifest while that wait is
-            # parked. Acting on the pre-wait manifest would create instances for an app that
-            # no longer exists (or no longer matches current config).
+            # Re-fetch under the lock: admission (WAIT_FOR_RELEASE awaits AppBootstrapCoordinator's release latch)
+            # and the wait for the reconcile lock can both park for a long time, and a reconciliation can remove
+            # or replace this app's manifest meanwhile. Acting on the earlier manifest would create instances for
+            # an app that no longer exists (or no longer matches current config).
             app_manifest = self._require_manifest(app_key)
             outcomes = self._outcomes_for(app_key, configured_instance_names(app_manifest.app_config))
             try:
@@ -339,10 +354,10 @@ class AppStartStopMixin:
         """
         self.logger.debug("Reloading app %s", app_key)
         await self._admit_start(app_key=app_key, admission_mode=admission_mode)
-        # Acquire the app-key lock once and call the unlocked stop/start bodies directly —
+        # Acquire the reconcile lock, then the app-key lock once, and call the unlocked stop/start bodies directly —
         # calling the public stop_app()/start_app() here (each of which also acquires this
         # lock) would deadlock on the non-reentrant asyncio.Lock.
-        async with self._get_app_key_lock(app_key):
+        async with self._reconcile_lock, self._get_app_key_lock(app_key):
             outcomes = self._outcomes_for(app_key, self._stop_targets(app_key))
             try:
                 await self._stop_app_unlocked(app_key, outcomes=outcomes)
@@ -509,7 +524,7 @@ class AppStartStopMixin:
         """
         self.logger.debug("Reloading instance %s of app %s", instance_name, app_key)
         await self._admit_start(app_key=app_key, admission_mode=admission_mode)
-        async with self._get_app_key_lock(app_key):
+        async with self._reconcile_lock, self._get_app_key_lock(app_key):
             outcomes = self._outcomes_for(app_key, [instance_name])
             try:
                 await self._reload_instance_unlocked(app_key, instance_name, force_reload, outcomes=outcomes)
@@ -596,7 +611,7 @@ class AppStartStopMixin:
 
         await self._admit_start(app_key=app_key, admission_mode=admission_mode)
 
-        async with self._get_app_key_lock(app_key):
+        async with self._reconcile_lock, self._get_app_key_lock(app_key):
             # Re-fetch under the lock — mirrors start_app()'s stale-manifest race guard.
             app_manifest = self._require_manifest(app_key)
             outcomes = self._outcomes_for(app_key, [instance_name])

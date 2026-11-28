@@ -279,7 +279,7 @@ class TestStartApps:
             if app_key == "app_a":
                 raise asyncio.CancelledError()
 
-        lifecycle_service.start_app = AsyncMock(side_effect=maybe_cancel)
+        lifecycle_service.start_app_under_reconcile_lock = AsyncMock(side_effect=maybe_cancel)
 
         with pytest.raises(asyncio.CancelledError):
             await lifecycle_service.start_apps()
@@ -479,8 +479,8 @@ class TestApplyChangesGating:
     @pytest.mark.parametrize(
         ("bucket", "autostart", "running", "operation", "expected_call"),
         [
-            ("new_apps", False, False, "start_app", None),
-            ("new_apps", True, False, "start_app", call("app_a")),
+            ("new_apps", False, False, "start_app_under_reconcile_lock", None),
+            ("new_apps", True, False, "start_app_under_reconcile_lock", call("app_a")),
             ("reload_apps", False, True, "_start_app_unlocked", call("app_a", ANY, False, outcomes=ANY)),
             ("reload_apps", False, False, "_start_app_unlocked", None),
             ("file_changed_apps", False, True, "_start_app_unlocked", call("app_a", ANY, True, outcomes=ANY)),

@@ -43,7 +43,7 @@ class TestApplyChanges:
         """Routes orphans/reimport/reload/new to correct methods when autostart gates pass."""
         stubs = stub_full_restarts(lifecycle_service, mock_registry)
         lifecycle_service._stop_orphan_unlocked = AsyncMock(return_value=())  # pyright: ignore[reportAttributeAccessIssue]
-        lifecycle_service.start_app = AsyncMock(return_value=())
+        lifecycle_service.start_app_under_reconcile_lock = AsyncMock(return_value=())
         # Gates are transparent for autostart=True apps — mock helpers so this test stays
         # focused on routing, not gating (gating is covered by TestApplyChangesGating).
         lifecycle_service.should_autostart = Mock(return_value=True)
@@ -63,7 +63,7 @@ class TestApplyChanges:
         stubs.stop_app_unlocked.assert_any_call("reload_app", outcomes=ANY)
         stubs.start_app_unlocked.assert_any_call("reimport_app", stubs.manifest, True, outcomes=ANY)
         stubs.start_app_unlocked.assert_any_call("reload_app", stubs.manifest, False, outcomes=ANY)
-        lifecycle_service.start_app.assert_called_once_with("new_app")
+        lifecycle_service.start_app_under_reconcile_lock.assert_called_once_with("new_app")
 
     async def test_blocked_app_raise_does_not_abort_remaining_apps(
         self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock
@@ -86,7 +86,7 @@ class TestApplyChanges:
         stub_full_restarts(lifecycle_service, mock_registry)
         lifecycle_service._start_app_unlocked = AsyncMock(side_effect=start_app_unlocked)  # pyright: ignore[reportAttributeAccessIssue]
         lifecycle_service.stop_app = AsyncMock()
-        lifecycle_service.start_app = AsyncMock(side_effect=start_app)
+        lifecycle_service.start_app_under_reconcile_lock = AsyncMock(side_effect=start_app)
         lifecycle_service.should_autostart = Mock(return_value=True)
         lifecycle_service.should_auto_reconcile = Mock(return_value=True)
 
@@ -96,8 +96,8 @@ class TestApplyChanges:
 
         await lifecycle_service.apply_changes(changes, {}, {})  # must not raise
 
-        lifecycle_service.start_app.assert_any_call("blocked_app")
-        lifecycle_service.start_app.assert_any_call("healthy_app")
+        lifecycle_service.start_app_under_reconcile_lock.assert_any_call("blocked_app")
+        lifecycle_service.start_app_under_reconcile_lock.assert_any_call("healthy_app")
         restarted = {c.args[0] for c in lifecycle_service._start_app_unlocked.call_args_list}
         assert restarted == {"blocked_reimport", "reimport_app"}
 
@@ -325,8 +325,8 @@ class TestReloadAppLocking:
         await asyncio.wait_for(first_entered.wait(), timeout=1)
 
         task2 = asyncio.create_task(lifecycle_service.reload_app("test_app"))
-        lock = lifecycle_service._get_app_key_lock("test_app")
-        await wait_for(lambda: bool(lock._waiters), desc="task2 queued on the app-key lock")
+        lock = lifecycle_service._reconcile_lock
+        await wait_for(lambda: bool(lock._waiters), desc="task2 queued on the reconcile lock")
 
         # task2 must be blocked acquiring the lock — it must not have entered its own
         # stop phase while task1's stop+start pair is still mid-flight.

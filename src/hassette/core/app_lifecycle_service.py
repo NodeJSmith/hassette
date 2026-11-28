@@ -84,7 +84,10 @@ class AppLifecycleService(
         # ``_pending_reconciliation``, and committing a config replaces self.registry.manifests,
         # so overlapping calls could race on the "what was the world like before this change"
         # snapshot. This lock serializes reconcile_from_disk so only one reconciliation pass runs
-        # at a time. An AppKeyLock, so a manual reload that mustn't wait sees a queued one as busy.
+        # at a time. An AppKeyLock, so a manual reload that mustn't wait sees a queued one as busy. It also owns the
+        # one-module-generation guarantee: every path that creates instances (bootstrap's starts, a web start or
+        # reload, a reconcile, a reload-all) runs under it, so a reload-all's evict-and-restart is never interleaved
+        # with another path loading app code. Stops create nothing and take only their key's lock.
         self._reconcile_lock = AppKeyLock()
         # Serializes the create->initialize->reconcile pipeline per app_key. Without it, bootstrap's parked
         # start_app() (waiting in _admit_start()) and a post-release start/reload of the same app_key can both
@@ -122,7 +125,7 @@ class AppLifecycleService(
         return self._app_key_locks.setdefault(app_key, AppKeyLock())
 
     def is_reload_running(self) -> bool:
-        """Whether a reconcile (a file-watcher change or a reload-all) holds or is waiting for the reconcile lock."""
+        """Whether an instance-creating pass (reconcile, reload-all, start or reload) holds or awaits the lock."""
         return self._reconcile_lock.busy
 
     def is_action_in_progress(self, app_key: str) -> bool:
@@ -245,7 +248,7 @@ class AppLifecycleService(
         *,
         admission_mode: AppAdmissionMode = AppAdmissionMode.REJECT_IF_UNRELEASED,
     ) -> None:
-        """Create initialization tasks for apps.
+        """Create initialization tasks for apps, under the reconcile lock.
 
         Args:
             apps: Set of app keys to initialize. If None, initialize all autostart-enabled apps.
@@ -253,11 +256,21 @@ class AppLifecycleService(
                 ``AppBootstrapNotReleasedError``.
         """
         app_keys = sorted(apps if apps is not None else self.registry.autostart_manifests.keys())
+        if not app_keys:
+            return
 
-        results = await asyncio.gather(
-            *[self.start_app(app_key, admission_mode=admission_mode) for app_key in app_keys],
-            return_exceptions=True,
-        )
+        # One admission and one hold of the reconcile lock for the whole batch, so the apps still start
+        # concurrently while a reload-all can't evict between any of their loads.
+        try:
+            await self._admit_start(app_key=app_keys[0], admission_mode=admission_mode)
+        except AppBootstrapNotReleasedError as exc:
+            self.logger.error("Error during app initialization: %s", exc)
+            return
+        async with self._reconcile_lock:
+            results = await asyncio.gather(
+                *[self.start_app_under_reconcile_lock(app_key) for app_key in app_keys],
+                return_exceptions=True,
+            )
 
         # asyncio.CancelledError is a BaseException, not an Exception, so it is invisible to
         # the `isinstance(r, Exception)` filter below — asyncio.gather(return_exceptions=True)

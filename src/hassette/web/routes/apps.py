@@ -166,9 +166,9 @@ def _validate_app_key(app_key: str) -> None:
 def _require_no_action_in_progress(app_key: str, hassette: HassetteDep, action: AppAction) -> None:
     """Raise ``ACTION_IN_PROGRESS`` when another action holds or is queued for ``app_key``'s lock.
 
-    A start or reload also refuses while a reload is running: a reload-all locks only the apps it restarts, so an
-    app started during its stop phase would import the old code just before the eviction and keep it. A stop
-    needs no such check.
+    A start or reload also refuses while the reconcile lock is busy. Every instance-creating path runs under that
+    lock, so such a request would only queue behind the running one; this gives the caller the fail-fast answer
+    instead. A stop creates nothing, takes no part in the lock, and needs no such check.
 
     Runs before any existence or instance-range check: an in-flight action can mutate the
     registry those checks read (a stop in flight removes each instance's entry as its teardown ends),
