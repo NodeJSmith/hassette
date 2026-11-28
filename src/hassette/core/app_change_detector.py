@@ -2,10 +2,11 @@
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
 from deepdiff import DeepDiff
+from deepdiff.operator import BaseOperator
 
 if TYPE_CHECKING:
     from hassette.config.classes import AppManifest
@@ -49,6 +50,26 @@ APP_CONFIG_PATH_PATTERN = _field_path_pattern(APP_CONFIG_FIELD)
 REIMPORT_PATH_PATTERN = _field_path_pattern(*REIMPORT_FIELDS)
 """Matches `.filename`, `.class_name`, `.app_dir`, or `.cache_key` as a full path segment --
 see `_field_path_pattern`."""
+
+
+class PathByValueOperator(BaseOperator):
+    """Compare `PurePath` objects by value instead of by their attributes.
+
+    DeepDiff otherwise walks into a path's private lazy caches (`_str`, `_hash`, ...), so two
+    equal paths whose caches were filled at different times read as changed.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(types=[PurePath])
+
+    def normalize_value_for_hashing(self, parent, obj):
+        """Hash a path by its string form; `ignore_order=True` calls this on every object, so others pass through."""
+        return str(obj) if isinstance(obj, PurePath) else obj
+
+    def give_up_diffing(self, level, diff_instance) -> bool:
+        if level.t1 != level.t2:
+            diff_instance.custom_report_result("values_changed", level, {"new_value": level.t2, "old_value": level.t1})
+        return True
 
 
 @dataclass(frozen=True)
@@ -141,6 +162,7 @@ class AppChangeDetector:
             original_config,
             current_config,
             ignore_order=True,
+            custom_operators=[PathByValueOperator()],
         )
 
         config_changed_keys = {
