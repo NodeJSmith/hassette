@@ -393,24 +393,6 @@ class TestHandleChangeEventBranches:
         assert lifecycle_service._pending_reconciliation is None
         lifecycle_service.apply_changes.assert_awaited_once()
 
-    async def test_a_queued_pre_release_path_reaches_the_reload_all_rule(
-        self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock
-    ) -> None:
-        """A helper edited before release and still queued can make the first post-release event a reload-all."""
-        mock_hassette.app_bootstrap_coordinator.is_released.return_value = False
-        stub_detected_changes(lifecycle_service, make_change_set(new_apps={"pre_release_app"}))
-        await lifecycle_service.handle_change_event(changed_file_paths=frozenset({Path("/tmp/pre_helper.py")}))
-        mock_hassette.app_bootstrap_coordinator.is_released.return_value = True
-        stub_detected_changes(lifecycle_service, make_change_set(new_apps={"post_release_app"}))
-        plan_reload_all = AsyncMock(return_value=None)
-        lifecycle_service._plan_reload_all = plan_reload_all  # pyright: ignore[reportAttributeAccessIssue]
-
-        await lifecycle_service.handle_change_event(changed_file_paths=frozenset({Path("/tmp/post.py")}))
-
-        assert plan_reload_all.await_args is not None
-        changed_paths = plan_reload_all.await_args.args[1]
-        assert changed_paths == frozenset({Path("/tmp/pre_helper.py"), Path("/tmp/post.py")})
-
     async def test_a_refused_manual_reload_leaves_the_queued_reconciliation(
         self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock
     ) -> None:

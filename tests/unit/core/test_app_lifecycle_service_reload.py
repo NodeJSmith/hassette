@@ -14,6 +14,8 @@ from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError
 from hassette.testing import wait_for
 from tests.support.factories import make_change_set
+from tests.support.outcomes import AnyNameOutcomes
+from tests.unit.core._fixtures_app_lifecycle import make_mock_app_instance
 
 from .conftest import assert_acquires_app_key_lock_once, set_registry_apps
 
@@ -506,19 +508,26 @@ class TestApplyChangesPerInstanceRestart:
 
     async def test_a_removed_app_queues_the_retire_after_its_stop(
         self,
-        lifecycle_service: AppLifecycleService,
+        real_registry_service: AppLifecycleService,
         mock_hassette: MagicMock,
     ) -> None:
         """Deleting a whole app block clears its rows at the reload, as removing one instance does."""
-        order = MagicMock()
-        order.stop_orphan = AsyncMock(return_value=())
-        lifecycle_service._stop_orphan_unlocked = order.stop_orphan  # pyright: ignore[reportAttributeAccessIssue]
-        order.retire.return_value = True
-        mock_hassette.database_service.enqueue_retire_unconfigured_instances = order.retire
+        registry = real_registry_service.registry
+        app = make_mock_app_instance(instance_name="a")
+        app.app_key = "app_a"
+        await real_registry_service._record_created("app_a", {"a": app}, outcomes=AnyNameOutcomes())
+        assert registry.get("app_a", "a") is not None, "Precondition: the instance is live"
+        live_at_retire: list[object] = []
 
-        await lifecycle_service.apply_changes(make_change_set(orphans={"app_a"}), {}, {})
+        def retire(*_args: object, **_kwargs: object) -> bool:
+            live_at_retire.append(registry.get("app_a", "a"))
+            return True
 
-        assert [mock_call[0] for mock_call in order.mock_calls] == ["stop_orphan", "retire"]
+        mock_hassette.database_service.enqueue_retire_unconfigured_instances = retire
+
+        await real_registry_service.apply_changes(make_change_set(orphans={"app_a"}), {}, {})
+
+        assert live_at_retire == [None]
 
     async def test_retire_is_queued_after_every_stop_and_before_any_create(
         self,
