@@ -177,7 +177,7 @@ def _require_no_action_in_progress(app_key: str, hassette: HassetteDep, action: 
     """
     if hassette.app_handler.is_action_in_progress(app_key):
         raise WebApiError(ProblemCode.ACTION_IN_PROGRESS, f"Another action on app {app_key!r} is still running")
-    if action != "stop" and hassette.app_handler.is_reload_running():
+    if action != "stop" and hassette.app_handler.is_creation_busy():
         raise WebApiError(ProblemCode.ACTION_IN_PROGRESS, "An app start or reload is still running")
 
 

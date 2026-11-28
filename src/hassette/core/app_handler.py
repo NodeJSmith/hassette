@@ -215,9 +215,9 @@ class AppHandler(Service):
 
         return {name: registry.is_debug_captured(app_key, name) for name in targets}
 
-    def is_reload_running(self) -> bool:
-        """Whether a reconcile or reload-all is running — delegates to lifecycle service."""
-        return self.lifecycle.is_reload_running()
+    def is_creation_busy(self) -> bool:
+        """Whether the reconcile lock is busy creating app instances — delegates to the lifecycle service."""
+        return self.lifecycle.is_creation_busy()
 
     def is_action_in_progress(self, app_key: str) -> bool:
         """Whether an action on ``app_key`` is running — delegates to lifecycle service."""

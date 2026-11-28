@@ -125,7 +125,7 @@ async def test_a_start_or_reload_during_a_reload_is_rejected(
     """
     handler = mock_hassette.app_handler
     handler.registry.get_manifest.return_value = make_manifest_mock()
-    handler.is_reload_running = MagicMock(return_value=True)
+    handler.is_creation_busy = MagicMock(return_value=True)
     setattr(handler, method, AsyncMock(return_value=(InstanceOutcome("instance_0", OutcomeResult.SUCCEEDED),)))
 
     response = await client.post(f"{APPS_PATH}/my_app/{suffix}")

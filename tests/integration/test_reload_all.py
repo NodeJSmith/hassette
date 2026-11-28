@@ -196,7 +196,7 @@ class ReloadAllTestBase:
         return manifests
 
     def is_idle(self) -> bool:
-        return not self.app_handler.is_reload_running()
+        return not self.app_handler.is_creation_busy()
 
     def running(self, app_key: str) -> "App[AppConfig]":
         app = self.app_handler.registry.get(app_key)
@@ -581,7 +581,7 @@ class TestManualReloadAll(ReloadAllTestBase):
             await wait_for(
                 lambda: len(entered) == 2, timeout=RELOAD_WAIT_SECONDS, desc="both apps to reach initialization"
             )
-            assert not self.app_handler.is_reload_running(), "Initialization runs outside the reconcile lock"
+            assert not self.app_handler.is_creation_busy(), "Initialization runs outside the reconcile lock"
         finally:
             gate.set()
         await asyncio.wait_for(asyncio.gather(*starts), timeout=RELOAD_WAIT_SECONDS)

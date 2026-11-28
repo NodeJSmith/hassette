@@ -127,8 +127,11 @@ class AppLifecycleService(
     def _get_app_key_lock(self, app_key: str) -> AppKeyLock:
         return self._app_key_locks.setdefault(app_key, AppKeyLock())
 
-    def is_reload_running(self) -> bool:
-        """Whether a reconcile, a reload-all, or a start or reload creating instances holds or awaits the lock."""
+    def is_creation_busy(self) -> bool:
+        """Whether the reconcile lock is busy.
+
+        A reload-all, a watcher reconcile, or any start or reload creating instances holds or awaits it.
+        """
         return self._reconcile_lock.busy
 
     def is_action_in_progress(self, app_key: str) -> bool:
