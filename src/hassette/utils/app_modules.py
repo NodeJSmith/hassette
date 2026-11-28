@@ -177,8 +177,9 @@ def needs_reload_all(
     """Whether a watcher change needs a reload-all rather than per-app reimports.
 
     True when a changed app-code ``.py`` file is not any app's own file (a helper), or is an app's file that
-    another loaded app-code module imports, read from that module's ``import`` statements. A dynamic import
-    (``importlib.import_module``) is invisible to this.
+    another loaded app-code module imports, read from that module's ``import`` statements. An importer that
+    changed too counts: its reimport would reuse the stale imported module still in ``sys.modules``. A dynamic
+    import (``importlib.import_module``) is invisible to this.
 
     Args:
         changed_paths: The paths the watcher reported.
@@ -196,10 +197,7 @@ def needs_reload_all(
     loaded = app_code_modules(roots, modules)
     changed_files = {path.resolve() for path in changed}
     changed_names = {name for name, (_, file) in loaded.items() if file in changed_files}
-    return any(
-        file not in changed_files and imported_module_names(name, module) & changed_names
-        for name, (module, file) in loaded.items()
-    )
+    return any(imported_module_names(name, module) & (changed_names - {name}) for name, (module, _) in loaded.items())
 
 
 def imported_module_names(name: str, module: ModuleType) -> set[str]:
