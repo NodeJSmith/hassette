@@ -194,11 +194,16 @@ class HassetteCLIClient:
         except httpx.ReadTimeout:
             read_seconds = httpx.Timeout(request_timeout).read
             self.errors.handle_network_error(f"{self.display_url} gave no answer within {read_seconds}s")
-        except httpx.TimeoutException:
+        except httpx.ConnectTimeout:
             connect_seconds = httpx.Timeout(request_timeout).connect
             self.errors.handle_network_error(
                 f"Request timed out after {connect_seconds}s connecting to {self.display_url}"
             )
+        except httpx.TimeoutException as exc:
+            # What's left is a write or pool timeout; name the value that expired.
+            timeout = httpx.Timeout(request_timeout)
+            seconds = timeout.pool if isinstance(exc, httpx.PoolTimeout) else timeout.write
+            self.errors.handle_network_error(f"Request timed out after {seconds}s")
         except httpx.RequestError as exc:
             self.errors.handle_network_error(f"Network error: {exc}")
         return response
