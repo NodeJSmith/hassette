@@ -1,8 +1,9 @@
 import asyncio
 import contextlib
 import typing
+from collections.abc import Iterator
 from copy import deepcopy
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -11,6 +12,7 @@ from hassette.core.app_change_detector import ChangeSet
 from hassette.testing import HassetteHarness, wait_for
 from hassette.types import Topic
 from hassette.utils.app_utils import load_app_class_from_manifest
+from tests.support.app_reconcile_helpers import preserve_config_file, reconcile_to_config
 from tests.support.factories import make_change_set
 from tests.support.helpers import create_listener
 
@@ -24,9 +26,11 @@ class TestApps:
     app_handler: "AppHandler"
 
     @pytest.fixture(autouse=True)
-    def setup(self, hassette_with_app_handler: HassetteHarness):
+    def setup(self, hassette_with_app_handler: HassetteHarness) -> Iterator[None]:
         self.hassette = hassette_with_app_handler
         self.app_handler = hassette_with_app_handler.app_handler
+        with preserve_config_file(self.app_handler.lifecycle):
+            yield
 
     async def on_load_completed(self) -> asyncio.Event:
         """Subscribe to APP_LOAD_COMPLETED and return an Event set the next time it fires."""
@@ -54,26 +58,16 @@ class TestApps:
     ) -> None:
         """Force one reconciliation pass with `changes` and wait for APP_LOAD_COMPLETED.
 
-        When `new_manifests` is given, the candidate config is stubbed to carry it — the shape the
-        file-watcher path produces — instead of re-reading hassette.toml.
+        `new_manifests` is written to hassette.toml (the app set stays as it is when omitted), and the real
+        candidate build and commit pick it up, as they do after a file-watcher event. Only change detection
+        is replaced, so each test names the ChangeSet it exercises.
         """
         event = await self.on_load_completed()
+        lifecycle = self.app_handler.lifecycle
+        manifests = self.app_handler.registry.manifests if new_manifests is None else new_manifests
 
-        with contextlib.ExitStack() as stack:
-            mock_detect = stack.enter_context(
-                patch.object(self.app_handler.lifecycle.change_detector, "detect_changes")
-            )
-            mock_detect.return_value = changes
-
-            if new_manifests is not None:
-                lifecycle = self.app_handler.lifecycle
-                candidate = MagicMock(only_apps=lifecycle.hassette.config.only_apps)
-                candidate.apps.manifests = new_manifests
-                stack.enter_context(patch.object(lifecycle, "_build_candidate", return_value=candidate))
-                stack.enter_context(patch.object(lifecycle, "_commit_candidate", AsyncMock()))
-                self.app_handler.registry.set_manifests(new_manifests)
-
-            await self.app_handler.lifecycle.handle_change_event(frozenset())
+        with patch.object(lifecycle.change_detector, "detect_changes", return_value=changes):
+            await reconcile_to_config(lifecycle, manifests.values(), only_apps=lifecycle.hassette.config.only_apps)
             await asyncio.wait_for(event.wait(), timeout=timeout)
 
     async def test_apps_are_working(self) -> None:
@@ -167,6 +161,10 @@ class TestApps:
         await self.run_change_event(make_change_set(new_apps={"disabled_app"}), new_manifests=new_app_config)
 
         assert "disabled_app" in self.app_handler.registry, "disabled_app should start after being enabled"
+        assert self.app_handler.registry.manifests["disabled_app"].enabled is True, (
+            "The registry should hold the committed manifest, not the one the test started with"
+        )
+        assert self.hassette.config.apps.manifests["disabled_app"].enabled is True, "The live config adopts it too"
         assert "my_app" in self.app_handler.registry, "Other enabled apps should continue running"
 
     async def test_config_changes_are_reflected_after_reload(self) -> None:

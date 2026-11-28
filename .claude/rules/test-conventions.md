@@ -86,6 +86,12 @@ The authoritative registry is `SHARED_FACTORIES` in `tools/check_test_factories.
 - `first_json_record_containing(stream, text)` — parse the first JSON log record whose raw line contains `text`
 - `prime_guard(guard, spawn, pending_done, *, invoke_queued=None, hang_guard_timeout=10.0)` — start one running invocation through an `ExecutionModeGuard`, optionally park a queued one behind it; returns `PrimedGuard(gate, running_task, queued_task)` with the deterministic waits already completed
 
+`tests/support/app_reconcile_helpers.py` — drive `AppLifecycleService` through the real candidate build and commit:
+
+- `reconcile_to_config(lifecycle, apps, *, only_apps=(), changed_paths=...)` — write the apps and `--app` filter to the config's real TOML, then run `handle_change_event`
+- `commit_config(lifecycle, apps, *, only_apps=())` — write the TOML, then run only the real `_build_candidate` and `_commit_candidate` (and `adopt`)
+- `preserve_config_file(lifecycle)` — context manager restoring the live config and its TOML after a test that rewrote them
+
 `tests/support/scheduler_dispatch_helpers.py` — dispatch scheduled jobs by hand from `AppTestHarness` tests:
 
 - `get_job_by_name(harness, name)`, `freeze_and_dispatch(harness, job)`, `scheduler_service_for(harness)`

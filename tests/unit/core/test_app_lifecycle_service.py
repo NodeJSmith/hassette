@@ -56,31 +56,6 @@ class TestAppLifecycleServiceInit:
         assert not any(isinstance(child, Bus) for child in lifecycle_service.children)
 
 
-class TestOnlyAppRegistryAgreement:
-    """Pin: registry.only_apps must equal the value passed to detect_changes."""
-
-    async def test_detect_changes_receives_the_candidate_configs_only_apps(
-        self, lifecycle_service: AppLifecycleService
-    ) -> None:
-        """detect_changes filters by the --app filter of the config being reconciled to, before it is committed."""
-        candidate = MagicMock(only_apps=("pinned_app",))
-        candidate.apps.manifests = {}
-        lifecycle_service._build_candidate = Mock(return_value=candidate)  # pyright: ignore[reportAttributeAccessIssue]
-        lifecycle_service._commit_candidate = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
-
-        captured_only_apps: list[frozenset[str] | None] = []
-
-        def capture_only_apps(_original, _current, _changed_paths, *, only_apps=None, **_kwargs):
-            captured_only_apps.append(only_apps)
-            return make_change_set()
-
-        lifecycle_service.change_detector.detect_changes = capture_only_apps  # pyright: ignore[reportAttributeAccessIssue]
-
-        await lifecycle_service.handle_change_event(frozenset())
-
-        assert captured_only_apps == [frozenset({"pinned_app"})]
-
-
 class TestBootstrapAppsAdmission:
     async def test_bootstrap_uses_wait_for_release_mode(
         self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_registry: MagicMock

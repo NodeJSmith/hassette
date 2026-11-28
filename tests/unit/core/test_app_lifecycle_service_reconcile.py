@@ -104,25 +104,6 @@ class TestResolveOnlyApps:
 
 
 class TestCommitCandidate:
-    async def test_adopts_the_candidate_and_installs_its_manifests(
-        self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_registry: MagicMock
-    ) -> None:
-        """Committing a candidate swaps it into the live config, then installs and persists its manifests."""
-        manifest1 = MagicMock()
-        manifest1.enabled = True
-        mock_hassette.config.apps.manifests = {"app_a": manifest1}
-        adopt_mock = Mock()
-        object.__setattr__(mock_hassette.config, "adopt", adopt_mock)
-        candidate = MagicMock()
-        lifecycle_service.persist_manifests = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
-
-        await lifecycle_service._commit_candidate(candidate)
-
-        adopt_mock.assert_called_once_with(candidate)
-        mock_registry.set_manifests.assert_called_once()
-        assert "app_a" in mock_registry.set_manifests.call_args.args[0]
-        lifecycle_service.persist_manifests.assert_awaited_once()
-
     async def test_an_invalid_candidate_commits_nothing(
         self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_registry: MagicMock
     ) -> None:
