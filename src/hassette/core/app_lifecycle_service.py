@@ -278,6 +278,9 @@ class AppLifecycleService(
         for app_key, result in zip(app_keys, results, strict=True):
             if isinstance(result, AppRemovedError):
                 self.logger.debug("Skipping start of app %s: its manifest is gone", app_key)
+            elif isinstance(result, AppBootstrapNotReleasedError):
+                # An expected admission refusal, not a bug, so no traceback.
+                self.logger.error("Error during app initialization: %s", result)
             elif isinstance(result, Exception):
                 self.logger.error("Error during app initialization: %s", result, exc_info=result)
             elif isinstance(result, tuple):
