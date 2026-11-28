@@ -1,6 +1,7 @@
 """Tests for AppChangeDetector."""
 
 from collections.abc import Callable
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -175,6 +176,39 @@ class TestAppChangeDetector:
         assert not changes.has_changes
         assert not changes.has_any_change
         assert not changes.metadata_apps
+
+    def test_manifest_diffed_against_its_deepcopy_reports_no_changes(
+        self, detector: AppChangeDetector, make_manifest: Callable
+    ) -> None:
+        """Equal paths whose lazy caches (`_str`, `_hash`, ...) differ are not a change.
+
+        `pathlib.Path` fills private cache slots on first `str()`/`hash()`, so a deepcopy of a
+        manifest can hold equal paths in a different cache state than the original. The detector
+        compares paths by value, so that never reads as a change (and never restarts the app).
+        """
+        original = {"app1": make_manifest("app1", app_dir=Path("/apps/dir"), full_path=Path("/apps/dir/app1.py"))}
+        current = {key: deepcopy(manifest) for key, manifest in original.items()}
+        manifest = original["app1"]
+        hash(manifest.app_dir)
+        str(manifest.app_dir)
+        hash(manifest.full_path)
+        str(manifest.full_path)
+
+        changes = detector.detect_changes(original, current, frozenset())
+
+        assert not changes.has_any_change
+        assert not changes.reimport_apps
+
+    def test_genuine_app_dir_change_is_still_detected_after_paths_were_hashed(
+        self, detector: AppChangeDetector, make_manifest: Callable
+    ) -> None:
+        original = {"app1": make_manifest("app1", app_dir=Path("/apps/old"))}
+        current = {"app1": make_manifest("app1", app_dir=Path("/apps/new"))}
+        hash(original["app1"].app_dir)
+
+        changes = detector.detect_changes(original, current, frozenset())
+
+        assert changes.reimport_apps == frozenset({"app1"})
 
     def test_detect_orphans(self, detector: AppChangeDetector, make_manifest: Callable) -> None:
         """Test detecting removed apps (orphans)."""
