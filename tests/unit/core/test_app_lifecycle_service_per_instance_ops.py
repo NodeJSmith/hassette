@@ -466,7 +466,9 @@ class TestReloadInstanceFailure:
 
         await lifecycle_service.reload_instance("test_app", "a")  # must not raise
 
-        lifecycle_service._reload_instance_unlocked.assert_awaited_once_with("test_app", "a", False, outcomes=ANY)
+        lifecycle_service._reload_instance_unlocked.assert_awaited_once_with(
+            "test_app", "a", False, outcomes=ANY, release_creation=ANY
+        )
 
     async def test_reload_instance_reraises_blocked_error(
         self,

@@ -112,7 +112,7 @@ class AppReconcilePlannerMixin:
         manual = isinstance(trigger, ManualReload)
         fail_fast = manual and not trigger.wait
         if fail_fast and self._reconcile_lock.busy:
-            raise ReloadBusyError("Another reload is still running")
+            raise ReloadBusyError("Another app start or reload is still running")
         async with self._reconcile_lock:
             if manual and not self.bootstrap_coordinator.is_released():
                 raise AppBootstrapNotReleasedError("Apps cannot be reloaded before bootstrap release")

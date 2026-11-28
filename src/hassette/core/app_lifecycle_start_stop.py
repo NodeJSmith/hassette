@@ -1,7 +1,8 @@
 """AppStartStopMixin — app-level and instance-level start/stop/reload."""
 
+import contextlib
 import typing
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from logging import Logger
 
 from hassette.core.app_lifecycle_common import (
@@ -89,21 +90,55 @@ class AppStartStopMixin:
 
         await self._admit_start(app_key=app_key, admission_mode=admission_mode)
 
-        async with self._reconcile_lock:
-            return await self.start_app_under_reconcile_lock(app_key, force_reload)
+        async with self._creation_hold() as release_creation:
+            return await self._start_app_keyed(app_key, force_reload, release_creation)
+
+    @contextlib.asynccontextmanager
+    async def _creation_hold(self) -> AsyncIterator[Callable[[], None]]:
+        """Hold the reconcile lock while a start or reload creates instances; yield the function that releases it.
+
+        The lock owns the one-module-generation guarantee, which is about which code gets imported, so a path
+        holds it only through the class load and instance creation, then calls the yielded function before
+        ``on_initialize`` runs. Initializations of different apps then overlap, and a reload-all waits only for
+        creations. Releasing twice is a no-op, and leaving the block releases a hold still taken.
+
+        A reload-all's restart set includes every key whose app-key lock is busy, so an app that is still
+        initializing when a reload-all gets the lock is waited for and restarted onto the new code
+        (``_reload_all_restart_keys``). That is why an app created on the old generation may finish initializing
+        after the eviction.
+        """
+        await self._reconcile_lock.acquire()
+        held = True
+
+        def release() -> None:
+            nonlocal held
+            if held:
+                held = False
+                self._reconcile_lock.release()
+
+        try:
+            yield release
+        finally:
+            release()
 
     async def start_app_under_reconcile_lock(
         self, app_key: str, force_reload: bool = False
     ) -> "tuple[InstanceOutcome, ...]":
         """``start_app`` for a caller that already holds the reconcile lock and has passed admission.
 
-        The reconcile lock is not reentrant, so a path that holds it (a reconcile's new apps, bootstrap's start of
-        every app) calls this instead of ``start_app``.
+        The reconcile lock is not reentrant, so a reconcile's new apps call this instead of ``start_app``. The
+        caller keeps the lock through the instances' initialization.
 
         Raises:
             AppRemovedError: The app has no manifest (disabled, or removed from config).
             AppBlockedError: The app is blocked by the ``--app`` filter.
         """
+        return await self._start_app_keyed(app_key, force_reload, None)
+
+    async def _start_app_keyed(
+        self, app_key: str, force_reload: bool, release_creation: "Callable[[], None] | None"
+    ) -> "tuple[InstanceOutcome, ...]":
+        """Take the app-key lock and start the app; ``release_creation`` is called before initialization."""
         async with self._get_app_key_lock(app_key):
             # Re-fetch under the lock: admission (WAIT_FOR_RELEASE awaits AppBootstrapCoordinator's release latch)
             # and the wait for the reconcile lock can both park for a long time, and a reconciliation can remove
@@ -112,7 +147,9 @@ class AppStartStopMixin:
             app_manifest = self._require_manifest(app_key)
             outcomes = self._outcomes_for(app_key, configured_instance_names(app_manifest.app_config))
             try:
-                await self._start_app_unlocked(app_key, app_manifest, force_reload, outcomes=outcomes)
+                await self._start_app_unlocked(
+                    app_key, app_manifest, force_reload, outcomes=outcomes, release_creation=release_creation
+                )
             except AppBlockedError:
                 raise
             except Exception as exc:
@@ -137,7 +174,13 @@ class AppStartStopMixin:
         return sorted(names, key=lambda name: (order.get(name, len(order)), name))
 
     async def _start_app_unlocked(
-        self, app_key: str, app_manifest: "AppManifest", force_reload: bool, *, outcomes: ActionOutcomes
+        self,
+        app_key: str,
+        app_manifest: "AppManifest",
+        force_reload: bool,
+        *,
+        outcomes: ActionOutcomes,
+        release_creation: "Callable[[], None] | None" = None,
     ) -> None:
         """Create instances for an app and await their initialization, recording each configured instance's outcome.
 
@@ -146,6 +189,9 @@ class AppStartStopMixin:
         ``reload_app`` can acquire the app-key lock once and call both the stop and start bodies
         without deadlocking on the non-reentrant ``asyncio.Lock`` (calling the public,
         lock-acquiring `start_app`/`stop_app` from inside an already-held lock would hang).
+
+        ``release_creation``, when given, releases the reconcile lock once the instances are created and before
+        they initialize (``_creation_hold``). A caller that holds the reconcile lock for longer passes none.
         """
         if self.registry.is_blocked(app_key):
             # A blocked app's manifest still exists and still reports a configured instance
@@ -194,6 +240,8 @@ class AppStartStopMixin:
         # ones are skipped but still contribute to the reconciliation's live-ID set, preventing
         # their telemetry rows from being retired.
         instances = self.registry.get_live_apps(app_key)
+        if release_creation is not None:
+            release_creation()
         if instances:
             await self.initialize_instances(
                 app_key, instances, app_manifest, only_names=created_names, outcomes=outcomes
@@ -356,15 +404,19 @@ class AppStartStopMixin:
         await self._admit_start(app_key=app_key, admission_mode=admission_mode)
         # Acquire the reconcile lock, then the app-key lock once, and call the unlocked stop/start bodies directly —
         # calling the public stop_app()/start_app() here (each of which also acquires this
-        # lock) would deadlock on the non-reentrant asyncio.Lock.
-        async with self._reconcile_lock, self._get_app_key_lock(app_key):
+        # lock) would deadlock on the non-reentrant asyncio.Lock. The stop half takes no part in the module
+        # generation, but the lock order (reconcile, then key) means it runs under the reconcile lock the create
+        # half needs; the lock is released before the instances initialize.
+        async with self._creation_hold() as release_creation, self._get_app_key_lock(app_key):
             outcomes = self._outcomes_for(app_key, self._stop_targets(app_key))
             try:
                 await self._stop_app_unlocked(app_key, outcomes=outcomes)
 
                 app_manifest = self._require_manifest(app_key, outcomes.snapshot())
                 outcomes.begin_create_half(configured_instance_names(app_manifest.app_config))
-                await self._start_app_unlocked(app_key, app_manifest, force_reload, outcomes=outcomes)
+                await self._start_app_unlocked(
+                    app_key, app_manifest, force_reload, outcomes=outcomes, release_creation=release_creation
+                )
             except (AppBlockedError, AppRemovedError):
                 # The stop above already ran — a blocked-but-running instance (e.g. left over
                 # from before this guard existed, or from an --app filter change that never
@@ -399,6 +451,7 @@ class AppStartStopMixin:
         force_reload: bool = False,
         *,
         outcomes: ActionOutcomes,
+        release_creation: "Callable[[], None] | None" = None,
     ) -> None:
         """Load the class, create, and initialize the instance ``instance_name``, recording its outcome.
 
@@ -422,6 +475,9 @@ class AppStartStopMixin:
 
         An instance flagged as needing a hassette restart is the exception: it is recorded as refused and
         returns without raising or logging (see the check below for why).
+
+        ``release_creation``, when given, releases the reconcile lock once the instance is created and before it
+        initializes (``_creation_hold``).
         """
         if self.registry.is_blocked(app_key):
             raise AppBlockedError(f"App {app_key!r} is blocked by the --app filter", outcomes=outcomes.snapshot())
@@ -447,6 +503,9 @@ class AppStartStopMixin:
         registered = await self._record_created(app_key, {instance_name: created}, outcomes=outcomes)
         if isinstance(created, Exception) or instance_name not in registered:
             return
+
+        if release_creation is not None:
+            release_creation()
 
         # initialize_instances() settles its own init failures (shutdown_instance with a cause) and
         # doesn't raise them, and nothing before inst.initialize() raises (the STARTING write logs a failed
@@ -524,10 +583,12 @@ class AppStartStopMixin:
         """
         self.logger.debug("Reloading instance %s of app %s", instance_name, app_key)
         await self._admit_start(app_key=app_key, admission_mode=admission_mode)
-        async with self._reconcile_lock, self._get_app_key_lock(app_key):
+        async with self._creation_hold() as release_creation, self._get_app_key_lock(app_key):
             outcomes = self._outcomes_for(app_key, [instance_name])
             try:
-                await self._reload_instance_unlocked(app_key, instance_name, force_reload, outcomes=outcomes)
+                await self._reload_instance_unlocked(
+                    app_key, instance_name, force_reload, outcomes=outcomes, release_creation=release_creation
+                )
             except (AppBlockedError, AppRemovedError):
                 # The stop half of the reload may already have run (see _reload_instance_unlocked) — only
                 # the restart is refused, and the caller must see that refusal rather than a
@@ -541,11 +602,18 @@ class AppStartStopMixin:
             return outcomes.finish()
 
     async def _reload_instance_unlocked(
-        self, app_key: str, instance_name: str, force_reload: bool = False, *, outcomes: ActionOutcomes
+        self,
+        app_key: str,
+        instance_name: str,
+        force_reload: bool = False,
+        *,
+        outcomes: ActionOutcomes,
+        release_creation: "Callable[[], None] | None" = None,
     ) -> None:
         """Stop and reinitialize a single instance, recording its outcome.
 
         Caller must hold ``self._get_app_key_lock(app_key)``; ``reload_instance`` takes it.
+        ``release_creation`` is passed to ``_create_instance_unlocked``.
         """
         app_manifest = self._require_manifest(app_key)
 
@@ -555,7 +623,9 @@ class AppStartStopMixin:
 
         await self._stop_instance_unlocked(app_key, instance_name, outcomes=outcomes)
         outcomes.begin_create_half([instance_name])
-        await self._create_instance_unlocked(app_key, instance_name, app_manifest, force_reload, outcomes=outcomes)
+        await self._create_instance_unlocked(
+            app_key, instance_name, app_manifest, force_reload, outcomes=outcomes, release_creation=release_creation
+        )
 
     async def stop_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
         """Stop and remove a single instance for a given app key and name.
@@ -611,7 +681,7 @@ class AppStartStopMixin:
 
         await self._admit_start(app_key=app_key, admission_mode=admission_mode)
 
-        async with self._reconcile_lock, self._get_app_key_lock(app_key):
+        async with self._creation_hold() as release_creation, self._get_app_key_lock(app_key):
             # Re-fetch under the lock — mirrors start_app()'s stale-manifest race guard.
             app_manifest = self._require_manifest(app_key)
             outcomes = self._outcomes_for(app_key, [instance_name])
@@ -624,7 +694,9 @@ class AppStartStopMixin:
                     )
                     outcomes.succeeded(instance_name, ALREADY_RUNNING_REASON)
                 else:
-                    await self._create_instance_unlocked(app_key, instance_name, app_manifest, outcomes=outcomes)
+                    await self._create_instance_unlocked(
+                        app_key, instance_name, app_manifest, outcomes=outcomes, release_creation=release_creation
+                    )
             except AppBlockedError:
                 raise
             except Exception as exc:

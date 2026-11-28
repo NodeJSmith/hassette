@@ -279,7 +279,7 @@ class TestStartApps:
             if app_key == "app_a":
                 raise asyncio.CancelledError()
 
-        lifecycle_service.start_app_under_reconcile_lock = AsyncMock(side_effect=maybe_cancel)
+        lifecycle_service.start_app = AsyncMock(side_effect=maybe_cancel)
 
         with pytest.raises(asyncio.CancelledError):
             await lifecycle_service.start_apps()

@@ -140,5 +140,5 @@ async def test_a_start_or_reload_during_a_reload_is_rejected(
         return
     assert response.status_code == 409, response.text
     assert response.json()["code"] == "action_in_progress"
-    assert response.json()["detail"] == "A reload is still running"
+    assert response.json()["detail"] == "An app start or reload is still running"
     getattr(handler, method).assert_not_awaited()

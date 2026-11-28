@@ -193,12 +193,13 @@ class TestStartAppsErrorAggregation:
 
         started: list[str] = []
 
-        async def fake_start_app(app_key: str) -> None:
+        async def fake_start_app(app_key: str, *, admission_mode: AppAdmissionMode) -> None:
+            assert admission_mode is AppAdmissionMode.REJECT_IF_UNRELEASED
             if app_key == "app_a":
                 raise RuntimeError("app_a exploded")
             started.append(app_key)
 
-        lifecycle_service.start_app_under_reconcile_lock = fake_start_app  # pyright: ignore[reportAttributeAccessIssue]
+        lifecycle_service.start_app = fake_start_app  # pyright: ignore[reportAttributeAccessIssue]
 
         # Should not raise despite app_a's failure.
         await lifecycle_service.start_apps()

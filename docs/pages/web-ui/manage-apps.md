@@ -86,7 +86,7 @@ These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/rel
 4. Forgets every module loaded from your app directories, helpers included.
 5. Starts those apps again, so each one imports the current code.
 
-It also stops apps the new config removed or disabled, and starts apps it added (unless they have `autostart = false`). An app you stopped by hand stays stopped, and it imports the new code when you start it. While the reload runs, starting or reloading a single app answers that a reload is still running; try again once it finishes. Apps that import each other's modules share one copy of them after the reload.
+It also stops apps the new config removed or disabled, and starts apps it added (unless they have `autostart = false`). An app you stopped by hand stays stopped, and it imports the new code when you start it. While the reload runs, starting or reloading a single app answers that an app start or reload is still running; try again once it finishes. Apps that import each other's modules share one copy of them after the reload.
 
 !!! warning "Module-level code runs again"
     Each app module and helper is imported fresh, so code at the top level of a file runs on every Reload all. A helper that starts a thread, opens a session or registers an `atexit` hook at import time does it again, and the copy from the previous import isn't cleaned up. Do that work in an app's `on_initialize` instead, where `on_shutdown` can undo it.
@@ -95,7 +95,7 @@ Reload all refuses, and stops nothing, when:
 
 - `hassette.toml` is invalid. The message names each error.
 - A file it would import has a syntax error. The message gives the file, relative to its app directory, and the line: `helpers/notify.py:12: invalid syntax`.
-- Another reload, or an action on one of the apps it restarts, is still running.
+- Another app start or reload, or an action on one of the apps it restarts, is still running.
 - Hassette is still starting up and hasn't started the apps yet.
 
 The syntax check covers the files Hassette knows it will import: modules already loaded from your app directories and each enabled app's own file. Two cases fall outside it. A helper no app had imported before isn't checked, and neither is a file broken while the reload waits for another action. The apps that import such a file go `FAILED` with the import error, and the other apps still start.

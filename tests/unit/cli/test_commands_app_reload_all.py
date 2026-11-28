@@ -168,7 +168,7 @@ class TestReloadAll:
         [
             ("reload_syntax_error", "helpers/notify.py:12: invalid syntax"),
             ("reload_config_invalid", "The configuration is invalid: apps.door.filename: Field required"),
-            ("action_in_progress", "Another reload is still running"),
+            ("action_in_progress", "Another app start or reload is still running"),
         ],
     )
     def test_a_refusal_exits_1_with_its_detail(
