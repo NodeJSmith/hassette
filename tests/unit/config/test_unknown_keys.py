@@ -12,13 +12,6 @@ DOCS_DIR = Path(__file__).parents[3] / "docs"
 DOCS_SITE_VERSION_ROOT = "https://hassette.readthedocs.io/en/stable/"
 
 
-@pytest.fixture
-def cfg(tmp_path: Path) -> Path:
-    path = tmp_path / "cfg"
-    path.mkdir()
-    return path
-
-
 def load(cfg: Path, *, toml: str = "", dotenv: str = "", env: dict[str, str] | None = None) -> HassetteConfig:
     (cfg / "hassette.toml").write_text(toml, encoding="utf-8")
     (cfg / ".env").write_text(dotenv, encoding="utf-8")

@@ -15,6 +15,13 @@ from hassette.core.app_change_detector import (
 from tests.support.factories import make_change_set
 
 
+def detect_with_file_change(
+    detector: AppChangeDetector, original: dict[str, AppManifest], current: dict[str, AppManifest], changed_path: Path
+):
+    """Run `detect_changes` as the file watcher does, reporting `changed_path` as the one file that changed."""
+    return detector.detect_changes(original, current, changed_file_paths=frozenset({changed_path}))
+
+
 class TestAppConfigPathPattern:
     """APP_CONFIG_PATH_PATTERN must match `.app_config` as a full path segment, not as a
     substring of a longer field name — the same substring-matching pitfall documented on
@@ -265,7 +272,7 @@ class TestAppChangeDetector:
         original = {"app1": make_manifest("app1", full_path=changed_path, app_config=original_config)}
         current = {"app1": make_manifest("app1", full_path=changed_path, app_config=current_config)}
 
-        changes = detector.detect_changes(original, current, changed_file_paths=frozenset({changed_path}))
+        changes = detect_with_file_change(detector, original, current, changed_path)
 
         assert changes.file_changed_apps == frozenset({"app1"})
         assert "app1" not in changes.reload_apps
@@ -447,7 +454,7 @@ class TestAppChangeDetector:
         original = {"app1": make_manifest("app1", full_path=changed_path, class_name="Old")}
         current = {"app1": make_manifest("app1", full_path=changed_path, class_name="New")}
 
-        changes = detector.detect_changes(original, current, changed_file_paths=frozenset({changed_path}))
+        changes = detect_with_file_change(detector, original, current, changed_path)
 
         assert changes.file_changed_apps == frozenset({"app1"})
         assert not changes.reimport_field_apps
@@ -563,7 +570,7 @@ class TestAppChangeDetector:
             "app4": make_manifest("app4"),  # new app
         }
 
-        changes = detector.detect_changes(original, current, changed_file_paths=frozenset({changed_path}))
+        changes = detect_with_file_change(detector, original, current, changed_path)
 
         assert changes.orphans == frozenset({"app1"})
         assert changes.new_apps == frozenset({"app4"})

@@ -4,20 +4,14 @@ from pathlib import Path
 import pytest
 
 from hassette import HassetteConfig
+from tests.unit.config.test_toml_merge_config import write_toml
 
 APP_A = '[apps.kitchen]\nfilename = "kitchen.py"\nclass_name = "Kitchen"\nconfig = {instance_name = "kitchen"}\n'
 APP_B = '[apps.porch]\nfilename = "porch.py"\nclass_name = "Porch"\nconfig = {instance_name = "porch"}\n'
 
 
-@pytest.fixture
-def cfg(tmp_path: Path) -> Path:
-    path = tmp_path / "cfg"
-    path.mkdir()
-    return path
-
-
-def write_toml(cfg: Path, text: str) -> None:
-    (cfg / "hassette.toml").write_text(text, encoding="utf-8")
+def write_cfg_toml(cfg: Path, text: str) -> None:
+    write_toml(cfg / "hassette.toml", text)
 
 
 def adopt_reload(config: HassetteConfig) -> None:
@@ -25,12 +19,12 @@ def adopt_reload(config: HassetteConfig) -> None:
 
 
 def test_adopts_app_manifests_and_keeps_process_settings(cfg: Path) -> None:
-    write_toml(cfg, f"base_url = 'http://a:8123'\n[logging]\napps = 'INFO'\n[web_api]\nport = 8100\n{APP_A}")
+    write_cfg_toml(cfg, f"base_url = 'http://a:8123'\n[logging]\napps = 'INFO'\n[web_api]\nport = 8100\n{APP_A}")
     live = HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg)})
     live.set_validated_app_manifests()
     assert set(live.apps.manifests) == {"kitchen"}
 
-    write_toml(cfg, f"base_url = 'http://b:8123'\n[logging]\napps = 'DEBUG'\n[web_api]\nport = 8200\n{APP_B}")
+    write_cfg_toml(cfg, f"base_url = 'http://b:8123'\n[logging]\napps = 'DEBUG'\n[web_api]\nport = 8200\n{APP_B}")
     adopt_reload(live)
 
     assert set(live.apps.manifests) == {"porch"}
@@ -40,11 +34,11 @@ def test_adopts_app_manifests_and_keeps_process_settings(cfg: Path) -> None:
 
 
 def test_adopts_only_apps_filter(cfg: Path) -> None:
-    write_toml(cfg, "")
+    write_cfg_toml(cfg, "")
     live = HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg)})
     assert live.only_apps == ()
 
-    write_toml(cfg, 'only_apps = ["porch"]\n')
+    write_cfg_toml(cfg, 'only_apps = ["porch"]\n')
     adopt_reload(live)
 
     assert live.only_apps == ("porch",)
@@ -52,7 +46,7 @@ def test_adopts_only_apps_filter(cfg: Path) -> None:
 
 
 def test_keeps_init_kwargs_and_load_inputs(cfg: Path) -> None:
-    write_toml(cfg, "")
+    write_cfg_toml(cfg, "")
     live = HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg)}, only_apps=("kitchen",))
     inputs = live._load_inputs
 
@@ -63,9 +57,9 @@ def test_keeps_init_kwargs_and_load_inputs(cfg: Path) -> None:
 
 
 def test_logs_names_not_values_of_settings_that_need_a_restart(cfg: Path, caplog: pytest.LogCaptureFixture) -> None:
-    write_toml(cfg, "base_url = 'http://a:8123'\n")
+    write_cfg_toml(cfg, "base_url = 'http://a:8123'\n")
     live = HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg)})
-    write_toml(cfg, "base_url = 'http://secret-host:8123'\n")
+    write_cfg_toml(cfg, "base_url = 'http://secret-host:8123'\n")
 
     with caplog.at_level(logging.INFO, logger="hassette.config.config"):
         adopt_reload(live)
@@ -76,9 +70,9 @@ def test_logs_names_not_values_of_settings_that_need_a_restart(cfg: Path, caplog
 
 
 def test_unchanged_process_settings_log_nothing(cfg: Path, caplog: pytest.LogCaptureFixture) -> None:
-    write_toml(cfg, APP_A)
+    write_cfg_toml(cfg, APP_A)
     live = HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg)})
-    write_toml(cfg, APP_B)
+    write_cfg_toml(cfg, APP_B)
 
     with caplog.at_level(logging.INFO, logger="hassette.config.config"):
         adopt_reload(live)
