@@ -29,6 +29,10 @@ from hassette.exceptions import ConfigError, FatalError
 DEFAULT_TIMEOUT = 10.0
 RELOAD_ALL_READ_TIMEOUT_SECONDS = 120.0
 """Read timeout of a ``reload --all`` that doesn't wait: restarting every app takes longer than ``DEFAULT_TIMEOUT``."""
+RELOAD_ALL_WAIT_READ_TIMEOUT_SECONDS = 600.0
+"""Read timeout of ``reload --all --wait``: the server may hold the request behind another reload or app action
+(each bounded by the app startup and shutdown timeouts) before running its own restart, so it gets several times
+``RELOAD_ALL_READ_TIMEOUT_SECONDS``. It stays finite so a server that never answers can't block the CLI forever."""
 
 APP_GRID_PATH = "/api/telemetry/app-grid"
 RELOAD_ALL_PATH = "/api/apps/reload"
@@ -187,9 +191,13 @@ class HassetteCLIClient:
                 response = self._client.post(path, params=params, timeout=request_timeout)
         except httpx.ConnectError as exc:
             self.errors.handle_network_error(f"Connection refused: {self.display_url} ({exc})")
+        except httpx.ReadTimeout:
+            read_seconds = httpx.Timeout(request_timeout).read
+            self.errors.handle_network_error(f"{self.display_url} gave no answer within {read_seconds}s")
         except httpx.TimeoutException:
+            connect_seconds = httpx.Timeout(request_timeout).connect
             self.errors.handle_network_error(
-                f"Request timed out after {self.timeout}s connecting to {self.display_url}"
+                f"Request timed out after {connect_seconds}s connecting to {self.display_url}"
             )
         except httpx.RequestError as exc:
             self.errors.handle_network_error(f"Network error: {exc}")
@@ -323,10 +331,13 @@ class HassetteCLIClient:
     def post_reload_all(self, *, wait: bool) -> ReloadAllResponse:
         """POST ``/api/apps/reload``, the reload-all, with a read timeout long enough for every app to restart.
 
-        Connecting still fails after ``self.timeout``. Reading waits with no limit under ``wait`` (the server may
-        hold the request behind another reload) and for ``RELOAD_ALL_READ_TIMEOUT_SECONDS`` otherwise.
+        Connecting still fails after ``self.timeout``. Reading waits ``RELOAD_ALL_READ_TIMEOUT_SECONDS`` without
+        ``wait`` and ``RELOAD_ALL_WAIT_READ_TIMEOUT_SECONDS`` with it, since the server may hold a waiting request
+        behind another reload or app action before running its own. When the read timeout expires the CLI exits 2
+        with "gave no answer within Ns". The reload may still be running or may have finished on the server, so
+        check the app list for each app's status.
         """
-        read_timeout = None if wait else RELOAD_ALL_READ_TIMEOUT_SECONDS
+        read_timeout = RELOAD_ALL_WAIT_READ_TIMEOUT_SECONDS if wait else RELOAD_ALL_READ_TIMEOUT_SECONDS
         timeout = httpx.Timeout(self.timeout, read=read_timeout)
         params = {"wait": "true"} if wait else None
         return self._parse_mutation(

@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from hassette_wire import AppReloadResult, InstanceOutcome, ReloadAllCounts, ReloadAllResponse
 
-from hassette.cli.client import RELOAD_ALL_READ_TIMEOUT_SECONDS
+from hassette.cli.client import RELOAD_ALL_READ_TIMEOUT_SECONDS, RELOAD_ALL_WAIT_READ_TIMEOUT_SECONDS
 from hassette.cli.commands.app import cmd_app_reload
 from hassette.cli.context import CLIContext
 from tests.unit.cli.conftest import (
@@ -185,7 +185,10 @@ class TestReloadAll:
 class TestReloadAllTimeouts:
     @pytest.mark.parametrize(
         ("wait", "read_timeout", "expected_params"),
-        [(False, RELOAD_ALL_READ_TIMEOUT_SECONDS, None), (True, None, {"wait": "true"})],
+        [
+            (False, RELOAD_ALL_READ_TIMEOUT_SECONDS, None),
+            (True, RELOAD_ALL_WAIT_READ_TIMEOUT_SECONDS, {"wait": "true"}),
+        ],
         ids=["no-wait", "wait"],
     )
     def test_read_timeout_and_query(

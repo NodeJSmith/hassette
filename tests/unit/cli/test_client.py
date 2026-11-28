@@ -552,6 +552,27 @@ class TestNetworkErrors:
             client.get(HEALTH_ENDPOINT, SimpleModel)
         assert exc_info.value.code == 2
 
+    def test_read_timeout_reports_the_request_read_timeout(self, capsys: pytest.CaptureFixture[str]) -> None:
+        config = make_host_port_config()
+        transport = make_transport(raise_exc=httpx.ReadTimeout)
+        client = HassetteCLIClient(config, json_mode=True, transport=transport)
+        with pytest.raises(SystemExit) as exc_info:
+            client._send("POST", "/x", timeout=httpx.Timeout(3.0, read=120.0))
+        assert exc_info.value.code == 2
+        detail = json.loads(capsys.readouterr().out)["detail"]
+        assert "no answer within 120.0s" in detail
+        assert "connecting" not in detail
+
+    def test_connect_timeout_reports_the_request_connect_timeout(self, capsys: pytest.CaptureFixture[str]) -> None:
+        config = make_host_port_config()
+        transport = make_transport(raise_exc=httpx.ConnectTimeout)
+        client = HassetteCLIClient(config, json_mode=True, transport=transport)
+        with pytest.raises(SystemExit) as exc_info:
+            client._send("POST", "/x", timeout=httpx.Timeout(3.0, read=120.0))
+        assert exc_info.value.code == 2
+        detail = json.loads(capsys.readouterr().out)["detail"]
+        assert "after 3.0s connecting to" in detail
+
     def test_timeout_json_mode_null_status(self, capsys: pytest.CaptureFixture[str]) -> None:
         config = make_host_port_config()
         transport = make_transport(raise_exc=httpx.TimeoutException)
