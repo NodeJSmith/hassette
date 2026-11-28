@@ -21,7 +21,7 @@ import hassette.core.app_lifecycle_changes as app_lifecycle_changes
 from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle_changes import AppRestart
 from hassette.core.app_lifecycle_common import ActionOutcomes
-from hassette.core.file_watcher import STEP_MILLISECONDS
+from hassette.core.file_watcher import DEBOUNCE_MILLISECONDS
 from hassette.events import HassetteAppStateEvent
 from hassette.exceptions import ReloadBusyError, ReloadConfigInvalidError, ReloadSyntaxError
 from hassette.schemas.app_outcomes import OutcomeResult
@@ -32,7 +32,6 @@ from tests.support.harness import preserve_config
 from tests.support.helpers import (
     create_app_manifest,
     emit_change_and_wait_for_app_status,
-    wire_up_app_state_listener,
     write_app,
     write_app_toml,
 )
@@ -105,7 +104,6 @@ class ReconcileObserver:
 
     transitions: list[tuple[str, ResourceStatus]] = field(default_factory=list)
     completed: int = 0
-    watcher_events: int = 0
 
     @classmethod
     async def attach(cls, harness: HassetteHarness) -> "ReconcileObserver":
@@ -119,12 +117,8 @@ class ReconcileObserver:
         async def on_completed() -> None:
             observer.completed += 1
 
-        async def on_watcher() -> None:
-            observer.watcher_events += 1
-
         await bus.on_app_state_changed(handler=on_state, name="tests.reload_all.observer.state")
         await bus.on(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED, handler=on_completed, name="tests.reload_all.done")
-        await bus.on(topic=Topic.HASSETTE_EVENT_FILE_WATCHER, handler=on_watcher, name="tests.reload_all.watcher")
         return observer
 
     def count(self, app_key: str, status: ResourceStatus) -> int:
@@ -310,7 +304,7 @@ class TestManualReloadAll(ReloadAllTestBase):
         try:
             with pytest.raises(ReloadBusyError) as info:
                 await asyncio.wait_for(self.app_handler.reload_all(), timeout=1)
-            assert str(info.value) == "Another reload is still running"
+            assert str(info.value) == "Another app start or reload is still running"
         finally:
             lock.release()
         assert self.running(manifest.app_key) is before
@@ -559,6 +553,65 @@ class TestManualReloadAll(ReloadAllTestBase):
         assert module_value(self.running(restarted.app_key)) == 2
         assert module_value(self.running(parked.app_key)) == 2
 
+    def gate_initialization(self, monkeypatch: pytest.MonkeyPatch, gate: asyncio.Event) -> "dict[str, asyncio.Event]":
+        """Hold every app's ``on_initialize`` until ``gate`` is set; the returned events say which apps reached it."""
+        lifecycle = self.app_handler.lifecycle
+        entered: dict[str, asyncio.Event] = {}
+        initialize = lifecycle.initialize_instances
+
+        async def gated_initialize(app_key: str, *args: object, **kwargs: object) -> None:
+            entered.setdefault(app_key, asyncio.Event()).set()
+            await gate.wait()
+            await initialize(app_key, *args, **kwargs)  # pyright: ignore[reportArgumentType]
+
+        monkeypatch.setattr(lifecycle, "initialize_instances", gated_initialize)
+        return entered
+
+    async def test_two_apps_initialize_at_the_same_time(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Starts of different apps hold the reconcile lock only to create instances, so they initialize together."""
+        self.write_helper("VALUE = 1\n")
+        first, second = await self.deploy("raovfirst", "raovsecond")
+        await self.app_handler.stop_app(first.app_key)
+        await self.app_handler.stop_app(second.app_key)
+        gate = asyncio.Event()
+        entered = self.gate_initialization(monkeypatch, gate)
+
+        starts = [asyncio.create_task(self.app_handler.start_app(key)) for key in (first.app_key, second.app_key)]
+        try:
+            await wait_for(
+                lambda: len(entered) == 2, timeout=RELOAD_WAIT_SECONDS, desc="both apps to reach initialization"
+            )
+            assert not self.app_handler.is_reload_running(), "Initialization runs outside the reconcile lock"
+        finally:
+            gate.set()
+        await asyncio.wait_for(asyncio.gather(*starts), timeout=RELOAD_WAIT_SECONDS)
+
+        assert module_value(self.running(first.app_key)) == 1
+        assert module_value(self.running(second.app_key)) == 1
+
+    async def test_a_reload_all_restarts_an_app_that_is_still_initializing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A start created before the reload-all but still initializing is waited for, then restarted on new code."""
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("raovslow")
+        await self.app_handler.stop_app(manifest.app_key)
+        gate = asyncio.Event()
+        entered = self.gate_initialization(monkeypatch, gate)
+
+        start = asyncio.create_task(self.app_handler.start_app(manifest.app_key))
+        await wait_for(lambda: manifest.app_key in entered, timeout=RELOAD_WAIT_SECONDS, desc="the app to initialize")
+        self.write_helper("VALUE = 2\n")
+        reload_all = asyncio.create_task(self.app_handler.reload_all(wait=True))
+        key_lock = self.app_handler.lifecycle._get_app_key_lock(manifest.app_key)
+        await wait_for(
+            lambda: key_lock.claims == 2, timeout=RELOAD_WAIT_SECONDS, desc="the reload-all waiting for the app's lock"
+        )
+        gate.set()
+        await asyncio.wait_for(asyncio.gather(start, reload_all), timeout=RELOAD_WAIT_SECONDS)
+
+        assert module_value(self.running(manifest.app_key)) == 2
+
 
 class TestWatcherReloadAll(ReloadAllTestBase):
     """The file watcher's half: a helper edit reloads every app; a syntax error reloads none of them."""
@@ -642,49 +695,42 @@ class TestWatcherReloadAll(ReloadAllTestBase):
 
 
 class TestRealWatcherBurst(ReloadAllTestBase):
-    """A burst of saves through the real ``FileWatcherService`` (watchfiles) reloads every app once."""
+    """A burst of saves through the real ``FileWatcherService`` (watchfiles) ends with every app on the settled tree.
+
+    The watcher may split a burst across polls, so the burst can cost more than one reload (spec 162 D5 accepts
+    that). The test shows the outcome, which is the same however the watcher splits it.
+    """
 
     with_real_watcher: ClassVar[bool] = True
 
-    async def quiet(self, observer: ReconcileObserver) -> None:
-        """Wait out the watcher's own follow-up events until the reconcile lock is free and none are still due.
+    def runs_value(self, app_key: str, value: int) -> bool:
+        """Whether ``app_key`` is running and its helper is at ``value``."""
+        app = self.app_handler.registry.get(app_key)
+        return app is not None and app.status is ResourceStatus.RUNNING and module_value(app) == value
 
-        The watcher emits a change after the next poll that finds nothing newly changed, so a split burst's second
-        event arrives within a couple of polls of the first.
-        """
-        # timing: absence of a late watcher event can only be shown by waiting out the polls that could carry it
-        await asyncio.sleep(STEP_MILLISECONDS * 3 / 1000)
-        await wait_for(self.is_idle, timeout=RELOAD_WAIT_SECONDS, desc="the reconcile to release its lock")
-
-    async def test_a_burst_of_saves_reloads_every_app_once_on_the_final_helper(self) -> None:
+    async def test_a_burst_of_saves_ends_with_every_app_on_the_final_helper(self) -> None:
         other_helper = f"helper_{os.urandom(4).hex()}"
         self.write_helper("VALUE = 1\n")
         write_app(self.app_dir, f"{other_helper}.py", "VALUE = 1\n")
         first, second = self.write_apps("rabfirst", "rabsecond", helpers={"rabsecond": other_helper})
+        written_at = asyncio.get_running_loop().time()
         keys = (first.app_key, second.app_key)
-        observer = await ReconcileObserver.attach(self.harness)
-        running = {key: asyncio.Event() for key in keys}
-        for key, reached in running.items():
-            await wire_up_app_state_listener(self.harness.hassette.bus, reached, key, ResourceStatus.RUNNING)
         # The apps start from the watcher's own event for the files just written.
-        await asyncio.wait_for(asyncio.gather(*(reached.wait() for reached in running.values())), RELOAD_WAIT_SECONDS)
-        await self.quiet(observer)
-        completed_before, watcher_before = observer.completed, observer.watcher_events
-        starts_before = {key: observer.count(key, ResourceStatus.RUNNING) for key in keys}
+        for key in keys:
+            await wait_for(lambda key=key: self.runs_value(key, 1), timeout=RELOAD_WAIT_SECONDS, desc=f"{key} to start")
+        await wait_for(self.is_idle, timeout=RELOAD_WAIT_SECONDS, desc="the start's reconcile to release its lock")
+        # timing: a save of a file the watcher saw change less than its grouping window ago is absorbed into that
+        # group and never emitted, and nothing observable says the window has closed
+        await asyncio.sleep(max(0.0, written_at + DEBOUNCE_MILLISECONDS / 1000 - asyncio.get_running_loop().time()))
 
         # Several saves of both helpers in a row with no await between them: one burst inside a watcher poll.
         for revision in range(2, 8):
             self.write_helper(f"VALUE = {revision}\n")
             write_app(self.app_dir, f"{other_helper}.py", f"VALUE = {revision}\n")
-        await wait_for(
-            lambda: observer.completed > completed_before,
-            timeout=RELOAD_WAIT_SECONDS,
-            desc="the burst's reconcile to complete",
-        )
-        await self.quiet(observer)
 
-        assert observer.watcher_events - watcher_before == 1, "The watcher grouped the burst into one event"
-        assert observer.completed - completed_before == 1
         for key in keys:
-            assert observer.count(key, ResourceStatus.RUNNING) - starts_before[key] == 1
-            assert module_value(self.running(key)) == 7
+            await wait_for(
+                lambda key=key: self.runs_value(key, 7),
+                timeout=RELOAD_WAIT_SECONDS,
+                desc=f"{key} to run on the final helper",
+            )
