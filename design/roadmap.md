@@ -57,7 +57,6 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 
 | Initiative | Milestone / pool | Why here |
 |---|---|---|
-| **App reload without restart** | *App Reload Without Restart* (brief: `design/research/2026-11-27-helper-module-reload/`) | hautomate restarts its container on every deploy, because a reload never picks up a changed shared helper, and one restart dropped a button press. #1697 (idempotent import, evict-and-reimport) comes first, then an in-process reload-all (#4498). The precise dependency reload (#4141) stays parked out of the milestone. After Declared entity parity, which is small and which the hautomate migration is waiting on |
 | **Owned state durability** | *Owned State Durability* (brief: `design/research/2026-11-19-persistence-model/`) | Recovery paths reset app-declared switches (#4284 stores them in `hassette.db`) and delete `self.cache` files that real apps use as durable state. Includes the `self.cache` → `self.store` breaking change, so it lands before 1.0. Hardening the store layer comes first; everything else follows it |
 | **Testing API redesign** | *Testing API Redesign* (tracker #1336) | Breaking changes to `hassette.testing` belong before 1.0 |
 | **Module boundaries** | *Module Boundaries* (parent #633) | Enforce the layer map with no exceptions, split `core/` into subpackages, clear the 800-line backlog so HSL102 can block. Mostly mechanical, so it fits between bigger PRs. After the testing redesign, which reshapes `recording_api.py` (#2731) |
@@ -68,6 +67,7 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 
 | Initiative | Milestone / pool | Blocked on / note |
 |---|---|---|
+| **App reload without restart** | *App Reload Without Restart* (briefs: `design/research/2026-11-27-helper-module-reload/`; reload-all prior art linked from #4527) | hautomate restarts its container on every deploy (a ~16 s listener gap; one restart dropped a button press), but that workaround works. Moved out of Next after PR #4525 was closed unmerged: building reload-all (#4498) on the current reconcile model kept hitting its foundation, so the app-lifecycle reconcile rework (#4527) comes first and needs a sketch. The precise dependency reload (#4141) stays parked out of the milestone |
 | **HACS webhooks & templates** | pool: #594, #46 (`epic:hacs`) | Webhooks (#594), `@template` (#46), HACS default store. Unblocked: app-declared entities (#3993) shipped 2026-11-24 |
 | **DB as source of truth** | *DB as Source of Truth* | Design: `design/specs/132-db-source-of-truth/design.md`. #2695 lands first; the tail (WS invalidations, snapshot mode) is frontend-heavy. Makes the seed scripts servable to the UI |
 | **v1.0 release** | pool: `release:v1.0.0` | Tag after the testing redesign and every planned breaking change (e.g. `self.cache` → `self.store` in Owned state durability) |
@@ -87,7 +87,7 @@ testing redesign + all breaking changes ──> v1.0 tag
 #1446 projector ──> #2890 mixed-instance scenario ──> #2996 snapshot mode
 #2989 seed anchor ──> #2996 snapshot mode
 #3231 layer map ──> #3965 core subpackages
-#1697 import semantics ──> #4498 reload-all ──> #4141 dependency reload (parked)
+#1697 import semantics ──> #4527 reconcile rework ──> #4498 reload-all ──> #4141 dependency reload (parked)
 testing redesign (#2731), #2333, #2730, #3966 ──> #3967 HSL102 blocking
 ```
 
