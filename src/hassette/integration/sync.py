@@ -131,9 +131,9 @@ class IntegrationSyncFacade(Resource):
                 key,
                 name=name,
                 device_class=device_class,
-                default_entity_id=default_entity_id,
-                entity_category=entity_category,
                 icon=icon,
+                entity_category=entity_category,
+                default_entity_id=default_entity_id,
             )
         )
 

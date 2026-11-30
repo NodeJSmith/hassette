@@ -222,7 +222,7 @@ async def replace_instance_set(
 async def update_state(
     db: "aiosqlite.Connection", app_key: str, instance_name: str, declaration: Declaration, state: EntityState
 ) -> int:
-    """Write a switch's or sensor's value and attributes to its existing row.
+    """Write a stateful entity's value and attributes to its existing row.
 
     Returns:
         The number of rows updated: 0 when the row doesn't exist.

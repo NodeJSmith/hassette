@@ -326,7 +326,7 @@ class IntegrationService(Resource):
             ValueError: ``platform`` isn't ``button`` or ``switch``, or ``value`` doesn't suit it.
         """
         resolved = IntegrationPlatform(platform)
-        if resolved in (IntegrationPlatform.SENSOR, IntegrationPlatform.BINARY_SENSOR):
+        if resolved not in (IntegrationPlatform.BUTTON, IntegrationPlatform.SWITCH):
             raise ValueError(f"a {resolved} takes no commands")
         if resolved is IntegrationPlatform.SWITCH and not isinstance(value, bool):
             raise ValueError(f"a switch command needs a bool value, got {value!r}")
