@@ -98,7 +98,10 @@ After the instance stops, reading or setting its handles' state raises `Integrat
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:unavailable"
 ```
 
-The entity's value and attributes are cleared, and the next `set()` makes it available again with the value it brings. Clearing the value also clears what Hassette stores for the entity. A switch that holds the app's own setting, rather than a device's state, loses its saved on/off this way, so mark one unavailable only if the app can rebuild that setting itself and `set()` it again. Calling `set_unavailable()` on an entity that is already unavailable writes nothing.
+!!! warning "Marking a setting switch unavailable erases the setting"
+    `set_unavailable()` clears the value Hassette stores for the entity. A switch that holds the app's own setting, rather than a device's state, loses its saved on/off, and a restart doesn't bring it back. Mark one unavailable only if the app can rebuild that setting itself and `set()` it again.
+
+The entity's value and attributes are cleared, and the next `set()` makes it available again with the value it brings. Calling `set_unavailable()` on an entity that is already unavailable writes nothing.
 
 Every stateful handle reads back which of the two "no value" states it's in, with the same names as Hassette's [state models](../states/index.md):
 
