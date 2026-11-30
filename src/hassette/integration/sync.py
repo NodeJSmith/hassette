@@ -120,8 +120,8 @@ class IntegrationSyncFacade(Resource):
         key: str,
         *,
         name: str,
-        icon: str | None = None,
         device_class: str | None = None,
+        icon: str | None = None,
         entity_category: str | None = None,
         default_entity_id: str | None = None,
     ) -> "IntegrationBinarySensor":

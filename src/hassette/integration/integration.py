@@ -170,6 +170,7 @@ class Integration(Resource):
             IntegrationDeclarationClosedError: The instance's declarations were already committed.
         """
         platform = IntegrationPlatform.BUTTON
+        # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         declaration = base_declaration(
             self._check_declarable(key, platform),
             platform,
@@ -178,6 +179,7 @@ class Integration(Resource):
             entity_category=entity_category,
             icon=icon,
         )
+        # dup-ignore-end
         source_location, registration_source = capture_registration_source()
         return guard_await(
             self._declare_with_handler(
@@ -235,6 +237,7 @@ class Integration(Resource):
         platform = IntegrationPlatform.SWITCH
         if not isinstance(initial, bool):
             raise ValueError(f"switch {key!r} initial must be a bool, got {initial!r}")
+        # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         base = base_declaration(
             self._check_declarable(key, platform),
             platform,
@@ -244,6 +247,7 @@ class Integration(Resource):
             icon=icon,
         )
         declaration = replace(base, initial=initial)
+        # dup-ignore-end
         source_location, registration_source = capture_registration_source()
         return guard_await(
             self._declare_with_handler(
@@ -302,6 +306,7 @@ class Integration(Resource):
         """
         platform = IntegrationPlatform.SENSOR
         key = self._check_declarable(key, platform)
+        # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         base = base_declaration(
             key,
             platform,
@@ -319,6 +324,7 @@ class Integration(Resource):
                 key, device_class=device_class, state_class=state_class, unit=unit, options=options
             ),
         )
+        # dup-ignore-end
         source_location, _ = capture_registration_source()
         return guard_await(
             self._declare_app_set(declaration, IntegrationSensor),
@@ -332,8 +338,8 @@ class Integration(Resource):
         key: str,
         *,
         name: str,
-        icon: str | None = None,
         device_class: str | None = None,
+        icon: str | None = None,
         entity_category: str | None = None,
         default_entity_id: str | None = None,
     ) -> Coroutine[Any, Any, IntegrationBinarySensor]:
@@ -346,11 +352,11 @@ class Integration(Resource):
             key: Identifies the binary sensor within this instance: lowercase letters, digits and ``_``, starting
                 with a letter. Changing it makes a new entity.
             name: The binary sensor's display name in Home Assistant.
-            icon: The binary sensor's icon, an icon name such as ``"mdi:car"``. ``None`` (the default) leaves Home
-                Assistant's default icon. An icon set by hand in Home Assistant overrides it.
             device_class: One of Home Assistant's binary sensor device classes (``"door"``, ``"motion"``,
                 ``"presence"``, ...), which decides how Home Assistant words on and off (Open/Closed,
                 Detected/Clear, Home/Away). ``BinarySensorDeviceClass`` lists them.
+            icon: The binary sensor's icon, an icon name such as ``"mdi:car"``. ``None`` (the default) leaves Home
+                Assistant's default icon. An icon set by hand in Home Assistant overrides it.
             entity_category: ``"config"`` files the binary sensor under the device's Configuration section in Home
                 Assistant, ``"diagnostic"`` under Diagnostic; either keeps it off auto-generated dashboards.
                 ``None`` (the default) makes it a primary sensor.
@@ -368,6 +374,7 @@ class Integration(Resource):
         """
         platform = IntegrationPlatform.BINARY_SENSOR
         key = self._check_declarable(key, platform)
+        # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         base = base_declaration(
             key,
             platform,
@@ -377,6 +384,7 @@ class Integration(Resource):
             icon=icon,
         )
         declaration = replace(base, device_class=validate_binary_sensor_device_class(key, device_class))
+        # dup-ignore-end
         source_location, _ = capture_registration_source()
         return guard_await(
             self._declare_app_set(declaration, IntegrationBinarySensor),
