@@ -1,7 +1,7 @@
 # Design: Let an app mark a declared entity unavailable
 
 **Date:** 2026-11-30
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4464
 **Prior art:** design/research/2026-11-16-app-declared-ha-entities/prior-art.md
@@ -46,11 +46,10 @@ Where each new piece lives:
   any write, which stores the unavailable state's `value` (NULL) and `attributes` (`{}`). The flag
   itself isn't a column. After a restart, the row restores as `value=None`: a sensor is unknown and a
   switch is unknown (D3). `restore_state` always builds `is_unavailable=False`. An app instance reload
-  inside the same process re-commits from the in-memory state, so `resolve_state`
-  (`src/hassette/integration/declarations.py`) returns a restored state with `is_unavailable=False`.
-  A reload and a restart therefore both start "not checked yet" (D2). A `set_unavailable()` made
-  during initialization is held in `_pending`. `resolve_state` puts pending ahead of restored, so it
-  keeps its flag through the commit. Only a restored state has the flag cleared.
+  inside the same process re-commits from the in-memory state, and `resolve_state`
+  (`src/hassette/integration/declarations.py`) returns it unchanged, so the mark carries over (D2). A
+  `set_unavailable()` made during initialization is held in `_pending`. `resolve_state` puts pending
+  ahead of restored, so it keeps its flag through the commit.
 - **A switch's unknown:** a switch's value becomes `bool | None`, the same as a sensor's `None`
   (D3). The touch points:
   - `check_value` accepts `None` for a switch.
@@ -133,7 +132,7 @@ later feature lets HA set it.
 unavailable) is fixed.
 **Ratified:** Chose a fixed value-less unavailable state (`value=None`, `attributes={}`, `is_unavailable=True`) mirroring `BaseState` over keeping the value or a separate flag, to share the read side's model and keep `set_unavailable()` a plain whole-state write that can't race a queued `set()`, accepting that apps can't read back an entity's value from before it went unavailable. An `is_unavailable` handle property sits next to `is_on`/`value` (over docs only or a three-state `is_on`), accepting one more read-only property on the handle.
 
-### D2: Does an app-set "unavailable" survive a hassette restart?
+### D2: Does an app-set "unavailable" survive a hassette restart or an instance reload?
 
 **Situation:** value and attributes persist across restarts in `integration_entities` (spec 157), so a
 sensor shows its last value instead of `unknown` while its app starts up. Under D1 an unavailable entity
@@ -147,11 +146,13 @@ one `poll_seconds`. An unavailable mark that ought to clear on restart is plausi
 - an event-driven app only calls `set()` on the next change event.
 
 **Deciding factor:** after a restart HA shows "not checked yet", not an observation the new run never
-made, with the least machinery.
+made, with the least machinery. An instance reload is different: the process still holds the
+observation, so the ship-time challenge kept the mark across it (see the Ratified sentence).
 
 | | A: Persist it: a 030.sql column, restored with the state | B: Runtime-only: the row stores the value-less state; a restart restores it as unknown |
 |---|---|---|
-| After a hassette restart or an app instance reload, before the app re-checks | Unavailable: the previous run's observation | Unknown: not checked yet; a reload clears the flag in `resolve_state` the same as a restart |
+| After a hassette restart, before the app re-checks | Unavailable: the previous run's observation | Unknown: not checked yet |
+| After an app instance reload (file watcher, or a restart from the UI/CLI), in the same process | Unavailable | Unavailable: the reload re-commits from memory, which still holds the observation (ship-time challenge) |
 | Cause fixed by the restart (config, credential) | Shows unreachable until the app's next `set()` | Shows unknown until the app checks |
 | Event-driven app that only sets on change | Stuck unavailable until the next event | Unknown until the next event |
 | Code | Migration, the store's upsert, select, `update_state`, `StoredRow`/`parse_row`, `restore_state`, a restore rule for unavailable rows, and the downgrade and CHECK limitations | None in the store; `restore_state` builds `is_unavailable=False` |
@@ -163,7 +164,7 @@ and a restore rule. The cost is a switch, which had no unknown until D3.
 **Pick A instead if** you want a device that stayed down across the restart to show unavailable rather
 than unknown during the few seconds before the app's first check.
 **Reversibility:** easy. Persisting later is an additive column.
-**Ratified:** Chose runtime-only (the row stores the value-less state and restores as unknown) over persisting the flag, so a restart shows "not checked yet" rather than the previous run's observation, as ESPHome and Node-RED recompute availability, accepting that a device still down after a restart shows unknown rather than unavailable until the app checks. An app instance reload clears the flag the same way, in `resolve_state`.
+**Ratified:** Chose runtime-only (the row stores the value-less state and restores as unknown) over persisting the flag, so a restart shows "not checked yet" rather than the previous run's observation, as ESPHome and Node-RED recompute availability, accepting that a device still down after a restart shows unknown rather than unavailable until the app checks. At the ship-time challenge, chose to keep the mark across an in-process instance reload over clearing it like a restart: hassette still holds the observation, a manual restart from the UI fixes nothing about the device, and the commit then has no silent flag change to publish. The peers' "recompute on reconnect" covers the process restart, not a reload. This accepts that a reload and a restart behave differently, and that after a reload for a config fix the entity shows unavailable rather than unknown until the app's next check.
 
 ### D3: Can a declared switch be `unknown`?
 
@@ -180,7 +181,7 @@ misleading "doesn't fit its changed declaration" WARNING. Every other layer alre
 
 | | A: A switch's value is `bool \| None` everywhere, like a sensor's | B: Only a restore can produce unknown | C: No unknown; restore as `initial` |
 |---|---|---|---|
-| Switch unavailable when its run ended, after a restart or reload | `unknown` | `unknown` | `initial` (usually off), a false "off" |
+| Switch unavailable when its run ended, after a restart | `unknown` | `unknown` | `initial` (usually off), a false "off" |
 | `set(None)` on a switch | Allowed: unknown, the same as a sensor | Rejected: a state the app can read but not set | Rejected |
 | `add_switch(initial=None)` | Allowed: a new switch starts unknown. The default stays `False`, so existing switches are unchanged | Rejected | Rejected |
 | Rules | One: `None` is unknown on both platforms; `fits` accepts it for free | Two: a restored state `set()` can't produce | One, plus a `fits` exemption so it doesn't warn |
@@ -235,10 +236,10 @@ a special case with one rule.
   the harness runs a real service. Evidence: `src/hassette/testing/_harness_resources.py`
   (`persist_state`).
 - The app-testing harness stubs persistence (`persist_state`, `persist_instance_set`,
-  `prune_and_load`), so only real-SQLite tests show what a restart restores. They pin two behaviors.
-  An entity marked unavailable before a reload restores with `value=None` and `is_unavailable=False`:
-  unknown for a sensor and for a switch, with no D12 reset WARNING for the switch. A switch set to
-  `None` round-trips as `None`. Evidence: `src/hassette/testing/_harness_resources.py`;
+  `prune_and_load`), so only real-SQLite tests show what a restart restores. They pin three behaviors.
+  An entity marked unavailable before a restart restores with `value=None` and `is_unavailable=False`:
+  unknown for a sensor and for a switch, with no D12 reset WARNING for the switch. An instance reload,
+  which re-commits from memory, keeps the mark. A switch set to `None` round-trips as `None`. Evidence: `src/hassette/testing/_harness_resources.py`;
   `tests/integration/database/test_integration_service.py`.
 - An older hassette-client that doesn't know `available` ignores it. `nox -s client_compat` verifies
   this. Evidence: CLAUDE.md, Workspace Packages.
@@ -266,11 +267,12 @@ a special case with one rule.
   `src/hassette/integration/sync.py`.
 - Docs to update: `docs/pages/core-concepts/apps/integration-entities.md` and its snippet
   `docs/pages/core-concepts/apps/snippets/integration_entities.py`, and `docs/pages/testing/harness.md`
-  for the readback. The integration-entities page covers:
+  for the readback and for `simulate_switch_toggle` still delivering toggles to an unavailable switch. The integration-entities page covers:
   - `set_unavailable()`, and that the next `set()` clears it.
   - `is_unknown` and `is_unavailable` next to `is_on`/`value`.
   - A switch's unknown.
-  - A restart restores an unavailable entity as unknown until the app checks again. Marking entities
+  - A restart restores an unavailable entity as unknown until the app checks again, while an instance
+    reload keeps the mark; a switch holding the app's own setting loses its stored on/off. Marking entities
     unavailable in `on_shutdown` isn't needed, because HA shows them unavailable once the instance stops.
   - HA shows `unavailable`, and skips commands, only with the hass-hassette release that ships #93.
 
@@ -280,7 +282,7 @@ a special case with one rule.
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - Binary sensors get `set_unavailable()`, `is_unavailable` and `is_unknown` too: they landed on main (#4535) after this ledger was drafted, inherit the methods from `IntegrationStatefulHandle`, and already have an unknown, so excluding them would take a special case. The user chose this at the start of the build.

@@ -62,7 +62,9 @@ class IntegrationSimulationMixin:
     ) -> IntegrationCommandEvent:
         """Toggle one of the app's declared switches, as hass-hassette would, and wait for its handler.
 
-        The switch's state changes only if the handler calls ``set()``, as in production.
+        The switch's state changes only if the handler calls ``set()``, as in production. A switch marked unavailable
+        is toggled too, as hassette's REST endpoint and ``hassette-client`` do; Home Assistant skips commands to an
+        unavailable entity, so a real Home Assistant never sends this command.
 
         Args:
             key: The switch's key.

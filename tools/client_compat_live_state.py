@@ -23,7 +23,13 @@ from seed_scenarios.base import MONKEYPATCH_TIER, REASON_ATTRIBUTED, WATCHDOG_TI
 from whenever import Instant, ZonedDateTime
 
 from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, TelemetryUnavailableError
-from hassette.integration.declarations import CommittedEntity, Declaration, EntityState, IntegrationPlatform
+from hassette.integration.declarations import (
+    UNAVAILABLE_STATE,
+    CommittedEntity,
+    Declaration,
+    EntityState,
+    IntegrationPlatform,
+)
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppManifestInfo, NeedsRestartInfo
 from hassette.types.enums import BlockReason
@@ -92,10 +98,17 @@ DECLARED_ENTITIES: Mapping[tuple[str, str], list[CommittedEntity]] = {
             Declaration("mode", IntegrationPlatform.SENSOR, "Mode", device_class="enum", options=("home", "away")),
             EntityState(value="home"),
         ),
+        # An unavailable entity: ``available`` false, null value, empty attributes.
+        CommittedEntity(Declaration("speaker", IntegrationPlatform.SENSOR, "Speaker"), UNAVAILABLE_STATE),
+        # An unknown switch: a null value on a switch, while still available.
+        CommittedEntity(
+            Declaration("night_mode", IntegrationPlatform.SWITCH, "Night mode", initial=None), EntityState(value=None)
+        ),
     ],
 }
-"""``my_app``'s instance declares one entity of each platform, so the listing carries every ``DeclaredEntity``
-field; every other instance declares nothing, which the stub treats as not running (``instance_not_running``)."""
+"""``my_app``'s instance declares one entity of each platform, plus an unavailable sensor and an unknown switch, so
+the listing carries every ``DeclaredEntity`` field and value shape; every other instance declares nothing, which the
+stub treats as not running (``instance_not_running``)."""
 
 OUTSIDE_APP_DIR = Path("/etc/hostname")
 """Where :data:`APP_KEY_ESCAPING_APP`'s source path resolves. Any absolute path outside the app directory makes

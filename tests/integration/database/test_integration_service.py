@@ -176,14 +176,14 @@ async def test_unavailable_entity_stores_its_value_less_state(db: DatabaseServic
     ]
 
 
-async def test_reload_brings_an_unavailable_entity_back_unknown(db: DatabaseService) -> None:
-    """Spec 162 D2: an instance reload re-commits from memory, where the mark is cleared like a restart's."""
+async def test_reload_keeps_an_unavailable_mark(db: DatabaseService) -> None:
+    """Spec 162 D2: an instance reload re-commits from memory, which still holds the mark."""
     service = await start_service(db)
     await service.commit_instance(owner(), [SHOW, TEMP], {})
     await mark_unavailable(service, SHOW, TEMP)
 
     await service.commit_instance(owner(), [SHOW, TEMP], {})
-    assert [entity.state for entity in service.entities("my_app", "kitchen")] == [EntityState(), EntityState()]
+    assert [entity.state for entity in service.entities("my_app", "kitchen")] == [UNAVAILABLE_STATE, UNAVAILABLE_STATE]
 
 
 async def test_restart_brings_an_unavailable_entity_back_unknown(

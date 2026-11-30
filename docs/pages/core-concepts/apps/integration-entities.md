@@ -98,7 +98,7 @@ After the instance stops, reading or setting its handles' state raises `Integrat
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:unavailable"
 ```
 
-The entity's value and attributes are cleared, and the next `set()` makes it available again with the value it brings. Calling `set_unavailable()` on an entity that is already unavailable writes nothing.
+The entity's value and attributes are cleared, and the next `set()` makes it available again with the value it brings. Clearing the value also clears what Hassette stores for the entity. A switch that holds the app's own setting, rather than a device's state, loses its saved on/off this way, so mark one unavailable only if the app can rebuild that setting itself and `set()` it again. Calling `set_unavailable()` on an entity that is already unavailable writes nothing.
 
 Every stateful handle reads back which of the two "no value" states it's in, with the same names as Hassette's [state models](../states/index.md):
 
@@ -109,7 +109,7 @@ Every stateful handle reads back which of the two "no value" states it's in, wit
 | `value` (sensor), `is_on` (binary sensor) | `None` | `None` |
 | `is_on` (switch) | `False` | `False` |
 
-The mark lasts for the current run only. Hassette stores the cleared value, not the mark, so after a restart or an instance reload the entity is `unknown` until the app checks again and calls `set()` or `set_unavailable()`. An entity the app was never able to reach in the new run says "not checked yet", not the last run's result.
+Reloading the app instance, such as after one of its files changes or restarting the app from the web UI, keeps the mark: the entity stays unavailable until the app sets it. Restarting the Hassette process doesn't. Hassette stores the cleared value, not the mark, so after a Hassette restart the entity is `unknown` until the app checks again and calls `set()` or `set_unavailable()`.
 
 An app doesn't need to mark its entities unavailable in `on_shutdown`: the Hassette integration already shows every entity of a stopped instance as unavailable.
 

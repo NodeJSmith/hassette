@@ -9,7 +9,7 @@ import json
 import math
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any, TypeAlias, get_args
@@ -101,7 +101,7 @@ class EntityState:
     """A stateful entity's state, replaced whole by ``set()`` (spec 157 D13) or ``set_unavailable()``.
 
     ``set()`` gives a value and attributes, ``set_unavailable()`` the fixed ``UNAVAILABLE_STATE``. The flag is never
-    stored: a restart or reload restores an unavailable entity as unknown.
+    stored: a restart restores an unavailable entity as unknown, while an instance reload keeps the mark.
     """
 
     value: EntityValue = None
@@ -142,8 +142,8 @@ def resolve_state(
 
     Its pending ``set()`` or ``set_unavailable()`` state, else its restored state if the declaration accepts it,
     else its default. The one home of that precedence: the handle reads it during initialization, and the commit
-    applies it. A restored state is never unavailable: the mark is an observation of the run that made it, so an
-    instance reload, like a restart, starts the entity unknown until the app checks again (spec 162 D2).
+    applies it. On an instance reload the restored state is the one in memory, so an unavailable mark carries over;
+    after a restart it comes from the database, which never stores the mark (spec 162 D2).
     """
     if declaration.platform is IntegrationPlatform.BUTTON:
         return EntityState(), False
@@ -152,7 +152,7 @@ def resolve_state(
     if restored is None:
         return default_state(declaration), False
     if fits(declaration, restored.value):
-        return replace(restored, is_unavailable=False), False
+        return restored, False
     return default_state(declaration), True
 
 

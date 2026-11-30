@@ -272,10 +272,10 @@ def test_set_none_differs_from_unavailable() -> None:
     assert EntityState() != UNAVAILABLE_STATE
 
 
-def test_resolve_state_clears_a_restored_unavailable_mark() -> None:
-    state, reset = resolve_state(SWITCH, None, UNAVAILABLE_STATE)
-    assert state == EntityState(value=None)
-    assert state.is_unknown
+def test_resolve_state_keeps_a_restored_unavailable_state() -> None:
+    """Spec 162 D2: a restored unavailable state is kept as given; only the DB restore (a restart) drops the mark."""
+    state, reset = resolve_state(SWITCH, pending=None, restored=UNAVAILABLE_STATE)
+    assert state == UNAVAILABLE_STATE
     assert not reset
 
 

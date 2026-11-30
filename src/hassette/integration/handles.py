@@ -54,7 +54,7 @@ class IntegrationStatefulHandle(IntegrationEntityHandle):
     """Shared parts of the stateful handles: a state that persists across restarts and that ``set()`` replaces.
 
     ``set_unavailable()`` marks the entity unavailable until the next ``set()``. Only the value persists: a restart
-    or reload brings an unavailable entity back as unknown.
+    brings an unavailable entity back as unknown; an instance reload keeps the mark.
     """
 
     @property
@@ -87,8 +87,8 @@ class IntegrationStatefulHandle(IntegrationEntityHandle):
         """Mark the entity unavailable in Home Assistant, such as when the device it reports on stops answering.
 
         Its value and attributes are cleared; the next ``set()`` makes it available again. The mark lasts for this
-        run only: after a restart or reload the entity is unknown until the app sets it. Marking an entity that
-        is already unavailable writes nothing.
+        Hassette process only: an instance reload keeps it, and after a Hassette restart the entity is unknown until
+        the app sets it. Marking an entity that is already unavailable writes nothing.
 
         Home Assistant shows the entity as unavailable, and skips commands sent to it, only with a hass-hassette
         release that supports it; an older one shows it as unknown.
