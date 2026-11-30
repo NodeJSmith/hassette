@@ -53,8 +53,7 @@ class IntegrationButton(IntegrationEntityHandle):
 class IntegrationStatefulHandle(IntegrationEntityHandle):
     """Shared parts of the stateful handles: a state that persists across restarts and that ``set()`` replaces.
 
-    ``set_unavailable()`` marks the entity unavailable until the next ``set()``. Only the value persists: a restart
-    brings an unavailable entity back as unknown; an instance reload keeps the mark.
+    ``set_unavailable()`` marks the entity unavailable until the next ``set()``; see it for how long the mark lasts.
     """
 
     @property

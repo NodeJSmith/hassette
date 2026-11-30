@@ -69,8 +69,8 @@ class Declaration:
 
     ``initial`` is set for a switch only, as its starting value (``None`` starts it unknown). ``add_switch``
     passes its own default, ``False``; the field's ``None`` default is for the other platforms. ``unit``,
-    ``state_class`` and ``options`` for a sensor only; ``device_class`` for a sensor or binary sensor.
-    ``entity_category`` and ``icon`` apply to every platform.
+    ``state_class`` and ``options`` are set for a sensor only, and ``device_class`` for a sensor or binary
+    sensor. ``entity_category`` and ``icon`` apply to every platform.
     """
 
     key: str

@@ -75,8 +75,8 @@ class Integration(Resource):
 
     Declare every entity in ``on_initialize``. hassette commits the declared set just before the instance is
     marked running, replacing the set from its last run: an entity no longer declared is removed with its state.
-    A switch, sensor or binary sensor keeps its state across restarts for as long as it stays declared, except an
-    unavailable mark, which a Hassette restart brings back as unknown (an instance reload keeps it).
+    A switch, sensor or binary sensor keeps its state across restarts for as long as it stays declared (an
+    unavailable mark doesn't; see ``IntegrationStatefulHandle.set_unavailable``).
     """
 
     sync: IntegrationSyncFacade
