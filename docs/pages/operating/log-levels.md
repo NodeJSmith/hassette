@@ -121,7 +121,7 @@ An app's `log_level` covers the lines its own code writes: `self.logger` and any
 | Listener and job activity | the app's `Bus` and `Scheduler` children | `logging.bus_service`, `logging.scheduler_service` |
 | API calls and state reads | the app's `Api` and `StateManager` children | `logging.api`, `logging.state_proxy` |
 | Task spawning and cleanup | the app's `TaskBucket` | `logging.task_bucket` |
-| Its declared buttons, switches and sensors | the app's `Integration` child | `logging.app_handler` |
+| Its declared entities | the app's `Integration` child | `logging.app_handler` |
 
 These lines still carry the app's name and instance, so the app's own log view and `hassette log --app <key>` show them. They are marked `framework`, not `app`. Below ERROR, the web UI hides them until **all framework lines** is on, and `hassette log` hides them until `--author all` is passed. `--author app` leaves them out entirely.
 

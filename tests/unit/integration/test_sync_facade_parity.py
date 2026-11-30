@@ -1,6 +1,6 @@
 """Signature guard for the hand-written ``IntegrationSyncFacade``.
 
-Unlike the bus and scheduler facades it isn't generated: it mirrors only the three ``add_*`` methods (plus a
+Unlike the bus and scheduler facades it isn't generated: it mirrors only the ``add_*`` methods (plus a
 ``set()`` that takes a handle, which has no ``Integration`` counterpart). These tests stop a change to an
 ``Integration.add_*`` signature from silently leaving the facade behind.
 """
@@ -13,7 +13,7 @@ from hassette.integration.integration import Integration
 from hassette.integration.sync import IntegrationSyncFacade
 
 
-@pytest.mark.parametrize("method", ["add_button", "add_switch", "add_sensor"])
+@pytest.mark.parametrize("method", ["add_button", "add_switch", "add_sensor", "add_binary_sensor"])
 def test_facade_add_methods_match_integration(method: str) -> None:
     async_params = inspect.signature(getattr(Integration, method)).parameters
     sync_params = inspect.signature(getattr(IntegrationSyncFacade, method)).parameters

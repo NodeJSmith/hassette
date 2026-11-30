@@ -1,4 +1,4 @@
-"""``self.integration``: the buttons, switches and sensors one app instance declares to Home Assistant."""
+"""``self.integration``: the Home Assistant entities one app instance declares."""
 
 import asyncio
 import copy
@@ -27,11 +27,12 @@ from .declarations import (
     check_value,
     default_state,
     resolve_state,
+    validate_binary_sensor_device_class,
     validate_key,
     validate_sensor_fields,
 )
 from .errors import IntegrationDeclarationClosedError, IntegrationHandleClosedError
-from .handles import IntegrationButton, IntegrationSensor, IntegrationSwitch
+from .handles import IntegrationBinarySensor, IntegrationButton, IntegrationSensor, IntegrationSwitch
 from .sync import IntegrationSyncFacade
 
 if typing.TYPE_CHECKING:
@@ -41,7 +42,10 @@ if typing.TYPE_CHECKING:
     from hassette.core.integration_service import CommitCounts, IntegrationService
     from hassette.types import HandlerType
 
-HandleT = TypeVar("HandleT", IntegrationButton, IntegrationSwitch)
+ListenerHandleT = TypeVar("ListenerHandleT", IntegrationButton, IntegrationSwitch)
+"""A handle whose declaration registers a listener (``_declare_with_handler``)."""
+AppSetHandleT = TypeVar("AppSetHandleT", IntegrationSensor, IntegrationBinarySensor)
+"""A handle for an entity only the app sets, with no listener (``_declare_app_set``)."""
 
 
 class Phase(Enum):
@@ -67,11 +71,11 @@ class Phase(Enum):
 
 
 class Integration(Resource):
-    """Declares an app instance's buttons, switches and sensors, which the hass-hassette integration shows in HA.
+    """Declares an app instance's entities, which the hass-hassette integration shows in Home Assistant.
 
     Declare every entity in ``on_initialize``. hassette commits the declared set just before the instance is
     marked running, replacing the set from its last run: an entity no longer declared is removed with its state.
-    A switch or sensor keeps its state across restarts for as long as it stays declared.
+    A switch, sensor or binary sensor keeps its state across restarts for as long as it stays declared.
     """
 
     sync: IntegrationSyncFacade
@@ -317,10 +321,68 @@ class Integration(Resource):
         )
         source_location, _ = capture_registration_source()
         return guard_await(
-            self._declare_sensor(declaration),
+            self._declare_app_set(declaration, IntegrationSensor),
             owner=self.parent,
             source_location=source_location,
             method_name="add_sensor",
+        )
+
+    def add_binary_sensor(
+        self,
+        key: str,
+        *,
+        name: str,
+        icon: str | None = None,
+        device_class: str | None = None,
+        entity_category: str | None = None,
+        default_entity_id: str | None = None,
+    ) -> Coroutine[Any, Any, IntegrationBinarySensor]:
+        """Declare a binary sensor, an on/off reading the app sets. Home Assistant can't change it.
+
+        Must be awaited, during initialization. It starts unknown until the app calls ``set()``, and keeps the
+        value it was last set to across restarts.
+
+        Args:
+            key: Identifies the binary sensor within this instance: lowercase letters, digits and ``_``, starting
+                with a letter. Changing it makes a new entity.
+            name: The binary sensor's display name in Home Assistant.
+            icon: The binary sensor's icon, an icon name such as ``"mdi:car"``. ``None`` (the default) leaves Home
+                Assistant's default icon. An icon set by hand in Home Assistant overrides it.
+            device_class: One of Home Assistant's binary sensor device classes (``"door"``, ``"motion"``,
+                ``"presence"``, ...), which decides how Home Assistant words on and off (Open/Closed,
+                Detected/Clear, Home/Away). ``BinarySensorDeviceClass`` lists them.
+            entity_category: ``"config"`` files the binary sensor under the device's Configuration section in Home
+                Assistant, ``"diagnostic"`` under Diagnostic; either keeps it off auto-generated dashboards.
+                ``None`` (the default) makes it a primary sensor.
+            default_entity_id: A full entity id (``"binary_sensor.car_home"``) Home Assistant uses when it first
+                creates the entity; ignored after that.
+
+        Returns:
+            The binary sensor's handle.
+
+        Raises:
+            ValueError: An invalid or duplicate key, an invalid name, an unknown device class, an invalid
+                ``default_entity_id``, an ``entity_category`` other than ``"config"`` or ``"diagnostic"``, or an
+                ``icon`` not of the form ``prefix:name``.
+            IntegrationDeclarationClosedError: The instance's declarations were already committed.
+        """
+        platform = IntegrationPlatform.BINARY_SENSOR
+        key = self._check_declarable(key, platform)
+        base = base_declaration(
+            key,
+            platform,
+            name=name,
+            default_entity_id=default_entity_id,
+            entity_category=entity_category,
+            icon=icon,
+        )
+        declaration = replace(base, device_class=validate_binary_sensor_device_class(key, device_class))
+        source_location, _ = capture_registration_source()
+        return guard_await(
+            self._declare_app_set(declaration, IntegrationBinarySensor),
+            owner=self.parent,
+            source_location=source_location,
+            method_name="add_binary_sensor",
         )
 
     def _check_declarable(self, key: object, platform: IntegrationPlatform) -> str:
@@ -339,25 +401,25 @@ class Integration(Resource):
             raise ValueError(f"key {valid!r} is already being declared on this instance")
         return valid
 
-    async def _declare_sensor(self, declaration: Declaration) -> IntegrationSensor:
-        """Record a sensor declaration.
+    async def _declare_app_set(self, declaration: Declaration, handle_cls: type[AppSetHandleT]) -> AppSetHandleT:
+        """Record the declaration of a sensor or binary sensor: an entity only the app sets, with no listener.
 
-        Re-checks the key, which ``add_sensor`` already checked: the window may have closed, or the key been
-        declared, between that call and this coroutine running.
+        Re-checks the key, which ``add_*`` already checked: the window may have closed, or the key been declared,
+        between that call and this coroutine running.
         """
         self._check_declarable(declaration.key, declaration.platform)
         self._declarations[declaration.key] = declaration
-        return IntegrationSensor(self, declaration)
+        return handle_cls(self, declaration)
 
     async def _declare_with_handler(
         self,
         declaration: Declaration,
         handler: "HandlerType",
         mode: ExecutionMode | str | None,
-        handle_cls: type[HandleT],
+        handle_cls: type[ListenerHandleT],
         source_location: str,
         registration_source: str | None,
-    ) -> HandleT:
+    ) -> ListenerHandleT:
         """Register a button or switch's listener, then record its declaration.
 
         The listener registers first, so a commit never includes a declaration whose listener isn't registered.
@@ -407,7 +469,7 @@ class Integration(Resource):
         )
 
     def _read_state(self, declaration: Declaration) -> EntityState:
-        """A switch's or sensor's current state, as its handle exposes it, as a copy the caller may change.
+        """A stateful entity's current state, as its handle exposes it, as a copy the caller may change.
 
         During initialization and while the commit is being written: the state the commit starts it with
         (``resolve_state``), so a value set during initialization reads back throughout. After: the committed state.
@@ -426,7 +488,7 @@ class Integration(Resource):
         return replace(state, attributes=copy.deepcopy(dict(state.attributes)))
 
     async def _set_state(self, declaration: Declaration, value: object, attributes: Mapping[str, Any] | None) -> None:
-        """Validate and set a switch's or sensor's state: held until the commit during init, written after it.
+        """Validate and set a stateful entity's state: held until the commit during init, written after it.
 
         While the commit is in flight the write waits for it to settle, so it never reaches the service ahead of
         the commit, then follows the resulting phase. After that the service decides: it accepts the write only

@@ -1,4 +1,4 @@
-"""App-declared buttons, switches and sensors through AppTestHarness (spec 157)."""
+"""App-declared buttons, switches, sensors and binary sensors through AppTestHarness (spec 157)."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -12,6 +12,7 @@ from hassette import (
     AppSync,
     D,
     HassetteConfig,
+    IntegrationBinarySensor,
     IntegrationButton,
     IntegrationCommandRejectedError,
     IntegrationDeclarationClosedError,
@@ -36,6 +37,7 @@ class EntitiesApp(App[EntitiesConfig]):
     feed: IntegrationButton
     show: IntegrationSwitch
     temp: IntegrationSensor
+    home: IntegrationBinarySensor
 
     async def on_initialize(self) -> None:
         self.presses = 0
@@ -47,6 +49,7 @@ class EntitiesApp(App[EntitiesConfig]):
         self.init_reads.append(self.temp.value)
         await self.temp.set(21.5, attributes={"source": "init"})
         self.init_reads.append(self.temp.value)
+        self.home = await self.integration.add_binary_sensor("home", name="Home", device_class="presence")
 
     async def on_feed(self) -> None:
         self.presses += 1
@@ -63,8 +66,10 @@ def state_of(harness: AppTestHarness, key: str) -> EntityState:
 
 async def test_declarations_and_init_values_are_committed() -> None:
     async with AppTestHarness(EntitiesApp, config={"instance_name": "entities"}) as harness:
-        assert [entity.declaration.key for entity in harness.integration_entities] == ["feed", "show", "temp"]
+        assert [entity.declaration.key for entity in harness.integration_entities] == ["feed", "home", "show", "temp"]
         assert state_of(harness, "temp") == EntityState(21.5, {"source": "init"})
+        assert state_of(harness, "home") == EntityState(None, {})
+        assert harness.app.home.is_on is None
         assert state_of(harness, "show") == EntityState(False, {})
         assert harness.app.init_reads == [None, 21.5]
 
@@ -132,6 +137,21 @@ async def test_set_replaces_attributes_and_identical_set_writes_nothing() -> Non
         assert harness.app.temp.state == EntityState(23, {})
 
 
+async def test_binary_sensor_set_on_off_and_unknown() -> None:
+    async with AppTestHarness(EntitiesApp, config={"instance_name": "entities"}) as harness:
+        home = harness.app.home
+        await home.set(True, attributes={"since": "08:00"})
+        assert home.is_on is True
+        assert state_of(harness, "home") == EntityState(True, {"since": "08:00"})
+        await home.set(False)
+        assert home.is_on is False
+        await home.set(None)
+        assert home.is_on is None
+        with pytest.raises(ValueError, match="takes a bool or None"):
+            await home.set("on")  # pyright: ignore[reportArgumentType]
+        assert home.is_on is None
+
+
 async def test_rejected_value_leaves_state_unchanged() -> None:
     async with AppTestHarness(EntitiesApp, config={"instance_name": "entities"}) as harness:
         with pytest.raises(ValueError, match="numeric sensor"):
@@ -164,6 +184,7 @@ class BadDeclarationsApp(App[EntitiesConfig]):
             lambda: self.integration.add_sensor("e", name="E", device_class="enum"),
             lambda: self.integration.add_button("b", name="B", on_press=self.noop, entity_category="system"),
             lambda: self.integration.add_sensor("i", name="I", icon="cat"),
+            lambda: self.integration.add_binary_sensor("bs", name="BS", device_class="temperature"),
         ):
             try:
                 call()
@@ -177,13 +198,14 @@ class BadDeclarationsApp(App[EntitiesConfig]):
 async def test_invalid_declarations_raise_at_the_call() -> None:
     async with AppTestHarness(BadDeclarationsApp, config={"instance_name": "bad"}) as harness:
         errors = harness.app.errors
-        assert len(errors) == 6
+        assert len(errors) == 7
         assert "already declared" in errors[0]
         assert "Bad-Key" in errors[1]
         assert "default_entity_id" in errors[2]
         assert "needs options" in errors[3]
         assert "entity_category" in errors[4]
         assert "icon" in errors[5]
+        assert "binary sensor 'bs' has unknown device_class" in errors[6]
         assert [entity.declaration.key for entity in harness.integration_entities] == ["dup"]
 
 
@@ -193,11 +215,14 @@ class SyncEntitiesApp(AppSync[EntitiesConfig]):
     def on_initialize_sync(self) -> None:
         self.mode = self.integration.sync.add_sensor("mode", name="Mode", device_class="enum", options=["a", "b"])
         self.integration.sync.set(self.mode, "b")
+        self.flag = self.integration.sync.add_binary_sensor("flag", name="Flag")
+        self.integration.sync.set(self.flag, True)
 
 
 async def test_sync_facade_declares_and_sets() -> None:
     async with AppTestHarness(SyncEntitiesApp, config={"instance_name": "sync_entities"}) as harness:
         assert state_of(harness, "mode").value == "b"
+        assert state_of(harness, "flag").value is True
 
 
 class QueuedButtonApp(App[EntitiesConfig]):

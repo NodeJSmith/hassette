@@ -1667,11 +1667,11 @@ export interface components {
         };
         /**
          * DeclaredEntity
-         * @description A Home Assistant button, switch or sensor an app instance declares through ``self.integration``.
+         * @description A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.
          *
          *     Nested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client
-         *     that meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``device_class``,
-         *     ``state_class`` and ``options`` are set for a sensor only.
+         *     that meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and
+         *     ``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor.
          */
         DeclaredEntity: {
             /**
@@ -1681,10 +1681,10 @@ export interface components {
             key: string;
             /**
              * Platform
-             * @description ``button``, ``switch`` or ``sensor``.
+             * @description ``button``, ``switch``, ``sensor`` or ``binary_sensor``.
              * @enum {string}
              */
-            platform: "button" | "switch" | "sensor";
+            platform: "button" | "switch" | "sensor" | "binary_sensor";
             /**
              * Name
              * @description The entity's display name.
@@ -1714,7 +1714,7 @@ export interface components {
             unit?: string | null;
             /**
              * Device Class
-             * @description A sensor's Home Assistant device class.
+             * @description A sensor's or binary sensor's Home Assistant device class.
              */
             device_class?: string | null;
             /**
@@ -1729,8 +1729,9 @@ export interface components {
             options?: string[] | null;
             /**
              * Value
-             * @description A switch's on/off state or a sensor's value; ``None`` for a button and for a sensor that is unknown. A
-             *     timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an ISO 8601 date.
+             * @description A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or
+             *     binary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an
+             *     ISO 8601 date.
              */
             value?: number | string | boolean | null;
             /**
@@ -1765,7 +1766,7 @@ export interface components {
              * Platform
              * @enum {string}
              */
-            platform: "button" | "switch" | "sensor";
+            platform: "button" | "switch" | "sensor" | "binary_sensor";
         };
         /**
          * Execution

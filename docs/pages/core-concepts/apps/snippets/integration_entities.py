@@ -77,6 +77,15 @@ class PortionApp(App[PortionConfig]):
         await self.mode.set("normal", attributes={"since": "today"})
         # --8<-- [end:enum]
 
+        # --8<-- [start:binary_sensor]
+        self.bowl_empty = await self.integration.add_binary_sensor(
+            "bowl_empty",
+            name="Bowl empty",
+            device_class="problem",
+        )
+        await self.bowl_empty.set(False)
+        # --8<-- [end:binary_sensor]
+
         # --8<-- [start:category]
         self.reset_feeder = await self.integration.add_button(
             "reset_feeder",

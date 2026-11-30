@@ -1,12 +1,12 @@
 # Buttons, Switches and Sensors
 
-`self.integration` declares Home Assistant entities that belong to an app instance: buttons that run a handler when pressed, switches whose state the app controls, and sensors whose value the app sets. The [Hassette integration](../../getting-started/home-assistant-integration.md) shows them in Home Assistant, grouped under the instance's device.
+`self.integration` declares Home Assistant entities that belong to an app instance: buttons that run a handler when pressed, switches whose state the app controls, sensors whose value the app sets, and binary sensors the app turns on and off. The [Hassette integration](../../getting-started/home-assistant-integration.md) shows them in Home Assistant, grouped under the instance's device.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:declare"
 ```
 
-Each `add_*` call returns a handle: `IntegrationButton`, `IntegrationSwitch` or `IntegrationSensor`, all importable from `hassette`. The app keeps the handle to set the entity's state later. `Instant` comes from the [`whenever`](https://whenever.readthedocs.io/) library (`from whenever import Instant`), which Hassette uses for times.
+Each `add_*` call returns a handle: `IntegrationButton`, `IntegrationSwitch`, `IntegrationSensor` or `IntegrationBinarySensor`, all importable from `hassette`. The app keeps the handle to set the entity's state later. `Instant` comes from the [`whenever`](https://whenever.readthedocs.io/) library (`from whenever import Instant`), which Hassette uses for times.
 
 !!! warning "Declare entities only in `on_initialize`"
     Hassette commits an instance's declared entities once, after `on_initialize` returns and before the instance is marked running. A later `add_*` call raises `IntegrationDeclarationClosedError`. The committed set replaces the one from the last run, so an entity the app stops declaring is removed, with its state.
@@ -55,6 +55,23 @@ A sensor's device class, unit and state class decide which values `set()` accept
 
 An unknown device class, an enum sensor whose `options` isn't a non-empty list or tuple of strings, an enum sensor with a `unit` or `state_class`, or `options` on any other sensor raises `ValueError` from `add_sensor`.
 
+## Binary Sensors
+
+A binary sensor is an on/off reading the app sets, such as whether the car is home or a bowl is empty. Home Assistant shows it but can't change it:
+
+```python
+--8<-- "pages/core-concepts/apps/snippets/integration_entities.py:binary_sensor"
+```
+
+`set(True)` turns it on, `set(False)` off, and `set(None)` makes it `unknown`, which is where a new binary sensor starts. Any other value raises `ValueError` from `set()`. `is_on` reads it back: `True`, `False`, or `None` while it's unknown.
+
+`device_class` takes one of Home Assistant's binary sensor device classes, such as `"door"`, `"motion"`, `"presence"` or `"problem"`. It decides how Home Assistant words the two states (Open/Closed, Detected/Clear, Home/Away, Problem/OK) and which icon it shows. `BinarySensorDeviceClass`, from `hassette.models.states`, lists them. Any other value raises `ValueError` from `add_binary_sensor`.
+
+Unlike a state written with `self.api.set_state`, a binary sensor survives a Home Assistant restart: Home Assistant gets it back from the integration rather than losing it.
+
+!!! note "Needs a Hassette integration that supports binary sensors"
+    The Hassette integration in Home Assistant creates binary sensors only from the release that adds them ([hass-hassette#90](https://github.com/NodeJSmith/hass-hassette/issues/90)). An older integration skips them and still shows the instance's other entities.
+
 ## State and Attributes
 
 `set(value, attributes=...)` replaces the value and the attributes together, as a Home Assistant state write does. `set(5)` after `set(4, attributes={"x": 1})` leaves no attributes. A `set()` that matches the current state writes nothing, so re-publishing the same value on a timer costs nothing.
@@ -63,7 +80,7 @@ An unknown device class, an enum sensor whose `options` isn't a non-empty list o
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:enum"
 ```
 
-Hassette stores each switch's and sensor's state in its database and restores it at the next start, as long as the entity stays declared. During `on_initialize`, a handle reads its restored state, and a `set()` there is held and stored with the commit. After the commit, `set()` stores the state before Home Assistant sees it, and raises if the database write fails.
+Hassette stores each switch's, sensor's and binary sensor's state in its database and restores it at the next start, as long as the entity stays declared. During `on_initialize`, a handle reads its restored state, and a `set()` there is held and stored with the commit. After the commit, `set()` stores the state before Home Assistant sees it, and raises if the database write fails.
 
 A restored sensor value that no longer fits a changed declaration, such as a number on a sensor that became an enum, resets to `unknown` with a warning in the log.
 
@@ -73,7 +90,7 @@ After the instance stops, reading or setting its handles' state raises `Integrat
 
 ## Keys and Entity IDs
 
-The key identifies an entity within its instance. It follows the `instance_name` rule: lowercase letters, digits and `_`, starting with a letter. Each key is used once per instance, across all three platforms. Changing a key makes a new entity and removes the old one.
+The key identifies an entity within its instance. It follows the `instance_name` rule: lowercase letters, digits and `_`, starting with a letter. Each key is used once per instance, across every platform. Changing a key makes a new entity and removes the old one.
 
 Home Assistant picks the entity ID from the device and entity names when it first creates the entity. `default_entity_id="sensor.cat_feeder_mode"` suggests one instead. Home Assistant applies it only at creation, so changing it later does nothing, and a rename in Home Assistant wins. An app that replaces an existing helper gets a new entity ID, so automations and dashboards that used the helper need updating.
 
@@ -109,10 +126,11 @@ The Hassette integration drops an `icon` passed in `set(attributes=...)`, becaus
 
 ## Integration Entities or Helpers
 
-[`Api.helpers`](../api/managing-helpers.md) creates `input_button`, `input_boolean` and `input_number` helpers from code. Declared entities differ from helpers in four ways:
+[`Api.helpers`](../api/managing-helpers.md) creates `input_button`, `input_boolean` and `input_number` helpers from code. Declared entities differ from helpers in five ways:
 
 - A press while Hassette is down fails in Home Assistant, where a helper would change with nobody listening.
 - A switch changes only when the app confirms it with `set()`.
+- A binary sensor is read-only in Home Assistant, where an `input_boolean` can be flipped by hand.
 - A sensor is read-only in Home Assistant and carries a unit, device class and state class. Home Assistant records long-term statistics only for a sensor with a `state_class`, like the `portion` example above.
 - An entity the app stops declaring is removed.
 
@@ -120,7 +138,7 @@ Helpers suit an app that has to work without the Hassette integration installed.
 
 ## Synchronous Apps
 
-`AppSync` apps use `self.integration.sync`, which has the same `add_*` methods and a `set(handle, value, attributes=None)` for any switch or sensor handle.
+`AppSync` apps use `self.integration.sync`, which has the same `add_*` methods and a `set(handle, value, attributes=None)` for any switch, sensor or binary sensor handle.
 
 ## Testing
 

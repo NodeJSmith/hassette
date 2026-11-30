@@ -6,13 +6,14 @@ from .errors import (
     IntegrationDeclarationClosedError,
     IntegrationHandleClosedError,
 )
-from .handles import IntegrationButton, IntegrationSensor, IntegrationSwitch
+from .handles import IntegrationBinarySensor, IntegrationButton, IntegrationSensor, IntegrationSwitch
 from .integration import Integration
 from .sync import IntegrationSyncFacade
 
 __all__ = [
     "CommandDispatchResult",
     "Integration",
+    "IntegrationBinarySensor",
     "IntegrationButton",
     "IntegrationCommandRejectedError",
     "IntegrationDeclarationClosedError",

@@ -1,4 +1,4 @@
-"""SQL for the ``integration_entities`` table (migrations ``027.sql`` to ``029.sql``).
+"""SQL for the ``integration_entities`` table (migrations ``027.sql`` to ``030.sql``).
 
 Each function takes the write connection and runs on the database writer, so the caller submits it through
 ``DatabaseService.submit()``. The write connection autocommits, so the replace-set commit and the startup prune,

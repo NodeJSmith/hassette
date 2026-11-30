@@ -14,6 +14,7 @@ from hassette.integration.declarations import (
     default_state,
     encode_value,
     fits,
+    validate_binary_sensor_device_class,
     validate_default_entity_id,
     validate_entity_category,
     validate_icon,
@@ -29,6 +30,7 @@ ENUM = Declaration(key="mode", platform=IntegrationPlatform.SENSOR, name="M", de
 TIMESTAMP = Declaration(key="next", platform=IntegrationPlatform.SENSOR, name="N", device_class="timestamp")
 DATE = Declaration(key="day", platform=IntegrationPlatform.SENSOR, name="D", device_class="date")
 STRING = Declaration(key="note", platform=IntegrationPlatform.SENSOR, name="Note")
+HOME = Declaration(key="car_home", platform=IntegrationPlatform.BINARY_SENSOR, name="Car", device_class="presence")
 
 
 @pytest.mark.parametrize("key", ["Feed", "1feed", "feed_", "feed-cat", "", 5])
@@ -140,6 +142,8 @@ def test_enum_options_become_a_tuple() -> None:
         (TIMESTAMP, "2026-01-01T00:00:00Z"),
         (DATE, Instant.now()),
         (STRING, 5),
+        (HOME, 1),
+        (HOME, "on"),
     ],
 )
 def test_check_value_rejects_values_the_declaration_rejects(declaration: Declaration, value: object) -> None:
@@ -160,6 +164,9 @@ def test_check_value_accepts_and_normalizes() -> None:
     assert check_value(ENUM, "b") == "b"
     assert check_value(DATE, Date(2026, 1, 2)) == Date(2026, 1, 2)
     assert check_value(STRING, "hello") == "hello"
+    assert check_value(HOME, True) is True
+    assert check_value(HOME, False) is False
+    assert check_value(HOME, None) is None
     assert check_value(NUMERIC, None) is None
     assert check_value(TIMESTAMP, now) == now
     assert check_value(TIMESTAMP, now.to_tz("Europe/Paris")) == now
@@ -173,6 +180,8 @@ def test_fits_reports_whether_a_restored_value_still_fits() -> None:
     assert not fits(ENUM, 21.5)
     assert fits(ENUM, None)
     assert not fits(SWITCH, None)
+    assert fits(HOME, None)
+    assert not fits(HOME, 1)
 
 
 @pytest.mark.parametrize(
@@ -186,6 +195,8 @@ def test_fits_reports_whether_a_restored_value_still_fits() -> None:
         (DATE, Date(2026, 1, 2)),
         (STRING, "x"),
         (STRING, None),
+        (HOME, False),
+        (HOME, None),
     ],
 )
 def test_values_round_trip_through_the_value_column(declaration: Declaration, value: object) -> None:
@@ -216,3 +227,22 @@ def test_default_state() -> None:
     assert default_state(SWITCH).value is True
     assert default_state(Declaration(key="s", platform=IntegrationPlatform.SWITCH, name="S")).value is False
     assert default_state(NUMERIC).value is None
+    assert default_state(HOME).value is None
+
+
+@pytest.mark.parametrize("device_class", [None, "presence", "door"])
+def test_valid_binary_sensor_device_class_passes(device_class: str | None) -> None:
+    assert validate_binary_sensor_device_class("b", device_class) == device_class
+
+
+@pytest.mark.parametrize("device_class", ["temperature", "Door", 5])
+def test_invalid_binary_sensor_device_class_raises(device_class: object) -> None:
+    with pytest.raises(ValueError, match="unknown device_class"):
+        validate_binary_sensor_device_class("b", device_class)
+
+
+def test_binary_sensor_default_entity_id_uses_its_platform() -> None:
+    platform = IntegrationPlatform.BINARY_SENSOR
+    assert validate_default_entity_id("binary_sensor.car_home", platform) == "binary_sensor.car_home"
+    with pytest.raises(ValueError, match=r"'binary_sensor\.<object_id>'"):
+        validate_default_entity_id("sensor.car_home", platform)

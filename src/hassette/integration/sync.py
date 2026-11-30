@@ -13,7 +13,7 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.types import HandlerType
 
-    from .handles import IntegrationButton, IntegrationSensor, IntegrationSwitch
+    from .handles import IntegrationBinarySensor, IntegrationButton, IntegrationSensor, IntegrationSwitch
     from .integration import Integration
 
 
@@ -115,11 +115,33 @@ class IntegrationSyncFacade(Resource):
             )
         )
 
+    def add_binary_sensor(
+        self,
+        key: str,
+        *,
+        name: str,
+        icon: str | None = None,
+        device_class: str | None = None,
+        entity_category: str | None = None,
+        default_entity_id: str | None = None,
+    ) -> "IntegrationBinarySensor":
+        """Declare a binary sensor; see ``Integration.add_binary_sensor``."""
+        return self.task_bucket.run_sync(
+            self._integration.add_binary_sensor(
+                key,
+                name=name,
+                device_class=device_class,
+                default_entity_id=default_entity_id,
+                entity_category=entity_category,
+                icon=icon,
+            )
+        )
+
     def set(
         self,
-        handle: "IntegrationSwitch | IntegrationSensor",
+        handle: "IntegrationSwitch | IntegrationSensor | IntegrationBinarySensor",
         value: Any,
         attributes: Mapping[str, Any] | None = None,
     ) -> None:
-        """Set a switch's or sensor's state; see ``IntegrationSwitch.set`` and ``IntegrationSensor.set``."""
+        """Set a switch's, sensor's or binary sensor's state; see the handle's own ``set``."""
         self.task_bucket.run_sync(handle.set(value, attributes))
