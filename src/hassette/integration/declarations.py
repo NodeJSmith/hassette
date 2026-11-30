@@ -2,7 +2,7 @@
 
 A declaration describes one entity: its key, platform and display fields. Its state is a value plus attributes.
 Values follow Home Assistant's rules (spec 157 D5): a sensor's shape, from ``classify_sensor_shape``, decides which
-Python types its ``set()`` accepts; a switch takes a ``bool`` and a binary sensor a ``bool`` or ``None``.
+Python types its ``set()`` accepts; a switch or binary sensor takes a ``bool`` or ``None``.
 """
 
 import json
@@ -11,6 +11,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Any, TypeAlias, get_args
 
 from whenever import Date, Instant, OffsetDateTime, ZonedDateTime
@@ -35,8 +36,8 @@ AWARE_TYPES = (Instant, ZonedDateTime, OffsetDateTime)
 """The ``whenever`` types a timestamp sensor accepts; each is normalized to an ``Instant``."""
 
 EntityValue: TypeAlias = bool | int | float | str | Instant | Date | None
-"""A switch's, sensor's or binary sensor's value as a handle exposes it. ``None`` is a sensor's or binary sensor's
-``unknown``."""
+"""A switch's, sensor's or binary sensor's value as a handle exposes it. ``None`` is unknown, or unavailable when the
+state's ``is_unavailable`` is set."""
 
 
 class IntegrationPlatform(StrEnum):
@@ -66,8 +67,10 @@ class CommandDispatchResult(StrEnum):
 class Declaration:
     """One declared entity: everything that describes it, without its state.
 
-    ``initial`` is set for a switch only; ``unit``, ``state_class`` and ``options`` for a sensor only;
-    ``device_class`` for a sensor or binary sensor. ``entity_category`` and ``icon`` apply to every platform.
+    ``initial`` is set for a switch only, as its starting value (``None`` starts it unknown). ``add_switch``
+    passes its own default, ``False``; the field's ``None`` default is for the other platforms. ``unit``,
+    ``state_class`` and ``options`` are set for a sensor only, and ``device_class`` for a sensor or binary
+    sensor. ``entity_category`` and ``icon`` apply to every platform.
     """
 
     key: str
@@ -95,10 +98,26 @@ class Declaration:
 
 @dataclass(frozen=True, slots=True)
 class EntityState:
-    """A stateful entity's state: its value and attributes, replaced together by ``set()`` (spec 157 D13)."""
+    """A stateful entity's state, replaced whole by ``set()`` (spec 157 D13) or ``set_unavailable()``.
+
+    ``set()`` gives a value and attributes, ``set_unavailable()`` the fixed ``UNAVAILABLE_STATE``. The flag is never
+    stored: a restart restores an unavailable entity as unknown, while an instance reload keeps the mark.
+    """
 
     value: EntityValue = None
     attributes: Mapping[str, Any] = field(default_factory=dict)
+    is_unavailable: bool = False
+    """Whether the app marked the entity unavailable in this run; ``value`` is then ``None`` and ``attributes``
+    empty."""
+
+    @property
+    def is_unknown(self) -> bool:
+        """Whether the entity has no value and isn't unavailable."""
+        return self.value is None and not self.is_unavailable
+
+
+UNAVAILABLE_STATE = EntityState(attributes=MappingProxyType({}), is_unavailable=True)
+"""The state ``set_unavailable()`` writes: no value, no attributes. The next ``set()`` replaces it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,9 +129,9 @@ class CommittedEntity:
 
 
 def default_state(declaration: Declaration) -> EntityState:
-    """The state of an entity with nothing stored: a switch's ``initial`` (off by default), else unknown."""
+    """The state of an entity with nothing stored: a switch's ``initial``, else unknown."""
     if declaration.platform is IntegrationPlatform.SWITCH:
-        return EntityState(value=bool(declaration.initial))
+        return EntityState(value=declaration.initial)
     return EntityState()
 
 
@@ -121,8 +140,10 @@ def resolve_state(
 ) -> tuple[EntityState, bool]:
     """The state an entity starts its run with, and whether a restored value was reset (spec 157 D12).
 
-    Its pending ``set()`` value, else its restored state if the declaration accepts it, else its default. The
-    one home of that precedence: the handle reads it during initialization, and the commit applies it.
+    Its pending ``set()`` or ``set_unavailable()`` state, else its restored state if the declaration accepts it,
+    else its default. The one home of that precedence: the handle reads it during initialization, and the commit
+    applies it. On an instance reload the restored state is the one in memory, so an unavailable mark carries over;
+    after a restart it comes from the database, which never stores the mark (spec 162 D2).
     """
     if declaration.platform is IntegrationPlatform.BUTTON:
         return EntityState(), False
@@ -260,7 +281,7 @@ def validate_binary_sensor_device_class(key: str, device_class: object) -> str |
 def check_value(declaration: Declaration, value: object) -> EntityValue:
     """Return ``value`` as the declaration stores it, or raise ``ValueError`` if the declaration rejects it.
 
-    A switch takes a ``bool``, and a binary sensor a ``bool`` or ``None`` (unknown). A sensor takes ``None``
+    A switch or binary sensor takes a ``bool`` or ``None`` (unknown). A sensor takes ``None``
     (unknown) or a value of its shape: a number (never a ``bool``) for a numeric sensor, one of its options for an
     enum sensor, an aware ``whenever`` type for a timestamp sensor (normalized to ``Instant``), a ``whenever.Date``
     for a date sensor, and a string otherwise.
@@ -269,8 +290,8 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
     if declaration.platform is IntegrationPlatform.BUTTON:
         raise ValueError(f"button {key!r} has no state")
     if declaration.platform is IntegrationPlatform.SWITCH:
-        if not isinstance(value, bool):
-            raise ValueError(f"switch {key!r} takes a bool, got {value!r}")
+        if value is not None and not isinstance(value, bool):
+            raise ValueError(f"switch {key!r} takes a bool or None, got {value!r}")
         return value
     if declaration.platform is IntegrationPlatform.BINARY_SENSOR:
         if value is not None and not isinstance(value, bool):

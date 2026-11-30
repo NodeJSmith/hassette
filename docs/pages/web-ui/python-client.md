@@ -98,6 +98,8 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 
 Each instance's declared entities, with their current state, are in `get_apps()`'s `AppInstance.entities`; every other method that returns instances leaves `entities` as `None`. The listing's `boot_id` and `entity_revision` say how fresh those entities are: `entity_revision` goes up with every change, and comparing two revisions only makes sense when both listings carry the same `boot_id`.
 
+An entity's `available` is `False` only while its app has [marked it unavailable](../core-concepts/apps/integration-entities.md#unavailable-entities); its `value` is then `None` and its `attributes` empty. `True` doesn't mean the entity is usable: a stopped instance's entities keep the mark they last had, so check the instance's `status` too.
+
 `POST /api/auth/session` has no method. It trades a token for a browser session cookie, which a client sending its token on every request doesn't need.
 
 Filters such as `since`, `limit`, `instance_name` and `source_tier` are keyword-only and use the server's own parameter names. `since` is a Unix timestamp in seconds. A filter you leave as `None` isn't sent, so the server applies its own default. For `instance_name` that means every instance of the app, and a name no row carries answers empty rather than an error. For `get_recent_logs()` and `get_execution_detail()`, an unsent `author` leaves out Hassette's own lines below ERROR. On `get_recent_logs()` that holds even when `level` asks for `WARNING` or `INFO`. Pass `author="all"` to include them.

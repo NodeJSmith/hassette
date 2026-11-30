@@ -284,17 +284,23 @@ export interface DeclaredEntity {
    */
   options?: string[] | null;
   /**
-   * A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or
-   * binary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an
-   * ISO 8601 date.
+   * A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button, for an entity that is
+   * unknown, and for one that isn't ``available``. A timestamp sensor's value is an ISO 8601 string with offset, a
+   * date sensor's an ISO 8601 date.
    */
   value?: number | string | boolean | null;
   /**
-   * The state attributes the app last set with the value.
+   * The state attributes the app last set with the value; empty while the entity isn't ``available``.
    */
   attributes?: {
     [k: string]: unknown;
   };
+  /**
+   * ``False`` only when the app marked the entity unavailable during its instance's current run; ``value`` is then
+   * ``None`` and ``attributes`` empty. ``True`` doesn't mean the entity is usable: a stopped instance's entities keep
+   * the mark they last had, so check ``AppInstance.status`` too.
+   */
+  available?: boolean;
 }
 
 // ExecutionStatus is also defined in generated-types.ts (from OpenAPI).

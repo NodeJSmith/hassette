@@ -8,6 +8,7 @@ from httpx2 import AsyncClient
 from whenever import Date, Instant
 
 from hassette.integration.declarations import (
+    UNAVAILABLE_STATE,
     CommandDispatchResult,
     CommittedEntity,
     Declaration,
@@ -53,7 +54,11 @@ MODE = CommittedEntity(
     Declaration("mode", IntegrationPlatform.SENSOR, "Mode", device_class="enum", options=("home", "away")),
     EntityState(value="home"),
 )
-ENTITIES = [BATTERY, BIRTHDAY, BUTTON, SWITCH, LAST_SEEN, MODE]
+UNAVAILABLE_SPEAKER = CommittedEntity(
+    Declaration("unavailable_speaker", IntegrationPlatform.SENSOR, "Speaker"),
+    UNAVAILABLE_STATE,
+)
+ENTITIES = [BATTERY, BIRTHDAY, BUTTON, SWITCH, LAST_SEEN, MODE, UNAVAILABLE_SPEAKER]
 
 
 @pytest.fixture
@@ -92,6 +97,7 @@ class TestListing:
             "options": None,
             "value": 87.5,
             "attributes": {"charging": False, "cells": [1, 2]},
+            "available": True,
         }
         assert by_key["doorbell"]["platform"] == "button"
         assert by_key["doorbell"]["entity_category"] == "config"
@@ -101,6 +107,7 @@ class TestListing:
         assert by_key["guest_mode"]["default_entity_id"] == "switch.guest"
         assert "initial" not in by_key["guest_mode"]
         assert by_key["mode"]["options"] == ["home", "away"]
+        assert (by_key["unavailable_speaker"]["available"], by_key["unavailable_speaker"]["value"]) == (False, None)
 
     @pytest.mark.parametrize(
         ("key", "expected"),

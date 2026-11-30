@@ -75,11 +75,12 @@ class Integration(Resource):
 
     Declare every entity in ``on_initialize``. hassette commits the declared set just before the instance is
     marked running, replacing the set from its last run: an entity no longer declared is removed with its state.
-    A switch, sensor or binary sensor keeps its state across restarts for as long as it stays declared.
+    A switch, sensor or binary sensor keeps its state across restarts for as long as it stays declared (an
+    unavailable mark doesn't; see ``IntegrationStatefulHandle.set_unavailable``).
     """
 
     sync: IntegrationSyncFacade
-    """Synchronous versions of ``add_*`` and ``set()``, for ``AppSync`` apps."""
+    """Synchronous versions of ``add_*``, ``set()`` and ``set_unavailable()``, for ``AppSync`` apps."""
 
     def __init__(self, hassette: "Hassette", *, parent: Resource | None = None) -> None:
         super().__init__(hassette, parent=parent)
@@ -196,7 +197,7 @@ class Integration(Resource):
         *,
         name: str,
         on_toggle: "HandlerType",
-        initial: bool = False,
+        initial: bool | None = False,
         icon: str | None = None,
         entity_category: str | None = None,
         mode: ExecutionMode | str | None = None,
@@ -213,8 +214,9 @@ class Integration(Resource):
                 letter. Changing it makes a new entity.
             name: The switch's display name in Home Assistant.
             on_toggle: The handler to run on a toggle.
-            initial: The state of a switch that has never been stored. Changing it later has no effect on a switch
-                that already has a stored state.
+            initial: The state of a switch that has never been stored: ``True`` for on, ``False`` (the default) for
+                off, ``None`` for unknown. Changing it later has no effect on a switch that already has a stored
+                state.
             icon: The switch's icon, an icon name such as ``"mdi:cat"``. ``None`` (the default) leaves Home
                 Assistant's default icon. An icon set by hand in Home Assistant overrides it.
             entity_category: ``"config"`` files the switch under the device's Configuration section in Home
@@ -229,14 +231,14 @@ class Integration(Resource):
             The switch's handle.
 
         Raises:
-            ValueError: An invalid or duplicate key, an invalid name, a non-bool ``initial``, an invalid
-                ``default_entity_id``, an ``entity_category`` other than ``"config"`` or ``"diagnostic"``, or an
-                ``icon`` not of the form ``prefix:name``.
+            ValueError: An invalid or duplicate key, an invalid name, an ``initial`` that isn't a bool or ``None``,
+                an invalid ``default_entity_id``, an ``entity_category`` other than ``"config"`` or ``"diagnostic"``,
+                or an ``icon`` not of the form ``prefix:name``.
             IntegrationDeclarationClosedError: The instance's declarations were already committed.
         """
         platform = IntegrationPlatform.SWITCH
-        if not isinstance(initial, bool):
-            raise ValueError(f"switch {key!r} initial must be a bool, got {initial!r}")
+        if initial is not None and not isinstance(initial, bool):
+            raise ValueError(f"switch {key!r} initial must be a bool or None, got {initial!r}")
         # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         base = base_declaration(
             self._check_declarable(key, platform),
@@ -496,22 +498,34 @@ class Integration(Resource):
         return replace(state, attributes=copy.deepcopy(dict(state.attributes)))
 
     async def _set_state(self, declaration: Declaration, value: object, attributes: Mapping[str, Any] | None) -> None:
-        """Validate and set a stateful entity's state: held until the commit during init, written after it.
-
-        While the commit is in flight the write waits for it to settle, so it never reaches the service ahead of
-        the commit, then follows the resulting phase. After that the service decides: it accepts the write only
-        from the ``Integration`` that holds the instance's committed set (``IntegrationService.is_owner``), which
-        also covers a write queued before a restart's new commit landed.
+        """Validate a stateful entity's new value and attributes, then write them (``_write_state``).
 
         Raises:
             ValueError: ``value`` or ``attributes`` is invalid.
             IntegrationHandleClosedError: The instance has stopped or its commit failed.
         """
+        # Checked before validating too, so a stopped handle reports that it is closed rather than a bad value.
         if self._phase is Phase.CLOSED:
             raise IntegrationHandleClosedError(self.instance_name, declaration.key)
         state = EntityState(
             value=check_value(declaration, value), attributes=check_attributes(declaration.key, attributes)
         )
+        await self._write_state(declaration, state)
+
+    async def _write_state(self, declaration: Declaration, state: EntityState) -> None:
+        """Set a stateful entity's state: held until the commit during init, written after it.
+
+        ``state`` is already valid for ``declaration``: from ``_set_state``, or ``UNAVAILABLE_STATE``. While the
+        commit is in flight the write waits for it to settle, so it never reaches the service ahead of the commit,
+        then follows the resulting phase. After that the service decides: it accepts the write only from the
+        ``Integration`` that holds the instance's committed set (``IntegrationService.is_owner``), which also covers
+        a write queued before a restart's new commit landed.
+
+        Raises:
+            IntegrationHandleClosedError: The instance has stopped or its commit failed.
+        """
+        if self._phase is Phase.CLOSED:
+            raise IntegrationHandleClosedError(self.instance_name, declaration.key)
         if self._phase is Phase.DECLARING:
             self._pending[declaration.key] = state
             return

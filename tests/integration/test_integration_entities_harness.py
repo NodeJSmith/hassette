@@ -20,7 +20,12 @@ from hassette import (
     IntegrationSensor,
     IntegrationSwitch,
 )
-from hassette.integration.declarations import CommandDispatchResult, EntityState, IntegrationPlatform
+from hassette.integration.declarations import (
+    UNAVAILABLE_STATE,
+    CommandDispatchResult,
+    EntityState,
+    IntegrationPlatform,
+)
 from hassette.testing import AppTestHarness, HassetteHarness
 from tests.support.app_staging_helpers import APP_KEY, build_config_class, stage_app
 
@@ -152,6 +157,73 @@ async def test_binary_sensor_set_on_off_and_unknown() -> None:
         assert home.is_on is None
 
 
+async def test_set_unavailable_clears_the_state_and_set_makes_it_available() -> None:
+    """Spec 162 D1: a value-less state; a repeat writes nothing; ``set()`` clears it, even ``set(None)``."""
+    async with AppTestHarness(EntitiesApp, config={"instance_name": "entities"}) as harness:
+        service = harness.require_harness().integration_service
+        temp = harness.app.temp
+        await temp.set_unavailable()
+        assert temp.is_unavailable
+        assert not temp.is_unknown
+        assert temp.value is None
+        assert temp.attributes == {}
+        assert state_of(harness, "temp") == UNAVAILABLE_STATE
+        revision = service.entity_revision
+        await temp.set_unavailable()
+        assert service.entity_revision == revision
+        await temp.set(21.5, attributes={"source": "init"})
+        assert not temp.is_unavailable
+        assert temp.state == EntityState(21.5, {"source": "init"})
+        await temp.set_unavailable()
+        await temp.set(None)
+        assert temp.is_unknown
+        assert not temp.is_unavailable
+
+
+async def test_switch_can_be_unknown_or_unavailable() -> None:
+    async with AppTestHarness(EntitiesApp, config={"instance_name": "entities"}) as harness:
+        show = harness.app.show
+        await show.set(True)
+        await show.set(None)
+        assert show.is_unknown
+        assert show.is_on is False
+        await show.set_unavailable()
+        assert show.is_unavailable
+        assert show.is_on is False
+        await harness.app.home.set_unavailable()
+        assert harness.app.home.is_on is None
+        assert harness.app.home.is_unavailable
+
+
+class UnavailableAtInitApp(App[EntitiesConfig]):
+    """Marks a sensor unavailable during initialization and declares a switch that starts unknown."""
+
+    async def on_initialize(self) -> None:
+        self.temp = await self.integration.add_sensor("temp", name="Temp", unit="°C")
+        await self.temp.set(20)
+        await self.temp.set_unavailable()
+        self.init_unavailable = self.temp.is_unavailable
+        self.show = await self.integration.add_switch("show", name="Show", on_toggle=self.on_show, initial=None)
+
+    async def on_show(self) -> None:
+        pass
+
+
+async def test_set_unavailable_during_init_is_committed() -> None:
+    async with AppTestHarness(UnavailableAtInitApp, config={"instance_name": "init_unavailable"}) as harness:
+        assert harness.app.init_unavailable
+        assert state_of(harness, "temp") == UNAVAILABLE_STATE
+        assert harness.app.show.is_unknown
+
+
+async def test_set_unavailable_after_the_instance_stopped_raises() -> None:
+    async with AppTestHarness(EntitiesApp, config={"instance_name": "entities"}) as harness:
+        temp = harness.app.temp
+        await harness.app.shutdown()
+        with pytest.raises(IntegrationHandleClosedError):
+            await temp.set_unavailable()
+
+
 async def test_rejected_value_leaves_state_unchanged() -> None:
     async with AppTestHarness(EntitiesApp, config={"instance_name": "entities"}) as harness:
         with pytest.raises(ValueError, match="numeric sensor"):
@@ -217,12 +289,15 @@ class SyncEntitiesApp(AppSync[EntitiesConfig]):
         self.integration.sync.set(self.mode, "b")
         self.flag = self.integration.sync.add_binary_sensor("flag", name="Flag")
         self.integration.sync.set(self.flag, True)
+        self.gone = self.integration.sync.add_sensor("gone", name="Gone")
+        self.integration.sync.set_unavailable(self.gone)
 
 
 async def test_sync_facade_declares_and_sets() -> None:
     async with AppTestHarness(SyncEntitiesApp, config={"instance_name": "sync_entities"}) as harness:
         assert state_of(harness, "mode").value == "b"
         assert state_of(harness, "flag").value is True
+        assert state_of(harness, "gone") == UNAVAILABLE_STATE
 
 
 class QueuedButtonApp(App[EntitiesConfig]):

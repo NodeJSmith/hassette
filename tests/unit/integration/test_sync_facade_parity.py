@@ -1,7 +1,7 @@
 """Signature guard for the hand-written ``IntegrationSyncFacade``.
 
-Unlike the bus and scheduler facades it isn't generated: it mirrors only the ``add_*`` methods (plus a
-``set()`` that takes a handle, which has no ``Integration`` counterpart). These tests stop a change to an
+Unlike the bus and scheduler facades it isn't generated: it mirrors only the ``add_*`` methods (plus ``set()`` and
+``set_unavailable()``, which take a handle and have no ``Integration`` counterpart). These tests stop a change to an
 ``Integration.add_*`` signature from silently leaving the facade behind.
 """
 

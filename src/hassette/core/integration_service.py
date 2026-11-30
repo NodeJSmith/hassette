@@ -232,8 +232,8 @@ class IntegrationService(Resource):
     ) -> EntityState:
         """The state a committed entity starts with: its pending ``set()``, else its restored state, else its default.
 
-        A restored value the new declaration rejects is reset to the default (a sensor's unknown), with a WARNING
-        (spec 157 D12).
+        A restored value the new declaration rejects is reset to the default (a switch's ``initial``, else unknown),
+        with a WARNING (spec 157 D12).
         """
         state, reset = resolve_state(
             declaration, pending.get(declaration.key), None if existing is None else existing.state
@@ -287,7 +287,10 @@ class IntegrationService(Resource):
         await self.run_write(self.set_job(owner, declaration, state))
 
     async def set_job(self, owner: "Integration", declaration: Declaration, state: EntityState) -> None:
-        """``set()``'s write job: a no-op if nothing changed, else write the row, update memory, and publish it."""
+        """The write job behind ``set()`` and ``set_unavailable()``: a no-op if the state is unchanged.
+
+        Otherwise it writes the row, updates memory, and publishes the change.
+        """
         instance = owner.instance_key
         current = self.committed(instance, declaration)
         if not self.is_owner(owner) or current is None:
