@@ -140,7 +140,7 @@ const schema11 = {
     },
     DeclaredEntity: {
       description:
-        "A Home Assistant button, switch or sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``device_class``,\n``state_class`` and ``options`` are set for a sensor only.",
+        "A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and\n``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor.",
       properties: {
         key: {
           description: "The entity's key: lowercase letters, digits and ``_``, unique within its instance.",
@@ -148,8 +148,8 @@ const schema11 = {
           type: "string",
         },
         platform: {
-          description: "``button``, ``switch`` or ``sensor``.",
-          enum: ["button", "switch", "sensor"],
+          description: "``button``, ``switch``, ``sensor`` or ``binary_sensor``.",
+          enum: ["button", "switch", "sensor", "binary_sensor"],
           title: "Platform",
           type: "string",
         },
@@ -184,7 +184,7 @@ const schema11 = {
         device_class: {
           anyOf: [{ type: "string" }, { type: "null" }],
           default: null,
-          description: "A sensor's Home Assistant device class.",
+          description: "A sensor's or binary sensor's Home Assistant device class.",
           title: "Device Class",
         },
         state_class: {
@@ -203,7 +203,7 @@ const schema11 = {
           anyOf: [{ type: "integer" }, { type: "number" }, { type: "string" }, { type: "boolean" }, { type: "null" }],
           default: null,
           description:
-            "A switch's on/off state or a sensor's value; ``None`` for a button and for a sensor that is unknown. A\ntimestamp sensor's value is an ISO 8601 string with offset, a date sensor's an ISO 8601 date.",
+            "A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or\nbinary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an\nISO 8601 date.",
           title: "Value",
         },
         attributes: {
@@ -3147,7 +3147,7 @@ const schema32 = {
 };
 const schema33 = {
   description:
-    "A Home Assistant button, switch or sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``device_class``,\n``state_class`` and ``options`` are set for a sensor only.",
+    "A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and\n``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor.",
   properties: {
     key: {
       description: "The entity's key: lowercase letters, digits and ``_``, unique within its instance.",
@@ -3155,8 +3155,8 @@ const schema33 = {
       type: "string",
     },
     platform: {
-      description: "``button``, ``switch`` or ``sensor``.",
-      enum: ["button", "switch", "sensor"],
+      description: "``button``, ``switch``, ``sensor`` or ``binary_sensor``.",
+      enum: ["button", "switch", "sensor", "binary_sensor"],
       title: "Platform",
       type: "string",
     },
@@ -3190,7 +3190,7 @@ const schema33 = {
     device_class: {
       anyOf: [{ type: "string" }, { type: "null" }],
       default: null,
-      description: "A sensor's Home Assistant device class.",
+      description: "A sensor's or binary sensor's Home Assistant device class.",
       title: "Device Class",
     },
     state_class: {
@@ -3209,7 +3209,7 @@ const schema33 = {
       anyOf: [{ type: "integer" }, { type: "number" }, { type: "string" }, { type: "boolean" }, { type: "null" }],
       default: null,
       description:
-        "A switch's on/off state or a sensor's value; ``None`` for a button and for a sensor that is unknown. A\ntimestamp sensor's value is an ISO 8601 string with offset, a date sensor's an ISO 8601 date.",
+        "A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or\nbinary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an\nISO 8601 date.",
       title: "Value",
     },
     attributes: {
@@ -3381,7 +3381,12 @@ function validate24(data, { instancePath = "", parentData, parentDataProperty, r
                               ];
                               return false;
                             }
-                            if (!(data6 === "button" || data6 === "switch" || data6 === "sensor")) {
+                            if (!(
+                              data6 === "button" ||
+                              data6 === "switch" ||
+                              data6 === "sensor" ||
+                              data6 === "binary_sensor"
+                            )) {
                               validate24.errors = [
                                 {
                                   instancePath: instancePath + "/entity/platform",

@@ -246,9 +246,9 @@ export interface DeclaredEntity {
    */
   key: string;
   /**
-   * ``button``, ``switch`` or ``sensor``.
+   * ``button``, ``switch``, ``sensor`` or ``binary_sensor``.
    */
-  platform: "button" | "switch" | "sensor";
+  platform: "button" | "switch" | "sensor" | "binary_sensor";
   /**
    * The entity's display name.
    */
@@ -272,7 +272,7 @@ export interface DeclaredEntity {
    */
   unit?: string | null;
   /**
-   * A sensor's Home Assistant device class.
+   * A sensor's or binary sensor's Home Assistant device class.
    */
   device_class?: string | null;
   /**
@@ -284,8 +284,9 @@ export interface DeclaredEntity {
    */
   options?: string[] | null;
   /**
-   * A switch's on/off state or a sensor's value; ``None`` for a button and for a sensor that is unknown. A
-   * timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an ISO 8601 date.
+   * A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or
+   * binary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an
+   * ISO 8601 date.
    */
   value?: number | string | boolean | null;
   /**

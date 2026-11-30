@@ -12,7 +12,7 @@ REJECTION_REASONS: dict[CommandDispatchResult, str] = {
 
 
 class IntegrationDeclarationClosedError(HassetteError):
-    """Raised by ``add_button``, ``add_switch`` or ``add_sensor`` after the instance's declarations were committed.
+    """Raised by an ``add_*`` method after the instance's declarations were committed.
 
     An instance declares its entities while it initializes. The window closes when hassette commits the declared
     set, just before the instance is marked running, so the list Home Assistant sees is always complete.
@@ -22,7 +22,7 @@ class IntegrationDeclarationClosedError(HassetteError):
         platform: The platform it tried to declare it on.
     """
 
-    suggestion = "Declare every button, switch and sensor in on_initialize()."
+    suggestion = "Declare every entity in on_initialize()."
 
     def __init__(self, key: str, platform: IntegrationPlatform) -> None:
         self.key = key

@@ -273,7 +273,7 @@
       "type": "object"
     },
     "DeclaredEntity": {
-      "description": "A Home Assistant button, switch or sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``device_class``,\n``state_class`` and ``options`` are set for a sensor only.",
+      "description": "A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and\n``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor.",
       "properties": {
         "key": {
           "description": "The entity's key: lowercase letters, digits and ``_``, unique within its instance.",
@@ -281,11 +281,12 @@
           "type": "string"
         },
         "platform": {
-          "description": "``button``, ``switch`` or ``sensor``.",
+          "description": "``button``, ``switch``, ``sensor`` or ``binary_sensor``.",
           "enum": [
             "button",
             "switch",
-            "sensor"
+            "sensor",
+            "binary_sensor"
           ],
           "title": "Platform",
           "type": "string"
@@ -357,7 +358,7 @@
             }
           ],
           "default": null,
-          "description": "A sensor's Home Assistant device class.",
+          "description": "A sensor's or binary sensor's Home Assistant device class.",
           "title": "Device Class"
         },
         "state_class": {
@@ -408,7 +409,7 @@
             }
           ],
           "default": null,
-          "description": "A switch's on/off state or a sensor's value; ``None`` for a button and for a sensor that is unknown. A\ntimestamp sensor's value is an ISO 8601 string with offset, a date sensor's an ISO 8601 date.",
+          "description": "A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or\nbinary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an\nISO 8601 date.",
           "title": "Value"
         },
         "attributes": {

@@ -139,7 +139,7 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
     """States manager instance for accessing Home Assistant states."""
 
     integration: Integration
-    """Buttons, switches and sensors this instance declares to Home Assistant through hass-hassette."""
+    """Buttons, switches, sensors and binary sensors this instance declares to Home Assistant through hass-hassette."""
 
     app_config: AppConfigT
     """Configuration for this app instance."""

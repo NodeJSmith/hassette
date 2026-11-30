@@ -26,11 +26,11 @@ class NeedsRestart(BaseModel):
 
 
 class DeclaredEntity(BaseModel):
-    """A Home Assistant button, switch or sensor an app instance declares through ``self.integration``.
+    """A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.
 
     Nested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client
-    that meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``device_class``,
-    ``state_class`` and ``options`` are set for a sensor only.
+    that meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and
+    ``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
@@ -38,7 +38,7 @@ class DeclaredEntity(BaseModel):
     key: str
     """The entity's key: lowercase letters, digits and ``_``, unique within its instance."""
     platform: OpenIntegrationPlatformName
-    """``button``, ``switch`` or ``sensor``."""
+    """``button``, ``switch``, ``sensor`` or ``binary_sensor``."""
     name: str
     """The entity's display name."""
     default_entity_id: str | None = None
@@ -52,14 +52,15 @@ class DeclaredEntity(BaseModel):
     unit: str | None = None
     """A sensor's unit of measurement."""
     device_class: str | None = None
-    """A sensor's Home Assistant device class."""
+    """A sensor's or binary sensor's Home Assistant device class."""
     state_class: str | None = None
     """A sensor's Home Assistant state class."""
     options: list[str] | None = None
     """An enum sensor's allowed values."""
     value: int | float | str | bool | None = None
-    """A switch's on/off state or a sensor's value; ``None`` for a button and for a sensor that is unknown. A
-    timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an ISO 8601 date."""
+    """A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or
+    binary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an
+    ISO 8601 date."""
     attributes: dict[str, Any] = Field(default_factory=dict)
     """The state attributes the app last set with the value."""
 

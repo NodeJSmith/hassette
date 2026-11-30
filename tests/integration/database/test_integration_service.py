@@ -27,6 +27,7 @@ from tests.support.web_mocks import create_mock_runtime_query_service
 FEED = Declaration(key="feed", platform=IntegrationPlatform.BUTTON, name="Feed")
 SHOW = Declaration(key="show", platform=IntegrationPlatform.SWITCH, name="Show", initial=True)
 TEMP = Declaration(key="temp", platform=IntegrationPlatform.SENSOR, name="Temp", device_class="temperature", unit="°C")
+HOME = Declaration(key="home", platform=IntegrationPlatform.BINARY_SENSOR, name="Home", device_class="presence")
 TEMP_AS_ENUM = Declaration(
     key="temp", platform=IntegrationPlatform.SENSOR, name="Temp", device_class="enum", options=("hot", "cold")
 )
@@ -68,10 +69,13 @@ async def stored_rows(db: DatabaseService) -> list[tuple[Any, ...]]:
 async def test_commit_persists_and_a_new_boot_restores_it(db: DatabaseService) -> None:
     service = await start_service(db)
     kitchen = owner()
-    counts = await service.commit_instance(kitchen, [FEED, SHOW, TEMP], {"temp": EntityState(21.5, {"a": 1})})
-    assert (counts.added, counts.kept, counts.removed) == (3, 0, 0)
+    counts = await service.commit_instance(
+        kitchen, [FEED, SHOW, TEMP, HOME], {"temp": EntityState(21.5, {"a": 1}), "home": EntityState(False, {})}
+    )
+    assert (counts.added, counts.kept, counts.removed) == (4, 0, 0)
     assert await stored_rows(db) == [
         ("kitchen", "feed", "button", None, None),
+        ("kitchen", "home", "binary_sensor", "false", "{}"),
         ("kitchen", "show", "switch", "true", "{}"),
         ("kitchen", "temp", "sensor", "21.5", '{"a": 1}'),
     ]
@@ -80,7 +84,12 @@ async def test_commit_persists_and_a_new_boot_restores_it(db: DatabaseService) -
     assert rebooted.boot_id != service.boot_id
     assert rebooted.entity_revision == 0
     restored = {entity.declaration.key: entity.state for entity in rebooted.entities("my_app", "kitchen")}
-    assert restored == {"feed": EntityState(), "show": EntityState(True, {}), "temp": EntityState(21.5, {"a": 1})}
+    assert restored == {
+        "feed": EntityState(),
+        "home": EntityState(False, {}),
+        "show": EntityState(True, {}),
+        "temp": EntityState(21.5, {"a": 1}),
+    }
 
 
 async def test_entity_category_persists_and_updates_on_recommit(db: DatabaseService) -> None:
@@ -241,6 +250,7 @@ async def test_dispatch_admits_only_a_live_owner_and_a_committed_key(
     await integration.add_button("feed", name="Feed", on_press=async_noop)
     await integration.add_switch("show", name="Show", on_toggle=async_noop)
     await integration.add_sensor("temp", name="Temp")
+    await integration.add_binary_sensor("home", name="Home")
     hassette = cast("MagicMock", db.hassette)
     hassette.send_event = AsyncMock()
 
@@ -260,6 +270,8 @@ async def test_dispatch_admits_only_a_live_owner_and_a_committed_key(
         await service.dispatch_command("my_app", "kitchen", "show", "switch")
     with pytest.raises(ValueError, match="no commands"):
         await service.dispatch_command("my_app", "kitchen", "temp", "sensor")
+    with pytest.raises(ValueError, match="no commands"):
+        await service.dispatch_command("my_app", "kitchen", "home", "binary_sensor")
 
     await integration.on_shutdown()
     hassette.send_event.reset_mock()

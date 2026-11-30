@@ -1,4 +1,4 @@
-"""IntegrationService: every app instance's declared buttons, switches and sensors, and their state (spec 157).
+"""IntegrationService: every app instance's declared entities and their state (spec 157).
 
 Holds the committed declarations and entity state in memory, backed by the ``integration_entities`` table, plus
 the per-boot identifier and the hassette-wide entity revision counter. Every write (an instance's running-time commit,
@@ -111,7 +111,7 @@ class IntegrationService(Resource):
     def restore_state(self, row: integration_store.StoredRow) -> EntityState:
         """Decode a loaded row's state; a value or attributes that don't parse give the default state instead.
 
-        The default state is a sensor's unknown or a switch's ``initial``.
+        The default state is a switch's ``initial``, else unknown.
         """
         if row.declaration.platform is IntegrationPlatform.BUTTON:
             return EntityState()
@@ -326,8 +326,8 @@ class IntegrationService(Resource):
             ValueError: ``platform`` isn't ``button`` or ``switch``, or ``value`` doesn't suit it.
         """
         resolved = IntegrationPlatform(platform)
-        if resolved is IntegrationPlatform.SENSOR:
-            raise ValueError("sensors take no commands")
+        if resolved not in (IntegrationPlatform.BUTTON, IntegrationPlatform.SWITCH):
+            raise ValueError(f"a {resolved} takes no commands")
         if resolved is IntegrationPlatform.SWITCH and not isinstance(value, bool):
             raise ValueError(f"a switch command needs a bool value, got {value!r}")
         if resolved is IntegrationPlatform.BUTTON and value is not None:

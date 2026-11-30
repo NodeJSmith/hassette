@@ -23,6 +23,7 @@ from .events import RawStateChangeEvent, TypedStateChangeEvent, TypedStateChange
 from .exceptions import HassetteBlockingIOWarning, HassetteForgottenAwaitWarning
 from .integration import (
     Integration,
+    IntegrationBinarySensor,
     IntegrationButton,
     IntegrationCommandRejectedError,
     IntegrationDeclarationClosedError,
@@ -68,6 +69,7 @@ __all__ = [
     "HassetteConfig",
     "HassetteForgottenAwaitWarning",
     "Integration",
+    "IntegrationBinarySensor",
     "IntegrationButton",
     "IntegrationCommandRejectedError",
     "IntegrationDeclarationClosedError",

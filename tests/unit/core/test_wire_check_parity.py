@@ -19,7 +19,13 @@ from hassette_wire import (
     ScheduleStatusReason,
     SourceTier,
 )
-from hassette_wire.literals import ApiWriteKind, ApiWriteOutcome, ExecutionKind, ListenerMissReason
+from hassette_wire.literals import (
+    ApiWriteKind,
+    ApiWriteOutcome,
+    ExecutionKind,
+    IntegrationPlatformName,
+    ListenerMissReason,
+)
 
 from hassette.core.migration_runner import run_migrations
 from tests.support.sql import sqlite_conn
@@ -44,6 +50,7 @@ WIRE_VOCABULARY_COLUMNS: dict[tuple[str, str], Any] = {
     ("api_writes", "outcome"): ApiWriteOutcome,
     ("api_writes", "kind"): ApiWriteKind,
     ("listener_misses", "reason"): ListenerMissReason,
+    ("integration_entities", "platform"): IntegrationPlatformName,
 }
 
 # Constrained columns with no wire vocabulary of the same values, and why.
@@ -52,7 +59,6 @@ SERVER_ONLY_COLUMNS: dict[tuple[str, str], str] = {
     ("scheduled_jobs", "trigger_type"): "trigger type is not served as a vocabulary",
     ("blocking_events", "reason"): "also holds 'attributed'; UnattributedReason covers only unattributed stalls",
     ("lifecycle_events", "kind"): "lifecycle rows are not served over the wire yet (#4084 adds the read path)",
-    ("integration_entities", "platform"): "declared entities are not served over the wire yet (#4219 adds them)",
 }
 
 

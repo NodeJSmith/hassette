@@ -83,7 +83,7 @@ AcceptedStatus = Literal["accepted"]
 
 OpenAcceptedStatus = Annotated[AcceptedStatus | UnknownValue, LenientValue("AcceptedStatus")]
 
-IntegrationPlatformName = Literal["button", "switch", "sensor"]
+IntegrationPlatformName = Literal["button", "switch", "sensor", "binary_sensor"]
 """The Home Assistant platform an app-declared entity is created on."""
 
 OpenIntegrationPlatformName = Annotated[IntegrationPlatformName | UnknownValue, LenientValue("IntegrationPlatformName")]

@@ -1,4 +1,4 @@
-"""SQL for the ``integration_entities`` table (migrations ``027.sql`` to ``029.sql``).
+"""SQL for the ``integration_entities`` table (migrations ``027.sql`` to ``030.sql``).
 
 Each function takes the write connection and runs on the database writer, so the caller submits it through
 ``DatabaseService.submit()``. The write connection autocommits, so the replace-set commit and the startup prune,
@@ -222,7 +222,7 @@ async def replace_instance_set(
 async def update_state(
     db: "aiosqlite.Connection", app_key: str, instance_name: str, declaration: Declaration, state: EntityState
 ) -> int:
-    """Write a switch's or sensor's value and attributes to its existing row.
+    """Write a stateful entity's value and attributes to its existing row.
 
     Returns:
         The number of rows updated: 0 when the row doesn't exist.

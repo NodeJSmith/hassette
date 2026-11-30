@@ -1,8 +1,8 @@
 """What an app instance declares through ``self.integration``, and the rules its values follow.
 
 A declaration describes one entity: its key, platform and display fields. Its state is a value plus attributes.
-Values follow Home Assistant's sensor rules (spec 157 D5): the sensor's shape, from ``classify_sensor_shape``,
-decides which Python types ``set()`` accepts.
+Values follow Home Assistant's rules (spec 157 D5): a sensor's shape, from ``classify_sensor_shape``, decides which
+Python types its ``set()`` accepts; a switch takes a ``bool`` and a binary sensor a ``bool`` or ``None``.
 """
 
 import json
@@ -17,11 +17,13 @@ from whenever import Date, Instant, OffsetDateTime, ZonedDateTime
 
 from hassette.config.classes import instance_name_reason
 from hassette.const.sensor import DEVICE_CLASS, STATE_CLASS
+from hassette.models.states.binary_sensor import BinarySensorDeviceClass
 from hassette.models.states.sensor_shapes import SensorShape, classify_sensor_shape
 from hassette.utils.hass_utils import VALID_ENTITY_ID
 
 KNOWN_DEVICE_CLASSES: frozenset[str] = frozenset(get_args(DEVICE_CLASS))
 KNOWN_STATE_CLASSES: frozenset[str] = frozenset(get_args(STATE_CLASS))
+KNOWN_BINARY_SENSOR_DEVICE_CLASSES: frozenset[str] = frozenset(BinarySensorDeviceClass)
 ICON_PATTERN = re.compile(r"[^\s:]+:\S+")
 """A Home Assistant icon name, ``prefix:name`` such as ``mdi:cat``. Loose on purpose, like Home Assistant's own check:
 the prefix names an icon set, and Hassette can't know which sets the frontend has installed."""
@@ -33,7 +35,8 @@ AWARE_TYPES = (Instant, ZonedDateTime, OffsetDateTime)
 """The ``whenever`` types a timestamp sensor accepts; each is normalized to an ``Instant``."""
 
 EntityValue: TypeAlias = bool | int | float | str | Instant | Date | None
-"""A switch's or sensor's value as a handle exposes it. ``None`` is a sensor's ``unknown``."""
+"""A switch's, sensor's or binary sensor's value as a handle exposes it. ``None`` is a sensor's or binary sensor's
+``unknown``."""
 
 
 class IntegrationPlatform(StrEnum):
@@ -42,6 +45,7 @@ class IntegrationPlatform(StrEnum):
     BUTTON = "button"
     SWITCH = "switch"
     SENSOR = "sensor"
+    BINARY_SENSOR = "binary_sensor"
 
 
 class CommandDispatchResult(StrEnum):
@@ -62,8 +66,8 @@ class CommandDispatchResult(StrEnum):
 class Declaration:
     """One declared entity: everything that describes it, without its state.
 
-    ``initial`` is set for a switch only; ``unit``, ``device_class``, ``state_class`` and ``options`` for a
-    sensor only. ``entity_category`` and ``icon`` apply to every platform.
+    ``initial`` is set for a switch only; ``unit``, ``state_class`` and ``options`` for a sensor only;
+    ``device_class`` for a sensor or binary sensor. ``entity_category`` and ``icon`` apply to every platform.
     """
 
     key: str
@@ -80,7 +84,10 @@ class Declaration:
 
     @property
     def shape(self) -> SensorShape:
-        """The sensor's value shape; ``UNKNOWN`` (a string sensor) for one with no basis for another."""
+        """A sensor's value shape; ``UNKNOWN`` (a string sensor) for one with no basis for another.
+
+        Meaningful for a sensor only: a binary sensor's ``device_class`` is from a different set.
+        """
         return classify_sensor_shape(
             {"device_class": self.device_class, "state_class": self.state_class, "unit_of_measurement": self.unit}
         )
@@ -88,7 +95,7 @@ class Declaration:
 
 @dataclass(frozen=True, slots=True)
 class EntityState:
-    """A switch's or sensor's state: its value and attributes, replaced together by ``set()`` (spec 157 D13)."""
+    """A stateful entity's state: its value and attributes, replaced together by ``set()`` (spec 157 D13)."""
 
     value: EntityValue = None
     attributes: Mapping[str, Any] = field(default_factory=dict)
@@ -103,7 +110,7 @@ class CommittedEntity:
 
 
 def default_state(declaration: Declaration) -> EntityState:
-    """The state of an entity with nothing stored: a switch's ``initial`` (off by default), a sensor's unknown."""
+    """The state of an entity with nothing stored: a switch's ``initial`` (off by default), else unknown."""
     if declaration.platform is IntegrationPlatform.SWITCH:
         return EntityState(value=bool(declaration.initial))
     return EntityState()
@@ -239,12 +246,24 @@ def validate_sensor_fields(
     return None
 
 
+def validate_binary_sensor_device_class(key: str, device_class: object) -> str | None:
+    """Return ``device_class`` if it is ``None`` or one of Home Assistant's binary sensor device classes.
+
+    Raises:
+        ValueError: Any other value.
+    """
+    if device_class is None or (isinstance(device_class, str) and device_class in KNOWN_BINARY_SENSOR_DEVICE_CLASSES):
+        return device_class
+    raise ValueError(f"binary sensor {key!r} has unknown device_class {device_class!r}")
+
+
 def check_value(declaration: Declaration, value: object) -> EntityValue:
     """Return ``value`` as the declaration stores it, or raise ``ValueError`` if the declaration rejects it.
 
-    A switch takes a ``bool``. A sensor takes ``None`` (unknown) or a value of its shape: a number (never a
-    ``bool``) for a numeric sensor, one of its options for an enum sensor, an aware ``whenever`` type for a
-    timestamp sensor (normalized to ``Instant``), a ``whenever.Date`` for a date sensor, and a string otherwise.
+    A switch takes a ``bool``, and a binary sensor a ``bool`` or ``None`` (unknown). A sensor takes ``None``
+    (unknown) or a value of its shape: a number (never a ``bool``) for a numeric sensor, one of its options for an
+    enum sensor, an aware ``whenever`` type for a timestamp sensor (normalized to ``Instant``), a ``whenever.Date``
+    for a date sensor, and a string otherwise.
     """
     key = declaration.key
     if declaration.platform is IntegrationPlatform.BUTTON:
@@ -252,6 +271,10 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
     if declaration.platform is IntegrationPlatform.SWITCH:
         if not isinstance(value, bool):
             raise ValueError(f"switch {key!r} takes a bool, got {value!r}")
+        return value
+    if declaration.platform is IntegrationPlatform.BINARY_SENSOR:
+        if value is not None and not isinstance(value, bool):
+            raise ValueError(f"binary sensor {key!r} takes a bool or None, got {value!r}")
         return value
     if value is None:
         return None

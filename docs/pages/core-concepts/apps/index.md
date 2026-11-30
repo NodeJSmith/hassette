@@ -185,7 +185,7 @@ See the [Task Bucket](task-bucket.md) page for `run_in_thread`, `make_async_adap
 
 ### Declare Buttons, Switches and Sensors
 
-[`self.integration`](integration-entities.md) declares Home Assistant entities that belong to the app instance: a button that runs a handler, a switch the app controls, a sensor the app sets. They need the [Hassette integration](../../getting-started/home-assistant-integration.md).
+[`self.integration`](integration-entities.md) declares Home Assistant entities that belong to the app instance: a button that runs a handler, a switch the app controls, a sensor the app sets, a binary sensor the app turns on and off. They need the [Hassette integration](../../getting-started/home-assistant-integration.md).
 
 ## Restricting Which Apps Run
 
