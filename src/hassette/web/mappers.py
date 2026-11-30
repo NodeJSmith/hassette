@@ -94,6 +94,7 @@ def declared_entity_from(entity: CommittedEntity) -> DeclaredEntity:
         options=None if declaration.options is None else list(declaration.options),
         value=value.format_iso() if isinstance(value, Instant | Date) else value,
         attributes=dict(entity.state.attributes),
+        available=not entity.state.is_unavailable,
     )
 
 

@@ -18,7 +18,9 @@ if typing.TYPE_CHECKING:
 
 
 class IntegrationSyncFacade(Resource):
-    """Synchronous versions of ``self.integration``'s ``add_*`` methods and of each handle's ``set()``.
+    """Synchronous versions of ``self.integration``'s ``add_*`` methods and of each handle's writes.
+
+    The handle's ``set()`` and ``set_unavailable()`` become methods here that take the handle.
 
     For code running outside the event loop, such as an ``AppSync`` hook in a worker thread. Calling these from
     the event loop raises ``RuntimeError``; use the async methods there.
@@ -67,7 +69,7 @@ class IntegrationSyncFacade(Resource):
         *,
         name: str,
         on_toggle: "HandlerType",
-        initial: bool = False,
+        initial: bool | None = False,
         icon: str | None = None,
         entity_category: str | None = None,
         mode: ExecutionMode | str | None = None,
@@ -145,3 +147,7 @@ class IntegrationSyncFacade(Resource):
     ) -> None:
         """Set a switch's, sensor's or binary sensor's state; see the handle's own ``set``."""
         self.task_bucket.run_sync(handle.set(value, attributes))
+
+    def set_unavailable(self, handle: "IntegrationSwitch | IntegrationSensor | IntegrationBinarySensor") -> None:
+        """Mark a switch, sensor or binary sensor unavailable; see the handle's own ``set_unavailable``."""
+        self.task_bucket.run_sync(handle.set_unavailable())

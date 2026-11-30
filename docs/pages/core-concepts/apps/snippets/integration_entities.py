@@ -106,3 +106,24 @@ class PortionApp(App[PortionConfig]):
 
     async def on_reset_feeder(self):
         await self.mode.set("normal")
+
+
+class SpeakerVolumeApp(App[AppConfig]):
+    async def on_initialize(self):
+        self.volume = await self.integration.add_sensor(
+            "kitchen_volume", name="Kitchen speaker volume", unit="%"
+        )
+        await self.scheduler.run_every(self.poll, seconds=60, name="poll_speaker")
+
+    # --8<-- [start:unavailable]
+    async def poll(self):
+        try:
+            level = await self.read_speaker_volume()
+        except ConnectionError:
+            await self.volume.set_unavailable()
+            return
+        await self.volume.set(level)
+    # --8<-- [end:unavailable]
+
+    async def read_speaker_volume(self) -> int:
+        return 40

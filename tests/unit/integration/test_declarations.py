@@ -1,4 +1,4 @@
-"""Declaration and value rules for app-declared entities (spec 157 D5, D6, D12)."""
+"""Declaration and value rules for app-declared entities (spec 157 D5, D6, D12; spec 162 D1-D3)."""
 
 from types import MappingProxyType
 
@@ -6,7 +6,9 @@ import pytest
 from whenever import Date, Instant, OffsetDateTime, ZonedDateTime, hours
 
 from hassette.integration.declarations import (
+    UNAVAILABLE_STATE,
     Declaration,
+    EntityState,
     IntegrationPlatform,
     check_attributes,
     check_value,
@@ -14,6 +16,7 @@ from hassette.integration.declarations import (
     default_state,
     encode_value,
     fits,
+    resolve_state,
     validate_binary_sensor_device_class,
     validate_default_entity_id,
     validate_entity_category,
@@ -134,7 +137,7 @@ def test_enum_options_become_a_tuple() -> None:
     ("declaration", "value"),
     [
         (SWITCH, 1),
-        (SWITCH, None),
+        (SWITCH, "on"),
         (NUMERIC, True),
         (NUMERIC, "5"),
         (NUMERIC, float("nan")),
@@ -159,6 +162,7 @@ def test_button_has_no_state() -> None:
 def test_check_value_accepts_and_normalizes() -> None:
     now = Instant.now()
     assert check_value(SWITCH, False) is False
+    assert check_value(SWITCH, None) is None
     assert check_value(NUMERIC, 5) == 5
     assert check_value(NUMERIC, 2.5) == 2.5
     assert check_value(ENUM, "b") == "b"
@@ -179,7 +183,8 @@ def test_fits_reports_whether_a_restored_value_still_fits() -> None:
     assert fits(NUMERIC, 21.5)
     assert not fits(ENUM, 21.5)
     assert fits(ENUM, None)
-    assert not fits(SWITCH, None)
+    assert fits(SWITCH, None)
+    assert not fits(SWITCH, 1)
     assert fits(HOME, None)
     assert not fits(HOME, 1)
 
@@ -188,6 +193,7 @@ def test_fits_reports_whether_a_restored_value_still_fits() -> None:
     ("declaration", "value"),
     [
         (SWITCH, True),
+        (SWITCH, None),
         (NUMERIC, 21.5),
         (NUMERIC, 3),
         (ENUM, "a"),
@@ -225,7 +231,10 @@ def test_check_attributes() -> None:
 
 def test_default_state() -> None:
     assert default_state(SWITCH).value is True
-    assert default_state(Declaration(key="s", platform=IntegrationPlatform.SWITCH, name="S")).value is False
+    assert (
+        default_state(Declaration(key="s", platform=IntegrationPlatform.SWITCH, name="S", initial=False)).value is False
+    )
+    assert default_state(Declaration(key="s", platform=IntegrationPlatform.SWITCH, name="S")).value is None
     assert default_state(NUMERIC).value is None
     assert default_state(HOME).value is None
 
@@ -246,3 +255,30 @@ def test_binary_sensor_default_entity_id_uses_its_platform() -> None:
     assert validate_default_entity_id("binary_sensor.car_home", platform) == "binary_sensor.car_home"
     with pytest.raises(ValueError, match=r"'binary_sensor\.<object_id>'"):
         validate_default_entity_id("sensor.car_home", platform)
+
+
+def test_unknown_and_unavailable_are_exclusive() -> None:
+    assert EntityState().is_unknown
+    assert not EntityState().is_unavailable
+    assert UNAVAILABLE_STATE.is_unavailable
+    assert not UNAVAILABLE_STATE.is_unknown
+    assert UNAVAILABLE_STATE.value is None
+    assert UNAVAILABLE_STATE.attributes == {}
+    assert not EntityState(value=False).is_unknown
+
+
+def test_set_none_differs_from_unavailable() -> None:
+    """The service's no-op check compares states, so a ``set(None)`` after ``set_unavailable()`` must write."""
+    assert EntityState() != UNAVAILABLE_STATE
+
+
+def test_resolve_state_clears_a_restored_unavailable_mark() -> None:
+    state, reset = resolve_state(SWITCH, None, UNAVAILABLE_STATE)
+    assert state == EntityState(value=None)
+    assert state.is_unknown
+    assert not reset
+
+
+def test_resolve_state_keeps_a_pending_unavailable_mark() -> None:
+    state, _ = resolve_state(NUMERIC, UNAVAILABLE_STATE, EntityState(value=3))
+    assert state is UNAVAILABLE_STATE

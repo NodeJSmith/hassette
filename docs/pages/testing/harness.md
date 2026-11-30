@@ -200,6 +200,10 @@ or pressing or toggling after the app instance has stopped, raises
 `CommandDispatchResult.NOT_RUNNING` or `NOT_DECLARED`, both importable from
 `hassette.integration`.
 
+After `set_unavailable()`, the handle's `is_unavailable` reads `True`, and so
+does `state.is_unavailable` on the entity's entry in
+`harness.integration_entities`.
+
 The harness keeps declarations and state in memory, and a write never fails
 there. A failed database write, which fails the instance's start or raises from
 `set()`, only happens under a real Hassette.

@@ -203,14 +203,22 @@ const schema11 = {
           anyOf: [{ type: "integer" }, { type: "number" }, { type: "string" }, { type: "boolean" }, { type: "null" }],
           default: null,
           description:
-            "A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or\nbinary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an\nISO 8601 date.",
+            "A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button, for an entity that is\nunknown, and for one that isn't ``available``. A timestamp sensor's value is an ISO 8601 string with offset, a\ndate sensor's an ISO 8601 date.",
           title: "Value",
         },
         attributes: {
           additionalProperties: true,
-          description: "The state attributes the app last set with the value.",
+          description:
+            "The state attributes the app last set with the value; empty while the entity isn't ``available``.",
           title: "Attributes",
           type: "object",
+        },
+        available: {
+          default: true,
+          description:
+            "``False`` only when the app marked the entity unavailable during its instance's current run; ``value`` is then\n``None`` and ``attributes`` empty. ``True`` doesn't mean the entity is usable: a stopped instance's entities keep\nthe mark they last had, so check ``AppInstance.status`` too.",
+          title: "Available",
+          type: "boolean",
         },
       },
       required: ["key", "platform", "name"],
@@ -3209,14 +3217,21 @@ const schema33 = {
       anyOf: [{ type: "integer" }, { type: "number" }, { type: "string" }, { type: "boolean" }, { type: "null" }],
       default: null,
       description:
-        "A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or\nbinary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an\nISO 8601 date.",
+        "A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button, for an entity that is\nunknown, and for one that isn't ``available``. A timestamp sensor's value is an ISO 8601 string with offset, a\ndate sensor's an ISO 8601 date.",
       title: "Value",
     },
     attributes: {
       additionalProperties: true,
-      description: "The state attributes the app last set with the value.",
+      description: "The state attributes the app last set with the value; empty while the entity isn't ``available``.",
       title: "Attributes",
       type: "object",
+    },
+    available: {
+      default: true,
+      description:
+        "``False`` only when the app marked the entity unavailable during its instance's current run; ``value`` is then\n``None`` and ``attributes`` empty. ``True`` doesn't mean the entity is usable: a stopped instance's entities keep\nthe mark they last had, so check ``AppInstance.status`` too.",
+      title: "Available",
+      type: "boolean",
     },
   },
   required: ["key", "platform", "name"],
@@ -4127,6 +4142,26 @@ function validate24(data, { instancePath = "", parentData, parentDataProperty, r
                                                 var valid2 = _errs74 === errors;
                                               } else {
                                                 var valid2 = true;
+                                              }
+                                              if (valid2) {
+                                                if (data4.available !== undefined) {
+                                                  const _errs77 = errors;
+                                                  if (typeof data4.available !== "boolean") {
+                                                    validate24.errors = [
+                                                      {
+                                                        instancePath: instancePath + "/entity/available",
+                                                        schemaPath: "#/$defs/DeclaredEntity/properties/available/type",
+                                                        keyword: "type",
+                                                        params: { type: "boolean" },
+                                                        message: "must be boolean",
+                                                      },
+                                                    ];
+                                                    return false;
+                                                  }
+                                                  var valid2 = _errs77 === errors;
+                                                } else {
+                                                  var valid2 = true;
+                                                }
                                               }
                                             }
                                           }

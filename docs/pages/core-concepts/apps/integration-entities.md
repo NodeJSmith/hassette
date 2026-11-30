@@ -33,7 +33,9 @@ A switch runs its `on_toggle` handler with the commanded state. `D.SwitchCommand
 
 The switch's state changes only when the app calls `set()`. Home Assistant shows the old state until then, so the handler calls `set()` first. A handler that refuses a toggle leaves the state alone, and the switch goes back to where it was.
 
-A new switch starts off. `initial=True` starts it on instead. `initial` applies only to a switch with no stored state: changing it later has no effect on an existing switch.
+A new switch starts off. `initial=True` starts it on instead, and `initial=None` starts it `unknown`. `initial` applies only to a switch with no stored state: changing it later has no effect on an existing switch.
+
+`set(None)` makes a switch `unknown`, for an app that can't tell whether the thing it controls is on. `is_on` reads `False` while the switch is unknown, and `is_unknown` tells the two apart.
 
 ## Sensors
 
@@ -88,6 +90,34 @@ A handle's `state` and `attributes` are copies. Changing them changes nothing un
 
 After the instance stops, reading or setting its handles' state raises `IntegrationHandleClosedError`, as it does when the instance's declarations fail to commit. A task that outlives a reload can't read or overwrite the state of the instance that replaced it.
 
+## Unavailable Entities
+
+`set_unavailable()` marks a switch, sensor or binary sensor unavailable while the app instance keeps running, such as when the device it reports on stops answering:
+
+```python
+--8<-- "pages/core-concepts/apps/snippets/integration_entities.py:unavailable"
+```
+
+The entity's value and attributes are cleared, and the next `set()` makes it available again with the value it brings. Calling `set_unavailable()` on an entity that is already unavailable writes nothing.
+
+Every stateful handle reads back which of the two "no value" states it's in, with the same names as Hassette's [state models](../states/index.md):
+
+| Handle reads | After `set(None)` | After `set_unavailable()` |
+|---|---|---|
+| `is_unknown` | `True` | `False` |
+| `is_unavailable` | `False` | `True` |
+| `value` (sensor), `is_on` (binary sensor) | `None` | `None` |
+| `is_on` (switch) | `False` | `False` |
+
+The mark lasts for the current run only. Hassette stores the cleared value, not the mark, so after a restart or an instance reload the entity is `unknown` until the app checks again and calls `set()` or `set_unavailable()`. An entity the app was never able to reach in the new run says "not checked yet", not the last run's result.
+
+An app doesn't need to mark its entities unavailable in `on_shutdown`: the Hassette integration already shows every entity of a stopped instance as unavailable.
+
+Home Assistant skips commands sent to an unavailable entity, so toggling an unavailable switch doesn't reach its `on_toggle` handler.
+
+!!! note "Needs a Hassette integration that supports unavailable entities"
+    The Hassette integration in Home Assistant shows an entity as unavailable only from the release that adds support for it ([hass-hassette#93](https://github.com/NodeJSmith/hass-hassette/issues/93)). An older integration shows it as `unknown`, and toggles of an unavailable switch still reach `on_toggle`.
+
 ## Keys and Entity IDs
 
 The key identifies an entity within its instance. It follows the `instance_name` rule: lowercase letters, digits and `_`, starting with a letter. Each key is used once per instance, across every platform. Changing a key makes a new entity and removes the old one.
@@ -138,7 +168,7 @@ Helpers suit an app that has to work without the Hassette integration installed.
 
 ## Synchronous Apps
 
-`AppSync` apps use `self.integration.sync`, which has the same `add_*` methods and a `set(handle, value, attributes=None)` for any switch, sensor or binary sensor handle.
+`AppSync` apps use `self.integration.sync`, which has the same `add_*` methods, a `set(handle, value, attributes=None)` and a `set_unavailable(handle)` for any switch, sensor or binary sensor handle.
 
 ## Testing
 

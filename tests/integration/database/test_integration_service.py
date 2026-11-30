@@ -16,7 +16,13 @@ from hassette.core import integration_store
 from hassette.core.database_service import DatabaseService
 from hassette.core.integration_service import CommitCounts, IntegrationService
 from hassette.integration import Integration, IntegrationSensor
-from hassette.integration.declarations import CommandDispatchResult, Declaration, EntityState, IntegrationPlatform
+from hassette.integration.declarations import (
+    UNAVAILABLE_STATE,
+    CommandDispatchResult,
+    Declaration,
+    EntityState,
+    IntegrationPlatform,
+)
 from hassette.integration.errors import IntegrationDeclarationClosedError, IntegrationHandleClosedError
 from hassette.schemas.ws_queue import WsQueueItem
 from hassette.testing import wait_for
@@ -153,6 +159,69 @@ async def test_restored_value_that_no_longer_fits_is_reset(
     assert await stored_rows(db) == [("kitchen", "temp", "sensor", None, "{}")]
     [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert (warning.app_key, warning.instance_name, warning.key) == ("my_app", "kitchen", "temp")  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def mark_unavailable(service: IntegrationService, *declarations: Declaration) -> None:
+    for declaration in declarations:
+        await service.set_job(service._owners[("my_app", "kitchen")], declaration, UNAVAILABLE_STATE)
+
+
+async def test_unavailable_entity_stores_its_value_less_state(db: DatabaseService) -> None:
+    service = await start_service(db)
+    await service.commit_instance(owner(), [SHOW, TEMP], {"temp": EntityState(21.5, {"a": 1})})
+    await mark_unavailable(service, SHOW, TEMP)
+    assert await stored_rows(db) == [
+        ("kitchen", "show", "switch", None, "{}"),
+        ("kitchen", "temp", "sensor", None, "{}"),
+    ]
+
+
+async def test_reload_brings_an_unavailable_entity_back_unknown(db: DatabaseService) -> None:
+    """Spec 162 D2: an instance reload re-commits from memory, where the mark is cleared like a restart's."""
+    service = await start_service(db)
+    await service.commit_instance(owner(), [SHOW, TEMP], {})
+    await mark_unavailable(service, SHOW, TEMP)
+
+    await service.commit_instance(owner(), [SHOW, TEMP], {})
+    assert [entity.state for entity in service.entities("my_app", "kitchen")] == [EntityState(), EntityState()]
+
+
+async def test_restart_brings_an_unavailable_entity_back_unknown(
+    db: DatabaseService, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Spec 162 D2/D3: the mark isn't stored, and a switch's restored ``None`` fits without a D12 reset warning."""
+    service = await start_service(db)
+    await service.commit_instance(owner(), [SHOW, TEMP], {})
+    await mark_unavailable(service, SHOW, TEMP)
+
+    rebooted = await start_service(db)
+    with caplog.at_level(logging.WARNING):
+        await rebooted.commit_instance(owner(), [SHOW, TEMP], {})
+    states = {entity.declaration.key: entity.state for entity in rebooted.entities("my_app", "kitchen")}
+    assert states == {"show": EntityState(), "temp": EntityState()}
+    assert all(state.is_unknown for state in states.values())
+    assert not [r for r in caplog.records if r.levelno == logging.WARNING]
+
+
+async def test_switch_set_to_none_round_trips(db: DatabaseService) -> None:
+    service = await start_service(db)
+    await service.commit_instance(owner(), [SHOW], {"show": EntityState(None, {})})
+    assert await stored_rows(db) == [("kitchen", "show", "switch", None, "{}")]
+
+    rebooted = await start_service(db)
+    await rebooted.commit_instance(owner(), [SHOW], {})
+    assert rebooted.entities("my_app", "kitchen")[0].state == EntityState()
+
+
+async def test_switch_declared_unknown_round_trips(db: DatabaseService) -> None:
+    starts_unknown = Declaration(key="show", platform=IntegrationPlatform.SWITCH, name="Show", initial=None)
+    service = await start_service(db)
+    await service.commit_instance(owner(), [starts_unknown], {})
+
+    rebooted = await start_service(db)
+    [entity] = rebooted.entities("my_app", "kitchen")
+    assert entity.declaration.initial is None
+    assert entity.state == EntityState()
 
 
 @pytest.mark.parametrize(
@@ -683,6 +752,20 @@ async def test_unchanged_set_and_declaration_commit_publish_nothing(db: Database
 
     assert service.entity_revision == 1
     assert queue.empty()
+
+
+async def test_unavailable_reaches_ws_clients_once_and_the_next_set_clears_it(db: DatabaseService) -> None:
+    service = await start_service(db)
+    await service.commit_instance(owner(), [TEMP], {"temp": EntityState(5, {"a": 1})})
+    queue = await register_ws_queue(db)
+    live = service._owners[("my_app", "kitchen")]
+
+    await service.set_job(live, TEMP, UNAVAILABLE_STATE)
+    await service.set_job(live, TEMP, UNAVAILABLE_STATE)  # Already unavailable: publishes nothing.
+    await service.set_job(live, TEMP, EntityState(5, {"a": 1}))
+
+    entities = [m.data.entity for m in drain(queue)]
+    assert [(e.available, e.value, e.attributes) for e in entities] == [(False, None, {}), (True, 5, {"a": 1})]
 
 
 async def test_failed_set_publishes_nothing(db: DatabaseService, monkeypatch: pytest.MonkeyPatch) -> None:

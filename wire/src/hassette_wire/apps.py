@@ -58,11 +58,15 @@ class DeclaredEntity(BaseModel):
     options: list[str] | None = None
     """An enum sensor's allowed values."""
     value: int | float | str | bool | None = None
-    """A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button and for a sensor or
-    binary sensor that is unknown. A timestamp sensor's value is an ISO 8601 string with offset, a date sensor's an
-    ISO 8601 date."""
+    """A switch's or binary sensor's on/off state or a sensor's value; ``None`` for a button, for an entity that is
+    unknown, and for one that isn't ``available``. A timestamp sensor's value is an ISO 8601 string with offset, a
+    date sensor's an ISO 8601 date."""
     attributes: dict[str, Any] = Field(default_factory=dict)
-    """The state attributes the app last set with the value."""
+    """The state attributes the app last set with the value; empty while the entity isn't ``available``."""
+    available: bool = True
+    """``False`` only when the app marked the entity unavailable during its instance's current run; ``value`` is then
+    ``None`` and ``attributes`` empty. ``True`` doesn't mean the entity is usable: a stopped instance's entities keep
+    the mark they last had, so check ``AppInstance.status`` too."""
 
 
 class AppInstance(BaseModel):
