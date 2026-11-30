@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.68.0](https://github.com/NodeJSmith/hassette/compare/v0.67.0...v0.68.0) (2026-11-30)
+
+App-declared entities can now be binary sensors, and an app can mark any declared switch, sensor or binary sensor unavailable while it keeps running. Home Assistant shows both once hass-hassette supports them.
+
+### For App Authors: You Can Now Delete
+
+- **On/off flags published with `self.api.set_state("binary_sensor.…", …)`, and the code that republishes them after a Home Assistant restart.** Declare them with `self.integration.add_binary_sensor` and call `set()`. The state survives restarts of both Hassette and Home Assistant. (#4535)
+- **Entities kept on `self.api.set_state` only so the app could write `"unavailable"` for one device that stopped answering.** Declare them and call `handle.set_unavailable()` instead. (#4537)
+
+### App-Declared Entities
+
+- `self.integration.add_binary_sensor(key, *, name, device_class, icon, entity_category, default_entity_id)` declares an on/off reading the app sets. It returns an `IntegrationBinarySensor` whose `set()` takes `True`, `False` or `None` (unknown), and whose `is_on` reads it back. `device_class` must be one of `BinarySensorDeviceClass`. Like a sensor, it starts unknown, keeps its state across Hassette restarts, and takes no commands from Home Assistant. `AppSync` apps get `self.integration.sync.add_binary_sensor`. Home Assistant creates binary sensors once hass-hassette supports them; an older integration skips them and keeps the instance's other entities. (#4535)
+- `await handle.set_unavailable()` on a switch, sensor or binary sensor (`self.integration.sync.set_unavailable(handle)` in `AppSync` apps) marks the entity unavailable. Its value and attributes are cleared, and the next `set()` makes it available again. Handles gain `is_unavailable` and `is_unknown`, named as on the read side's state models. The mark survives an app instance reload. After a Hassette restart, the entity comes back `unknown` until the app checks again. Clearing the value also clears the stored value, so a switch that holds the app's own setting loses it. Until hass-hassette supports this, Home Assistant shows the entity as `unknown`. (#4537)
+- A switch can be unknown: `set(None)` and `add_switch(initial=None)` are now allowed, as on a sensor. The default `initial` is still `False`. (#4537)
+- `DeclaredEntity` in the web API and `/ws` carries `available` (default `True`). Older clients ignore it. (#4537)
+
+### Bug Fixes
+
+- An event's repr shows its class and topic, such as `RawStateChangeEvent(topic=hass.event.state_changed, payload=...)`, instead of the generic `Event(...)`, so logs and debugger output show which event it is. (#4517)
+- A dropped lifecycle-event telemetry row is now logged at WARNING, like the other dropped telemetry rows, instead of ERROR. (#4510)
+
+### Documentation
+
+- The integration setup page installs hass-hassette from Home Assistant's Marketplace, with HACS as the alternative. The landing page and add-on prerequisites no longer list outdated minimum versions. (#4514)
+- The migration checklist uses the right table name for apps in `hassette.toml`: `[hassette.apps.your_app]`, not `[apps.your_app]`. (#4523)
+- The API reference documents `CallServicePayload.service_call_id`, `AutomationTriggeredPayload.source` and `create_event_from_hass`. (#4519)
+
 ## [0.67.0](https://github.com/NodeJSmith/hassette/compare/v0.66.0...v0.67.0) (2026-11-27)
 
 `self.api.helpers.update()` now changes only the fields you pass. It used to reject updates that left out required fields and reset the fields it was given no value for. App files are also imported once at startup and re-run on reload only when they changed. App-declared entities can set an icon and an entity category.
