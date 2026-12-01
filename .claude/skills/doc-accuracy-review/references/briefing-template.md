@@ -56,7 +56,7 @@ The inverse trap is the plausible-but-wrong finding: flagging a claim as WRONG b
 
 Cross-cutting locations regardless of section:
 
-- Exceptions: `src/hassette/exceptions.py`
+- Exceptions: `src/hassette/exceptions/` (re-exported from `hassette.exceptions`)
 - Public API surface and aliases: `src/hassette/__init__.py`
 - Event payloads: `src/hassette/events/`
 - Enums and shared types: `src/hassette/types/`

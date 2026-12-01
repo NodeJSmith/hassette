@@ -137,7 +137,7 @@ def write_overview_page(nav: mkdocs_gen_files.Nav) -> None:  # pyright: ignore[r
         " · [hassette.types.enums](hassette/types/enums.md)\n"
         "- **Testing** — [hassette.testing](hassette/testing/index.md)\n"
         "- **Utilities** — [hassette.task_bucket](hassette/task_bucket/index.md)"
-        " · [hassette.exceptions](hassette/exceptions.md)\n"
+        " · [hassette.exceptions](hassette/exceptions/index.md)\n"
     )
     with mkdocs_gen_files.open(VIRTUAL_REF_ROOT / "index.md", "w") as index_file:
         index_file.write(index_content)

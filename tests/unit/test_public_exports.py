@@ -34,13 +34,13 @@ def test_symbol_exported(module: object, name: str, expected: object) -> None:
 
 
 def test_exceptions_all_lists_every_public_exception() -> None:
-    """``hassette.exceptions.__all__`` names exactly the public exception and warning classes it defines."""
+    """``hassette.exceptions.__all__`` names exactly the exception and warning classes its submodules define."""
     defined = {
         name
         for name, member in vars(exceptions).items()
         if inspect.isclass(member)
         and issubclass(member, BaseException)
-        and member.__module__ == exceptions.__name__
+        and member.__module__.startswith(f"{exceptions.__name__}.")
         and not name.startswith("_")
     }
     assert set(exceptions.__all__) == defined
