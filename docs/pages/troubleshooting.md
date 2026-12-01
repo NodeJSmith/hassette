@@ -203,7 +203,7 @@ See also: [App Cache](core-concepts/cache/patterns.md#troubleshooting).
 
 ## Cache File Refused {#cache-file-refused}
 
-**An app fails to start with `StoreRefusedError`.** The log line reads `Refused to open cache database <path>: corrupt` or `... too_new: found N, supported M`. Hassette left the file in place and wrote nothing to it. Every instance that shares the file fails the same way, and the other apps keep running.
+**An app fails to start with `StoreRefusedError`.** The log line reads `Refused to open cache database <path>: corrupt` or `... too_new: found N, supported M`. Hassette never deletes, moves or recreates the file, and adds no tables or rows to it. Every instance that shares the file fails the same way, and the other apps keep running.
 
 - **`corrupt`**: SQLite reports the file as damaged, or as not a database at all. Stop Hassette, then restore the file from a backup, or delete it to start that app's cache empty.
 - **`too_new`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version. Otherwise stop Hassette, then restore an older copy from a backup, or delete the file.

@@ -105,9 +105,11 @@ class AsyncCache:
         The checks run first, on the write connection, before anything writes to the file: the file's
         ``user_version``, then a one-row read of ``cache_entries`` when the table exists. A file newer than
         ``SUPPORTED_SCHEMA_VERSION``, or one SQLite reports as corrupt (see :func:`is_corruption`), raises
-        :class:`~hassette.exceptions.StoreRefusedError` and is left in place. No pragma that writes, no DDL and no
-        delete runs against it. Any other failure (a locked file, a full disk, a permissions problem) propagates
-        unchanged.
+        :class:`~hassette.exceptions.StoreRefusedError` and is left in place: never deleted, moved or recreated, and no
+        tables or rows are written to it. A corruption code from the pragmas or the DDL, after the checks passed, is
+        refused the same way, though ``journal_mode`` may already have been set by then. Closing the write connection
+        lets SQLite checkpoint a leftover ``-wal`` into the file. Any other failure (a locked file, a full disk, a
+        permissions problem) propagates unchanged.
 
         On any failure both connections are closed before the error propagates, so ``_write``/``_read`` are ``None``
         afterwards. Close errors are suppressed there: a connection already known to be broken failing to close is

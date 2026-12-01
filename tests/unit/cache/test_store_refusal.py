@@ -56,7 +56,7 @@ async def test_garbage_file_is_refused_as_corrupt_and_left_unchanged(tmp_path: P
     assert err.found is None
     assert isinstance(err.__cause__, sqlite3.DatabaseError)
     assert err.__cause__.sqlite_errorname == "SQLITE_NOTADB"
-    assert str(db_path) in str(err)
+    assert f"Refused to open cache database {db_path}: corrupt" in str(err)
     assert "stop Hassette" in str(err)
     assert db_path.read_bytes() == GARBAGE
 
@@ -92,7 +92,11 @@ async def test_too_new_file_is_refused_and_its_rows_stay_readable(tmp_path: Path
 
     assert err.reason == "too_new"
     assert (err.found, err.supported) == (SUPPORTED_SCHEMA_VERSION + 1, SUPPORTED_SCHEMA_VERSION)
-    assert f"too_new: found {SUPPORTED_SCHEMA_VERSION + 1}, supported {SUPPORTED_SCHEMA_VERSION}" in str(err)
+    expected = (
+        f"Refused to open cache database {db_path}: "
+        f"too_new: found {SUPPORTED_SCHEMA_VERSION + 1}, supported {SUPPORTED_SCHEMA_VERSION}"
+    )
+    assert expected in str(err)
     assert "Upgrade Hassette" in str(err)
     conn = sqlite3.connect(db_path)
     try:
@@ -163,6 +167,51 @@ async def test_both_connection_paths_set_synchronous_normal(tmp_path: Path) -> N
         assert conn.execute("PRAGMA synchronous").fetchone()[0] == 1
     finally:
         conn.close()
+
+
+async def test_coded_non_corruption_error_propagates_raw_and_closes_both_connections(tmp_path: Path) -> None:
+    """A BUSY-coded error from the checks is an ordinary startup failure, never a corrupt refusal."""
+    db_path = tmp_path / "cache.db"
+    db_path.write_bytes(GARBAGE)
+    cache = AsyncCache(db_path)
+
+    async def raise_busy() -> None:
+        exc = sqlite3.OperationalError("database is locked")
+        exc.sqlite_errorcode = sqlite3.SQLITE_BUSY  # pyright: ignore[reportAttributeAccessIssue]
+        raise exc
+
+    cache._check_file = raise_busy  # pyright: ignore[reportAttributeAccessIssue]
+    with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+        await cache.initialize()
+
+    assert cache._write is None
+    assert cache._read is None
+    assert db_path.read_bytes() == GARBAGE
+
+
+async def test_corruption_after_the_checks_pass_is_still_a_refusal(tmp_path: Path) -> None:
+    """A corruption code from the pragmas or DDL, raised after the checks passed, refuses the file the same way."""
+    db_path = tmp_path / "cache.db"
+    cache = AsyncCache(db_path)
+    real_check_file = cache._check_file
+
+    async def check_then_fail_next_statement() -> None:
+        await real_check_file()
+
+        async def raise_corrupt(*_args: object, **_kwargs: object) -> None:
+            exc = sqlite3.DatabaseError("database disk image is malformed")
+            exc.sqlite_errorcode = sqlite3.SQLITE_CORRUPT  # pyright: ignore[reportAttributeAccessIssue]
+            raise exc
+
+        cache._write_conn.execute = raise_corrupt  # pyright: ignore[reportAttributeAccessIssue]
+
+    cache._check_file = check_then_fail_next_statement  # pyright: ignore[reportAttributeAccessIssue]
+    with pytest.raises(StoreRefusedError) as exc_info:
+        await cache.initialize()
+
+    assert exc_info.value.reason == "corrupt"
+    assert cache._write is None
+    assert cache._read is None
 
 
 @pytest.mark.parametrize(

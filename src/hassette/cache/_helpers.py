@@ -48,9 +48,9 @@ WRITE_PRAGMAS = (
 )
 """Pragmas every connection that writes a cache file sets, in order.
 
-``synchronous = NORMAL`` matches ``hassette.db``: in WAL mode it can't corrupt the file, but a power cut can roll
-back the last commits. ``journal_mode`` rewrites the file header, so ``AsyncCache`` runs these only after its open
-checks pass.
+``synchronous = NORMAL`` matches ``hassette.db``. It trades durability for fewer fsyncs, down from SQLite's default
+``FULL``: in WAL mode it can't corrupt the file, but a power cut can roll back the last commits. ``journal_mode``
+rewrites the file header, so ``AsyncCache`` runs these only after its open checks pass.
 """
 
 

@@ -9,7 +9,6 @@ tests pin that each transport class names exactly one state (design/specs/150-tr
 """
 
 import copy
-import inspect
 import pickle
 from abc import ABC
 from collections.abc import Callable
@@ -59,6 +58,7 @@ from hassette.exceptions import (
 from hassette.models.states.sensor_shapes import EnumSensorState, NumericSensorState
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
+from tests.support.helpers import exception_classes_defined_in
 
 ROUND_TRIPS: dict[str, Callable[[Any], Any]] = {
     "pickle": lambda err: pickle.loads(pickle.dumps(err)),  # noqa: S301
@@ -373,10 +373,8 @@ def test_round_trip_samples_cover_every_custom_init() -> None:
     """A new exception with its own ``__init__`` must join ``ROUND_TRIP_SAMPLES``."""
     custom_init = {
         cls
-        for _, cls in inspect.getmembers(exceptions_module, inspect.isclass)
-        if issubclass(cls, HassetteError)
-        and cls.__module__.startswith(f"{exceptions_module.__name__}.")
-        and "__init__" in vars(cls)
+        for cls in exception_classes_defined_in(exceptions_module)
+        if issubclass(cls, HassetteError) and "__init__" in vars(cls)
     }
     # EntityShapeError can't be instantiated: subclasses supply the _build_message its __init__ calls.
     missing = custom_init - {EntityShapeError} - {type(err) for err in ROUND_TRIP_SAMPLES}

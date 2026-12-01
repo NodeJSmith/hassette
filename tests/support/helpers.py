@@ -1,5 +1,8 @@
 import asyncio
+import importlib
+import inspect
 import json
+import pkgutil
 import socket
 import textwrap
 from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
@@ -7,6 +10,7 @@ from contextlib import AbstractContextManager, contextmanager, suppress
 from io import StringIO
 from logging import WARNING, Logger, getLogger
 from pathlib import Path
+from types import ModuleType
 from typing import TYPE_CHECKING, Any, NamedTuple
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -749,3 +753,20 @@ async def prime_guard(
         await wait_for(lambda: len(guard.pending) >= 1, timeout=hang_guard_timeout)
 
     return PrimedGuard(gate=gate, running_task=running_task, queued_task=queued_task)
+
+
+def exception_classes_defined_in(package: ModuleType) -> set[type[BaseException]]:
+    """Every public exception or warning class defined in *package*'s submodules, re-exported or not.
+
+    Walks the submodules rather than the package namespace, so a class someone forgot to import into
+    ``__init__.py`` still shows up.
+    """
+    found: set[type[BaseException]] = set()
+    for info in pkgutil.iter_modules(package.__path__):
+        module = importlib.import_module(f"{package.__name__}.{info.name}")
+        found.update(
+            cls
+            for name, cls in inspect.getmembers(module, inspect.isclass)
+            if issubclass(cls, BaseException) and cls.__module__ == module.__name__ and not name.startswith("_")
+        )
+    return found

@@ -10,11 +10,11 @@ StoreRefusalReason = Literal["corrupt", "too_new"]
 
 REFUSAL_SUGGESTIONS: dict[StoreRefusalReason, str] = {
     "corrupt": (
-        "Hassette left the file as-is. To fix it by hand, stop Hassette, then restore the file from a backup,"
+        "Hassette left the file in place. To fix it by hand, stop Hassette, then restore the file from a backup,"
         " or delete it to start this app's cache empty."
     ),
     "too_new": (
-        "Hassette left the file as-is. Upgrade Hassette to a version that reads it. Otherwise, stop Hassette,"
+        "Hassette left the file in place. Upgrade Hassette to a version that reads it. Otherwise, stop Hassette,"
         " then restore an older copy from a backup, or delete the file to start this app's cache empty."
     ),
 }

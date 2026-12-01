@@ -1,19 +1,19 @@
 # Design: App store refuses a corrupt or too-new file instead of deleting it
 
 **Date:** 2026-12-01
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4294, #2748
 **Prior art:** design/research/2026-12-01-sqlite-store-hardening-prior-art/prior-art.md, design/research/2026-11-19-persistence-model/research.md
 
 ## Summary
 
-Each app instance gets its own `AsyncCache` (`src/hassette/cache/wrapper.py`). It is a SQLite file at `data_dir/<cache_key>/cache/cache.db`, built in `App.__init__` (`src/hassette/app/app.py:194-198`) and opened in `App._framework_before_hooks` (`app.py:312-321`). Today `AsyncCache.initialize()` runs `PRAGMA integrity_check` on every open. It treats SQLite error text that looks like corruption as corrupt, then deletes the file and its `-wal`/`-shm` sidecars and recreates it (`wrapper.py:93-128`). That loses state apps rely on, and the delete can hit a file that sibling instances sharing the `cache_key` still have open (#2748). The file also has no schema version, and neither connection path sets `synchronous`.
+Each app instance gets its own `AsyncCache` (`src/hassette/cache/wrapper.py`). It is a SQLite file at `data_dir/<cache_key>/cache/cache.db`, built in `App.__init__` (`src/hassette/app/app.py:194-198`) and opened in `App._framework_before_hooks` (`app.py:312-321`). Today `AsyncCache.initialize()` runs `PRAGMA integrity_check` on every open. It treats SQLite error text that looks like corruption as corrupt, then deletes the file and its `-wal`/`-shm` sidecars and recreates it (`wrapper.py:93-128`). That loses state apps rely on, and the delete can hit a file that sibling instances sharing the `cache_key` still have open (#2748). The file also has no schema version, and neither connection path sets `synchronous`, so both run at SQLite's default, `FULL`.
 
 This change makes the store owned state.
 - **Refuse.** A file that is corrupt or newer than the code is never deleted, moved or recreated, and hassette writes no schema or data to it (D6). `initialize()` raises a typed refusal error, so every instance using the file goes `FAILED` with a reason naming the file and the problem, and the existing app-start failure path logs it at ERROR.
 - **Version gate.** A `PRAGMA user_version` gate checks the file before anything writes to it.
-- **Durability.** Both connection paths set `synchronous=NORMAL` explicitly, as `hassette.db` does (`src/hassette/core/database_service.py:538`), HA's recorder, diskcache and Firefox. WAL with NORMAL can't corrupt the file, but a power cut can roll back the last commits.
+- **Durability trade.** Both connection paths set `synchronous=NORMAL` explicitly, as `hassette.db` does (`src/hassette/core/database_service.py:538`), HA's recorder, diskcache and Firefox. This lowers durability from the previous default, `FULL`, in exchange for fewer fsyncs: WAL with NORMAL can't corrupt the file, but a power cut can now roll back the last commits.
 - **Expiry.** Expired rows stay on the existing delete-on-read path. Nothing purges at open (D7).
 - **Docs.** The cache docs and troubleshooting describe the refusal and how to resolve it.
 
@@ -36,8 +36,8 @@ Out of scope, per the 2026-12-01 trim (`design/research/2026-11-19-persistence-m
 - **Failure handling:** loud failure. A refused file sends its instances to `FAILED` with one ERROR line, with no retry and no fallback to an empty store.
 - **Compatibility:** `AsyncCache`/`SyncCache` constructors and the cache package internals may change shape with no shims. The app-facing `self.cache` API (`get`/`set`/`get_or_set`/`delete`/`invalidate`/`clear`/`.sync`) and its TTL rules are unchanged. Existing `cache.db` files must still open with their data intact.
 - **Scope:** the issue's acceptance criteria minus the trimmed items: refuse in place, the version gate, an explicit `synchronous` setting, and docs. #4294's per-path registry (D1) and purge at open (D7) are dropped, its "never deleted or rewritten" is narrowed (D6), and the issue's acceptance criteria are amended to match. No status registry, no health or UI surfacing, no JSON values.
-- **Rollout:** ships outright. No flag and no release-ordering rule. The PR title and body name the behavior change, and release-please carries it into the changelog.
-- **Hardening:** project defaults, matching peers. The `synchronous` setting is set explicitly to `NORMAL`, the same as `hassette.db` and most peers. #4294 asked for `FULL`, and the sketch challenge reversed that (Finding 7, 2026-12-01).
+- **Rollout:** ships outright. No flag and no release-ordering rule. The PR title and body name the behavior change, including `synchronous` moving from the default `FULL` to `NORMAL` (ship-time challenge, Finding 1), and release-please carries it into the changelog.
+- **Hardening:** project defaults, matching peers. The `synchronous` setting is set explicitly to `NORMAL`, the same as `hassette.db` and most peers. That is a durability trade down from SQLite's default `FULL`, not a gain. #4294 asked for `FULL`, and the sketch challenge reversed that (Finding 7, 2026-12-01).
 - **Altitude:** build. A single medium issue built in one session.
 
 ## Decisions
@@ -193,7 +193,7 @@ The AC says a refused file is "never deleted or rewritten". NOTADB only surfaces
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - `StoreRefusedError` lives in `src/hassette/exceptions/storage.py`, not `exceptions.py`: that file sat at the 800-line `file-sizes` gate, so the branch first splits it into a package (#3914, pure move, same `hassette.exceptions` import path). User's choice over a label override or a cache-package home.
