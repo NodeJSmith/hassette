@@ -157,12 +157,12 @@ from hassette.api.entity_data import ApiEntityDataMixin
 from hassette.api.service_calls import ApiServiceCallsMixin
 from hassette.api.write_outcomes import resolve_unsent
 from hassette.exceptions import (
-    WS_NOT_CONNECTED_MESSAGE,
     CommandNotSentError,
     CommandRejectedError,
     OutcomeUnknownError,
     UnableToConvertStateError,
 )
+from hassette.exceptions.connection import WS_NOT_CONNECTED_MESSAGE
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 

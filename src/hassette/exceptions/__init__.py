@@ -28,9 +28,6 @@ from hassette.exceptions.base import (
     UndefinedUserConfigError,
 )
 from hassette.exceptions.connection import (
-    WS_NOT_CONNECTED_MESSAGE as WS_NOT_CONNECTED_MESSAGE,
-)
-from hassette.exceptions.connection import (
     AuthTokenWriteError,
     CommandNotSentError,
     CommandRejectedError,

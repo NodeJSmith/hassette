@@ -13,8 +13,6 @@ from tests.support.factories import make_app
 from tests.support.mock_hassette import make_mock_hassette
 
 GARBAGE = b"not a valid sqlite database" * 10
-SQLITE_CORRUPT_INDEX = 779
-SQLITE_IOERR_READ = 266
 
 
 def write_foreign_db(path: Path, *, user_version: int) -> None:
@@ -219,12 +217,12 @@ async def test_corruption_after_the_checks_pass_is_still_a_refusal(tmp_path: Pat
     [
         (sqlite3.SQLITE_CORRUPT, True),
         (sqlite3.SQLITE_NOTADB, True),
-        (SQLITE_CORRUPT_INDEX, True),
+        (sqlite3.SQLITE_CORRUPT_INDEX, True),
         (sqlite3.SQLITE_BUSY, False),
         (sqlite3.SQLITE_LOCKED, False),
         (sqlite3.SQLITE_FULL, False),
         (sqlite3.SQLITE_CANTOPEN, False),
-        (SQLITE_IOERR_READ, False),
+        (sqlite3.SQLITE_IOERR_READ, False),
     ],
 )
 def test_is_corruption_classifies_by_primary_result_code(code: int, expected: bool) -> None:

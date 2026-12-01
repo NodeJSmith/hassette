@@ -26,13 +26,13 @@ from hassette.core.websocket_responses import PendingResponses, ResolveCallback,
 from hassette.events import RawStateChangeEvent, create_event_from_hass
 from hassette.events.metadata import stamp_websocket_generation
 from hassette.exceptions import (
-    WS_NOT_CONNECTED_MESSAGE,
     CommandNotSentError,
     OutcomeUnknownError,
     ResponseLostError,
     ResponseTimeoutError,
     WebsocketClosedError,
 )
+from hassette.exceptions.connection import WS_NOT_CONNECTED_MESSAGE
 from hassette.types.enums import ConnectionState
 
 if typing.TYPE_CHECKING:
