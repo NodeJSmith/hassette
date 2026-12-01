@@ -1,7 +1,5 @@
 """Pin the export surface of hassette's public packages and the exception hierarchy."""
 
-import inspect
-
 import pytest
 
 import hassette
@@ -11,6 +9,7 @@ from hassette.const.misc import FalseySentinel
 from hassette.events.hass.hass import TypedStateChangeEvent, TypedStateChangePayload
 from hassette.exceptions import HassetteError, HassetteNotInitializedError
 from hassette.types.enums import BlockingIOBehavior, ForgottenAwaitBehavior
+from tests.support.helpers import exception_classes_defined_in
 
 
 @pytest.mark.parametrize(
@@ -34,16 +33,10 @@ def test_symbol_exported(module: object, name: str, expected: object) -> None:
 
 
 def test_exceptions_all_lists_every_public_exception() -> None:
-    """``hassette.exceptions.__all__`` names exactly the public exception and warning classes it defines."""
-    defined = {
-        name
-        for name, member in vars(exceptions).items()
-        if inspect.isclass(member)
-        and issubclass(member, BaseException)
-        and member.__module__ == exceptions.__name__
-        and not name.startswith("_")
-    }
-    assert set(exceptions.__all__) == defined
+    """``hassette.exceptions.__all__`` names exactly the exception and warning classes its submodules define."""
+    defined = exception_classes_defined_in(exceptions)
+    assert set(exceptions.__all__) == {cls.__name__ for cls in defined}
+    assert all(getattr(exceptions, cls.__name__) is cls for cls in defined)
 
 
 def test_hassette_not_initialized_error_is_hassette_error() -> None:

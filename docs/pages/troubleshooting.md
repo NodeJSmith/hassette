@@ -201,6 +201,17 @@ key = f"{self.app_config.instance_name}:last_seen"
 
 See also: [App Cache](core-concepts/cache/patterns.md#troubleshooting).
 
+## Cache File Refused {#cache-file-refused}
+
+**An app fails to start with `StoreRefusedError`.** The log line reads `Refused to open cache database <path>: corrupt` or `... too_new: found N, supported M`. Hassette never deletes, moves or recreates the file, and adds no tables or rows to it. Every instance that shares the file fails the same way, and the other apps keep running.
+
+- **`corrupt`**: SQLite reports the file as damaged, or as not a database at all. Stop Hassette, then restore the file from a backup, or delete it to start that app's cache empty.
+- **`too_new`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version. Otherwise stop Hassette, then restore an older copy from a backup, or delete the file.
+
+The file is at `{data_dir}/{app_key}/{instance_name}/cache/cache.db`, or `{data_dir}/{cache_key}/cache/cache.db` when the app sets `cache_key`. In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it. Restoring a Home Assistant backup of the add-on restores its cache files.
+
+**A cache call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
+
 ## Custom State Class Not Registering
 
 **Missing `domain` annotation.** Every custom state class needs a `domain: Literal["your_domain"]` field. Without it, the class raises `NoDomainAnnotationError` internally and is not registered.
@@ -288,6 +299,8 @@ Api calls raise one of three classes, named for whether the command reached Home
 ### Configuration
 
 **`SchemaVersionError`** The database was created by a newer version of Hassette than the one currently running. Either upgrade Hassette or delete `hassette.db` to start fresh.
+
+**`StoreRefusedError`** An app's cache file is damaged or was written by a newer Hassette, so the app fails to start. See [Cache File Refused](#cache-file-refused).
 
 **`CannotOverrideFinalError`** An app class overrides a lifecycle method marked as final (such as `initialize`). Use the public hook (`on_initialize`) instead.
 

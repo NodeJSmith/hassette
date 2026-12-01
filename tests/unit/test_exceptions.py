@@ -9,7 +9,6 @@ tests pin that each transport class names exactly one state (design/specs/150-tr
 """
 
 import copy
-import inspect
 import pickle
 from abc import ABC
 from collections.abc import Callable
@@ -51,6 +50,7 @@ from hassette.exceptions import (
     RestartRefusedError,
     SchedulerNameRequiredError,
     SensorShapeMismatchError,
+    StoreRefusedError,
     UnableToConvertAnnotatedStateError,
     UnableToConvertStateError,
     WebsocketClosedError,
@@ -58,6 +58,7 @@ from hassette.exceptions import (
 from hassette.models.states.sensor_shapes import EnumSensorState, NumericSensorState
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
+from tests.support.helpers import exception_classes_defined_in
 
 ROUND_TRIPS: dict[str, Callable[[Any], Any]] = {
     "pickle": lambda err: pickle.loads(pickle.dumps(err)),  # noqa: S301
@@ -66,9 +67,11 @@ ROUND_TRIPS: dict[str, Callable[[Any], Any]] = {
 
 INSTANCE_OUTCOME = InstanceOutcome(instance_name="kitchen", result=OutcomeResult.REFUSED)
 
-# Every hassette.exceptions class with its own ``__init__`` (except abstract EntityShapeError), plus classes that
-# inherit a structured ``__init__``, and CoreShuttingDownError, the one defined outside that module.
+# Every class defined in a hassette.exceptions submodule with its own ``__init__`` (except abstract EntityShapeError),
+# plus classes that inherit a structured ``__init__``, and CoreShuttingDownError, the one defined outside that package.
 ROUND_TRIP_SAMPLES: list[HassetteError] = [
+    StoreRefusedError(Path("/data/kitchen/cache/cache.db"), "corrupt"),
+    StoreRefusedError(Path("/data/kitchen/cache/cache.db"), "too_new", found=2, supported=0),
     AppBlockedError("blocked", outcomes=(INSTANCE_OUTCOME,)),
     AppRemovedError("removed", outcomes=(INSTANCE_OUTCOME,)),
     AuthTokenWriteError(Path("/tmp/token"), PermissionError(13, "denied")),
@@ -370,8 +373,8 @@ def test_round_trip_samples_cover_every_custom_init() -> None:
     """A new exception with its own ``__init__`` must join ``ROUND_TRIP_SAMPLES``."""
     custom_init = {
         cls
-        for _, cls in inspect.getmembers(exceptions_module, inspect.isclass)
-        if issubclass(cls, HassetteError) and cls.__module__ == exceptions_module.__name__ and "__init__" in vars(cls)
+        for cls in exception_classes_defined_in(exceptions_module)
+        if issubclass(cls, HassetteError) and "__init__" in vars(cls)
     }
     # EntityShapeError can't be instantiated: subclasses supply the _build_message its __init__ calls.
     missing = custom_init - {EntityShapeError} - {type(err) for err in ROUND_TRIP_SAMPLES}

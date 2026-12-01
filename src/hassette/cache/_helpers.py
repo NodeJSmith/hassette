@@ -11,7 +11,7 @@ import pickle
 from collections.abc import Sequence
 from typing import Any
 
-from hassette.utils.aiosqlite_utils import checkpoint_blocked
+from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS, checkpoint_blocked
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,24 @@ the creator (and overwrite the cache) every time a caller stores ``None``. Passi
 
 SCHEMA_DDL = ("CREATE TABLE IF NOT EXISTS cache_entries (key TEXT PRIMARY KEY, value BLOB NOT NULL, expires_at REAL)",)
 """DDL statements to run during cache initialization, in order."""
+
+SUPPORTED_SCHEMA_VERSION = 0
+"""Highest ``PRAGMA user_version`` this code reads; ``AsyncCache.initialize()`` refuses a file stamped higher.
+
+Nothing stamps the version yet, so every cache file is at 0, today's pickled-value format.
+"""
+
+WRITE_PRAGMAS = (
+    "PRAGMA journal_mode = WAL",
+    f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}",
+    "PRAGMA synchronous = NORMAL",
+)
+"""Pragmas every connection that writes a cache file sets, in order.
+
+``synchronous = NORMAL`` matches ``hassette.db``. It trades durability for fewer fsyncs, down from SQLite's default
+``FULL``: in WAL mode it can't corrupt the file, but a power cut can roll back the last commits. ``journal_mode``
+rewrites the file header, so ``AsyncCache`` runs these only after its open checks pass.
+"""
 
 
 def log_checkpoint_outcome(row: Sequence[Any] | None) -> None:

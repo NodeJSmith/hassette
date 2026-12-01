@@ -32,7 +32,7 @@ Your area is the `hassette` CLI (src/hassette/cli/). Inventory: every command an
 
 ## exceptions
 
-Your area is src/hassette/exceptions.py. Inventory: every exception class an app author might catch, see in logs, or trigger from their own code or config. For each: is it documented anywhere a user would find it (troubleshooting page, concept page, docstring-only)? Framework-internal exceptions that user code can never observe are excluded — justify exclusions by where they are raised.
+Your area is src/hassette/exceptions/ (a package; `hassette.exceptions` re-exports every class). Inventory: every exception class an app author might catch, see in logs, or trigger from their own code or config. For each: is it documented anywhere a user would find it (troubleshooting page, concept page, docstring-only)? Framework-internal exceptions that user code can never observe are excluded — justify exclusions by where they are raised.
 
 ## test-utils
 
