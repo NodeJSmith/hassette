@@ -13,6 +13,18 @@ depth: deep
 
 **Initiated by:** a follow-up to issue #4277. The user reviewed the prior brief (`design/research/2026-11-19-durable-state-vs-telemetry/research.md`) and asked for a clean-slate pass on three points: ATTACH vs independent stores, JSON vs SQLite for owned state, and one owned-state primitive vs one-off tables. An adversarial challenge of the first draft then asked for the owned-state decision to be split, the recovery policy to be set per store, and the versioning, codec and deletion rules to be made precise. This version is the result.
 
+## Scope trim (2026-12-01)
+
+The Owned State Durability milestone builds a smaller version of this brief. With hassette's current handful of users, these parts cost more than they protect, so they are out of scope. The rest of the brief stands. Where the brief below says otherwise, this section wins.
+
+- **No store-status registry.** A refused store is reported by its instances going `FAILED` with a reason naming the file, plus an ERROR log line. Nothing new feeds `/health`, the UI banner or `hassette status`, and health doesn't turn CRITICAL for a refused store (#4294).
+- **No `orphaned` check** for `cache.db` files that match no `cache_key`, and **no `integrity_check` on open**: a file that won't open as SQLite counts as corrupt (#4294).
+- **No release-ordering rule** between #4294 and #4296. A rollback across the pickle-to-JSON change is covered by the breaking-change note instead (#4296).
+- **No startup prune, instead of a 30-day tombstone.** Entity values of an instance that leaves config are kept and not loaded; they come back if the instance returns. Nothing purges them (#4295, spec 155 D13).
+- **Existing entity values are reset once**, not copied into `hassette-state.db` (#4295).
+- **The snapshot work is scoped to the add-on.** The existing `backup_pre.sh` and `database_snapshot_cli` move from `hassette.db` to the owned-state files; there is no user-facing snapshot or restore command (#4297).
+- **Moving a bad `hassette.db` aside is parked**, outside the milestone (#4298). Until it lands, a corrupt or too-new `hassette.db` still stops startup, and deleting it is the fix.
+
 ## Bottom line
 
 hassette should keep observed and owned data in separate, independent files. It should build owned state on the SQLite key-value store it already has, not on a new JSON primitive.

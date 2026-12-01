@@ -369,6 +369,8 @@ instead if** removed instances are rare enough that leftover rows don't matter.
 **Ratified:** Chose v0.1's user-initiated device removal for instances no longer in current config, with hassette deleting an absent instance's persisted declarations, and state at startup (absent: hassette's config has no entry for its `app_key`, or its `instance_name` is not among that app's configured instances; an app that is disabled, filtered out by `--app`, or not autostarted is not absent), over auto-removal or keeping everything, so no config edit deletes anything on a guess, accepting that a removed instance's device stays until the user deletes it. The listing reports a removed instance with `in_current_config` false until the startup prune, after which it is absent; the integration treats absent and not-current alike as removable, as v0.1 does for apps.
 **Amended 2026-11-19 by the persistence-model brief (#4277, `design/research/2026-11-19-persistence-model/research.md`):** the startup prune is a soft delete. The absent instance's document gets `pruned_at` and is kept for 30 days; if the same `(app_key, instance_name)` returns to config in that window its declarations and values are restored, and older tombstones are purged at startup and logged. This answers the config-typo risk this decision names, mirroring HA's 30-day deleted-entity retention.
 
+**Amended again 2026-12-01** (scope trim in the persistence-model brief, #4295): there is no prune and no tombstone. The stored document of an instance that leaves config is kept, not loaded or published, and restored if the same `(app_key, instance_name)` returns. Nothing purges it.
+
 ### D14: Why integration entities rather than code-created helpers or MQTT discovery?
 
 **Situation:** hassette's `Api.helpers` already creates and updates `input_button`, `input_boolean` and
@@ -483,3 +485,7 @@ The persistence-model brief (`design/research/2026-11-19-persistence-model/resea
 - D6's statement that hassette has no per-app key-value storage was wrong: the app cache exists and becomes the durable `self.store`.
 - D13's startup prune becomes a 30-day tombstone, restored if the instance returns.
 - #4284 ships spec 157 as ratified (entity table in `hassette.db`). The move to `hassette-state.db` and the tombstone land in a follow-up issue in the Owned State Durability milestone, which adds a spec 157 Addendum.
+
+### 2026-12-01: no prune instead of a tombstone
+
+The persistence-model brief's scope trim (2026-12-01) replaces D13's 30-day tombstone with no prune at all: an absent instance's document is kept indefinitely and restored if the instance returns. Existing entity values are reset once at the move to `hassette-state.db` rather than copied. Both land in #4295.
