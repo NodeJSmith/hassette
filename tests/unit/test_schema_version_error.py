@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from hassette.core.database_service import DatabaseService
+from hassette.core.database_write_queue import WriteQueue
 from hassette.exceptions import FatalError, SchemaVersionError
 
 
@@ -52,8 +53,7 @@ class TestDatabaseServiceRaisesSchemaVersionError:
         svc._db_path = tmp_path / "test.db"
         svc._consecutive_heartbeat_failures = 0
         svc._consecutive_size_triggers = 0
-        svc._db_write_queue = None
-        svc._db_worker_task = None
+        svc.write_queue = WriteQueue(svc, "DatabaseService")
         svc.hassette = hassette_mock
         svc.logger = MagicMock()
         return svc

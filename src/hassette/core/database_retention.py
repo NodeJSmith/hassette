@@ -23,6 +23,7 @@ if typing.TYPE_CHECKING:
 
     from hassette import Hassette
     from hassette.config.config import HassetteConfig
+    from hassette.core.database_write_queue import WriteQueue
 
 REMOVED_APP_MANIFESTS_LABEL = "removed app manifests"
 """Label for pruned ``app_manifests`` rows in the "Retention cleanup summary" line."""
@@ -116,7 +117,7 @@ class DatabaseRetentionMixin:
     hassette: "Hassette"
     logger: "logging.Logger"
     _consecutive_parent_guard_skips: int
-    _write_progress_count: int
+    write_queue: "WriteQueue"
 
     db: aiosqlite.Connection
     enqueue_if_ready: "Callable[[Callable[[], Coroutine[Any, Any, Any]]], bool]"
@@ -148,7 +149,7 @@ class DatabaseRetentionMixin:
             # Same as a failed batch: roll back so the bug doesn't leave the transaction open.
             await safe_rollback(self.db, self, "retiring unconfigured instances")
             raise
-        self._write_progress_count += 1
+        self.write_queue.record_progress()
         if listeners or jobs:
             self.logger.info(
                 "Retired %d listeners, %d scheduled_jobs of removed or renamed instances: %s",
@@ -213,7 +214,7 @@ class DatabaseRetentionMixin:
                 # only forwards the exception, so the next queued write would inherit the batch.
                 await safe_rollback(self.db, self, target.failsafe_label)
                 raise
-            self._write_progress_count += 1
+            self.write_queue.record_progress()
             total_deleted += batch_count
             if batch_count < batch_size:
                 break

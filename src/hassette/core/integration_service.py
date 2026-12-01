@@ -1,12 +1,11 @@
 """IntegrationService: every app instance's declared entities and their state (spec 157).
 
-Holds the committed declarations and entity state in memory, backed by the ``integration_entities`` table, plus
-the per-boot identifier and the hassette-wide entity revision counter. Every write (an instance's running-time commit,
-a handle's ``set()``) runs as one job on the database writer that commits, then updates memory, then bumps the
-revision, so memory never lags or reorders a committed write (spec 157 D10).
+Holds the committed declarations and entity state in memory, backed by ``hassette-state.db`` through
+``EntityStore`` (spec 164), plus the per-boot identifier and the hassette-wide entity revision counter. Every write (an
+instance's running-time commit, a handle's ``set()``) runs as one job on the store's write queue that commits, then
+updates memory, then bumps the revision, so memory never lags or reorders a committed write (spec 157 D10).
 """
 
-import json
 import typing
 import uuid
 from collections.abc import Coroutine, Mapping
@@ -15,8 +14,8 @@ from typing import Any, ClassVar, TypeVar
 
 from hassette_wire import LogLevel
 
-from hassette.core import integration_store
-from hassette.core.database_service import DatabaseService
+from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS
+from hassette.core.integration_store import STATE_DB_FILENAME, EntityStore, InstanceKey, StoredRow
 from hassette.events.hassette import IntegrationCommandEvent
 from hassette.integration.declarations import (
     CommandDispatchResult,
@@ -31,16 +30,13 @@ from hassette.integration.declarations import (
 from hassette.integration.errors import IntegrationHandleClosedError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
-from hassette.schemas.app_config_shape import configured_instance_names
+from hassette.resources.shutdown_deadline import clamp_to_shutdown_deadline
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.integration.integration import Integration
 
 T = TypeVar("T")
-
-InstanceKey: typing.TypeAlias = tuple[str, str]
-"""``(app_key, instance_name)``."""
 
 EntityKey: typing.TypeAlias = tuple[str, IntegrationPlatform]
 """``(key, platform)``, an entity's identity within its instance."""
@@ -59,12 +55,13 @@ class IntegrationService(Resource):
     """Owns every instance's committed declarations and entity state, the entity revision, and command dispatch.
 
     Each write has three layers: the public entry point (``commit_instance``, ``set_state``) submits a ``*_job``
-    through ``run_write``; the job decides what to write and updates memory; ``persist_*`` holds just the SQL.
-    ``run_write``, ``prune_and_load`` and ``persist_*`` are the only database touch points, so the test harness's
-    in-memory subclass overrides exactly those.
+    through ``run_write``; the job decides what to write and updates memory; ``persist_*`` hands the result to the
+    store. ``run_write``, ``open_store`` and ``persist_*`` are the harness seam: the test harness's
+    in-memory subclass overrides exactly those, so it never creates a store, and the shutdown hooks find ``store``
+    still ``None`` and close nothing.
     """
 
-    depends_on: ClassVar[list[type[Resource]]] = [DatabaseService]
+    depends_on: ClassVar[list[type[Resource]]] = []
 
     boot_id: str
     """Identifies this boot of hassette, so a reader can tell a restart from a revision that went backwards."""
@@ -78,6 +75,9 @@ class IntegrationService(Resource):
         self.entity_revision = 0
         self._entities: dict[InstanceKey, dict[EntityKey, CommittedEntity]] = {}
         self._owners: dict[InstanceKey, Integration] = {}
+        self.store: EntityStore | None = None
+        """Set by ``open_store()``; ``None`` before it and under the harness. The shutdown hooks read it directly,
+        since they also run when it was never opened; the write path goes through ``entity_store``, which raises."""
 
     @property
     def config_log_level(self) -> LogLevel:
@@ -85,31 +85,39 @@ class IntegrationService(Resource):
         return self.hassette.config.logging.app_handler
 
     async def on_initialize(self) -> None:
-        """Prune the rows of instances absent from the config, then load the rest into memory."""
-        pruned, rows = await self.prune_and_load(self.configured_instances())
-        for instance in pruned:
-            self.logger.warning(
-                "Deleted the declared entities of app instance '%s/%s', which the config no longer has",
-                instance.app_key,
-                instance.instance_name,
-                extra={"app_key": instance.app_key, "instance_name": instance.instance_name, "rows": instance.rows},
-            )
-        for row in rows:
+        """Load every stored entity into memory, whether or not its instance is still configured (spec 164 D8).
+
+        An instance no longer in the config keeps its stored values, unpublished: nothing lists or commands an
+        instance that isn't running. If it returns, by restart or reload, its commit restores them.
+        """
+        for row in await self.open_store():
             self._entities.setdefault((row.app_key, row.instance_name), {})[
                 (row.declaration.key, row.declaration.platform)
             ] = CommittedEntity(row.declaration, self.restore_state(row))
         mark_ready(self, reason="integration entities loaded")
 
-    def configured_instances(self) -> set[InstanceKey]:
-        """Every ``(app_key, instance_name)`` the loaded config has, enabled or not, whatever ``--app`` filters."""
-        return {
-            (app_key, name)
-            for app_key, manifest in self.hassette.config.apps.manifests.items()
-            for name in configured_instance_names(manifest.app_config)
-        }
+    async def on_shutdown(self) -> None:
+        """Drain the store's queued writes and close ``hassette-state.db``."""
+        await self.close_store()
 
-    def restore_state(self, row: integration_store.StoredRow) -> EntityState:
-        """Decode a loaded row's state; a value or attributes that don't parse give the default state instead.
+    async def cleanup(self) -> None:
+        """Close the store if ``on_shutdown()`` didn't, such as after a failed initialization."""
+        await self.close_store()
+        await super().cleanup()
+
+    def _force_terminal(self) -> None:
+        """Also stop the store's untracked write worker and its connection; see ``WriteQueue.start()``."""
+        if self.store is not None:
+            self.store.force_close()
+        super()._force_terminal()
+
+    async def close_store(self) -> None:
+        """Close the store, bounding its drain by ``SHUTDOWN_DRAIN_TIMEOUT_SECONDS`` and the shutdown deadline."""
+        if self.store is not None:
+            await self.store.close(clamp_to_shutdown_deadline(self, SHUTDOWN_DRAIN_TIMEOUT_SECONDS))
+
+    def restore_state(self, row: StoredRow) -> EntityState:
+        """Decode a loaded entity's state; a value or attributes that don't parse give the default state instead.
 
         The default state is a switch's ``initial``, else unknown.
         """
@@ -117,9 +125,9 @@ class IntegrationService(Resource):
             return EntityState()
         try:
             value = decode_value(row.declaration, row.value_text)
-            attributes = json.loads(row.attributes_text) if row.attributes_text else {}
+            attributes = {} if row.attributes is None else row.attributes
             if not isinstance(attributes, dict):
-                raise ValueError(f"stored attributes {row.attributes_text!r} aren't a JSON object")
+                raise ValueError(f"stored attributes {row.attributes!r} aren't a JSON object")
         except (ValueError, TypeError):
             self.logger.warning(
                 "Stored state of '%s' (app instance '%s/%s') doesn't parse; it is restored as its default",
@@ -131,31 +139,57 @@ class IntegrationService(Resource):
             return default_state(row.declaration)
         return EntityState(value=value, attributes=attributes)
 
-    async def run_write(self, coro: Coroutine[Any, Any, T]) -> T:
-        """Run one write job on the database writer and return its result."""
-        return await self.hassette.database_service.submit(coro)
+    @property
+    def entity_store(self) -> EntityStore:
+        """The open store.
 
-    async def prune_and_load(
-        self, live: set[InstanceKey]
-    ) -> tuple[list[integration_store.PrunedInstance], list[integration_store.StoredRow]]:
-        """Delete absent instances' rows and load the rest, on the database writer."""
-        return await self.run_write(integration_store.prune_and_load(self.hassette.database_service.db, self, live))
+        Raises:
+            RuntimeError: Called before ``on_initialize()`` created it.
+        """
+        if self.store is None:
+            raise RuntimeError("IntegrationService's entity store is used before on_initialize() created it")
+        return self.store
+
+    async def run_write(self, coro: Coroutine[Any, Any, T]) -> T:
+        """Run one write job on the store's write queue and return its result."""
+        return await self.entity_store.submit(coro)
+
+    async def open_store(self) -> list[StoredRow]:
+        """Create the store for ``data_dir/hassette-state.db``, open it, and return every stored entity.
+
+        A refused file loads nothing and still lets the service start, so only instances that declare entities fail
+        (spec 164 D4).
+        """
+        self.store = EntityStore(self, self.hassette.config.data_dir / STATE_DB_FILENAME)
+        return await self.store.open()
 
     async def persist_instance_set(
         self, instance: InstanceKey, entities: list[tuple[Declaration, EntityState]]
     ) -> None:
-        """Replace an instance's rows with ``entities`` in one transaction. Runs inside a write job."""
-        await integration_store.replace_instance_set(self.hassette.database_service.db, self, *instance, entities)
-
-    async def persist_state(self, instance: InstanceKey, declaration: Declaration, state: EntityState) -> None:
-        """Write one entity's state to its existing row. Runs inside a write job.
+        """Replace an instance's stored document with ``entities``. Runs inside a write job.
 
         Raises:
-            RuntimeError: The row doesn't exist.
+            StoreRefusedError: The file, or the instance's stored document, is refused.
         """
-        updated = await integration_store.update_state(self.hassette.database_service.db, *instance, declaration, state)
-        if updated == 0:
-            raise RuntimeError(f"no stored row for {declaration.platform} {declaration.key!r} of {instance}")
+        await self.entity_store.write_instance(instance, entities)
+
+    async def persist_state(self, instance: InstanceKey, declaration: Declaration, state: EntityState) -> None:
+        """Write the instance's document with one entity's new state. Runs inside a write job, before memory changes.
+
+        The document is rebuilt from the instance's committed entities in memory, with ``declaration``'s state
+        replaced (spec 164 D6). Memory is current because every write runs as one job on the store's queue and
+        updates memory only after its own write returns.
+
+        Raises:
+            StoreRefusedError: The file, or the instance's stored document, is refused.
+        """
+        entity_key = (declaration.key, declaration.platform)
+        committed = self._entities.get(instance, {})
+        entities = [
+            (entity.declaration, state if key == entity_key else entity.state)
+            for key, entity in sorted(committed.items())
+        ]
+        await self.entity_store.write_instance(instance, entities)
 
     def committed(self, instance: InstanceKey, declaration: Declaration) -> CommittedEntity | None:
         """The committed entity for ``declaration``'s key and platform, or ``None``."""

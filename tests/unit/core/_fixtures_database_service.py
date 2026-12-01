@@ -73,7 +73,7 @@ async def initialized_service_with_worker(service: DatabaseService) -> AsyncIter
     try:
         yield service
     finally:
-        if service._db_worker_task is not None and not service._db_worker_task.done():
-            service._db_worker_task.cancel()
+        if service.write_queue.worker is not None and not service.write_queue.worker.done():
+            service.write_queue.worker.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
-                await service._db_worker_task
+                await service.write_queue.worker

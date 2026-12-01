@@ -183,7 +183,7 @@ docker compose exec hassette df -h /data
 
 The database file is at `/data/hassette.db` by default.
 
-**Safe to delete.** Deleting `hassette.db` removes telemetry history and resets the switches, sensors and binary sensors your apps declare with [`self.integration`](core-concepts/apps/integration-entities.md) to their defaults. The declarations themselves come back at the next start. Your automations continue to run. Restart Hassette to recreate the database.
+**Safe to delete.** Deleting `hassette.db` removes telemetry history. Your automations continue to run. Restart Hassette to recreate the database.
 
 **Schema version mismatch.** If the database was created by a newer version of Hassette, startup raises [`SchemaVersionError`][hassette.exceptions.SchemaVersionError] and halts. Hassette will not try to update the old database automatically. Either upgrade Hassette to match the database or delete the database to start fresh.
 
@@ -211,6 +211,28 @@ See also: [App Cache](core-concepts/cache/patterns.md#troubleshooting).
 The file is at `{data_dir}/{app_key}/{instance_name}/cache/cache.db`, or `{data_dir}/{cache_key}/cache/cache.db` when the app sets `cache_key`. In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it. Restoring a Home Assistant backup of the add-on restores its cache files.
 
 **A cache call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
+
+## Entity State File Refused {#entity-state-file-refused}
+
+**Apps that declare entities fail to start with `StoreRefusedError`.** Hassette keeps the switches, sensors and binary sensors apps declare with [`self.integration`](core-concepts/apps/integration-entities.md) in `{data_dir}/hassette-state.db`. Hassette never deletes, moves or recreates this file. If it can't use it, one ERROR at startup says why, and every app instance that declares entities fails with the same error. Apps that declare none keep running.
+
+- **`Refused to open entity state database <path>: corrupt`**: SQLite reports the file as damaged, or as not a database at all.
+- **`... too_new: found N, supported M`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version.
+- **`Refused the stored entities of app instance '<app_key>/<instance_name>' in <path>: corrupt`**: the rest of the file is fine, but this one instance's stored entities don't parse. Only that instance fails.
+
+To fix it by hand, stop Hassette first. Deleting the file while Hassette runs changes nothing you can see: Hassette keeps writing to the open file. Then do one of these:
+
+- Restore `hassette-state.db` from a backup.
+- Reset every declared value: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` together. Apps set their values again when they start.
+- Reset one instance's values, using the `app_key` and `instance_name` from the error:
+
+    ```bash
+    sqlite3 hassette-state.db "DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'"
+    ```
+
+A refused instance that is no longer in your configuration logs its ERROR at every start until you remove its stored entities this way.
+
+In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it.
 
 ## Custom State Class Not Registering
 
@@ -300,7 +322,7 @@ Api calls raise one of three classes, named for whether the command reached Home
 
 **`SchemaVersionError`** The database was created by a newer version of Hassette than the one currently running. Either upgrade Hassette or delete `hassette.db` to start fresh.
 
-**`StoreRefusedError`** An app's cache file is damaged or was written by a newer Hassette, so the app fails to start. See [Cache File Refused](#cache-file-refused).
+**`StoreRefusedError`** An app's cache file, or `hassette-state.db`, is damaged or was written by a newer Hassette, so the app fails to start. See [Cache File Refused](#cache-file-refused) or [Entity State File Refused](#entity-state-file-refused).
 
 **`CannotOverrideFinalError`** An app class overrides a lifecycle method marked as final (such as `initialize`). Use the public hook (`on_initialize`) instead.
 

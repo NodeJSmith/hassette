@@ -72,6 +72,8 @@ INSTANCE_OUTCOME = InstanceOutcome(instance_name="kitchen", result=OutcomeResult
 ROUND_TRIP_SAMPLES: list[HassetteError] = [
     StoreRefusedError(Path("/data/kitchen/cache/cache.db"), "corrupt"),
     StoreRefusedError(Path("/data/kitchen/cache/cache.db"), "too_new", found=2, supported=0),
+    StoreRefusedError(Path("/data/hassette-state.db"), "corrupt", store="entity_state"),
+    StoreRefusedError(Path("/data/hassette-state.db"), "corrupt", store="entity_state", instance=("my_app", "kitchen")),
     AppBlockedError("blocked", outcomes=(INSTANCE_OUTCOME,)),
     AppRemovedError("removed", outcomes=(INSTANCE_OUTCOME,)),
     AuthTokenWriteError(Path("/tmp/token"), PermissionError(13, "denied")),

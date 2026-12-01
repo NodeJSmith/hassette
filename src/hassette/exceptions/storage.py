@@ -1,4 +1,4 @@
-"""Errors raised by Hassette's on-disk stores: the telemetry database and app caches."""
+"""Errors raised by Hassette's on-disk stores: the telemetry database, app caches and the entity state database."""
 
 from pathlib import Path
 from typing import Literal
@@ -6,19 +6,41 @@ from typing import Literal
 from hassette.exceptions.base import HassetteError
 
 StoreRefusalReason = Literal["corrupt", "too_new"]
-"""Why a cache file was refused: SQLite reports it damaged, or its ``user_version`` is newer than the code."""
+"""Why a store was refused: SQLite reports it damaged, or its ``user_version`` is newer than the code."""
 
-REFUSAL_SUGGESTIONS: dict[StoreRefusalReason, str] = {
-    "corrupt": (
+StoreKind = Literal["cache", "entity_state"]
+"""Which on-disk store was refused: an app's ``cache.db``, or ``hassette-state.db``, where app-declared entities keep
+their values."""
+
+STORE_LABELS: dict[StoreKind, str] = {"cache": "cache database", "entity_state": "entity state database"}
+"""How a refusal message names each kind of store."""
+
+REFUSAL_SUGGESTIONS: dict[tuple[StoreKind, StoreRefusalReason], str] = {
+    ("cache", "corrupt"): (
         "Hassette left the file in place. To fix it by hand, stop Hassette, then restore the file from a backup,"
         " or delete it to start this app's cache empty."
     ),
-    "too_new": (
+    ("cache", "too_new"): (
         "Hassette left the file in place. Upgrade Hassette to a version that reads it. Otherwise, stop Hassette,"
         " then restore an older copy from a backup, or delete the file to start this app's cache empty."
     ),
+    ("entity_state", "corrupt"): (
+        "Hassette left the file in place. To fix it by hand, stop Hassette, then restore the file from a backup, or"
+        " delete it with its -wal and -shm files, which resets the value of every switch and sensor apps declare."
+    ),
+    ("entity_state", "too_new"): (
+        "Hassette left the file in place. Upgrade Hassette to a version that reads it. Otherwise, stop Hassette, then"
+        " restore an older copy from a backup, or delete it with its -wal and -shm files, which resets the value of"
+        " every switch and sensor apps declare."
+    ),
 }
-"""The ``suggestion`` each refusal reason carries."""
+"""The ``suggestion`` a whole-file refusal carries, by store and reason."""
+
+INSTANCE_REFUSAL_SUGGESTION = (
+    "Hassette left the stored entities in place. To reset this instance's switch and sensor values, stop Hassette and"
+    " delete its stored document; the troubleshooting guide's entry on a refused entity state database shows how."
+)
+"""The ``suggestion`` a one-instance refusal carries (an entity state document that doesn't parse)."""
 
 
 class TelemetryUnavailableError(HassetteError):
@@ -35,27 +57,48 @@ class SchemaVersionError(HassetteError):
 
 
 class StoreRefusedError(HassetteError):
-    """Hassette refused to open an app's cache file because it is corrupt or was written by a newer Hassette.
+    """Hassette refused a store because it is corrupt or was written by a newer Hassette.
 
-    The file stays where it is. Hassette never deletes, moves or recreates it, and writes no schema or data to it.
-    Every app instance that uses the file fails to start, with this error as its reason.
+    The store is an app's cache file, ``hassette-state.db`` as a whole, or one app instance's stored entities inside
+    ``hassette-state.db``. Hassette never deletes, moves or recreates the refused data, and writes nothing to it.
+    Every app instance that uses it fails to start, with this error as its reason.
 
     Attributes:
         path: The refused database file.
-        reason: ``"corrupt"`` when SQLite reports the file as damaged or not a database, ``"too_new"`` when its
-            ``user_version`` is higher than this version of Hassette reads.
+        reason: ``"corrupt"`` when SQLite reports the file as damaged or not a database, or an instance's stored
+            entities don't parse; ``"too_new"`` when the file's ``user_version`` is higher than this version of
+            Hassette reads.
+        store: Which kind of store was refused.
+        instance: The ``(app_key, instance_name)`` whose stored entities were refused, or ``None`` when the whole
+            file was.
         found: The file's ``user_version`` when ``reason`` is ``"too_new"``, otherwise ``None``.
         supported: The highest ``user_version`` this version of Hassette reads when ``reason`` is ``"too_new"``,
             otherwise ``None``.
     """
 
     def __init__(
-        self, path: Path, reason: StoreRefusalReason, *, found: int | None = None, supported: int | None = None
+        self,
+        path: Path,
+        reason: StoreRefusalReason,
+        *,
+        store: StoreKind = "cache",
+        instance: tuple[str, str] | None = None,
+        found: int | None = None,
+        supported: int | None = None,
     ) -> None:
         problem = f"too_new: found {found}, supported {supported}" if reason == "too_new" else reason
-        super().__init__(f"Refused to open cache database {path}: {problem}")
+        if instance is None:
+            message = f"Refused to open {STORE_LABELS[store]} {path}: {problem}"
+            suggestion = REFUSAL_SUGGESTIONS[(store, reason)]
+        else:
+            app_key, instance_name = instance
+            message = f"Refused the stored entities of app instance '{app_key}/{instance_name}' in {path}: {problem}"
+            suggestion = INSTANCE_REFUSAL_SUGGESTION
+        super().__init__(message)
         self.path = path
         self.reason: StoreRefusalReason = reason
+        self.store: StoreKind = store
+        self.instance = instance
         self.found = found
         self.supported = supported
-        self.suggestion = REFUSAL_SUGGESTIONS[reason]
+        self.suggestion = suggestion

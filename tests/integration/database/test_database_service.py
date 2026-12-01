@@ -32,7 +32,6 @@ async def test_fresh_db_creates_all_tables(initialized_fresh_service: DatabaseSe
             "app_manifests",
             "blocking_events",
             "executions",
-            "integration_entities",
             "lifecycle_events",
             "listener_misses",
             "listeners",
@@ -384,16 +383,16 @@ async def test_shutdown_drain_is_bounded_when_worker_is_dead(service: DatabaseSe
 
     # Kill the worker with an item still queued — nothing will ever call task_done() for it,
     # so an unbounded queue.join() could never complete.
-    assert service._db_worker_task is not None
-    service._db_worker_task.cancel()
-    await asyncio.gather(service._db_worker_task, return_exceptions=True)
+    assert service.write_queue.worker is not None
+    service.write_queue.worker.cancel()
+    await asyncio.gather(service.write_queue.worker, return_exceptions=True)
     assert service.enqueue(async_noop()) is True
 
     with patch("hassette.core.database_service.SHUTDOWN_DRAIN_TIMEOUT_SECONDS", 0.05):
         await asyncio.wait_for(service.on_shutdown(), timeout=5.0)
 
     assert service._db is None, "Database connection should be closed after a bounded drain"
-    assert service._db_write_queue is None
+    assert service.write_queue.queue is None
 
 
 async def test_shutdown_drain_is_clamped_to_the_shutdown_deadline(service: DatabaseService) -> None:
@@ -404,9 +403,9 @@ async def test_shutdown_drain_is_clamped_to_the_shutdown_deadline(service: Datab
     """
     await service.on_initialize()
 
-    assert service._db_worker_task is not None
-    service._db_worker_task.cancel()
-    await asyncio.gather(service._db_worker_task, return_exceptions=True)
+    assert service.write_queue.worker is not None
+    service.write_queue.worker.cancel()
+    await asyncio.gather(service.write_queue.worker, return_exceptions=True)
     assert service.enqueue(async_noop()) is True
 
     loop = asyncio.get_running_loop()
@@ -613,11 +612,11 @@ async def test_cleanup_returns_false_when_db_is_none(initialized_service: Databa
 async def test_cleanup_returns_false_when_write_queue_is_none(
     initialized_service: DatabaseService, method_name: str
 ) -> None:
-    """Both cleanups are a no-op returning False when _db_write_queue is None (post-teardown)."""
-    detach_write_queue(initialized_service)
-    assert initialized_service._db_write_queue is None
+    """Both cleanups are a no-op returning False when write_queue.queue is None (post-teardown)."""
+    detach_write_queue(initialized_service.write_queue)
+    assert initialized_service.write_queue.queue is None
 
-    # No mock needed: enqueue() raises build_queue_unavailable_error() when _db_write_queue is
+    # No mock needed: enqueue() raises build_queue_unavailable_error() when write_queue.queue is
     # None, so returning False here is the observable proof the early-return guard fired first.
     assert await getattr(initialized_service, method_name)() is False
 
@@ -659,14 +658,14 @@ async def test_serve_retries_cleanup_after_dropped_enqueue(
     svc.hassette.config.database.size_failsafe_interval_seconds = 3600
     setattr(svc.hassette.config.database, interval_field, interval)
 
-    real_queue = svc._db_write_queue
+    real_queue = svc.write_queue.queue
     # A placeholder item so the maxsize=1 stand-in starts full. It is a coroutine because
     # that is what the queue holds; closing it in the finally avoids a "coroutine was never
     # awaited" warning, since nothing ever drains this queue.
     parked = async_noop()
     full_queue: asyncio.Queue[Any] = asyncio.Queue(maxsize=1)
     full_queue.put_nowait((parked, None))
-    svc._db_write_queue = full_queue
+    svc.write_queue.queue = full_queue
 
     # (timestamp, enqueue result) per attempt -- one list keeps the pair structural.
     calls: list[tuple[float, bool]] = []
@@ -686,7 +685,7 @@ async def test_serve_retries_cleanup_after_dropped_enqueue(
         ):
             await asyncio.wait_for(svc.serve(), timeout=10.0)
     finally:
-        svc._db_write_queue = real_queue
+        svc.write_queue.queue = real_queue
         parked.close()
 
     # Both attempts were genuinely dropped by the full queue.

@@ -93,6 +93,6 @@ async def seed_app_executions(db: aiosqlite.Connection, session_id: int, *, age_
 
 def write_queue(service: DatabaseService) -> asyncio.Queue[Any]:
     """Return the service's write queue, failing the test if it has not been initialized."""
-    queue = service._db_write_queue
+    queue = service.write_queue.queue
     assert queue is not None, "write queue is not initialized"
     return queue

@@ -1,7 +1,7 @@
 """Unit tests for how write progress gates heartbeat strikes in ``DatabaseService``.
 
 A failed heartbeat attempt counts toward ``max_consecutive_heartbeat_failures`` only when
-``_write_progress_count`` has not moved since the previous attempt, so a worker busy with a long
+``write_queue.progress_count`` has not moved since the previous attempt, so a worker busy with a long
 maintenance pass is not restarted while a stuck or failing one still is.
 """
 
@@ -75,7 +75,7 @@ async def test_batched_retention_pass_outlasting_three_heartbeat_timeouts_does_n
         # exactly as _delete_target_batched() does. The pass ends only once the heartbeat
         # attempt after the third timed-out one has started.
         while attempts <= TIMEOUTS_OUTLASTED:
-            service._write_progress_count += 1
+            service.write_queue.progress_count += 1
             await asyncio.sleep(BATCH_COMMIT_INTERVAL_SECONDS)
 
     pass_task = asyncio.create_task(service.submit(batched_retention_pass()))
@@ -145,7 +145,7 @@ async def test_failed_heartbeat_counts_only_when_progress_stalls_since_previous_
     await asyncio.wait_for(service.update_heartbeat(), timeout=5.0)
     assert service._consecutive_heartbeat_failures == 1
 
-    service._write_progress_count += 1  # another write committed between attempts
+    service.write_queue.progress_count += 1  # another write committed between attempts
     await asyncio.wait_for(service.update_heartbeat(), timeout=5.0)
     assert service._consecutive_heartbeat_failures == 1
 

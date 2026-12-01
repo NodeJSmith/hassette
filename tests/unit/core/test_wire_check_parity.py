@@ -23,7 +23,6 @@ from hassette_wire.literals import (
     ApiWriteKind,
     ApiWriteOutcome,
     ExecutionKind,
-    IntegrationPlatformName,
     ListenerMissReason,
 )
 
@@ -50,7 +49,6 @@ WIRE_VOCABULARY_COLUMNS: dict[tuple[str, str], Any] = {
     ("api_writes", "outcome"): ApiWriteOutcome,
     ("api_writes", "kind"): ApiWriteKind,
     ("listener_misses", "reason"): ListenerMissReason,
-    ("integration_entities", "platform"): IntegrationPlatformName,
 }
 
 # Constrained columns with no wire vocabulary of the same values, and why.

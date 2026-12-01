@@ -27,8 +27,10 @@ from hassette.exceptions import StoreRefusedError
 from hassette.utils.aiosqlite_utils import (
     CHECKPOINT_TRUNCATE_SQL,
     SQLITE_BUSY_TIMEOUT_MS,
+    check_file,
     close_connection_pair,
     connect_daemon,
+    is_corruption,
     stop_connection_sync,
 )
 
@@ -37,26 +39,6 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
 NOT_INITIALIZED_MSG = "AsyncCache is not initialized -- call initialize() first"
-
-PRIMARY_CODE_MASK = 0xFF
-"""SQLite extended result codes carry the primary code in their low 8 bits."""
-
-CORRUPTION_CODES = frozenset({sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB})
-"""Primary SQLite result codes that mean the file itself is damaged or not a database.
-
-Every other code (BUSY, LOCKED, FULL, IOERR, CANTOPEN, READONLY, PERM) means a healthy file couldn't be used right
-now, so it propagates as an ordinary error rather than a refusal that calls the file corrupt.
-"""
-
-
-def is_corruption(exc: sqlite3.Error) -> bool:
-    """Return True if SQLite reported *exc* with a corruption result code.
-
-    Masks the extended code down to its primary code, so ``SQLITE_CORRUPT_INDEX`` and its siblings count too. An error
-    SQLite didn't raise has no ``sqlite_errorcode`` and never counts.
-    """
-    code = getattr(exc, "sqlite_errorcode", None)
-    return code is not None and (code & PRIMARY_CODE_MASK) in CORRUPTION_CODES
 
 
 class AsyncCache:
@@ -145,33 +127,19 @@ class AsyncCache:
         await self._read.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
 
     async def _check_file(self) -> None:
-        """Refuse a file newer than this code, and read enough of it that a damaged header or schema raises now.
-
-        Reads only. A garbage file fails the first read with ``SQLITE_NOTADB`` and a damaged schema page fails the
-        ``sqlite_master`` lookup with ``SQLITE_CORRUPT``. Damage deeper in the table isn't caught here: it surfaces as
-        an error on the ``get``/``set`` that reaches it.
-
-        A read that fails propagates as the raw ``sqlite3.Error``; ``initialize()`` turns a corruption code into the
-        ``"corrupt"`` refusal.
+        """Run the owned stores' open-time check (:func:`~hassette.utils.aiosqlite_utils.check_file`) on this file.
 
         Raises:
             StoreRefusedError: The file's ``user_version`` is above ``SUPPORTED_SCHEMA_VERSION`` (``"too_new"``).
             sqlite3.Error: A read failed; ``initialize()`` classifies it.
         """
-        conn = self._write_conn
-        async with conn.execute("PRAGMA user_version") as cursor:
-            row = await cursor.fetchone()
-        found = row[0] if row is not None else 0
-        if found > SUPPORTED_SCHEMA_VERSION:
-            raise StoreRefusedError(self.db_path, "too_new", found=found, supported=SUPPORTED_SCHEMA_VERSION)
-
-        async with conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cache_entries'"
-        ) as cursor:
-            has_table = await cursor.fetchone() is not None
-        if has_table:
-            async with conn.execute("SELECT 1 FROM cache_entries LIMIT 1") as cursor:
-                await cursor.fetchone()
+        await check_file(
+            self._write_conn,
+            self.db_path,
+            table="cache_entries",
+            supported_version=SUPPORTED_SCHEMA_VERSION,
+            store="cache",
+        )
 
     async def _close_connections(self) -> None:
         """Close both connections, attempting each even if the other fails.

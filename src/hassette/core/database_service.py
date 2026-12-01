@@ -3,6 +3,7 @@ import contextlib
 import sqlite3
 import time
 import typing
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -16,13 +17,7 @@ from hassette.core.database_failsafe import DatabaseSizeFailsafeMixin
 from hassette.core.database_retention import DatabaseRetentionMixin
 from hassette.core.database_snapshot import write_snapshot
 from hassette.core.database_sql import SQL_BEGIN, safe_rollback
-from hassette.core.database_write_queue import (
-    DatabaseWriteQueueMixin,
-    _WriteQueueItem,
-    detach_write_queue,
-    log_worker_exit,
-    run_write_queue_worker,
-)
+from hassette.core.database_write_queue import WriteQueue
 from hassette.core.migration_runner import _collect_migrations, _read_user_version, run_migrations
 from hassette.core.telemetry.helpers import STORAGE_ERRORS
 from hassette.exceptions import SchemaVersionError, WriteQueueUnavailableError
@@ -36,7 +31,6 @@ from hassette.utils.aiosqlite_utils import (
     delete_db_files,
     stop_connection_sync,
 )
-from hassette.utils.service_utils import cancel_and_drain
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -85,7 +79,7 @@ _LOG_INSERT_SQL = (
 )
 
 
-class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service):
+class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service):
     """Manages the SQLite database for operational telemetry.
 
     Handles PRAGMA user_version migrations, heartbeat updates, the write queue, retention
@@ -121,27 +115,12 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
     """Counter for consecutive heartbeat failures; triggers RuntimeError after threshold."""
 
     _progress_at_last_heartbeat: int | None
-    """``_write_progress_count`` when the previous heartbeat attempt finished, or None before the first
+    """``write_queue.progress_count`` when the previous heartbeat attempt finished, or None before the first
     attempt of this lifecycle. A failed attempt only counts a strike when the count hasn't moved since."""
 
-    _db_write_queue: asyncio.Queue[_WriteQueueItem] | None
-    """Bounded queue of pending write coroutines; each paired with an optional Future for result delivery."""
-
-    _db_worker_task: asyncio.Task[None] | None
-    """Background task that drains _db_write_queue sequentially."""
-
-    _write_queue_detached: bool
-    """Whether a teardown path has taken ``_db_write_queue`` away — see ``detach_write_queue()``."""
-
-    _executing_future: asyncio.Future[Any] | None
-    """Future of the ``submit()`` item the write worker is currently running, if any. Lets
-    ``submit()`` tell a write still waiting in the queue (safe to withdraw on timeout) from one
-    already executing (whose outcome must be awaited, since it may commit)."""
-
-    _write_progress_count: int
-    """Monotonic count of completed write work: write-queue jobs that returned without raising, plus
-    each retention or size-failsafe batch that committed. Never reset, so a reader compares two
-    readings to tell a busy write worker from a stuck one."""
+    write_queue: WriteQueue
+    """Serializes every write to ``hassette.db``. Retention and size-failsafe batches that commit count as its
+    progress too (``WriteQueue.record_progress()``)."""
 
     _consecutive_size_triggers: int
     """Counter for consecutive hourly size failsafe triggers; logged as a warning."""
@@ -164,12 +143,7 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
         self._consecutive_size_triggers = 0
         self._consecutive_exhaustion_triggers = 0
         self._consecutive_parent_guard_skips = 0
-        self._db_write_queue = None
-        self._db_worker_task = None
-        self._write_queue_detached = False
-        self._executing_future = None
-        self._waiting_submits = 0
-        self._write_progress_count = 0
+        self.write_queue = WriteQueue(self, "DatabaseService")
         self.shutdown_snapshot_task = None
 
     @property
@@ -206,6 +180,34 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
             raise RuntimeError("Read database connection is not initialized")
         return self._read_db
 
+    async def submit(self, coro: Coroutine[Any, Any, Any]) -> Any:
+        """Run ``coro`` as one write to ``hassette.db`` and return its result; see ``WriteQueue.submit()``.
+
+        Raises:
+            WriteQueueUnavailableError: Called before ``on_initialize()`` or after shutdown.
+            TimeoutError: The write never started within ``write_submit_timeout_seconds``.
+            Exception: Whatever exception the coroutine raises.
+        """
+        return await self.write_queue.submit(coro)
+
+    def enqueue(self, coro: Coroutine[Any, Any, Any]) -> bool:
+        """Queue ``coro`` as a fire-and-forget write to ``hassette.db``; see ``WriteQueue.enqueue()``.
+
+        Returns:
+            True if enqueued, False if dropped due to a full queue or a waiting ``submit()``.
+        """
+        return self.write_queue.enqueue(coro)
+
+    def enqueue_if_ready(self, make_coro: Callable[[], Coroutine[Any, Any, Any]]) -> bool:
+        """Enqueue ``make_coro()`` if the database and write queue are up; False if dropped.
+
+        Takes a factory rather than a coroutine so nothing is created (and left unawaited)
+        when the database is not ready.
+        """
+        if self._db is None or not self.write_queue.is_open:
+            return False
+        return self.enqueue(make_coro())
+
     async def on_initialize(self) -> None:
         """Set up the database: check schema version, run migrations and open connection."""
         self._consecutive_heartbeat_failures = 0
@@ -216,7 +218,7 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
         # Cleared up front, not at queue-creation time below: a re-initialization that
         # fails before it gets that far must still report the pre-init cause rather than a
         # stale post-teardown one left over from the previous lifecycle.
-        self._write_queue_detached = False
+        self.write_queue.detached = False
         self._db_path = self.resolve_db_path()
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -244,34 +246,23 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
         await self.set_pragmas()
         await self.catch_up_cleanup_at_startup()
 
-        self._db_write_queue = asyncio.Queue(maxsize=self.hassette.config.database.write_queue_max)
-        # Bypass the loop's global task factory so the worker is not tracked by any TaskBucket. A bare
-        # asyncio.create_task() falls through to the root Hassette bucket via make_task_factory(); the root
-        # bucket's cancel_all() runs before wave-based child shutdown begins, killing the worker before
-        # on_shutdown() can drain the queue — producing two 10s stalls per test (one in each downstream wave
-        # that tries to submit() a write to the dead worker). The worker's lifecycle is managed by
-        # on_shutdown() (drain-and-close) and _force_terminal() (hard cancel when a deadline owner walks away).
-        self._db_worker_task = create_lifecycle_task(
-            run_write_queue_worker(self), name=f"db_write_worker:{self.unique_name}"
-        )
-        self._db_worker_task.add_done_callback(lambda task: log_worker_exit(self, task))
+        self.write_queue.start(self.hassette.config.database.write_queue_max)
 
     def _force_terminal(self) -> None:
         """Also cancel the untracked database write worker, drain its queue, and close connections.
 
-        ``_db_worker_task`` bypasses TaskBucket entirely (see ``on_initialize()``), so
+        The write queue's worker bypasses TaskBucket entirely (see ``WriteQueue.start()``), so
         ``Service._force_terminal()``'s ``TaskBucket.cancel_all_sync()`` never reaches it.
         Without cancelling it here, a force-terminal call from a deadline owner walking away (which skips
         ``on_shutdown()``, the only other place this task is cancelled) leaves the worker
         and its queue/connections running after the process has declared shutdown complete.
 
-        Detaches ``_db_write_queue`` via ``detach_write_queue()`` (mirroring ``on_shutdown()``'s
-        drain-and-close pattern, minus the graceful ``queue.join()`` this synchronous path can't
-        await) before closing remaining items via ``close_remaining_queue_items()``. Without this,
-        two things go wrong: any coroutine still queued when the worker is cancelled is never
-        closed (GC eventually raises "coroutine was never awaited"), and ``submit()``/``enqueue()``
-        only reject once ``_db_write_queue`` is ``None`` -- leaving it set would let a caller
-        enqueue into a queue with a cancelled worker, stalling every ``submit()`` caller for
+        ``WriteQueue.force_close()`` detaches the queue (mirroring ``on_shutdown()``'s drain-and-close
+        pattern, minus the graceful ``queue.join()`` this synchronous path can't await) before closing
+        the remaining items. Without this, two things go wrong: any coroutine still queued when the
+        worker is cancelled is never closed (GC eventually raises "coroutine was never awaited"), and
+        ``submit()``/``enqueue()`` only reject once the queue is detached -- leaving it set would let a
+        caller enqueue into a queue with a cancelled worker, stalling every ``submit()`` caller for
         its full queue timeout and silently dropping every ``enqueue()``.
 
         Closing ``_db``/``_read_db`` here (via the same synchronous ``stop_connection_sync()``
@@ -282,9 +273,7 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
         would otherwise sit until the garbage collector reclaims it, firing an unraisable-exception
         warning attributed to whichever test happens to be running at that moment.
         """
-        if self._db_worker_task is not None and not self._db_worker_task.done():
-            self._db_worker_task.cancel()
-        self.close_remaining_queue_items(detach_write_queue(self))
+        self.write_queue.force_close()
         for attr in self.CONN_ATTRS:
             stop_connection_sync(getattr(self, attr))
             setattr(self, attr, None)
@@ -340,23 +329,11 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
 
         The root writes the shutdown snapshot after the foundation stage (``write_shutdown_snapshot()``).
         """
-        queue: asyncio.Queue[_WriteQueueItem] | None = None
         try:
-            if self._db_worker_task is not None:
-                queue = detach_write_queue(self)
-                if queue is not None:
-                    await self.drain_write_queue(
-                        queue, clamp_to_shutdown_deadline(self, SHUTDOWN_DRAIN_TIMEOUT_SECONDS)
-                    )
-                await cancel_and_drain(self._db_worker_task)
-                self._db_worker_task = None
+            await self.write_queue.close(clamp_to_shutdown_deadline(self, SHUTDOWN_DRAIN_TIMEOUT_SECONDS))
         except STORAGE_ERRORS:
             self.logger.exception("Error draining write queue during shutdown")
         finally:
-            if self._db_worker_task is not None:
-                await cancel_and_drain(self._db_worker_task)
-                self._db_worker_task = None
-            self.close_remaining_queue_items(queue)
             await self.close_connections()
 
     async def write_shutdown_snapshot(self) -> None:
@@ -553,7 +530,7 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
         TimeoutError: the queue was backed up past its limit, or the worker is wedged.
         A timeout, or a WriteQueueUnavailableError from submit(), is a failed attempt identically to a
         raised sqlite3.Error/OSError/ValueError. A failed attempt counts a strike only when
-        _write_progress_count has not moved since the previous attempt finished (or, on the first
+        ``write_queue.progress_count`` has not moved since the previous attempt finished (or, on the first
         attempt, since this one started): a worker still committing writes, such as a long batched
         retention pass holding the queue, is busy rather than stuck and must not be failed.
 
@@ -564,7 +541,7 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
         """
         if self._db is None:
             return
-        if self._db_write_queue is None:
+        if not self.write_queue.is_open:
             return
         try:
             _ = self.hassette.session_id
@@ -572,7 +549,7 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
             return
         progress_baseline = self._progress_at_last_heartbeat
         if progress_baseline is None:
-            progress_baseline = self._write_progress_count
+            progress_baseline = self.write_queue.progress_count
         try:
             async with asyncio.timeout(_HEARTBEAT_WRITE_TIMEOUT_SECONDS):
                 await self.submit(self._do_update_heartbeat())
@@ -587,7 +564,7 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
                 self.logger.info("Heartbeat recovered after %d failure(s)", self._consecutive_heartbeat_failures)
                 self._consecutive_heartbeat_failures = 0
         finally:
-            self._progress_at_last_heartbeat = self._write_progress_count
+            self._progress_at_last_heartbeat = self.write_queue.progress_count
 
     def record_heartbeat_failure(self, message: str, exc: BaseException, progress_baseline: int) -> None:
         """Count a strike for a failed heartbeat attempt unless writes progressed past ``progress_baseline``.
@@ -595,7 +572,7 @@ class DatabaseService(DatabaseWriteQueueMixin, DatabaseRetentionMixin, DatabaseS
         ``exc`` is the attempt's failure; its traceback is attached to the logged entry either way.
         """
         max_failures = self.hassette.config.database.max_consecutive_heartbeat_failures
-        progress = self._write_progress_count - progress_baseline
+        progress = self.write_queue.progress_count - progress_baseline
         if progress > 0:
             self.logger.warning(
                 "%s, but %d write(s) completed since the previous attempt; not counted (failures %d/%d)",

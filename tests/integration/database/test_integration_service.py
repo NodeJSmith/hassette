@@ -1,9 +1,9 @@
-"""IntegrationService against a real SQLite database (spec 157 D4, D10, D12, D13, parent D13)."""
+"""IntegrationService against a real ``hassette-state.db`` (spec 157 D4, D10, D12, D13; spec 164)."""
 
 import asyncio
+import json
 import logging
 from collections.abc import Coroutine
-from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -12,9 +12,8 @@ import pytest
 from hassette_wire import EntityStateChangedWsMessage
 from pydantic import TypeAdapter
 
-from hassette.core import integration_store
-from hassette.core.database_service import DatabaseService
 from hassette.core.integration_service import CommitCounts, IntegrationService
+from hassette.core.integration_store import EntityStore
 from hassette.integration import Integration, IntegrationSensor
 from hassette.integration.declarations import (
     UNAVAILABLE_STATE,
@@ -26,7 +25,16 @@ from hassette.integration.declarations import (
 from hassette.integration.errors import IntegrationDeclarationClosedError, IntegrationHandleClosedError
 from hassette.schemas.ws_queue import WsQueueItem
 from hassette.testing import wait_for
-from tests.support.factories import make_app
+from tests.integration.database._fixtures_entity_state import (
+    StateDb,
+    db,
+    make_integration,
+    owner,
+    start_service,
+    stored_documents,
+    stored_rows,
+    write_document,
+)
 from tests.support.helpers import async_noop
 from tests.support.web_mocks import create_mock_runtime_query_service
 
@@ -41,28 +49,7 @@ TEMP_AS_ENUM = Declaration(
 
 ENTITY_MESSAGE_ADAPTER = TypeAdapter(EntityStateChangedWsMessage)
 
-
-def owner(instance_name: str = "kitchen") -> Any:
-    """A stand-in for an instance's ``Integration``: the service reads only its identity."""
-    return SimpleNamespace(
-        app_key="my_app", instance_name=instance_name, instance_key=("my_app", instance_name), _closed=False
-    )
-
-
-@pytest.fixture
-async def db(initialized_service: DatabaseService) -> DatabaseService:
-    hassette = cast("MagicMock", initialized_service.hassette)
-    hassette.database_service = initialized_service
-    return initialized_service
-
-
-async def start_service(db: DatabaseService, configured: set[tuple[str, str]] | None = None) -> IntegrationService:
-    """Build and initialize a service, as one hassette boot does."""
-    service = IntegrationService(db.hassette, parent=None)
-    configured = {("my_app", "kitchen")} if configured is None else configured
-    service.configured_instances = lambda: configured  # pyright: ignore[reportAttributeAccessIssue]
-    await service.on_initialize()
-    return service
+__all__ = ["db"]  # re-exposed as a fixture
 
 
 def live_owner(service: IntegrationService) -> Any:
@@ -70,21 +57,14 @@ def live_owner(service: IntegrationService) -> Any:
     return service._owners[("my_app", "kitchen")]
 
 
-async def stored_rows(db: DatabaseService) -> list[tuple[Any, ...]]:
-    cursor = await db.db.execute(
-        "SELECT instance_name, key, platform, value, attributes FROM integration_entities ORDER BY instance_name, key"
-    )
-    return [tuple(row) for row in await cursor.fetchall()]
-
-
-async def test_commit_persists_and_a_new_boot_restores_it(db: DatabaseService) -> None:
+async def test_commit_persists_and_a_new_boot_restores_it(db: StateDb) -> None:
     service = await start_service(db)
     kitchen = owner()
     counts = await service.commit_instance(
         kitchen, [FEED, SHOW, TEMP, HOME], {"temp": EntityState(21.5, {"a": 1}), "home": EntityState(False, {})}
     )
     assert (counts.added, counts.kept, counts.removed) == (4, 0, 0)
-    assert await stored_rows(db) == [
+    assert stored_rows(db) == [
         ("kitchen", "feed", "button", None, None),
         ("kitchen", "home", "binary_sensor", "false", "{}"),
         ("kitchen", "show", "switch", "true", "{}"),
@@ -103,7 +83,7 @@ async def test_commit_persists_and_a_new_boot_restores_it(db: DatabaseService) -
     }
 
 
-async def test_entity_category_persists_and_updates_on_recommit(db: DatabaseService) -> None:
+async def test_entity_category_persists_and_updates_on_recommit(db: StateDb) -> None:
     service = await start_service(db)
     retrigger = Declaration(key="retrigger", platform=IntegrationPlatform.BUTTON, name="R", entity_category="config")
     await service.commit_instance(owner(), [retrigger], {})
@@ -120,7 +100,7 @@ async def test_entity_category_persists_and_updates_on_recommit(db: DatabaseServ
     assert updated.declaration.entity_category == "diagnostic"
 
 
-async def test_icon_persists_and_updates_on_recommit(db: DatabaseService) -> None:
+async def test_icon_persists_and_updates_on_recommit(db: StateDb) -> None:
     service = await start_service(db)
     feeder = Declaration(key="feeder", platform=IntegrationPlatform.SENSOR, name="F", icon="mdi:cat")
     await service.commit_instance(owner(), [feeder], {})
@@ -136,7 +116,7 @@ async def test_icon_persists_and_updates_on_recommit(db: DatabaseService) -> Non
     assert updated.declaration.icon is None
 
 
-async def test_recommit_keeps_state_ignores_new_initial_and_removes_dropped(db: DatabaseService) -> None:
+async def test_recommit_keeps_state_ignores_new_initial_and_removes_dropped(db: StateDb) -> None:
     service = await start_service(db)
     await service.commit_instance(owner(), [FEED, SHOW, TEMP], {"temp": EntityState(21.5, {})})
     await service.set_job(live_owner(service), SHOW, EntityState(False, {}))
@@ -145,15 +125,13 @@ async def test_recommit_keeps_state_ignores_new_initial_and_removes_dropped(db: 
     off_by_default = Declaration(key="show", platform=IntegrationPlatform.SWITCH, name="Show", initial=False)
     counts = await rebooted.commit_instance(owner(), [off_by_default, TEMP], {})
     assert (counts.added, counts.kept, counts.removed) == (0, 2, 1)
-    assert await stored_rows(db) == [
+    assert stored_rows(db) == [
         ("kitchen", "show", "switch", "false", "{}"),
         ("kitchen", "temp", "sensor", "21.5", "{}"),
     ]
 
 
-async def test_restored_value_that_no_longer_fits_is_reset(
-    db: DatabaseService, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_restored_value_that_no_longer_fits_is_reset(db: StateDb, caplog: pytest.LogCaptureFixture) -> None:
     service = await start_service(db)
     await service.commit_instance(owner(), [TEMP], {"temp": EntityState(21.5, {"a": 1})})
 
@@ -161,7 +139,7 @@ async def test_restored_value_that_no_longer_fits_is_reset(
     with caplog.at_level(logging.WARNING):
         await rebooted.commit_instance(owner(), [TEMP_AS_ENUM], {})
     assert rebooted.entities("my_app", "kitchen")[0].state == EntityState()
-    assert await stored_rows(db) == [("kitchen", "temp", "sensor", None, "{}")]
+    assert stored_rows(db) == [("kitchen", "temp", "sensor", None, "{}")]
     [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert (warning.app_key, warning.instance_name, warning.key) == ("my_app", "kitchen", "temp")  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -171,17 +149,17 @@ async def mark_unavailable(service: IntegrationService, *declarations: Declarati
         await service.set_job(live_owner(service), declaration, UNAVAILABLE_STATE)
 
 
-async def test_unavailable_entity_stores_its_value_less_state(db: DatabaseService) -> None:
+async def test_unavailable_entity_stores_its_value_less_state(db: StateDb) -> None:
     service = await start_service(db)
     await service.commit_instance(owner(), [SHOW, TEMP], {"temp": EntityState(21.5, {"a": 1})})
     await mark_unavailable(service, SHOW, TEMP)
-    assert await stored_rows(db) == [
+    assert stored_rows(db) == [
         ("kitchen", "show", "switch", None, "{}"),
         ("kitchen", "temp", "sensor", None, "{}"),
     ]
 
 
-async def test_reload_keeps_an_unavailable_mark(db: DatabaseService) -> None:
+async def test_reload_keeps_an_unavailable_mark(db: StateDb) -> None:
     """Spec 162 D2: an instance reload re-commits from memory, which still holds the mark."""
     service = await start_service(db)
     await service.commit_instance(owner(), [SHOW, TEMP], {})
@@ -191,9 +169,7 @@ async def test_reload_keeps_an_unavailable_mark(db: DatabaseService) -> None:
     assert [entity.state for entity in service.entities("my_app", "kitchen")] == [UNAVAILABLE_STATE, UNAVAILABLE_STATE]
 
 
-async def test_restart_brings_an_unavailable_entity_back_unknown(
-    db: DatabaseService, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_restart_brings_an_unavailable_entity_back_unknown(db: StateDb, caplog: pytest.LogCaptureFixture) -> None:
     """Spec 162 D2/D3: the mark isn't stored, and a switch's restored ``None`` fits without a D12 reset warning."""
     service = await start_service(db)
     await service.commit_instance(owner(), [SHOW, TEMP], {})
@@ -208,17 +184,17 @@ async def test_restart_brings_an_unavailable_entity_back_unknown(
     assert not [r for r in caplog.records if r.levelno == logging.WARNING]
 
 
-async def test_switch_set_to_none_round_trips(db: DatabaseService) -> None:
+async def test_switch_set_to_none_round_trips(db: StateDb) -> None:
     service = await start_service(db)
     await service.commit_instance(owner(), [SHOW], {"show": EntityState(None, {})})
-    assert await stored_rows(db) == [("kitchen", "show", "switch", None, "{}")]
+    assert stored_rows(db) == [("kitchen", "show", "switch", None, "{}")]
 
     rebooted = await start_service(db)
     await rebooted.commit_instance(owner(), [SHOW], {})
     assert rebooted.entities("my_app", "kitchen")[0].state == EntityState()
 
 
-async def test_switch_declared_unknown_round_trips(db: DatabaseService) -> None:
+async def test_switch_declared_unknown_round_trips(db: StateDb) -> None:
     starts_unknown = Declaration(key="show", platform=IntegrationPlatform.SWITCH, name="Show", initial=None)
     service = await start_service(db)
     await service.commit_instance(owner(), [starts_unknown], {})
@@ -231,21 +207,23 @@ async def test_switch_declared_unknown_round_trips(db: DatabaseService) -> None:
 
 @pytest.mark.parametrize(
     ("bad_attributes", "bad_value", "bad_options"),
-    [("not json", "not json", "not json"), ("[1]", "{}", "5"), ("null", "[]", "[1, 2]")],
+    [('"not json"', "not json", '"not json"'), ("[1]", "{}", "5"), ('"text"', "[]", "[1, 2]")],
     ids=["syntax", "wrong-shape", "wrong-element-type"],
 )
 async def test_corrupt_stored_rows_load_as_defaults_or_are_skipped(
-    db: DatabaseService, caplog: pytest.LogCaptureFixture, bad_attributes: str, bad_value: str, bad_options: str
+    db: StateDb, caplog: pytest.LogCaptureFixture, bad_attributes: str, bad_value: str, bad_options: str
 ) -> None:
     service = await start_service(db)
     second = Declaration(
         key="humid", platform=IntegrationPlatform.SENSOR, name="Humid", device_class="enum", options=("a",)
     )
     await service.commit_instance(owner(), [SHOW, TEMP, second], {"temp": EntityState(21.5, {})})
-    await db.db.execute("UPDATE integration_entities SET attributes = ? WHERE key = 'show'", (bad_attributes,))
-    await db.db.execute("UPDATE integration_entities SET value = ? WHERE key = 'temp'", (bad_value,))
-    await db.db.execute("UPDATE integration_entities SET options = ? WHERE key = 'humid'", (bad_options,))
-    await db.db.commit()
+    doc = stored_documents(db)[("my_app", "kitchen")]
+    records = {record["key"]: record for record in doc["entities"]}
+    records["show"]["attributes"] = json.loads(bad_attributes)
+    records["temp"]["value"] = bad_value
+    records["humid"]["options"] = json.loads(bad_options)
+    write_document(db, "kitchen", json.dumps(doc))
 
     with caplog.at_level(logging.WARNING):
         rebooted = await start_service(db)
@@ -255,42 +233,36 @@ async def test_corrupt_stored_rows_load_as_defaults_or_are_skipped(
     assert warnings == {("kitchen", "show"), ("kitchen", "temp"), ("kitchen", "humid")}
 
 
-async def test_startup_prunes_unconfigured_instances(db: DatabaseService, caplog: pytest.LogCaptureFixture) -> None:
-    service = await start_service(db, {("my_app", "kitchen"), ("my_app", "garage")})
-    await service.commit_instance(owner("kitchen"), [TEMP], {})
-    await service.commit_instance(owner("garage"), [TEMP, FEED], {})
+async def test_every_stored_document_loads_whether_or_not_its_instance_is_configured(db: StateDb) -> None:
+    """No startup prune (spec 164 D8): an instance absent from the config keeps its values, and they load."""
+    service = await start_service(db)
+    await service.commit_instance(owner("kitchen"), [TEMP], {"temp": EntityState(1, {})})
+    await service.commit_instance(owner("garage"), [TEMP, FEED], {"temp": EntityState(2, {})})
 
-    with caplog.at_level(logging.WARNING):
-        rebooted = await start_service(db, {("my_app", "kitchen")})
-    assert [row[0] for row in await stored_rows(db)] == ["kitchen"]
-    assert rebooted.entities("my_app", "garage") == []
-    [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert (warning.app_key, warning.instance_name) == ("my_app", "garage")  # pyright: ignore[reportAttributeAccessIssue]
+    rebooted = await start_service(db)
+
+    assert [row[0] for row in stored_rows(db)] == ["garage", "garage", "kitchen"]
+    assert [entity.state.value for entity in rebooted.entities("my_app", "garage") if entity.declaration == TEMP] == [2]
+    assert "my_app" not in {owner_key[0] for owner_key in rebooted._owners}
+    await rebooted.commit_instance(owner("garage"), [TEMP], {})
+    assert [entity.state.value for entity in rebooted.entities("my_app", "garage")] == [2]
 
 
-async def test_failed_commit_leaves_the_previous_set(db: DatabaseService, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_failed_commit_leaves_the_previous_set(db: StateDb, monkeypatch: pytest.MonkeyPatch) -> None:
     service = await start_service(db)
     first = owner()
     await service.commit_instance(first, [FEED, TEMP], {"temp": EntityState(1, {})})
     revision = service.entity_revision
 
-    real_executemany = db.db.executemany
-    calls = 0
-
-    async def fail_on_delete(sql: str, params: Any) -> aiosqlite.Cursor:
-        nonlocal calls
-        calls += 1
-        if calls == 2:
-            raise aiosqlite.OperationalError("disk I/O error")
-        return await real_executemany(sql, params)
-
-    monkeypatch.setattr(db.db, "executemany", fail_on_delete)
+    conn = service.entity_store.conn
+    assert conn is not None
+    monkeypatch.setattr(conn, "execute", fail_with_disk_error)
     second = owner()
     with pytest.raises(aiosqlite.OperationalError):
         await service.commit_instance(second, [SHOW], {"show": EntityState(False, {})})
     monkeypatch.undo()
 
-    assert await stored_rows(db) == [
+    assert stored_rows(db) == [
         ("kitchen", "feed", "button", None, None),
         ("kitchen", "temp", "sensor", "1", "{}"),
     ]
@@ -300,7 +272,7 @@ async def test_failed_commit_leaves_the_previous_set(db: DatabaseService, monkey
         await service.set_state(second, TEMP, EntityState(2, {}))
 
 
-async def test_set_writes_once_and_rejects_a_replaced_owner(db: DatabaseService) -> None:
+async def test_set_writes_once_and_rejects_a_replaced_owner(db: StateDb) -> None:
     service = await start_service(db)
     old, new = owner(), owner()
     await service.commit_instance(old, [TEMP], {})
@@ -312,11 +284,11 @@ async def test_set_writes_once_and_rejects_a_replaced_owner(db: DatabaseService)
     await service.set_state(new, TEMP, EntityState(5, {}))
     await service.set_state(new, TEMP, EntityState(5, {}))
     assert service.entity_revision == revision + 1
-    assert await stored_rows(db) == [("kitchen", "temp", "sensor", "5", "{}")]
+    assert stored_rows(db) == [("kitchen", "temp", "sensor", "5", "{}")]
 
 
 async def test_dispatch_admits_only_a_live_owner_and_a_committed_key(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     integration = make_integration(service)
@@ -354,7 +326,7 @@ async def test_dispatch_admits_only_a_live_owner_and_a_committed_key(
 
 
 async def test_command_after_a_commit_that_lands_after_shutdown_is_not_running(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Process exit landing while the commit is in flight: the commit lands, but nothing owns it."""
     service = await start_service(db)
@@ -373,7 +345,7 @@ async def test_command_after_a_commit_that_lands_after_shutdown_is_not_running(
     hassette.send_event.assert_not_awaited()
 
 
-async def test_instance_that_declared_nothing_is_running_but_has_no_such_key(db: DatabaseService) -> None:
+async def test_instance_that_declared_nothing_is_running_but_has_no_such_key(db: StateDb) -> None:
     service = await start_service(db)
     integration = make_integration(service)
     await integration._commit_declarations()
@@ -386,7 +358,7 @@ async def test_instance_that_declared_nothing_is_running_but_has_no_such_key(db:
     )
 
 
-async def test_closed_integration_with_nothing_to_commit_does_not_reclaim(db: DatabaseService) -> None:
+async def test_closed_integration_with_nothing_to_commit_does_not_reclaim(db: StateDb) -> None:
     service = await start_service(db)
     integration = make_integration(service)
     await integration.on_shutdown()
@@ -397,13 +369,6 @@ async def test_closed_integration_with_nothing_to_commit_does_not_reclaim(db: Da
     assert service.admit_command("my_app", "kitchen", "feed", IntegrationPlatform.BUTTON, None) is (
         CommandDispatchResult.NOT_RUNNING
     )
-
-
-def make_integration(service: IntegrationService) -> Integration:
-    """A real ``Integration`` for instance ``my_app/kitchen``, on a bare app whose hassette points at ``service``."""
-    app = make_app(app_key="my_app", instance_name="kitchen")
-    cast("Any", app.hassette).integration_service = service
-    return app.integration
 
 
 async def declare_temp(integration: Integration, value: float | None = None) -> IntegrationSensor:
@@ -449,12 +414,12 @@ async def hold_commit(
     return commit, release
 
 
-async def flush_writer(db: DatabaseService) -> None:
+async def flush_writer(service: IntegrationService) -> None:
     """Wait until every write queued before this call has run."""
-    await db.submit(async_noop())
+    await service.run_write(async_noop())
 
 
-async def test_commit_lands_when_its_caller_is_cancelled(db: DatabaseService, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_commit_lands_when_its_caller_is_cancelled(db: StateDb, monkeypatch: pytest.MonkeyPatch) -> None:
     service = await start_service(db)
     integration = make_integration(service)
     temp = await declare_temp(integration, 21.5)
@@ -466,11 +431,11 @@ async def test_commit_lands_when_its_caller_is_cancelled(db: DatabaseService, mo
 
     await wait_for(lambda: service.is_owner(integration), desc="commit landed")
     assert temp.value == 21.5
-    assert await stored_rows(db) == [("kitchen", "temp", "sensor", "21.5", "{}")]
+    assert stored_rows(db) == [("kitchen", "temp", "sensor", "21.5", "{}")]
 
 
 async def test_started_set_takes_effect_when_its_caller_is_cancelled(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     temp = await committed_temp(service)
@@ -482,14 +447,14 @@ async def test_started_set_takes_effect_when_its_caller_is_cancelled(
     with pytest.raises(asyncio.CancelledError):
         await task
     release.set()
-    await flush_writer(db)
+    await flush_writer(service)
 
     assert temp.value == 30
-    assert await stored_rows(db) == [("kitchen", "temp", "sensor", "30", "{}")]
+    assert stored_rows(db) == [("kitchen", "temp", "sensor", "30", "{}")]
 
 
 async def test_queued_set_is_withdrawn_when_its_caller_is_cancelled(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     temp = await committed_temp(service, 1)
@@ -500,7 +465,7 @@ async def test_queued_set_is_withdrawn_when_its_caller_is_cancelled(
         busy.set()
         await free.wait()
 
-    blocker = asyncio.create_task(db.submit(occupy_writer()))
+    blocker = asyncio.create_task(service.run_write(occupy_writer()))
     await asyncio.wait_for(busy.wait(), timeout=1)
     submitted = asyncio.Event()
     run_write = service.run_write
@@ -517,24 +482,24 @@ async def test_queued_set_is_withdrawn_when_its_caller_is_cancelled(
         await task
     free.set()
     await blocker
-    await flush_writer(db)
+    await flush_writer(service)
 
     assert temp.value == 1
-    assert await stored_rows(db) == [("kitchen", "temp", "sensor", "1", "{}")]
+    assert stored_rows(db) == [("kitchen", "temp", "sensor", "1", "{}")]
 
 
-async def test_concurrent_sets_leave_memory_equal_to_the_stored_row(db: DatabaseService) -> None:
+async def test_concurrent_sets_leave_memory_equal_to_the_stored_row(db: StateDb) -> None:
     service = await start_service(db)
     temp = await committed_temp(service)
 
     await asyncio.gather(*(temp.set(value) for value in range(10)))
 
-    [row] = await stored_rows(db)
-    assert row[3] == str(temp.value)
+    [row] = stored_rows(db)
+    assert row[3] == json.dumps(temp.value)
 
 
 async def test_stop_during_the_commit_keeps_the_set_and_closes_the_handles(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     integration = make_integration(service)
@@ -555,7 +520,7 @@ async def test_stop_during_the_commit_keeps_the_set_and_closes_the_handles(
 
 
 async def test_failed_commit_closes_the_handles_and_discards_pending_values(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     integration = make_integration(service)
@@ -577,11 +542,11 @@ async def test_failed_commit_closes_the_handles_and_discards_pending_values(
     assert retried_temp.value is None
 
 
-async def test_instance_that_declares_nothing_writes_nothing(db: DatabaseService) -> None:
+async def test_instance_that_declares_nothing_writes_nothing(db: StateDb) -> None:
     service = await start_service(db)
     assert await make_integration(service)._commit_declarations() is None
     assert service.entity_revision == 0
-    assert await stored_rows(db) == []
+    assert stored_rows(db) == []
 
     integration = make_integration(service)
     await declare_temp(integration)
@@ -591,10 +556,10 @@ async def test_instance_that_declares_nothing_writes_nothing(db: DatabaseService
     counts = await make_integration(service)._commit_declarations()
     assert counts is not None
     assert counts.removed == 1
-    assert await stored_rows(db) == []
+    assert stored_rows(db) == []
 
 
-async def test_attributes_are_copied_in_and_out(db: DatabaseService) -> None:
+async def test_attributes_are_copied_in_and_out(db: StateDb) -> None:
     service = await start_service(db)
     temp = await committed_temp(service)
 
@@ -605,16 +570,17 @@ async def test_attributes_are_copied_in_and_out(db: DatabaseService) -> None:
 
     assert temp.attributes == {"history": [1]}
     await temp.set(1, attributes={"history": [1, 2]})
-    assert await stored_rows(db) == [("kitchen", "temp", "sensor", "1", '{"history": [1, 2]}')]
+    assert stored_rows(db) == [("kitchen", "temp", "sensor", "1", '{"history": [1, 2]}')]
 
 
-async def test_prune_failure_fails_startup(db: DatabaseService, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(integration_store, "prune_and_load", fail_with_disk_error)
+async def test_open_failure_that_is_not_corruption_fails_startup(db: StateDb, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A permissions, I/O or full-disk error propagates (spec 164 D4); only a corruption code becomes a refusal."""
+    monkeypatch.setattr(EntityStore, "connect_and_load", fail_with_disk_error)
     with pytest.raises(aiosqlite.OperationalError):
         await start_service(db)
 
 
-async def test_set_racing_the_commit_lands_after_it(db: DatabaseService) -> None:
+async def test_set_racing_the_commit_lands_after_it(db: StateDb) -> None:
     service = await start_service(db)
     integration = make_integration(service)
     temp = await declare_temp(integration, 1)
@@ -622,10 +588,10 @@ async def test_set_racing_the_commit_lands_after_it(db: DatabaseService) -> None
     await asyncio.gather(integration._commit_declarations(), temp.set(2))
 
     assert temp.value == 2
-    assert await stored_rows(db) == [("kitchen", "temp", "sensor", "2", "{}")]
+    assert stored_rows(db) == [("kitchen", "temp", "sensor", "2", "{}")]
 
 
-async def test_set_waiting_on_a_commit_that_fails_raises_closed(db: DatabaseService) -> None:
+async def test_set_waiting_on_a_commit_that_fails_raises_closed(db: StateDb) -> None:
     service = await start_service(db)
     integration = make_integration(service)
     temp = await declare_temp(integration, 1)
@@ -638,7 +604,7 @@ async def test_set_waiting_on_a_commit_that_fails_raises_closed(db: DatabaseServ
 
 
 async def test_set_waiting_on_a_commit_when_the_instance_stops_raises_closed(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     integration = make_integration(service)
@@ -656,7 +622,7 @@ async def test_set_waiting_on_a_commit_when_the_instance_stops_raises_closed(
 
 
 async def test_read_during_the_commit_returns_the_value_set_during_init(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     integration = make_integration(service)
@@ -669,7 +635,7 @@ async def test_read_during_the_commit_returns_the_value_set_during_init(
 
 
 async def test_declaration_is_recorded_only_once_its_listener_is_registered(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     integration = make_integration(service)
@@ -694,7 +660,7 @@ async def test_declaration_is_recorded_only_once_its_listener_is_registered(
 
 
 async def test_concurrent_declarations_of_one_key_reject_the_second(
-    db: DatabaseService, monkeypatch: pytest.MonkeyPatch
+    db: StateDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = await start_service(db)
     integration = make_integration(service)
@@ -714,7 +680,7 @@ async def test_concurrent_declarations_of_one_key_reject_the_second(
     assert [entity.declaration.key for entity in service.entities("my_app", "kitchen")] == ["feed"]
 
 
-async def register_ws_queue(db: DatabaseService) -> asyncio.Queue[WsQueueItem]:
+async def register_ws_queue(db: StateDb) -> asyncio.Queue[WsQueueItem]:
     """Wire a real ``RuntimeQueryService`` onto the mock hassette and register one ``/ws`` client queue."""
     runtime = create_mock_runtime_query_service(cast("MagicMock", db.hassette))
     return await runtime.register_ws_client()
@@ -729,7 +695,7 @@ def drain(queue: asyncio.Queue[WsQueueItem]) -> list[EntityStateChangedWsMessage
     return messages
 
 
-async def test_sets_reach_ws_clients_in_revision_order(db: DatabaseService) -> None:
+async def test_sets_reach_ws_clients_in_revision_order(db: StateDb) -> None:
     service = await start_service(db)
     await service.commit_instance(owner(), [SHOW, TEMP], {})
     queue = await register_ws_queue(db)
@@ -749,7 +715,7 @@ async def test_sets_reach_ws_clients_in_revision_order(db: DatabaseService) -> N
     assert (last.entity.key, last.entity.platform, last.entity.attributes) == ("show", "switch", {"by": "test"})
 
 
-async def test_unchanged_set_and_declaration_commit_publish_nothing(db: DatabaseService) -> None:
+async def test_unchanged_set_and_declaration_commit_publish_nothing(db: StateDb) -> None:
     service = await start_service(db)
     queue = await register_ws_queue(db)
     await service.commit_instance(owner(), [TEMP], {"temp": EntityState(5, {})})
@@ -759,7 +725,7 @@ async def test_unchanged_set_and_declaration_commit_publish_nothing(db: Database
     assert queue.empty()
 
 
-async def test_unavailable_reaches_ws_clients_once_and_the_next_set_clears_it(db: DatabaseService) -> None:
+async def test_unavailable_reaches_ws_clients_once_and_the_next_set_clears_it(db: StateDb) -> None:
     service = await start_service(db)
     await service.commit_instance(owner(), [TEMP], {"temp": EntityState(5, {"a": 1})})
     queue = await register_ws_queue(db)
@@ -773,11 +739,11 @@ async def test_unavailable_reaches_ws_clients_once_and_the_next_set_clears_it(db
     assert [(e.available, e.value, e.attributes) for e in entities] == [(False, None, {}), (True, 5, {"a": 1})]
 
 
-async def test_failed_set_publishes_nothing(db: DatabaseService, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_failed_set_publishes_nothing(db: StateDb, monkeypatch: pytest.MonkeyPatch) -> None:
     service = await start_service(db)
     await service.commit_instance(owner(), [TEMP], {})
     queue = await register_ws_queue(db)
-    monkeypatch.setattr(integration_store, "update_state", fail_with_disk_error)
+    monkeypatch.setattr(service.entity_store, "write_instance", fail_with_disk_error)
 
     with pytest.raises(aiosqlite.OperationalError):
         await service.set_state(live_owner(service), TEMP, EntityState(5, {}))

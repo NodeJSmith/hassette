@@ -220,8 +220,8 @@ async def test_size_failsafe_deletes_advance_write_progress(initialized_service:
     config.size_failsafe_delete_batch = 100
     await seed_large_executions(initialized_service)
     config.max_size_mb = await get_live_data_mb(initialized_service.db) / 2
-    before = initialized_service._write_progress_count  # pyright: ignore[reportPrivateUsage]
+    before = initialized_service.write_queue.progress_count  # pyright: ignore[reportPrivateUsage]
 
     await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
-    assert initialized_service._write_progress_count > before  # pyright: ignore[reportPrivateUsage]
+    assert initialized_service.write_queue.progress_count > before  # pyright: ignore[reportPrivateUsage]

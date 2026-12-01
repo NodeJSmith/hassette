@@ -82,7 +82,11 @@ Unlike a state written with `self.api.set_state`, a binary sensor survives a Hom
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:enum"
 ```
 
-Hassette stores each switch's, sensor's and binary sensor's state in its database and restores it at the next start, as long as the entity stays declared. During `on_initialize`, a handle reads its restored state, and a `set()` there is held and stored with the commit. After the commit, `set()` stores the state before Home Assistant sees it, and raises if the database write fails.
+Hassette stores each switch's, sensor's and binary sensor's state in `hassette-state.db`, in the `data_dir`, and restores it at the next start, as long as the entity stays declared. During `on_initialize`, a handle reads its restored state, and a `set()` there is held and stored with the commit. After the commit, `set()` stores the state before Home Assistant sees it, and raises if the write fails. A stored value survives a power cut as well as a crash.
+
+`hassette-state.db` is separate from `hassette.db`, the telemetry database, so deleting `hassette.db` to recover from a problem leaves these values alone. Deleting `hassette-state.db` resets every declared switch, sensor and binary sensor to its default; the declarations come back at the next start. If you remove an app instance from your configuration, its stored values stay in the file, and they come back if the instance returns.
+
+If `hassette-state.db` is damaged or was written by a newer Hassette, every app instance that declares entities fails to start, and the file is left untouched. See [Entity State File Refused](../../troubleshooting.md#entity-state-file-refused).
 
 A restored sensor value that no longer fits a changed declaration, such as a number on a sensor that became an enum, resets to `unknown` with a warning in the log.
 

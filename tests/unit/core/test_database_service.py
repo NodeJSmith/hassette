@@ -11,7 +11,7 @@ from hassette_wire import ResourceStatus
 
 # Underscore-prefixed names below are intentional test-only reaches into module internals.
 from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import _WriteQueueItem, log_worker_exit, run_write_queue_worker
+from hassette.core.database_write_queue import WriteQueueItem, log_worker_exit, run_write_queue_worker
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.testing import wait_for
 from tests.support.helpers import async_noop
@@ -60,21 +60,21 @@ def test_resolve_db_path_defaults_to_data_dir(service: DatabaseService, tmp_path
 
 
 def test_init_sets_worker_fields_to_none(service: DatabaseService) -> None:
-    """Constructor sets _db_write_queue and _db_worker_task to None."""
-    assert service._db_write_queue is None
-    assert service._db_worker_task is None
+    """Constructor sets write_queue.queue and write_queue.worker to None."""
+    assert service.write_queue.queue is None
+    assert service.write_queue.worker is None
 
 
 async def test_worker_not_started_before_initialize(service: DatabaseService) -> None:
-    """Before on_initialize, _db_worker_task is None."""
-    assert service._db_worker_task is None
+    """Before on_initialize, write_queue.worker is None."""
+    assert service.write_queue.worker is None
 
 
 async def test_worker_started_after_initialize(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
-    """After on_initialize, _db_worker_task is a running Task."""
-    task = initialized_service_with_worker._db_worker_task
+    """After on_initialize, write_queue.worker is a running Task."""
+    task = initialized_service_with_worker.write_queue.worker
     assert task is not None
     assert isinstance(task, asyncio.Task)
     assert not task.done()
@@ -83,16 +83,16 @@ async def test_worker_started_after_initialize(
 async def test_force_terminal_cancels_untracked_db_worker(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
-    """_force_terminal() cancels _db_worker_task even though it bypasses TaskBucket.
+    """_force_terminal() cancels write_queue.worker even though it bypasses TaskBucket.
 
-    _db_worker_task is created outside any TaskBucket (see on_initialize()), so
+    write_queue.worker is created outside any TaskBucket (see on_initialize()), so
     Service._force_terminal()'s TaskBucket-only cancellation never reaches it. This is
     exactly the path Hassette._shutdown_body() takes on total-shutdown timeout, which
     force-terminates children directly and never runs on_shutdown() -- without this
     override the worker (and its queue/connections) would survive that timeout.
     """
     service = initialized_service_with_worker
-    task = service._db_worker_task
+    task = service.write_queue.worker
     assert task is not None
     assert not task.done()
 
@@ -106,13 +106,13 @@ async def test_force_terminal_cancels_untracked_db_worker(
 async def test_force_terminal_drains_write_queue(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
-    """_force_terminal() must drain _db_write_queue: swap it to ``None`` (so a subsequent
+    """_force_terminal() must drain write_queue.queue: swap it to ``None`` (so a subsequent
     submit()/enqueue() call rejects instead of hanging against a worker that was just
     cancelled) and close any coroutine/cancel any future still queued (so GC doesn't warn
     about an unawaited coroutine and a caller awaiting submit() isn't left hanging forever).
     """
     service = initialized_service_with_worker
-    queue = service._db_write_queue
+    queue = service.write_queue.queue
     assert queue is not None
 
     async def sentinel_coro() -> int:
@@ -125,7 +125,7 @@ async def test_force_terminal_drains_write_queue(
 
     service._force_terminal()
 
-    assert service._db_write_queue is None
+    assert service.write_queue.queue is None
     assert future.cancelled()
     # detach_write_queue() recorded the teardown, so the rejection names the real cause.
     with pytest.raises(RuntimeError, match="after shutdown"):
@@ -133,9 +133,9 @@ async def test_force_terminal_drains_write_queue(
 
 
 async def test_log_worker_exit_logs_unhandled_worker_crash(service: DatabaseService) -> None:
-    """Regression: a crashed ``_db_worker_task`` must be logged.
+    """Regression: a crashed ``write_queue.worker`` must be logged.
 
-    ``_db_worker_task`` bypasses TaskBucket entirely (see ``on_initialize()``), so
+    ``write_queue.worker`` bypasses TaskBucket entirely (see ``on_initialize()``), so
     ``TaskBucket.add()``'s own done callback -- the only other place a worker crash gets logged
     and forwarded to the installed exception recorders -- never runs for it. Without
     ``log_worker_exit()`` wired as its own done callback, a crash would be completely silent:
@@ -151,7 +151,7 @@ async def test_log_worker_exit_logs_unhandled_worker_crash(service: DatabaseServ
         await asyncio.wait([task])
 
     with patch.object(service, "logger") as mock_logger:
-        log_worker_exit(service, task)
+        log_worker_exit(service.write_queue, task)
 
     mock_logger.error.assert_called_once()
     _args, kwargs = mock_logger.error.call_args
@@ -159,7 +159,7 @@ async def test_log_worker_exit_logs_unhandled_worker_crash(service: DatabaseServ
 
 
 async def test_log_worker_exit_ignores_cancelled_worker(service: DatabaseService) -> None:
-    """A cancelled ``_db_worker_task`` (the expected outcome of ``_force_terminal()`` or a clean
+    """A cancelled ``write_queue.worker`` (the expected outcome of ``_force_terminal()`` or a clean
     ``on_shutdown()``) must not be logged as a crash -- ``task.exception()`` raises
     ``CancelledError`` for a cancelled task, which is not the unhandled-exception case this
     callback exists to surface.
@@ -174,7 +174,7 @@ async def test_log_worker_exit_ignores_cancelled_worker(service: DatabaseService
         await task
 
     with patch.object(service, "logger") as mock_logger:
-        log_worker_exit(service, task)
+        log_worker_exit(service.write_queue, task)
 
     mock_logger.error.assert_not_called()
 
@@ -231,9 +231,9 @@ async def test_update_heartbeat_times_out_when_write_queue_is_full(
 
     # Swap in a queue that is already at capacity. The running worker holds a reference to
     # the original queue, so nothing will ever make room in this one.
-    full_queue: asyncio.Queue[_WriteQueueItem] = asyncio.Queue(maxsize=1)
+    full_queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=1)
     full_queue.put_nowait((async_noop(), None))
-    service._db_write_queue = full_queue
+    service.write_queue.queue = full_queue
 
     try:
         with patch("hassette.core.database_service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05):
@@ -241,7 +241,7 @@ async def test_update_heartbeat_times_out_when_write_queue_is_full(
 
         assert service._consecutive_heartbeat_failures == 1
     finally:
-        service.close_remaining_queue_items(full_queue)
+        service.write_queue.close_remaining_items(full_queue)
 
 
 async def test_timed_out_heartbeat_is_counted_once_even_if_the_write_later_fails(
@@ -261,7 +261,7 @@ async def test_timed_out_heartbeat_is_counted_once_even_if_the_write_later_fails
         raise sqlite3.OperationalError("disk I/O error")
 
     assert service._db is not None
-    assert service._db_write_queue is not None
+    assert service.write_queue.queue is not None
     service._db.execute = AsyncMock(side_effect=slow_then_failing_execute)
 
     with patch("hassette.core.database_service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05):
@@ -271,7 +271,7 @@ async def test_timed_out_heartbeat_is_counted_once_even_if_the_write_later_fails
 
     # Let the abandoned write run to its failure; it must not add a second strike.
     release.set()
-    await asyncio.wait_for(service._db_write_queue.join(), timeout=5.0)
+    await asyncio.wait_for(service.write_queue.queue.join(), timeout=5.0)
     assert service._consecutive_heartbeat_failures == 1
 
 
@@ -281,7 +281,7 @@ async def test_submit_caller_is_released_when_worker_is_cancelled_mid_item(
     """Cancelling the worker mid-write cancels the in-flight future instead of stranding its caller.
 
     on_shutdown() bounds its drain, so the worker can be cancelled while an item is still
-    executing. close_remaining_queue_items() only reaches items still on the queue.
+    executing. WriteQueue.close_remaining_items() only reaches items still on the queue.
     """
     service = initialized_service_with_worker
     started = asyncio.Event()
@@ -293,8 +293,8 @@ async def test_submit_caller_is_released_when_worker_is_cancelled_mid_item(
     caller = asyncio.create_task(service.submit(never_finishes()))
     await asyncio.wait_for(started.wait(), timeout=1)
 
-    assert service._db_worker_task is not None
-    service._db_worker_task.cancel()
+    assert service.write_queue.worker is not None
+    service.write_queue.worker.cancel()
 
     done, _pending = await asyncio.wait([caller], timeout=5)
     assert caller in done, "submit() caller stayed suspended after the worker was cancelled"
@@ -332,8 +332,8 @@ async def test_submit_withdraws_a_write_still_queued_at_timeout(
         await asyncio.wait_for(service.submit(queued_write()), timeout=5)
 
     blocker.release.set()
-    assert service._db_write_queue is not None
-    await asyncio.wait_for(service._db_write_queue.join(), timeout=5)
+    assert service.write_queue.queue is not None
+    await asyncio.wait_for(service.write_queue.queue.join(), timeout=5)
     assert ran == [], "a write reported as timed out must not execute later"
 
 
@@ -366,7 +366,7 @@ async def test_submit_cancelled_while_queued_skips_the_write(
     async def queued_write() -> None:
         ran.append(1)
 
-    queue = service._db_write_queue
+    queue = service.write_queue.queue
     assert queue is not None
     caller = asyncio.create_task(service.submit(queued_write()))
     await wait_for(lambda: queue.qsize() == 1, desc="write queued behind the blocker")
@@ -392,13 +392,13 @@ async def test_submit_queue_full_wait_is_bounded_by_timeout(
     service.hassette.config.database.write_submit_timeout_seconds = TEST_WRITE_TIMEOUT_SECONDS
 
     # Stop the worker from draining, then swap in a tiny queue nothing will ever read from --
-    # submit() re-captures self._db_write_queue on every call, so this is all a fresh submit()
+    # submit() re-captures self.write_queue.queue on every call, so this is all a fresh submit()
     # needs to see a full, permanently-stalled queue. (The cancelled worker's own local `queue`
     # reference still points at the original queue; that's fine, it's not reading anymore.)
-    assert service._db_worker_task is not None
-    service._db_worker_task.cancel()
+    assert service.write_queue.worker is not None
+    service.write_queue.worker.cancel()
     with contextlib.suppress(asyncio.CancelledError):
-        await service._db_worker_task
+        await service.write_queue.worker
 
     async def sentinel_coro() -> None:
         pass
@@ -406,7 +406,7 @@ async def test_submit_queue_full_wait_is_bounded_by_timeout(
     filler = sentinel_coro()
     small_queue: asyncio.Queue = asyncio.Queue(maxsize=1)
     small_queue.put_nowait((filler, None))
-    service._db_write_queue = small_queue
+    service.write_queue.queue = small_queue
 
     async def never_enqueued() -> None:
         pytest.fail("write must never run — it should be rejected before it reaches the queue")
@@ -417,7 +417,7 @@ async def test_submit_queue_full_wait_is_bounded_by_timeout(
 
         # The rejected write was closed rather than added -- the queue is still exactly full.
         assert small_queue.qsize() == small_queue.maxsize
-        assert service._waiting_submits == 0
+        assert service.write_queue.waiting_submits == 0
     finally:
         filler.close()
 
@@ -436,12 +436,12 @@ async def test_enqueue_storm_cannot_starve_a_waiting_submit(
     service.hassette.pipeline_counters = counters
 
     # Swap in a tiny queue with its own worker so the storm keeps it full.
-    assert service._db_worker_task is not None
-    service._db_worker_task.cancel()
+    assert service.write_queue.worker is not None
+    service.write_queue.worker.cancel()
     with contextlib.suppress(asyncio.CancelledError):
-        await service._db_worker_task
-    service._db_write_queue = asyncio.Queue(maxsize=2)
-    service._db_worker_task = asyncio.create_task(run_write_queue_worker(service))
+        await service.write_queue.worker
+    service.write_queue.queue = asyncio.Queue(maxsize=2)
+    service.write_queue.worker = asyncio.create_task(run_write_queue_worker(service.write_queue))
 
     stop = asyncio.Event()
 
@@ -459,13 +459,13 @@ async def test_enqueue_storm_cannot_starve_a_waiting_submit(
 
     storm_task = asyncio.create_task(storm())
     try:
-        await wait_for(lambda: service._db_write_queue is not None and service._db_write_queue.full())
+        await wait_for(lambda: service.write_queue.queue is not None and service.write_queue.queue.full())
         assert await service.submit(awaited_write()) == "done"
     finally:
         stop.set()
         await storm_task
 
-    assert service._waiting_submits == 0
+    assert service.write_queue.waiting_submits == 0
     assert counters.get(PipelineCounter.DB_WRITE_QUEUE_YIELDED_TO_SUBMIT) > 0
 
 
@@ -483,8 +483,8 @@ async def test_enqueue_is_fire_and_forget(
 
     # Coroutine should not have run yet (worker hasn't been awaited)
     # After draining the queue, it should have run
-    assert initialized_service_with_worker._db_write_queue is not None
-    await initialized_service_with_worker._db_write_queue.join()
+    assert initialized_service_with_worker.write_queue.queue is not None
+    await initialized_service_with_worker.write_queue.queue.join()
     assert completed == [1]
 
 
@@ -518,16 +518,16 @@ async def test_worker_continues_after_enqueue_error(
     initialized_service_with_worker.enqueue(failing_coro())
     initialized_service_with_worker.enqueue(succeeding_coro())
 
-    assert initialized_service_with_worker._db_write_queue is not None
-    await initialized_service_with_worker._db_write_queue.join()
+    assert initialized_service_with_worker.write_queue.queue is not None
+    await initialized_service_with_worker.write_queue.queue.join()
     assert completed == [1]
 
 
-async def test_close_remaining_queue_items_closes_coroutines_and_cancels_futures(
+async def test_close_remaining_items_closes_coroutines_and_cancels_futures(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
     """Remaining queue items have their coroutines closed and futures cancelled."""
-    queue = initialized_service_with_worker._db_write_queue
+    queue = initialized_service_with_worker.write_queue.queue
     assert queue is not None
 
     async def sentinel_coro() -> int:
@@ -539,17 +539,17 @@ async def test_close_remaining_queue_items_closes_coroutines_and_cancels_futures
     future2: asyncio.Future[int] = asyncio.get_running_loop().create_future()
 
     # Bypass submit() — put items directly so the worker doesn't consume them
-    worker_task = initialized_service_with_worker._db_worker_task
+    worker_task = initialized_service_with_worker.write_queue.worker
     assert worker_task is not None
     worker_task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await worker_task
-    initialized_service_with_worker._db_worker_task = None
+    initialized_service_with_worker.write_queue.worker = None
 
     queue.put_nowait((coro1, future1))
     queue.put_nowait((coro2, future2))
 
-    initialized_service_with_worker.close_remaining_queue_items(queue)
+    initialized_service_with_worker.write_queue.close_remaining_items(queue)
 
     assert future1.cancelled()
     assert future2.cancelled()
@@ -560,8 +560,8 @@ async def test_on_shutdown_closes_remaining_items_when_join_interrupted(
     service: DatabaseService,
 ) -> None:
     """When queue.join() is interrupted, remaining coroutines are closed in finally."""
-    queue: asyncio.Queue[_WriteQueueItem] = asyncio.Queue(maxsize=100)
-    service._db_write_queue = queue
+    queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=100)
+    service.write_queue.queue = queue
 
     async def noop_coro() -> None:
         pass
@@ -573,7 +573,7 @@ async def test_on_shutdown_closes_remaining_items_when_join_interrupted(
     async def stuck_worker() -> None:
         await asyncio.Event().wait()
 
-    service._db_worker_task = asyncio.create_task(stuck_worker())
+    service.write_queue.worker = asyncio.create_task(stuck_worker())
 
     shutdown_task = asyncio.create_task(service.on_shutdown())
     await asyncio.sleep(0.05)
@@ -581,27 +581,27 @@ async def test_on_shutdown_closes_remaining_items_when_join_interrupted(
     with contextlib.suppress(asyncio.CancelledError):
         await shutdown_task
 
-    assert service._db_worker_task is None
+    assert service.write_queue.worker is None
     assert future.cancelled()
 
 
 class TestQueueUnavailableErrorMessage:
     """``submit()``/``enqueue()`` distinguish pre-init from post-teardown when the queue is gone.
 
-    ``_db_write_queue`` is ``None`` both before ``on_initialize()`` creates it and after a
+    ``write_queue.queue`` is ``None`` both before ``on_initialize()`` creates it and after a
     teardown path detaches it. Resource status cannot tell the two apart — an ``on_initialize()``
     failure lands in ``FAILED``/``CRASHED`` with no teardown having run — so the message is
-    driven by ``detach_write_queue()``'s own flag instead.
+    driven by ``WriteQueue.detached``, the flag ``detach_write_queue()`` sets, instead.
     """
 
     async def test_submit_before_initialize(self, service: DatabaseService) -> None:
-        assert service._db_write_queue is None
+        assert service.write_queue.queue is None
 
         with pytest.raises(RuntimeError, match=r"submit\(\) called before on_initialize\(\)"):
             await service.submit(async_noop())
 
     def test_enqueue_before_initialize(self, service: DatabaseService) -> None:
-        assert service._db_write_queue is None
+        assert service.write_queue.queue is None
 
         with pytest.raises(RuntimeError, match=r"enqueue\(\) called before on_initialize\(\)"):
             service.enqueue(async_noop())
@@ -629,7 +629,7 @@ class TestQueueUnavailableErrorMessage:
         service = initialized_service_with_worker
         await service.on_shutdown()
 
-        assert service._db_write_queue is None
+        assert service.write_queue.queue is None
         with pytest.raises(RuntimeError, match=r"submit\(\) called after shutdown"):
             await service.submit(async_noop())
         with pytest.raises(RuntimeError, match=r"enqueue\(\) called after shutdown"):
@@ -645,7 +645,7 @@ class TestQueueUnavailableErrorMessage:
         """
         service = initialized_service_with_worker
         await service.on_shutdown()
-        assert service._write_queue_detached is True
+        assert service.write_queue.detached is True
 
         with (
             patch.object(service, "run_migrations", side_effect=sqlite3.OperationalError("boom")),
@@ -653,27 +653,27 @@ class TestQueueUnavailableErrorMessage:
         ):
             await service.on_initialize()
 
-        assert service._db_write_queue is None
+        assert service.write_queue.queue is None
         with pytest.raises(RuntimeError, match=r"enqueue\(\) called before on_initialize\(\)"):
             service.enqueue(async_noop())
 
 
-def test_write_progress_count_starts_at_zero(service: DatabaseService) -> None:
-    assert service._write_progress_count == 0
+def test_write_queue_progress_count_starts_at_zero(service: DatabaseService) -> None:
+    assert service.write_queue.progress_count == 0
 
 
 async def test_successful_write_advances_write_progress(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
     """Each job that returns without raising advances the counter, whether submitted or enqueued."""
-    before = initialized_service_with_worker._write_progress_count
+    before = initialized_service_with_worker.write_queue.progress_count
 
     await initialized_service_with_worker.submit(async_noop())
     initialized_service_with_worker.enqueue(async_noop())
-    assert initialized_service_with_worker._db_write_queue is not None
-    await initialized_service_with_worker._db_write_queue.join()
+    assert initialized_service_with_worker.write_queue.queue is not None
+    await initialized_service_with_worker.write_queue.queue.join()
 
-    assert initialized_service_with_worker._write_progress_count == before + 2
+    assert initialized_service_with_worker.write_queue.progress_count == before + 2
 
 
 async def test_failed_write_does_not_advance_write_progress(
@@ -684,12 +684,12 @@ async def test_failed_write_does_not_advance_write_progress(
     async def failing_coro() -> None:
         raise ValueError("intentional failure")
 
-    before = initialized_service_with_worker._write_progress_count
+    before = initialized_service_with_worker.write_queue.progress_count
 
     with pytest.raises(ValueError, match="intentional failure"):
         await initialized_service_with_worker.submit(failing_coro())
     initialized_service_with_worker.enqueue(failing_coro())
-    assert initialized_service_with_worker._db_write_queue is not None
-    await initialized_service_with_worker._db_write_queue.join()
+    assert initialized_service_with_worker.write_queue.queue is not None
+    await initialized_service_with_worker.write_queue.queue.join()
 
-    assert initialized_service_with_worker._write_progress_count == before
+    assert initialized_service_with_worker.write_queue.progress_count == before

@@ -1,12 +1,15 @@
-"""aiosqlite lifecycle helpers: daemon-thread connection opening, async/sync teardown, and deleting database files."""
+"""aiosqlite helpers: connection opening, the owned stores' open-time file check, teardown, and file deletion."""
 
 import asyncio
 import logging
+import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import aiosqlite
+
+from hassette.exceptions.storage import StoreKind, StoreRefusedError
 
 SQLITE_BUSY_TIMEOUT_MS = 5000
 """SQLite busy_timeout (ms) for every hassette connection: the telemetry database, the app cache, and
@@ -28,6 +31,16 @@ Unlike ``STOP_JOIN_TIMEOUT_SECONDS``, this join runs off the event loop thread, 
 wait longer for a clean exit before giving up and just logging a warning.
 """
 
+PRIMARY_CODE_MASK = 0xFF
+"""SQLite extended result codes carry the primary code in their low 8 bits."""
+
+CORRUPTION_CODES = frozenset({sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB})
+"""Primary SQLite result codes that mean the file itself is damaged or not a database.
+
+Every other code (BUSY, LOCKED, FULL, IOERR, CANTOPEN, READONLY, PERM) means a healthy file couldn't be used right
+now, so it propagates as an ordinary error rather than a refusal that calls the file corrupt.
+"""
+
 CHECKPOINT_TRUNCATE_SQL = "PRAGMA wal_checkpoint(TRUNCATE)"
 """Checkpoints the WAL into the main file and truncates it to zero bytes."""
 
@@ -39,6 +52,54 @@ def checkpoint_blocked(row: Sequence[Any] | None) -> bool:
     first column is nonzero instead. A missing row counts as blocked.
     """
     return row is None or row[0] != 0
+
+
+def is_corruption(exc: sqlite3.Error) -> bool:
+    """Return True if SQLite reported *exc* with a corruption result code.
+
+    The one classifier every owned store (the app cache, ``hassette-state.db``) uses, so they agree on what
+    "corrupt" means. Masks the extended code down to its primary code, so ``SQLITE_CORRUPT_INDEX`` and its siblings
+    count too. An error SQLite didn't raise has no ``sqlite_errorcode`` and never counts.
+    """
+    code = getattr(exc, "sqlite_errorcode", None)
+    return code is not None and (code & PRIMARY_CODE_MASK) in CORRUPTION_CODES
+
+
+async def check_file(
+    conn: aiosqlite.Connection, path: Path, *, table: str, supported_version: int, store: StoreKind
+) -> None:
+    """Refuse a file newer than the code, and read enough of it that a damaged header or schema raises now.
+
+    Reads only, so it runs before anything writes to the file. A garbage file fails the first read with
+    ``SQLITE_NOTADB`` and a damaged schema page fails the ``sqlite_master`` lookup with ``SQLITE_CORRUPT``. Damage
+    deeper in ``table`` isn't caught here: it surfaces on the read or write that reaches it.
+
+    A read that fails propagates as the raw ``sqlite3.Error``; the caller turns a corruption code (see
+    :func:`is_corruption`) into the ``"corrupt"`` refusal.
+
+    Args:
+        conn: An open connection to the file.
+        path: The file, for the refusal.
+        table: The store's table; when it exists, one row of it is read.
+        supported_version: The highest ``PRAGMA user_version`` the code reads.
+        store: Which store the file is, for the refusal.
+
+    Raises:
+        StoreRefusedError: The file's ``user_version`` is above ``supported_version`` (``"too_new"``).
+        sqlite3.Error: A read failed.
+    """
+    async with conn.execute("PRAGMA user_version") as cursor:
+        row = await cursor.fetchone()
+    found = row[0] if row is not None else 0
+    if found > supported_version:
+        raise StoreRefusedError(path, "too_new", store=store, found=found, supported=supported_version)
+
+    async with conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)) as cursor:
+        has_table = await cursor.fetchone() is not None
+    if has_table:
+        # table is a constant the calling store owns, never user input.
+        async with conn.execute(f"SELECT 1 FROM {table} LIMIT 1") as cursor:  # noqa: S608
+            await cursor.fetchone()
 
 
 async def connect_daemon(database: str | Path, **kwargs: Any) -> aiosqlite.Connection:
@@ -84,10 +145,10 @@ def stop_connection_sync(conn: aiosqlite.Connection | None) -> None:
 
 async def close_connection_pair(
     owner: object,
-    attrs: tuple[str, str],
+    attrs: tuple[str, ...],
     logger: logging.Logger,
 ) -> None:
-    """Close a read/write aiosqlite connection pair, tolerating ``CancelledError``.
+    """Close a read/write aiosqlite connection pair (or a lone connection), tolerating ``CancelledError``.
 
     Every connection is always attempted, always joined, and always cleared, whatever the one
     before it did. Each is then handled one of three ways:
@@ -109,7 +170,7 @@ async def close_connection_pair(
     Args:
         owner: The object holding the connection attributes (e.g. an ``AsyncCache`` or
             ``DatabaseService`` instance).
-        attrs: The two attribute names on *owner* holding ``aiosqlite.Connection | None``, closed
+        attrs: The attribute names on *owner* holding ``aiosqlite.Connection | None``, closed
             in the order given. Order is load-bearing: the connection closed last is the one that
             performs the WAL checkpoint, and an earlier connection's failure is the one re-raised.
         logger: Logger to report non-cancel close failures and slow thread exits to.
