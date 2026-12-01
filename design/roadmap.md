@@ -3,7 +3,7 @@
 The single place that says what's being worked on, what's next, and what order actually
 matters. Update it when an initiative changes column — not per issue.
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-11-30
 
 ## How the pieces fit
 
@@ -49,7 +49,7 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 | Initiative | Milestone | Note |
 |---|---|---|
-| **Declared entity parity** | *Declared Entity Parity* (hassette + hass-hassette milestones of the same name) | Gaps hit converting hautomate off `api.set_state`: binary sensors, icons, `entity_category`, app-set availability, and taking over a leftover `set_state` id instead of `<id>_2`. Small, and the hautomate migration is waiting on it. Icons (#4463) and `entity_category` (#4465) ship in 0.67.0; binary sensors (#4462) and app-set availability (#4464) remain. The hass-hassette side ships after the hassette release that carries them (hass-hassette#92 doesn't need it). Before Owned state durability, which then moves the new persisted state (binary sensor values, the unavailable flag) along with the rest |
+| **Owned state durability** | *Owned State Durability* (brief: `design/research/2026-11-19-persistence-model/`) | Recovery paths reset app-declared switches (#4284 stores them in `hassette.db`) and delete `self.cache` files that real apps use as durable state. Includes the `self.cache` → `self.store` breaking change, so it lands before 1.0. Hardening the store layer (#4294) comes first; everything else follows it. Picks up the state Declared entity parity added (binary sensor values, the unavailable flag) when entity state moves to `hassette-state.db` (#4295) |
 
 ## Next
 
@@ -57,7 +57,6 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 
 | Initiative | Milestone / pool | Why here |
 |---|---|---|
-| **Owned state durability** | *Owned State Durability* (brief: `design/research/2026-11-19-persistence-model/`) | Recovery paths reset app-declared switches (#4284 stores them in `hassette.db`) and delete `self.cache` files that real apps use as durable state. Includes the `self.cache` → `self.store` breaking change, so it lands before 1.0. Hardening the store layer comes first; everything else follows it |
 | **Testing API redesign** | *Testing API Redesign* (tracker #1336) | Breaking changes to `hassette.testing` belong before 1.0 |
 | **Module boundaries** | *Module Boundaries* (parent #633) | Enforce the layer map with no exceptions, split `core/` into subpackages, clear the 800-line backlog so HSL102 can block. Mostly mechanical, so it fits between bigger PRs. After the testing redesign, which reshapes `recording_api.py` (#2731) |
 | **Runtime correctness sweep** | pool: `epic:correctness` | High-priority runtime bugs (open `epic:correctness` + `priority:high`) plus the remaining `wait_for` races (#2302, #2304). Any can be pulled forward as an interrupt |
