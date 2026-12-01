@@ -77,3 +77,9 @@ async def initialized_service_with_worker(service: DatabaseService) -> AsyncIter
             service.write_queue.worker.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await service.write_queue.worker
+
+
+async def join_write_queue(service: DatabaseService) -> None:
+    """Wait until every job already on ``service``'s write queue has run."""
+    assert service.write_queue.queue is not None
+    await service.write_queue.queue.join()

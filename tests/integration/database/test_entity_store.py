@@ -76,10 +76,7 @@ async def test_connection_runs_synchronous_full(db: StateDb) -> None:
     service = await start_service(db)
     conn = service.entity_store.conn
     assert conn is not None
-    async with conn.execute("PRAGMA synchronous") as cursor:
-        row = await cursor.fetchone()
-    assert row is not None
-    assert row[0] == 2  # FULL
+    assert list(await conn.execute_fetchall("PRAGMA synchronous")) == [(2,)]  # FULL
 
 
 async def test_one_document_per_instance_holds_every_record(db: StateDb) -> None:

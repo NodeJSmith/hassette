@@ -16,7 +16,7 @@ from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.testing import wait_for
 from tests.support.helpers import async_noop
 from tests.support.task_buckets import sealed_fallback_task_factory
-from tests.unit.core._fixtures_database_service import initialized_service_with_worker, service
+from tests.unit.core._fixtures_database_service import initialized_service_with_worker, join_write_queue, service
 
 __all__ = ["initialized_service_with_worker", "service"]  # re-exposed as fixtures
 
@@ -483,8 +483,7 @@ async def test_enqueue_is_fire_and_forget(
 
     # Coroutine should not have run yet (worker hasn't been awaited)
     # After draining the queue, it should have run
-    assert initialized_service_with_worker.write_queue.queue is not None
-    await initialized_service_with_worker.write_queue.queue.join()
+    await join_write_queue(initialized_service_with_worker)
     assert completed == [1]
 
 
@@ -518,8 +517,7 @@ async def test_worker_continues_after_enqueue_error(
     initialized_service_with_worker.enqueue(failing_coro())
     initialized_service_with_worker.enqueue(succeeding_coro())
 
-    assert initialized_service_with_worker.write_queue.queue is not None
-    await initialized_service_with_worker.write_queue.queue.join()
+    await join_write_queue(initialized_service_with_worker)
     assert completed == [1]
 
 
@@ -670,8 +668,7 @@ async def test_successful_write_advances_write_progress(
 
     await initialized_service_with_worker.submit(async_noop())
     initialized_service_with_worker.enqueue(async_noop())
-    assert initialized_service_with_worker.write_queue.queue is not None
-    await initialized_service_with_worker.write_queue.queue.join()
+    await join_write_queue(initialized_service_with_worker)
 
     assert initialized_service_with_worker.write_queue.progress_count == before + 2
 
@@ -689,7 +686,6 @@ async def test_failed_write_does_not_advance_write_progress(
     with pytest.raises(ValueError, match="intentional failure"):
         await initialized_service_with_worker.submit(failing_coro())
     initialized_service_with_worker.enqueue(failing_coro())
-    assert initialized_service_with_worker.write_queue.queue is not None
-    await initialized_service_with_worker.write_queue.queue.join()
+    await join_write_queue(initialized_service_with_worker)
 
     assert initialized_service_with_worker.write_queue.progress_count == before
