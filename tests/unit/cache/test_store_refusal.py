@@ -167,24 +167,31 @@ async def test_both_connection_paths_set_synchronous_normal(tmp_path: Path) -> N
         conn.close()
 
 
-async def test_coded_non_corruption_error_propagates_raw_and_closes_both_connections(tmp_path: Path) -> None:
-    """A BUSY-coded error from the checks is an ordinary startup failure, never a corrupt refusal."""
+async def test_coded_non_corruption_error_propagates_raw_and_closes_both_connections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A BUSY error from the checks is an ordinary startup failure, never a corrupt refusal.
+
+    Another connection holds an exclusive lock, so the real ``_check_file``'s first read gets ``SQLITE_BUSY``.
+    """
     db_path = tmp_path / "cache.db"
-    db_path.write_bytes(GARBAGE)
+    write_foreign_db(db_path, user_version=0)
+    before = db_path.read_bytes()
+    monkeypatch.setattr("hassette.cache.wrapper.SQLITE_BUSY_TIMEOUT_MS", 50)
+    locker = sqlite3.connect(db_path, isolation_level=None)
+    locker.execute("BEGIN EXCLUSIVE")
     cache = AsyncCache(db_path)
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="database is locked") as exc_info:
+            await cache.initialize()
+    finally:
+        locker.execute("ROLLBACK")
+        locker.close()
 
-    async def raise_busy() -> None:
-        exc = sqlite3.OperationalError("database is locked")
-        exc.sqlite_errorcode = sqlite3.SQLITE_BUSY  # pyright: ignore[reportAttributeAccessIssue]
-        raise exc
-
-    cache._check_file = raise_busy  # pyright: ignore[reportAttributeAccessIssue]
-    with pytest.raises(sqlite3.OperationalError, match="database is locked"):
-        await cache.initialize()
-
+    assert exc_info.value.sqlite_errorcode == sqlite3.SQLITE_BUSY  # pyright: ignore[reportAttributeAccessIssue]
     assert cache._write is None
     assert cache._read is None
-    assert db_path.read_bytes() == GARBAGE
+    assert db_path.read_bytes() == before
 
 
 async def test_corruption_after_the_checks_pass_is_still_a_refusal(tmp_path: Path) -> None:
