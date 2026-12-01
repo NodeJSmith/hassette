@@ -76,7 +76,7 @@ Affected files:
 - src/hassette/core/integration_store.py
 
 Issue:
-`ENTITIES_TABLE` feeds `check_file` and the startup load's table lookup, while `SCHEMA_DDL`, `UPSERT_SQL`, `DELETE_SQL` and `SELECT_ALL_SQL` name `entities` literally.
+`ENTITIES_TABLE` feeds `check_file`, while `SCHEMA_DDL`, `UPSERT_SQL`, `DELETE_SQL` and `SELECT_ALL_SQL` name `entities` literally.
 
 Why deferred:
 A table rename is a stored-format change that would rewrite these lines and bump the version anyway, and the open-and-write tests catch a missed one.

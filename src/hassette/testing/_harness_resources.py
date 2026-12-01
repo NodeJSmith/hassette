@@ -5,8 +5,8 @@ from typing import Any, TypeVar
 
 from hassette.core.core import Hassette
 from hassette.core.event_stream_service import EventStreamService
-from hassette.core.integration_service import InstanceKey, IntegrationService
-from hassette.core.integration_store import StoredRow
+from hassette.core.integration_service import IntegrationService
+from hassette.core.integration_store import InstanceKey, StoredRow
 from hassette.core.state_proxy import StateProxy
 from hassette.integration.declarations import Declaration, EntityState
 from hassette.resources.base import Resource

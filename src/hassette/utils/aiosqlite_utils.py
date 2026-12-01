@@ -67,7 +67,7 @@ def is_corruption(exc: sqlite3.Error) -> bool:
 
 async def check_file(
     conn: aiosqlite.Connection, path: Path, *, table: str, supported_version: int, store: StoreKind
-) -> None:
+) -> bool:
     """Refuse a file newer than the code, and read enough of it that a damaged header or schema raises now.
 
     Reads only, so it runs before anything writes to the file. A garbage file fails the first read with
@@ -83,6 +83,9 @@ async def check_file(
         table: The store's table; when it exists, one row of it is read.
         supported_version: The highest ``PRAGMA user_version`` the code reads.
         store: Which store the file is, for the refusal.
+
+    Returns:
+        Whether ``table`` exists.
 
     Raises:
         StoreRefusedError: The file's ``user_version`` is above ``supported_version`` (``"too_new"``).
@@ -100,6 +103,7 @@ async def check_file(
         # table is a constant the calling store owns, never user input.
         async with conn.execute(f"SELECT 1 FROM {table} LIMIT 1") as cursor:  # noqa: S608
             await cursor.fetchone()
+    return has_table
 
 
 async def connect_daemon(database: str | Path, **kwargs: Any) -> aiosqlite.Connection:

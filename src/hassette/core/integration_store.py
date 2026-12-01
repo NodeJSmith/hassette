@@ -18,7 +18,6 @@ import contextlib
 import json
 import sqlite3
 import typing
-from collections.abc import Coroutine
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -27,6 +26,7 @@ import aiosqlite
 
 from hassette.core.database_write_queue import WriteQueue
 from hassette.exceptions import StoreRefusedError
+from hassette.exceptions.storage import StoreKind
 from hassette.integration.declarations import Declaration, EntityState, IntegrationPlatform, encode_value
 from hassette.utils.aiosqlite_utils import (
     SQLITE_BUSY_TIMEOUT_MS,
@@ -50,7 +50,7 @@ Bump it only when older code would misread or lose data in the new format, not f
 """
 
 ENTITIES_TABLE = "entities"
-"""The one table; ``check_file`` and the startup load look it up. The SQL below names it literally."""
+"""The one table; ``check_file`` looks it up. The SQL below names it literally."""
 
 SCHEMA_DDL = (
     "CREATE TABLE IF NOT EXISTS entities ("
@@ -80,6 +80,9 @@ SELECT_ALL_SQL = "SELECT app_key, instance_name, doc FROM entities ORDER BY app_
 
 OPTIONAL_TEXT_FIELDS = ("default_entity_id", "entity_category", "icon", "unit", "device_class", "state_class")
 """Declaration fields a record stores as a string or ``null``."""
+
+STORE_KIND: StoreKind = "entity_state"
+"""How a refusal of this file names its store."""
 
 InstanceKey: typing.TypeAlias = tuple[str, str]
 """``(app_key, instance_name)``."""
@@ -180,7 +183,7 @@ class EntityStore:
         if isinstance(exc, StoreRefusedError):
             return exc
         if isinstance(exc, sqlite3.Error) and is_corruption(exc):
-            return StoreRefusedError(self.path, "corrupt", store="entity_state")
+            return StoreRefusedError(self.path, "corrupt", store=STORE_KIND)
         return None
 
     def refuse(self, refusal: StoreRefusedError, cause: Exception) -> None:
@@ -208,17 +211,9 @@ class EntityStore:
             sqlite3.Error: SQLite failed; ``open()`` classifies it.
         """
         self.conn = await connect_daemon(self.path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
-        await check_file(
-            self.conn,
-            self.path,
-            table=ENTITIES_TABLE,
-            supported_version=SUPPORTED_STATE_VERSION,
-            store="entity_state",
+        has_table = await check_file(
+            self.conn, self.path, table=ENTITIES_TABLE, supported_version=SUPPORTED_STATE_VERSION, store=STORE_KIND
         )
-        async with self.conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (ENTITIES_TABLE,)
-        ) as cursor:
-            has_table = await cursor.fetchone() is not None
         documents: list[Any] = []
         if has_table:
             async with self.conn.execute(SELECT_ALL_SQL) as cursor:
@@ -246,7 +241,7 @@ class EntityStore:
         records = parsed.get("entities") if isinstance(parsed, dict) else None
         if not isinstance(records, list):
             self.refused_instances.add(instance)
-            refusal = StoreRefusedError(self.path, "corrupt", store="entity_state", instance=instance)
+            refusal = StoreRefusedError(self.path, "corrupt", store=STORE_KIND, instance=instance)
             self.owner.logger.error(
                 "%s\n  Its document isn't a JSON object with an 'entities' list. It stays in the file, and the instance"
                 " fails to start until the document is fixed or deleted.",
@@ -259,8 +254,8 @@ class EntityStore:
             try:
                 rows.append(decode_record(instance, record))
             except ValueError:
-                key = record.get("key") if isinstance(record, dict) else None
-                platform = record.get("platform") if isinstance(record, dict) else None
+                fields = record if isinstance(record, dict) else {}
+                key, platform = fields.get("key"), fields.get("platform")
                 self.owner.logger.warning(
                     "Skipped stored %s '%s' of app instance '%s/%s': it doesn't parse",
                     platform,
@@ -269,10 +264,6 @@ class EntityStore:
                     extra={"app_key": instance[0], "instance_name": instance[1], "key": key},
                 )
         return rows
-
-    async def submit(self, coro: Coroutine[Any, Any, Any]) -> Any:
-        """Run ``coro`` as one job on the store's write queue and return its result; see ``WriteQueue.submit()``."""
-        return await self.write_queue.submit(coro)
 
     async def write_instance(self, instance: InstanceKey, entities: list[tuple[Declaration, EntityState]]) -> None:
         """Replace an instance's stored document with ``entities``; an empty set deletes the document. Runs in a job.
@@ -286,12 +277,12 @@ class EntityStore:
             raise StoreRefusedError(
                 self.path,
                 self.refusal.reason,
-                store="entity_state",
+                store=STORE_KIND,
                 found=self.refusal.found,
                 supported=self.refusal.supported,
             )
         if instance in self.refused_instances:
-            raise StoreRefusedError(self.path, "corrupt", store="entity_state", instance=instance)
+            raise StoreRefusedError(self.path, "corrupt", store=STORE_KIND, instance=instance)
         if self.conn is None:
             raise RuntimeError(f"EntityStore.write_instance() called for {instance} with the store closed")
         if not entities:

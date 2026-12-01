@@ -152,7 +152,7 @@ class IntegrationService(Resource):
 
     async def run_write(self, coro: Coroutine[Any, Any, T]) -> T:
         """Run one write job on the store's write queue and return its result."""
-        return await self.entity_store.submit(coro)
+        return await self.entity_store.write_queue.submit(coro)
 
     async def open_store(self) -> list[StoredRow]:
         """Create the store for ``data_dir/hassette-state.db``, open it, and return every stored entity.
