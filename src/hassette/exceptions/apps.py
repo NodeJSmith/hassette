@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 class ResourceNotReadyError(HassetteError):
-    """Custom exception to indicate that a resource is not ready for use."""
+    """Raised when the state cache is read before it is available, such as before the first sync with Home Assistant."""
 
 
 class TaskBucketSealedError(RuntimeError, HassetteError):
@@ -66,7 +66,7 @@ class AppRemovedError(HassetteError):
 
 
 class AppPrecheckFailedError(HassetteError):
-    """Custom exception to indicate that one or more prechecks for an app failed."""
+    """Raised at startup when at least one app failed to load; the earlier log lines name each app and its error."""
 
 
 class RestartRefusedError(FatalError):
