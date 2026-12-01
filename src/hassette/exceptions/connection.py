@@ -77,6 +77,9 @@ class OutcomeUnknownError(HassetteError):
     instead. After a helper ``create``/``update``/``delete``, call ``api.helpers.list(domain)`` to see whether it
     landed (the "Managing helpers" docs page shows the pattern). After ``fire_event`` or ``call_service``, check the
     side effect yourself, for example by reading the target entity's state.
+
+    On REST, a connect, DNS lookup or connection-pool wait that times out also raises :class:`ResponseTimeoutError`,
+    even though nothing was sent.
     """
 
 
@@ -148,7 +151,10 @@ class TrustedProxyConfigError(HassetteError):
 
 
 class EntityNotFoundError(ValueError, HassetteError):
-    """Custom error for handling 404 in the Api."""
+    """Raised when a Home Assistant REST request returns 404, whatever the request was for.
+
+    Other HTTP failures raise :class:`HttpRequestError`.
+    """
 
 
 class HttpRequestError(HassetteError):

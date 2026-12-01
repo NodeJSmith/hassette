@@ -52,7 +52,11 @@ class StoreRefusedError(HassetteError):
     def __init__(
         self, path: Path, reason: StoreRefusalReason, *, found: int | None = None, supported: int | None = None
     ) -> None:
-        problem = f"too_new: found {found}, supported {supported}" if reason == "too_new" else reason
+        problem = (
+            f"written by a newer Hassette (schema version {found}; this version reads up to {supported})"
+            if reason == "too_new"
+            else "the file is corrupt or not a SQLite database"
+        )
         super().__init__(f"Refused to open cache database {path}: {problem}")
         self.path = path
         self.reason: StoreRefusalReason = reason

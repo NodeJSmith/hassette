@@ -42,7 +42,7 @@ class HassetteError(ReconstructibleError):
 
 
 class FatalError(HassetteError):
-    """Custom exception to indicate a fatal error in the application.
+    """Raised when Hassette hits an error it can't recover from in-process.
 
     A service whose ``serve()`` raises one ends CRASHED instead of FAILED; whether that ends the
     process follows the service's ``required`` declaration, like any other serve failure.
@@ -57,19 +57,19 @@ class ServeEndedError(HassetteError):
 
 
 class BaseUrlRequiredError(FatalError):
-    """Custom exception to indicate that the base_url configuration is required."""
+    """Raised when ``base_url`` is missing from the configuration or has no hostname."""
 
     suggestion = "Set `base_url` in your configuration file to a full URL, e.g. 'http://homeassistant.local:8123'."
 
 
 class IPV6NotSupportedError(FatalError):
-    """Custom exception to indicate that IPv6 addresses are not supported in base_url."""
+    """Raised when ``base_url`` uses an IPv6 address, which Hassette doesn't support."""
 
     suggestion = "Use the IPv4 address or hostname of your Home Assistant instance instead."
 
 
 class SchemeRequiredInBaseUrlError(FatalError):
-    """Custom exception to indicate that the base_url must include a scheme (http:// or https://)."""
+    """Raised when ``base_url`` has no ``http://`` or ``https://`` scheme."""
 
     suggestion = "Prefix `base_url` with 'http://' or 'https://'."
 
@@ -87,7 +87,7 @@ class ConfigError(ValueError, HassetteError):
 
 
 class CannotOverrideFinalError(TypeError, HassetteError):
-    """Custom exception to indicate that a final method or class cannot be overridden."""
+    """Raised when a class is defined that overrides a lifecycle method its base marks as final."""
 
     def __init__(
         self,
