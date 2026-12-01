@@ -121,9 +121,9 @@ The cache stores any Python object that supports pickling, Python's built-in ser
 
 ## Damaged or Newer Cache Files
 
-Hassette checks each cache file when the app starts, before writing anything to it. A file that SQLite reports as damaged, or one written by a newer Hassette, is refused. The refusal raises [`StoreRefusedError`][hassette.exceptions.StoreRefusedError], and the instance fails to start with the file's path and the problem as its reason. Every instance that shares the file fails the same way.
+Hassette checks each cache file when the app starts, before writing anything to it. A file that SQLite reports as damaged, or one written by a newer Hassette, is refused. The refusal raises [`StoreRefusedError`][hassette.exceptions.StoreRefusedError]. The instance fails to start, with the file's path and the problem as the reason. Every instance that shares the file fails the same way.
 
-Hassette never deletes, moves or recreates a refused file, so the data in it stays recoverable. To fix it, stop Hassette, then restore the file from a backup or delete it. A deleted file starts the cache empty at the next start. [Troubleshooting](../../troubleshooting.md#cache-file-refused) covers each case.
+Hassette never deletes, moves or recreates a refused file, so the data in it stays recoverable. Recovery means stopping Hassette, then restoring the file from a backup or deleting it. A deleted file starts the cache empty at the next start. [Troubleshooting](../../troubleshooting.md#cache-file-refused) covers each case.
 
 Writes use SQLite's `synchronous = NORMAL` setting, the same as the telemetry database. A crash or restart can't corrupt the file, but a power cut can roll back the last few writes.
 

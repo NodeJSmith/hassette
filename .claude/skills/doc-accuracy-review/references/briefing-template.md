@@ -45,7 +45,7 @@ The inverse trap is the plausible-but-wrong finding: flagging a claim as WRONG b
 | `core-concepts/states/*` | `src/hassette/state_manager/`, `src/hassette/models/states/`, `src/hassette/conversion/` |
 | `core-concepts/apps/*` | `src/hassette/app/`, `src/hassette/task_bucket/`, `src/hassette/config/` |
 | `core-concepts/configuration/*` | `src/hassette/config/` |
-| `core-concepts/cache/*` | `src/hassette/app/` (cache property; backed by the `diskcache` library) |
+| `core-concepts/cache/*` | `src/hassette/cache/` (`AsyncCache`/`SyncCache` over SQLite; `App` builds and opens it in `src/hassette/app/app.py`) |
 | `core-concepts/internals/*` | `src/hassette/core/`, `src/hassette/resources/` |
 | `core-concepts/database-telemetry` | `src/hassette/core/database_service.py`, `src/hassette/migrations_sql/` |
 | `cli/*` | `src/hassette/cli/` |
