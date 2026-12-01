@@ -70,6 +70,7 @@ from hassette.exceptions.state import (
 )
 from hassette.exceptions.storage import (
     SchemaVersionError,
+    StoreRefusedError,
     TelemetryUnavailableError,
 )
 
@@ -122,6 +123,7 @@ __all__ = [
     "SensorShapeMismatchError",
     "ServeEndedError",
     "StateRegistryError",
+    "StoreRefusedError",
     "TaskBucketSealedError",
     "TelemetryUnavailableError",
     "TrustedProxyConfigError",

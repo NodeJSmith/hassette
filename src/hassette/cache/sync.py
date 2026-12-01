@@ -19,6 +19,7 @@ from typing import Any, TypeVar, cast, overload
 from hassette.cache._helpers import (
     DESERIALIZE_FAILED,
     MISSING,
+    WRITE_PRAGMAS,
     deserialize,
     log_checkpoint_outcome,
     resolve_ttl,
@@ -38,6 +39,8 @@ class SyncCache:
 
     Assumes the ``cache_entries`` table already exists -- schema creation is
     ``AsyncCache.initialize()``'s responsibility, run once before this facade is handed out.
+    It also relies on that check: ``_connect()`` applies ``WRITE_PRAGMAS`` (including the header-rewriting
+    ``journal_mode``) with no check of its own, so it must only open a file ``initialize()`` already accepted.
     """
 
     def __init__(self, db_path: Path, default_ttl: int | None = None) -> None:
@@ -46,8 +49,8 @@ class SyncCache:
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
-        conn.execute("PRAGMA journal_mode = WAL")
-        conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        for pragma in WRITE_PRAGMAS:
+            conn.execute(pragma)
         return conn
 
     # dup-ignore-start: @overloads and user-facing docstring must repeat on each cache class

@@ -89,7 +89,7 @@ If values do not survive a restart, check six common causes:
 
 - **Write targets a local variable instead of `self.cache`.** Verify the call is `await self.cache.set("key", value)`, not an assignment to a local dict.
 - **Missing `await`.** `self.cache.set(...)` without `await` returns a coroutine object and never runs: no exception and no write. The only signal is a log line containing `RuntimeWarning: coroutine 'AsyncCache.set' was never awaited`. Every data method on `self.cache` is a coroutine.
-- **Exception during initialization.** The app may raise before the write executes. Check `hassette log --app <key>` for errors.
+- **Exception during initialization.** The app may raise before the write executes. Check `hassette log --app <key>` for errors. A `StoreRefusedError` there means Hassette refused a damaged or newer cache file (see [Damaged or Newer Cache Files](index.md#damaged-or-newer-cache-files)).
 - **No `cache.db` file exists.** After the first successful write, `{data_dir}/{app_key}/{instance_name}/cache/` holds a `cache.db` file. A missing file means no write has completed. `data_dir` is a global setting (see [Data Directory and Upgrades](../configuration/index.md#data-directory-and-upgrades)).
 - **Cache directory lacks write permissions.** Check `ls -la {data_dir}/{app_key}/{instance_name}/cache/` — the Hassette process must own the directory.
 - **Stored value is not picklable.** Unpicklable objects raise at write time. File handles, locks, sockets, and generators usually raise `TypeError`. Lambdas and other functions pickle cannot reference raise `pickle.PicklingError`, or `AttributeError` for local ones on Python 3.11-3.13.

@@ -310,7 +310,7 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
 
     @final
     async def _framework_before_hooks(self) -> None:
-        """Initialize the cache (open connections, create schema, check integrity).
+        """Initialize the cache (check the file, open connections, create schema).
 
         Runs before ``before_initialize()`` so the cache is ready no matter how a subclass
         overrides the user lifecycle hooks. An injected non-``AsyncCache`` (e.g. a ``DummyCache``

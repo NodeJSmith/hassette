@@ -14,6 +14,8 @@ from hassette.cache._helpers import (
     DESERIALIZE_FAILED,
     MISSING,
     SCHEMA_DDL,
+    SUPPORTED_SCHEMA_VERSION,
+    WRITE_PRAGMAS,
     deserialize,
     log_checkpoint_outcome,
     resolve_ttl,
@@ -21,12 +23,12 @@ from hassette.cache._helpers import (
     validate_key,
 )
 from hassette.cache.sync import SyncCache
+from hassette.exceptions import StoreRefusedError
 from hassette.utils.aiosqlite_utils import (
     CHECKPOINT_TRUNCATE_SQL,
     SQLITE_BUSY_TIMEOUT_MS,
     close_connection_pair,
     connect_daemon,
-    delete_db_files,
     stop_connection_sync,
 )
 
@@ -36,18 +38,25 @@ T = TypeVar("T")
 
 NOT_INITIALIZED_MSG = "AsyncCache is not initialized -- call initialize() first"
 
-_CORRUPTION_INDICATORS = ("file is not a database", "database disk image is malformed", "integrity check failed")
-"""Best-effort match on SQLite's error text -- not a stable API, but these messages have been unchanged for 15+ years.
+PRIMARY_CODE_MASK = 0xFF
+"""SQLite extended result codes carry the primary code in their low 8 bits."""
 
-The ``"integrity check failed"`` entry matches ``AsyncCache._check_integrity()``'s own error, so the two strings change
-together.
+CORRUPTION_CODES = frozenset({sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB})
+"""Primary SQLite result codes that mean the file itself is damaged or not a database.
+
+Every other code (BUSY, LOCKED, FULL, IOERR, CANTOPEN, READONLY, PERM) means a healthy file couldn't be used right
+now, so it propagates as an ordinary error rather than a refusal that calls the file corrupt.
 """
 
 
-def _is_corruption(exc: sqlite3.Error) -> bool:
-    """Return True if *exc* indicates SQLite database corruption."""
-    msg = str(exc).lower()
-    return any(indicator in msg for indicator in _CORRUPTION_INDICATORS)
+def is_corruption(exc: sqlite3.Error) -> bool:
+    """Return True if SQLite reported *exc* with a corruption result code.
+
+    Masks the extended code down to its primary code, so ``SQLITE_CORRUPT_INDEX`` and its siblings count too. An error
+    SQLite didn't raise has no ``sqlite_errorcode`` and never counts.
+    """
+    code = getattr(exc, "sqlite_errorcode", None)
+    return code is not None and (code & PRIMARY_CODE_MASK) in CORRUPTION_CODES
 
 
 class AsyncCache:
@@ -91,67 +100,76 @@ class AsyncCache:
         return self._read
 
     async def initialize(self) -> None:
-        """Open connections, create the schema, and check integrity.
+        """Check the file, then open both connections and create the schema.
 
-        Steps 1-3 (open connections, create schema, integrity check) are wrapped in a
-        single try/except for ``sqlite3.Error``. On failure, connections are closed, the
-        SQLite file and its ``-wal``/``-shm`` sidecars are deleted, and the sequence
-        retries once from step 1 with a warning log. If the retry also fails, the
-        exception propagates -- a second failure on a freshly-created database indicates
-        a filesystem or permissions problem, not recoverable corruption.
+        The checks run first, on the write connection, before anything writes to the file: the file's
+        ``user_version``, then a one-row read of ``cache_entries`` when the table exists. A file newer than
+        ``SUPPORTED_SCHEMA_VERSION``, or one SQLite reports as corrupt (see :func:`is_corruption`), raises
+        :class:`~hassette.exceptions.StoreRefusedError` and is left in place. No pragma that writes, no DDL and no
+        delete runs against it. Any other failure (a locked file, a full disk, a permissions problem) propagates
+        unchanged.
 
-        ``_close_connections()`` raises on a failed close. Both cleanup calls here suppress
-        that, because a connection already known to be broken failing to close is not
-        actionable, and letting it propagate would replace the ``sqlite3.Error`` being handled
-        or abort the retry. ``_close_connections()`` logs the failure itself.
+        On any failure both connections are closed before the error propagates, so ``_write``/``_read`` are ``None``
+        afterwards. Close errors are suppressed there: a connection already known to be broken failing to close is
+        not actionable, ``_close_connections()`` logs it itself, and propagating it would replace the error that
+        explains why the open failed.
         """
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
         try:
             await self._setup()
-        except sqlite3.Error as exc:
-            if not _is_corruption(exc):
-                with contextlib.suppress(Exception):
-                    await self._close_connections()
-                raise
-
-            # Corruption confirmed -- delete and retry once.
-            logger.warning(
-                "Cache database at %s failed to initialize; deleting and recreating", self.db_path, exc_info=True
-            )
+        except Exception as exc:
             with contextlib.suppress(Exception):
                 await self._close_connections()
-            delete_db_files(self.db_path)
-            await self._setup()
+            if isinstance(exc, sqlite3.Error) and is_corruption(exc):
+                raise StoreRefusedError(self.db_path, "corrupt") from exc
+            raise
 
         self._sync = SyncCache(self.db_path, self.default_ttl)
 
     async def _setup(self) -> None:
-        """Open connections, create the schema, and check integrity (steps 1-3 of ``initialize()``)."""
-        await self._open_connections()
-        await self._run_schema()
-        await self._check_integrity()
-
-    async def _open_connections(self) -> None:
+        """Run ``initialize()``'s steps: open the write connection, check the file, configure it, open the reader."""
         self._write = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         self._write.row_factory = aiosqlite.Row
-        await self._write.execute("PRAGMA journal_mode = WAL")
-        await self._write.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        await self._check_file()
+        for pragma in WRITE_PRAGMAS:
+            await self._write.execute(pragma)
+        for statement in SCHEMA_DDL:
+            await self._write.execute(statement)
 
         self._read = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         self._read.row_factory = aiosqlite.Row
         await self._read.execute("PRAGMA query_only = ON")
         await self._read.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
 
-    async def _run_schema(self) -> None:
-        for statement in SCHEMA_DDL:
-            await self._write_conn.execute(statement)
+    async def _check_file(self) -> None:
+        """Refuse a file newer than this code, and read enough of it that a damaged header or schema raises now.
 
-    async def _check_integrity(self) -> None:
-        async with self._write_conn.execute("PRAGMA integrity_check") as cursor:
+        Reads only. A garbage file fails the first read with ``SQLITE_NOTADB`` and a damaged schema page fails the
+        ``sqlite_master`` lookup with ``SQLITE_CORRUPT``. Damage deeper in the table isn't caught here: it surfaces as
+        an error on the ``get``/``set`` that reaches it.
+
+        A read that fails propagates as the raw ``sqlite3.Error``; ``initialize()`` turns a corruption code into the
+        ``"corrupt"`` refusal.
+
+        Raises:
+            StoreRefusedError: The file's ``user_version`` is above ``SUPPORTED_SCHEMA_VERSION`` (``"too_new"``).
+            sqlite3.Error: A read failed; ``initialize()`` classifies it.
+        """
+        conn = self._write_conn
+        async with conn.execute("PRAGMA user_version") as cursor:
             row = await cursor.fetchone()
-        if row is None or row[0] != "ok":
-            raise sqlite3.DatabaseError(f"Cache database integrity check failed: {row!r}")
+        found = row[0] if row is not None else 0
+        if found > SUPPORTED_SCHEMA_VERSION:
+            raise StoreRefusedError(self.db_path, "too_new", found=found, supported=SUPPORTED_SCHEMA_VERSION)
+
+        async with conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cache_entries'"
+        ) as cursor:
+            has_table = await cursor.fetchone() is not None
+        if has_table:
+            async with conn.execute("SELECT 1 FROM cache_entries LIMIT 1") as cursor:
+                await cursor.fetchone()
 
     async def _close_connections(self) -> None:
         """Close both connections, attempting each even if the other fails.

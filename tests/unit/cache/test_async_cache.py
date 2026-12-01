@@ -390,7 +390,7 @@ async def test_close_attempts_both_connections_and_raises_first_error(cache: Asy
 
 
 async def test_initialize_propagates_non_corruption_errors(tmp_path: Path) -> None:
-    """Non-corruption sqlite3 errors propagate without triggering delete-and-recreate."""
+    """A non-corruption sqlite3 error propagates unchanged, not as a refusal, and the file stays."""
     db_path = tmp_path / "cache.db"
     db_path.write_bytes(b"placeholder")  # must pre-exist so the assertion proves it wasn't deleted
 
@@ -399,11 +399,11 @@ async def test_initialize_propagates_non_corruption_errors(tmp_path: Path) -> No
     async def raise_locked() -> None:
         raise sqlite3.OperationalError("database is locked")
 
-    instance._open_connections = raise_locked  # pyright: ignore[reportAttributeAccessIssue]
+    instance._setup = raise_locked  # pyright: ignore[reportAttributeAccessIssue]
     with pytest.raises(sqlite3.OperationalError, match="database is locked"):
         await instance.initialize()
 
-    assert db_path.exists(), "Non-corruption error must not trigger delete-and-recreate"
+    assert db_path.read_bytes() == b"placeholder"
 
 
 async def test_initialize_propagates_original_error_when_cleanup_close_also_fails(tmp_path: Path) -> None:
@@ -422,88 +422,11 @@ async def test_initialize_propagates_original_error_when_cleanup_close_also_fail
     async def raise_on_close() -> None:
         raise RuntimeError("close also failed")
 
-    instance._open_connections = raise_locked  # pyright: ignore[reportAttributeAccessIssue]
+    instance._setup = raise_locked  # pyright: ignore[reportAttributeAccessIssue]
     instance._close_connections = raise_on_close  # pyright: ignore[reportAttributeAccessIssue]
 
     with pytest.raises(sqlite3.OperationalError, match="database is locked"):
         await instance.initialize()
-
-
-async def test_initialize_corruption_retry_survives_cleanup_close_failure(tmp_path: Path) -> None:
-    """A _close_connections() failure while cleaning up before the corruption delete-and-retry
-    must not abort the retry -- it's suppressed so recovery still proceeds.
-    """
-    db_path = tmp_path / "cache.db"
-    db_path.write_bytes(b"not a valid sqlite database" * 10)
-
-    instance = AsyncCache(db_path)
-    real_close_connections = instance._close_connections
-    call_count = 0
-
-    async def flaky_close() -> None:
-        nonlocal call_count
-        call_count += 1
-        # Actually close the real connections either way -- only simulate the raise on top of
-        # a real close, not instead of one, or the first attempt's connections would be
-        # orphaned (never closed) once _open_connections() overwrites _write/_read on retry.
-        await real_close_connections()
-        if call_count == 1:
-            raise RuntimeError("close also failed")
-
-    instance._close_connections = flaky_close  # pyright: ignore[reportAttributeAccessIssue]
-
-    try:
-        await instance.initialize()
-
-        await instance.set("k", "v")
-        assert await instance.get("k") == "v"
-    finally:
-        await instance.close()
-
-    assert call_count >= 2, "retry must still reach the second _close_connections() call in the test's finally"
-
-
-async def test_initialize_recovers_from_corrupt_database(tmp_path: Path) -> None:
-    """A corrupt SQLite file is detected via integrity check, deleted, and recreated.
-
-    The corruption surfaces at the very first PRAGMA statement (empirically confirmed
-    with stdlib sqlite3 -- garbage bytes fail with "file is not a database" on the
-    first statement that touches the file), which is still inside the single
-    try/except wrapping steps 1-3 of initialize().
-    """
-    db_path = tmp_path / "cache.db"
-    db_path.write_bytes(b"not a valid sqlite database" * 10)
-
-    instance = AsyncCache(db_path)
-    try:
-        await instance.initialize()
-
-        # Cache is fully usable after recovery.
-        await instance.set("k", "v")
-        assert await instance.get("k") == "v"
-    finally:
-        await instance.close()
-
-
-async def test_initialize_deletes_wal_and_shm_sidecars_on_corruption(tmp_path: Path) -> None:
-    """Corruption recovery deletes -wal/-shm sidecar files alongside the main db file."""
-    db_path = tmp_path / "cache.db"
-    db_path.write_bytes(b"not a valid sqlite database" * 10)
-    wal_path = Path(str(db_path) + "-wal")
-    shm_path = Path(str(db_path) + "-shm")
-    wal_path.write_bytes(b"stale wal data")  # noqa: ASYNC240
-    shm_path.write_bytes(b"stale shm data")  # noqa: ASYNC240
-
-    instance = AsyncCache(db_path)
-    try:
-        await instance.initialize()
-        # The original corrupt sidecars are gone; any fresh WAL/SHM state has different content.
-        if wal_path.exists():  # noqa: ASYNC240
-            assert wal_path.read_bytes() != b"stale wal data"  # noqa: ASYNC240
-        if shm_path.exists():  # noqa: ASYNC240
-            assert shm_path.read_bytes() != b"stale shm data"  # noqa: ASYNC240
-    finally:
-        await instance.close()
 
 
 def test_cache_package_has_no_to_thread_calls() -> None:
