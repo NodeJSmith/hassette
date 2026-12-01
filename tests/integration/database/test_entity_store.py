@@ -4,10 +4,12 @@ import asyncio
 import json
 import logging
 import sqlite3
+from pathlib import Path
 
 import pytest
 
-from hassette.core.integration_store import SUPPORTED_STATE_VERSION, EntityStore
+from hassette.core.database_service import DatabaseService
+from hassette.core.integration_store import SCHEMA_DDL, SUPPORTED_STATE_VERSION, EntityStore
 from hassette.exceptions import StoreRefusedError
 from hassette.integration.declarations import Declaration, EntityState, IntegrationPlatform
 from hassette.testing import wait_for
@@ -20,6 +22,7 @@ from tests.integration.database._fixtures_entity_state import (
     stored_documents,
     write_document,
 )
+from tests.support.helpers import async_noop
 from tests.support.sql import sqlite_conn
 
 __all__ = ["db"]  # re-exposed as a fixture
@@ -251,3 +254,68 @@ async def test_close_drains_queued_writes_and_is_safe_to_repeat(db: StateDb) -> 
     assert not service.entity_store.write_queue.is_open
     [record] = stored_documents(db)[("my_app", "kitchen")]["entities"]
     assert record["value"] == "9"
+
+
+def write_file_damaged_past_its_first_row(path: Path) -> bytes:
+    """A version-1 entity state file whose first document reads fine but whose second spills onto damaged pages.
+
+    The table's root page (2) and its index (3) are intact, so the open check's one-row read succeeds. The second
+    document is large enough to overflow onto pages 4 and up; each gets a next-page pointer past the end of the file,
+    which the full load's read of that document reports as ``SQLITE_CORRUPT``.
+    """
+    with sqlite_conn(path) as conn:
+        conn.execute(SCHEMA_DDL)
+        conn.execute(f"PRAGMA user_version = {SUPPORTED_STATE_VERSION}")
+        conn.execute("INSERT INTO entities VALUES ('my_app', 'a', ?)", (json.dumps({"entities": []}),))
+        big = json.dumps({"entities": [], "pad": "x" * 20_000})
+        conn.execute("INSERT INTO entities VALUES ('my_app', 'b', ?)", (big,))
+        conn.commit()
+        page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+        page_count = conn.execute("PRAGMA page_count").fetchone()[0]
+    data = bytearray(path.read_bytes())
+    for page in range(4, page_count + 1):
+        start = (page - 1) * page_size
+        data[start : start + 4] = b"\xff\xff\xff\xff"
+    path.write_bytes(bytes(data))
+    return bytes(data)
+
+
+async def test_a_file_damaged_past_its_first_row_is_refused_and_left_byte_for_byte(db: StateDb) -> None:
+    """The full load runs before any write, so a refusal it raises leaves the header and journal mode untouched."""
+    db.path.parent.mkdir(parents=True, exist_ok=True)
+    before = write_file_damaged_past_its_first_row(db.path)
+
+    service = await start_service(db)
+
+    assert service.entity_store.refusal is not None
+    assert service.entity_store.refusal.reason == "corrupt"
+    await service.close_store()
+    assert db.path.read_bytes() == before
+    assert not db.path.with_name(f"{db.path.name}-wal").exists()
+
+
+async def test_each_file_has_its_own_write_queue(
+    db: StateDb, initialized_service: DatabaseService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 164 D1: a wedged entity write never holds up a ``hassette.db`` write, and times out under its own name."""
+    service = await start_service(db)
+    queue = service.entity_store.write_queue
+    assert queue is not initialized_service.write_queue
+    started, free = asyncio.Event(), asyncio.Event()
+
+    async def stuck_entity_write() -> None:
+        started.set()
+        await free.wait()
+
+    blocker = asyncio.create_task(service.run_write(stuck_entity_write()))
+    await asyncio.wait_for(started.wait(), timeout=1)
+    try:
+        async with asyncio.timeout(5):
+            await initialized_service.submit(async_noop())
+        monkeypatch.setattr(db.hassette.config.database, "write_submit_timeout_seconds", 0.2)
+        with pytest.raises(TimeoutError, match="EntityStore write still queued"):
+            await service.run_write(async_noop())
+        assert not blocker.done()
+    finally:
+        free.set()
+        await blocker

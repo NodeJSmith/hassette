@@ -50,7 +50,7 @@ Bump it only when older code would misread or lose data in the new format, not f
 """
 
 ENTITIES_TABLE = "entities"
-"""The one table; ``check_file`` reads a row of it. The SQL below names it literally."""
+"""The one table; ``check_file`` and the startup load look it up. The SQL below names it literally."""
 
 SCHEMA_DDL = (
     "CREATE TABLE IF NOT EXISTS entities ("
@@ -198,7 +198,10 @@ class EntityStore:
         )
 
     async def connect_and_load(self) -> list[StoredRow]:
-        """Open the connection, check the file, configure it, create the table and load every document.
+        """Open the connection, check the file, read every document, then configure the file and create the table.
+
+        Every read that can refuse the file runs before the first write, so a refused file is left exactly as it was:
+        no header change, no ``-wal``.
 
         Raises:
             StoreRefusedError: The file is newer than this code.
@@ -212,12 +215,18 @@ class EntityStore:
             supported_version=SUPPORTED_STATE_VERSION,
             store="entity_state",
         )
+        async with self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (ENTITIES_TABLE,)
+        ) as cursor:
+            has_table = await cursor.fetchone() is not None
+        documents: list[Any] = []
+        if has_table:
+            async with self.conn.execute(SELECT_ALL_SQL) as cursor:
+                documents = list(await cursor.fetchall())
         for pragma in STATE_PRAGMAS:
             await self.conn.execute(pragma)
         await self.conn.execute(SCHEMA_DDL)
         await self.conn.execute(f"PRAGMA user_version = {SUPPORTED_STATE_VERSION}")
-        async with self.conn.execute(SELECT_ALL_SQL) as cursor:
-            documents = await cursor.fetchall()
         rows: list[StoredRow] = []
         for app_key, instance_name, doc in documents:
             rows.extend(self.parse_document((app_key, instance_name), doc))
@@ -288,8 +297,7 @@ class EntityStore:
         if not entities:
             await self.conn.execute(DELETE_SQL, instance)
             return
-        doc = json.dumps({"entities": [encode_record(declaration, state) for declaration, state in entities]})
-        await self.conn.execute(UPSERT_SQL, (*instance, doc))
+        await self.conn.execute(UPSERT_SQL, (*instance, encode_document(entities)))
 
     async def close(self, drain_timeout: float) -> None:
         """Drain queued writes (bounded by ``drain_timeout``), stop the worker, and close the connection.
@@ -306,6 +314,11 @@ class EntityStore:
         self.write_queue.force_close()
         stop_connection_sync(self.conn)
         self.conn = None
+
+
+def encode_document(entities: list[tuple[Declaration, EntityState]]) -> str:
+    """One instance's stored document: ``{"entities": [record, ...]}`` as JSON text."""
+    return json.dumps({"entities": [encode_record(declaration, state) for declaration, state in entities]})
 
 
 def encode_record(declaration: Declaration, state: EntityState) -> dict[str, object]:

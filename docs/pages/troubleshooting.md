@@ -224,15 +224,25 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
 
 - Restore `hassette-state.db` from a backup.
 - Reset every declared value: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` together. Apps set their values again when they start.
-- Reset one instance's values, using the `app_key` and `instance_name` from the error:
+- Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found):
 
     ```bash
-    sqlite3 hassette-state.db "DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'"
+    python -c "import sqlite3; c = sqlite3.connect('hassette-state.db'); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
+    ```
+
+    In Docker, `data_dir` is the `/data` volume. Stop the container, then run the same line in a one-off container that shares the volume:
+
+    ```bash
+    docker compose stop hassette
+    docker compose run --rm --entrypoint python hassette -c "import sqlite3; c = sqlite3.connect('/data/hassette-state.db'); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
+    docker compose start hassette
     ```
 
 A refused instance that is no longer in your configuration logs its ERROR at every start until you remove its stored entities this way.
 
-In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it.
+On the Home Assistant add-on, `/data` is private: Samba, the editors and the terminal add-ons can't reach it. Restoring a Home Assistant backup of the add-on is the only fix there today.
+
+**An entity `set()` or an app start fails with `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads every stored document, so this is damage that only a later write reached. It fails that instance each time it writes, and the file isn't refused as a whole. The fix is the same as for `corrupt` above.
 
 ## Custom State Class Not Registering
 

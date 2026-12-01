@@ -1,7 +1,7 @@
 # Design: App-declared entity state moves to hassette-state.db
 
 **Date:** 2026-12-01
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4295
 **Prior art:** design/research/2026-12-01-sqlite-store-hardening-prior-art/prior-art.md, design/research/2026-11-19-persistence-model/research.md, design/research/2026-12-01-owned-state-write-serialization/prior-art.md
@@ -87,7 +87,7 @@ These come from `src/hassette/core/database_write_queue.py`. Its worker function
 **Pick B instead if** this PR must leave `DatabaseService` untouched, and you accept a second, smaller worker with no start bound.
 **Pick C instead if** you accept entity writes sharing fate with telemetry, in exchange for no new code.
 **Reversibility:** easy (the store's instance can be swapped for another serializer without changing the file)
-**Ratified:** Chose extracting the write queue into a standalone class, with one instance owned by `DatabaseService` and one by the entity store, over a minimal store-owned worker, reusing `DatabaseService`'s queue, or a caller-task lock, to keep cancellation safety, the bounded start and the drain with per-file isolation and one implementation, accepting a refactor of the telemetry queue's internals in this PR. Re-ratified 2026-12-01 after the sketch challenge; it replaces the earlier caller-task lock.
+**Ratified:** Chose extracting the write queue into a standalone class, with one instance owned by `DatabaseService` and one by the entity store, over a minimal store-owned worker, reusing `DatabaseService`'s queue, or a caller-task lock, to keep cancellation safety, the bounded start and the drain with per-file isolation and one implementation, accepting a refactor of the telemetry queue's internals in this PR. Re-ratified 2026-12-01 after the sketch challenge; it replaces the earlier caller-task lock. Also accepted at the ship-time challenge: a `hassette-state.db` write that has started has no time bound and nothing watches it for a stall, so a hung fsync blocks `set()` and entity commits with no store-side log line. `hassette.db`'s heartbeat watches only its own queue; in the default layout both files share a disk, so a whole-disk stall still trips it. No peer surveyed bounds or watches a stalled fsync per job.
 
 ### D2: How is the open-time check shared with `AsyncCache`?
 
@@ -106,7 +106,7 @@ These come from `src/hassette/core/database_write_queue.py`. Its worker function
 **Recommendation:** A, because it gives one classifier in the module that already holds the shared SQLite helpers, and `cache/` and `core/` both reach it without depending on each other.
 **Pick C instead if** you'd rather not touch #4294's code in this PR.
 **Reversibility:** easy
-**Ratified:** Chose moving `is_corruption` and a parameterized `check_file` into `utils/aiosqlite_utils.py` over copying or importing from `cache/wrapper.py`, to keep one corruption classifier for both owned stores, accepting a small move of #4294's code.
+**Ratified:** Chose moving `is_corruption` and a parameterized `check_file` into `utils/aiosqlite_utils.py` over copying or importing from `cache/wrapper.py`, to keep one corruption classifier for both owned stores, accepting a small move of #4294's code. Also accepted at the ship-time challenge: the flow around the shared helpers (connect, check, configure, classify, refuse, close) is still copied in `AsyncCache` and `EntityStore`. Extracting it waits for the third owned store, the overrides table (#3285), which should take the shared flow rather than make a third copy.
 
 ### D3: What `synchronous` level does `hassette-state.db` run at?
 
@@ -277,12 +277,13 @@ Entities are published per listed instance. `RuntimeQueryService.app_listing` (`
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - `IntegrationService.depends_on` is now empty: it no longer touches `hassette.db`, so waiting on `DatabaseService` would order startup for nothing.
 - The store's `WriteQueue` uses `DatabaseConfig.write_queue_max` and `write_submit_timeout_seconds`, the same settings as `hassette.db`'s queue: a separate pair of settings would be a knob nothing needs (D9's "no setting unless something needs it").
 - A stored record keeps its value as `encode_value`'s text inside the JSON document, so `decode_value` and the timestamp/date handling stay the one codec.
 - The startup-load hook is named `open_store()`: it creates and opens the store as well as loading, and the harness overrides it to do neither.
-- `WriteQueue` messages for `enqueue()` still say "DB write": only `DatabaseService` enqueues, and every queue line is logged through its owner's logger, which names the owner.
+- `WriteQueue` log lines for `enqueue()` still say "DB write": only `DatabaseService` enqueues, and every queue line is logged through its owner's logger, which names the owner. The `TimeoutError`s `submit()` raises reach app code without that logger, so they name the queue's `label` instead.
+- `open()` reads every document before its first write (journal mode, table, `user_version`), so a file the full load refuses is left byte-for-byte as it was.
 - `close_connection_pair()` takes any number of connection attributes, so the store closes its one connection through the same cancellation-safe path as the cache and `DatabaseService`.

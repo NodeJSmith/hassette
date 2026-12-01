@@ -214,7 +214,7 @@ class WriteQueue:
         except TimeoutError:
             coro.close()
             future.cancel()
-            raise TimeoutError(f"DB write queue full after {timeout}s — never enqueued") from None
+            raise TimeoutError(f"{self.label} write queue full after {timeout}s — never enqueued") from None
         except BaseException:
             coro.close()
             future.cancel()
@@ -236,7 +236,7 @@ class WriteQueue:
         not_started = future is not self.executing_future
         if timed_out and not_started:
             future.cancel()
-            raise TimeoutError(f"DB write still queued after {timeout}s — withdrawn without running")
+            raise TimeoutError(f"{self.label} write still queued after {timeout}s — withdrawn without running")
         return await future
 
     def enqueue(self, coro: Coroutine[Any, Any, Any]) -> bool:
