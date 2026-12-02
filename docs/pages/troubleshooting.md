@@ -224,17 +224,17 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
 
 - Restore `hassette-state.db` from a backup.
 - Reset every declared value: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` together. Apps set their values again when they start.
-- Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found).:
+- Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found). Replace `/path/to/data_dir` with your `data_dir`; `mode=rw` makes a wrong path fail instead of creating an empty file:
 
     ```bash
-    python -c "import sqlite3; c = sqlite3.connect('hassette-state.db'); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
+    python -c "import sqlite3; c = sqlite3.connect('file:/path/to/data_dir/hassette-state.db?mode=rw', uri=True); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
     ```
 
     In Docker, `data_dir` is the `/data` volume. Stop the container, then run the same line in a one-off container that shares the volume:
 
     ```bash
     docker compose stop hassette
-    docker compose run --rm --entrypoint python hassette -c "import sqlite3; c = sqlite3.connect('/data/hassette-state.db'); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
+    docker compose run --rm --entrypoint python hassette -c "import sqlite3; c = sqlite3.connect('file:/data/hassette-state.db?mode=rw', uri=True); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
     docker compose start hassette
     ```
 
