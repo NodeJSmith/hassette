@@ -32,6 +32,7 @@ from .integration import (
     IntegrationSwitch,
 )
 from .models import entities, states
+from .models.history import HistoryEntry
 from .models.services import ServiceResponse
 from .scheduler import Scheduler
 from .task_bucket import TaskBucket
@@ -68,6 +69,7 @@ __all__ = [
     "HassetteBlockingIOWarning",
     "HassetteConfig",
     "HassetteForgottenAwaitWarning",
+    "HistoryEntry",
     "Integration",
     "IntegrationBinarySensor",
     "IntegrationButton",
