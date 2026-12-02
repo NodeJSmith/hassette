@@ -63,11 +63,17 @@ def restore(data_dir: Path) -> int:
             print(f"couldn't restore {owned.live} from {owned.snapshot}: {exc}", file=sys.stderr)
             failed = True
             continue
-        if outcome is RestoreOutcome.RESTORED:
-            taken = Instant.from_timestamp(int(owned.snapshot.stat().st_mtime)).format_iso()
-            print(f"{owned.live}: {outcome} from the snapshot taken {taken}")
-        else:
+        if outcome is not RestoreOutcome.RESTORED:
             print(f"{owned.live}: {outcome}")
+            continue
+        try:
+            taken = Instant.from_timestamp(int(owned.snapshot.stat().st_mtime)).format_iso()
+        except OSError as exc:
+            # The file is already restored; only the age line is lost, so this isn't a failed restore.
+            print(f"{owned.live}: {outcome}")
+            print(f"couldn't read the snapshot time of {owned.snapshot}: {exc}", file=sys.stderr)
+            continue
+        print(f"{owned.live}: {outcome} from the snapshot taken {taken}")
     return 1 if failed else 0
 
 

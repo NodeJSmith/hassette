@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from hassette.core import database_snapshot_cli
 from hassette.core.database_snapshot import (
     CACHEDIR_TAG,
     CACHEDIR_TAG_SIGNATURE,
@@ -526,3 +527,31 @@ def test_a_cache_dir_removed_mid_walk_is_skipped(data_dir: Path, monkeypatch: py
     lives = snapshotted_lives(data_dir)
 
     assert lives == {"hassette-state.db", "climate/upstairs/cache/cache.db"}
+
+
+def test_a_snapshot_time_that_cant_be_read_still_reports_the_restore(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A failed age read after a restore loses only the age: the file counts as restored and later files restore."""
+    assert main(["snapshot", str(data_dir)]) == 0
+    state = data_dir / "hassette-state.db"
+    lights = data_dir / "lights" / "cache" / "cache.db"
+    delete_live(state)
+    delete_live(lights)
+
+    def restore_then_lose_the_snapshot(db_path: Path, snapshot_path: Path) -> RestoreOutcome:
+        outcome = restore_snapshot(db_path, snapshot_path)
+        if db_path == state:
+            snapshot_path.unlink()  # the age read that follows now raises FileNotFoundError
+        return outcome
+
+    monkeypatch.setattr(database_snapshot_cli, "restore_snapshot", restore_then_lose_the_snapshot)
+    capsys.readouterr()
+
+    assert main(["restore", str(data_dir)]) == 0
+
+    captured = capsys.readouterr()
+    assert f"{state}: restored\n" in captured.out
+    assert f"couldn't read the snapshot time of {state.with_name('hassette-state.snapshot.db')}" in captured.err
+    assert row_count(state) == 1
+    assert row_count(lights) == 2
