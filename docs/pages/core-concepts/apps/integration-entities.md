@@ -2,6 +2,8 @@
 
 `self.integration` declares Home Assistant entities that belong to an app instance: buttons that run a handler when pressed, switches whose state the app controls, sensors whose value the app sets, and binary sensors the app turns on and off. The [Hassette integration](../../getting-started/home-assistant-integration.md) shows them in Home Assistant, grouped under the instance's device.
 
+Declared entities appear in Home Assistant only once the Hassette integration is installed and paired. Without it, Home Assistant shows none of them. [Control Apps from Home Assistant](../../getting-started/home-assistant-integration.md) covers the install and pairing.
+
 ```python
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:declare"
 ```
@@ -21,7 +23,11 @@ A button runs its `on_press` handler each time it is pressed in Home Assistant:
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:press"
 ```
 
-Hassette registers `on_press` as a bus listener named `integration.button.<key>`. The handler gets the same execution modes, error handling and telemetry as any other listener, and shows in the app's listeners view. `mode=` takes the bus's [`ExecutionMode`](../bus/execution-modes.md); the default, `single`, drops a press that arrives while the previous one is still running.
+Hassette registers `on_press` as a bus listener named `integration.button.<key>`. The handler gets the same execution modes, error handling and telemetry as any other listener, and shows in the app's listeners view. `mode=` on `add_button` takes the bus's [`ExecutionMode`](../bus/execution-modes.md), as a string or as an `ExecutionMode` imported from `hassette`. The default, `single`, drops a press that arrives while the previous one is still running. `"queued"` runs every press, one after another:
+
+```python
+--8<-- "pages/core-concepts/apps/snippets/integration_entities.py:mode"
+```
 
 ## Switches
 
@@ -48,6 +54,8 @@ A sensor's device class, unit and state class decide which values `set()` accept
 | `device_class="timestamp"` or `"uptime"` | A `whenever` `Instant`, `ZonedDateTime` or `OffsetDateTime`, stored as an `Instant` |
 | `device_class="date"` | A `whenever` `Date` |
 | Anything else | A `str` |
+
+The valid sensor device classes are Home Assistant's, listed in the `DEVICE_CLASS` literal in `hassette.const.sensor`. Every class except `date`, `enum`, `timestamp` and `uptime` is numeric. `NON_NUMERIC_DEVICE_CLASSES`, in the same module, holds those four.
 
 `set(None)` makes any sensor `unknown`, which is also where a new sensor starts. A value the sensor doesn't accept raises `ValueError` from `set()`, before anything is stored.
 

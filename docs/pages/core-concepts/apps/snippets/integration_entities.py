@@ -95,6 +95,15 @@ class PortionApp(App[PortionConfig]):
         )
         # --8<-- [end:category]
 
+        # --8<-- [start:mode]
+        self.dispense_treat = await self.integration.add_button(
+            "dispense_treat",
+            name="Dispense treat",
+            on_press=self.on_dispense_treat,
+            mode="queued",
+        )
+        # --8<-- [end:mode]
+
         # --8<-- [start:icon]
         self.last_fed = await self.integration.add_sensor(
             "last_fed",
@@ -106,6 +115,11 @@ class PortionApp(App[PortionConfig]):
 
     async def on_reset_feeder(self):
         await self.mode.set("normal")
+
+    async def on_dispense_treat(self):
+        await self.api.call_service(
+            "button", "press", target={"entity_id": "button.treat_dispenser"}
+        )
 
 
 class SpeakerVolumeApp(App[AppConfig]):
