@@ -1,5 +1,6 @@
 [hassette]
 base_url = "http://192.168.1.179:8123"
+timezone = "America/Chicago"
 # Token read from HASSETTE__TOKEN env var or .env file
 
 [hassette.apps.my_app]
