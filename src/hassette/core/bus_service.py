@@ -28,7 +28,7 @@ from hassette.core.listener_miss_recorder import ListenerMissRecorder
 from hassette.core.registration import ListenerRegistration
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.event_handling.predicates import summarize_top_level
-from hassette.events import AnyEvent, HassPayload
+from hassette.events import AnyEvent, HassPayload, RawStateChangeEvent
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.schemas.live_counts import LiveCounts
@@ -43,7 +43,6 @@ if typing.TYPE_CHECKING:
 
     from hassette import Hassette
     from hassette.core.command_executor import CommandExecutor
-    from hassette.events import RawStateChangeEvent
     from hassette.events.hass.raw import HassStateDict
     from hassette.resources.base import Resource
 

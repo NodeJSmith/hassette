@@ -218,8 +218,7 @@ async def send_live_event_and_wait_drain(
 
     Used by ``once=True`` tests that prove a second live event does not re-fire an
     already-consumed listener. Unlike ``send_state_change``, it waits on ``bus.task_bucket``
-    draining rather than ``bus_service.await_dispatch_idle()``, matching what each of these call
-    sites already did before extraction.
+    draining rather than ``bus_service.await_dispatch_idle()``.
     """
     event = create_state_change_event(entity_id=entity_id, old_value=old_value, new_value=new_value)
     await hassette.send_event(event)

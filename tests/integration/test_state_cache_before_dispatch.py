@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from hassette.testing import HassetteHarness
 
 ENTITY_ID = "light.probe_office"
+MEETING_ENTITY = "input_boolean.meeting"
 EVENT_COUNT = 5
 
 
@@ -40,7 +41,7 @@ async def register_readers(harness: "HassetteHarness") -> dict[str, list[tuple[A
     """Register one handler per route; each records (event's new state, cached state) for ENTITY_ID."""
     seen: dict[str, list[tuple[Any, Any]]] = {"entity": [], "wildcard": [], "base": []}
 
-    def recorder(route: str):
+    def make_recorder(route: str):
         async def handler(event: RawStateChangeEvent) -> None:
             if event.payload.data.entity_id != ENTITY_ID:
                 return
@@ -48,9 +49,9 @@ async def register_readers(harness: "HassetteHarness") -> dict[str, list[tuple[A
 
         return handler
 
-    await harness.bus.on_state_change(ENTITY_ID, handler=recorder("entity"), name="probe_entity")
-    await harness.bus.on_state_change("light.*", handler=recorder("wildcard"), name="probe_wildcard")
-    await harness.bus.on(topic=Topic.HASS_EVENT_STATE_CHANGED, handler=recorder("base"), name="probe_base")
+    await harness.bus.on_state_change(ENTITY_ID, handler=make_recorder("entity"), name="probe_entity")
+    await harness.bus.on_state_change("light.*", handler=make_recorder("wildcard"), name="probe_wildcard")
+    await harness.bus.on(topic=Topic.HASS_EVENT_STATE_CHANGED, handler=make_recorder("base"), name="probe_base")
     return seen
 
 
@@ -103,24 +104,25 @@ async def test_failed_cache_write_still_dispatches(
 
 
 class MeetingChipApp(App[AppConfig]):
-    """Re-reads the triggering entity through ``self.states`` inside its handler, as the #4563 report did."""
+    """Re-reads the triggering entity through ``self.states`` inside its handler."""
 
     seen: list[Any]
 
     async def on_initialize(self) -> None:
         self.seen = []
-        await self.bus.on_state_change("input_boolean.meeting", handler=self.on_meeting, name="meeting_chip")
+        await self.bus.on_state_change(MEETING_ENTITY, handler=self.on_meeting, name="meeting_chip")
 
     async def on_meeting(self) -> None:
-        state = self.states.get("input_boolean.meeting")
+        state = self.states.get(MEETING_ENTITY)
         self.seen.append(state.value if state else None)
 
 
 async def test_app_handler_reads_the_new_state_from_self_states() -> None:
+    """An app's state-change handler re-reading its entity through ``self.states`` sees each new value."""
     async with AppTestHarness(MeetingChipApp, config={"instance_name": "meeting_chip"}) as harness:
-        await harness.set_state("input_boolean.meeting", "on")
+        await harness.set_state(MEETING_ENTITY, "on")
 
-        await harness.simulate_state_change("input_boolean.meeting", old_value="on", new_value="off")
-        await harness.simulate_state_change("input_boolean.meeting", old_value="off", new_value="on")
+        await harness.simulate_state_change(MEETING_ENTITY, old_value="on", new_value="off")
+        await harness.simulate_state_change(MEETING_ENTITY, old_value="off", new_value="on")
 
         assert harness.app.seen == [False, True]

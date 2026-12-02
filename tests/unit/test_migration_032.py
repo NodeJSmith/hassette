@@ -13,17 +13,18 @@ class TestMigration032:
         db_path = tmp_path_factory.mktemp("migration_032") / "test.db"
         run_migrations(db_path, target=31)
         with sqlite_conn(db_path) as conn:
-            conn.execute(
-                "INSERT INTO listeners (app_key, instance_name, handler_method, topic, name, source_location, "
-                "priority) VALUES ('my_app', 'kitchen', 'on_light', 'state_changed', 'light', 'app.py:1', 100)"
-            )
+            conn.execute("""
+                INSERT INTO listeners (app_key, instance_name, handler_method, topic, name, source_location, priority)
+                VALUES ('my_app', 'kitchen', 'on_light', 'state_changed', 'light', 'app.py:1', 100)
+            """)
             conn.commit()
 
         run_migrations(db_path)
 
         with sqlite_conn(db_path) as conn:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(listeners)")}
-            names = [row[0] for row in conn.execute("SELECT name FROM listeners")]
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == 32
+            listener_names = [row[0] for row in conn.execute("SELECT name FROM listeners")]
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+        assert version == 32
         assert "priority" not in columns
-        assert names == ["light"]
+        assert listener_names == ["light"]

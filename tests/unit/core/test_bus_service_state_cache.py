@@ -46,10 +46,12 @@ async def test_other_events_are_not_applied(bus_service: BusService, proxy: Mock
     proxy.apply_state_change.assert_not_awaited()
 
 
-async def test_no_state_proxy_is_skipped(bus_service: BusService) -> None:
+async def test_no_state_proxy_is_skipped(bus_service: BusService, proxy: Mock) -> None:
     bus_service.hassette.try_state_proxy = Mock(return_value=None)  # pyright: ignore[reportAttributeAccessIssue]
 
     await bus_service.apply_to_state_cache(light_on_event())
+
+    proxy.apply_state_change.assert_not_awaited()
 
 
 async def test_failed_write_is_logged_not_raised(

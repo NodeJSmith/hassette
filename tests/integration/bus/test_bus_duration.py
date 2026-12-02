@@ -1,7 +1,8 @@
 """Integration tests for duration-hold dispatch on Bus.on_state_change / on_attribute_change.
 
 Each test builds a fresh harness with bus + state_proxy.  State is seeded into StateProxy
-via harness.seed_state() before listeners are registered.
+with the local ``seed()`` helper before listeners are registered; after that, dispatch writes
+each event's state to StateProxy before the duration timer's re-check reads it.
 
 Positive-fire tests use ``asyncio.sleep(duration + margin)`` to advance the clock — duration
 timers are not tracked by dispatch_pending, so await_dispatch_idle() cannot be used to
@@ -64,8 +65,8 @@ async def test_duration_fires_after_held(bus_harness: tuple[HassetteHarness, "Ha
     # trigger mechanism (see this file's other dup-ignore blocks for specifics per test) — a shared
     # helper here would need as many parameters as bus.on_state_change itself, and would obscure
     # which registration variant a given test actually exercises. This block and its siblings below
-    # cover the residual "arrange" and "trigger+wait+assert" shapes left after the make_collector and
-    # send_state_change helpers already collapsed the parts that generalize cleanly.
+    # cover the residual "arrange" and "trigger+wait+assert" shapes that the make_collector and
+    # send_state_change helpers don't cover.
     harness, hassette, bus = bus_harness
 
     handler, received, fired = make_collector(hassette)
@@ -74,7 +75,6 @@ async def test_duration_fires_after_held(bus_harness: tuple[HassetteHarness, "Ha
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_fires_after_held"
     )
 
-    # StateProxy must be synced too — the timer's re-check reads it
     await send_state_change(harness, "light.kitchen", "off", "on")
 
     await asyncio.wait_for(fired.wait(), timeout=POSITIVE_FIRE_TIMEOUT)
@@ -317,8 +317,8 @@ async def test_duration_not_cancelled_by_attribute_refresh(
 
     # dup-ignore-start: this test deliberately triggers via a raw create_state_change_event +
     # send_event + await_dispatch_idle (an attribute-only refresh that leaves the state value
-    # unchanged) instead of send_state_change/seed — the whole point is that StateProxy's cached
-    # value never moves, which send_state_change's paired seed() call would defeat. The trailing
+    # unchanged) instead of send_state_change, which always sends a state-value change — the whole
+    # point is that the entity's state value never moves. The trailing
     # wait_for(fired)+assert shape looks like the single-trigger tail used elsewhere in this file,
     # but the trigger mechanism it follows is not interchangeable with theirs.
     # Send attribute-only refresh: state remains "on", only attributes change
