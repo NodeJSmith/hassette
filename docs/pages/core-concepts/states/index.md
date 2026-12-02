@@ -131,12 +131,12 @@ The API reference lists every class with its full attribute signatures. Domains 
 
 `SensorState.value` is `str | None`, because the `sensor` domain covers every kind of sensor Home Assistant supports — a door lock's battery percentage and a smart meter's next-reset timestamp are both `sensor.*` entities. Home Assistant metadata can classify a sensor into one of four value shapes: numeric, enum, timestamp, or date. Sensors without enough metadata to classify fit none of the four shapes. They appear only in `self.states.sensor`, as a plain `SensorState`. Four state classes narrow `value` to match:
 
-| Class | `value` type | Matches |
-|---|---|---|
-| `NumericSensorState` | `float \| None` | `device_class` outside the non-numeric set, or Home Assistant's `state_class`/unit metadata implying a number |
-| `EnumSensorState` | `str \| None` | `device_class: enum` |
-| `TimestampSensorState` | `ZonedDateTime \| None` | `device_class: timestamp` or `device_class: uptime` |
-| `DateSensorState` | `Date \| None` | `device_class: date` |
+| Class | Accessor | `value` type | Matches |
+|---|---|---|---|
+| `NumericSensorState` | `self.states.numeric_sensor` | `float \| None` | `device_class` outside the non-numeric set, or Home Assistant's `state_class`/unit metadata implying a number |
+| `EnumSensorState` | `self.states.enum_sensor` | `str \| None` | `device_class: enum` |
+| `TimestampSensorState` | `self.states.timestamp_sensor` | `ZonedDateTime \| None` | `device_class: timestamp` or `device_class: uptime` |
+| `DateSensorState` | `self.states.date_sensor` | `Date \| None` | `device_class: date` |
 
 `uptime` classifies as the timestamp shape — Home Assistant renders both through the same code path, differing only by a drift-normalization step that leaves the value's type unchanged, so there is no separate uptime class.
 

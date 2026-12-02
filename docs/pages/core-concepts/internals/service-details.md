@@ -53,9 +53,9 @@ Events with other `event_type` values expand to only the base topic.
 
 `BusService` iterates the three topics in order and collects matching listeners from the `Router`. The router stores two separate indexes: one for exact topics, one for glob topics. A listener is collected at most once, deduplicated by `listener_id`.
 
-Each collected listener runs `Listener.matches(event)`. Predicates registered via `P.*` and conditions registered via `C.*` are evaluated here. Listeners whose predicate returns `False` are silently skipped. A predicate that *raises* an exception is logged, recorded as an `ExecutionRecord` with `status="error"`, and routed to the listener's `on_error` handler (or the app-level fallback). The raising listener is skipped, but sibling listeners in the same fanout are unaffected.
+Each collected listener runs `Listener.evaluate(event)`. Predicates registered via `P.*` and conditions registered via `C.*` are evaluated here. The result is `MATCHED`, `OUT_OF_SCOPE`, or the index of the first filter that rejected the event. An out-of-scope event is skipped silently. A filter rejection is also skipped, but it is recorded as a `filter` near-miss in `listener_misses`. A predicate that *raises* an exception is logged, recorded as an `ExecutionRecord` with `status="error"`, and routed to the listener's `on_error` handler (or the app-level fallback). The raising listener is skipped, but sibling listeners in the same fanout are unaffected.
 
-Each passing listener enters a [`TaskBucket`][hassette.task_bucket.task_bucket.TaskBucket] dispatch task. Non-duration listeners call `CommandExecutor.execute()` from that task. Duration listeners start a hold timer instead; only the later timer callback invokes the handler if the predicate still matches. Matching listener dispatch tasks for a given event are spawned independently.
+Each passing listener enters a [`TaskBucket`][hassette.task_bucket.task_bucket.TaskBucket] dispatch task. Non-duration listeners run the handler through `CommandExecutor.execute()` in a child task that the dispatch task spawns and awaits. Duration listeners start a hold timer instead; only the later timer callback invokes the handler if the predicate still matches. Matching listener dispatch tasks for a given event are spawned independently.
 
 ### `Listener` Internal Structure
 
@@ -82,7 +82,7 @@ Registration is synchronous with the database. `sub.listener.db_id` is a valid i
 
 | Option | Effect |
 |---|---|
-| `debounce=N` | Events are buffered; the handler fires only after N seconds of quiet |
+| `debounce=N` | Each event resets the timer and replaces the previous one; the handler fires once, with the latest event, after N seconds of quiet |
 | `throttle=N` | The handler fires immediately, then further calls are suppressed for N seconds |
 | `duration=N` | The handler fires only if the predicate still matches after N seconds |
 | `once=True` | The listener auto-cancels after the first invocation attempt, even if the handler raises |
@@ -93,7 +93,7 @@ Registration is synchronous with the database. `sub.listener.db_id` is a valid i
 
 ## `Scheduler` Internals
 
-[`Scheduler`][hassette.scheduler.scheduler.Scheduler] wraps convenience methods (`run_in`, `run_once`, `run_every`, `run_daily`, `run_cron`, `schedule`) around trigger objects. All jobs enter a shared min-heap inside [`SchedulerService`][hassette.core.scheduler_service.SchedulerService].
+[`Scheduler`][hassette.scheduler.scheduler.Scheduler] wraps convenience methods (`run_in`, `run_once`, `run_every`, `run_daily`, `run_cron`, `schedule`) around trigger objects. Jobs with a concrete next occurrence (`schedule_status=SCHEDULED`) enter a shared min-heap inside [`SchedulerService`][hassette.core.scheduler_service.SchedulerService].
 
 ```mermaid
 flowchart TD
@@ -153,9 +153,9 @@ When no jobs are queued, the loop sleeps for `MAX_SLEEP_SECONDS`. The `kick()` m
 
 ### Jitter and Job Groups
 
-`jitter=N` adds a random offset drawn from `[0, N]` seconds, rolled when each next run is set. Jobs in the same group share a `group=` label. `Scheduler.remove_group(name)` removes all jobs with that label. Named jobs (`name=`) support deduplication: `if_exists="skip"` returns the existing job only when the new registration matches its configuration; a changed configuration raises `ValueError`. `if_exists="replace"` removes the existing job and re-registers.
+`jitter=N` adds a random offset drawn from `[0, N]` seconds, rolled when each next run is set. Jobs in the same group share a `group=` label. `Scheduler.remove_group(group)` removes all jobs with that label. Named jobs (`name=`) support deduplication: `if_exists="skip"` returns the existing job only when the new registration matches its configuration; a changed configuration raises `ValueError`. `if_exists="replace"` removes the existing job and re-registers.
 
-Only jobs with `schedule_status=SCHEDULED` sit in the heap. `SchedulerService._jobs_by_id` is the service-level live registry — the authority for whether a job exists at all, independent of heap membership. A `waiting` (`EntityTime` with no current occurrence), `completed` (exhausted trigger), or `manual` (`Scheduler.register()`) job stays in the registry and is fully addressable — for listing, removal, and manual submission — without ever occupying a heap slot.
+Only jobs with `schedule_status=SCHEDULED` (a concrete next automatic occurrence) sit in the heap. `SchedulerService._jobs_by_id` is the service-level live registry — the authority for whether a job exists at all, independent of heap membership. A `waiting` (an [`EntityTime`](../scheduler/triggers.md#entity-driven-times) job, whose time comes from a Home Assistant entity, with no usable time right now), `completed` (every automatic occurrence fired, or the trigger raised), or `manual` (registered through `Scheduler.register()`, which takes no trigger and never fires on its own) job stays in the registry and is fully addressable — for listing, removal, and manual submission — without ever occupying a heap slot.
 
 ## `StateManager` and `StateProxy`
 
@@ -178,7 +178,7 @@ flowchart TD
     subgraph access["StateManager (per-app)"]
         attr["self.states.light<br/><i>DomainStates[LightState]</i>"]
         item["self.states[CustomState]<br/><i>DomainStates[T]</i>"]
-        get["self.states.get(entity_id)<br/><i>raw lookup</i>"]
+        get["self.states.get(entity_id)<br/><i>typed lookup</i>"]
     end
 
     subgraph convert["Type Conversion"]
@@ -190,6 +190,7 @@ flowchart TD
     poll --> cache
     cache --> attr & item & get
     attr & item --> SR & TR
+    get --> SR
 
     style sources fill:#f0f8e8,stroke:#88aa66
     style proxy fill:#fff0e8,stroke:#cc8844
@@ -199,7 +200,7 @@ flowchart TD
 
 ### Cache Population
 
-`StateProxy` declares `depends_on: [ApiResource, SchedulerService]`. WebSocket lifecycle readiness is decoupled from the Home Assistant connection, so `StateProxy` starts its initial cache load from the connection itself, not from its dependencies.
+`StateProxy` declares `depends_on: [ApiResource, SchedulerService]`. `WebsocketService` marks itself ready as soon as it initializes, whether or not Home Assistant is reachable, so its readiness says nothing about the connection. A dependency on it would therefore not mean a connection exists. `StateProxy` instead starts its initial cache load from the connection itself.
 
 First, `start_event_intake()` lets `StateProxy` start writing `state_changed` events to its cache. `StateProxy` holds no bus subscription. Instead, `BusService.dispatch()` awaits `StateProxy.apply_state_change()` for each `state_changed` event before it starts any listener for that event.
 
@@ -221,7 +222,7 @@ Second, a background bootstrap task runs a synchronization pass if the WebSocket
 
 ### Disconnect and Reconnect
 
-On WebSocket disconnect, `StateProxy` cancels any in-flight synchronization and marks the cache **stale** (or **unavailable** if the first synchronization never completed). It keeps `self.states` and its state-change subscription. State reads continue returning stale cached data while disconnected; [`ResourceNotReadyError`][hassette.exceptions.ResourceNotReadyError] is reserved for reads while the cache is unavailable. On reconnect, `StateProxy` runs a full synchronization pass for the new connection. The subscription was never cancelled, so nothing is re-registered.
+On WebSocket disconnect, `StateProxy` cancels any in-flight synchronization and marks the cache **stale** (or **unavailable** if the first synchronization never completed). It keeps `self.states` and keeps accepting `state_changed` events. State reads continue returning stale cached data while disconnected; [`ResourceNotReadyError`][hassette.exceptions.ResourceNotReadyError] is reserved for reads while the cache is unavailable. On reconnect, `StateProxy` runs a full synchronization pass for the new connection. Its event intake and WebSocket observers stay in place across the disconnect, so nothing is re-registered.
 
 ## Api Internals
 
@@ -274,11 +275,11 @@ flowchart TD
 
 ### Authentication
 
-`HassetteConfig.token` holds a long-lived access token. `ApiResource` injects it as a `Bearer` header on every REST request. The WebSocket auth handshake sends an `auth` frame immediately after connection. Every rejected token gets three retries 60 seconds apart, whether or not it ever worked. The fourth consecutive rejection parks the WebSocket in `ConnectionState.AUTH_FAILED`, and the process stays up without reconnecting. The service stays ready throughout. Its ready reason carries the connection status. See [Rejected access token](../../operating/index.md#rejected-access-token) for what the user sees.
+`HassetteConfig.token` holds a long-lived access token. `ApiResource` injects it as a `Bearer` header on every REST request. The WebSocket auth handshake waits for HA's `auth_required` message, then sends an `auth` frame. Every rejected token gets three retries 60 seconds apart, whether or not it ever worked. The fourth consecutive rejection parks the WebSocket in `ConnectionState.AUTH_FAILED`, and the process stays up without reconnecting. The service stays ready throughout. Its ready reason carries the connection status. See [Rejected access token](../../operating/index.md#rejected-access-token) for what the user sees.
 
 ### Connection Management
 
-`ApiResource` holds a single `aiohttp.ClientSession`. `WebsocketService.serve()` owns the WebSocket connection's only retry loop and never gives up on an unreachable HA; [Operating Hassette](../../operating/index.md#websocket-reconnection) covers its pacing. A connection counts as up (`CONNECTED`) only once HA reports, over the WebSocket, that its own startup state has reached `RUNNING`. On reconnect, `StateProxy` runs a full state synchronization; its subscription stays registered across the disconnect. Per-app `Api` instances share the same underlying connections. There is no per-app connection pool.
+`ApiResource` holds a single `aiohttp.ClientSession`. `WebsocketService.serve()` owns the WebSocket connection's only retry loop and never gives up on an unreachable HA; [Operating Hassette](../../operating/index.md#websocket-reconnection) covers its pacing. A connection counts as up (`CONNECTED`) only once HA reports, over the WebSocket, that its own startup state has reached `RUNNING`. On reconnect, `StateProxy` runs a full state synchronization; its event intake stays in place across the disconnect. Per-app `Api` instances share the same underlying connections. There is no per-app connection pool.
 
 ## Database Internals
 
@@ -286,7 +287,7 @@ flowchart TD
 
 ### Schema
 
-The database has eleven tables:
+The database has ten tables:
 
 | Table | Purpose |
 |---|---|
@@ -336,9 +337,9 @@ A dedicated read connection (`_read_db`) runs with `PRAGMA query_only = ON` and 
 
 ### Retention
 
-A background loop in `DatabaseService.serve()` runs retention cleanup every `DatabaseConfig.retention_interval_seconds` seconds (default 3600s). `_RETENTION_TABLES` (in `core/retention_targets.py`) declares each managed table with its retention column. Each entry carries a `retention_days_getter` lambda that reads the configured value from `HassetteConfig`. A separate size-failsafe loop runs periodically. When live data (in-use pages) exceeds a configured size threshold, it deletes old rows in batches from `_FAILSAFE_TABLES` (the subset of `_RETENTION_TABLES` not marked `failsafe_exempt`). The `log records` target is exempt, so INFO-and-above lines expire only by age; the `debug log records` target selects the same table's DEBUG rows by `level` and comes first in the failsafe order. After deleting, the failsafe reclaims free pages and truncates the WAL on a best-effort basis.
+A background loop in `DatabaseService.serve()` runs retention cleanup every `DatabaseConfig.retention_interval_seconds` seconds (default 3600s). `_RETENTION_TABLES` (in `core/retention_targets.py`) declares each managed table with its retention column. Each entry carries a `retention_days_getter` lambda that reads the configured value from `HassetteConfig`. The same loop also runs a size failsafe every `DatabaseConfig.size_failsafe_interval_seconds` seconds (default 3600s). When live data (in-use pages) exceeds a configured size threshold, it deletes old rows in batches from `_FAILSAFE_TABLES` (the subset of `_RETENTION_TABLES` not marked `failsafe_exempt`). The `log records` target is exempt, so INFO-and-above lines expire only by age; the `debug log records` target selects the same table's DEBUG rows by `level` and comes first in the failsafe order. After deleting, the failsafe reclaims free pages and truncates the WAL on a best-effort basis.
 
-At startup, `on_initialize()` runs the size failsafe and then retention cleanup as one catch-up, bounded by half of `LifecycleConfig.startup_timeout_seconds`. Both passes commit per batch, so a restart in the middle of a backlog resumes where the last pass stopped. If the catch-up runs out of time, startup continues and the hourly loops pick up whatever is left.
+At startup, `on_initialize()` runs the size failsafe and then retention cleanup as one catch-up, bounded by half of `LifecycleConfig.startup_timeout_seconds`. Both passes commit per batch, so a restart in the middle of a backlog resumes where the last pass stopped. If the catch-up runs out of time, startup continues and the `serve()` loop picks up whatever is left.
 
 ## Web/UI Layer
 
@@ -398,6 +399,6 @@ Each connected client gets its own `asyncio.Queue` of bounded size (`WS_CLIENT_Q
 - `index.html` lacks the `<base href="/" />` marker (a stale build)
 - the `assets/` directory is missing
 
-Otherwise it mounts `/assets` via `StaticFiles`, and a `spa_catch_all` handler covers all remaining paths: it serves root-level static files directly, returns 404 for API paths and filenames matching `_STATIC_EXTENSIONS`, and renders the shell for everything else, `index.html` included. This enables client-side routing inside the React SPA.
+Otherwise it mounts `/assets` via `StaticFiles`, and a `spa_catch_all` handler covers all remaining non-API paths (its route excludes `/api`, so unknown API paths get the router's own 404): it serves files from the SPA build directly, returns 404 for other filenames matching `_STATIC_EXTENSIONS`, and renders the shell for everything else, `index.html` included. This enables client-side routing inside the React SPA.
 
 The shell's `<base href>` is set per request. `X-Ingress-Path` (Home Assistant ingress) or `X-Forwarded-Prefix` from a `trusted_proxies` peer names the prefix the proxy stripped, and the frontend resolves every URL against it. A base header that is present but rejected (untrusted peer, malformed or repeated value, or auth disabled) gets a 403 page naming the cause instead of the shell; [Serving under a sub-path](../../web-ui/index.md#serving-under-a-sub-path) covers the setup and each fix.

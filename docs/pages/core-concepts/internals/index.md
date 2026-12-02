@@ -74,7 +74,7 @@ Outbound calls go through the per-app [Api][hassette.api.api.Api] handle, which 
 | WS disconnect | `WebsocketService` reconnects in place with jittered backoff. An unreachable HA never fails the service. See [WebSocket Reconnection](../../operating/index.md#websocket-reconnection). |
 | Auth failure | A rejected token gets 3 retries 60 s apart. The next rejection parks the connection in `ConnectionState.AUTH_FAILED`, and the process stays up. [`InvalidAuthError`][hassette.exceptions.InvalidAuthError] is a [`HassetteError`][hassette.exceptions.HassetteError], not a [`FatalError`][hassette.exceptions.FatalError]. See [Rejected access token](../../operating/index.md#rejected-access-token). |
 | Handler timeout | Logged; invocation recorded as timed-out. |
-| DB write failure | `CommandExecutor` retries up to 3 times, then drops the record with a counter increment. |
+| DB write failure | A retryable failure (`sqlite3.OperationalError` or `TimeoutError`) is retried up to 3 times, then the batch is dropped and counted. Non-retryable errors drop the batch immediately with an ERROR log. |
 
 ## Service Dependencies
 
@@ -86,7 +86,7 @@ Services declare startup dependencies as a class-level `ClassVar`. The framework
 --8<-- "pages/core-concepts/snippets/index_depends_on.py"
 ```
 
-`depends_on` scoping is intentional: only direct children of the [`Hassette`][hassette.core.core.Hassette] root participate. Per-app resources ([`Bus`][hassette.bus.bus.Bus], [`Scheduler`][hassette.scheduler.scheduler.Scheduler], `Api`, [`StateManager`][hassette.state_manager.state_manager.StateManager]) are `Resource` instances managed by `AppHandler`, not `Service` subclasses. They initialize during app startup, after the service graph is fully ready, so they do not declare `depends_on`.
+`depends_on` scoping is intentional: only direct children of the [`Hassette`][hassette.core.core.Hassette] root participate. Per-app resources ([`Bus`][hassette.bus.bus.Bus], [`Scheduler`][hassette.scheduler.scheduler.Scheduler], `Api`, [`StateManager`][hassette.state_manager.state_manager.StateManager], `Integration`) are `Resource` instances managed by `AppHandler`, not `Service` subclasses. They initialize during app startup, after the service graph is fully ready, so they do not declare `depends_on`.
 
 ### Wave-Based Ordering
 
@@ -109,6 +109,7 @@ graph BT
         SYNC[SyncExecutorService]
         API[ApiResource]
         WS[WebsocketService]
+        INT[IntegrationService]
     end
 
     subgraph wave1["Wave 1"]
@@ -116,7 +117,6 @@ graph BT
         CMD[CommandExecutor]
         LOG[LoggingService]
         TQS[TelemetryQueryService]
-        INT[IntegrationService]
     end
 
     subgraph wave2["Wave 2"]
@@ -142,8 +142,7 @@ graph BT
     CMD --> DB
     LOG --> DB
     TQS --> DB
-    SP --> API & BUS & SCHED
-    INT --> DB
+    SP --> API & SCHED
     ABC --> API & BUS & SCHED & SP & SYNC & INT
     RQS --> BUS & SP & LOG
     AH --> ABC
@@ -158,7 +157,7 @@ graph BT
     style wave5 fill:#acc8d8,stroke:#6688cc
 ```
 
-Shutdown proceeds in reverse wave order. [`WebApiService`][hassette.core.web_api_service.WebApiService] and `AppHandler` stop first. [`DatabaseService`][hassette.core.database_service.DatabaseService] and `WebsocketService` stop last. `StateProxy` and `RuntimeQueryService` deliberately leave `WebsocketService` and `AppHandler` out of `depends_on`; each handles that ordering itself.
+Shutdown proceeds in reverse wave order. [`WebApiService`][hassette.core.web_api_service.WebApiService] and `AppHandler` stop first. `WebsocketService` stops in the last wave of the stop stage. A separate foundation stage then stops `SessionManager`, [`DatabaseService`][hassette.core.database_service.DatabaseService], and finally `SyncExecutorService`. `StateProxy` and `RuntimeQueryService` deliberately leave `WebsocketService` and `AppHandler` out of `depends_on`; each handles that ordering itself.
 
 ## Component Ownership
 
