@@ -277,6 +277,11 @@ def delete_live(db: Path) -> None:
         Path(f"{db}{suffix}").unlink(missing_ok=True)
 
 
+def snapshotted_lives(data_dir: Path) -> set[str]:
+    """The owned live files a snapshot run would copy, relative to ``data_dir``."""
+    return {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+
+
 def tag_cache_dir(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / CACHEDIR_TAG).write_bytes(CACHEDIR_TAG_SIGNATURE + b"\n# a tool's cache\n")
@@ -322,7 +327,7 @@ def test_a_tagged_cache_dir_directly_under_data_dir_is_skipped(data_dir: Path) -
     create_db(data_dir / "uv_cache" / "cache" / "cache.db", rows=1)
     tag_cache_dir(data_dir / "uv_cache")
 
-    lives = {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+    lives = snapshotted_lives(data_dir)
 
     assert "uv_cache/cache/cache.db" not in lives
 
@@ -330,7 +335,7 @@ def test_a_tagged_cache_dir_directly_under_data_dir_is_skipped(data_dir: Path) -
 def test_a_tag_deeper_in_an_apps_data_does_not_drop_its_cache(data_dir: Path) -> None:
     tag_cache_dir(data_dir / "climate" / "upstairs")
 
-    lives = {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+    lives = snapshotted_lives(data_dir)
 
     assert "climate/upstairs/cache/cache.db" in lives
 
@@ -338,7 +343,7 @@ def test_a_tag_deeper_in_an_apps_data_does_not_drop_its_cache(data_dir: Path) ->
 def test_a_tag_file_without_the_signature_does_not_prune(data_dir: Path) -> None:
     (data_dir / "lights" / CACHEDIR_TAG).write_text("not a cache tag")
 
-    lives = {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+    lives = snapshotted_lives(data_dir)
 
     assert "lights/cache/cache.db" in lives
 
@@ -518,6 +523,6 @@ def test_a_cache_dir_removed_mid_walk_is_skipped(data_dir: Path, monkeypatch: py
 
     monkeypatch.setattr(os, "scandir", vanishing_scandir)
 
-    lives = {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+    lives = snapshotted_lives(data_dir)
 
     assert lives == {"hassette-state.db", "climate/upstairs/cache/cache.db"}
