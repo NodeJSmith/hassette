@@ -20,6 +20,7 @@ if typing.TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
     from hassette import Hassette
+    from hassette.core.database_write_queue import WriteQueue
 
 
 async def _execute_failsafe_delete(
@@ -68,7 +69,7 @@ class DatabaseSizeFailsafeMixin:
     logger: "logging.Logger"
     _consecutive_size_triggers: int
     _consecutive_exhaustion_triggers: int
-    _write_progress_count: int
+    write_queue: "WriteQueue"
     db: aiosqlite.Connection
     enqueue_if_ready: "Callable[[Callable[[], Coroutine[Any, Any, Any]]], bool]"
 
@@ -223,7 +224,7 @@ class DatabaseSizeFailsafeMixin:
                         )
                         group_failed = True
                         continue
-                    self._write_progress_count += 1  # the DELETE autocommitted on execute
+                    self.write_queue.record_progress()  # the DELETE autocommitted on execute
                     total_deleted_by_label[target.failsafe_label] += n
                     group_deleted += n
 

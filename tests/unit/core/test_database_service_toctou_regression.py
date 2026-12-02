@@ -10,7 +10,7 @@ import pytest
 
 # Underscore-prefixed names below are intentional test-only reaches into module internals.
 from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import _WriteQueueItem
+from hassette.core.database_write_queue import WriteQueue, WriteQueueItem
 from tests.unit.core._fixtures_database_service import initialized_service_with_worker, mock_hassette, service
 
 __all__ = ["initialized_service_with_worker", "mock_hassette", "service"]  # re-exposed as fixtures
@@ -18,24 +18,24 @@ __all__ = ["initialized_service_with_worker", "mock_hassette", "service"]  # re-
 
 def _queue_detached_after_n_reads(
     monkeypatch: pytest.MonkeyPatch,
-    real_queue: asyncio.Queue[_WriteQueueItem],
+    real_queue: asyncio.Queue[WriteQueueItem],
     reads_before_detach: int,
 ) -> None:
-    """Patch ``DatabaseService._db_write_queue`` to return ``real_queue`` for the first
+    """Patch ``WriteQueue.queue`` to return ``real_queue`` for the first
     ``reads_before_detach`` reads, then ``None`` for every read after -- simulating a teardown
     path detaching the queue partway through a caller's own sequence of reads. Restored
     automatically at test teardown by ``monkeypatch``.
     """
     reads = 0
 
-    def _read_write_queue(_service: DatabaseService) -> asyncio.Queue[_WriteQueueItem] | None:
+    def _read_write_queue(_write_queue: WriteQueue) -> asyncio.Queue[WriteQueueItem] | None:
         nonlocal reads
         reads += 1
         return real_queue if reads <= reads_before_detach else None
 
-    # raising=False: _db_write_queue is a bare class-level annotation (no default), so it's
-    # never actually present in DatabaseService.__dict__ until an instance sets it in __init__.
-    monkeypatch.setattr(DatabaseService, "_db_write_queue", property(_read_write_queue), raising=False)
+    # raising=False: WriteQueue.queue is a bare class-level annotation (no default), so it's
+    # never actually present in WriteQueue.__dict__ until an instance sets it in __init__.
+    monkeypatch.setattr(WriteQueue, "queue", property(_read_write_queue), raising=False)
 
 
 async def test_update_heartbeat_counts_write_queue_unavailable_error_as_failure(
@@ -49,7 +49,7 @@ async def test_update_heartbeat_counts_write_queue_unavailable_error_as_failure(
     raises.
     """
     service = initialized_service_with_worker
-    real_queue = service._db_write_queue
+    real_queue = service.write_queue.queue
     assert real_queue is not None
     assert service._consecutive_heartbeat_failures == 0
 
@@ -64,8 +64,8 @@ async def test_update_heartbeat_survives_write_queue_detached_between_guard_and_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Regression for the TOCTOU race described in issue #2283: update_heartbeat() checks
-    ``_db_write_queue is not None`` once and then calls submit(). Before the fix, submit()
-    re-read ``self._db_write_queue`` a second time instead of reusing the value its own entry
+    ``write_queue.queue is not None`` once and then calls submit(). Before the fix, submit()
+    re-read ``self.write_queue.queue`` a second time instead of reusing the value its own entry
     check had just observed, so a detach landing in that window crashed with
     ``AttributeError`` from ``None.put(...)`` instead of raising a heartbeat-countable error.
 
@@ -75,7 +75,7 @@ async def test_update_heartbeat_survives_write_queue_detached_between_guard_and_
     it never observes the simulated detach and the heartbeat completes normally.
     """
     service = initialized_service_with_worker
-    real_queue = service._db_write_queue
+    real_queue = service.write_queue.queue
     assert real_queue is not None
 
     _queue_detached_after_n_reads(monkeypatch, real_queue, reads_before_detach=2)

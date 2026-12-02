@@ -18,7 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS, delete_db_files
+from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS, delete_db_files, read_only_uri
 
 # A snapshot copy takes seconds, so a temp file this old belongs to a run that was killed, not a live writer.
 STALE_TEMP_SECONDS = 3600
@@ -47,9 +47,7 @@ def write_snapshot(db_path: Path, snapshot_path: Path) -> bool:
     tmp_path = Path(tmp_name)
     try:
         # mode=ro so a database deleted between the check above and here raises instead of being created empty
-        source = sqlite3.connect(
-            f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000
-        )
+        source = sqlite3.connect(read_only_uri(db_path), uri=True, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         try:
             target = sqlite3.connect(tmp_path)
             try:

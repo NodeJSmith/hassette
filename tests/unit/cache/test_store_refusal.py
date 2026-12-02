@@ -7,8 +7,9 @@ import pytest
 
 from hassette.cache._helpers import SUPPORTED_SCHEMA_VERSION
 from hassette.cache.sync import SyncCache
-from hassette.cache.wrapper import AsyncCache, is_corruption
+from hassette.cache.wrapper import AsyncCache
 from hassette.exceptions import StoreRefusedError
+from hassette.utils.aiosqlite_utils import is_corruption
 from tests.support.factories import make_app
 from tests.support.mock_hassette import make_mock_hassette
 

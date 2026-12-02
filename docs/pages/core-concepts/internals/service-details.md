@@ -297,7 +297,6 @@ The database has eleven tables:
 | `lifecycle_events` | One row per app status, connection state, or block change, with a per-kind `details` JSON object |
 | `listener_misses` | Hourly counts of events that reached an app listener without running it, per listener, reason and filter |
 | `app_manifests` | Persisted app manifest metadata for dashboard and seed-database workflows |
-| `integration_entities` | One row per button, switch, sensor or binary sensor an app instance declared, with the last state of each one that has a state; natural key `(app_key, instance_name, key, platform)`. Not a telemetry table: retention and the size failsafe leave it alone, and rows go only when their instance or declaration does |
 
 `executions` stores one row per handler or job execution outcome. Most rows correspond to actual handler/job invocations, but the table also records pre-invocation outcomes such as predicate failures and scheduler predicates that return `False` (`status='skipped'`). The `kind` column holds `'handler'` or `'job'`. `listener_id` and `job_id` are nullable foreign keys into `listeners` and `scheduled_jobs` respectively. A `CHECK` constraint enforces that exactly one is non-null per row: `CHECK ((listener_id IS NOT NULL) + (job_id IS NOT NULL) = 1)`.
 
@@ -322,7 +321,9 @@ On a fresh database (`user_version = 0`), the runner sets `auto_vacuum = INCREME
 
 ### Write Pipeline
 
-`DatabaseService` serializes all writes through an `asyncio.Queue` drained by a single background `run_write_queue_worker()` task. Callers submit a coroutine to `DatabaseService.submit()` and await its result, or submit a fire-and-forget coroutine via `enqueue()`. The worker processes queue items one at a time. Internally, each item is a `(coroutine, future)` pair; when a future is present, the result or exception is delivered through it.
+`DatabaseService` serializes all writes to `hassette.db` through its `WriteQueue` (`core/database_write_queue.py`): a bounded `asyncio.Queue` drained by one background worker task. Callers submit a coroutine to `DatabaseService.submit()` and await its result, or submit a fire-and-forget coroutine via `enqueue()`. The worker processes queue items one at a time. Internally, each item is a `(coroutine, future)` pair; when a future is present, the result or exception is delivered through it.
+
+`hassette-state.db`, where app-declared entities keep their values, has its own `WriteQueue`, owned by `IntegrationService`'s `EntityStore`, so a backlog or stall on either file never holds up the other.
 
 A dedicated read connection (`_read_db`) runs with `PRAGMA query_only = ON` and a 5-second busy timeout. Read queries never contend with the write worker.
 

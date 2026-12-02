@@ -25,7 +25,7 @@ def test_rows_survive_and_binary_sensor_rows_fit(tmp_path: Path) -> None:
                 "VALUES ('my_app', 'kitchen', 'home', 'binary_sensor', 'Home')"
             )
 
-    run_migrations(db_path)
+    run_migrations(db_path, target=30)
 
     with sqlite_conn(db_path) as conn:
         conn.execute(

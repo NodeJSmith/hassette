@@ -11,6 +11,7 @@ from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.config.config import HassetteConfig
 from hassette.core.database_service import DatabaseService
+from hassette.core.database_write_queue import WriteQueue
 from hassette.core.migration_runner import run_migrations
 from hassette.testing.config import LATEST_MIGRATION_VERSION, TEST_TOKEN
 from tests.support.sql import insert_execution_row, sqlite_conn
@@ -423,8 +424,7 @@ class TestDbVersionMismatch:
         svc._db_path = db_path
         svc._consecutive_heartbeat_failures = 0
         svc._consecutive_size_triggers = 0
-        svc._db_write_queue = None
-        svc._db_worker_task = None
+        svc.write_queue = WriteQueue(svc, "DatabaseService")
         svc.hassette = hassette_mock
         svc.logger = MagicMock()
 

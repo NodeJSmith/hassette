@@ -1,4 +1,4 @@
-"""Unit tests for the size failsafe's contribution to ``DatabaseService._write_progress_count``."""
+"""Unit tests for the size failsafe's contribution to ``DatabaseService.write_queue.progress_count``."""
 
 import sqlite3
 import time
@@ -53,11 +53,11 @@ async def test_size_failsafe_advances_write_progress_once_per_successful_delete(
         return result
 
     monkeypatch.setattr(db, "execute", counting_execute)
-    before = retention_service._write_progress_count  # pyright: ignore[reportPrivateUsage]
+    before = retention_service.write_queue.progress_count  # pyright: ignore[reportPrivateUsage]
 
     await run_size_failsafe(retention_service, mock_hassette_for_db)
 
     assert await count_rows(db, "executions", source_tier="app") == 0
     assert outcomes.count(False) == 1
     assert outcomes.count(True) >= 3  # the 5 app rows alone take three 2-row batches
-    assert retention_service._write_progress_count == before + outcomes.count(True)  # pyright: ignore[reportPrivateUsage]
+    assert retention_service.write_queue.progress_count == before + outcomes.count(True)  # pyright: ignore[reportPrivateUsage]

@@ -183,7 +183,7 @@ docker compose exec hassette df -h /data
 
 The database file is at `/data/hassette.db` by default.
 
-**Safe to delete.** Deleting `hassette.db` removes telemetry history and resets the switches, sensors and binary sensors your apps declare with [`self.integration`](core-concepts/apps/integration-entities.md) to their defaults. The declarations themselves come back at the next start. Your automations continue to run. Restart Hassette to recreate the database.
+**Safe to delete.** Deleting `hassette.db` removes telemetry history. Your automations continue to run. Restart Hassette to recreate the database.
 
 **Schema version mismatch.** If the database was created by a newer version of Hassette, startup raises [`SchemaVersionError`][hassette.exceptions.SchemaVersionError] and halts. Hassette will not try to update the old database automatically. Either upgrade Hassette to match the database or delete the database to start fresh.
 
@@ -208,9 +208,41 @@ See also: [App Cache](core-concepts/cache/patterns.md#troubleshooting).
 - **`corrupt`**: SQLite reports the file as damaged, or as not a database at all. Stop Hassette, then restore the file from a backup, or delete it to start that app's cache empty.
 - **`too_new`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version. Otherwise stop Hassette, then restore an older copy from a backup, or delete the file.
 
-The file is at `{data_dir}/{app_key}/{instance_name}/cache/cache.db`, or `{data_dir}/{cache_key}/cache/cache.db` when the app sets `cache_key`. In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it. Restoring a Home Assistant backup of the add-on restores its cache files.
+The file is at `{data_dir}/{app_key}/{instance_name}/cache/cache.db`, or `{data_dir}/{cache_key}/cache/cache.db` when the app sets `cache_key`. It keeps two companion files beside it, `cache.db-wal` and `cache.db-shm`. Restore all three from the same backup, or delete all three together. A backup with no `-wal` or `-shm` file means deleting the current ones before restoring, or SQLite can replay a stale `-wal` onto the restored file. In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it. Restoring a Home Assistant backup of the add-on restores its cache files.
 
 **A cache call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
+
+## Entity State File Refused {#entity-state-file-refused}
+
+**Apps that declare entities fail to start with `StoreRefusedError`.** Hassette keeps the switches, sensors and binary sensors apps declare with [`self.integration`](core-concepts/apps/integration-entities.md) in `{data_dir}/hassette-state.db`. Hassette never deletes, moves or recreates this file. If it can't use it, one ERROR at startup says why, and every app instance that declares entities fails with the same error. Apps that declare none keep running.
+
+- **`Refused to open entity state database <path>: the file is corrupt or not a SQLite database`**: SQLite reports the file as damaged, or as not a database at all.
+- **`... written by a newer Hassette (schema version N; this version reads up to M)`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version.
+- **`Refused the stored entities of app instance '<app_key>/<instance_name>' in <path>: its stored document doesn't parse`**: the rest of the file is fine, but this one instance's stored entities don't parse. Only that instance fails.
+
+To fix it by hand, stop Hassette first. Deleting the file while Hassette runs changes nothing you can see: Hassette keeps writing to the open file. Then do one of these:
+
+- Restore `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` from the same backup. If the backup has no `-wal` or `-shm` file, delete the current one first, or SQLite can replay a stale `-wal` onto the restored file.
+- Reset every declared value: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` together. Apps set their values again when they start.
+- Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found). Replace `/path/to/data_dir` with your `data_dir`. `mode=rw` makes a wrong path fail instead of creating an empty file, and `as_uri()` encodes characters like `#` and `?` in the path so SQLite doesn't misread them:
+
+    ```bash
+    python -c "import pathlib, sqlite3; p = pathlib.Path('/path/to/data_dir/hassette-state.db'); c = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
+    ```
+
+    In Docker, `data_dir` is the `/data` volume. Stop the container, then run the same line in a one-off container that shares the volume:
+
+    ```bash
+    docker compose stop hassette
+    docker compose run --rm --entrypoint python hassette -c "import pathlib, sqlite3; p = pathlib.Path('/data/hassette-state.db'); c = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
+    docker compose start hassette
+    ```
+
+A refused instance that is no longer in your configuration logs its ERROR at every start until you remove its stored entities this way.
+
+On the Home Assistant add-on, `/data` is private: Samba, the editors and the terminal add-ons can't reach it. Restoring a Home Assistant backup of the add-on is the only fix there today.
+
+**An entity `set()` or an app start fails with `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads every stored document, so this is damage that only a later write reached. A failed `set()` raises the error to its caller: the entity keeps its previous value, the instance keeps running, and each later write tries again. A failed write while an app starts fails that instance's start. The file isn't refused as a whole. The fix is the same as for `corrupt` above.
 
 ## Custom State Class Not Registering
 
@@ -300,7 +332,7 @@ Api calls raise one of three classes, named for whether the command reached Home
 
 **`SchemaVersionError`** The database was created by a newer version of Hassette than the one currently running. Either upgrade Hassette or delete `hassette.db` to start fresh.
 
-**`StoreRefusedError`** An app's cache file is damaged or was written by a newer Hassette, so the app fails to start. See [Cache File Refused](#cache-file-refused).
+**`StoreRefusedError`** An app's cache file, or `hassette-state.db`, is damaged or was written by a newer Hassette, so the app fails to start. See [Cache File Refused](#cache-file-refused) or [Entity State File Refused](#entity-state-file-refused).
 
 **`CannotOverrideFinalError`** An app class overrides a lifecycle method marked as final (such as `initialize`). Use the public hook (`on_initialize`) instead.
 

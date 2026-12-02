@@ -30,11 +30,11 @@ async def test_shutdown_drain_storage_error_closes_connections(
     conn = service._db
     assert isinstance(conn, AsyncMock)
 
-    with patch.object(service, "drain_write_queue", AsyncMock(side_effect=sqlite3.OperationalError("disk I/O error"))):
+    with patch.object(service.write_queue, "drain", AsyncMock(side_effect=sqlite3.OperationalError("disk I/O error"))):
         await service.on_shutdown()
 
     conn.close.assert_awaited()
-    assert service._db_worker_task is None
+    assert service.write_queue.worker is None
 
 
 async def test_shutdown_drain_programming_error_propagates(
@@ -45,14 +45,14 @@ async def test_shutdown_drain_programming_error_propagates(
     assert isinstance(conn, AsyncMock)
 
     with (
-        patch.object(service, "drain_write_queue", AsyncMock(side_effect=KeyError("bug"))),
+        patch.object(service.write_queue, "drain", AsyncMock(side_effect=KeyError("bug"))),
         pytest.raises(KeyError),
     ):
         await service.on_shutdown()
 
     # The finally block still tears the worker and connections down.
     conn.close.assert_awaited()
-    assert service._db_worker_task is None
+    assert service.write_queue.worker is None
 
 
 async def test_startup_cleanup_storage_error_rolls_back_and_continues(service: DatabaseService) -> None:
