@@ -226,6 +226,8 @@ A clean exit never waits on this check: finished tasks and idle worker threads e
 
     `failed_instance_cleanup_timeout_seconds` no longer exists either, and fails to load the same way. An app whose `on_initialize` fails or times out is now shut down under the stop limit above, with its own shutdown hooks skipped, so the setting has nothing left to bound.
 
+    `database.shutdown_snapshot_path` no longer exists. A config that still sets it loads, but Hassette ignores it and no longer writes a copy of the database at shutdown. If a Docker or pip install relied on that copy, stop Hassette and back up the stopped `hassette.db` yourself.
+
     `total_shutdown_timeout_seconds` now includes the foundation stage's fixed 20 seconds, so an explicit value leaves 20 seconds less for stopping apps than it used to. A config that set it to 30 gets a 10-second stop stage. A supervisor grace period of 45 seconds, which older versions of the compose example used, can kill Hassette before it finishes stopping; use 60.
 
 ### Instances that need a restart
