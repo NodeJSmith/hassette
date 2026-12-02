@@ -18,6 +18,7 @@ import glob
 import os
 import shutil
 import sqlite3
+import stat
 import tempfile
 import time
 from collections.abc import Iterator
@@ -65,9 +66,13 @@ def snapshot_path_for(live: Path) -> Path:
 
 
 def owned_files_to_snapshot(data_dir: Path) -> list[OwnedFile]:
-    """Every owned live file under ``data_dir`` that exists, paired with its snapshot path."""
+    """Every owned live file under ``data_dir`` that exists, paired with its snapshot path.
+
+    Raises:
+        OSError: a directory or file couldn't be checked; see ``find_in_cache_dirs``.
+    """
     candidates = [data_dir / STATE_DB_FILENAME, *find_in_cache_dirs(data_dir, CACHE_DB_FILENAME)]
-    return [OwnedFile(live, snapshot_path_for(live)) for live in candidates if live.is_file()]
+    return [OwnedFile(live, snapshot_path_for(live)) for live in candidates if is_present(live)]
 
 
 def owned_files_to_restore(data_dir: Path) -> list[OwnedFile]:
@@ -75,6 +80,9 @@ def owned_files_to_restore(data_dir: Path) -> list[OwnedFile]:
 
     Only the two snapshot names ``snapshot_path_for`` produces are recognized, so a ``*.snapshot.db`` an app keeps
     in its own data is never restored over anything. The live file may be missing; that is what restore is for.
+
+    Raises:
+        OSError: a directory couldn't be listed; see ``find_in_cache_dirs``.
     """
     state = data_dir / STATE_DB_FILENAME
     caches = find_in_cache_dirs(data_dir, snapshot_path_for(Path(CACHE_DB_FILENAME)).name)
@@ -90,14 +98,52 @@ def find_in_cache_dirs(data_dir: Path, filename: str) -> Iterator[Path]:
     A ``cache_key`` can span several path segments, so the whole tree is walked. A direct child of ``data_dir``
     holding a ``CACHEDIR.TAG`` (the add-on's uv cache) is skipped; a tag any deeper is ignored, so a tool's cache
     marker inside an app's data can't drop that app's cache from backups. Symlinked directories are not followed.
+
+    Raises:
+        OSError: a directory couldn't be listed (other than one that vanished mid-walk). Skipping it would leave
+            its caches out of the backup silently, since backups exclude the live files.
     """
-    for dirpath, dirnames, filenames in os.walk(data_dir):
+    for dirpath, dirnames, filenames in os.walk(data_dir, onerror=raise_walk_error):
         current = Path(dirpath)
         if current == data_dir:
             dirnames[:] = [name for name in dirnames if not is_tagged_cache_dir(current / name)]
         dirnames.sort()
         if current.name == CACHE_DIR_NAME and current != data_dir and filename in filenames:
             yield current / filename
+
+
+def raise_walk_error(error: OSError) -> None:
+    """``os.walk``'s ``onerror``: fail the walk instead of skipping a directory it couldn't list.
+
+    A directory removed between being listed and being descended into (an app clearing its data mid-backup) holds
+    nothing to back up, so that case is skipped.
+    """
+    if isinstance(error, FileNotFoundError | NotADirectoryError):
+        return
+    raise error
+
+
+def lstat_or_none(path: Path) -> os.stat_result | None:
+    """``path``'s ``lstat``, or None when nothing is there.
+
+    Unlike ``Path.exists()``, an I/O or permission error raises, so a file that can't be checked is never taken for
+    a missing one.
+    """
+    try:
+        return path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def is_present(path: Path) -> bool:
+    """Whether ``path`` is a regular file, following symlinks.
+
+    Unlike ``Path.is_file()``, an I/O or permission error raises.
+    """
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
 
 
 def is_tagged_cache_dir(directory: Path) -> bool:
@@ -123,7 +169,7 @@ def write_snapshot(db_path: Path, snapshot_path: Path) -> SnapshotOutcome:
     Raises:
         sqlite3.Error, OSError: the snapshot couldn't be written; any previous snapshot is untouched.
     """
-    if not db_path.is_file():
+    if not is_present(db_path):
         return SnapshotOutcome.NO_LIVE_FILE
     snapshot_path.parent.mkdir(parents=True, exist_ok=True)
     remove_stale_temps(snapshot_path)
@@ -174,9 +220,9 @@ def restore_snapshot(db_path: Path, snapshot_path: Path) -> RestoreOutcome:
     Raises:
         OSError: the copy failed; the live file is still missing, so the next start tries again.
     """
-    if db_path.exists():
+    if lstat_or_none(db_path) is not None:
         return RestoreOutcome.LIVE_FILE_KEPT
-    if not snapshot_path.is_file():
+    if not is_present(snapshot_path):
         return RestoreOutcome.NO_SNAPSHOT
     delete_db_files(db_path)  # the main file is missing, so this removes only stale -wal/-shm sidecars
     tmp_path = db_path.with_name(db_path.name + ".restore-tmp")

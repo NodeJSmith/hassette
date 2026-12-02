@@ -1,7 +1,7 @@
 # Design: Snapshot owned-state files in add-on backups
 
 **Date:** 2026-12-02
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4297
 **Prior art:** design/research/2026-10-16-addon-sqlite-backup-snapshot/prior-art.md
@@ -281,7 +281,7 @@ snapshot in `backup_pre`, and a restore path for it. `backup_exclude` itself is 
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - A failed file doesn't stop the others: `snapshot` and `restore` carry on with the rest and exit 1 at the end. D6's "any failure fails the hook" holds, and the files that could be written stay current.
@@ -289,5 +289,8 @@ snapshot in `backup_pre`, and a restore path for it. `backup_exclude` itself is 
 - `exit_after_run` drops its `core` parameter: waiting for the snapshot was its only use.
 - The cache path constants live in a new public `src/hassette/cache/paths.py`, not `_helpers.py`, since `App` and the snapshot module both import them from outside the package.
 - A present live file always reports `live file kept`; `no snapshot` means neither a live file nor a snapshot exists.
+- `snapshot` lists only live files that exist, so it never prints a skipped line in normal runs; `skipped, no live file` remains for a file deleted between listing and copying. With no owned files at all it prints one `nothing to snapshot` line.
+- The cache walk fails on a directory it can't list, and existence checks raise on an I/O error instead of reading it as "missing", so a storage fault fails the backup (D6) rather than silently dropping a cache; a directory that vanishes mid-walk is skipped (ship-time challenge).
+- A successful `backup_pre` also writes `Wrote the backup snapshots:` and the per-file lines to the add-on log, so the log confirms each backup's snapshot ran (ship-time challenge).
 - The modules keep their `database_snapshot` names, which the ledger and both add-on scripts use; the module docstring says they cover owned state, not the telemetry DB.
 - The owned-file tests join the per-file tests in `tests/unit/core/test_database_snapshot.py`, so the two share one set of DB helpers.

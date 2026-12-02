@@ -13,15 +13,17 @@ set -uo pipefail
 DATA_DIR="/data"
 VENV_PYTHON="/app/.venv/bin/python"
 
+# Supervisor logs this script's output only at debug level, so each outcome is also written to the add-on log
+# (the container's stdout or stderr, which PID 1 holds). Those writes are best-effort: `2>/dev/null` comes first so
+# that if /proc/1/fd/N can't be opened, the shell's own error about it is discarded too.
 if output=$("${VENV_PYTHON}" -m hassette.core.database_snapshot_cli snapshot "${DATA_DIR}" 2>&1); then
     echo "${output}"
+    printf 'Wrote the backup snapshots:\n%s\n' "${output}" 2>/dev/null >/proc/1/fd/1
     exit 0
 fi
 
 # A non-zero exit leaves this add-on out of the backup, so the failure is visible on the backup instead of
-# the backup silently carrying an older snapshot. The output names each file that failed. Supervisor logs this script's output only at debug level,
-# so the reason also goes to the add-on log (the container's stderr, which PID 1 holds). That write is
-# best-effort: if /proc/1/fd/2 can't be opened, the shell's own error is discarded too.
+# the backup silently carrying an older snapshot. The output names each file that failed.
 message="ERROR: the backup can't include hassette's stored state: ${output}"
 echo "${message}" >&2
 echo "${message}" 2>/dev/null >/proc/1/fd/2

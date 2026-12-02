@@ -1,11 +1,13 @@
 """Tests for hassette.core.database_snapshot and its CLI: snapshotting and restoring owned-state files (spec 165)."""
 
+import errno
 import os
 import sqlite3
 import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 
@@ -219,6 +221,37 @@ def test_restore_deletes_stale_sidecars_before_placing_the_snapshot(tmp_path: Pa
     assert row_count(db) == 3
 
 
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="names fds through /proc")
+def test_restore_fsyncs_the_copy_before_the_rename_and_the_directory_after(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A power cut right after a restore must not leave an empty file that counts as live."""
+    source = tmp_path / "source.db"
+    create_db(source, rows=3)
+    snapshot = tmp_path / "hassette-state.snapshot.db"
+    write_snapshot(source, snapshot)
+    db = tmp_path / "hassette-state.db"
+    calls: list[str] = []
+    real_fsync, real_replace = os.fsync, Path.replace
+
+    def record_fsync(fd: int) -> None:
+        target = Path(f"/proc/self/fd/{fd}").readlink()
+        calls.append("fsync dir" if target.is_dir() else f"fsync {target.name}")
+        real_fsync(fd)
+
+    def record_replace(self: Path, target: Path) -> Path:
+        calls.append(f"replace {self.name}")
+        return real_replace(self, target)
+
+    monkeypatch.setattr(os, "fsync", record_fsync)
+    monkeypatch.setattr(Path, "replace", record_replace)
+
+    assert restore_snapshot(db, snapshot) is RestoreOutcome.RESTORED
+
+    tmp_name = "hassette-state.db.restore-tmp"
+    assert calls == [f"fsync {tmp_name}", f"replace {tmp_name}", "fsync dir"]
+
+
 def test_restore_never_replaces_an_existing_database(tmp_path: Path) -> None:
     db = tmp_path / "hassette-state.db"
     db.write_bytes(b"live")
@@ -430,3 +463,61 @@ def test_module_entry_point_writes_and_restores(data_dir: Path) -> None:
     subprocess.run([*module, "restore", str(data_dir)], check=True, timeout=60)
 
     assert row_count(state) == 1
+
+
+@pytest.mark.parametrize("command", ["snapshot", "restore"])
+def test_a_directory_that_cant_be_listed_fails_the_run(
+    data_dir: Path, command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Skipping it would leave its caches out of the backup silently, since backups exclude the live files."""
+    assert main(["snapshot", str(data_dir)]) == 0
+    capsys.readouterr()
+    real_scandir = os.scandir
+    unreadable = data_dir / "lights"
+
+    def failing_scandir(path: str | os.PathLike[str]) -> Iterator[os.DirEntry[str]]:
+        if Path(path) == unreadable:
+            raise OSError(errno.EIO, "Input/output error", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", failing_scandir)
+
+    assert main([command, str(data_dir)]) == 1
+
+    assert f"couldn't list owned files under {data_dir}" in capsys.readouterr().err
+
+
+def test_a_live_file_that_cant_be_checked_is_not_taken_for_missing(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An I/O error on the live file must not let restore copy a snapshot over it."""
+    assert main(["snapshot", str(data_dir)]) == 0
+    state = data_dir / "hassette-state.db"
+    real_lstat = Path.lstat
+
+    def failing_lstat(self: Path) -> os.stat_result:
+        if self == state:
+            raise OSError(errno.EIO, "Input/output error", str(self))
+        return real_lstat(self)
+
+    monkeypatch.setattr(Path, "lstat", failing_lstat)
+
+    with pytest.raises(OSError, match="Input/output error"):
+        restore_snapshot(state, data_dir / "hassette-state.snapshot.db")
+
+
+def test_a_cache_dir_removed_mid_walk_is_skipped(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An app clearing its data while a backup runs leaves nothing to back up there, so it isn't a failure."""
+    real_scandir = os.scandir
+    vanished = data_dir / "lights"
+
+    def vanishing_scandir(path: str | os.PathLike[str]) -> Iterator[os.DirEntry[str]]:
+        if Path(path) == vanished:
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", vanishing_scandir)
+
+    lives = {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+
+    assert lives == {"hassette-state.db", "climate/upstairs/cache/cache.db"}

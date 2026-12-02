@@ -30,7 +30,11 @@ USAGE = "usage: python -m hassette.core.database_snapshot_cli snapshot|restore <
 def snapshot(data_dir: Path) -> int:
     """Snapshot every owned file under ``data_dir``; return 1 if any failed."""
     failed = False
-    files = owned_files_to_snapshot(data_dir)
+    try:
+        files = owned_files_to_snapshot(data_dir)
+    except OSError as exc:
+        print(f"couldn't list owned files under {data_dir}: {exc}", file=sys.stderr)
+        return 1
     for owned in files:
         try:
             outcome = write_snapshot(owned.live, owned.snapshot)
@@ -47,7 +51,12 @@ def snapshot(data_dir: Path) -> int:
 def restore(data_dir: Path) -> int:
     """Restore each owned file under ``data_dir`` whose live file is missing; return 1 if any failed."""
     failed = False
-    for owned in owned_files_to_restore(data_dir):
+    try:
+        files = owned_files_to_restore(data_dir)
+    except OSError as exc:
+        print(f"couldn't list owned files under {data_dir}: {exc}", file=sys.stderr)
+        return 1
+    for owned in files:
         try:
             outcome = restore_snapshot(owned.live, owned.snapshot)
         except OSError as exc:
