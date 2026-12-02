@@ -498,14 +498,14 @@ def test_a_live_file_that_cant_be_checked_is_not_taken_for_missing(
     """An I/O error on the live file must not let restore copy a snapshot over it."""
     assert main(["snapshot", str(data_dir)]) == 0
     state = data_dir / "hassette-state.db"
-    real_lstat = Path.lstat
+    real_stat = Path.stat
 
-    def failing_lstat(self: Path) -> os.stat_result:
+    def failing_stat(self: Path, *, follow_symlinks: bool = True) -> os.stat_result:
         if self == state:
             raise OSError(errno.EIO, "Input/output error", str(self))
-        return real_lstat(self)
+        return real_stat(self, follow_symlinks=follow_symlinks)
 
-    monkeypatch.setattr(Path, "lstat", failing_lstat)
+    monkeypatch.setattr(Path, "stat", failing_stat)
 
     with pytest.raises(OSError, match="Input/output error"):
         restore_snapshot(state, data_dir / "hassette-state.snapshot.db")

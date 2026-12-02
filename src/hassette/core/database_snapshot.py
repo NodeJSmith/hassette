@@ -123,27 +123,22 @@ def raise_walk_error(error: OSError) -> None:
     raise error
 
 
-def lstat_or_none(path: Path) -> os.stat_result | None:
-    """``path``'s ``lstat``, or None when nothing is there.
+def stat_or_none(path: Path, *, follow_symlinks: bool = True) -> os.stat_result | None:
+    """``path``'s stat, or None when nothing is there.
 
-    Unlike ``Path.exists()``, an I/O or permission error raises, so a file that can't be checked is never taken for
-    a missing one.
+    Unlike ``Path.exists()`` and ``Path.is_file()``, an I/O or permission error raises, so a file that can't be
+    checked is never taken for a missing one.
     """
     try:
-        return path.lstat()
+        return path.stat(follow_symlinks=follow_symlinks)
     except (FileNotFoundError, NotADirectoryError):
         return None
 
 
 def is_present(path: Path) -> bool:
-    """Whether ``path`` is a regular file, following symlinks.
-
-    Unlike ``Path.is_file()``, an I/O or permission error raises.
-    """
-    try:
-        return stat.S_ISREG(path.stat().st_mode)
-    except (FileNotFoundError, NotADirectoryError):
-        return False
+    """Whether ``path`` is a regular file, following symlinks; an I/O or permission error raises."""
+    info = stat_or_none(path)
+    return info is not None and stat.S_ISREG(info.st_mode)
 
 
 def is_tagged_cache_dir(directory: Path) -> bool:
@@ -220,7 +215,7 @@ def restore_snapshot(db_path: Path, snapshot_path: Path) -> RestoreOutcome:
     Raises:
         OSError: the copy failed; the live file is still missing, so the next start tries again.
     """
-    if lstat_or_none(db_path) is not None:
+    if stat_or_none(db_path, follow_symlinks=False) is not None:
         return RestoreOutcome.LIVE_FILE_KEPT
     if not is_present(snapshot_path):
         return RestoreOutcome.NO_SNAPSHOT

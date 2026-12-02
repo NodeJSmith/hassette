@@ -65,8 +65,8 @@ export HASSETTE__LOGGING__LOG_FORMAT=compact
 
 # Backups exclude the live owned-state files and carry the snapshots backup_pre.sh wrote beside them. A restore
 # empties /data first, so each owned file missing beside its snapshot is restored from it; one that fails halts
-# the start, and the next start restores whatever is still missing (spec 165). The /data literal matches backup_pre.sh's and the image's HASSETTE__DATA_DIR
-# (tests/unit/test_addon_image.py).
+# the start, and the next start restores whatever is still missing (spec 165). The /data literal matches
+# backup_pre.sh's and the image's HASSETTE__DATA_DIR (tests/unit/test_addon_image.py).
 "${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore /data \
     || addon_halt "couldn't restore hassette's stored state from the backup's snapshots" \
         "Restart the add-on from its page; if that doesn't help, report it at ${ISSUES_URL}"
