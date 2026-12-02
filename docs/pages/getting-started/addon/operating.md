@@ -75,10 +75,6 @@ Hassette keeps what it must not lose in small databases: `hassette-state.db`, an
 
 Backups run while Hassette keeps running. Before each backup, the add-on writes a consistent snapshot beside each of these files (`hassette-state.snapshot.db`, and `cache.snapshot.db` in each app's cache folder). The add-on log shows `Wrote the backup snapshots:` followed by one line per file. The backup stores the snapshots in place of the live files. Restoring the backup brings this state back to the moment of the snapshots.
 
-<!-- Remove this warning once NodeJSmith/hassette-addon#7 (the live-file backup excludes) ships. -->
-!!! warning "Until the add-on update that leaves out the live files"
-    Add-on versions that don't yet exclude the live files from backups store both the live files and the snapshots, whether the add-on is running or stopped. A restore then keeps the live copies, which the backup can catch mid-write, and the snapshots stay unused. Update the add-on to get backups that hold only the snapshots.
-
 Telemetry history (`hassette.db`, the run history the web UI shows) is left out of backups. It rebuilds as Hassette runs, so a restored add-on starts with empty history.
 
 After a restore, the live files are missing and their snapshots are present. At start, the add-on copies each snapshot into place and logs one line per file:
