@@ -67,35 +67,37 @@ The lines above the banner name the setting. With Watchdog off, the add-on stays
 
 ### Stopping
 
-The add-on has 60 seconds to stop. That covers Hassette's 45-second shutdown plus 15 seconds for the final database snapshot, which is slow on an SD card. Raising `lifecycle.total_shutdown_timeout_seconds` past 45 seconds risks Supervisor stopping Hassette before the snapshot is written. See [Backups](#backups).
+The add-on has 60 seconds to stop, which covers Hassette's 45-second shutdown. Raising `lifecycle.total_shutdown_timeout_seconds` past that risks Supervisor killing Hassette before it finishes stopping.
 
 ## Backups
 
-Hassette keeps its telemetry history in a database. A plain file copy of it can catch a write halfway, so the add-on makes a safe copy, a snapshot, first.
+Hassette keeps what it must not lose in small databases: `hassette-state.db`, and one cache file for each app that uses `self.cache`. A plain file copy of a database can catch a write halfway, so the add-on makes a safe copy of each, a snapshot, first.
 
-Backups run while Hassette keeps running. Before each backup, the add-on writes a consistent snapshot of the database. The backup stores that snapshot in place of the live database files (`hassette.db`, `hassette.db-wal` and `hassette.db-shm`). Restoring the backup brings telemetry history back to the moment of the snapshot.
+Backups run while Hassette keeps running. Before each backup, the add-on writes a consistent snapshot beside each of these files (`hassette-state.snapshot.db`, and `cache.snapshot.db` in each app's cache folder). The backup stores the snapshots in place of the live files. Restoring the backup brings this state back to the moment of the snapshots.
 
-After a restore, the database file is missing and the snapshot is present. The add-on copies the snapshot into place at start and logs:
+Telemetry history (`hassette.db`, the run history the web UI shows) is left out of backups. It rebuilds as Hassette runs, so a restored add-on starts with empty history.
+
+After a restore, the live files are missing and their snapshots are present. At start, the add-on copies each snapshot into place and logs one line per file:
 
 ```text
-Restored the database from the backup snapshot /data/backup/hassette-snapshot.db
+/data/hassette-state.db: restored from the snapshot taken 2026-12-02T03:00:12Z
 ```
 
-Every other start logs `No database restore needed (the database exists, or there is no snapshot)`.
+On every other start each line ends in `live file kept`, or in `no snapshot` when a file has neither a live copy nor a snapshot, as on the first start.
 
-Each clean stop also writes the snapshot. Supervisor runs no pre-backup step for a stopped add-on, so its backup holds the copy from the last clean stop. That copy is older if Hassette crashed or was killed instead of stopping cleanly. It is also older if writing the snapshot at stop failed. That failure leaves an error in the log containing `Couldn't write the shutdown snapshot to`. The add-on sets the snapshot path itself; see [Settings the Add-on Owns](configuration.md#settings-the-add-on-owns).
+Take backups while the add-on is running. Supervisor runs no pre-backup step for a stopped add-on, so its backup holds the snapshots from the last backup taken while it ran. An add-on that has never been backed up while running has no snapshots, and its backup holds none of this state.
 
 The backup includes the config folder: your apps, `hassette.toml` and the web API token. It leaves out the package cache, which refills on the next start.
 
 ### When the snapshot fails
 
-If the snapshot before a backup fails, the add-on is left out of that backup, `/config` included. The backup does not carry an older database in its place. The backup's details list Hassette as failed, and the add-on's log gives the reason:
+If any snapshot before a backup fails, the add-on is left out of that backup, `/config` included. The backup does not carry older state in its place. The backup's details list Hassette as failed, and the add-on's log names the file and the reason:
 
 ```text
-ERROR: the backup can't include hassette's database: couldn't snapshot /data/hassette.db to /data/backup/hassette-snapshot.db: <error>
+ERROR: the backup can't include hassette's stored state: couldn't snapshot /data/hassette-state.db to /data/hassette-state.snapshot.db: <error>
 ```
 
-The text after `hassette-snapshot.db:` is the underlying error. Other add-ons and Home Assistant itself still back up. See [A backup lists Hassette as failed](#a-backup-lists-hassette-as-failed).
+The text after the snapshot path is the underlying error. Other add-ons and Home Assistant itself still back up. See [A backup lists Hassette as failed](#a-backup-lists-hassette-as-failed).
 
 ## Troubleshooting
 
@@ -109,7 +111,7 @@ The add-on hit an error it can't fix by retrying. The text after `HASSETTE CAN'T
 |---|---|---|
 | `the configuration is invalid (see above)` | A setting in `hassette.toml` or `.env` is wrong or unknown. | Fix the setting named above the banner. |
 | `a dependency conflict (see above)` | A package in your `uv.lock` project or `python_packages` conflicts with this version of Hassette. | Relax or remove the pin named above. For a `uv.lock` project, run `uv lock` on your own computer and copy the new `uv.lock` into the config folder. |
-| `couldn't restore the database from the backup's snapshot` | Copying the snapshot into place failed. The line above the banner gives the reason. | Restart the add-on. If it halts again, report it. |
+| `couldn't restore hassette's stored state from the backup's snapshots` | Copying a snapshot into place failed. The lines above the banner name the file and the reason. | Restart the add-on; it restores whatever is still missing. If it halts again, report it. |
 | `couldn't write the starter files to /config` | Seeding the empty config folder failed. | Restart the add-on. If it halts again, report it. |
 | `couldn't read the add-on options (/data/options.json)` | The saved options file is damaged. | Save the **Configuration** tab again, then restart. |
 | `the Docker image is corrupt` | Hassette failed to import inside the image. | Update or reinstall the add-on. |
@@ -161,7 +163,7 @@ Open the **Log** tab and read the last lines. A banner or an error line says why
 
 ### A backup lists Hassette as failed
 
-The snapshot before the backup failed, so the add-on and its `/config` folder are not in that backup. Find the `ERROR: the backup can't include hassette's database:` line in the add-on's log. The text after it gives the reason, such as a full disk or an unreadable database file. Fix it and run the backup again.
+The snapshot before the backup failed, so the add-on and its `/config` folder are not in that backup. Find the `ERROR: the backup can't include hassette's stored state:` line in the add-on's log. The text after it names the file and the reason, such as a full disk or an unreadable database file. Fix it and run the backup again.
 
 ### The image logs "this image only works as a Home Assistant add-on"
 

@@ -1,12 +1,16 @@
-"""Consistent single-file snapshots of the telemetry database, and restoring one into place.
+"""Consistent single-file snapshots of hassette's owned-state files, and restoring them into place.
 
-The database runs in WAL mode, so its committed state can span the main file and ``-wal``; a plain file copy
-taken while hassette writes can capture the two at different moments. A snapshot is written with SQLite's
-online backup API instead, which reads one consistent state while writers continue.
+The owned files are ``data_dir / STATE_DB_FILENAME`` and each app's cache file
+(``data_dir / <cache_key> / CACHE_DIR_NAME / CACHE_DB_FILENAME``). They run in WAL mode, so a file's committed state
+can span the main file and ``-wal``; a plain file copy taken while hassette writes can capture the two at different
+moments. A snapshot is written with SQLite's online backup API instead, which reads one consistent state while
+writers continue. Each snapshot sits beside its live file (``snapshot_path_for``), under a name no backup exclude
+pattern for the live file matches.
 
-``DatabaseService`` writes one on shutdown when ``database.shutdown_snapshot_path`` is set, and the Home
-Assistant add-on runs it from its ``backup_pre`` hook and its start glue through
-``hassette.core.database_snapshot_cli`` (design/specs/129-ha-addon-v01/design.md, D10).
+The Home Assistant add-on snapshots from its ``backup_pre`` hook and restores from its start glue, through
+``hassette.core.database_snapshot_cli``'s ``snapshot`` and ``restore``
+(design/specs/165-addon-owned-state-snapshots/design.md). The telemetry database is not owned state and is never
+snapshotted.
 """
 
 import contextlib
@@ -16,30 +20,111 @@ import shutil
 import sqlite3
 import tempfile
 import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
+from hassette.cache.paths import CACHE_DB_FILENAME, CACHE_DIR_NAME
+from hassette.core.integration_store import STATE_DB_FILENAME
 from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS, delete_db_files, read_only_uri
 
 # A snapshot copy takes seconds, so a temp file this old belongs to a run that was killed, not a live writer.
 STALE_TEMP_SECONDS = 3600
 
+SNAPSHOT_INFIX = ".snapshot"
+"""Inserted before a live file's suffix to name its snapshot: ``cache.db`` -> ``cache.snapshot.db``."""
 
-def write_snapshot(db_path: Path, snapshot_path: Path) -> bool:
+CACHEDIR_TAG = "CACHEDIR.TAG"
+CACHEDIR_TAG_SIGNATURE = b"Signature: 8a477f597d28d172789f06886806bc55"
+"""The first bytes of a Cache Directory Tagging Specification tag file, as uv writes at its cache root."""
+
+
+class SnapshotOutcome(StrEnum):
+    WRITTEN = "written"
+    NO_LIVE_FILE = "skipped, no live file"
+
+
+class RestoreOutcome(StrEnum):
+    RESTORED = "restored"
+    LIVE_FILE_KEPT = "live file kept"
+    NO_SNAPSHOT = "no snapshot"
+
+
+@dataclass(frozen=True)
+class OwnedFile:
+    """One owned-state file and the snapshot beside it."""
+
+    live: Path
+    snapshot: Path
+
+
+def snapshot_path_for(live: Path) -> Path:
+    """The snapshot path for an owned live file: a sibling with ``SNAPSHOT_INFIX`` before the suffix."""
+    return live.with_name(f"{live.stem}{SNAPSHOT_INFIX}{live.suffix}")
+
+
+def owned_files_to_snapshot(data_dir: Path) -> list[OwnedFile]:
+    """Every owned live file under ``data_dir`` that exists, paired with its snapshot path."""
+    candidates = [data_dir / STATE_DB_FILENAME, *find_in_cache_dirs(data_dir, CACHE_DB_FILENAME)]
+    return [OwnedFile(live, snapshot_path_for(live)) for live in candidates if live.is_file()]
+
+
+def owned_files_to_restore(data_dir: Path) -> list[OwnedFile]:
+    """The state DB, plus every app cache whose snapshot exists under ``data_dir``, by snapshot path.
+
+    Only the two snapshot names ``snapshot_path_for`` produces are recognized, so a ``*.snapshot.db`` an app keeps
+    in its own data is never restored over anything. The live file may be missing; that is what restore is for.
+    """
+    state = data_dir / STATE_DB_FILENAME
+    caches = find_in_cache_dirs(data_dir, snapshot_path_for(Path(CACHE_DB_FILENAME)).name)
+    return [
+        OwnedFile(state, snapshot_path_for(state)),
+        *(OwnedFile(snapshot.with_name(CACHE_DB_FILENAME), snapshot) for snapshot in caches),
+    ]
+
+
+def find_in_cache_dirs(data_dir: Path, filename: str) -> Iterator[Path]:
+    """Yield each ``<dir>/CACHE_DIR_NAME/<filename>`` file under ``data_dir``, at any depth, in a stable order.
+
+    A ``cache_key`` can span several path segments, so the whole tree is walked. A direct child of ``data_dir``
+    holding a ``CACHEDIR.TAG`` (the add-on's uv cache) is skipped; a tag any deeper is ignored, so a tool's cache
+    marker inside an app's data can't drop that app's cache from backups. Symlinked directories are not followed.
+    """
+    for dirpath, dirnames, filenames in os.walk(data_dir):
+        current = Path(dirpath)
+        if current == data_dir:
+            dirnames[:] = [name for name in dirnames if not is_tagged_cache_dir(current / name)]
+        dirnames.sort()
+        if current.name == CACHE_DIR_NAME and current != data_dir and filename in filenames:
+            yield current / filename
+
+
+def is_tagged_cache_dir(directory: Path) -> bool:
+    """Whether ``directory`` holds a ``CACHEDIR.TAG`` file that starts with the specification's signature."""
+    try:
+        with (directory / CACHEDIR_TAG).open("rb") as tag:
+            return tag.read(len(CACHEDIR_TAG_SIGNATURE)) == CACHEDIR_TAG_SIGNATURE
+    except OSError:
+        return False
+
+
+def write_snapshot(db_path: Path, snapshot_path: Path) -> SnapshotOutcome:
     """Write a consistent copy of ``db_path`` to ``snapshot_path``. Safe while another process writes.
 
     The copy goes to a temp file of its own beside ``snapshot_path`` and is renamed into place, so
-    ``snapshot_path`` is always either the previous snapshot or a complete new one. Writers that overlap (a
-    backup hook racing a shutdown) each rename their own complete copy, and the last rename wins. Temp files
-    older than ``STALE_TEMP_SECONDS``, left by runs that were killed, are removed first.
+    ``snapshot_path`` is always either the previous snapshot or a complete new one. Writers that overlap (two
+    backups racing) each rename their own complete copy, and the last rename wins. Temp files older than
+    ``STALE_TEMP_SECONDS``, left by runs that were killed, are removed first.
 
     Returns:
-        False when ``db_path`` doesn't exist (nothing to snapshot, any previous snapshot is kept), True otherwise.
+        ``NO_LIVE_FILE`` when ``db_path`` doesn't exist (any previous snapshot is kept), ``WRITTEN`` otherwise.
 
     Raises:
         sqlite3.Error, OSError: the snapshot couldn't be written; any previous snapshot is untouched.
     """
     if not db_path.is_file():
-        return False
+        return SnapshotOutcome.NO_LIVE_FILE
     snapshot_path.parent.mkdir(parents=True, exist_ok=True)
     remove_stale_temps(snapshot_path)
     fd, tmp_name = tempfile.mkstemp(dir=snapshot_path.parent, prefix=f"{snapshot_path.name}.", suffix=".tmp")
@@ -61,7 +146,7 @@ def write_snapshot(db_path: Path, snapshot_path: Path) -> bool:
     finally:
         # removes a partial copy after a failure; nothing is left to remove after the rename
         delete_db_files(tmp_path)
-    return True
+    return SnapshotOutcome.WRITTEN
 
 
 def remove_stale_temps(snapshot_path: Path) -> None:
@@ -73,26 +158,43 @@ def remove_stale_temps(snapshot_path: Path) -> None:
                 delete_db_files(tmp_path)
 
 
-def restore_snapshot(db_path: Path, snapshot_path: Path) -> bool:
-    """Copy ``snapshot_path`` to ``db_path`` when the database is missing and a snapshot exists.
+def restore_snapshot(db_path: Path, snapshot_path: Path) -> RestoreOutcome:
+    """Copy ``snapshot_path`` to ``db_path`` when the live file is missing and a snapshot exists.
 
-    A missing database next to a snapshot means a restore just happened: Supervisor deletes the add-on's data
-    folder before extracting a backup, and backups exclude the live database files. A present database is never
-    replaced, because the snapshot stays on disk between backups and is older than it on every ordinary start.
+    A missing live file next to a snapshot means a restore happened, or an earlier restore was interrupted:
+    Supervisor deletes the add-on's data folder before extracting a backup, and backups exclude the live files.
+    A present live file is never replaced, because the snapshot stays on disk between backups and is older than
+    it on every ordinary start.
 
     Leftover ``-wal``/``-shm`` files are deleted first: SQLite would replay a WAL left beside a replaced main file
-    into it. The snapshot is kept, so a later backup of a stopped add-on still carries it.
+    into it. The copy is fsynced before it is renamed into place and the directory after, so a power cut can't
+    leave an empty file that counts as live and later gets snapshotted over the good copy. The snapshot is kept:
+    until a backup writes a new one, it is the only copy.
 
-    Returns:
-        True when the snapshot was restored, False when nothing needed restoring.
+    Raises:
+        OSError: the copy failed; the live file is still missing, so the next start tries again.
     """
-    if db_path.exists() or not snapshot_path.is_file():
-        return False
-    delete_db_files(db_path)
+    if db_path.exists():
+        return RestoreOutcome.LIVE_FILE_KEPT
+    if not snapshot_path.is_file():
+        return RestoreOutcome.NO_SNAPSHOT
+    delete_db_files(db_path)  # the main file is missing, so this removes only stale -wal/-shm sidecars
     tmp_path = db_path.with_name(db_path.name + ".restore-tmp")
     try:
         shutil.copyfile(snapshot_path, tmp_path)
+        with tmp_path.open("rb+") as tmp:
+            os.fsync(tmp.fileno())
         tmp_path.replace(db_path)
+        fsync_dir(db_path.parent)
     finally:
         tmp_path.unlink(missing_ok=True)
-    return True
+    return RestoreOutcome.RESTORED
+
+
+def fsync_dir(directory: Path) -> None:
+    """Flush ``directory``'s entries to disk, so a rename into it survives a power cut."""
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)

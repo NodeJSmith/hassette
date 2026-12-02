@@ -60,8 +60,7 @@ Nothing in this table needs setting: the add-on handles it. It sets these as env
 | `web_api.auth_enabled` | `true` | The direct port always requires the web API token. |
 | `web_api.trusted_proxies` | `["172.30.32.2"]` | Supervisor's ingress gateway. Sidebar requests from it skip the token check. |
 | `web_api.token_file` | `/config/.web_api_token` | Samba and the editors can see the config folder, so you can read the token. |
-| `database.path` | `/data/hassette.db` | The backup snapshot, backup exclusions and restore all name this file. |
-| `database.shutdown_snapshot_path` | `/data/backup/hassette-snapshot.db` | Backups carry this snapshot instead of the live database. See [Backups](operating.md#backups). |
+| `database.path` | `/data/hassette.db` | Backups leave out this file. See [Backups](operating.md#backups). |
 | `logging.log_format` | `compact` | The **Log** tab shows readable lines, trimmed for phone screens. Supervisor gives the add-on no terminal, so `auto` would pick JSON. |
 
 !!! warning "Don't set `web_api.auth_token` in the add-on"

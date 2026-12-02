@@ -31,7 +31,6 @@ def make_mock_core_and_config(
     """Build a mock Hassette core (run_forever mocked) and a mock config with the given token."""
     mock_core = MagicMock()
     mock_core.run_forever = AsyncMock()
-    mock_core.shutdown_snapshot_task = None
 
     mock_config = MagicMock()
     mock_config.token = token
@@ -303,7 +302,7 @@ async def test_run_calls_the_exit_check_after_a_clean_run() -> None:
     ):
         await run(mock_config)
 
-    mock_exit_check.assert_awaited_once_with(mock_core, None)
+    mock_exit_check.assert_awaited_once_with(None)
 
 
 async def test_run_calls_the_exit_check_with_the_error_and_reraises() -> None:
@@ -318,7 +317,7 @@ async def test_run_calls_the_exit_check_with_the_error_and_reraises() -> None:
     ):
         await run(mock_config)
 
-    mock_exit_check.assert_awaited_once_with(mock_core, error)
+    mock_exit_check.assert_awaited_once_with(error)
 
 
 @pytest.mark.parametrize(
@@ -333,28 +332,7 @@ async def test_run_calls_the_exit_check_with_the_error_and_reraises() -> None:
 )
 async def test_exit_check_arms_the_watchdog_with_the_hard_exit_code(exc: BaseException | None, code: int) -> None:
     """The watchdog gets the mapped exit code, with ``EX_SOFTWARE`` in place of a clean stop's 0."""
-    mock_core = MagicMock()
-    mock_core.shutdown_snapshot_task = None
     with patch_exit_halves() as (mock_watchdog, _):
-        await exit_after_run(mock_core, exc)
+        await exit_after_run(exc)
 
     assert mock_watchdog.call_args.args[1] == code
-
-
-async def test_exit_check_waits_for_an_in_flight_shutdown_snapshot() -> None:
-    """The shutdown snapshot is waited for, and finishes, before any task is cancelled."""
-    finished = asyncio.Event()
-
-    async def snapshot() -> bool:
-        await asyncio.sleep(0.05)
-        finished.set()
-        return True
-
-    mock_core = MagicMock()
-    mock_core.shutdown_snapshot_task = asyncio.create_task(snapshot())
-    with patch_exit_halves() as (_, mock_cancel):
-        mock_cancel.side_effect = lambda _deadline: [] if finished.is_set() else pytest.fail("snapshot cut short")
-        await exit_after_run(mock_core, None)
-
-    assert finished.is_set()
-    assert not mock_core.shutdown_snapshot_task.cancelled()

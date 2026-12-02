@@ -1,53 +1,77 @@
-"""Command-line entry for the add-on's database snapshot and restore steps.
+"""Command-line entry for the add-on's owned-state snapshot and restore steps.
 
-Run by the add-on's ``backup_pre.sh`` and ``run.sh`` (design/specs/129-ha-addon-v01/design.md, D10)::
+Run by the add-on's ``backup_pre.sh`` and ``run.sh`` (design/specs/165-addon-owned-state-snapshots/design.md)::
 
-    python -m hassette.core.database_snapshot_cli snapshot <db> <snapshot>
-    python -m hassette.core.database_snapshot_cli restore <db> <snapshot>
+    python -m hassette.core.database_snapshot_cli snapshot <data_dir>
+    python -m hassette.core.database_snapshot_cli restore <data_dir>
 
-A module of its own because ``python -m`` warns when the module it runs was already imported, and importing the
-hassette package imports ``database_snapshot`` through ``DatabaseService``.
+Each prints one line per owned file with its outcome, and a failure line to stderr for each file that failed. A
+failure doesn't stop the other files, but the exit code is 1 if any failed: ``backup_pre.sh`` then leaves the
+add-on out of the backup, and ``run.sh`` halts the start, whose next attempt restores whatever is still missing.
 """
 
 import sqlite3
 import sys
 from pathlib import Path
 
-from hassette.core.database_snapshot import restore_snapshot, write_snapshot
+from whenever import Instant
 
-USAGE = "usage: python -m hassette.core.database_snapshot_cli snapshot|restore <db> <snapshot>"
+from hassette.core.database_snapshot import (
+    RestoreOutcome,
+    owned_files_to_restore,
+    owned_files_to_snapshot,
+    restore_snapshot,
+    write_snapshot,
+)
+
+USAGE = "usage: python -m hassette.core.database_snapshot_cli snapshot|restore <data_dir>"
+
+
+def snapshot(data_dir: Path) -> int:
+    """Snapshot every owned file under ``data_dir``; return 1 if any failed."""
+    failed = False
+    files = owned_files_to_snapshot(data_dir)
+    for owned in files:
+        try:
+            outcome = write_snapshot(owned.live, owned.snapshot)
+        except (sqlite3.Error, OSError) as exc:
+            print(f"couldn't snapshot {owned.live} to {owned.snapshot}: {exc}", file=sys.stderr)
+            failed = True
+            continue
+        print(f"{owned.live}: {outcome}")
+    if not files:
+        print(f"No owned-state files under {data_dir} yet; nothing to snapshot")
+    return 1 if failed else 0
+
+
+def restore(data_dir: Path) -> int:
+    """Restore each owned file under ``data_dir`` whose live file is missing; return 1 if any failed."""
+    failed = False
+    for owned in owned_files_to_restore(data_dir):
+        try:
+            outcome = restore_snapshot(owned.live, owned.snapshot)
+        except OSError as exc:
+            print(f"couldn't restore {owned.live} from {owned.snapshot}: {exc}", file=sys.stderr)
+            failed = True
+            continue
+        if outcome is RestoreOutcome.RESTORED:
+            taken = Instant.from_timestamp(int(owned.snapshot.stat().st_mtime)).format_iso()
+            print(f"{owned.live}: {outcome} from the snapshot taken {taken}")
+        else:
+            print(f"{owned.live}: {outcome}")
+    return 1 if failed else 0
 
 
 def main(argv: list[str]) -> int:
-    """Run ``snapshot`` or ``restore`` from the command line; print what happened and return the exit code."""
-    if len(argv) != 3 or argv[0] not in ("snapshot", "restore"):
+    """Run ``snapshot`` or ``restore`` from the command line and return the exit code."""
+    command = COMMANDS.get(argv[0]) if len(argv) == 2 else None
+    if command is None:
         print(USAGE, file=sys.stderr)
         return 2
-    command, db_path, snapshot_path = argv[0], Path(argv[1]), Path(argv[2])
+    return command(Path(argv[1]))
 
-    if command == "restore":
-        try:
-            restored = restore_snapshot(db_path, snapshot_path)
-        except OSError as exc:
-            print(f"couldn't restore {db_path} from {snapshot_path}: {exc}", file=sys.stderr)
-            return 1
-        if restored:
-            print(f"Restored the database from the backup snapshot {snapshot_path}")
-        else:
-            print("No database restore needed (the database exists, or there is no snapshot)")
-        return 0
 
-    try:
-        written = write_snapshot(db_path, snapshot_path)
-    except (sqlite3.Error, OSError) as exc:
-        print(f"couldn't snapshot {db_path} to {snapshot_path}: {exc}", file=sys.stderr)
-        return 1
-    if written:
-        print(f"Wrote the database snapshot {snapshot_path}")
-    else:
-        print(f"No database at {db_path} yet; nothing to snapshot")
-    return 0
-
+COMMANDS = {"snapshot": snapshot, "restore": restore}
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

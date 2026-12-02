@@ -507,11 +507,6 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """Route a post-handoff service failure, never awaiting (spec 134 D8); the seam harnesses replace."""
         route_service_failure(self, service, exc)
 
-    @property
-    def shutdown_snapshot_task(self) -> "asyncio.Task[bool] | None":
-        """The database shutdown snapshot's copy, once the root started it (read-only)."""
-        return self._database_service.shutdown_snapshot_task if self._database_service is not None else None
-
     def _raise_if_fatal_shutdown(self) -> None:
         """Raise FatalError (after a CRITICAL log) if a fatal reason was recorded.
 
@@ -531,19 +526,13 @@ class Hassette(HassetteAccessorsMixin, Resource):
         and named in one ERROR.
 
         The foundation stage then runs whatever happened in the stop stage, under its own fixed budget:
-        the session finalize, then the database drain and close, then the executor join. The shutdown
-        snapshot runs after it, outside the budget.
+        the session finalize, then the database drain and close, then the executor join.
         """
-        # a raising stop stage must not cost the foundation stage its drain and finalize, nor either the snapshot;
-        # the first exception still propagates
+        # a raising stop stage must not cost the foundation stage its drain and finalize; the exception still propagates
         try:
             stop_outcome = await self._run_stop_stage()
         finally:
-            try:
-                foundation_outcome = await self._run_foundation_stage()
-            finally:
-                if self._database_service is not None:
-                    await self._database_service.write_shutdown_snapshot()
+            foundation_outcome = await self._run_foundation_stage()
         return merge_outcomes(stop_outcome, foundation_outcome)
 
     def _foundation_services(self) -> list[Resource]:
@@ -664,7 +653,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         except Exception:
             self.logger.exception("Reading drop counters failed; finalizing the session with zeros")
             counters = NO_DROP_COUNTERS
-        # A raise or a hang here must not cost the drain, close, join and snapshot that follow it.
+        # A raise or a hang here must not cost the drain, close and join that follow it.
         try:
             async with asyncio.timeout(SESSION_FINALIZE_TIMEOUT_SECONDS):
                 await self._session_manager.finalize_session(drop_counters=counters)

@@ -1,4 +1,4 @@
-"""Tests for hassette.core.database_snapshot: consistent snapshots of a live WAL database and restoring them."""
+"""Tests for hassette.core.database_snapshot and its CLI: snapshotting and restoring owned-state files (spec 165)."""
 
 import os
 import sqlite3
@@ -7,20 +7,36 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
-from hassette.core.database_snapshot import STALE_TEMP_SECONDS, restore_snapshot, write_snapshot
+from hassette.core.database_snapshot import (
+    CACHEDIR_TAG,
+    CACHEDIR_TAG_SIGNATURE,
+    STALE_TEMP_SECONDS,
+    OwnedFile,
+    RestoreOutcome,
+    SnapshotOutcome,
+    owned_files_to_restore,
+    owned_files_to_snapshot,
+    restore_snapshot,
+    snapshot_path_for,
+    write_snapshot,
+)
 from hassette.core.database_snapshot_cli import main
 
 # Rows committed before the snapshot starts; every one must be in it.
 COMMITTED_ROWS = 200
 OVERLAPPING_WRITERS = 4
+# The live-file patterns the hassette-addon backup_exclude carries once spec 165's follow-up ships. Supervisor
+# matches them with PurePath.match.
+ADDON_EXCLUDE_PATTERNS = ("hassette-state.db*", "*/cache/cache.db*", "hassette.db*")
 
 
 def create_db(path: Path, rows: int) -> None:
-    """Create a closed database holding ``rows`` rows in table ``t``."""
+    """Create a closed WAL database holding ``rows`` rows in table ``t``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)")
@@ -56,7 +72,7 @@ def integrity(path: Path) -> object:
 @pytest.fixture
 def live_db(tmp_path: Path) -> tuple[Path, sqlite3.Connection]:
     """A WAL database with COMMITTED_ROWS rows held only in -wal by an open writer connection."""
-    db = tmp_path / "hassette.db"
+    db = tmp_path / "hassette-state.db"
     writer = sqlite3.connect(db, check_same_thread=False)
     writer.execute("PRAGMA journal_mode = WAL")
     writer.execute("PRAGMA wal_autocheckpoint = 0")
@@ -68,11 +84,11 @@ def live_db(tmp_path: Path) -> tuple[Path, sqlite3.Connection]:
 
 def test_snapshot_reads_commits_still_in_the_wal(live_db: tuple[Path, sqlite3.Connection], tmp_path: Path) -> None:
     db, writer = live_db
-    snapshot = tmp_path / "backup" / "hassette-snapshot.db"
+    snapshot = tmp_path / "backup" / "hassette-state.snapshot.db"
     try:
         assert Path(f"{db}-wal").stat().st_size > 0
 
-        assert write_snapshot(db, snapshot)
+        assert write_snapshot(db, snapshot) is SnapshotOutcome.WRITTEN
     finally:
         writer.close()
 
@@ -87,7 +103,7 @@ def test_snapshot_is_consistent_while_a_writer_commits(
     live_db: tuple[Path, sqlite3.Connection], tmp_path: Path
 ) -> None:
     db, writer = live_db
-    snapshot = tmp_path / "hassette-snapshot.db"
+    snapshot = tmp_path / "hassette-state.snapshot.db"
     stop = threading.Event()
 
     def keep_writing() -> int:
@@ -101,7 +117,7 @@ def test_snapshot_is_consistent_while_a_writer_commits(
     with ThreadPoolExecutor(max_workers=1) as pool:
         writing = pool.submit(keep_writing)
         try:
-            assert write_snapshot(db, snapshot)
+            assert write_snapshot(db, snapshot) is SnapshotOutcome.WRITTEN
         finally:
             stop.set()
         writing.result(timeout=30)  # re-raises anything the writer hit
@@ -113,20 +129,20 @@ def test_snapshot_is_consistent_while_a_writer_commits(
 
 
 def test_snapshot_skips_a_missing_database_and_keeps_the_previous_snapshot(tmp_path: Path) -> None:
-    snapshot = tmp_path / "hassette-snapshot.db"
+    snapshot = tmp_path / "hassette-state.snapshot.db"
     snapshot.write_bytes(b"previous")
 
-    assert not write_snapshot(tmp_path / "hassette.db", snapshot)
+    assert write_snapshot(tmp_path / "hassette-state.db", snapshot) is SnapshotOutcome.NO_LIVE_FILE
 
     assert snapshot.read_bytes() == b"previous"
-    assert not (tmp_path / "hassette.db").exists()
+    assert not (tmp_path / "hassette-state.db").exists()
 
 
 def test_snapshot_removes_only_stale_temp_files(live_db: tuple[Path, sqlite3.Connection], tmp_path: Path) -> None:
     """A killed run's old temp file is removed; a fresh one may belong to a live writer and is kept."""
     db, writer = live_db
     writer.close()
-    snapshot = tmp_path / "hassette-snapshot.db"
+    snapshot = tmp_path / "hassette-state.snapshot.db"
     stale = snapshot.with_name(snapshot.name + ".killed.tmp")
     stale.write_bytes(b"half-written by a killed run")
     Path(f"{stale}-wal").write_bytes(b"stale")
@@ -135,7 +151,7 @@ def test_snapshot_removes_only_stale_temp_files(live_db: tuple[Path, sqlite3.Con
     live = snapshot.with_name(snapshot.name + ".live.tmp")
     live.write_bytes(b"another writer's copy in progress")
 
-    assert write_snapshot(db, snapshot)
+    assert write_snapshot(db, snapshot) is SnapshotOutcome.WRITTEN
 
     assert row_count(snapshot) == COMMITTED_ROWS
     assert not stale.exists()
@@ -146,24 +162,24 @@ def test_snapshot_removes_only_stale_temp_files(live_db: tuple[Path, sqlite3.Con
 def test_overlapping_writers_each_publish_a_complete_snapshot(
     live_db: tuple[Path, sqlite3.Connection], tmp_path: Path
 ) -> None:
-    """A backup hook racing a shutdown snapshot must never publish a half-written file."""
+    """Two backups racing must never publish a half-written file."""
     db, writer = live_db
     writer.close()
-    snapshot = tmp_path / "hassette-snapshot.db"
+    snapshot = tmp_path / "hassette-state.snapshot.db"
 
     with ThreadPoolExecutor(max_workers=OVERLAPPING_WRITERS) as pool:
         results = list(pool.map(lambda _: write_snapshot(db, snapshot), range(OVERLAPPING_WRITERS)))
 
-    assert results == [True] * OVERLAPPING_WRITERS
+    assert results == [SnapshotOutcome.WRITTEN] * OVERLAPPING_WRITERS
     assert integrity(snapshot) == "ok"
     assert row_count(snapshot) == COMMITTED_ROWS
     assert temp_files(snapshot) == []
 
 
 def test_failed_snapshot_keeps_the_previous_snapshot(tmp_path: Path) -> None:
-    db = tmp_path / "hassette.db"
+    db = tmp_path / "hassette-state.db"
     db.write_bytes(b"this is not a database" * 100)
-    snapshot = tmp_path / "hassette-snapshot.db"
+    snapshot = tmp_path / "hassette-state.snapshot.db"
     snapshot.write_bytes(b"previous")
 
     with pytest.raises(sqlite3.DatabaseError):
@@ -176,11 +192,11 @@ def test_failed_snapshot_keeps_the_previous_snapshot(tmp_path: Path) -> None:
 def test_restore_copies_the_snapshot_when_the_database_is_missing(tmp_path: Path) -> None:
     source = tmp_path / "source.db"
     create_db(source, rows=3)
-    snapshot = tmp_path / "backup" / "hassette-snapshot.db"
+    snapshot = tmp_path / "backup" / "hassette-state.snapshot.db"
     write_snapshot(source, snapshot)
-    db = tmp_path / "hassette.db"
+    db = tmp_path / "hassette-state.db"
 
-    assert restore_snapshot(db, snapshot)
+    assert restore_snapshot(db, snapshot) is RestoreOutcome.RESTORED
 
     assert row_count(db) == 3
     assert snapshot.is_file()
@@ -190,13 +206,13 @@ def test_restore_deletes_stale_sidecars_before_placing_the_snapshot(tmp_path: Pa
     """SQLite replays a WAL left beside a replaced main file into it, so restore removes leftover sidecars."""
     source = tmp_path / "source.db"
     create_db(source, rows=3)
-    snapshot = tmp_path / "hassette-snapshot.db"
+    snapshot = tmp_path / "hassette-state.snapshot.db"
     write_snapshot(source, snapshot)
-    db = tmp_path / "hassette.db"
+    db = tmp_path / "hassette-state.db"
     Path(f"{db}-wal").write_bytes(b"stale wal")
     Path(f"{db}-shm").write_bytes(b"stale shm")
 
-    assert restore_snapshot(db, snapshot)
+    assert restore_snapshot(db, snapshot) is RestoreOutcome.RESTORED
 
     assert not Path(f"{db}-wal").exists()
     assert not Path(f"{db}-shm").exists()
@@ -204,79 +220,213 @@ def test_restore_deletes_stale_sidecars_before_placing_the_snapshot(tmp_path: Pa
 
 
 def test_restore_never_replaces_an_existing_database(tmp_path: Path) -> None:
-    db = tmp_path / "hassette.db"
+    db = tmp_path / "hassette-state.db"
     db.write_bytes(b"live")
-    snapshot = tmp_path / "hassette-snapshot.db"
+    snapshot = tmp_path / "hassette-state.snapshot.db"
     snapshot.write_bytes(b"older snapshot")
 
-    assert not restore_snapshot(db, snapshot)
+    assert restore_snapshot(db, snapshot) is RestoreOutcome.LIVE_FILE_KEPT
 
     assert db.read_bytes() == b"live"
 
 
 def test_restore_without_a_snapshot_does_nothing(tmp_path: Path) -> None:
-    db = tmp_path / "hassette.db"
+    db = tmp_path / "hassette-state.db"
 
-    assert not restore_snapshot(db, tmp_path / "hassette-snapshot.db")
+    assert restore_snapshot(db, tmp_path / "hassette-state.snapshot.db") is RestoreOutcome.NO_SNAPSHOT
 
     assert not db.exists()
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [[], ["snapshot", "a.db"], ["vacuum", "a.db", "b.db"]],
-)
+def delete_live(db: Path) -> None:
+    """Delete a live database and its sidecars, as a Supervisor restore leaves an excluded file."""
+    for suffix in ("", "-wal", "-shm"):
+        Path(f"{db}{suffix}").unlink(missing_ok=True)
+
+
+def tag_cache_dir(directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / CACHEDIR_TAG).write_bytes(CACHEDIR_TAG_SIGNATURE + b"\n# a tool's cache\n")
+
+
+@pytest.fixture
+def data_dir(tmp_path: Path) -> Path:
+    """A data_dir with the state DB, a one-segment and a two-segment cache key, and the telemetry DB."""
+    root = tmp_path / "data"
+    create_db(root / "hassette-state.db", rows=1)
+    create_db(root / "lights" / "cache" / "cache.db", rows=2)
+    create_db(root / "climate" / "upstairs" / "cache" / "cache.db", rows=3)
+    create_db(root / "hassette.db", rows=4)
+    return root
+
+
+def test_snapshot_names_never_match_the_addon_exclude_patterns(data_dir: Path) -> None:
+    """A snapshot matching an exclude would be silently dropped from the backup along with its live file."""
+    owned = owned_files_to_snapshot(data_dir)
+
+    for file in owned:
+        backup_path = PurePosixPath("/data") / file.snapshot.relative_to(data_dir)
+        live_path = PurePosixPath("/data") / file.live.relative_to(data_dir)
+        assert not any(backup_path.match(pattern) for pattern in ADDON_EXCLUDE_PATTERNS), backup_path
+        assert any(live_path.match(pattern) for pattern in ADDON_EXCLUDE_PATTERNS), live_path
+
+
+def test_snapshot_enumerates_the_state_db_and_every_cache_at_any_depth(data_dir: Path) -> None:
+    owned = owned_files_to_snapshot(data_dir)
+
+    assert {file.live.relative_to(data_dir).as_posix() for file in owned} == {
+        "hassette-state.db",
+        "lights/cache/cache.db",
+        "climate/upstairs/cache/cache.db",
+    }
+    assert all(file.snapshot == snapshot_path_for(file.live) for file in owned)
+    assert snapshot_path_for(data_dir / "x" / "cache" / "cache.db").name == "cache.snapshot.db"
+    assert snapshot_path_for(data_dir / "hassette-state.db").name == "hassette-state.snapshot.db"
+
+
+def test_a_tagged_cache_dir_directly_under_data_dir_is_skipped(data_dir: Path) -> None:
+    """The add-on's uv cache carries a CACHEDIR.TAG at /data/uv_cache; nothing beneath it is owned state."""
+    create_db(data_dir / "uv_cache" / "cache" / "cache.db", rows=1)
+    tag_cache_dir(data_dir / "uv_cache")
+
+    lives = {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+
+    assert "uv_cache/cache/cache.db" not in lives
+
+
+def test_a_tag_deeper_in_an_apps_data_does_not_drop_its_cache(data_dir: Path) -> None:
+    tag_cache_dir(data_dir / "climate" / "upstairs")
+
+    lives = {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+
+    assert "climate/upstairs/cache/cache.db" in lives
+
+
+def test_a_tag_file_without_the_signature_does_not_prune(data_dir: Path) -> None:
+    (data_dir / "lights" / CACHEDIR_TAG).write_text("not a cache tag")
+
+    lives = {file.live.relative_to(data_dir).as_posix() for file in owned_files_to_snapshot(data_dir)}
+
+    assert "lights/cache/cache.db" in lives
+
+
+def test_restore_recognizes_only_the_two_snapshot_names(data_dir: Path) -> None:
+    """An app's own ``*.snapshot.db`` is never restored over its neighbour."""
+    (data_dir / "lights" / "cache" / "cache.snapshot.db").write_bytes(b"snapshot")
+    (data_dir / "lights" / "cache" / "readings.snapshot.db").write_bytes(b"an app's own file")
+    (data_dir / "lights" / "cache.snapshot.db").write_bytes(b"not inside a cache dir")
+
+    owned = owned_files_to_restore(data_dir)
+
+    assert owned == [
+        OwnedFile(data_dir / "hassette-state.db", data_dir / "hassette-state.snapshot.db"),
+        OwnedFile(data_dir / "lights" / "cache" / "cache.db", data_dir / "lights" / "cache" / "cache.snapshot.db"),
+    ]
+
+
+def test_snapshot_then_restore_brings_back_every_owned_file_and_not_telemetry(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A Supervisor restore empties /data and extracts everything but the excluded live files."""
+    assert main(["snapshot", str(data_dir)]) == 0
+    for live in [file.live for file in owned_files_to_snapshot(data_dir)] + [data_dir / "hassette.db"]:
+        delete_live(live)
+    capsys.readouterr()
+
+    assert main(["restore", str(data_dir)]) == 0
+
+    assert row_count(data_dir / "hassette-state.db") == 1
+    assert row_count(data_dir / "lights" / "cache" / "cache.db") == 2
+    assert row_count(data_dir / "climate" / "upstairs" / "cache" / "cache.db") == 3
+    assert not (data_dir / "hassette.db").exists()
+    assert not (data_dir / "hassette.snapshot.db").exists()
+    out = capsys.readouterr().out
+    assert out.count(": restored from the snapshot taken ") == 3
+
+
+def test_restore_is_per_file_so_an_interrupted_restore_finishes_on_the_next_start(data_dir: Path) -> None:
+    """One live file present (restored before an interruption) doesn't stop the rest being restored."""
+    assert main(["snapshot", str(data_dir)]) == 0
+    lights = data_dir / "lights" / "cache" / "cache.db"
+    delete_live(lights)
+
+    assert main(["restore", str(data_dir)]) == 0
+
+    assert row_count(lights) == 2
+    assert row_count(data_dir / "hassette-state.db") == 1
+
+
+def test_restore_reports_each_files_outcome(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["restore", str(tmp_path)]) == 0
+    assert f"{tmp_path / 'hassette-state.db'}: no snapshot" in capsys.readouterr().out
+
+
+def test_restore_keeps_present_live_files(data_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["snapshot", str(data_dir)]) == 0
+    capsys.readouterr()
+    assert main(["restore", str(data_dir)]) == 0
+
+    out = capsys.readouterr().out
+    assert f"{data_dir / 'hassette-state.db'}: live file kept" in out
+    assert f"{data_dir / 'lights' / 'cache' / 'cache.db'}: live file kept" in out
+
+
+def test_snapshot_reports_each_file_written(data_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["snapshot", str(data_dir)]) == 0
+
+    out = capsys.readouterr().out
+    assert f"{data_dir / 'hassette-state.db'}: written" in out
+    assert f"{data_dir / 'climate' / 'upstairs' / 'cache' / 'cache.db'}: written" in out
+
+
+def test_one_failed_snapshot_fails_the_run_after_the_others_are_written(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Any failure fails backup_pre (D6), and the failure line names the file."""
+    broken = data_dir / "lights" / "cache" / "cache.db"
+    for suffix in ("-wal", "-shm"):
+        Path(f"{broken}{suffix}").unlink(missing_ok=True)
+    broken.write_bytes(b"this is not a database" * 100)
+
+    assert main(["snapshot", str(data_dir)]) == 1
+
+    err = capsys.readouterr().err
+    assert f"couldn't snapshot {broken}" in err
+    assert (data_dir / "hassette-state.snapshot.db").is_file()
+    assert (data_dir / "climate" / "upstairs" / "cache" / "cache.snapshot.db").is_file()
+
+
+def test_one_failed_restore_fails_the_run(data_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    main(["snapshot", str(data_dir)])
+    state = data_dir / "hassette-state.db"
+    delete_live(state)
+    # a directory where the restore's temp file goes makes the copy fail
+    (data_dir / "hassette-state.db.restore-tmp").mkdir()
+    capsys.readouterr()
+
+    assert main(["restore", str(data_dir)]) == 1
+
+    assert f"couldn't restore {state}" in capsys.readouterr().err
+    assert not state.exists()
+
+
+def test_an_empty_data_dir_has_nothing_to_snapshot(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["snapshot", str(tmp_path)]) == 0
+    assert "nothing to snapshot" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("argv", [[], ["snapshot"], ["snapshot", "a", "b"], ["vacuum", "a"]])
 def test_main_rejects_bad_arguments(argv: list[str]) -> None:
     assert main(argv) == 2
 
 
-def test_main_snapshot_failure_exits_1(tmp_path: Path) -> None:
-    db = tmp_path / "hassette.db"
-    db.write_bytes(b"this is not a database" * 100)
-
-    assert main(["snapshot", str(db), str(tmp_path / "hassette-snapshot.db")]) == 1
-
-
-def test_main_snapshot_and_restore_round_trip(tmp_path: Path) -> None:
-    db = tmp_path / "hassette.db"
-    create_db(db, rows=3)
-    snapshot = tmp_path / "backup" / "hassette-snapshot.db"
-
-    assert main(["snapshot", str(db), str(snapshot)]) == 0
-    db.unlink()
-    assert main(["restore", str(db), str(snapshot)]) == 0
-
-    assert row_count(db) == 3
-
-
-def test_main_succeeds_when_there_is_nothing_to_do(tmp_path: Path) -> None:
-    db = tmp_path / "hassette.db"
-    snapshot = tmp_path / "hassette-snapshot.db"
-
-    assert main(["snapshot", str(db), str(snapshot)]) == 0
-    assert main(["restore", str(db), str(snapshot)]) == 0
-
-    assert not db.exists()
-    assert not snapshot.exists()
-
-
-def test_main_restore_failure_exits_1(tmp_path: Path) -> None:
-    snapshot = tmp_path / "hassette-snapshot.db"
-    snapshot.write_bytes(b"snapshot")
-    db = tmp_path / "no-such-dir" / "hassette.db"  # the copy can't be written here
-
-    assert main(["restore", str(db), str(snapshot)]) == 1
-
-
-def test_module_entry_point_writes_and_restores(tmp_path: Path) -> None:
+def test_module_entry_point_writes_and_restores(data_dir: Path) -> None:
     """The add-on's backup_pre.sh and run.sh call the module with `python -m`."""
-    source = tmp_path / "hassette.db"
-    create_db(source, rows=3)
-    snapshot = tmp_path / "backup" / "hassette-snapshot.db"
     module = [sys.executable, "-m", "hassette.core.database_snapshot_cli"]
+    state = data_dir / "hassette-state.db"
 
-    subprocess.run([*module, "snapshot", str(source), str(snapshot)], check=True, timeout=60)
-    source.unlink()
-    subprocess.run([*module, "restore", str(source), str(snapshot)], check=True, timeout=60)
+    subprocess.run([*module, "snapshot", str(data_dir)], check=True, timeout=60)
+    delete_live(state)
+    subprocess.run([*module, "restore", str(data_dir)], check=True, timeout=60)
 
-    assert row_count(source) == 3
+    assert row_count(state) == 1

@@ -10,6 +10,7 @@ import pytest
 from hassette.config.config import HassetteConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DOCKERFILE = REPO_ROOT / "Dockerfile"
 ADDON_DOCKERFILE = REPO_ROOT / "docker" / "addon" / "Dockerfile"
 ADDON_RUN_SH = REPO_ROOT / "docker" / "addon" / "run.sh"
 ADDON_BACKUP_PRE_SH = REPO_ROOT / "docker" / "addon" / "backup_pre.sh"
@@ -86,7 +87,6 @@ def test_pinned_settings_outrank_hassette_toml(monkeypatch: pytest.MonkeyPatch, 
         'token = "toml-token"\n'
         "[hassette.database]\n"
         'path = "/config/other.db"\n'
-        'shutdown_snapshot_path = "/config/other-snapshot.db"\n'
         "[hassette.logging]\n"
         'log_format = "json"\n'
         "[hassette.web_api]\n"
@@ -114,7 +114,6 @@ def test_pinned_settings_outrank_hassette_toml(monkeypatch: pytest.MonkeyPatch, 
     assert config.token is not None
     assert config.token.get_secret_value() == "supervisor-token"
     assert config.database.path == Path("/data/hassette.db")
-    assert config.database.shutdown_snapshot_path == Path("/data/backup/hassette-snapshot.db")
     assert config.logging.log_format == "compact"
     assert (web_api.host, web_api.port) == ("0.0.0.0", 8126)
     assert web_api.run
@@ -124,22 +123,33 @@ def test_pinned_settings_outrank_hassette_toml(monkeypatch: pytest.MonkeyPatch, 
     assert web_api.token_file == Path("/config/.web_api_token")
 
 
-def test_backup_hook_snapshots_the_paths_run_sh_pins() -> None:
-    """backup_pre.sh runs with the image's environment, not run.sh's exports, so its literal paths must name the
-    database hassette opens and the snapshot run.sh restores (D10).
+def test_backup_hook_and_restore_use_the_images_data_dir() -> None:
+    """backup_pre.sh runs with the image's environment, not run.sh's exports, so both scripts pass a literal data
+    directory to the snapshot CLI; it must be the data_dir the image gives hassette (spec 165).
     """
-    pins = dict(HASSETTE_EXPORT.findall(ADDON_RUN_SH.read_text(encoding="utf-8")))
+    data_dir = re.search(r"HASSETTE__DATA_DIR=(\S+)", DOCKERFILE.read_text(encoding="utf-8"))
+    assert data_dir is not None, "the image no longer sets HASSETTE__DATA_DIR"
     hook = ADDON_BACKUP_PRE_SH.read_text(encoding="utf-8")
+    script = ADDON_RUN_SH.read_text(encoding="utf-8")
 
-    assert f'DB_PATH="{pins["HASSETTE__DATABASE__PATH"]}"' in hook
-    assert f'SNAPSHOT_PATH="{pins["HASSETTE__DATABASE__SHUTDOWN_SNAPSHOT_PATH"]}"' in hook
+    assert f'DATA_DIR="{data_dir[1]}"' in hook
+    assert '-m hassette.core.database_snapshot_cli snapshot "${DATA_DIR}"' in hook
+    assert f"-m hassette.core.database_snapshot_cli restore {data_dir[1]} " in script
     assert os.access(ADDON_BACKUP_PRE_SH, os.X_OK), "Supervisor execs backup_pre.sh directly"
 
 
 def test_snapshot_restore_runs_before_hassette_starts() -> None:
-    """A restored snapshot has to be in place before hassette opens (or creates) the database (D10)."""
+    """Restored snapshots have to be in place before hassette opens (or creates) the owned files (spec 165)."""
     script = ADDON_RUN_SH.read_text(encoding="utf-8")
 
     restore = script.index('"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore')
 
     assert restore < script.index("exec /app/scripts/docker_start.sh")
+
+
+def test_start_removes_the_old_telemetry_snapshot() -> None:
+    """Nothing writes or restores the pre-spec-165 telemetry snapshot, so start deletes it before backups carry it."""
+    script = ADDON_RUN_SH.read_text(encoding="utf-8")
+
+    assert "rm -f /data/backup/hassette-snapshot.db /data/backup/hassette-snapshot.db.*.tmp\n" in script
+    assert "rmdir /data/backup 2>/dev/null || true\n" in script

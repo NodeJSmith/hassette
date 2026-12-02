@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Home Assistant add-on's entrypoint (design/specs/129-ha-addon-v01/design.md, D4). It seeds an empty
-# config folder, pins the settings the add-on owns, restores the database after a backup restore, maps the
+# config folder, pins the settings the add-on owns, restores stored state after a backup restore, maps the
 # add-on options, then hands off to the image's own docker_start.sh. Values hassette resolves itself (config
 # locations, the token's contents) are never computed here.
 
@@ -60,17 +60,20 @@ export HASSETTE__WEB_API__RUN_UI=true
 export HASSETTE__WEB_API__AUTH_ENABLED=true
 export HASSETTE__WEB_API__TOKEN_FILE=/config/.web_api_token
 export HASSETTE__DATABASE__PATH=/data/hassette.db
-export HASSETTE__DATABASE__SHUTDOWN_SNAPSHOT_PATH=/data/backup/hassette-snapshot.db
 # Supervisor gives the container no TTY, so "auto" would pick JSON; the Log tab is read by people, often on a phone.
 export HASSETTE__LOGGING__LOG_FORMAT=compact
 
-# Backups exclude the live database files and carry the snapshot backup_pre.sh (or the last clean stop) wrote.
-# A restore empties /data first, so a missing database beside a snapshot means one just happened; the
-# snapshot becomes the database (D10).
-"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore \
-    "${HASSETTE__DATABASE__PATH}" "${HASSETTE__DATABASE__SHUTDOWN_SNAPSHOT_PATH}" \
-    || addon_halt "couldn't restore the database from the backup's snapshot" \
+# Backups exclude the live owned-state files and carry the snapshots backup_pre.sh wrote beside them. A restore
+# empties /data first, so each owned file missing beside its snapshot is restored from it; one that fails halts
+# the start, and the next start restores whatever is still missing (spec 165). The /data literal matches backup_pre.sh's and the image's HASSETTE__DATA_DIR
+# (tests/unit/test_addon_image.py).
+"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore /data \
+    || addon_halt "couldn't restore hassette's stored state from the backup's snapshots" \
         "Restart the add-on from its page; if that doesn't help, report it at ${ISSUES_URL}"
+# The telemetry snapshot earlier versions wrote; nothing writes or restores it now, and backups would carry it.
+# Migration-only: remove once no supported add-on version predates spec 165.
+rm -f /data/backup/hassette-snapshot.db /data/backup/hassette-snapshot.db.*.tmp
+rmdir /data/backup 2>/dev/null || true
 
 # Add-on options (D9). Supervisor validates them against config.yaml's schema before the start, and the
 # image has no jq, so the venv's Python prints them as shell-quoted assignments.

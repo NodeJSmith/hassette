@@ -109,11 +109,3 @@ def test_a_task_whose_cancellation_cleanup_raises_is_reported_at_warning_without
     assert "WARNING Task raiser raised during the exit cancellation" in err
     assert "RuntimeError: flush failed" in err
     assert "ERROR" not in err
-
-
-def test_the_shutdown_snapshot_is_waited_for_not_cancelled() -> None:
-    code, err = run_child("snapshot")
-
-    assert code == 0
-    assert "snapshot written" in err
-    assert "ERROR" not in err
