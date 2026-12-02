@@ -11,18 +11,61 @@ protects INFO and above and the DEBUG target makes persisted DEBUG lines the fir
 The age pass walks targets by ``priority`` too, so it reaches the DEBUG target first and ``log
 records`` finds no expired DEBUG rows unless the DEBUG target hit its per-cycle batch cap.
 
+:data:`TABLE_CLASSES` classifies every table the ``migrations_sql/`` chain leaves in ``hassette.db``,
+and only telemetry tables may be retention or failsafe targets.
+
 The WHERE-clause builders live here too, since they read nothing but ``RetentionTarget`` fields.
 """
 
 import typing
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any, Literal
 
 from hassette_wire import SourceTier
 
 if typing.TYPE_CHECKING:
     from hassette.config.config import HassetteConfig
+
+
+class TableClass(StrEnum):
+    """What a ``hassette.db`` table holds, which decides how its rows may be deleted.
+
+    Every class is observed state: regenerable from the running process, its app code or its config, so
+    deleting ``hassette.db`` costs history and nothing else. Owned state (data that originates in storage,
+    such as app-declared entity values) never goes in ``hassette.db``; it lives in ``hassette-state.db``.
+    See ``design/research/2026-11-19-persistence-model/research.md``.
+    """
+
+    TELEMETRY = "telemetry"
+    """Append-only records of what the process did. The only class retention and the size failsafe
+    may target."""
+    REGISTRATION = "registration"
+    """Identity rows upserted from app code or config (listeners, jobs, manifests). Pruned by the
+    parent guard or reconcile once nothing references them, never by age or size."""
+    PROJECTION = "projection"
+    """Current status projected from process memory, rewritten on each projection run and deleted
+    with its session."""
+
+
+TABLE_CLASSES: dict[str, TableClass] = {
+    "sessions": TableClass.TELEMETRY,
+    "executions": TableClass.TELEMETRY,
+    "log_records": TableClass.TELEMETRY,
+    "blocking_events": TableClass.TELEMETRY,
+    "api_writes": TableClass.TELEMETRY,
+    "listener_misses": TableClass.TELEMETRY,
+    "lifecycle_events": TableClass.TELEMETRY,
+    "listeners": TableClass.REGISTRATION,
+    "scheduled_jobs": TableClass.REGISTRATION,
+    "app_manifests": TableClass.REGISTRATION,
+}
+"""Class of every table the ``migrations_sql/`` chain leaves in ``hassette.db``.
+
+A migration that adds a table must add it here; ``tests/unit/core/test_table_classes.py`` fails
+otherwise. Owned state never goes in ``hassette.db`` (see :class:`TableClass`), so there is no
+class for it."""
 
 
 @dataclass(frozen=True)
