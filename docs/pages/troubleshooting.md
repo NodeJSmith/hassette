@@ -139,7 +139,7 @@ pyright
 
 ## Handler Registration Fails
 
-**[`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError].** All bus registration methods require a `name=` parameter. Leaving it out raises Python's `TypeError`; passing an empty name raises this error at registration time. Add a stable, descriptive name:
+**[`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError].** `bus.on()` and every `bus.on_*()` registration method require a `name=` parameter (`wait_for` generates its own). Leaving it out raises Python's `TypeError`; passing an empty name raises this error at registration time. Add a stable, descriptive name:
 
 ```python
 await self.bus.on_state_change("light.kitchen", handler=self.on_light_change, name="kitchen_light")
@@ -203,7 +203,7 @@ See also: [App Cache](core-concepts/cache/patterns.md#troubleshooting).
 
 ## Cache File Refused {#cache-file-refused}
 
-**An app fails to start with `StoreRefusedError`.** The log line reads `Refused to open cache database <path>: corrupt` or `... too_new: found N, supported M`. Hassette never deletes, moves or recreates the file, and adds no tables or rows to it. Every instance that shares the file fails the same way, and the other apps keep running.
+**An app fails to start with `StoreRefusedError`.** The log line reads `Refused to open cache database <path>: the file is corrupt or not a SQLite database` or `... written by a newer Hassette (schema version N; this version reads up to M)`. Hassette never deletes, moves or recreates the file, and adds no tables or rows to it. Every instance that shares the file fails the same way, and the other apps keep running.
 
 - **`corrupt`**: SQLite reports the file as damaged, or as not a database at all. Stop Hassette, then restore the file from a backup, or delete it to start that app's cache empty.
 - **`too_new`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version. Otherwise stop Hassette, then restore an older copy from a backup, or delete the file.
@@ -216,15 +216,15 @@ The file is at `{data_dir}/{app_key}/{instance_name}/cache/cache.db`, or `{data_
 
 **Apps that declare entities fail to start with `StoreRefusedError`.** Hassette keeps the switches, sensors and binary sensors apps declare with [`self.integration`](core-concepts/apps/integration-entities.md) in `{data_dir}/hassette-state.db`. Hassette never deletes, moves or recreates this file. If it can't use it, one ERROR at startup says why, and every app instance that declares entities fails with the same error. Apps that declare none keep running.
 
-- **`Refused to open entity state database <path>: corrupt`**: SQLite reports the file as damaged, or as not a database at all.
-- **`... too_new: found N, supported M`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version.
-- **`Refused the stored entities of app instance '<app_key>/<instance_name>' in <path>: corrupt`**: the rest of the file is fine, but this one instance's stored entities don't parse. Only that instance fails.
+- **`Refused to open entity state database <path>: the file is corrupt or not a SQLite database`**: SQLite reports the file as damaged, or as not a database at all.
+- **`... written by a newer Hassette (schema version N; this version reads up to M)`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version.
+- **`Refused the stored entities of app instance '<app_key>/<instance_name>' in <path>: its stored document doesn't parse`**: the rest of the file is fine, but this one instance's stored entities don't parse. Only that instance fails.
 
 To fix it by hand, stop Hassette first. Deleting the file while Hassette runs changes nothing you can see: Hassette keeps writing to the open file. Then do one of these:
 
 - Restore `hassette-state.db` from a backup.
 - Reset every declared value: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` together. Apps set their values again when they start.
-- Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found):
+- Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found).:
 
     ```bash
     python -c "import sqlite3; c = sqlite3.connect('hassette-state.db'); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"

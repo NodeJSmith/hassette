@@ -55,7 +55,7 @@ async def test_garbage_file_is_refused_as_corrupt_and_left_unchanged(tmp_path: P
     assert err.found is None
     assert isinstance(err.__cause__, sqlite3.DatabaseError)
     assert err.__cause__.sqlite_errorname == "SQLITE_NOTADB"
-    assert f"Refused to open cache database {db_path}: corrupt" in str(err)
+    assert f"Refused to open cache database {db_path}: the file is corrupt or not a SQLite database" in str(err)
     assert "stop Hassette" in str(err)
     assert db_path.read_bytes() == GARBAGE
 
@@ -93,7 +93,8 @@ async def test_too_new_file_is_refused_and_its_rows_stay_readable(tmp_path: Path
     assert (err.found, err.supported) == (SUPPORTED_SCHEMA_VERSION + 1, SUPPORTED_SCHEMA_VERSION)
     expected = (
         f"Refused to open cache database {db_path}: "
-        f"too_new: found {SUPPORTED_SCHEMA_VERSION + 1}, supported {SUPPORTED_SCHEMA_VERSION}"
+        f"written by a newer Hassette (schema version {SUPPORTED_SCHEMA_VERSION + 1}; "
+        f"this version reads up to {SUPPORTED_SCHEMA_VERSION})"
     )
     assert expected in str(err)
     assert "Upgrade Hassette" in str(err)

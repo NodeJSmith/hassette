@@ -86,13 +86,20 @@ class StoreRefusedError(HassetteError):
         found: int | None = None,
         supported: int | None = None,
     ) -> None:
-        problem = f"too_new: found {found}, supported {supported}" if reason == "too_new" else reason
         if instance is None:
+            problem = (
+                f"written by a newer Hassette (schema version {found}; this version reads up to {supported})"
+                if reason == "too_new"
+                else "the file is corrupt or not a SQLite database"
+            )
             message = f"Refused to open {STORE_LABELS[store]} {path}: {problem}"
             suggestion = REFUSAL_SUGGESTIONS[(store, reason)]
         else:
             app_key, instance_name = instance
-            message = f"Refused the stored entities of app instance '{app_key}/{instance_name}' in {path}: {problem}"
+            message = (
+                f"Refused the stored entities of app instance '{app_key}/{instance_name}' in {path}:"
+                " its stored document doesn't parse"
+            )
             suggestion = INSTANCE_REFUSAL_SUGGESTION
         super().__init__(message)
         self.path = path
