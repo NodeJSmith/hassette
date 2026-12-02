@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import inspect
 import sqlite3
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -420,6 +421,45 @@ async def test_submit_queue_full_wait_is_bounded_by_timeout(
         assert service.write_queue.waiting_submits == 0
     finally:
         filler.close()
+
+
+@pytest.mark.parametrize("restart", [False, True], ids=["torn_down", "restarted"])
+async def test_submit_waiting_for_capacity_when_the_queue_is_torn_down_never_runs_its_write(
+    initialized_service_with_worker: DatabaseService, restart: bool
+) -> None:
+    """A put() that completes onto a queue force_close() detached is rejected and its coroutine closed.
+
+    force_close() frees the slots it empties, which wakes a submit() waiting for capacity. Its put() then lands on the
+    detached queue, which no worker will ever read, even when a restart has started a new queue and worker.
+    """
+    service = initialized_service_with_worker
+    assert service.write_queue.worker is not None
+    service.write_queue.worker.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await service.write_queue.worker
+    small_queue: asyncio.Queue = asyncio.Queue(maxsize=1)
+    small_queue.put_nowait((async_noop(), None))
+    service.write_queue.queue = small_queue
+    ran: list[int] = []
+
+    async def stranded_write() -> None:
+        ran.append(1)
+
+    write = stranded_write()
+    caller = asyncio.create_task(service.submit(write))
+    await wait_for(lambda: service.write_queue.waiting_submits == 1, desc="submit() is waiting for capacity")
+
+    service.write_queue.force_close()
+    if restart:
+        service.write_queue.start(maxsize=1)
+
+    try:
+        with pytest.raises(RuntimeError, match=r"submit\(\) called after shutdown"):
+            await asyncio.wait_for(caller, timeout=5)
+    finally:
+        service.write_queue.force_close()
+    assert inspect.getcoroutinestate(write) == inspect.CORO_CLOSED
+    assert ran == []
 
 
 async def test_enqueue_storm_cannot_starve_a_waiting_submit(

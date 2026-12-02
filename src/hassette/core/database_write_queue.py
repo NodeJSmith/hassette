@@ -106,8 +106,8 @@ class WriteQueue:
     async def close(self, timeout: float) -> None:
         """Stop accepting jobs, wait up to ``timeout`` for the queued ones, then stop the worker.
 
-        Jobs still queued after the timeout are closed without running, and their ``submit()`` callers see
-        their futures cancelled.
+        Jobs still queued after the timeout are closed without running, with one ERROR naming the queue and how many
+        it abandoned, and their ``submit()`` callers see their futures cancelled.
         """
         queue = detach_write_queue(self)
         try:
@@ -142,11 +142,13 @@ class WriteQueue:
         except TimeoutError:
             # qsize() excludes the item the worker already dequeued, which the caller's cancel()
             # abandons too — so it is a floor, not the total.
-            self.logger.warning(
-                "Write queue did not drain within %.2fs — abandoning %d queued write(s) "
+            self.logger.error(
+                "%s write queue did not drain within %.2fs — abandoning %d queued write(s) "
                 "plus any write already in flight",
+                self.label,
                 timeout,
                 queue.qsize(),
+                extra={"queue": self.label, "abandoned_writes": queue.qsize()},
             )
 
     def close_remaining_items(self, queue: "asyncio.Queue[WriteQueueItem] | None") -> None:
@@ -197,6 +199,7 @@ class WriteQueue:
         if (queue := self.queue) is None:  # captured once -- enqueue() has no await, needs no capture
             coro.close()
             raise build_queue_unavailable_error(self, "submit")
+        worker = self.worker  # the worker that reads `queue`; a restart replaces self.worker, not this one
         timeout = self.owner.hassette.config.database.write_submit_timeout_seconds
         # Shared deadline: the queue.put() below and the worker-start wait further down both
         # draw from it, so together they never exceed one write_submit_timeout_seconds wait.
@@ -221,6 +224,14 @@ class WriteQueue:
             raise
         finally:
             self.waiting_submits -= 1
+        if self.queue is not queue and (worker is None or worker.done() or worker.cancelling()):
+            # A teardown detached the queue while this caller waited for capacity, and no worker is left to run the
+            # job. (A worker still draining a graceful close() runs it like any queued job.) Cancelling the future
+            # first makes a worker that hasn't exited yet skip it; no await since put() returned, so it can't have
+            # started it.
+            future.cancel()
+            coro.close()
+            raise build_queue_unavailable_error(self, "submit")
         remaining = max(0.0, deadline - asyncio.get_running_loop().time())
         try:
             # asyncio.wait, unlike wait_for, never cancels the future on timeout, so a write that
