@@ -640,7 +640,7 @@ async def test_serve_retries_cleanup_after_dropped_enqueue(
     gates its own independent branch in serve().
 
     The queue is made full by swapping the attribute rather than by flooding the real one:
-    run_write_queue_worker() binds the queue object it drains when it starts, so the worker keeps
+    start() hands run_write_queue_worker() the queue object it drains, so the worker keeps
     draining the original while this stand-in stays full for the whole test, making every
     enqueue() hit QueueFull deterministically. update_heartbeat() is stubbed out for the same
     reason -- it reaches the queue through submit(), which *blocks* on a full queue rather

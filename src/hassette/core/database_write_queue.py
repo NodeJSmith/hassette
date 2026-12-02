@@ -95,8 +95,11 @@ class WriteQueue:
         wave-based child shutdown begins, killing the worker before the owner's ``on_shutdown()`` can drain the
         queue. The owner stops it instead, through ``close()`` or ``force_close()``.
         """
-        self.queue = asyncio.Queue(maxsize=maxsize)
-        self.worker = create_lifecycle_task(run_write_queue_worker(self), name=f"write_worker:{self.owner.unique_name}")
+        queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=maxsize)
+        self.queue = queue
+        self.worker = create_lifecycle_task(
+            run_write_queue_worker(self, queue), name=f"write_worker:{self.owner.unique_name}"
+        )
         self.worker.add_done_callback(lambda task: log_worker_exit(self, task))
 
     def record_progress(self) -> None:
@@ -293,17 +296,17 @@ class WriteQueue:
         return True
 
 
-async def run_write_queue_worker(write_queue: WriteQueue) -> None:
-    """Run ``write_queue``'s jobs one at a time, in order.
+async def run_write_queue_worker(write_queue: WriteQueue, queue: "asyncio.Queue[WriteQueueItem]") -> None:
+    """Run the jobs on ``queue`` one at a time, in order.
+
+    ``queue`` is passed in rather than read from ``write_queue.queue``: a ``close()`` before the worker's first step
+    detaches that attribute, and the worker must still drain the jobs accepted before it.
 
     Each item is a (coroutine, future) pair. If future is not None, the coroutine's result (or exception) is
     delivered through it. If future is None, any exception is logged and the worker continues.
 
     The loop runs until cancelled by ``WriteQueue.close()`` or ``force_close()``.
     """
-    if write_queue.queue is None:
-        raise RuntimeError("run_write_queue_worker() started before start() created the queue")
-    queue = write_queue.queue
     while True:
         coro, future = await queue.get()
         if future is not None and future.cancelled():
@@ -341,9 +344,9 @@ def log_worker_exit(write_queue: WriteQueue, task: "asyncio.Task[None]") -> None
 
     The worker bypasses TaskBucket entirely (see ``WriteQueue.start()``), so ``TaskBucket.add()``'s own done
     callback -- the only other place a worker crash gets logged and forwarded to the installed exception
-    recorders -- never runs for it. Without this callback, a worker crash (e.g. the ``RuntimeError`` guard in
-    ``run_write_queue_worker()``, or a ``ValueError`` from ``queue.task_done()``) would go completely unlogged, and
-    every later ``submit()`` would sit out its full queue timeout awaiting a future no worker will ever resolve.
+    recorders -- never runs for it. Without this callback, a worker crash (e.g. a ``ValueError`` from
+    ``queue.task_done()``) would go completely unlogged, and every later ``submit()`` would sit out its full queue
+    timeout awaiting a future no worker will ever resolve.
     """
     if task.cancelled():
         return

@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import inspect
+import logging
 import sqlite3
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -102,6 +103,30 @@ async def test_force_terminal_cancels_untracked_db_worker(
     with contextlib.suppress(asyncio.CancelledError):
         await task
     assert task.cancelled()
+
+
+async def test_close_before_the_worker_first_runs_still_runs_queued_writes(
+    service: DatabaseService, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A close() in the same loop turn as start() still runs the jobs accepted before it.
+
+    close() detaches the queue before the worker's first step, so a worker that looked the queue up
+    on the WriteQueue found None, crashed, and left drain() to time out and discard the job.
+    """
+    completed: list[int] = []
+
+    async def coro() -> None:
+        completed.append(1)
+
+    write_queue = service.write_queue
+    # No await between start(), enqueue() and close(): the worker hasn't had a loop turn yet.
+    write_queue.start(maxsize=10)
+    assert write_queue.enqueue(coro())
+
+    await write_queue.close(timeout=1.0)
+
+    assert completed == [1]
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
 async def test_force_terminal_drains_write_queue(
@@ -480,8 +505,9 @@ async def test_enqueue_storm_cannot_starve_a_waiting_submit(
     service.write_queue.worker.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await service.write_queue.worker
-    service.write_queue.queue = asyncio.Queue(maxsize=2)
-    service.write_queue.worker = asyncio.create_task(run_write_queue_worker(service.write_queue))
+    tiny_queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=2)
+    service.write_queue.queue = tiny_queue
+    service.write_queue.worker = asyncio.create_task(run_write_queue_worker(service.write_queue, tiny_queue))
 
     stop = asyncio.Event()
 
