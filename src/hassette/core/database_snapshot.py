@@ -99,6 +99,10 @@ def find_in_cache_dirs(data_dir: Path, filename: str) -> Iterator[Path]:
     holding a ``CACHEDIR.TAG`` (the add-on's uv cache) is skipped; a tag any deeper is ignored, so a tool's cache
     marker inside an app's data can't drop that app's cache from backups. Symlinked directories are not followed.
 
+    ``os.walk`` treats an entry whose type can't be read (``DirEntry.is_dir()`` raising) as a file without calling
+    ``onerror``, so such a directory's caches are skipped. That needs a filesystem whose directory listing omits
+    entry types; the add-on's ext4 ``/data`` reports them.
+
     Raises:
         OSError: a directory couldn't be listed (other than one that vanished mid-walk). Skipping it would leave
             its caches out of the backup silently, since backups exclude the live files.
@@ -213,7 +217,9 @@ def restore_snapshot(db_path: Path, snapshot_path: Path) -> RestoreOutcome:
     until a backup writes a new one, it is the only copy.
 
     Raises:
-        OSError: the copy failed; the live file is still missing, so the next start tries again.
+        OSError: the copy failed, and the live file is still missing, so the next start tries again. Or the
+            directory flush after the rename failed: the restored file stays in place and its content is already
+            on disk, so a power cut can only undo the rename, leaving the live file missing for the next start.
     """
     if stat_or_none(db_path, follow_symlinks=False) is not None:
         return RestoreOutcome.LIVE_FILE_KEPT
