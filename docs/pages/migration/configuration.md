@@ -16,6 +16,8 @@ AppDaemon splits configuration across two YAML files: `appdaemon.yaml` for globa
     --8<-- "pages/migration/snippets/config_migration_toml.toml"
     ```
 
+AppDaemon's `time_zone` becomes `timezone` (see [Timezone](../core-concepts/configuration/index.md#timezone)). Set it when Hassette runs in a different timezone than Home Assistant, such as a UTC Docker container. Without it, `run_daily` jobs fire at the wrong wall-clock time. `latitude`, `longitude`, `elevation` and `use_dictionary_unpacking` have no equivalent, so drop them. Handlers declare only the parameters they use, which replaces dictionary unpacking.
+
 The Home Assistant token is read from the `HASSETTE__TOKEN` environment variable or a `.env` file. It does not go in `hassette.toml`.
 
 ## Per-App Configuration
