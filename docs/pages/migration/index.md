@@ -49,7 +49,7 @@ If a feature you depend on is missing, [open an issue](https://github.com/NodeJS
 
 ## Common Pitfalls
 
-**`name=` is required on all bus subscriptions.** Omitting it raises `TypeError`; an empty name raises [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError]. Every `on_state_change`, `on_call_service`, and `on` call needs a stable string name.
+**`name=` is required on every `on` and `on_*` bus subscription.** Omitting it raises `TypeError`; an empty name raises [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError]. Every `on_state_change`, `on_call_service`, and `on` call needs a stable string name.
 
 **`self.api.*`, `self.bus.on_*`, and `self.scheduler.*` are async and must be awaited.** Forgetting `await` returns a coroutine object. Nothing is registered or called.
 

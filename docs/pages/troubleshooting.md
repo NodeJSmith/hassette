@@ -139,7 +139,7 @@ pyright
 
 ## Handler Registration Fails
 
-**[`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError].** All bus registration methods require a `name=` parameter. Leaving it out raises Python's `TypeError`; passing an empty name raises this error at registration time. Add a stable, descriptive name:
+**[`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError].** `bus.on()` and every `bus.on_*()` registration method require a `name=` parameter (`wait_for` generates its own). Leaving it out raises Python's `TypeError`; passing an empty name raises this error at registration time. Add a stable, descriptive name:
 
 ```python
 await self.bus.on_state_change("light.kitchen", handler=self.on_light_change, name="kitchen_light")
