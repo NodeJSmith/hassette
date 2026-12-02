@@ -45,11 +45,8 @@ def build_state_proxy(*, poll: bool = False) -> StateProxy:
     hassette._websocket_service = Mock()
     hassette.websocket_service = hassette._websocket_service
     configure_ready_websocket_mock(hassette.websocket_service, generation=1)
-    hassette.bus_service.add_listener = AsyncMock(return_value=1)
-    hassette.bus_service.remove_listeners_by_owner.return_value = None
     proxy_cls = StateProxy if poll else HarnessStateProxy
     proxy = proxy_cls(hassette, parent=hassette)
-    mark_ready(proxy.bus, reason="test bus ready")
     mark_ready(proxy.scheduler, reason="test scheduler ready")
     return proxy
 
@@ -133,7 +130,7 @@ async def test_pre_capability_event_does_not_unlock_partial_cold_cache() -> None
     await proxy.on_initialize()
     assert await proxy.wait_initial_state_capability(timeout=NO_SIGNAL_TIMEOUT) is False
 
-    await proxy.on_state_change(
+    await proxy.apply_state_change(
         make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
     )
 
@@ -145,6 +142,28 @@ async def test_pre_capability_event_does_not_unlock_partial_cold_cache() -> None
     await proxy.on_shutdown()
 
 
+async def test_state_change_before_event_intake_is_not_applied() -> None:
+    proxy = build_state_proxy()
+
+    await proxy.apply_state_change(
+        make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
+    )
+
+    assert proxy.accepting_state_changes is False
+    assert "light.kitchen" not in proxy.states
+
+
+async def test_state_change_after_shutdown_is_not_applied(state_proxy: StateProxy) -> None:
+    await state_proxy.on_shutdown()
+
+    await state_proxy.apply_state_change(
+        make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
+    )
+
+    assert state_proxy.accepting_state_changes is False
+    assert state_proxy.states == {}
+
+
 async def test_pre_capability_event_during_failed_initial_sync_keeps_cold_cache_blocked() -> None:
     proxy = build_state_proxy()
     snapshot_entered, release_snapshot, failing_snapshot = gated_get_states_raw_factory(error=RuntimeError("boom"))
@@ -153,7 +172,7 @@ async def test_pre_capability_event_during_failed_initial_sync_keeps_cold_cache_
     await proxy.on_initialize()
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
-    await proxy.on_state_change(
+    await proxy.apply_state_change(
         make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
     )
     release_snapshot.set()
@@ -332,7 +351,7 @@ async def test_obsolete_generation_state_event_cannot_overwrite_fresh_cache(stat
         1,
     )
 
-    await state_proxy.on_state_change(stale_event)
+    await state_proxy.apply_state_change(stale_event)
 
     assert state_proxy.states["light.kitchen"]["state"] == "on"
     assert state_proxy.cache_freshness == StateCacheFreshness.FRESH
@@ -357,14 +376,14 @@ async def test_journaled_updates_and_tombstones_win_over_snapshot(state_proxy: S
     reconnect_task = asyncio.create_task(state_proxy.on_reconnect())
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
-    await state_proxy.on_state_change(
+    await state_proxy.apply_state_change(
         make_full_state_change_event(
             "light.kitchen",
             dict(state_proxy.states["light.kitchen"]),
             make_light_state_dict("light.kitchen", "on", last_updated="2024-01-01T00:00:05+00:00"),
         )
     )
-    await state_proxy.on_state_change(
+    await state_proxy.apply_state_change(
         make_full_state_change_event("light.garage", dict(state_proxy.states["light.garage"]), None)
     )
 
@@ -398,7 +417,7 @@ async def test_pre_sync_state_event_does_not_overwrite_reconnect_snapshot(state_
     reconnect_task = asyncio.create_task(state_proxy.on_reconnect())
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
-    await state_proxy.on_state_change(stale_event)
+    await state_proxy.apply_state_change(stale_event)
     release_snapshot.set()
     await asyncio.wait_for(reconnect_task, timeout=SYNC_WAIT_TIMEOUT)
 
@@ -420,20 +439,22 @@ async def test_fresher_snapshot_replaces_older_cached_state(state_proxy: StatePr
     assert state_proxy.states["light.kitchen"]["state"] == "on"
 
 
-async def test_disconnect_preserves_stale_reads_and_reconnect_failure_keeps_listener(state_proxy: StateProxy) -> None:
+async def test_disconnect_preserves_stale_reads_and_reconnect_failure_keeps_accepting_events(
+    state_proxy: StateProxy,
+) -> None:
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on")
 
     await state_proxy.on_disconnect()
 
     assert state_proxy.cache_freshness == StateCacheFreshness.STALE
     assert state_proxy.get_state("light.kitchen") is not None
-    assert state_proxy.state_change_sub is not None
+    assert state_proxy.accepting_state_changes
 
     state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=RuntimeError("boom"))
     ws_mock(state_proxy).get_connected_generation.return_value = 2
     await state_proxy.on_reconnect()
 
-    assert state_proxy.state_change_sub is not None
+    assert state_proxy.accepting_state_changes
     assert state_proxy.cache_freshness == StateCacheFreshness.STALE
 
 
@@ -744,7 +765,7 @@ async def test_shutdown_preserves_initial_state_capability_event_identity() -> N
 async def test_state_proxy_starts_with_api_mock_websocket_service_spec(
     test_config: HassetteConfig, unused_tcp_port_factory
 ) -> None:
-    """`with_api_mock()` installs `Mock(spec=WebsocketService)`; `subscribe_to_events()` must be
+    """`with_api_mock()` installs `Mock(spec=WebsocketService)`; `start_event_intake()` must be
     able to call `.add()` on `connected_observers`/`disconnected_observers` against that spec'd
     mock without raising `AttributeError`, same as it does against the unspec'd mock the other
     harness paths install.
@@ -752,14 +773,14 @@ async def test_state_proxy_starts_with_api_mock_websocket_service_spec(
     ``require_initial_state_capability=False`` skips waiting on the background initial sync —
     ``with_api_mock()`` only mocks the REST layer, not the websocket ``send_and_wait()`` path
     initial sync depends on, so full sync success is out of scope here. This isolates the
-    assertion to the specific failure mode reported: the synchronous ``subscribe_to_events()``
+    assertion to the specific failure mode reported: the synchronous ``start_event_intake()``
     call during resource startup, before sync ever begins.
     """
     harness = HassetteHarness(test_config, unused_tcp_port=unused_tcp_port_factory())
     async with build_harness(
         harness.with_api_mock().with_state_proxy(require_initial_state_capability=False)
     ) as started:
-        assert started.state_proxy.state_change_sub is not None
+        assert started.state_proxy.accepting_state_changes
 
 
 async def test_harness_state_proxy_installs_no_poll_job(test_config: HassetteConfig, unused_tcp_port_factory) -> None:
@@ -768,5 +789,5 @@ async def test_harness_state_proxy_installs_no_poll_job(test_config: HassetteCon
     async with build_harness(
         harness.with_api_mock().with_state_proxy(require_initial_state_capability=False)
     ) as started:
-        assert started.state_proxy.state_change_sub is not None
+        assert started.state_proxy.accepting_state_changes
         assert started.state_proxy.poll_job is None

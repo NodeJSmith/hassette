@@ -13,7 +13,6 @@ def make_bus() -> Bus:
     bus.hassette = MagicMock()
     bus.bus_service = MagicMock()
     bus.bus_service.add_listener = AsyncMock(return_value=1)
-    bus.priority = 0
     bus.logger = MagicMock()
     bus.task_bucket = MagicMock()
     bus.task_bucket.make_async_adapter = MagicMock(side_effect=lambda fn: fn)

@@ -73,7 +73,7 @@ def configure_ready_websocket_mock(websocket_service: Mock, *, generation: int =
     Also wires real ``ObserverList`` instances onto ``connected_observers`` and
     ``disconnected_observers``. Both are instance-only attributes on the real
     ``WebsocketService`` (assigned in ``__init__``, not declared on the class), so a
-    ``Mock(spec=WebsocketService)`` doesn't expose them and ``StateProxy.subscribe_to_events()``
+    ``Mock(spec=WebsocketService)`` doesn't expose them and ``StateProxy.start_event_intake()``
     raises ``AttributeError`` calling ``.add()`` on either one without this.
     """
     websocket_service.ready_event = asyncio.Event()

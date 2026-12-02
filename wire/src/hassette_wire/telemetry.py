@@ -383,7 +383,6 @@ class ListenerSummary(BaseModel):
     debounce: float | None = None
     throttle: float | None = None
     once: int = 0
-    priority: int = 0
     last_invoked_at: float | None = None
     last_error_message: str | None = None
     last_error_type: str | None = None

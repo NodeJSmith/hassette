@@ -144,15 +144,11 @@ class Bus(Resource):
     sync: BusSyncFacade
     """Synchronous facade for registering listeners from sync code (e.g. ``AppSync`` hooks)."""
 
-    priority: int = 0
-    """Priority level for event handlers created by this bus."""
-
-    def __init__(self, hassette: "Hassette", *, priority: int = 0, parent: Resource | None = None) -> None:
+    def __init__(self, hassette: "Hassette", *, parent: Resource | None = None) -> None:
         super().__init__(hassette, parent=parent)
         if self.parent is None:
             raise RuntimeError("Bus requires a parent Resource for telemetry identity (app_key/source_tier)")
         self.bus_service = self.hassette.bus_service
-        self.priority = priority
         self._registered_listeners: dict[tuple[str, str | None, str, str], Listener] = {}
         self._error_handler: BusErrorHandlerType | None = None
         self.sync = self.add_child(BusSyncFacade, bus=self)
@@ -620,7 +616,6 @@ class Bus(Resource):
             throttle=throttle,
             timeout=timeout,
             timeout_disabled=timeout_disabled,
-            priority=self.priority,
             mode=resolved_mode,
             backpressure=resolved_backpressure,
         )

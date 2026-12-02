@@ -6,9 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from fair_async_rlock import FairAsyncRLock
 from hassette_wire import LogLevel
 
-from hassette.bus import Bus
 from hassette.core.api_resource import ApiResource
-from hassette.core.bus_service import BusService
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy_sync import (
     ActiveSynchronization,
@@ -24,13 +22,11 @@ from hassette.exceptions import ResourceNotReadyError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.scheduler import Job, Scheduler
-from hassette.types import Topic
 from hassette.utils.hass_utils import extract_domain
 from hassette.utils.service_utils import cancel_and_drain
 
 if TYPE_CHECKING:
     from hassette import Hassette
-    from hassette.bus import Subscription
     from hassette.events import HassStateDict
 
 
@@ -61,13 +57,13 @@ class StateProxy(Resource):
     cache ``STALE`` rather than ``UNAVAILABLE``, preserving stale reads for already-running apps).
     """
 
-    depends_on: ClassVar[list[type[Resource]]] = [ApiResource, BusService, SchedulerService]
+    depends_on: ClassVar[list[type[Resource]]] = [ApiResource, SchedulerService]
 
     states: dict[str, "HassStateDict"]
     lock: FairAsyncRLock
-    bus: Bus
     scheduler: Scheduler
-    state_change_sub: "Subscription | None"
+    accepting_state_changes: bool
+    """True while ``apply_state_change`` writes to the cache: from ``start_event_intake`` until shutdown."""
     poll_job: "Job | None"
 
     def __init__(self, hassette: "Hassette", *, parent: Resource | None = None) -> None:
@@ -80,9 +76,8 @@ class StateProxy(Resource):
         super().__init__(hassette, parent=parent)
         self.states = {}
         self.lock = FairAsyncRLock()
-        self.bus = self.add_child(Bus, priority=100)
         self.scheduler = self.add_child(Scheduler)
-        self.state_change_sub = None
+        self.accepting_state_changes = False
         self.poll_job = None
         self._synchronization_status = StateSynchronizationStatus.IDLE
         self._cache_freshness = StateCacheFreshness.UNAVAILABLE
@@ -160,31 +155,30 @@ class StateProxy(Resource):
     async def on_initialize(self) -> None:
         """Wire the synchronization coordinator and start the background bootstrap sync.
 
-        ``ApiResource``, ``BusService``, and ``SchedulerService`` are guaranteed ready by
-        ``depends_on`` auto-wait. Subscribes to state-changed events and websocket connect/
-        disconnect observers, installs the periodic poll job, then marks this resource ready
-        and spawns the initial synchronization in the background.
+        ``ApiResource`` and ``SchedulerService`` are guaranteed ready by ``depends_on`` auto-wait.
+        ``BusService`` is deliberately not a dependency: StateProxy doesn't use the bus, the bus calls
+        ``apply_state_change``, which does nothing until ``start_event_intake`` runs here. Starts that
+        intake and the websocket connect/disconnect observers, installs the periodic poll job, then
+        marks this resource ready and spawns the initial synchronization in the background.
         Resource readiness here means only "wired," not that Home Assistant data is available
         yet — see ``has_initial_state_capability``.
         """
         self.logger.debug("Dependencies ready, wiring StateProxy synchronization coordinator")
-        await self.subscribe_to_events()
+        await self.start_event_intake()
         await self._install_poll_job()
         mark_ready(self, reason="StateProxy initialized")
         self._bootstrap_task = self.task_bucket.spawn(self._bootstrap_initial_sync(), name="state_proxy:bootstrap")
 
-    async def subscribe_to_events(self) -> None:
-        """Subscribe to state-changed events and websocket connect/disconnect observers.
+    async def start_event_intake(self) -> None:
+        """Start applying state-changed events to the cache and register websocket connect/disconnect observers.
 
-        Idempotent: a no-op if a state-changed subscription is already active.
+        StateProxy holds no bus subscription: ``BusService.dispatch`` passes each state-changed event to
+        ``apply_state_change`` before any listener for it runs, and that call writes only once this has
+        set ``accepting_state_changes``. Idempotent: a no-op if already accepting.
         """
-        if self.state_change_sub is not None:
+        if self.accepting_state_changes:
             return
-        self.state_change_sub = await self.bus.on(
-            topic=Topic.HASS_EVENT_STATE_CHANGED,
-            handler=self.on_state_change,
-            name="hassette.state_proxy.on_state_change",
-        )
+        self.accepting_state_changes = True
         self.hassette.websocket_service.connected_observers.add(self._on_websocket_connected)
         self.hassette.websocket_service.disconnected_observers.add(self._on_websocket_disconnected)
 
@@ -233,7 +227,7 @@ class StateProxy(Resource):
         self._maintained_generation = None
         self._initial_state_capability_event.clear()
         self.poll_job = None
-        self.state_change_sub = None
+        self.accepting_state_changes = False
         mark_not_ready(self, reason="Shutting down")
 
         async with self.lock:
@@ -308,8 +302,12 @@ class StateProxy(Resource):
 
         return iter_states()
 
-    async def on_state_change(self, event: RawStateChangeEvent) -> None:
+    async def apply_state_change(self, event: RawStateChangeEvent) -> None:
         """Apply a state_changed event to the cache.
+
+        ``BusService.dispatch`` awaits this before spawning any listener for the event, so a handler
+        reading the cache sees at least this event's state. A no-op until ``start_event_intake`` and
+        after shutdown.
 
         Rejects events whose websocket generation does not match the current (or, while
         disconnected, last-maintained) generation, so a stale event from a superseded connection
@@ -317,6 +315,8 @@ class StateProxy(Resource):
         in-flight synchronization journal, if one is active, so a concurrent full
         synchronization can replay them over its baseline fetch.
         """
+        if not self.accepting_state_changes:
+            return
         entity_id = event.payload.data.entity_id
         old_state_dict = event.payload.data.old_state
         new_state_dict = event.payload.data.new_state

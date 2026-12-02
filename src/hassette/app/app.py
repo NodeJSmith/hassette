@@ -179,7 +179,7 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
             # Only an app's own Api records its writes; a test double such as RecordingApi records nothing.
             self.api.record_writes_for(app_key, self.instance_name)
         self.scheduler = self.add_child(Scheduler)
-        self.bus = self.add_child(Bus, priority=0)
+        self.bus = self.add_child(Bus)
         self.states = self.add_child(StateManager)
         self.integration = self.add_child(Integration)
         if debug_capture:

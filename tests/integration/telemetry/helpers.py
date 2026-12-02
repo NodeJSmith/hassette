@@ -87,9 +87,9 @@ async def insert_listener(
     cursor = await db_svc.db.execute(
         """INSERT INTO listeners
                (app_key, instance_name, name, handler_method, topic,
-                debounce, throttle, once, priority,
+                debounce, throttle, once,
                 source_location, source_tier)
-           VALUES (?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?, ?)""",
+           VALUES (?, ?, ?, ?, ?, NULL, NULL, 0, ?, ?)""",
         (app_key, instance_name, name, handler_method, topic, TEST_SOURCE_LOCATION, source_tier),
     )
     return await commit_returning_id(db_svc, cursor)

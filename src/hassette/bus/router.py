@@ -103,7 +103,7 @@ class Router:
             topic: The topic to match against.
 
         Returns:
-            A list of listeners that match the topic, sorted by priority (highest first).
+            A list of listeners that match the topic, exact subscriptions first, each listed once.
         """
         out: list[Listener] = []
         out.extend(self.exact.get(topic, ()))
@@ -119,7 +119,6 @@ class Router:
                 seen.add(listener.listener_id)
                 unique.append(listener)
 
-        unique.sort(key=lambda x: x.options.priority, reverse=True)
         return unique
 
     def get_listeners_by_owner(self, owner: str) -> list["Listener"]:

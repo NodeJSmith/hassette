@@ -20,7 +20,7 @@ DEPENDENCIES: dict[str, set[str]] = {
     "integration": set(),
     "app_bootstrap_coordinator": {"bus", "integration", "scheduler", "state_proxy", "sync_executor"},
     "app_handler": {"app_bootstrap_coordinator"},
-    "state_proxy": {"bus", "scheduler"},
+    "state_proxy": {"scheduler"},
     "state_registry": set(),
 }
 # Maps harness component names to the corresponding real framework service class.

@@ -36,7 +36,6 @@ EXPECTED_TABLES = {
         "debounce",
         "throttle",
         "once",
-        "priority",
         "mode",
         "backpressure",
         "immediate",

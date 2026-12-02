@@ -5906,11 +5906,6 @@
             "title": "Once",
             "default": 0
           },
-          "priority": {
-            "type": "integer",
-            "title": "Priority",
-            "default": 0
-          },
           "last_invoked_at": {
             "anyOf": [
               {

@@ -243,13 +243,13 @@ class TestInitialStateSyncBeforeApps:
 
         hassette.websocket_service.serve = delayed_serve  # pyright: ignore[reportAttributeAccessIssue]
         hassette.api.get_states_raw = AsyncMock(side_effect=load_states)
-        original_subscribe_to_events = hassette.state_proxy.subscribe_to_events
+        original_start_event_intake = hassette.state_proxy.start_event_intake
 
-        async def tracked_subscribe_to_events() -> None:
-            await original_subscribe_to_events()
+        async def tracked_start_event_intake() -> None:
+            await original_start_event_intake()
             state_proxy_subscribed.set()
 
-        hassette.state_proxy.subscribe_to_events = tracked_subscribe_to_events  # pyright: ignore[reportAttributeAccessIssue]
+        hassette.state_proxy.start_event_intake = tracked_start_event_intake  # pyright: ignore[reportAttributeAccessIssue]
 
         run_task = asyncio.create_task(hassette.run_forever())
         try:

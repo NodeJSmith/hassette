@@ -20,7 +20,7 @@ Three things go wrong with handlers: they don't fire, they fire but error, or th
 
 **DI annotation mismatch.** A handler annotated with the wrong state type raises [`DependencyResolutionError`][hassette.exceptions.DependencyResolutionError] at invocation time. The error banner in the handler detail panel shows the exception class and message. Check the parameter annotation against the entity's domain and see [dependency injection](../core-concepts/bus/dependency-injection.md) for the available types.
 
-**Domain excluded.** If the entity's domain appears in `bus_excluded_domains`, Hassette drops all events for that domain before they reach any handler. The handler exists and registers cleanly, but invocations never arrive. Check `bus_excluded_domains` in your `hassette.toml` and remove the domain if the exclusion is unintentional.
+**Domain excluded.** If the entity's domain appears in `bus_excluded_domains`, Hassette drops all events for that domain before they reach any handler. The handler exists and registers cleanly, but invocations never arrive. Check `bus_excluded_domains` (and `bus_excluded_entities`) in your `hassette.toml` and remove the domain if the exclusion is unintentional. [Event Filtering](../core-concepts/configuration/index.md#event-filtering) shows where these settings go.
 
 ## Using the Handlers Page
 
@@ -36,7 +36,7 @@ Find your handler by searching the name box or filtering by app with the **App**
 
 Rows with any failure are highlighted in red. Click the handler name to go straight to the handler detail in the app's Handlers tab.
 
-The time window for all counts comes from the preset selector in the status bar. If you see zero runs for a handler you expect to have fired, select **7d**, the widest fixed preset. **Since restart**, the default, covers only the time since Hassette last started. After a recent restart, it hides older invocations.
+The time window for all counts comes from the preset selector in the status bar. If you see zero runs for a handler you expect to have fired, select **7d**, the widest preset the UI offers. A handler that last fired more than 7 days ago still shows zero runs. **Since restart**, the default, covers only the time since Hassette last started. After a recent restart, it hides older invocations.
 
 ## Drilling into Handler History
 
@@ -46,17 +46,17 @@ Open the app from the sidebar, then select the **Handlers** tab. The left panel 
 
 Select your handler. The detail panel shows:
 
-- **Registration source**: the exact `bus.on_state_change()` call Hassette recorded at startup, including the entity pattern and any options.
-- **Modifier chips**: the handler's mode is always shown, along with any behavioral options in effect: `debounce`, `throttle`, `once`, `priority`, `immediate`, `duration`, or `backpressure`.
-- **Source location**: the file path and line number where the handler is defined. Click **view in code →** to open the Code tab at that line.
+- **Registration source**: the exact `bus.on_state_change()` call Hassette recorded when the handler was registered, including the entity pattern and any options.
+- **Modifier chips**: the handler's mode is always shown, along with any behavioral options in effect: `debounce`, `throttle`, `once`, `immediate`, `duration`, or `backpressure`.
+- **Source location**: the file path and line number of the call that registered the handler. Click **view in code →** to open the Code tab at that line.
 - **Error banner**: appears when the handler has at least one failure. Shows the exception class, the full message, and a **show traceback** toggle that expands the Python traceback inline.
 ![Handler error banner](../../_static/web_ui_detail_handler_error.png)
 - **Stats grid**: calls, failed, error rate, average duration, and conditional counters (timed out, cancelled, thread leaked, suppressed, dropped) when non-zero.
-- **Invocations table**: the 50 most recent invocations, each with a status indicator, timestamp, duration, and execution ID. The table updates in real time.
+- **Invocations table**: the 50 most recent invocations, each with a status indicator, timestamp, duration, and execution ID. An execution ID identifies one run of the handler; it opens that run's detail page and filters the Logs page to that run. The table updates in real time.
 
 A gray ring on a handler in the left panel means it has never been invoked. A red square means at least one invocation has failed or timed out.
 
-The detail panel adds a **Run Now** button when a scheduled job is selected instead of a handler. The button submits the job for immediate execution, outside its normal schedule. It shows a spinner while the request is in flight, then stays disabled until the request completes — a second click can't fire a duplicate execution. A 409 response (code `job_not_registered`) means the job has no live registration — never registered, or removed since the page loaded (`Job.remove()`, `Scheduler.remove_job()`/`remove_group()`, owner shutdown, or `if_exists="replace"`). It does not mean the job is busy: a job running in `single` mode or holding a full `queued` cap still accepts the submission with 202.
+The detail panel adds a **Run Now** button when a scheduled job is selected instead of a handler. The button submits the job for immediate execution, outside its normal schedule. It shows a spinner while the request is in flight, then stays disabled until the request completes — a second click can't fire a duplicate execution. A 409 response (code `job_not_registered`) means the job has no live registration — never registered, or removed since the page loaded (`Job.remove()`, `Scheduler.remove_job()`/`remove_group()`, owner shutdown, or `if_exists="replace"`). It does not mean the job is busy: a job already running under an [execution mode](../core-concepts/scheduler/execution-modes.md) such as `single`, or with its `queued` backlog full, still accepts the submission with 202.
 
 Because acceptance doesn't guarantee the invocation actually ran — `single` mode and a full `queued` cap can still suppress or drop it, silently and after the fact — the button watches for a matching execution record after submission. A success toast ("Execution recorded") confirms one appeared; a "No execution recorded" toast appears if none shows up within a few seconds. Suppressed and dropped invocations never produce an execution record, so the timeout is the only signal for those outcomes.
 

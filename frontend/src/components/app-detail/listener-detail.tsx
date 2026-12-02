@@ -24,7 +24,6 @@ function ModifierChips({ listener }: { listener: ListenerData }) {
   if (listener.debounce) chips.push({ label: "debounce", value: `${listener.debounce * MS_PER_SECOND}ms` });
   if (listener.throttle) chips.push({ label: "throttle", value: `${listener.throttle * MS_PER_SECOND}ms` });
   if (listener.once) chips.push({ label: "once" });
-  if (listener.priority) chips.push({ label: "priority", value: String(listener.priority) });
   if (listener.immediate) chips.push({ label: "immediate" });
   if (listener.duration) chips.push({ label: "duration", value: `${listener.duration}s` });
   // "block" is the default backpressure policy, so it carries no information worth a chip.

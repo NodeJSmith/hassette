@@ -131,12 +131,12 @@ The API reference lists every class with its full attribute signatures. Domains 
 
 `SensorState.value` is `str | None`, because the `sensor` domain covers every kind of sensor Home Assistant supports — a door lock's battery percentage and a smart meter's next-reset timestamp are both `sensor.*` entities. Home Assistant metadata can classify a sensor into one of four value shapes: numeric, enum, timestamp, or date. Sensors without enough metadata to classify fit none of the four shapes. They appear only in `self.states.sensor`, as a plain `SensorState`. Four state classes narrow `value` to match:
 
-| Class | `value` type | Matches |
-|---|---|---|
-| `NumericSensorState` | `float \| None` | `device_class` outside the non-numeric set, or Home Assistant's `state_class`/unit metadata implying a number |
-| `EnumSensorState` | `str \| None` | `device_class: enum` |
-| `TimestampSensorState` | `ZonedDateTime \| None` | `device_class: timestamp` or `device_class: uptime` |
-| `DateSensorState` | `Date \| None` | `device_class: date` |
+| Class | Accessor | `value` type | Matches |
+|---|---|---|---|
+| `NumericSensorState` | `self.states.numeric_sensor` | `float \| None` | `device_class` outside the non-numeric set, or Home Assistant's `state_class`/unit metadata implying a number |
+| `EnumSensorState` | `self.states.enum_sensor` | `str \| None` | `device_class: enum` |
+| `TimestampSensorState` | `self.states.timestamp_sensor` | `ZonedDateTime \| None` | `device_class: timestamp` or `device_class: uptime` |
+| `DateSensorState` | `self.states.date_sensor` | `Date \| None` | `device_class: date` |
 
 `uptime` classifies as the timestamp shape — Home Assistant renders both through the same code path, differing only by a drift-normalization step that leaves the value's type unchanged, so there is no separate uptime class.
 
@@ -231,7 +231,7 @@ The same helpers gate bus subscriptions through `where=`. [Presence Checks](../b
 
 **Startup.** The cache is populated at startup via a full API fetch before `on_initialize` runs. Apps can read current state immediately.
 
-**Staleness.** WebSocket `state_changed` events keep the cache current. A periodic background poll (default every 30 seconds) guards against missed events. The cache's event handler runs before app handlers, so handlers always see the latest state.
+**Staleness.** WebSocket `state_changed` events keep the cache current. A periodic background poll (default every 30 seconds) guards against missed events. The cache is updated from each `state_changed` event before any handler for that event runs, so a handler reading `self.states` sees that event's state or a newer one. When events arrive in quick succession, a handler can see a state from a later event. For the exact state the event carries, read `event.payload.data.new_state` or use the `D.StateNew` parameter.
 
 **Reconnection.** During a HA disconnect the cache is retained — `self.states.get()` returns the last known (stale) values while Hassette reconnects. Once the reconnect completes, a fresh API fetch replaces the cache atomically.
 

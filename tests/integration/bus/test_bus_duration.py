@@ -1,7 +1,8 @@
 """Integration tests for duration-hold dispatch on Bus.on_state_change / on_attribute_change.
 
 Each test builds a fresh harness with bus + state_proxy.  State is seeded into StateProxy
-via harness.seed_state() before listeners are registered.
+with the local ``seed()`` helper before listeners are registered; after that, dispatch writes
+each event's state to StateProxy before the duration timer's re-check reads it.
 
 Positive-fire tests use ``asyncio.sleep(duration + margin)`` to advance the clock — duration
 timers are not tracked by dispatch_pending, so await_dispatch_idle() cannot be used to
@@ -25,7 +26,7 @@ from .conftest import (
     PARTIAL_HOLD,
     REGISTRATION_SETTLE_DELAY,
 )
-from .helpers import drive_state_change, make_collector, seed
+from .helpers import make_collector, seed, send_state_change
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -64,8 +65,8 @@ async def test_duration_fires_after_held(bus_harness: tuple[HassetteHarness, "Ha
     # trigger mechanism (see this file's other dup-ignore blocks for specifics per test) — a shared
     # helper here would need as many parameters as bus.on_state_change itself, and would obscure
     # which registration variant a given test actually exercises. This block and its siblings below
-    # cover the residual "arrange" and "trigger+wait+assert" shapes left after the make_collector and
-    # drive_state_change helpers already collapsed the parts that generalize cleanly.
+    # cover the residual "arrange" and "trigger+wait+assert" shapes that the make_collector and
+    # send_state_change helpers don't cover.
     harness, hassette, bus = bus_harness
 
     handler, received, fired = make_collector(hassette)
@@ -74,8 +75,7 @@ async def test_duration_fires_after_held(bus_harness: tuple[HassetteHarness, "Ha
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_fires_after_held"
     )
 
-    # StateProxy must be synced too — the timer's re-check reads it
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     await asyncio.wait_for(fired.wait(), timeout=POSITIVE_FIRE_TIMEOUT)
 
@@ -104,10 +104,10 @@ async def test_duration_cancelled_on_state_exit(bus_harness: tuple[HassetteHarne
     # dup-ignore-end
 
     # State enters "on" — timer starts
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     # State leaves "on" before duration elapses
-    await drive_state_change(harness, "light.kitchen", "on", "off")
+    await send_state_change(harness, "light.kitchen", "on", "off")
 
     # Wait for the timer's cancellation cycle to complete — no fire should occur
     await wait_for_timer_completed(get_duration_timer(harness, "light.kitchen"))
@@ -131,7 +131,7 @@ async def test_duration_resets_on_re_entry(bus_harness: tuple[HassetteHarness, "
     # dup-ignore-end
 
     # First entry — timer starts
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     # Wait half the duration
     await asyncio.sleep(NEAR_HALF_HOLD)
@@ -142,10 +142,10 @@ async def test_duration_resets_on_re_entry(bus_harness: tuple[HassetteHarness, "
     # but collapsing it into that same shared shape would erase the extra exit/re-enter step this
     # test exists to verify.
     # Exit — timer cancelled
-    await drive_state_change(harness, "light.kitchen", "on", "off")
+    await send_state_change(harness, "light.kitchen", "on", "off")
 
     # Re-enter — timer restarts from zero
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     # Wait for full duration from second entry
     await asyncio.wait_for(fired.wait(), timeout=POSITIVE_FIRE_TIMEOUT)
@@ -169,7 +169,7 @@ async def test_duration_double_check_before_fire(bus_harness: tuple[HassetteHarn
     # dup-ignore-end
 
     # Trigger timer start
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     # Revert the state in StateProxy directly (bypassing the event system) WITHOUT sending a
     # cancel event — simulates the state changing back without the cancellation subscription
@@ -205,7 +205,7 @@ async def test_duration_with_once_fires_exactly_once(bus_harness: tuple[Hassette
     timer = get_duration_timer(harness, "light.kitchen")
 
     # First trigger
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     # Wait for the fire cycle to complete. DurationTimer only sets `completed`
     # after `on_fire()` (which includes the once-removal finally block) fully
@@ -215,11 +215,11 @@ async def test_duration_with_once_fires_exactly_once(bus_harness: tuple[Hassette
     assert len(received) == 1
 
     # Reset
-    await drive_state_change(harness, "light.kitchen", "on", "off")
+    await send_state_change(harness, "light.kitchen", "on", "off")
 
     # Second trigger — the once-listener was already removed, so no new timer is
     # armed and the handler cannot fire again.
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     assert get_duration_timer(harness, "light.kitchen") is None
     assert len(received) == 1, f"once=True handler fired {len(received)} times"
@@ -249,7 +249,7 @@ async def test_duration_once_removal_on_exception(bus_harness: tuple[HassetteHar
     # any trigger — the same DurationTimer instance is reused across its lifecycle.
     timer = get_duration_timer(harness, "light.kitchen")
 
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     # Wait for the fire cycle to complete. The handler's exception is swallowed by
     # the executor (see CommandExecutor error isolation), so the once-removal
@@ -261,8 +261,8 @@ async def test_duration_once_removal_on_exception(bus_harness: tuple[HassetteHar
 
     # Fire again — the once-listener was already removed, so no new timer is
     # armed and the handler cannot fire again.
-    await drive_state_change(harness, "light.kitchen", "on", "off")
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "on", "off")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     assert get_duration_timer(harness, "light.kitchen") is None
     assert call_count == 1
@@ -278,7 +278,7 @@ async def test_duration_subscription_cancel_stops_timer(bus_harness: tuple[Hasse
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancel_stops_timer"
     )
 
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     # Cancel before duration elapses
     await asyncio.sleep(PARTIAL_HOLD)
@@ -311,14 +311,14 @@ async def test_duration_not_cancelled_by_attribute_refresh(
     # dup-ignore-end
 
     # Enter target state
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     await asyncio.sleep(PARTIAL_HOLD)
 
     # dup-ignore-start: this test deliberately triggers via a raw create_state_change_event +
     # send_event + await_dispatch_idle (an attribute-only refresh that leaves the state value
-    # unchanged) instead of drive_state_change/seed — the whole point is that StateProxy's cached
-    # value never moves, which drive_state_change's paired seed() call would defeat. The trailing
+    # unchanged) instead of send_state_change, which always sends a state-value change — the whole
+    # point is that the entity's state value never moves. The trailing
     # wait_for(fired)+assert shape looks like the single-trigger tail used elsewhere in this file,
     # but the trigger mechanism it follows is not interchangeable with theirs.
     # Send attribute-only refresh: state remains "on", only attributes change
@@ -355,7 +355,7 @@ async def test_duration_multiple_listeners_independent(bus_harness: tuple[Hasset
         "light.kitchen", changed_to="on", handler=handler_long, duration=long_duration, name="duration_multiple_long"
     )
 
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     # Short fires first
     await asyncio.wait_for(short_fired.wait(), timeout=short + 0.5)
@@ -408,7 +408,7 @@ async def test_duration_cancel_listener_same_owner_id(bus_harness: tuple[Hassett
     main_listener = sub.listener
 
     # Wait for timer to start (need a triggering event first)
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
     await asyncio.sleep(CANCEL_SETTLE_DELAY)
 
     # Check that cancellation listener has same owner_id
@@ -506,7 +506,7 @@ async def test_duration_handler_receives_original_triggering_event(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_original_triggering_event"
     )
 
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     await asyncio.wait_for(fired.wait(), timeout=POSITIVE_FIRE_TIMEOUT)
 
@@ -542,7 +542,7 @@ async def test_changed_from_with_duration_fires(bus_harness: tuple[HassetteHarne
     # above but for the door.front/changed_from case — kept inline rather than routed through a
     # shared "wait and assert" helper for consistency with every other positive-fire test in this
     # file, where the assertion is the point of the test and stays visible at the call site.
-    await drive_state_change(harness, "door.front", "closed", "open")
+    await send_state_change(harness, "door.front", "closed", "open")
 
     await asyncio.wait_for(fired.wait(), timeout=POSITIVE_FIRE_TIMEOUT)
     assert len(received) == 1
@@ -571,10 +571,10 @@ async def test_changed_from_with_duration_cancels_on_revert(
     )
     # dup-ignore-end
 
-    await drive_state_change(harness, "door.front", "closed", "open")
+    await send_state_change(harness, "door.front", "closed", "open")
 
     # Revert before duration elapses
-    await drive_state_change(harness, "door.front", "open", "closed")
+    await send_state_change(harness, "door.front", "open", "closed")
 
     await wait_for_timer_completed(get_duration_timer(harness, "door.front"))
     assert len(received) == 0
