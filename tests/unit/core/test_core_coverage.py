@@ -368,7 +368,7 @@ class TestShutdownChildren:
 
     async def test_foundation_stage_runs_after_stop_stage_expiry(self, wired_hassette: Hassette) -> None:
         """A stop stage that times out still leaves the foundation stage to run: the session is finalized,
-        the database and the executor shut down, and the shutdown snapshot is attempted.
+        and the database and the executor shut down.
         """
         hassette = wired_hassette
         db = require_wired(hassette._database_service)
@@ -379,7 +379,6 @@ class TestShutdownChildren:
         stub_child_shutdowns(hassette)
         stub_shutdown(app_handler, hang)
         session_manager.finalize_session = AsyncMock()
-        db.write_shutdown_snapshot = AsyncMock()
         hassette._shutdown_deadline = deadline_in(0.3)
 
         result = await hassette._shutdown_children()
@@ -389,7 +388,6 @@ class TestShutdownChildren:
         session_manager.finalize_session.assert_awaited_once()
         shutdown_mock(db).assert_awaited_once()
         shutdown_mock(executor_service).assert_awaited_once()
-        db.write_shutdown_snapshot.assert_awaited_once()
 
     async def test_foundation_services_are_exactly_the_children_that_opt_out_of_the_hook_timeout(
         self, wired_hassette: Hassette
@@ -406,7 +404,7 @@ class TestShutdownChildren:
     async def test_foundation_stage_runs_when_the_stop_stage_raises(
         self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A stop stage that raises still leaves the foundation stage and the snapshot to run."""
+        """A stop stage that raises still leaves the foundation stage to run."""
         hassette = wired_hassette
         db = require_wired(hassette._database_service)
         session_manager = require_wired(hassette._session_manager)
@@ -415,19 +413,16 @@ class TestShutdownChildren:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         monkeypatch.setattr(hassette, "_run_stop_stage", AsyncMock(side_effect=RuntimeError("stage bookkeeping")))
         session_manager.finalize_session = AsyncMock()
-        db.write_shutdown_snapshot = AsyncMock()
 
         with pytest.raises(RuntimeError, match="stage bookkeeping"):
             await hassette._shutdown_children()
 
         shutdown_mock(db).assert_awaited_once()
         shutdown_mock(executor_service).assert_awaited_once()
-        db.write_shutdown_snapshot.assert_awaited_once()
 
     async def test_foundation_services_are_not_stopped_in_the_stop_stage(self, wired_hassette: Hassette) -> None:
         """The session, database and executor stop only after every stop-stage child has finished."""
         hassette = wired_hassette
-        db = require_wired(hassette._database_service)
         session_manager = require_wired(hassette._session_manager)
         order: list[str] = []
 
@@ -441,17 +436,16 @@ class TestShutdownChildren:
         for child in hassette.children:
             stub_shutdown(child, recorder(child.class_name))
         session_manager.finalize_session = AsyncMock(side_effect=lambda **_k: order.append("finalize"))
-        db.write_shutdown_snapshot = AsyncMock(side_effect=lambda: order.append("snapshot"))
 
         await hassette._shutdown_children()
 
-        tail = ["finalize", "SessionManager", "DatabaseService", "SyncExecutorService", "snapshot"]
+        tail = ["finalize", "SessionManager", "DatabaseService", "SyncExecutorService"]
         assert order[-len(tail) :] == tail
 
-    async def test_foundation_stage_expiry_still_snapshots(
+    async def test_foundation_stage_expiry_force_terminates_the_unfinished_steps(
         self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A foundation step that outlives the foundation budget is walked away from, and the snapshot still runs."""
+        """A foundation step that outlives the foundation budget is walked away from and force-terminated."""
         hassette = wired_hassette
         db = require_wired(hassette._database_service)
         executor_service = require_wired(hassette._sync_executor_service)
@@ -459,24 +453,20 @@ class TestShutdownChildren:
 
         stub_child_shutdowns(hassette)
         stub_shutdown(db, hang)
-        db.write_shutdown_snapshot = AsyncMock()
 
         result = await hassette._shutdown_children()
 
         assert result.result is ShutdownResult.INCOMPLETE
         force_terminal_mock(db).assert_called_once()
         force_terminal_mock(executor_service).assert_called_once()
-        db.write_shutdown_snapshot.assert_awaited_once()
 
     async def test_surviving_executor_threads_are_named_in_an_error(
         self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Executor threads still alive after the join are named in one ERROR."""
         hassette = wired_hassette
-        db = require_wired(hassette._database_service)
         for child in hassette.children:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
-        db.write_shutdown_snapshot = AsyncMock()
         monkeypatch.setattr(hassette.sync_executor, "surviving_threads", lambda: ["hassette-sync_0"])
 
         with patch.object(hassette.logger, "error") as log_error:
@@ -485,9 +475,7 @@ class TestShutdownChildren:
         log_error.assert_any_call("Sync executor threads still running after the shutdown join: %s", "hassette-sync_0")
 
     async def test_foundation_stage_survives_a_raising_session_finalize(self, wired_hassette: Hassette) -> None:
-        """A finalize that raises (a full or detached write queue) still leaves the drain, the close, the join
-        and the snapshot to run.
-        """
+        """A finalize that raises (a full or detached write queue) still leaves the drain, close and join to run."""
         hassette = wired_hassette
         db = require_wired(hassette._database_service)
         session_manager = require_wired(hassette._session_manager)
@@ -495,13 +483,11 @@ class TestShutdownChildren:
         for child in hassette.children:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         session_manager.finalize_session = AsyncMock(side_effect=TimeoutError("queue full"))
-        db.write_shutdown_snapshot = AsyncMock()
 
         await hassette._shutdown_children()
 
         shutdown_mock(db).assert_awaited_once()
         shutdown_mock(executor_service).assert_awaited_once()
-        db.write_shutdown_snapshot.assert_awaited_once()
 
     async def test_session_finalize_is_capped_at_its_share_of_the_foundation_budget(
         self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
@@ -515,7 +501,6 @@ class TestShutdownChildren:
 
         stub_child_shutdowns(hassette)
         session_manager.finalize_session = hang
-        db.write_shutdown_snapshot = AsyncMock()
 
         result = await asyncio.wait_for(hassette._shutdown_children(), timeout=5)
 
@@ -545,13 +530,11 @@ class TestRootShutdown:
         hanging stop-stage child holds shutdown only that long.
         """
         hassette = wired_hassette
-        db = require_wired(hassette._database_service)
         file_watcher = require_wired(hassette._file_watcher)
         monkeypatch.setattr(core_module, "FOUNDATION_SHUTDOWN_BUDGET_SECONDS", 0.2)
 
         stub_child_shutdowns(hassette)
         stub_shutdown(file_watcher, hang)
-        db.write_shutdown_snapshot = AsyncMock()
 
         loop = asyncio.get_running_loop()
         with preserve_config(hassette.config):

@@ -5,7 +5,6 @@ import time
 import typing
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -15,13 +14,12 @@ from hassette_wire import LogLevel
 from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS, DatabaseConfig
 from hassette.core.database_failsafe import DatabaseSizeFailsafeMixin
 from hassette.core.database_retention import DatabaseRetentionMixin
-from hassette.core.database_snapshot import write_snapshot
 from hassette.core.database_sql import SQL_BEGIN, safe_rollback
 from hassette.core.database_write_queue import WriteQueue
 from hassette.core.migration_runner import _collect_migrations, _read_user_version, run_migrations
 from hassette.core.telemetry.helpers import STORAGE_ERRORS
 from hassette.exceptions import SchemaVersionError, WriteQueueUnavailableError
-from hassette.resources.lifecycle import create_lifecycle_task, mark_not_ready, mark_ready
+from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.resources.shutdown_deadline import clamp_to_shutdown_deadline
 from hassette.utils.aiosqlite_utils import (
@@ -91,9 +89,6 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
     shutdown_hook_timeout_applies: ClassVar[bool] = False
     """A foundation service: the root's foundation stage bounds its shutdown, and its drain has a fixed cap."""
 
-    shutdown_snapshot_task: "asyncio.Task[bool] | None"
-    """The shutdown snapshot's copy, once ``write_shutdown_snapshot()`` started it; the hard exit waits for it."""
-
     _db: aiosqlite.Connection | None
     """The aiosqlite write connection, set during on_initialize."""
 
@@ -144,7 +139,6 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         self._consecutive_exhaustion_triggers = 0
         self._consecutive_parent_guard_skips = 0
         self.write_queue = WriteQueue(self, "DatabaseService")
-        self.shutdown_snapshot_task = None
 
     @property
     def config_log_level(self) -> LogLevel:
@@ -325,43 +319,13 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
                 size_failsafe_attempt = CleanupAttempt(attempted_at=time.monotonic(), enqueued=enqueued)
 
     async def on_shutdown(self) -> None:
-        """Drain the write queue, cancel the worker, and close the database connections.
-
-        The root writes the shutdown snapshot after the foundation stage (``write_shutdown_snapshot()``).
-        """
+        """Drain the write queue, cancel the worker, and close the database connections."""
         try:
             await self.write_queue.close(clamp_to_shutdown_deadline(self, SHUTDOWN_DRAIN_TIMEOUT_SECONDS))
         except STORAGE_ERRORS:
             self.logger.exception("Error draining write queue during shutdown")
         finally:
             await self.close_connections()
-
-    async def write_shutdown_snapshot(self) -> None:
-        """Write ``database.shutdown_snapshot_path``, last in shutdown, after the foundation stage.
-
-        The root calls it even when the drain, the close or the foundation stage itself failed, so the snapshot
-        then holds every write that committed. It opens its own connection to the database file, so the closed
-        service connections don't affect it. A failure is logged, never raised: shutdown carries on, and the
-        previous snapshot stays in place.
-
-        Nothing bounds the copy. It runs in a worker thread inside a shielded task kept on
-        ``shutdown_snapshot_task``, so if this await is cancelled the copy still finishes and logs its outcome,
-        and the hard exit waits for it. Only a kill (the supervisor's stop grace period) cuts it short, which
-        leaves the previous snapshot in place.
-        """
-        snapshot_path = self.hassette.config.database.shutdown_snapshot_path
-        if snapshot_path is None:
-            return
-        # A lifecycle task, not a bare shield(coro): the TaskBucket factory is sealed this late in shutdown.
-        copy = create_lifecycle_task(
-            asyncio.to_thread(write_snapshot, self._db_path, snapshot_path),
-            name=f"shutdown_snapshot:{self.unique_name}",
-        )
-        copy.add_done_callback(partial(log_shutdown_snapshot_outcome, self, snapshot_path))
-        self.shutdown_snapshot_task = copy
-        # failures are logged by the callback, which also runs if this await is cancelled
-        with contextlib.suppress(sqlite3.Error, OSError):
-            await asyncio.shield(copy)
 
     async def close_connections(self) -> None:
         """Close both database connections. Idempotent -- safe to call multiple times.
@@ -658,17 +622,3 @@ def maintenance_deadlines(
         retention_attempt.next_due(config.retention_interval_seconds, retry_interval=retry),
         size_failsafe_attempt.next_due(config.size_failsafe_interval_seconds, retry_interval=retry),
     )
-
-
-def log_shutdown_snapshot_outcome(service: DatabaseService, snapshot_path: Path, copy: "asyncio.Task[bool]") -> None:
-    """Log how ``DatabaseService.write_shutdown_snapshot()``'s copy ended."""
-    if copy.cancelled():
-        service.logger.warning("The shutdown snapshot to %s was cancelled", snapshot_path)
-        return
-    exc = copy.exception()
-    if exc is not None:
-        service.logger.error("Couldn't write the shutdown snapshot to %s", snapshot_path, exc_info=exc)
-    elif copy.result():
-        service.logger.info("Wrote the shutdown snapshot to %s", snapshot_path)
-    else:
-        service.logger.debug("No database at %s; skipped the shutdown snapshot", service.resolve_db_path())

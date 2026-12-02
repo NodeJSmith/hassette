@@ -60,13 +60,7 @@ def hang_at_exit() -> None:
     time.sleep(1000)
 
 
-async def write_snapshot() -> bool:
-    await asyncio.sleep(0.3)
-    print("snapshot written", file=sys.stderr, flush=True)
-    return True
-
-
-async def play_run(core: SimpleNamespace, keep: list[object]) -> None:
+async def play_run(keep: list[object]) -> None:
     """Set up what the scenario leaves behind when the server's run ends, then end it (or raise).
 
     Tasks and pools are kept in ``keep``, so nothing is collected before the exit check sees it.
@@ -96,18 +90,16 @@ async def play_run(core: SimpleNamespace, keep: list[object]) -> None:
         keep.append(loop.create_task(finish_cancellation_slowly(), name="slow-cleanup"))
     if SCENARIO == "raising_cleanup":
         keep.append(loop.create_task(raise_in_cancellation_cleanup(), name="raiser"))
-    if SCENARIO == "snapshot":
-        core.shutdown_snapshot_task = loop.create_task(write_snapshot(), name="snapshot")
     await asyncio.sleep(0.1)  # let each task reach its first await
     if SCENARIO.endswith("_fatal"):
         raise FatalError("fatal")
 
 
 async def main() -> None:
-    core = SimpleNamespace(shutdown_snapshot_task=None)
+    core = SimpleNamespace()
     keep: list[object] = []
     server.create_core = lambda _config: core  # pyright: ignore[reportAttributeAccessIssue]
-    server.serve = lambda _core: play_run(core, keep)  # pyright: ignore[reportAttributeAccessIssue]
+    server.serve = lambda _core: play_run(keep)  # pyright: ignore[reportAttributeAccessIssue]
     await server.run(None)  # pyright: ignore[reportArgumentType]
 
 

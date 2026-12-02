@@ -210,25 +210,25 @@ Shutdown runs in two stages:
 1. **Stop stage.** Apps and every framework component except the database and the worker threads stop here. Apps stop concurrently, so a slow app never shortens another app's hooks. The stage gets `total_shutdown_timeout_seconds` minus the foundation stage's budget: 25 seconds by default.
 2. **Foundation stage.** The session record is finalized, the database drains and closes, and the worker threads join. This stage has a fixed 20-second budget (`FOUNDATION_SHUTDOWN_BUDGET_SECONDS`) and runs even when the stop stage ran out of time.
 
-Last, Hassette writes the shutdown snapshot: a consistent single-file copy of the telemetry database. It is written only when [`database.shutdown_snapshot_path`](../core-concepts/database-telemetry.md#configuration) is set. The Home Assistant add-on sets it for [backups](../getting-started/addon/operating.md#backups); Docker and pip installs write none unless configured. Nothing bounds the snapshot copy.
-
 Each hook gets `shutdown_timeout_seconds`, or less when its stage has less time left. A hook that outlives its bound is cancelled. `AppSync`'s shutdown hooks (`before_shutdown_sync`, `on_shutdown_sync`, `after_shutdown_sync`) share the worker-thread pool, so when more of them run at once than there are workers, the wait for a thread counts against each hook's bound. When a stage runs out of time, Hassette stops waiting: it force-terminates whatever hasn't finished and logs one ERROR naming each component.
 
 Stopping or reloading a single app at runtime gets the same limit as the stop stage. A stop that runs past it ends as a failed, timed-out stop: the app's listeners and jobs are removed, and the instance is flagged as [needing a restart](#instances-that-need-a-restart).
 
-After shutdown and the snapshot, `hassette run` checks what is still alive before it exits. It cancels every remaining task and waits up to 5 seconds for them. A task still running then is named in one ERROR, and the process exits without waiting for it. Anything else that holds the process past that point — a thread that never returns, an exit handler that hangs — gets 1 more second. Then Hassette logs one ERROR naming every live thread with its stack, and exits. A process supervisor would otherwise have to kill it. An exit that abandons work this way exits 70 instead of 0, so your supervisor can tell it from a clean stop (systemd shows the unit as failed). An exit after a fatal error still exits 1, and a configuration error still exits 78.
+After shutdown, `hassette run` checks what is still alive before it exits. It cancels every remaining task and waits up to 5 seconds for them. A task still running then is named in one ERROR, and the process exits without waiting for it. Anything else that holds the process past that point — a thread that never returns, an exit handler that hangs — gets 1 more second. Then Hassette logs one ERROR naming every live thread with its stack, and exits. A process supervisor would otherwise have to kill it. An exit that abandons work this way exits 70 instead of 0, so your supervisor can tell it from a clean stop (systemd shows the unit as failed). An exit after a fatal error still exits 1, and a configuration error still exits 78.
 
 A clean exit never waits on this check: finished tasks and idle worker threads end at once. Python's own exit handlers (`atexit`) don't run when Hassette exits this way, as when a supervisor kills the process. Embedded runs and test harnesses don't run the check at all; only `hassette run` does.
 
 !!! warning "Give your supervisor more time than Hassette needs"
-    Set your supervisor's stop grace period above `total_shutdown_timeout_seconds` plus time for the snapshot. For Docker, that setting is `stop_grace_period`, and the [compose example](../getting-started/docker/index.md#step-2-create-docker-composeyml) sets it to 60 seconds. A shorter grace period kills Hassette mid-shutdown, which can skip the session record and leave the previous snapshot in place.
+    Set your supervisor's stop grace period above `total_shutdown_timeout_seconds`, with some headroom. For Docker, that setting is `stop_grace_period`, and the [compose example](../getting-started/docker/index.md#step-2-create-docker-composeyml) sets it to 60 seconds. A shorter grace period kills Hassette mid-shutdown, which can skip the session record.
 
 !!! warning "Upgrading from the old shutdown settings"
     `app_shutdown_timeout_seconds`, `resource_shutdown_timeout_seconds` and `sync_executor_shutdown_timeout_seconds` no longer exist. A config that still sets one fails to load, and Hassette won't start until you remove it. Use `shutdown_timeout_seconds` for the per-hook bound.
 
     `failed_instance_cleanup_timeout_seconds` no longer exists either, and fails to load the same way. An app whose `on_initialize` fails or times out is now shut down under the stop limit above, with its own shutdown hooks skipped, so the setting has nothing left to bound.
 
-    `total_shutdown_timeout_seconds` now includes the foundation stage's fixed 20 seconds, so an explicit value leaves 20 seconds less for stopping apps than it used to. A config that set it to 30 gets a 10-second stop stage. A supervisor grace period of 45 seconds, which older versions of the compose example used, can kill Hassette before the shutdown snapshot is written; use 60.
+    `database.shutdown_snapshot_path` no longer exists. A config that still sets it loads, but Hassette ignores it and no longer writes a copy of the database at shutdown. If a Docker or pip install relied on that copy, stop Hassette and back up the stopped `hassette.db` yourself.
+
+    `total_shutdown_timeout_seconds` now includes the foundation stage's fixed 20 seconds, so an explicit value leaves 20 seconds less for stopping apps than it used to. A config that set it to 30 gets a 10-second stop stage. A supervisor grace period of 45 seconds, which older versions of the compose example used, can kill Hassette before it finishes stopping; use 60.
 
 ### Instances that need a restart
 

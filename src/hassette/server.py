@@ -6,7 +6,6 @@ import os
 import signal
 import threading
 import time
-from contextlib import suppress
 from logging import getLogger
 
 from hassette import Hassette, HassetteConfig
@@ -35,7 +34,7 @@ that code, since it says more.
 """
 
 EXIT_BUDGET_SECONDS = 5.0
-"""How long ``hassette run``'s exit check waits, after the shutdown snapshot, for cancelled tasks to finish.
+"""How long ``hassette run``'s exit check waits for cancelled tasks to finish.
 
 5s matches Home Assistant core's fixed timeout for tasks at exit. It is one deadline for the whole exit, so
 it fits inside the supervisor's stop grace (spec 141 D4).
@@ -58,11 +57,10 @@ def exit_code_for(exc: BaseException | None) -> int:
     return EX_FAILURE
 
 
-async def exit_after_run(core: Hassette, exc: BaseException | None) -> None:
+async def exit_after_run(exc: BaseException | None) -> None:
     """``hassette run``'s exit check, run once the server's run has ended, with ``exc`` its error if any.
 
-    Waits for an in-flight shutdown snapshot first, so it isn't cut short. Then sets one deadline,
-    ``EXIT_BUDGET_SECONDS`` away, and:
+    Sets one deadline, ``EXIT_BUDGET_SECONDS`` away, and:
 
     - starts the exit watchdog (``start_exit_watchdog()``), which bounds everything after this function:
       ``asyncio.run()``'s executor shutdown, the interpreter's thread join and the atexit handlers;
@@ -75,12 +73,6 @@ async def exit_after_run(core: Hassette, exc: BaseException | None) -> None:
     ``serve()``: unit tests run the server in-process on a shared loop, where cancelling every task or arming
     the watchdog would hit the whole test worker.
     """
-    snapshot = core.shutdown_snapshot_task
-    if snapshot is not None and not snapshot.done():
-        # the snapshot's own done-callback logs its outcome
-        with suppress(BaseException):
-            await asyncio.shield(snapshot)
-
     deadline = time.monotonic() + EXIT_BUDGET_SECONDS
     # only the hard exits use this code, and one that abandoned work never reports a clean stop's 0
     mapped = exit_code_for(exc)
@@ -239,6 +231,6 @@ async def run(config: HassetteConfig) -> None:
     try:
         await serve(core)
     except BaseException as exc:
-        await exit_after_run(core, exc)
+        await exit_after_run(exc)
         raise
-    await exit_after_run(core, None)
+    await exit_after_run(None)

@@ -7,6 +7,7 @@ from whenever import ZonedDateTime
 from hassette.api import Api
 from hassette.bus import Bus
 from hassette.cache import AsyncCache, CacheProtocol
+from hassette.cache.paths import CACHE_DB_FILENAME, CACHE_DIR_NAME
 from hassette.config.classes import AppManifest, resolve_instance_name
 from hassette.conversion import StateRegistry, TypeRegistry
 from hassette.integration import Integration
@@ -191,7 +192,7 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         if cache is not None:
             self.cache = cache
         else:
-            db_path = hassette.config.data_dir / self.cache_key / "cache" / "cache.db"
+            db_path = hassette.config.data_dir / self.cache_key / CACHE_DIR_NAME / CACHE_DB_FILENAME
             default_ttl = self.default_cache_ttl
             if default_ttl is None:
                 default_ttl = hassette.config.default_cache_ttl
