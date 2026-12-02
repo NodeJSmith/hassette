@@ -1,15 +1,15 @@
 """``hassette-state.db``: its layout, durability level, and refusals (spec 164 D3, D4, D5, D7)."""
 
 import asyncio
+import contextlib
 import json
 import logging
-import sqlite3
 from pathlib import Path
 
 import pytest
 
 from hassette.core.database_service import DatabaseService
-from hassette.core.integration_store import SCHEMA_DDL, SUPPORTED_STATE_VERSION, EntityStore
+from hassette.core.integration_store import SCHEMA_DDL, SUPPORTED_STATE_VERSION
 from hassette.exceptions import StoreRefusedError
 from hassette.integration.declarations import Declaration, EntityState, IntegrationPlatform
 from hassette.testing import wait_for
@@ -31,13 +31,6 @@ GARBAGE = b"not a valid sqlite database" * 10
 
 TEMP = Declaration(key="temp", platform=IntegrationPlatform.SENSOR, name="Temp", unit="°C")
 SHOW = Declaration(key="show", platform=IntegrationPlatform.SWITCH, name="Show", initial=False)
-
-
-def corruption_error() -> sqlite3.DatabaseError:
-    """An error carrying SQLite's ``SQLITE_CORRUPT`` code, as a damaged page read raises."""
-    exc = sqlite3.DatabaseError("database disk image is malformed")
-    exc.sqlite_errorcode = sqlite3.SQLITE_CORRUPT  # pyright: ignore[reportAttributeAccessIssue]
-    return exc
 
 
 def error_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
@@ -180,22 +173,6 @@ async def test_an_instance_that_declares_nothing_still_starts_on_a_refused_file(
     assert service.is_owner(integration)
 
 
-async def test_a_corruption_code_during_the_load_refuses_the_file(
-    db: StateDb, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    async def fail_with_corruption(_store: EntityStore) -> None:
-        raise corruption_error()
-
-    monkeypatch.setattr(EntityStore, "connect_and_load", fail_with_corruption)
-    with caplog.at_level(logging.ERROR):
-        service = await start_service(db)
-
-    assert len(error_records(caplog)) == 1
-    with pytest.raises(StoreRefusedError) as exc_info:
-        await service.commit_instance(owner(), [TEMP], {})
-    assert exc_info.value.reason == "corrupt"
-
-
 @pytest.mark.parametrize("doc", ["not json", "[]", '{"entities": {}}', '{"other": []}'])
 async def test_a_document_that_does_not_parse_refuses_only_its_instance(
     db: StateDb, caplog: pytest.LogCaptureFixture, doc: str
@@ -277,18 +254,77 @@ def write_file_damaged_past_its_first_row(path: Path) -> bytes:
     return bytes(data)
 
 
-async def test_a_file_damaged_past_its_first_row_is_refused_and_left_byte_for_byte(db: StateDb) -> None:
-    """The full load runs before any write, so a refusal it raises leaves the header and journal mode untouched."""
+async def test_a_file_damaged_past_its_first_row_is_refused_and_left_byte_for_byte(
+    db: StateDb, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A corruption code from the full load refuses the file, which is left with its header and journal mode as-is."""
     db.path.parent.mkdir(parents=True, exist_ok=True)
     before = write_file_damaged_past_its_first_row(db.path)
 
-    service = await start_service(db)
+    with caplog.at_level(logging.ERROR):
+        service = await start_service(db)
 
-    assert service.entity_store.refusal is not None
-    assert service.entity_store.refusal.reason == "corrupt"
+    assert len(error_records(caplog)) == 1
+    with pytest.raises(StoreRefusedError) as exc_info:
+        await service.commit_instance(owner(), [TEMP], {})
+    assert exc_info.value.reason == "corrupt"
     await service.close_store()
     assert db.path.read_bytes() == before
     assert not db.path.with_name(f"{db.path.name}-wal").exists()
+
+
+def write_newer_file_with_pending_wal(path: Path) -> tuple[bytes, bytes]:
+    """A WAL-mode file stamped newer than this code, its stamp and row still only in the ``-wal``, as an unclean stop
+    of a newer release leaves it. Returns the main file's and the ``-wal``'s bytes.
+    """
+    wal = path.with_name(f"{path.name}-wal")
+    with sqlite_conn(path) as conn:
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute(SCHEMA_DDL)
+        conn.commit()
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.execute("PRAGMA wal_autocheckpoint = 0")
+        conn.execute(f"PRAGMA user_version = {SUPPORTED_STATE_VERSION + 1}")
+        conn.execute("INSERT INTO entities VALUES ('my_app', 'kitchen', ?)", (json.dumps({"entities": []}),))
+        conn.commit()
+        # Copy while the writer is open, so its close can't checkpoint the copy.
+        snapshot = path.read_bytes(), wal.read_bytes()
+    path.write_bytes(snapshot[0])
+    wal.write_bytes(snapshot[1])
+    with contextlib.suppress(FileNotFoundError):
+        path.with_name(f"{path.name}-shm").unlink()
+    return snapshot
+
+
+async def test_a_newer_file_with_pending_wal_frames_is_refused_and_left_unchanged(db: StateDb) -> None:
+    """The check runs read-only: a writable connection would checkpoint the ``-wal`` into the file on close."""
+    db.path.parent.mkdir(parents=True, exist_ok=True)
+    main_before, wal_before = write_newer_file_with_pending_wal(db.path)
+    assert wal_before
+
+    service = await start_service(db)
+
+    refusal = service.entity_store.refusal
+    assert refusal is not None
+    assert (refusal.reason, refusal.found) == ("too_new", SUPPORTED_STATE_VERSION + 1)
+    await service.close_store()
+    assert db.path.read_bytes() == main_before
+    assert db.path.with_name(f"{db.path.name}-wal").read_bytes() == wal_before
+    # The read-only check may create a -shm, SQLite's rebuildable WAL index; it holds no data.
+
+
+async def test_a_document_nested_past_the_recursion_limit_refuses_only_its_instance(db: StateDb) -> None:
+    """``json.loads`` raises ``RecursionError`` here, not ``ValueError``; it refuses one instance."""
+    service = await start_service(db)
+    await service.commit_instance(owner("kitchen"), [TEMP], {"temp": EntityState(1, {})})
+    await service.commit_instance(owner("garage"), [TEMP], {"temp": EntityState(2, {})})
+    depth = 100_000  # past the C decoder's limit on every supported Python; 3.14 parses ten times the default limit
+    write_document(db, "kitchen", "[" * depth + "]" * depth)
+
+    rebooted = await start_service(db)
+
+    assert rebooted.entity_store.refused_instances == {("my_app", "kitchen")}
+    assert [entity.state.value for entity in rebooted.entities("my_app", "garage")] == [2]
 
 
 async def test_each_file_has_its_own_write_queue(

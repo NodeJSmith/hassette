@@ -70,7 +70,9 @@ async def check_file(
 ) -> bool:
     """Refuse a file newer than the code, and read enough of it that a damaged header or schema raises now.
 
-    Reads only, so it runs before anything writes to the file. A garbage file fails the first read with
+    Reads only. Pass a read-only connection (:func:`read_only_uri`) so a refused file is left as it was: closing a
+    writable connection checkpoints a pending WAL into the file. ``AsyncCache`` still checks on its writable
+    connection until #3285 moves it onto the same flow. A garbage file fails the first read with
     ``SQLITE_NOTADB`` and a damaged schema page fails the ``sqlite_master`` lookup with ``SQLITE_CORRUPT``. Damage
     deeper in ``table`` isn't caught here: it surfaces on the read or write that reaches it.
 
@@ -104,6 +106,15 @@ async def check_file(
         async with conn.execute(f"SELECT 1 FROM {table} LIMIT 1") as cursor:  # noqa: S608
             await cursor.fetchone()
     return has_table
+
+
+def read_only_uri(path: Path) -> str:
+    """The ``mode=ro`` URI for ``path``; connect with ``uri=True``.
+
+    A read-only connection never checkpoints a WAL into the file when it closes, and opening a missing file raises
+    instead of creating it empty.
+    """
+    return f"{path.resolve().as_uri()}?mode=ro"
 
 
 async def connect_daemon(database: str | Path, **kwargs: Any) -> aiosqlite.Connection:

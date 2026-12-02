@@ -287,3 +287,11 @@ Entities are published per listed instance. `RuntimeQueryService.app_listing` (`
 - `WriteQueue` log lines for `enqueue()` still say "DB write": only `DatabaseService` enqueues, and every queue line is logged through its owner's logger, which names the owner. The `TimeoutError`s `submit()` raises reach app code without that logger, so they name the queue's `label` instead.
 - `open()` reads every document before its first write (journal mode, table, `user_version`), so a file the full load refuses is left byte-for-byte as it was.
 - `close_connection_pair()` takes any number of connection attributes, so the store closes its one connection through the same cancellation-safe path as the cache and `DatabaseService`.
+
+## Addendum
+
+**2026-12-02, PR #4549 review.** CodeRabbit's review found two more gaps in the refuse-in-place startup open, so the open was restructured rather than patched again:
+- The file check and the read of every document run on their own read-only connection (`mode=ro`), closed before the writable connection opens. A writable connection changed a refused WAL file even with no write of its own: SQLite checkpoints pending WAL frames into the main file when the last writable connection closes. This replaces the Build note's "reads every document before its first write" ordering rule.
+- A document that `json.loads` can't decode for either reason (malformed, or nested past Python 3.11's recursion limit, which raises `RecursionError`) refuses only its instance, per D7.
+- `WriteQueue.submit()` rejects a job whose `put()` landed on a queue a teardown detached once no worker is left to run it, and a timed-out shutdown drain logs an ERROR naming the queue and the abandoned count. These cover `hassette.db`'s queue too. The drain timeout isn't reported as `INCOMPLETE`: by then the worker is cancelled, and `INCOMPLETE` means work may still be running.
+- `AsyncCache` still validates on its writable connection; moving it onto the same read-only check belongs to #3285's shared-flow extraction (D2).

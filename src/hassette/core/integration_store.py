@@ -34,6 +34,7 @@ from hassette.utils.aiosqlite_utils import (
     close_connection_pair,
     connect_daemon,
     is_corruption,
+    read_only_uri,
     stop_connection_sync,
 )
 
@@ -201,23 +202,21 @@ class EntityStore:
         )
 
     async def connect_and_load(self) -> list[StoredRow]:
-        """Open the connection, check the file, read every document, then configure the file and create the table.
+        """Check the file and read every document read-only, then open the writable connection and set the file up.
 
-        Every read that can refuse the file runs before the first write, so a refused file is left exactly as it was:
-        no header change, no ``-wal``.
+        The check and the read run on their own read-only connection, closed before the writable one opens, so a
+        refused file and its ``-wal`` are left exactly as they were (SQLite may add a ``-shm``, its rebuildable WAL
+        index). A writable connection would change it even without a write: SQLite
+        checkpoints a WAL file's pending frames into the main file when the last writable connection closes.
 
         Raises:
             StoreRefusedError: The file is newer than this code.
             sqlite3.Error: SQLite failed; ``open()`` classifies it.
         """
+        # A missing file starts empty. read_only_uri() raises rather than creating one, so a file deleted after this
+        # check fails the open instead of loading as empty; Hassette never deletes it.
+        documents = await self.read_documents() if self.path.exists() else []
         self.conn = await connect_daemon(self.path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
-        has_table = await check_file(
-            self.conn, self.path, table=ENTITIES_TABLE, supported_version=SUPPORTED_STATE_VERSION, store=STORE_KIND
-        )
-        documents: list[Any] = []
-        if has_table:
-            async with self.conn.execute(SELECT_ALL_SQL) as cursor:
-                documents = list(await cursor.fetchall())
         for pragma in STATE_PRAGMAS:
             await self.conn.execute(pragma)
         await self.conn.execute(SCHEMA_DDL)
@@ -226,6 +225,27 @@ class EntityStore:
         for app_key, instance_name, doc in documents:
             rows.extend(self.parse_document((app_key, instance_name), doc))
         return rows
+
+    async def read_documents(self) -> list[Any]:
+        """Check the existing file and read every stored document, on a read-only connection closed before returning.
+
+        Raises:
+            StoreRefusedError: The file is newer than this code.
+            sqlite3.Error: A read failed.
+        """
+        conn = await connect_daemon(
+            read_only_uri(self.path), uri=True, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000
+        )
+        try:
+            has_table = await check_file(
+                conn, self.path, table=ENTITIES_TABLE, supported_version=SUPPORTED_STATE_VERSION, store=STORE_KIND
+            )
+            if not has_table:
+                return []
+            async with conn.execute(SELECT_ALL_SQL) as cursor:
+                return list(await cursor.fetchall())
+        finally:
+            await conn.close()
 
     def parse_document(self, instance: InstanceKey, doc: object) -> list[StoredRow]:
         """Parse one instance's document into its stored entities.
@@ -236,7 +256,8 @@ class EntityStore:
         """
         try:
             parsed = json.loads(doc) if isinstance(doc, str) else None
-        except ValueError:
+        except (ValueError, RecursionError):
+            # The two ways decoding a string fails: malformed JSON, or nesting deeper than the recursion limit.
             parsed = None
         records = parsed.get("entities") if isinstance(parsed, dict) else None
         if not isinstance(records, list):
