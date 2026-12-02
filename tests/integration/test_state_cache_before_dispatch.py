@@ -9,8 +9,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from hassette.app.app import App
+from hassette.app.app_config import AppConfig
 from hassette.events import RawStateChangeEvent
-from hassette.testing import make_full_state_change_event, make_light_state_dict, wait_for
+from hassette.testing import AppTestHarness, make_full_state_change_event, make_light_state_dict, wait_for
 from hassette.types import Topic
 from tests.support.harness import send_and_wait
 
@@ -98,3 +100,27 @@ async def test_failed_cache_write_still_dispatches(
     for route, calls in seen.items():
         event_new_state, _ = calls[0]
         assert event_new_state["last_updated"] == light_at(1)["last_updated"], f"{route} handler missed the event"
+
+
+class MeetingChipApp(App[AppConfig]):
+    """Re-reads the triggering entity through ``self.states`` inside its handler, as the #4563 report did."""
+
+    seen: list[Any]
+
+    async def on_initialize(self) -> None:
+        self.seen = []
+        await self.bus.on_state_change("input_boolean.meeting", handler=self.on_meeting, name="meeting_chip")
+
+    async def on_meeting(self) -> None:
+        state = self.states.get("input_boolean.meeting")
+        self.seen.append(state.value if state else None)
+
+
+async def test_app_handler_reads_the_new_state_from_self_states() -> None:
+    async with AppTestHarness(MeetingChipApp, config={"instance_name": "meeting_chip"}) as harness:
+        await harness.set_state("input_boolean.meeting", "on")
+
+        await harness.simulate_state_change("input_boolean.meeting", old_value="on", new_value="off")
+        await harness.simulate_state_change("input_boolean.meeting", old_value="off", new_value="on")
+
+        assert harness.app.seen == [False, True]
