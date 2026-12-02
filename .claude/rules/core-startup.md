@@ -29,7 +29,7 @@ Resource lifecycle mechanics (shutdown outcomes, `_init_task`/`_shutdown_task`, 
 
 Each transition into external readiness gets a monotonically increasing connection generation (`get_connected_generation()` / `wait_connected_generation()`); a disconnect invalidates that generation without decrementing or reusing it, so `StateProxy` can reject synchronization work that belongs to a superseded connection.
 
-Because `WebsocketService`'s lifecycle readiness never implies HA connectivity, `ApiResource.depends_on` is empty and `StateProxy.depends_on` is `[ApiResource, BusService, SchedulerService]` — neither lists `WebsocketService`.
+Because `WebsocketService`'s lifecycle readiness never implies HA connectivity, `ApiResource.depends_on` is empty and `StateProxy.depends_on` is `[ApiResource, SchedulerService]` — neither lists `WebsocketService`.
 
 `RuntimeQueryService.get_system_status()` reads `ws.is_connected` (current), `has_ever_connected` (latch, never reverts), and `AppBootstrapCoordinator.is_released()` (`bootstrap_released`) to report "starting" (never connected), "ok" (currently connected AND bootstrap released), or "degraded" for every other case that has connected at least once — including a live connection where bootstrap hasn't released yet.
 

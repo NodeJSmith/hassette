@@ -1,7 +1,7 @@
 """Tests for Bus.on() / _on_internal() split and synchronous registration.
 
 Verify criteria:
-- Bus.on() signature has no attribute, hold_preds, entity_id, immediate, duration, priority
+- Bus.on() signature has no attribute, hold_preds, entity_id, immediate, duration
 - No registration_task field on Subscription — db_id is the only identifier
 - hold_preds list is not mutated after _subscribe()
 - Bus.on(attribute=...) raises TypeError
@@ -34,7 +34,7 @@ def test_bus_on_signature_has_no_internal_params() -> None:
     sig = inspect.signature(Bus.on)
     param_names = set(sig.parameters.keys())
 
-    forbidden = {"attribute", "hold_preds", "entity_id", "immediate", "duration", "priority"}
+    forbidden = {"attribute", "hold_preds", "entity_id", "immediate", "duration"}
     present = forbidden & param_names
     assert not present, f"Bus.on() must not have internal params, but found: {present}"
 
@@ -46,7 +46,6 @@ def test_bus_on_signature_has_no_internal_params() -> None:
         ("hold_preds", []),
         ("entity_id", "light.test"),
         ("duration", 5.0),
-        ("priority", 10),
     ],
 )
 async def test_bus_on_rejects_internal_keywords(bus: "Bus", forbidden_kwarg: str, value: object) -> None:

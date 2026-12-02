@@ -47,7 +47,7 @@ Open the app from the sidebar, then select the **Handlers** tab. The left panel 
 Select your handler. The detail panel shows:
 
 - **Registration source**: the exact `bus.on_state_change()` call Hassette recorded at startup, including the entity pattern and any options.
-- **Modifier chips**: the handler's mode is always shown, along with any behavioral options in effect: `debounce`, `throttle`, `once`, `priority`, `immediate`, `duration`, or `backpressure`.
+- **Modifier chips**: the handler's mode is always shown, along with any behavioral options in effect: `debounce`, `throttle`, `once`, `immediate`, `duration`, or `backpressure`.
 - **Source location**: the file path and line number where the handler is defined. Click **view in code →** to open the Code tab at that line.
 - **Error banner**: appears when the handler has at least one failure. Shows the exception class, the full message, and a **show traceback** toggle that expands the Python traceback inline.
 ![Handler error banner](../../_static/web_ui_detail_handler_error.png)

@@ -55,7 +55,6 @@ def make_listener_registration(
     debounce: float | None = None,
     throttle: float | None = None,
     once: bool = False,
-    priority: int = 0,
     predicate_description: str | None = None,
     human_description: str | None = None,
     source_location: str = TEST_SOURCE_LOCATION,
@@ -72,7 +71,6 @@ def make_listener_registration(
         debounce=debounce,
         throttle=throttle,
         once=once,
-        priority=priority,
         predicate_description=predicate_description,
         human_description=human_description,
         source_location=source_location,
@@ -527,7 +525,6 @@ def make_mock_listener(
     listener.throttle = None
     listener.rate_limiter = None
     listener.once = False
-    listener.priority = 0
     listener.predicate = None
     listener.scope = None
     # No scope, so the registered description is the caller's predicate, as on a real Listener.

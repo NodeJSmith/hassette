@@ -117,9 +117,9 @@ async def test_reconciliation_guard_rejects_hassette(
         """
         INSERT INTO listeners (
             app_key, handler_method, topic,
-            debounce, throttle, once, priority,
+            debounce, throttle, once,
             source_location, source_tier, name
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         """,
         (
@@ -128,7 +128,6 @@ async def test_reconciliation_guard_rejects_hassette(
             "hassette.event.service_status",
             None,
             None,
-            0,
             0,
             "core.py:1",
             "framework",
@@ -164,9 +163,9 @@ async def test_reconciliation_preserves_framework_actors(
         """
         INSERT INTO listeners (
             app_key, handler_method, topic,
-            debounce, throttle, once, priority,
+            debounce, throttle, once,
             source_location, source_tier, name
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         """,
         (
@@ -175,7 +174,6 @@ async def test_reconciliation_preserves_framework_actors(
             "hassette.event.service_status",
             None,
             None,
-            0,
             0,
             "runtime_query_service.py:1",
             "framework",
@@ -191,9 +189,9 @@ async def test_reconciliation_preserves_framework_actors(
         """
         INSERT INTO listeners (
             app_key, name, handler_method, topic,
-            debounce, throttle, once, priority,
+            debounce, throttle, once,
             source_location, source_tier
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         """,
         (
@@ -203,7 +201,6 @@ async def test_reconciliation_preserves_framework_actors(
             "hass.event.state_changed",
             None,
             None,
-            0,
             0,
             "app.py:1",
             "app",
@@ -248,8 +245,8 @@ async def test_once_true_deferred_cleanup(
         """
         INSERT INTO listeners (
             app_key, name, handler_method, topic,
-            debounce, throttle, once, priority, source_location, source_tier
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            debounce, throttle, once, source_location, source_tier
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         """,
         (
@@ -260,7 +257,6 @@ async def test_once_true_deferred_cleanup(
             None,
             None,
             1,
-            0,
             "app.py:1",
             "app",
         ),
@@ -284,8 +280,8 @@ async def test_once_true_deferred_cleanup(
         """
         INSERT INTO listeners (
             app_key, handler_method, topic,
-            debounce, throttle, once, priority, source_location, source_tier, name
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            debounce, throttle, once, source_location, source_tier, name
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         """,
         (
@@ -295,7 +291,6 @@ async def test_once_true_deferred_cleanup(
             None,
             None,
             1,
-            0,
             "core.py:1",
             "framework",
             "hassette.core.once_listener",

@@ -124,7 +124,6 @@ def listener_insert_params(registration: ListenerRegistration) -> dict[str, Any]
         "debounce": registration.debounce,
         "throttle": registration.throttle,
         "once": registration.once,
-        "priority": registration.priority,
         "predicate_description": registration.predicate_description,
         "human_description": registration.human_description,
         "source_location": registration.source_location,

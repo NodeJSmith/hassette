@@ -61,7 +61,6 @@ class TestListenerConfigMatches:
             ("throttle", {"handler": fn, "throttle": 1.0}, {"handler": fn, "throttle": 2.0}),
             ("timeout", {"handler": fn, "timeout": 5.0}, {"handler": fn, "timeout": 10.0}),
             ("timeout_disabled", {"handler": fn, "timeout_disabled": False}, {"handler": fn, "timeout_disabled": True}),
-            ("priority", {"handler": fn, "priority": 0}, {"handler": fn, "priority": 5}),
             ("kwargs", {"handler": fn, "kwargs": {"key": "a"}}, {"handler": fn, "kwargs": {"key": "b"}}),
         ],
         ids=[
@@ -73,7 +72,6 @@ class TestListenerConfigMatches:
             "throttle",
             "timeout",
             "timeout_disabled",
-            "priority",
             "kwargs",
         ],
     )

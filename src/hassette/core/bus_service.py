@@ -43,6 +43,7 @@ if typing.TYPE_CHECKING:
 
     from hassette import Hassette
     from hassette.core.command_executor import CommandExecutor
+    from hassette.events import RawStateChangeEvent
     from hassette.events.hass.raw import HassStateDict
     from hassette.resources.base import Resource
 
@@ -248,7 +249,6 @@ class BusService(Service):
             debounce=listener.options.debounce,
             throttle=listener.options.throttle,
             once=listener.options.once,
-            priority=listener.options.priority,
             predicate_description=describe_predicate(predicate) if predicate else None,
             human_description=human_description,
             source_location=listener.identity.source_location,
@@ -388,6 +388,9 @@ class BusService(Service):
         if self.should_log_event(event):
             self.logger.debug("Event: %r", event)
 
+        # Before the fan-out, so handlers read this event's state from self.states. Never raises.
+        await self.apply_to_state_cache(event)
+
         routes = self.expand_topics(base_topic, event)  # ordered: most specific -> least
         chosen = self._match_listeners(routes, event)
         if not chosen:
@@ -404,6 +407,24 @@ class BusService(Service):
             self.logger.debug("Dispatch fanout %s -> %s (%d listener(s))", base_topic, route, len(deliveries))
             for delivery in deliveries:
                 await self._spawn_dispatch_task(delivery)
+
+    async def apply_to_state_cache(self, event: "AnyEvent") -> None:
+        """Write a Home Assistant ``state_changed`` event to StateProxy's cache before any listener sees it.
+
+        ``dispatch`` awaits this ahead of the fan-out, and the serve loop dispatches one event at a time, so a
+        handler reading ``self.states`` sees at least its own event's state. A failed write is logged and the
+        event is still dispatched: handlers get the event either way, and the payload carries the new state.
+        """
+        payload = event.payload
+        if not isinstance(payload, HassPayload) or payload.event_type != HASS_STATE_CHANGED_EVENT_TYPE:
+            return
+        state_proxy = self.hassette.try_state_proxy()
+        if state_proxy is None:
+            return
+        try:
+            await state_proxy.apply_state_change(typing.cast("RawStateChangeEvent", event))
+        except Exception:
+            self.logger.exception("Could not apply state change for %s to the state cache", payload.entity_id)
 
     def _match_listeners(self, routes: list[str], event: "AnyEvent") -> dict[int, Delivery]:
         """Resolve the listeners that match ``event`` across ``routes``.

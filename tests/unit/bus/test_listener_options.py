@@ -16,7 +16,6 @@ class TestListenerOptionsConstruction:
             ("throttle", None),
             ("timeout", None),
             ("timeout_disabled", False),
-            ("priority", 0),
         ],
     )
     def test_default_values(self, field: str, expected: object) -> None:
@@ -31,7 +30,6 @@ class TestListenerOptionsConstruction:
             ("throttle", 2.0, 2.0),
             ("timeout", 30.0, 30.0),
             ("timeout_disabled", True, True),
-            ("priority", 5, 5),
         ],
     )
     def test_set_field(self, field: str, value: bool | float, expected: object) -> None:

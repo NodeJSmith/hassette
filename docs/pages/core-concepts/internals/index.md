@@ -49,7 +49,7 @@ flowchart TD
     end
 
     HA_IN --> WS
-    BS -. "state_changed<br/>(priority 100)" .-> SP
+    BS -. "state_changed<br/>(applied before dispatch)" .-> SP
     CE --> Handler
     SP -. "self.states.*" .-> Handler
     Handler --> AR & WSOut
@@ -63,7 +63,7 @@ flowchart TD
     style outbound fill:#fff0e8,stroke:#cc8844
 ```
 
-[`StateProxy`][hassette.core.state_proxy.StateProxy] holds a priority-100 subscription to `state_changed` events. Matching listeners run in priority order, highest first, and the default priority is 0. `StateProxy` therefore updates its cache before any app handler sees the event. `self.states.*` always reflects the current state at handler invocation time. [Fan-out order](../bus/backpressure.md#fan-out-order-affects-which-listener-drops) covers the full ordering rule.
+`BusService` applies each `state_changed` event to the [`StateProxy`][hassette.core.state_proxy.StateProxy] cache before it spawns any listener for that event, so `self.states.*` holds at least that event's state when a handler runs. Events are dispatched one at a time, but handlers run as separate tasks, so a slow handler can see a later event's state. [Fan-out order](../bus/backpressure.md#fan-out-order-affects-which-listener-drops) covers the order listeners start in.
 
 Outbound calls go through the per-app [Api][hassette.api.api.Api] handle, which delegates to shared framework services: single-entity reads use [`ApiResource`][hassette.core.api_resource.ApiResource] over REST, while service calls and bulk state reads use `WebsocketService` over WebSocket.
 

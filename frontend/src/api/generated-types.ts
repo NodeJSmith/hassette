@@ -2364,11 +2364,6 @@ export interface components {
              * @default 0
              */
             once: number;
-            /**
-             * Priority
-             * @default 0
-             */
-            priority: number;
             /** Last Invoked At */
             last_invoked_at?: number | null;
             /** Last Error Message */

@@ -496,7 +496,6 @@ def create_listener(
     throttle: float | None = None,
     timeout: float | None = None,
     timeout_disabled: bool = False,
-    priority: int = 0,
     mode: "ExecutionMode | str" = ExecutionMode.PARALLEL,
     backpressure: "BackpressurePolicy | str" = BackpressurePolicy.BLOCK,
     app_key: str = "",
@@ -555,7 +554,6 @@ def create_listener(
         throttle=throttle,
         timeout=timeout,
         timeout_disabled=timeout_disabled,
-        priority=priority,
         mode=ExecutionMode(mode),
         backpressure=BackpressurePolicy(backpressure),
     )

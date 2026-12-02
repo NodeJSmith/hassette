@@ -123,24 +123,6 @@ class TestRouterGlobMatch:
         assert "*" not in router.exact
 
 
-class TestRouterPriority:
-    def test_get_topic_listeners_sorted_by_priority_descending(self) -> None:
-        """get_topic_listeners returns listeners sorted by priority highest-first."""
-        router = Router()
-        low = create_listener(topic="state_changed", owner_id="low", priority=0)
-        high = create_listener(topic="state_changed", owner_id="high", priority=10)
-        medium = create_listener(topic="state_changed", owner_id="medium", priority=5)
-
-        router.add_route("state_changed", low)
-        router.add_route("state_changed", high)
-        router.add_route("state_changed", medium)
-        result = router.get_topic_listeners("state_changed")
-
-        assert result[0] is high
-        assert result[1] is medium
-        assert result[2] is low
-
-
 class TestRouterRemoveListenerById:
     def test_remove_listener_by_id_removes_target(self) -> None:
         """remove_listener_by_id removes the specified listener by ID."""

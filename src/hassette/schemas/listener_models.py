@@ -23,7 +23,6 @@ class ListenerSummaryRow(BaseModel):
     debounce: float | None
     throttle: float | None
     once: int
-    priority: int
     predicate_description: str | None
     human_description: str | None
     source_location: str

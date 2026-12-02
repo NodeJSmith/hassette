@@ -231,7 +231,7 @@ The same helpers gate bus subscriptions through `where=`. [Presence Checks](../b
 
 **Startup.** The cache is populated at startup via a full API fetch before `on_initialize` runs. Apps can read current state immediately.
 
-**Staleness.** WebSocket `state_changed` events keep the cache current. A periodic background poll (default every 30 seconds) guards against missed events. The cache's event handler runs before app handlers, so handlers always see the latest state.
+**Staleness.** WebSocket `state_changed` events keep the cache current. A periodic background poll (default every 30 seconds) guards against missed events. The cache is updated from each `state_changed` event before any handler for that event runs, so a handler reading `self.states` sees that event's state or a newer one. When events arrive in quick succession, a handler can see a state from a later event. For the exact state the event carries, read `event.payload.data.new_state` or use the `D.StateNew` parameter.
 
 **Reconnection.** During a HA disconnect the cache is retained — `self.states.get()` returns the last known (stale) values while Hassette reconnects. Once the reconnect completes, a fresh API fetch replaces the cache atomically.
 

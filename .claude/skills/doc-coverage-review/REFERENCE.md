@@ -4,7 +4,7 @@ One block per area. Each defines the inventory scope for that area's agent; appe
 
 ## bus
 
-Your area is the event bus and event handling. Inventory: every public registration method on `Bus` (src/hassette/bus/bus.py) and each of its parameters with user-visible behavior (handler, name, changed, changed_from/to, where, immediate, duration, debounce, throttle, once, timeout, timeout_disabled, priority, on_error, kwargs); `Subscription` and its methods; `BusErrorContext` fields; the predicate (`P`), condition (`C`), accessor (`A`), and dependency (`D`) modules in src/hassette/event_handling/ — every public class/alias an app author can use; event types and topic strings in src/hassette/events/ and src/hassette/types/enums.py that handlers subscribe to; `bus.emit` and `BusSyncFacade`.
+Your area is the event bus and event handling. Inventory: every public registration method on `Bus` (src/hassette/bus/bus.py) and each of its parameters with user-visible behavior (handler, name, changed, changed_from/to, where, immediate, duration, debounce, throttle, once, timeout, timeout_disabled, on_error, kwargs); `Subscription` and its methods; `BusErrorContext` fields; the predicate (`P`), condition (`C`), accessor (`A`), and dependency (`D`) modules in src/hassette/event_handling/ — every public class/alias an app author can use; event types and topic strings in src/hassette/events/ and src/hassette/types/enums.py that handlers subscribe to; `bus.emit` and `BusSyncFacade`.
 
 ## scheduler
 

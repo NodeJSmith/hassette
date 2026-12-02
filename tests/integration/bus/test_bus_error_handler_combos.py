@@ -27,7 +27,7 @@ from .conftest import (
     ELAPSED_REMAINING_OFFSET_SECONDS,
     REMAINING_FIRE_TIMEOUT,
 )
-from .helpers import ErrorCollector, drive_state_change, send_live_event_and_wait_drain
+from .helpers import ErrorCollector, send_live_event_and_wait_drain, send_state_change
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -74,7 +74,7 @@ async def test_duration_app_level_error_handler(bus_harness: tuple[HassetteHarne
     )
     # dup-ignore-end
 
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     await errors.wait(timeout=DURATION_ERROR_TIMEOUT)
     await settle()
@@ -110,7 +110,7 @@ async def test_duration_per_listener_error_handler_wins(
     )
     # dup-ignore-end
 
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     await per_listener.wait(timeout=DURATION_ERROR_TIMEOUT)
     await settle()
@@ -143,7 +143,7 @@ async def test_duration_error_handler_receives_original_event(
     )
     # dup-ignore-end
 
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     await errors.wait(timeout=DURATION_ERROR_TIMEOUT)
     await settle()
@@ -182,7 +182,7 @@ async def test_duration_once_error_handler_and_removal(
     )
     # dup-ignore-end
 
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "off", "on")
 
     await errors.wait(timeout=DURATION_ERROR_TIMEOUT)
     await settle()
@@ -192,8 +192,8 @@ async def test_duration_once_error_handler_and_removal(
     await wait_for(lambda: not bus.task_bucket.pending_tasks(), desc="tasks drain")
 
     # Second trigger — listener should be gone (once contract upheld despite exception)
-    await drive_state_change(harness, "light.kitchen", "on", "off")
-    await drive_state_change(harness, "light.kitchen", "off", "on")
+    await send_state_change(harness, "light.kitchen", "on", "off")
+    await send_state_change(harness, "light.kitchen", "off", "on")
     await asyncio.sleep(DURATION + 0.1)
 
     assert call_count == 1, f"once=True handler fired {call_count} times despite error"

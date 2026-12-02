@@ -32,9 +32,6 @@ class ListenerRegistration:
     once: bool
     """Whether the listener fires only once."""
 
-    priority: int
-    """Listener ordering priority."""
-
     predicate_description: str | None
     """Structural description of the listener's predicate — ``repr()`` for composed
     predicate objects, the qualified name for a bare callable. None if no ``where=``

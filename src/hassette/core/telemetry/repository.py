@@ -115,13 +115,13 @@ class TelemetryRepository:
             """
             INSERT INTO listeners (
                 app_key, instance_name, handler_method, topic,
-                debounce, throttle, once, priority,
+                debounce, throttle, once,
                 predicate_description, human_description,
                 source_location, registration_source, name, source_tier,
                 immediate, duration, entity_id, mode, backpressure
             ) VALUES (
                 :app_key, :instance_name, :handler_method, :topic,
-                :debounce, :throttle, :once, :priority,
+                :debounce, :throttle, :once,
                 :predicate_description, :human_description,
                 :source_location, :registration_source, :name, :source_tier,
                 :immediate, :duration, :entity_id, :mode, :backpressure
@@ -132,7 +132,6 @@ class TelemetryRepository:
                 debounce = excluded.debounce,
                 throttle = excluded.throttle,
                 once = excluded.once,
-                priority = excluded.priority,
                 predicate_description = excluded.predicate_description,
                 human_description = excluded.human_description,
                 source_location = excluded.source_location,

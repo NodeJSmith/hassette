@@ -71,8 +71,8 @@ class HassetteHarness:
 
     Use builder methods (`with_bus()`, `with_scheduler()`, etc.) to declare
     which components the test needs.  Dependencies are resolved automatically
-    at startup — e.g. `with_state_proxy()` will pull in `bus` without the
-    caller having to add it explicitly.
+    at startup — e.g. `with_state_proxy()` will pull in `scheduler` (and through it
+    `bus`) without the caller having to add them explicitly.
     """
 
     def __init__(self, config: HassetteConfig, *, unused_tcp_port: int = 0, skip_global_set: bool = False) -> None:

@@ -22,7 +22,7 @@ class TestMigration031:
             )
             conn.commit()
 
-        run_migrations(db_path)
+        run_migrations(db_path, target=31)
 
         with sqlite_conn(db_path) as conn:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}

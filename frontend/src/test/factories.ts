@@ -185,7 +185,6 @@ export function createListener(overrides: Partial<ListenerSummary> = {}): Listen
     debounce: null,
     throttle: null,
     once: 0,
-    priority: 0,
     mode: "single",
     backpressure: "block",
     suppressed_count: 0,

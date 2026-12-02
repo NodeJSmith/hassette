@@ -207,26 +207,6 @@ async def send_state_change(
     await harness.bus_service.await_dispatch_idle()
 
 
-async def drive_state_change(
-    harness: HassetteHarness,
-    entity_id: str,
-    old_value: str,
-    new_value: str,
-) -> None:
-    """Dispatch a state-change event, then sync StateProxy's cache to match.
-
-    Combines ``send_state_change`` (drives the event through the bus, triggering listener
-    dispatch) with ``seed`` (updates StateProxy's cached snapshot to the same new value) — dispatch
-    and the state cache are updated independently by this harness, so any assertion or re-check
-    logic that reads current state (duration-timer re-verification, ``get_state`` calls) needs
-    both. Only fits the common case where both calls target the same entity/new-value pair; a test
-    that seeds a different value than it dispatched, or needs other work between the two calls,
-    should call ``send_state_change``/``seed`` directly instead.
-    """
-    await send_state_change(harness, entity_id, old_value, new_value)
-    await seed(harness, entity_id, new_value)
-
-
 async def send_live_event_and_wait_drain(
     hassette: "Hassette",
     bus: "Bus",
@@ -237,10 +217,9 @@ async def send_live_event_and_wait_drain(
     """Send a state-change event and wait for ``bus.task_bucket`` to drain.
 
     Used by ``once=True`` tests that prove a second live event does not re-fire an
-    already-consumed listener — unlike ``drive_state_change``, the assertion that follows only
-    cares whether the handler ran again, so this doesn't sync StateProxy's cache, and it waits on
-    ``bus.task_bucket`` draining rather than ``bus_service.await_dispatch_idle()``, matching what
-    each of these call sites already did before extraction.
+    already-consumed listener. Unlike ``send_state_change``, it waits on ``bus.task_bucket``
+    draining rather than ``bus_service.await_dispatch_idle()``, matching what each of these call
+    sites already did before extraction.
     """
     event = create_state_change_event(entity_id=entity_id, old_value=old_value, new_value=new_value)
     await hassette.send_event(event)

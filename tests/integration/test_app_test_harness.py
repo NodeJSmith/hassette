@@ -206,6 +206,29 @@ async def test_simulate_state_change_triggers_handler():
         assert len(harness.app.handler_calls) == 1
 
 
+async def test_handler_reads_the_new_state_from_self_states():
+    """A state-change handler re-reading the entity through ``self.states`` sees the new value (#4563)."""
+
+    class MeetingChipApp(App[SensorConfig]):
+        seen: list[Any]
+
+        async def on_initialize(self) -> None:
+            self.seen = []
+            await self.bus.on_state_change("input_boolean.meeting", handler=self.on_meeting, name="meeting_chip")
+
+        async def on_meeting(self) -> None:
+            state = self.states.get("input_boolean.meeting")
+            self.seen.append(state.value if state else None)
+
+    async with AppTestHarness(MeetingChipApp, config={"instance_name": "meeting_chip"}) as harness:
+        await harness.set_state("input_boolean.meeting", "on")
+
+        await harness.simulate_state_change("input_boolean.meeting", old_value="on", new_value="off")
+        await harness.simulate_state_change("input_boolean.meeting", old_value="off", new_value="on")
+
+        assert harness.app.seen == [False, True]
+
+
 async def test_api_recorder_records_calls():
     """When the app calls self.api.turn_on(), api_recorder captures the call."""
 

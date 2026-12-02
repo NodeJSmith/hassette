@@ -84,7 +84,7 @@ class ListenerIdentity:
 
 @dataclass(slots=True)
 class ListenerOptions:
-    """Behavioral timing parameters (once, debounce, throttle, timeout, priority) with validation."""
+    """Behavioral timing parameters (once, debounce, throttle, timeout) with validation."""
 
     once: bool = False
     """Whether the listener should be removed after one invocation."""
@@ -101,9 +101,6 @@ class ListenerOptions:
 
     timeout_disabled: bool = False
     """When True, disables timeout enforcement for this listener regardless of config."""
-
-    priority: int = 0
-    """Priority for listener ordering. Higher values run first. Default is 0 for app handlers."""
 
     mode: ExecutionMode = ExecutionMode.SINGLE
     """Overlap behavior when a trigger fires while a prior invocation still runs.
@@ -353,7 +350,7 @@ class Listener:
         """Check whether two listeners represent the same logical configuration.
 
         Compares handler callable, scope and filter predicates, timing options (once, debounce,
-        throttle, timeout, timeout_disabled, priority), the execution mode, handler kwargs,
+        throttle, timeout, timeout_disabled), the execution mode, handler kwargs,
         per-registration error handler (by identity), and entity-watch scalars.
 
         Does not compare runtime state: listener_id, db_id, _cancelled, or the
@@ -543,7 +540,6 @@ _CONFIG_MATCH_FIELDS: tuple[tuple[str, Callable[["Listener", "Listener"], bool]]
     ("throttle", lambda a, b: a.options.throttle == b.options.throttle),
     ("timeout", lambda a, b: a.options.timeout == b.options.timeout),
     ("timeout_disabled", lambda a, b: a.options.timeout_disabled == b.options.timeout_disabled),
-    ("priority", lambda a, b: a.options.priority == b.options.priority),
     ("mode", lambda a, b: a.options.mode == b.options.mode),
     ("backpressure", lambda a, b: a.options.backpressure == b.options.backpressure),
     ("kwargs", lambda a, b: a.invoker.kwargs == b.invoker.kwargs),

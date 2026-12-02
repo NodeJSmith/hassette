@@ -64,7 +64,7 @@ Each passing listener enters a [`TaskBucket`][hassette.task_bucket.task_bucket.T
 | Sub-struct | Holds |
 |---|---|
 | [`ListenerIdentity`][hassette.bus.listeners.ListenerIdentity] | Ownership and telemetry fields (owner ID, app key, instance name, listener name, handler names, source location/source, source tier) |
-| [`ListenerOptions`][hassette.bus.listeners.ListenerOptions] | Behavioral timing parameters (debounce, throttle, once, timeout, timeout disablement, priority, execution mode, backpressure) |
+| [`ListenerOptions`][hassette.bus.listeners.ListenerOptions] | Behavioral timing parameters (debounce, throttle, once, timeout, timeout disablement, execution mode, backpressure) |
 | [`HandlerInvoker`][hassette.bus.invoker.HandlerInvoker] | Handler invocation, dispatch, and rate limiting |
 | [`EntityWatch`][hassette.bus.listeners.EntityWatch] | The entity a listener tracks, plus its duration hold and timer lifecycle |
 
@@ -86,7 +86,6 @@ Registration is synchronous with the database. `sub.listener.db_id` is a valid i
 | `throttle=N` | The handler fires immediately, then further calls are suppressed for N seconds |
 | `duration=N` | The handler fires only if the predicate still matches after N seconds |
 | `once=True` | The listener auto-cancels after the first invocation attempt, even if the handler raises |
-| Bus priority | Higher `Bus.priority` values dispatch first; [`StateProxy`][hassette.core.state_proxy.StateProxy] creates its internal `Bus` with priority 100 |
 | `timeout=N` | Overrides the global handler timeout for this listener |
 | `timeout_disabled=True` | Disables timeout enforcement for this listener |
 | `mode=...` | Controls overlapping invocations for the same listener: `single`, `restart`, `queued`, or `parallel` |
@@ -168,7 +167,7 @@ flowchart TD
     accDescr: How entity states flow from HA through the cache to typed app access
 
     subgraph sources["Cache Population"]
-        bus_sub["Bus subscription<br/>(priority 100)"]
+        bus_sub["state_changed events<br/>(applied before dispatch)"]
         poll["Periodic poll<br/>(run_every)"]
     end
 
@@ -200,9 +199,13 @@ flowchart TD
 
 ### Cache Population
 
-`StateProxy` declares `depends_on: [ApiResource, BusService, SchedulerService]`. WebSocket lifecycle readiness is decoupled from the Home Assistant connection, so `StateProxy` starts its initial cache load from the connection itself, not from its dependencies.
+`StateProxy` declares `depends_on: [ApiResource, SchedulerService]`. WebSocket lifecycle readiness is decoupled from the Home Assistant connection, so `StateProxy` starts its initial cache load from the connection itself, not from its dependencies.
 
-First, `subscribe_to_events()` registers a bus subscription on `Topic.HASS_EVENT_STATE_CHANGED` at priority 100. Priority 100 means `StateProxy`'s handler updates the cache before any user handler sees the event. App handlers always observe current state. The same call also registers WebSocket connect and disconnect observers, so `StateProxy` hears about every new connection.
+First, `start_event_intake()` lets `StateProxy` start writing `state_changed` events to its cache. `StateProxy` holds no bus subscription. Instead, `BusService.dispatch()` awaits `StateProxy.apply_state_change()` for each `state_changed` event before it starts any listener for that event.
+
+A handler reading `self.states` therefore sees its own event's state or a newer one. The exception is an event the cache rejects, such as one from a superseded connection, or an update that raises. A raised error is logged and the event is still dispatched.
+
+The same call registers WebSocket connect and disconnect observers, so `StateProxy` hears about every new connection.
 
 Second, a background bootstrap task runs a synchronization pass if the WebSocket is already connected. Otherwise the connected observer `StateProxy` registered in the first step starts the pass when the connection arrives. The pass fetches all entity states via `get_states_raw()` and builds a candidate states dict from the result. It applies the `state_changed` events that arrived during the fetch on top of that candidate, so older fetched data never overwrites them. Then it replaces the `states` dict with the candidate. A periodic `run_every` job calls `load_cache()` at `state_proxy_poll_interval_seconds` intervals, which requests the same synchronization to recover from any missed events.
 

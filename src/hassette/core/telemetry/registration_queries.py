@@ -76,7 +76,6 @@ LISTENER_SUMMARY_SOURCE = RegistrationSummarySource(
                 l.debounce,
                 l.throttle,
                 l.once,
-                l.priority,
                 l.predicate_description,
                 l.human_description,
                 l.source_location,
