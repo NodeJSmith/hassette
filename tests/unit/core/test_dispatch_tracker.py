@@ -1,5 +1,6 @@
 """Unit tests for DispatchTracker: the bus is idle only when no event is in transit and no handler task is pending."""
 
+import asyncio
 from unittest.mock import MagicMock
 
 import pytest
@@ -93,3 +94,19 @@ async def test_wait_idle_timeout_names_what_is_outstanding(tracker: DispatchTrac
     tracker.task_started()
     with pytest.raises(TimeoutError, match="1 events in transit, 1 dispatch tasks still pending"):
         await tracker.wait_idle(timeout=0.01)
+
+
+async def test_wait_idle_keeps_waiting_when_new_work_arrives_before_it_resumes(tracker: DispatchTracker) -> None:
+    """A send that lands between the counts reaching zero and the waiter resuming keeps the waiter waiting."""
+    tracker.inbound_started()
+    waiter = asyncio.create_task(tracker.wait_idle(timeout=1))
+    await asyncio.sleep(0)  # the waiter is now parked on the idle event
+
+    tracker.inbound_finished()  # idle: wakes the waiter
+    tracker.inbound_started()  # busy again before the waiter runs
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert not waiter.done()
+
+    tracker.inbound_finished()
+    await asyncio.wait_for(waiter, timeout=1)

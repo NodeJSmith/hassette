@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from hassette.bus import Bus
 
 ENTITY_ID = "light.kitchen"
-LONG_HOLD_SECONDS = 30  # never elapses during the test, so the timer stays armed
+LONG_HOLD_SECONDS = 30  # any positive value: hold_clock never advances, so the hold never elapses
 LOOP_STALL_SECONDS = 0.02  # well past the 5 ms the idle wait used to sleep to cover an event in transit
 TRANSIT_HOPS = [0, 1, 2, 3, 4]
 """Loop turns after a send at which to stall. An event spawns its handler task about five turns after the send."""
@@ -57,6 +57,7 @@ async def test_idle_waits_for_event_in_transit_through_a_loop_stall(
     assert len(received) == 1
 
 
+@pytest.mark.usefixtures("hold_clock")  # never advanced, so the hold stays armed through any stall
 @pytest.mark.parametrize("hops", TRANSIT_HOPS)
 async def test_idle_waits_for_duration_timer_to_arm_through_a_loop_stall(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"], hops: int

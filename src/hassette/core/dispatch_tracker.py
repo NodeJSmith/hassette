@@ -87,7 +87,10 @@ class DispatchTracker:
             TimeoutError: If events or handler tasks are still outstanding after ``timeout``.
         """
         try:
-            await asyncio.wait_for(self.idle_event.wait(), timeout=timeout)
+            async with asyncio.timeout(timeout):
+                # Rechecked after each wake: new work can clear the event again before this waiter resumes.
+                while not self.is_idle:
+                    await self.idle_event.wait()
         except TimeoutError:
             raise TimeoutError(
                 f"Bus dispatch did not go idle within {timeout}s "
