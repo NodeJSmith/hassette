@@ -27,7 +27,7 @@ App methods are `async def`, and calls to `self.bus`, `self.api` and `self.sched
 - **Handlers declare their inputs.** Ask for the new state, the old one, or the entity ID in the handler's signature and Hassette passes it in, in the style of FastAPI's dependencies. See [Dependency Injection](pages/core-concepts/bus/dependency-injection.md).
 - **Scheduler.** Run a function after a delay, every N minutes, daily at a set time, or on a cron schedule. A job set for 07:00 still runs at 07:00 after the clocks change. See [Scheduler](pages/core-concepts/scheduler/index.md).
 - **Test harness.** `AppTestHarness` runs an app without a live Home Assistant: seed states, simulate events, move time forward, and assert which services it called. See [Write Your First Test](pages/testing/index.md).
-- **Per-app cache.** Keep data across restarts, with expiry, for things like remembering when you last sent a notification. See [Cache](pages/core-concepts/cache/index.md).
+- **Per-app store.** Keep data across restarts, with expiry, for things like remembering when you last sent a notification. See [App Store](pages/core-concepts/store/index.md).
 - **Built to keep running.** Hassette reconnects to Home Assistant on its own, reloads apps when you edit them in dev mode, and flags synchronous code that would freeze every other app, naming the app responsible.
 
 ## See It in Action

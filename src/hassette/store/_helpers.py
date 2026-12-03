@@ -1,0 +1,141 @@
+"""Shared free functions and constants for the store package.
+
+Module-level functions used by both :class:`~hassette.store.wrapper.AsyncStore` and
+:class:`~hassette.store.sync.SyncStore`. Neither class inherits from a shared base --
+async/sync makes direct inheritance awkward, so DDL, TTL resolution, serialization, and
+key validation live here as free functions that both import and call directly.
+"""
+
+import functools
+import logging
+from collections.abc import Sequence
+from typing import Any, TypeVar
+
+import pydantic_core
+from pydantic import TypeAdapter
+
+from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS, checkpoint_blocked
+
+logger = logging.getLogger(__name__)
+
+ScalarT = TypeVar("ScalarT", bound=str | int | float | bool)
+"""The read types a store narrows to from a ``default`` or creator result; every other read is ``JsonValue``.
+
+A scalar's JSON form is the scalar itself, so the narrowed type holds for anything but a ``StrEnum``/``IntEnum``
+default, which reads back as its plain value. A container's contents can change shape through JSON, so containers
+don't narrow.
+"""
+
+MISSING = object()
+"""Sentinel for a missing or expired row, distinct from a stored ``None`` (JSON ``null``)."""
+
+TABLE = "store_entries"
+"""The table every store file keeps its rows in."""
+
+SCHEMA_DDL = (f"CREATE TABLE IF NOT EXISTS {TABLE} (key TEXT PRIMARY KEY, value BLOB NOT NULL, expires_at REAL)",)
+"""DDL statements to run during store initialization, in order."""
+
+SUPPORTED_SCHEMA_VERSION = 1
+"""Highest ``PRAGMA user_version`` this code reads; ``AsyncStore.initialize()`` refuses a file stamped higher.
+
+Version 1 stores each value as JSON bytes. ``AsyncStore.initialize()`` stamps it on every file it creates.
+"""
+
+ADAPTER_CACHE_SIZE = 256
+"""How many value types :func:`adapter_for` keeps a ``TypeAdapter`` for.
+
+Bounded so a hot-reloaded app's old classes fall out of the cache instead of being pinned for the process's life.
+"""
+
+WRITE_PRAGMAS = (
+    "PRAGMA journal_mode = WAL",
+    f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}",
+    "PRAGMA synchronous = NORMAL",
+)
+"""Pragmas every connection that writes a store file sets, in order.
+
+``synchronous = NORMAL`` matches ``hassette.db``. It trades durability for fewer fsyncs, down from SQLite's default
+``FULL``: in WAL mode it can't corrupt the file, but a power cut can roll back the last commits. ``journal_mode``
+rewrites the file header, so ``AsyncStore`` runs these only after its open checks pass.
+"""
+
+
+def log_checkpoint_outcome(row: Sequence[Any] | None) -> None:
+    """Warn if a ``CHECKPOINT_TRUNCATE_SQL`` result row says it was blocked.
+
+    A blocked checkpoint (a reader held the WAL open past the busy timeout) doesn't raise. It is
+    best-effort here -- the data is already cleared and a later auto-checkpoint returns the space --
+    so it is logged, not raised.
+    """
+    if checkpoint_blocked(row):
+        result = None if row is None else tuple(row)
+        logger.warning("Store clear: WAL checkpoint did not complete (%s); disk space is returned later", result)
+
+
+def resolve_ttl(ttl: int | None, default_ttl: int | None) -> int | None:
+    """Resolve the effective TTL (seconds) for a ``set()`` call.
+
+    Resolution order: per-call ``ttl`` -> instance ``default_ttl`` -> ``None`` (persist
+    indefinitely). ``ttl=0`` is passed through unchanged -- callers special-case it as
+    "delete any existing entry, don't store the new value".
+    """
+    if ttl is not None:
+        return ttl
+    return default_ttl
+
+
+@functools.lru_cache(maxsize=ADAPTER_CACHE_SIZE)
+def adapter_for(value_type: type) -> TypeAdapter[Any]:
+    """Return a ``TypeAdapter`` for *value_type*, built once per type while it stays in the bounded cache."""
+    return TypeAdapter(value_type)
+
+
+def json_fallback(value: object) -> Any:
+    """Dump a value ``pydantic_core.to_json`` has no built-in serializer for, through its type's pydantic schema.
+
+    This is what lets the store take dataclasses, sets inside plain containers, ``whenever`` types and anything
+    else pydantic can describe. A type pydantic can't build a schema for raises here, and ``to_json`` reports it as a
+    ``PydanticSerializationError``.
+    """
+    return adapter_for(type(value)).dump_python(value, mode="json")
+
+
+def serialize(value: object, key: str) -> bytes:
+    """Encode *value* as the JSON bytes stored in the ``store_entries.value`` column.
+
+    ``serialize_as_any`` keeps a subclass's extra fields when it sits in a field annotated with its base model.
+    ``NaN`` and ``±inf`` are written as the ``NaN``/``Infinity`` tokens, which :func:`deserialize` reads back.
+
+    Raises:
+        TypeError: Pydantic can't serialize *value* (or something inside it); the message names *key* and the type.
+    """
+    try:
+        return pydantic_core.to_json(value, fallback=json_fallback, serialize_as_any=True)
+    except pydantic_core.PydanticSerializationError as exc:
+        detail = str(exc).splitlines()[0]
+        raise TypeError(f"Can't store a {type(value).__name__} under key {key!r}: {detail}") from exc
+
+
+def deserialize(blob: bytes, key: str) -> Any:
+    """Decode a stored row's JSON bytes into plain JSON data.
+
+    The result is a ``dict``, ``list``, ``str``, ``int``, ``float``, ``bool`` or ``None``.
+
+    Raises:
+        ValueError: The bytes aren't JSON. ``serialize()`` always writes JSON, so only a corrupted or externally
+            written row gets here. The row is left in place.
+    """
+    try:
+        return pydantic_core.from_json(blob)
+    except ValueError as exc:
+        raise ValueError(f"Stored value for key {key!r} is not valid JSON and can't be read: {exc}") from exc
+
+
+def validate_key(key: str) -> None:
+    """Validate a store key.
+
+    Raises:
+        ValueError: If *key* is not a non-empty string.
+    """
+    if not isinstance(key, str) or not key:
+        raise ValueError(f"Store key must be a non-empty string, got {key!r}")

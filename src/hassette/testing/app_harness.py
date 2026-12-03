@@ -40,6 +40,7 @@ from hassette.config.classes import AppManifest
 from hassette.resources.lifecycle import start
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
+from hassette.store import AsyncStore
 from hassette.testing._factories import make_state_dict
 from hassette.testing._harness import HassetteHarness
 from hassette.testing._harness_support import Timeouts, wait_for
@@ -228,6 +229,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         config: Mapping[str, Any],
         *,
         tmp_path: Path | None = None,
+        store: Mapping[str, Any] | None = None,
     ) -> None:
         """Store args. No resource allocation.
 
@@ -237,10 +239,15 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 ``instance_name``, as every configured app instance does.
             tmp_path: Optional directory for Hassette data. Auto-created and cleaned
                 up if not provided.
+            store: Values to write into the app's store before the app starts, so ``on_initialize``
+                reads them. Each is written through ``set()`` with no TTL (the app's
+                ``default_store_ttl`` applies) and reads back as JSON, as in production. Read the
+                store during the test through ``harness.app.store``.
         """
         self._app_cls = app_cls
         self._config_dict = dict(config)
         self._tmp_path = tmp_path
+        self._store_seed = dict(store or {})
 
         # Set during __aenter__
         self._exit_stack: AsyncExitStack | None = None
@@ -326,6 +333,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             api_factory=RecordingApi,
         )
 
+        if self._store_seed:
+            await seed_store(app.store.db_path, app.store.default_ttl, self._store_seed)
+
         # Add app as child of hassette mock
         harness.hassette.children.append(app)
         app.parent = harness.hassette  # pyright: ignore[reportAttributeAccessIssue]
@@ -360,9 +370,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         except Exception:
             LOGGER.warning("AppTestHarness: app.shutdown() raised during teardown", exc_info=True)
         try:
-            await app.cache.close()
+            await app.store.close()
         except Exception:
-            LOGGER.warning("AppTestHarness: app.cache.close() raised during teardown", exc_info=True)
+            LOGGER.warning("AppTestHarness: app.store.close() raised during teardown", exc_info=True)
 
     def _cleanup_tmpdir(self, data_dir: Path) -> None:
         """Remove auto-created tmpdir on teardown."""
@@ -496,3 +506,14 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 await self.set_state(entity_id, state, **attrs)
             else:
                 await self.set_state(entity_id, value)
+
+
+async def seed_store(db_path: Path, default_ttl: int | None, values: Mapping[str, Any]) -> None:
+    """Write *values* into the store file at *db_path* through a standalone ``AsyncStore``, then close it."""
+    store = AsyncStore(db_path, default_ttl)
+    await store.initialize()
+    try:
+        for key, value in values.items():
+            await store.set(key, value)
+    finally:
+        await store.close()

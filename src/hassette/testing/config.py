@@ -118,7 +118,7 @@ def make_test_config(*, data_dir: Path | str, **overrides: Any) -> HassetteConfi
         make_test_config(data_dir=tmp_path, database=DatabaseConfig(retention_days=60))
 
     Args:
-        data_dir: Directory for Hassette data (caches, etc.). In pytest, pass
+        data_dir: Directory for Hassette data (app stores, etc.). In pytest, pass
             ``tmp_path`` from the built-in ``tmp_path`` fixture::
 
                 def test_something(tmp_path):

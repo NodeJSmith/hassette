@@ -133,7 +133,7 @@
           "title": "Hassette Event Buffer Size",
           "type": "integer"
         },
-        "default_cache_ttl": {
+        "default_store_ttl": {
           "anyOf": [
             {
               "type": "integer"
@@ -143,8 +143,8 @@
             }
           ],
           "default": null,
-          "description": "Default TTL for cache entries in seconds. None means entries persist indefinitely.",
-          "title": "Default Cache Ttl"
+          "description": "Default TTL for app store entries in seconds. None means entries persist indefinitely.",
+          "title": "Default Store Ttl"
         },
         "asyncio_debug_mode": {
           "default": false,
@@ -206,7 +206,7 @@
   },
   "$defs": {
     "AppManifest": {
-      "additionalProperties": true,
+      "additionalProperties": false,
       "description": "Manifest for a Hassette app.",
       "properties": {
         "app_key": {
@@ -299,16 +299,16 @@
           "title": "Full Path",
           "type": "string"
         },
-        "cache_key": {
+        "store_key": {
           "default": "",
-          "description": "Override the cache directory key. When empty (default), App.cache_key computes\n'{app_key}/{instance_name}'. When set, this value is used as-is.",
-          "title": "Cache Key",
+          "description": "Override the store directory key. When empty (default), App.store_key computes\n'{app_key}/{instance_name}'. When set, this value is used as-is.",
+          "title": "Store Key",
           "type": "string"
         },
-        "cache_shared": {
+        "store_shared": {
           "default": false,
-          "description": "Mark this app's resolved cache_key as intentionally shared with other apps. The\ncache_key collision warning is suppressed only when every app sharing the key sets this.",
-          "title": "Cache Shared",
+          "description": "Mark this app's resolved store_key as intentionally shared with other apps. The\nstore_key collision warning is suppressed only when every app sharing the key sets this.",
+          "title": "Store Shared",
           "type": "boolean"
         }
       },
@@ -1081,12 +1081,12 @@
           ],
           "title": "Config"
         },
-        "cache_key": {
-          "title": "Cache Key",
+        "store_key": {
+          "title": "Store Key",
           "type": "string"
         },
-        "cache_shared": {
-          "title": "Cache Shared",
+        "store_shared": {
+          "title": "Store Shared",
           "type": "boolean"
         }
       },

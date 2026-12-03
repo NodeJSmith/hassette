@@ -54,7 +54,7 @@
         {
             // Snippets are teaching fragments — incomplete classes trigger
             // attribute-assignment, operator, and iteration false positives
-            "root": "pages/core-concepts/cache/snippets",
+            "root": "pages/core-concepts/store/snippets",
             "reportOperatorIssue": "none",
             "reportGeneralTypeIssues": "none",
             "reportAttributeAccessIssue": "none"

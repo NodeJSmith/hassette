@@ -12,7 +12,7 @@ import aiosqlite
 from hassette.exceptions.storage import StoreKind, StoreRefusedError
 
 SQLITE_BUSY_TIMEOUT_MS = 5000
-"""SQLite busy_timeout (ms) for every hassette connection: the telemetry database, the app cache, and
+"""SQLite busy_timeout (ms) for every hassette connection: the telemetry database, the app stores, and
 database snapshots."""
 
 STOP_JOIN_TIMEOUT_SECONDS = 0.1
@@ -57,7 +57,7 @@ def checkpoint_blocked(row: Sequence[Any] | None) -> bool:
 def is_corruption(exc: sqlite3.Error) -> bool:
     """Return True if SQLite reported *exc* with a corruption result code.
 
-    The one classifier every owned store (the app cache, ``hassette-state.db``) uses, so they agree on what
+    The one classifier every owned store (the app stores, ``hassette-state.db``) uses, so they agree on what
     "corrupt" means. Masks the extended code down to its primary code, so ``SQLITE_CORRUPT_INDEX`` and its siblings
     count too. An error SQLite didn't raise has no ``sqlite_errorcode`` and never counts.
     """
@@ -71,7 +71,7 @@ async def check_file(
     """Refuse a file newer than the code, and read enough of it that a damaged header or schema raises now.
 
     Reads only. Pass a read-only connection (:func:`read_only_uri`) so a refused file is left as it was: closing a
-    writable connection checkpoints a pending WAL into the file. ``AsyncCache`` still checks on its writable
+    writable connection checkpoints a pending WAL into the file. ``AsyncStore`` still checks on its writable
     connection until #3285 moves it onto the same flow. A garbage file fails the first read with
     ``SQLITE_NOTADB`` and a damaged schema page fails the ``sqlite_master`` lookup with ``SQLITE_CORRUPT``. Damage
     deeper in ``table`` isn't caught here: it surfaces on the read or write that reaches it.
@@ -183,7 +183,7 @@ async def close_connection_pair(
     a restart-safe teardown.
 
     Args:
-        owner: The object holding the connection attributes (e.g. an ``AsyncCache`` or
+        owner: The object holding the connection attributes (e.g. an ``AsyncStore`` or
             ``DatabaseService`` instance).
         attrs: The attribute names on *owner* holding ``aiosqlite.Connection | None``, closed
             in the order given. Order is load-bearing: the connection closed last is the one that

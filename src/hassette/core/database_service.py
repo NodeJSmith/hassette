@@ -260,7 +260,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         its full queue timeout and silently dropping every ``enqueue()``.
 
         Closing ``_db``/``_read_db`` here (via the same synchronous ``stop_connection_sync()``
-        used by ``App._force_terminal()`` for its cache) matters for the same reason: this path
+        used by ``App._force_terminal()`` for its store) matters for the same reason: this path
         intentionally skips ``on_shutdown()``/``cleanup()`` (see ``Resource._force_terminal()``'s
         docstring) because production assumes force-terminal is nearly always followed by process
         exit. In a long-lived process -- notably the test suite -- a connection left open here

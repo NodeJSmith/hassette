@@ -92,6 +92,32 @@ hassette run --config-dir ~/.config/hassette/v0
 
 Docker users don't need to set `data_dir`. The image sets `HASSETTE__DATA_DIR=/data`, so the data path stays `/data` across major versions. Before a major upgrade, back up whatever is mounted at `/data`. In the compose file from [Docker Setup](../getting-started/docker/index.md), that is the `data` volume.
 
+## App Cache Renamed to App Store
+
+This applies when upgrading from 0.68 or earlier. The app cache is now the [app store](../core-concepts/store/index.md). It stores values as JSON instead of pickling them, and it starts empty.
+
+**Renamed names.** Each old name stops working; update every use:
+
+| Old | New |
+|---|---|
+| `self.cache` | `self.store` |
+| `hassette.cache`, `AsyncCache`, `SyncCache` | `hassette.store`, `AsyncStore`, `SyncStore` |
+| `cache_key`, `cache_shared` on an app's section in `hassette.toml` | `store_key`, `store_shared` |
+| `default_cache_ttl` in `[hassette]` | `default_store_ttl` |
+| `default_cache_ttl` class attribute on an app | `default_store_ttl` |
+
+An old `cache_key` or `cache_shared` key stops Hassette at startup with the unknown-key error, in `hassette.toml` or in a `HASSETTE__APPS__*` variable. The error suggests `store_shared` for `cache_shared`, but it suggests nothing for `cache_key`, so rename that one by hand. An old `default_cache_ttl` class attribute on an app raises no error: it is simply never read, so the app's entries stop expiring until it is renamed.
+
+**Removed test helpers.** `DummyCache`, `DummySyncCache`, `CacheProtocol`, the `dummy_cache` fixture and the `cache=` argument to `App` are gone. Tests run apps through `AppTestHarness`, which backs every app with a real store; its `store=` argument seeds values before the app starts (see [Seeding the App Store](../testing/harness.md#seeding-the-app-store)). Helper code typed against `CacheProtocol` takes an `AsyncStore` instead.
+
+**Reads return JSON.** A value stored as a set, tuple, dataclass, model, enum or datetime reads back as its JSON form. Code that read one of these back needs a rebuild step, such as `Model.model_validate(value)` or `TypeAdapter(T).validate_python(value)`. [What Can Be Stored](../core-concepts/store/index.md#what-can-be-stored) lists what changes shape.
+
+**Stores start empty.** Each store moves from `{data_dir}/<key>/cache/cache.db` to `{data_dir}/<key>/store/store.db`. The new version doesn't read the old files, so every app's stored values reset once. The log shows `Created empty store at <path>` for each one. The old `cache.db` files, their `-wal` and `-shm` companions, and any add-on `cache.snapshot.db` stay where they were. Delete them once rolling back is no longer an option.
+
+Rolling back to the previous release reads its old `cache.db` files again, with the values they held at the upgrade. Values written after the upgrade aren't visible to it. Revert `store_key` and `store_shared` to `cache_key` and `cache_shared` as part of the rollback. Until they are reverted, apps that shared a store each open their own, though the shared file itself is untouched.
+
+On the Home Assistant add-on, a backup taken before this upgrade holds `cache.snapshot.db` files. The new version doesn't restore them, so restoring such a backup leaves the app stores empty.
+
 ## Log Persistence Level Removed
 
 This applies when upgrading from 0.63 or earlier. `log_persistence_level` under `[hassette.logging]` is gone. A config that still sets it stops Hassette at startup with the unknown-key error. Delete the line.
@@ -165,15 +191,7 @@ The old default `ClassName.<index>` isn't a valid name, so a few other things ch
 
 ## Default Cache Directory
 
-This applies when upgrading from 0.61 or earlier. Hassette used to put an app instance's default cache in `{data_dir}/{app_key}/{index}/cache/`, where `index` is the position of the instance's `config` block. It now uses `{data_dir}/{app_key}/{instance_name}/cache/`, so reordering `config` blocks no longer moves a cache. Hassette doesn't read the old directory, so every default cache starts empty after the upgrade, and the old directories stay on disk.
-
-To keep a cache, stop Hassette and move `{data_dir}/{app_key}/{index}` to `{data_dir}/{app_key}/{instance_name}`. An app with one instance can instead set `cache_key` to the old `{app_key}/0`. Hassette then keeps using the existing directory:
-
-```toml
---8<-- "pages/operating/snippets/upgrading_cache_key.toml"
-```
-
-Don't use `cache_key` on an app with several instances. An explicit `cache_key` is one value shared by every instance of the app, so they would all write to one cache file and their caches would merge.
+This applies when upgrading from 0.61 or earlier, and describes the cache as it was before 0.69. Since 0.69 the cache is the app store, its directory is `store/`, and `cache_key` is `store_key` (see [App Cache Renamed to App Store](#app-cache-renamed-to-app-store)). Upgrading from 0.61 or earlier straight to 0.69 or later starts every store empty, so there is nothing to move. Hassette used to put an app instance's default cache in `{data_dir}/{app_key}/{index}/cache/`, where `index` is the position of the instance's `config` block. 0.62 moved it to `{data_dir}/{app_key}/{instance_name}/cache/`, so reordering `config` blocks no longer moved a cache. That upgrade didn't read the old directory, so every default cache started empty, and the old directories stayed on disk.
 
 ## Instances Addressed by Name
 

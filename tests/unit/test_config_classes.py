@@ -1,11 +1,10 @@
-"""Tests for model_dump privacy behavior on AppManifest and HassetteConfig.
+"""Tests for AppManifest validation and model_dump privacy behavior on HassetteConfig.
 
-Extra fields from model_extra must be excluded from serialization by default
-to prevent accidental exposure of sensitive values (e.g. tokens, secrets).
+HassetteConfig's extra fields must be excluded from serialization by default to prevent accidental exposure of
+sensitive values (e.g. tokens, secrets). AppManifest forbids extra fields outright.
 """
 
 import json
-import warnings
 from pathlib import Path
 
 import pytest
@@ -26,106 +25,27 @@ def make_manifest(**overrides) -> AppManifest:  # factory-local: returns AppMani
         "app_config": {"instance_name": "test_app"},
     }
     defaults.update(overrides)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", UserWarning)
-        return AppManifest.model_validate(defaults)
+    return AppManifest.model_validate(defaults)
 
 
-class TestAppManifestModelDump:
-    """model_dump and model_dump_json on AppManifest exclude extra fields."""
+class TestAppManifestExtraKeys:
+    """AppManifest rejects keys it doesn't declare."""
 
-    def test_extra_fields_excluded_from_model_dump(self) -> None:
-        manifest = make_manifest(secret_token="super-secret", unknown_key="value")
-        result = manifest.model_dump()
+    def test_unknown_key_is_rejected(self) -> None:
+        with pytest.raises(ValidationError, match="secret_token"):
+            make_manifest(secret_token="super-secret")
 
-        assert "secret_token" not in result
-        assert "unknown_key" not in result
+    def test_old_cache_key_is_rejected(self) -> None:
+        with pytest.raises(ValidationError, match="cache_key"):
+            make_manifest(cache_key="household")
 
-    def test_declared_fields_still_present(self) -> None:
-        manifest = make_manifest(secret_token="super-secret")
-        result = manifest.model_dump()
+    def test_declared_fields_dump(self) -> None:
+        result = make_manifest().model_dump()
 
         assert result["app_key"] == "test_app"
         assert result["filename"] == "test_app.py"
         assert result["class_name"] == "TestApp"
         assert result["enabled"] is True
-
-    def test_no_extras_works_normally(self) -> None:
-        manifest = make_manifest()
-        result = manifest.model_dump()
-
-        assert "app_key" in result
-        assert "filename" in result
-
-    def test_explicit_include_overrides(self) -> None:
-        manifest = make_manifest(secret_token="super-secret")
-        result = manifest.model_dump(include={"app_key", "secret_token"})
-
-        assert "app_key" in result
-        assert "secret_token" in result
-
-    def test_explicit_exclude_respected(self) -> None:
-        manifest = make_manifest(secret_token="super-secret")
-        result = manifest.model_dump(exclude={"app_key"})
-
-        assert "app_key" not in result
-        assert "secret_token" not in result
-        assert "filename" in result
-
-    def test_model_dump_json_excludes_extras(self) -> None:
-        manifest = make_manifest(secret_token="super-secret", api_key="abc123")
-        result = json.loads(manifest.model_dump_json())
-
-        assert "secret_token" not in result
-        assert "api_key" not in result
-        assert result["app_key"] == "test_app"
-
-    def test_model_dump_json_explicit_include(self) -> None:
-        manifest = make_manifest(secret_token="super-secret")
-        result = json.loads(manifest.model_dump_json(include={"app_key", "secret_token"}))
-
-        assert "app_key" in result
-        assert "secret_token" in result
-
-    def test_extras_still_accessible_via_model_extra(self) -> None:
-        manifest = make_manifest(secret_token="super-secret")
-
-        assert manifest.model_extra is not None
-        assert manifest.model_extra["secret_token"] == "super-secret"
-
-    def test_include_none_still_excludes_extras(self) -> None:
-        """include=None (default) must not bypass extra field exclusion."""
-        manifest = make_manifest(secret_token="super-secret")
-        result = manifest.model_dump(include=None)
-
-        assert "secret_token" not in result
-        assert "app_key" in result
-
-    def test_include_none_still_excludes_extras_json(self) -> None:
-        """include=None (default) must not bypass extra field exclusion in JSON."""
-        manifest = make_manifest(secret_token="super-secret")
-        result = json.loads(manifest.model_dump_json(include=None))
-
-        assert "secret_token" not in result
-        assert "app_key" in result
-
-    def test_dict_shaped_exclude_with_extras(self) -> None:
-        """Dict-shaped exclude (for nested field exclusion) must not TypeError."""
-        manifest = make_manifest(secret_token="super-secret")
-        result = manifest.model_dump(exclude={"app_config": True})
-
-        assert "app_config" not in result
-        assert "secret_token" not in result
-        assert "app_key" in result
-
-    def test_dict_shaped_exclude_with_extras_json(self) -> None:
-        """Dict-shaped exclude works for model_dump_json too."""
-        manifest = make_manifest(secret_token="super-secret")
-        result = json.loads(manifest.model_dump_json(exclude={"app_config": True}))
-
-        assert "app_config" not in result
-        assert "secret_token" not in result
-        assert "app_key" in result
 
 
 class TestAppManifestAutostart:
@@ -212,54 +132,54 @@ class TestAppManifestDescription:
         assert make_manifest(description="x" * 200).description == "x" * 200
 
 
-class TestAppManifestCacheKey:
-    """Tests for AppManifest.cache_key field and its framework-prefix validation."""
+class TestAppManifestStoreKey:
+    """Tests for AppManifest.store_key field and its framework-prefix validation."""
 
-    def test_cache_key_defaults_to_empty_string(self) -> None:
+    def test_store_key_defaults_to_empty_string(self) -> None:
         manifest = make_manifest()
-        assert manifest.cache_key == ""
+        assert manifest.store_key == ""
 
-    def test_cache_key_rejects_bare_framework_key(self) -> None:
+    def test_store_key_rejects_bare_framework_key(self) -> None:
         with pytest.raises(ValidationError, match="framework-reserved prefix"):
-            make_manifest(cache_key="__hassette__")
+            make_manifest(store_key="__hassette__")
 
-    def test_cache_key_rejects_framework_prefixed_key(self) -> None:
+    def test_store_key_rejects_framework_prefixed_key(self) -> None:
         with pytest.raises(ValidationError, match="framework-reserved prefix"):
-            make_manifest(cache_key="__hassette__.foo")
+            make_manifest(store_key="__hassette__.foo")
 
-    def test_cache_key_rejects_absolute_path(self) -> None:
+    def test_store_key_rejects_absolute_path(self) -> None:
         with pytest.raises(ValidationError, match="relative path"):
-            make_manifest(cache_key="/tmp/evil")
+            make_manifest(store_key="/tmp/evil")
 
-    def test_cache_key_rejects_parent_traversal(self) -> None:
+    def test_store_key_rejects_parent_traversal(self) -> None:
         with pytest.raises(ValidationError, match="parent-directory traversal"):
-            make_manifest(cache_key="../shared")
+            make_manifest(store_key="../shared")
 
-    def test_cache_key_rejects_embedded_parent_traversal(self) -> None:
+    def test_store_key_rejects_embedded_parent_traversal(self) -> None:
         with pytest.raises(ValidationError, match="parent-directory traversal"):
-            make_manifest(cache_key="valid/../escape")
+            make_manifest(store_key="valid/../escape")
 
-    @pytest.mark.parametrize("cache_key", ["C:", "C:evil", "C:\\evil", "\\\\server\\share\\evil", "\\evil"])
-    def test_cache_key_rejects_windows_anchored_path(self, cache_key: str) -> None:
+    @pytest.mark.parametrize("store_key", ["C:", "C:evil", "C:\\evil", "\\\\server\\share\\evil", "\\evil"])
+    def test_store_key_rejects_windows_anchored_path(self, store_key: str) -> None:
         """Drive- or root-anchored Windows paths are rejected on every host, since they discard data_dir on Windows."""
         with pytest.raises(ValidationError, match="relative path"):
-            make_manifest(cache_key=cache_key)
+            make_manifest(store_key=store_key)
 
-    def test_cache_key_rejects_backslash_parent_traversal(self) -> None:
+    def test_store_key_rejects_backslash_parent_traversal(self) -> None:
         with pytest.raises(ValidationError, match="parent-directory traversal"):
-            make_manifest(cache_key="valid\\..\\escape")
+            make_manifest(store_key="valid\\..\\escape")
 
-    def test_cache_key_rejects_data_dir_itself(self) -> None:
+    def test_store_key_rejects_data_dir_itself(self) -> None:
         with pytest.raises(ValidationError, match="subdirectory"):
-            make_manifest(cache_key=".")
+            make_manifest(store_key=".")
 
-    def test_cache_key_accepts_custom_value(self) -> None:
-        manifest = make_manifest(cache_key="my-custom-key")
-        assert manifest.cache_key == "my-custom-key"
+    def test_store_key_accepts_custom_value(self) -> None:
+        manifest = make_manifest(store_key="my-custom-key")
+        assert manifest.store_key == "my-custom-key"
 
-    def test_cache_key_accepts_nested_relative_path(self) -> None:
-        manifest = make_manifest(cache_key="app/subcache")
-        assert manifest.cache_key == "app/subcache"
+    def test_store_key_accepts_nested_relative_path(self) -> None:
+        manifest = make_manifest(store_key="app/subcache")
+        assert manifest.store_key == "app/subcache"
 
 
 class TestHassetteConfigModelDump:

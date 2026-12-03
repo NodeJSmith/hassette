@@ -2,8 +2,8 @@
 
 Split out from ``fixtures.py`` so importing this symbol (or any other Tier 1
 symbol via ``hassette.testing``) doesn't require ``pytest`` to be installed.
-Only ``dummy_cache`` and ``event_capture`` are actual ``@pytest.fixture``
-functions and need the ``pytest`` import.
+Only ``event_capture`` is an actual ``@pytest.fixture`` function and needs
+the ``pytest`` import.
 """
 
 import contextlib

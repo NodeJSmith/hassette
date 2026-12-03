@@ -71,9 +71,9 @@ The add-on has 60 seconds to stop, which covers Hassette's 45-second shutdown. R
 
 ## Backups
 
-Hassette keeps what it must not lose in small databases: `hassette-state.db`, and one cache file for each app that uses `self.cache`. A plain file copy of a database can catch a write halfway, so the add-on makes a safe copy of each, a snapshot, first.
+Hassette keeps what it must not lose in small databases: `hassette-state.db`, and one store file for each app that uses `self.store`. A plain file copy of a database can catch a write halfway, so the add-on makes a safe copy of each, a snapshot, first.
 
-Backups run while Hassette keeps running. Before each backup, the add-on writes a consistent snapshot beside each of these files (`hassette-state.snapshot.db`, and `cache.snapshot.db` in each app's cache folder). The add-on log shows `Wrote the backup snapshots:` followed by one line per file. The backup stores the snapshots in place of the live files. Restoring the backup brings this state back to the moment of the snapshots.
+Backups run while Hassette keeps running. Before each backup, the add-on writes a consistent snapshot beside each of these files (`hassette-state.snapshot.db`, and `store.snapshot.db` in each app's store folder). The add-on log shows `Wrote the backup snapshots:` followed by one line per file. The backup stores the snapshots in place of the live files. Restoring the backup brings this state back to the moment of the snapshots.
 
 Telemetry history (`hassette.db`, the run history the web UI shows) is left out of backups. It rebuilds as Hassette runs, so a restored add-on starts with empty history.
 

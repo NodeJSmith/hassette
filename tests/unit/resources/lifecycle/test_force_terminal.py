@@ -21,11 +21,11 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from hassette_wire import ResourceStatus
 
-from hassette.cache import AsyncCache
 from hassette.resources.base import Resource
 from hassette.resources.shutdown_outcome import ShutdownResult, incomplete_outcome
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
+from hassette.store import AsyncStore
 from tests.support.factories import make_app, make_scheduled_job
 from tests.support.helpers import SHORT_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
@@ -83,8 +83,8 @@ async def test_app_shutdown_propagates_to_bus_and_scheduler():
     assert not app.scheduler.is_ready(), "Scheduler should not be ready after app shutdown"
 
 
-async def test_force_terminal_stops_cache_connections():
-    """App._force_terminal() must stop the cache's aiosqlite connections synchronously.
+async def test_force_terminal_stops_store_connections():
+    """App._force_terminal() must stop the store's aiosqlite connections synchronously.
 
     Regression: force-terminal intentionally skips cleanup()/on_shutdown() (see
     Resource._force_terminal()'s docstring) because production assumes force-terminal is nearly
@@ -99,16 +99,16 @@ async def test_force_terminal_stops_cache_connections():
 
     await app.initialize()
 
-    assert isinstance(app.cache, AsyncCache)
-    write_conn = app.cache._write
-    read_conn = app.cache._read
+    assert isinstance(app.store, AsyncStore)
+    write_conn = app.store._write
+    read_conn = app.store._read
     assert write_conn is not None
     assert read_conn is not None
 
     app._force_terminal()
 
-    assert app.cache._write is None
-    assert app.cache._read is None
+    assert app.store._write is None
+    assert app.store._read is None
     assert write_conn._running is False, "the write connection's background thread must be signaled to stop"
     assert read_conn._running is False, "the read connection's background thread must be signaled to stop"
 

@@ -20,7 +20,7 @@ Your area is state access and conversion. Inventory: `StateManager` access patte
 
 ## app
 
-Your area is the App base classes. Inventory: `App`/`AppSync` lifecycle hooks and public attributes/handles (logger, bus, scheduler, api, states, cache, task_bucket, app_config, now(), instance_name, app_key) in src/hassette/app/; `AppConfig` built-in fields and settings behavior (env_prefix, extra policy); `only_app`; `TaskBucket` public methods (src/hassette/task_bucket/); the `.sync` facades reachable from AppSync.
+Your area is the App base classes. Inventory: `App`/`AppSync` lifecycle hooks and public attributes/handles (logger, bus, scheduler, api, states, store, task_bucket, app_config, now(), instance_name, app_key) in src/hassette/app/; `AppConfig` built-in fields and settings behavior (env_prefix, extra policy); `only_app`; `TaskBucket` public methods (src/hassette/task_bucket/); the `.sync` facades reachable from AppSync.
 
 ## config
 

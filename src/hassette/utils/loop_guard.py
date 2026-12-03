@@ -6,8 +6,8 @@ import asyncio
 def guard_not_in_event_loop(label: str) -> None:
     """Raise RuntimeError if called from inside a running event loop.
 
-    Every sync facade enforces this one loop-safety contract: the cache facades
-    (:class:`~hassette.cache.sync.SyncCache`, :class:`~hassette.cache.dummy.DummySyncCache`)
+    Every sync facade enforces this one loop-safety contract: the store facade
+    (:class:`~hassette.store.sync.SyncStore`)
     call it directly, and the Api, Bus, and Scheduler facades reach it through
     :meth:`~hassette.task_bucket.task_bucket.TaskBucket.run_sync`.
 

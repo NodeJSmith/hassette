@@ -480,15 +480,15 @@ class TestRestRequestTimeout:
 
 
 class TestDefaultCacheTtl:
-    """Tests for HassetteConfig.default_cache_ttl field."""
+    """Tests for HassetteConfig.default_store_ttl field."""
 
-    def test_default_cache_ttl_defaults_to_none(self) -> None:
+    def test_default_store_ttl_defaults_to_none(self) -> None:
         config = LogLevelTestConfig()
-        assert config.default_cache_ttl is None
+        assert config.default_store_ttl is None
 
-    def test_default_cache_ttl_accepts_explicit_value(self) -> None:
-        config = LogLevelTestConfig(default_cache_ttl=60)
-        assert config.default_cache_ttl == 60
+    def test_default_store_ttl_accepts_explicit_value(self) -> None:
+        config = LogLevelTestConfig(default_store_ttl=60)
+        assert config.default_store_ttl == 60
 
     def test_default_cache_size_field_removed(self) -> None:
         assert "default_cache_size" not in HassetteConfig.model_fields

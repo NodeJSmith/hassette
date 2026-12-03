@@ -18,9 +18,9 @@ Monitors all temperature sensors via a single glob subscription and controls an 
 
 ### cover_scheduler.py — Cron/daily scheduling for blinds
 
-Demonstrates: `run_cron`, `run_daily`, `run_hourly`, `run_in`, `if_exists="skip"`, jitter, `once=True` on bus listeners, cache read/write, `on_shutdown` lifecycle hook.
+Demonstrates: `run_cron`, `run_daily`, `run_hourly`, `run_in`, `if_exists="skip"`, jitter, `once=True` on bus listeners, app store read/write, `on_shutdown` lifecycle hook.
 
-Opens covers on weekday mornings and closes them at night using cron and daily triggers. Logs positions hourly with jitter and persists the last-known positions to the app cache across restarts.
+Opens covers on weekday mornings and closes them at night using cron and daily triggers. Logs positions hourly with jitter and persists the last-known positions to the app store across restarts.
 
 ### presence_tracker.py — Dynamic subscription management
 
@@ -55,7 +55,7 @@ The demo also loads the fixture apps in [`scripts/demo_apps/`](../scripts/demo_a
 | `backyard_kitchen` | MotionLights | duration, state cache |
 | `backyard_ceiling` | MotionLights | multi-instance |
 | *(single)* | ClimateController | glob, attribute change |
-| *(single)* | CoverScheduler | cron, daily, cache |
+| *(single)* | CoverScheduler | cron, daily, store |
 | `paulus` | PresenceTracker | dynamic subscribe |
 | `home_boy` | PresenceTracker | multi-instance |
 | *(single)* | SecurityMonitor | AppSync, throttle |

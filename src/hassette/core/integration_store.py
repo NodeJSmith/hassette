@@ -63,7 +63,7 @@ STATE_PRAGMAS = (
     f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}",
     "PRAGMA synchronous = FULL",
 )
-"""The connection's pragmas, in order. Its own set, not the app cache's ``WRITE_PRAGMAS``, which sets ``NORMAL``.
+"""The connection's pragmas, in order. Its own set, not the app store's ``WRITE_PRAGMAS``, which sets ``NORMAL``.
 
 ``FULL`` fsyncs the WAL on every commit, so a committed value survives a power cut. A value is committed before it is
 published to Home Assistant (spec 157 D10), and under ``NORMAL`` a power cut could roll back a switch value Home

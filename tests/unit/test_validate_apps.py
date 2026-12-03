@@ -23,29 +23,29 @@ def app_dir(tmp_path: Path) -> Path:
 
 def make_two_apps(
     *,
-    cache_key_one: str | None = None,
-    cache_key_two: str | None = None,
+    store_key_one: str | None = None,
+    store_key_two: str | None = None,
     shared_one: bool = False,
     shared_two: bool = False,
 ) -> dict[str, Any]:
     """Build an `apps` config with two single-instance apps, `app_one` and `app_two`.
 
-    `cache_key`/`cache_shared` are only set on an app when given, so omitted values exercise the defaults.
+    `store_key`/`store_shared` are only set on an app when given, so omitted values exercise the defaults.
     """
     apps: dict[str, Any] = {}
-    for app_key, class_name, cache_key, cache_shared in (
-        ("app_one", "AppOne", cache_key_one, shared_one),
-        ("app_two", "AppTwo", cache_key_two, shared_two),
+    for app_key, class_name, store_key, store_shared in (
+        ("app_one", "AppOne", store_key_one, shared_one),
+        ("app_two", "AppTwo", store_key_two, shared_two),
     ):
         app: dict[str, Any] = {
             "filename": f"{app_key}.py",
             "class_name": class_name,
             "config": {"instance_name": app_key},
         }
-        if cache_key is not None:
-            app["cache_key"] = cache_key
-        if cache_shared:
-            app["cache_shared"] = True
+        if store_key is not None:
+            app["store_key"] = store_key
+        if store_shared:
+            app["store_shared"] = True
         apps[app_key] = app
     return apps
 
@@ -175,7 +175,7 @@ class TestValidateApps:
     def test_validate_apps_rejects_path_unsafe_app_key(
         self, tmp_path: Path, app_dir: Path, app_key: str, reason: str
     ) -> None:
-        """App keys that would escape or alias a cache directory are rejected, naming the key and its source."""
+        """App keys that would escape or alias a store directory are rejected, naming the key and its source."""
         config = self.make_config(
             tmp_path,
             directory=app_dir,
@@ -212,33 +212,33 @@ class TestValidateApps:
             config.set_validated_app_manifests()
         return [record.message for record in caplog.records]
 
-    def test_validate_apps_warns_on_cache_key_collision(
+    def test_validate_apps_warns_on_store_key_collision(
         self, tmp_path: Path, app_dir: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Two apps with different app_key but the same explicit cache_key log a WARNING."""
+        """Two apps with different app_key but the same explicit store_key log a WARNING."""
         messages = self.warning_messages(
-            tmp_path, app_dir, caplog, make_two_apps(cache_key_one="shared-key", cache_key_two="shared-key")
+            tmp_path, app_dir, caplog, make_two_apps(store_key_one="shared-key", store_key_two="shared-key")
         )
 
         assert any("shared-key" in message for message in messages), (
-            f"Expected a WARNING mentioning the colliding cache_key, got: {messages}"
+            f"Expected a WARNING mentioning the colliding store_key, got: {messages}"
         )
 
-    def test_validate_apps_no_warning_when_cache_keys_unique(
+    def test_validate_apps_no_warning_when_store_keys_unique(
         self, tmp_path: Path, app_dir: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Apps with distinct (or default) cache_keys produce no collision warning."""
+        """Apps with distinct (or default) store_keys produce no collision warning."""
         messages = self.warning_messages(tmp_path, app_dir, caplog, make_two_apps())
 
-        assert not any("cache_key" in message for message in messages), (
-            f"Expected no cache_key collision warning, got: {messages}"
+        assert not any("store_key" in message for message in messages), (
+            f"Expected no store_key collision warning, got: {messages}"
         )
 
     def test_validate_apps_warns_on_multi_instance_default_key_collision(
         self, tmp_path: Path, app_dir: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A multi-instance app's default `{app_key}/{instance_name}` key can collide with another
-        app's explicit cache_key — the collision check must expand multi-instance app_config
+        app's explicit store_key — the collision check must expand multi-instance app_config
         lists to each instance's resolved key, not just check the manifest as a whole.
         """
         apps = {
@@ -254,35 +254,35 @@ class TestValidateApps:
                 "filename": "other_app.py",
                 "class_name": "OtherApp",
                 "config": {"instance_name": "other_app"},
-                "cache_key": "weather/weather_sf",
+                "store_key": "weather/weather_sf",
             },
         }
         messages = self.warning_messages(tmp_path, app_dir, caplog, apps)
 
         assert any("weather/weather_sf" in message for message in messages), (
-            f"Expected a WARNING mentioning the colliding cache_key 'weather/weather_sf', got: {messages}"
+            f"Expected a WARNING mentioning the colliding store_key 'weather/weather_sf', got: {messages}"
         )
 
     def test_validate_apps_no_warning_when_all_sharers_opt_in(
         self, tmp_path: Path, app_dir: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Apps that share a cache_key and all set cache_shared = true produce no collision warning."""
-        apps = make_two_apps(cache_key_one="shared-key", cache_key_two="shared-key", shared_one=True, shared_two=True)
+        """Apps that share a store_key and all set store_shared = true produce no collision warning."""
+        apps = make_two_apps(store_key_one="shared-key", store_key_two="shared-key", shared_one=True, shared_two=True)
         messages = self.warning_messages(tmp_path, app_dir, caplog, apps)
 
         assert not any("shared-key" in message for message in messages), (
-            f"Expected no cache_key collision warning, got: {messages}"
+            f"Expected no store_key collision warning, got: {messages}"
         )
 
-    def test_cache_shared_reaches_manifest(self, tmp_path: Path, app_dir: Path) -> None:
-        """`cache_shared = true` in config is carried onto the validated manifest."""
-        apps = make_two_apps(cache_key_one="shared-key", cache_key_two="shared-key", shared_one=True, shared_two=True)
+    def test_store_shared_reaches_manifest(self, tmp_path: Path, app_dir: Path) -> None:
+        """`store_shared = true` in config is carried onto the validated manifest."""
+        apps = make_two_apps(store_key_one="shared-key", store_key_two="shared-key", shared_one=True, shared_two=True)
         config = self.make_config(tmp_path, directory=app_dir, apps=apps)
 
         with context.use_hassette_config(config):
             config.set_validated_app_manifests()
 
-        assert all(manifest.cache_shared for manifest in config.apps.manifests.values())
+        assert all(manifest.store_shared for manifest in config.apps.manifests.values())
 
     @pytest.mark.parametrize(
         ("extra", "expected"),
@@ -333,13 +333,13 @@ class TestValidateApps:
         with context.use_hassette_config(config), pytest.raises(ConfigError, match="single line"):
             config.set_validated_app_manifests()
 
-    def test_validate_apps_warns_on_partial_cache_shared_opt_in(
+    def test_validate_apps_warns_on_partial_store_shared_opt_in(
         self, tmp_path: Path, app_dir: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         """If only some sharers opt in, the warning still fires and names the apps missing the flag."""
-        apps = make_two_apps(cache_key_one="shared-key", cache_key_two="shared-key", shared_one=True)
+        apps = make_two_apps(store_key_one="shared-key", store_key_two="shared-key", shared_one=True)
         messages = self.warning_messages(tmp_path, app_dir, caplog, apps)
 
         warnings = [message for message in messages if "shared-key" in message]
         assert len(warnings) == 1, f"Expected one collision WARNING, got: {messages}"
-        assert "without `cache_shared = true`: ['app_two']" in warnings[0]
+        assert "without `store_shared = true`: ['app_two']" in warnings[0]

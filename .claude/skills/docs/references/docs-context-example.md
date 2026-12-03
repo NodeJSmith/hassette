@@ -17,7 +17,7 @@ Run every item on every page before marking a writing task complete. Each item i
 ### General (all page types)
 
 1. **No transition sentences opening paragraphs.** No "Now that we understand X, let's look at Y." Start with the next thing directly. *(Rule 12)*
-2. **Terms defined functionally on first use.** First mention of Bus, Scheduler, Api, Cache, App, StateManager, or Resource includes a one-sentence definition of what it does — not what category it belongs to. *(Rule 8)*
+2. **Terms defined functionally on first use.** First mention of Bus, Scheduler, Api, Store, App, StateManager, or Resource includes a one-sentence definition of what it does — not what category it belongs to. *(Rule 8)*
 3. **Explanatory sentences are 10-18 words.** One idea per sentence. No stacked relative clauses. Inline code identifiers don't count toward the limit. *(Rule 2)*
 4. **Main behavior stated first, caveats after.** The reader learns what something does before learning what it doesn't do or where it breaks. *(Rule 3)*
 5. **Every limitation paired with a path forward.** One sentence for the constraint, one naming the alternative. *(Rule 4)*

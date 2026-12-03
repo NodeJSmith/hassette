@@ -23,6 +23,7 @@ from hassette_wire import BackpressurePolicy, ExecutionMode, ResourceStatus
 from hassette.bus.delivery import Delivery
 from hassette.bus.invoker import HandlerInvoker
 from hassette.bus.listeners import EntityWatch, Listener, ListenerIdentity, ListenerOptions
+from hassette.config.checks import APP_ENTRY_KEYS
 from hassette.config.classes import AppManifest
 from hassette.core.core import Hassette
 from hassette.events import RawStateChangeEvent
@@ -198,13 +199,11 @@ def create_app_manifest(
 
 
 def get_app_manifest_for_toml(app: AppManifest) -> dict[str, Any]:
-    """Convert AppManifest to TOML string."""
+    """Convert an AppManifest to an app table: its set fields that an app entry accepts, with ``config``."""
     data = app.model_dump(exclude_unset=True)
-    config_key = "app_config" if "app_config" in data else "config"
-
-    config = data.pop(config_key, {})
-
-    return {**data, "config": config}
+    config = data.pop("app_config", data.pop("config", {}))
+    entry = {key: value for key, value in data.items() if key in APP_ENTRY_KEYS}
+    return {**entry, "config": config}
 
 
 def write_app_toml(

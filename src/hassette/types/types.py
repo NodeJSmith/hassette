@@ -344,8 +344,8 @@ class RawAppDict(TypedDict, total=False):
     enabled: bool
     autostart: bool
     config: dict[str, Any] | list[dict[str, Any]]
-    cache_key: str
-    cache_shared: bool
+    store_key: str
+    store_shared: bool
 
 
 class AppDict(TypedDict, total=False):
@@ -361,5 +361,5 @@ class AppDict(TypedDict, total=False):
     autostart: bool
     config: list[dict[str, Any]]
     full_path: Required[Path]
-    cache_key: str
-    cache_shared: bool
+    store_key: str
+    store_shared: bool

@@ -126,4 +126,4 @@ from listeners registered directly on a Bus outside an App aren't covered.
 
 - [Apps Overview](index.md) for core capabilities and common patterns
 - [Lifecycle](lifecycle.md) for when shutdown happens and in what order
-- [App Cache](../cache/index.md) for persisting data across restarts (the task bucket is for in-memory work only)
+- [App Store](../store/index.md) for persisting data across restarts (the task bucket is for in-memory work only)

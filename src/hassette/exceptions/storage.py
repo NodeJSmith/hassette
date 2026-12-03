@@ -1,4 +1,4 @@
-"""Errors raised by Hassette's on-disk stores: the telemetry database, app caches and the entity state database."""
+"""Errors raised by Hassette's on-disk stores: the telemetry database, app stores and the entity state database."""
 
 from pathlib import Path
 from typing import Literal
@@ -8,21 +8,21 @@ from hassette.exceptions.base import HassetteError
 StoreRefusalReason = Literal["corrupt", "too_new"]
 """Why a store was refused: SQLite reports it damaged, or its ``user_version`` is newer than the code."""
 
-StoreKind = Literal["cache", "entity_state"]
-"""Which on-disk store was refused: an app's ``cache.db``, or ``hassette-state.db``, where app-declared entities keep
+StoreKind = Literal["store", "entity_state"]
+"""Which on-disk store was refused: an app's ``store.db``, or ``hassette-state.db``, where app-declared entities keep
 their values."""
 
-STORE_LABELS: dict[StoreKind, str] = {"cache": "cache database", "entity_state": "entity state database"}
+STORE_LABELS: dict[StoreKind, str] = {"store": "app store database", "entity_state": "entity state database"}
 """How a refusal message names each kind of store."""
 
 REFUSAL_SUGGESTIONS: dict[tuple[StoreKind, StoreRefusalReason], str] = {
-    ("cache", "corrupt"): (
+    ("store", "corrupt"): (
         "Hassette left the file in place. To fix it by hand, stop Hassette, then restore the file from a backup,"
-        " or delete it to start this app's cache empty."
+        " or delete it to start this app's store empty."
     ),
-    ("cache", "too_new"): (
+    ("store", "too_new"): (
         "Hassette left the file in place. Upgrade Hassette to a version that reads it. Otherwise, stop Hassette,"
-        " then restore an older copy from a backup, or delete the file to start this app's cache empty."
+        " then restore an older copy from a backup, or delete the file to start this app's store empty."
     ),
     ("entity_state", "corrupt"): (
         "Hassette left the file in place. To fix it by hand, stop Hassette, then restore the file from a backup, or"
@@ -59,7 +59,7 @@ class SchemaVersionError(HassetteError):
 class StoreRefusedError(HassetteError):
     """Hassette refused a store because it is corrupt or was written by a newer Hassette.
 
-    The store is an app's cache file, ``hassette-state.db`` as a whole, or one app instance's stored entities inside
+    The store is an app's store file, ``hassette-state.db`` as a whole, or one app instance's stored entities inside
     ``hassette-state.db``. Hassette never deletes, moves or recreates the refused data, and writes nothing to it.
     Every app instance that uses it fails to start, with this error as its reason.
 
@@ -81,7 +81,7 @@ class StoreRefusedError(HassetteError):
         path: Path,
         reason: StoreRefusalReason,
         *,
-        store: StoreKind = "cache",
+        store: StoreKind = "store",
         instance: tuple[str, str] | None = None,
         found: int | None = None,
         supported: int | None = None,

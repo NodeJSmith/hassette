@@ -1,0 +1,2 @@
+[hassette]
+default_store_ttl = 3600  # seconds
