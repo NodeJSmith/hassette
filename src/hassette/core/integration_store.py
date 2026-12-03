@@ -33,6 +33,7 @@ from hassette.utils.aiosqlite_utils import (
     check_file,
     close_connection_pair,
     connect_daemon,
+    execute_pragma_waiting,
     is_corruption,
     read_only_uri,
     stop_connection_sync,
@@ -218,7 +219,7 @@ class EntityStore:
         documents = await self.read_documents() if self.path.exists() else []
         self.conn = await connect_daemon(self.path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         for pragma in STATE_PRAGMAS:
-            await self.conn.execute(pragma)
+            await execute_pragma_waiting(self.conn, pragma)
         await self.conn.execute(SCHEMA_DDL)
         await self.conn.execute(f"PRAGMA user_version = {SUPPORTED_STATE_VERSION}")
         rows: list[StoredRow] = []
