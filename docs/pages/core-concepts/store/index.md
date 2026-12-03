@@ -107,6 +107,10 @@ A value pydantic can't serialize, such as a plain class with no pydantic support
 `get` returns the stored JSON as plain Python data (`dict`, `list`, `str`, `int`, `float`, `bool` or `None`), whatever type was written. A set comes back as a list, a dataclass as a dict, and a datetime as a string. The type the value had is not stored, so the app rebuilds it. A pydantic model rebuilds with `model_validate`; any other type rebuilds with a `TypeAdapter`:
 
 ```python
+--8<-- "pages/core-concepts/store/snippets/store_rebuild.py:types"
+
+# ...
+
 --8<-- "pages/core-concepts/store/snippets/store_rebuild.py:rebuild"
 ```
 

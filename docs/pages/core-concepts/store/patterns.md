@@ -91,7 +91,7 @@ If values do not survive a restart, check six common causes:
 - **Exception during initialization.** The app may raise before the write executes. Check `hassette log --app <key>` for errors. A `StoreRefusedError` there means Hassette refused a damaged or newer store file (see [Damaged or Newer Store Files](index.md#damaged-or-newer-store-files)).
 - **No `store.db` file exists.** After the app first starts, `{data_dir}/{app_key}/{instance_name}/store/` holds a `store.db` file. A missing file means the app never started. `data_dir` is a global setting (see [Data Directory and Upgrades](../configuration/index.md#data-directory-and-upgrades)).
 - **Store directory lacks write permissions.** Check `ls -la {data_dir}/{app_key}/{instance_name}/store/` — the Hassette process must own the directory.
-- **Stored value can't be serialized.** A value pydantic can't serialize raises `TypeError` at `set`, naming the key and the type. File handles, locks, functions and plain classes with no pydantic support all raise it.
+- **Stored value can't be serialized.** A value pydantic can't serialize raises `TypeError` at `set`, naming the key and the type. Locks, functions and plain classes with no pydantic support all raise it. An open file is the exception: it is stored as a list of its lines, which uses up the handle.
 
 ### Store Grows Large
 

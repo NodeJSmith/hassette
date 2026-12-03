@@ -53,7 +53,7 @@ The harness backs the app with a real [app store](../core-concepts/store/index.m
 --8<-- "pages/testing/snippets/testing_store_seed.py"
 ```
 
-Each value goes through `self.store.set`, so it reads back as JSON, as it would in production. `harness.app.store` reads and writes the store during the test.
+Each value is written with the same `set` the app uses, under the app's default TTL, so it reads back as JSON, as it would in production. `harness.app.store` reads and writes the store during the test.
 
 ## Simulating Events
 

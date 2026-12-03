@@ -1,3 +1,4 @@
+# --8<-- [start:types]
 from pydantic import BaseModel, TypeAdapter
 from whenever import ZonedDateTime
 
@@ -10,7 +11,7 @@ class LightSnapshot(BaseModel):
     brightness: int
     color: tuple[int, int, int]
     taken_at: ZonedDateTime
-
+# --8<-- [end:types]
 
 
 class SnapshotApp(App[AppConfig]):
