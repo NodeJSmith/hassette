@@ -32,6 +32,7 @@ from hassette.utils.aiosqlite_utils import (
     check_file,
     close_connection_pair,
     connect_daemon,
+    execute_pragma_waiting,
     is_corruption,
     stop_connection_sync,
     table_exists,
@@ -143,7 +144,7 @@ class AsyncStore:
         self._write.row_factory = aiosqlite.Row
         has_table = await self._check_file()
         for pragma in WRITE_PRAGMAS:
-            await self._write.execute(pragma)
+            await execute_pragma_waiting(self._write, pragma)
         created = False
         if not has_table:
             # has_table came from a read without the write lock, so another instance sharing this store_key may

@@ -6,7 +6,9 @@ import sqlite3
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
+import aiosqlite
 import pytest
 
 from hassette.store._helpers import SUPPORTED_SCHEMA_VERSION
@@ -168,6 +170,34 @@ async def test_concurrent_first_opens_of_a_shared_store_log_creation_once(
         conn.close()
     messages = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Created empty store")]
     assert messages == [f"Created empty store at {db_path}"]
+
+
+async def test_open_waits_out_a_busy_wal_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """SQLite fails the WAL switch busy without waiting when instances open a new file together; the open retries."""
+    real_execute = aiosqlite.Connection.execute
+    busy_left = 3
+
+    async def fail_busy() -> aiosqlite.Cursor:
+        exc = sqlite3.OperationalError("database is locked")
+        exc.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        raise exc
+
+    def execute(self: aiosqlite.Connection, sql: str, *args: Any, **kwargs: Any) -> Any:
+        nonlocal busy_left
+        if sql == "PRAGMA journal_mode = WAL" and busy_left:
+            busy_left -= 1
+            return fail_busy()
+        return real_execute(self, sql, *args, **kwargs)
+
+    monkeypatch.setattr(aiosqlite.Connection, "execute", execute)
+    instance = AsyncStore(tmp_path / "store.db")
+    try:
+        await instance.initialize()
+        assert busy_left == 0
+        await instance.set("k", 1)
+        assert await instance.get("k") == 1
+    finally:
+        await instance.close()
 
 
 async def test_cancelled_setup_releases_the_write_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,7 +10,10 @@ Covers the two guarantees the helper documents and that both call sites
 """
 
 import asyncio
+import itertools
 import logging
+import sqlite3
+from typing import Any
 
 import pytest
 
@@ -18,6 +21,7 @@ from hassette.utils.aiosqlite_utils import (
     CONNECTION_CLOSE_JOIN_TIMEOUT_SECONDS,
     STOP_JOIN_TIMEOUT_SECONDS,
     close_connection_pair,
+    execute_pragma_waiting,
 )
 
 ATTRS = ("_write", "_read")
@@ -215,3 +219,53 @@ async def test_wedged_thread_does_not_block_the_remaining_connection() -> None:
     assert read.close_called
     assert owner._write is None
     assert owner._read is None
+
+
+def busy_error() -> sqlite3.OperationalError:
+    exc = sqlite3.OperationalError("database is locked")
+    exc.sqlite_errorcode = sqlite3.SQLITE_BUSY
+    return exc
+
+
+class FakePragmaConn:
+    """Stand-in connection whose ``execute()`` raises the queued errors in order, then succeeds."""
+
+    def __init__(self, errors: list[sqlite3.OperationalError]) -> None:
+        self.errors = errors
+        self.calls = 0
+
+    async def execute(self, _sql: str) -> None:
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+
+
+async def test_execute_pragma_waiting_retries_a_busy_pragma_until_it_succeeds() -> None:
+    conn = FakePragmaConn([busy_error(), busy_error()])
+    await execute_pragma_waiting(conn, "PRAGMA journal_mode = WAL")  # pyright: ignore[reportArgumentType]
+    assert conn.calls == 3
+
+
+async def test_execute_pragma_waiting_raises_busy_once_the_budget_is_spent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fake loop clock that moves 1 s per read keeps the test independent of real scheduling delays.
+
+    The fake connection never yields to the loop, so the helper's first deadline check reads exactly one step past
+    the start: the first busy error is always retried, and the 5 s budget runs out after a few more reads.
+    """
+    monkeypatch.setattr("hassette.utils.aiosqlite_utils.SQLITE_BUSY_TIMEOUT_MS", 5000)
+    ticks = itertools.count()
+    monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: float(next(ticks)))
+    conn = FakePragmaConn([busy_error() for _ in range(10_000)])
+    with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+        await execute_pragma_waiting(conn, "PRAGMA journal_mode = WAL")  # pyright: ignore[reportArgumentType]
+    assert 1 < conn.calls < 10_000
+
+
+@pytest.mark.parametrize("code", [None, sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_LOCKED])
+async def test_execute_pragma_waiting_raises_other_errors_at_once(code: Any) -> None:
+    exc = sqlite3.OperationalError("nope")
+    exc.sqlite_errorcode = code
+    conn = FakePragmaConn([exc])
+    with pytest.raises(sqlite3.OperationalError, match="nope"):
+        await execute_pragma_waiting(conn, "PRAGMA journal_mode = WAL")  # pyright: ignore[reportArgumentType]
+    assert conn.calls == 1

@@ -27,6 +27,7 @@ from hassette.utils.aiosqlite_utils import (
     close_connection_pair,
     connect_daemon,
     delete_db_files,
+    execute_pragma_waiting,
     stop_connection_sync,
 )
 
@@ -470,7 +471,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
     async def set_pragmas(self) -> None:
         """Configure SQLite PRAGMAs for performance and safety."""
         db = self.db
-        await db.execute("PRAGMA journal_mode = WAL")
+        await execute_pragma_waiting(db, "PRAGMA journal_mode = WAL")
         await db.execute("PRAGMA wal_autocheckpoint = 1000")
         # NORMAL is an intentional performance tradeoff: in WAL mode, the last committed
         # writes before an OS crash (not app crash) may be lost if not yet checkpointed.
