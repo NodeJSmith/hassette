@@ -198,6 +198,15 @@ Home Assistant would. Both drain the handler before returning. The harness
 commits the app's declarations as soon as it starts, so a test reads the
 handles straight away.
 
+The test below drives the `CatFeederApp` from
+[Buttons, Switches and Sensors](../core-concepts/apps/integration-entities.md).
+Its `add_*` calls declare the keys the test presses and toggles, and keep the
+handles the test reads:
+
+```python
+--8<-- "pages/core-concepts/apps/snippets/integration_entities.py:declare"
+```
+
 ```python
 --8<-- "pages/testing/snippets/testing_integration_entities.py"
 ```
@@ -210,9 +219,17 @@ or pressing or toggling after the app instance has stopped, raises
 `CommandDispatchResult.NOT_RUNNING` or `NOT_DECLARED`, both importable from
 `hassette.integration`.
 
-After `set_unavailable()`, the handle's `is_unavailable` reads `True`, and so
-does `state.is_unavailable` on the entity's entry in
-`harness.integration_entities`.
+`set_unavailable()` belongs to the handle an `add_switch`, `add_sensor` or
+`add_binary_sensor` call returns. The app in
+[Unavailable Entities](../core-concepts/apps/integration-entities.md#unavailable-entities)
+calls it when a poll fails:
+
+```python
+--8<-- "pages/core-concepts/apps/snippets/integration_entities.py:unavailable"
+```
+
+After that call, `harness.app.volume.is_unavailable` reads `True`, and so does
+`state.is_unavailable` on the entity's entry in `harness.integration_entities`.
 
 !!! warning "Toggling an unavailable switch passes in tests only"
     `simulate_switch_toggle` still toggles a switch marked unavailable, as
