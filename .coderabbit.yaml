@@ -4,8 +4,17 @@ language: en-US
 reviews:
   profile: assertive
   auto_review:
-    enabled: false
+    enabled: true
     drafts: false
+    # Review each push after the first, so fixes pushed in reply to a review are reviewed too.
+    auto_incremental_review: true
+    # Docs, roadmap, release and dependency PRs aren't worth a review. Titles follow
+    # conventional commits, and a punctuation edge matches anywhere, so `docs(` catches `docs(api):`.
+    ignore_title_keywords:
+      - "docs:"
+      - "docs("
+      - "chore:"
+      - "chore("
     base_branches:
       - main
 
