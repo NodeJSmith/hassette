@@ -1,7 +1,7 @@
 # Design: Keep the add-on's owned state in its config folder
 
 **Date:** 2026-12-03
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4542
 **Prior art:** design/research/2026-11-19-persistence-model/research.md
@@ -14,7 +14,7 @@ In scope: the add-on's `data_dir` (D3), with no move of earlier files (D2); `doc
 
 Homes:
 - The add-on's `data_dir`: one `ENV` in `docker/addon/Dockerfile` (D3).
-- The live-file backup exclusions: a constant in `src/hassette/core/database_snapshot.py` (D5), copied into `hassette/config.yaml` in `NodeJSmith/hassette-addon`.
+- The backup exclusions: `backup_exclude` in `hassette/config.yaml` in `NodeJSmith/hassette-addon`, which Supervisor reads, mirrored by hand in `tests/unit/core/test_database_snapshot.py` (D5).
 - `run.sh`'s restore step and `backup_pre.sh` read `${HASSETTE__DATA_DIR}` instead of the `/data` literal. The existing migration-only telemetry snapshot cleanup (`rm -f /data/backup/hassette-snapshot.db …`) stays as it is, still pointing at `/data`.
 
 ## Posture
@@ -22,7 +22,7 @@ Homes:
 - **Failure handling:** loud failure. A failed startup glue step halts `run.sh` through `addon_halt` with a remedy, as the restore step does. No retries.
 - **Compatibility:** plain Docker and source installs are unchanged; earlier add-on files are covered by D2.
 - **Scope:** minimal: point the add-on's `data_dir` at the config folder, update the glue, tests, docs and suggestion text, and land spec 165's pending `backup_exclude` follow-up in `hassette-addon`. Refusal behavior stays as specs 163/164 built it; no reset action.
-- **Rollout:** ships in the next release; the `hassette-addon` `backup_exclude` change is a PR in that repo that merges only after the hassette release and names the minimum add-on version, per spec 165's Rollout, since the release's `bump-addon` job only bumps its version and changelog.
+- **Rollout:** ships in the next release. The `hassette-addon` `backup_exclude` change (hassette-addon issue #7) merges before or with the hassette release, not after it as spec 165's Rollout had it: no released image writes owned state (D2), so excluding the live files first drops nothing from any released install's backup, while merging after would leave a window in which backups carry live, possibly torn, owned files that restore keeps over their snapshots (ship-time challenge).
 - **Hardening:** project defaults.
 - **Altitude:** `build`; one session builds it.
 
@@ -110,7 +110,7 @@ Homes:
 **Recommendation:** A, because a test makes the any-depth matching visible and pins it, and the remaining collision fits in one docs sentence.
 **Pick B instead if** you'd rather remove the collision by construction while the path is unreleased. **Pick C instead if** a user `store/store.db` is too unlikely to be worth a test.
 **Reversibility:** easy (patterns and a test).
-**Ratified:** Chose exact patterns (`hassette-state.db`, `hassette-state.db-wal`, `hassette-state.db-shm`, `*/store/store.db`, `*/store/store.db-wal`, `*/store/store.db-shm`, kept beside `uv_cache` and `hassette.db*`) held as a constant beside the owned-file names in `src/hassette/core/database_snapshot.py` and pinned so that, matched the way Supervisor matches them, they exclude every live owned file and sidecar at any depth and never exclude a snapshot, the `hassette-addon` `config.yaml` copying that list, and one sentence in `docs/pages/getting-started/addon/configuration.md` naming the remaining collision, over renaming owned files or documenting only, to keep live files out of backups without dropping snapshots, accepting that the add-on repo's copy of the list (hassette-addon issue #7) is kept in sync by hand and that a user file at exactly `<dir>/store/store.db*` or named `hassette-state.db*` is excluded too.
+**Ratified:** Chose exact patterns (`hassette-state.db`, `hassette-state.db-wal`, `hassette-state.db-shm`, `*/store/store.db`, `*/store/store.db-wal`, `*/store/store.db-shm`, kept beside `uv_cache` and `hassette.db*`) held in the `hassette-addon` `config.yaml`, which Supervisor reads, with a hand-kept mirror in `tests/unit/core/test_database_snapshot.py` pinned so that, matched the way Supervisor matches them, they exclude every live owned file and sidecar at any depth and never exclude a snapshot, and one sentence in `docs/pages/getting-started/addon/configuration.md` naming the remaining collision, over renaming owned files or documenting only, to keep live files out of backups without dropping snapshots, accepting that the test mirror and the add-on repo's list (hassette-addon issue #7) are kept in sync by hand, as peers keep theirs hand-written in `config.yaml` (Akkudoktor-EOS, koush/scrypted, OpenCCU; ship-time challenge moved the list out of `src`, which had no reader for it) and that a user file at exactly `<dir>/store/store.db*` or named `hassette-state.db*` is excluded too.
 
 ### D6: What does the refusal suggestion in the log tell the user to delete?
 
@@ -128,13 +128,13 @@ Homes:
 **Recommendation:** A, because it fixes the path users actually follow with text in a file already in scope.
 **Pick B instead if** users delete owned files for reasons other than a refusal often enough that every instruction needs the caveat. **Pick C instead if** install-specific wording shouldn't be in a framework-wide message.
 **Reversibility:** easy.
-**Ratified:** Chose having all four whole-file refusal suggestions name the `-wal`/`-shm` files and say that in the Home Assistant add-on the `<name>.snapshot.db` must be deleted too or it is restored at the next start, over changing spec 165's restore or leaving it to the docs, to make the log's own fix work in the add-on, accepting add-on-specific wording in a framework message.
+**Ratified:** Chose having all four whole-file refusal suggestions name the `-wal`/`-shm` files and say that in the Home Assistant add-on the next start restores the `<name>.snapshot.db` (the last backup's copy), so deleting only the live files rolls back to it and deleting it too starts empty (ship-time challenge: the first wording offered only the reset and steered users into deleting their last good copy), over changing spec 165's restore or leaving it to the docs, to make the log's own fix work in the add-on, accepting add-on-specific wording in a framework message.
 
 ## Assumed
 
 - Supervisor backs up the add-on config folder as `config` alongside `data`, filters both with the same `backup_exclude` patterns (matched against the full path with `PurePath.match`, so at any depth), and a restore empties and recopies both. Evidence: `home-assistant/supervisor` `supervisor/apps/app.py`, `backup()`, `_is_excluded_by_filter`, `_restore_data` (read 2026-12-03).
 - The add-on maps its config folder read-write at `/config`. Evidence: `NodeJSmith/hassette-addon` `hassette/config.yaml` `map: - type: app_config, read_only: false`.
-- The add-on's `backup_exclude` today lists only `uv_cache` and `hassette.db*`; excluding the live owned files is spec 165's pending follow-up, hassette-addon issue #7 (open, gated on the first release with #4566 and spec 166). Evidence: `hassette-addon` `config.yaml`; `design/specs/165-addon-owned-state-snapshots/design.md` (Rollout); `design/specs/166-app-store-json-values/design.md` (Assumed, issue #7).
+- The add-on's `backup_exclude` today lists only `uv_cache` and `hassette.db*`; excluding the live owned files is spec 165's pending follow-up, hassette-addon issue #7 (open; its body gates it on the first release with #4566 and spec 166, which Rollout now drops). Evidence: `hassette-addon` `config.yaml`; `design/specs/165-addon-owned-state-snapshots/design.md` (Rollout); `design/specs/166-app-store-json-values/design.md` (Assumed, issue #7).
 - `backup_pre.sh` runs with the image's environment, not `run.sh`'s exports, so it sees an `ENV` set in the add-on image. Evidence: its header comment; `docker/addon/Dockerfile` (`FROM ${BASE_IMAGE}` layer); `tests/unit/test_addon_image.py`.
 - `run.sh` seeds the config folder only when it is empty, so the seed must run before anything creates the `data_dir` subfolder, or a fresh install is never seeded. Evidence: `run.sh` seed step ("only into an empty folder").
 - The token file stays where it is: `run.sh` sets `web_api.token_file` to `/config/.web_api_token` explicitly. Evidence: `run.sh` `HASSETTE__WEB_API__TOKEN_FILE`.
@@ -145,10 +145,11 @@ Homes:
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [ ] `hassette-addon` `backup_exclude` PR (issue #7) carrying the test's `ADDON_BACKUP_EXCLUDE` list, merged before or with the release
+- [x] Ship-time challenge
 
 **Calls made during the build:**
-- `ADDON_BACKUP_EXCLUDE` holds the add-on's whole `backup_exclude` list (`uv_cache` and the telemetry `hassette.db*` too), not only the owned-file patterns: `config.yaml` then copies one list verbatim, and a test pins every entry.
+- The test mirror `ADDON_BACKUP_EXCLUDE` holds the add-on's whole `backup_exclude` list (`uv_cache` and the telemetry `hassette.db*` too), not only the owned-file patterns: `config.yaml` then copies one list verbatim, and a test pins every entry.
 - The refusal suggestions name the snapshot files as literals: `hassette.exceptions` can't import `hassette.core`, so a test pins the names against `snapshot_path_for`.
 - Docs: a Data Folder section and a `data_dir` row in the owned-settings table on the add-on configuration page, plus an add-on note in the upgrading page's store-rename section, since 0.68's `cache.db` files stay behind in `/data`.
 - Specs 165 and 166 are `built`, so their now-stale add-on `/data` statements and the removed `ADDON_EXCLUDE_PATTERNS` name get dated Addendum entries rather than body edits.

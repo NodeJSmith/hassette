@@ -169,6 +169,17 @@ def test_snapshot_restore_runs_before_hassette_starts() -> None:
     assert restore < script.index("exec /app/scripts/docker_start.sh")
 
 
+def test_seed_runs_before_anything_creates_the_data_dir() -> None:
+    """The seed only fills an empty config folder, and data_dir is inside it, so seeding after the restore step (or
+    anything else that creates data_dir) would leave fresh installs with no starter files (spec 167, Assumed).
+    """
+    script = ADDON_RUN_SH.read_text(encoding="utf-8")
+
+    seed = script.index('cp -R "${SEED_DIR}/."')
+
+    assert seed < script.index('"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore')
+
+
 def test_start_removes_the_old_telemetry_snapshot() -> None:
     """Nothing writes or restores the pre-spec-165 telemetry snapshot, so start deletes it before backups carry it."""
     script = ADDON_RUN_SH.read_text(encoding="utf-8")

@@ -238,4 +238,4 @@ Both config models use `extra="allow"`, so a renamed TOML key would make an old 
 
 ## Addendum
 
-- 2026-12-03 (#4542, spec 167): `ADDON_EXCLUDE_PATTERNS` in `tests/unit/core/test_database_snapshot.py` was replaced by the `ADDON_BACKUP_EXCLUDE` constant in `src/hassette/core/database_snapshot.py`, and the add-on's `data_dir` moved to `/config/data`, so the leftover `cache/cache.db` files stay in the add-on's private `/data`.
+- 2026-12-03 (#4542, spec 167): `ADDON_EXCLUDE_PATTERNS` in `tests/unit/core/test_database_snapshot.py` was replaced by the exact-name `ADDON_BACKUP_EXCLUDE` in the same file, and the add-on's `data_dir` moved to `/config/data`, so the leftover `cache/cache.db` files stay in the add-on's private `/data`.

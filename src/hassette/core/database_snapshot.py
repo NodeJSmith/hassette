@@ -36,29 +36,6 @@ STALE_TEMP_SECONDS = 3600
 SNAPSHOT_INFIX = ".snapshot"
 """Inserted before a live file's suffix to name its snapshot: ``store.db`` -> ``store.snapshot.db``."""
 
-ADDON_BACKUP_EXCLUDE = (
-    "uv_cache",
-    "hassette.db",
-    "hassette.db-wal",
-    "hassette.db-shm",
-    STATE_DB_FILENAME,
-    f"{STATE_DB_FILENAME}-wal",
-    f"{STATE_DB_FILENAME}-shm",
-    f"*/{STORE_DIR_NAME}/{STORE_DB_FILENAME}",
-    f"*/{STORE_DIR_NAME}/{STORE_DB_FILENAME}-wal",
-    f"*/{STORE_DIR_NAME}/{STORE_DB_FILENAME}-shm",
-)
-"""The ``backup_exclude`` list the Home Assistant add-on's ``hassette/config.yaml`` (in ``NodeJSmith/hassette-addon``)
-must carry: the uv cache, the telemetry database and every live owned-state file, each with its sidecars. Nothing in
-hassette reads it at runtime; it is the reference copy the tests pin, and the add-on repo copies it by hand
-(hassette-addon issue #7).
-
-Supervisor matches each pattern against a file's full path with ``PurePath.match``, so a pattern matches at any
-depth, in both the add-on's data folder and its config folder. Snapshots must never match, or a backup would carry
-no owned state. The patterns are exact names, so a user's own file is excluded only when it is named
-``hassette-state.db*`` or sits at ``<dir>/store/store.db*`` (design/specs/167-addon-state-in-config/design.md, D5).
-"""
-
 CACHEDIR_TAG = "CACHEDIR.TAG"
 CACHEDIR_TAG_SIGNATURE = b"Signature: 8a477f597d28d172789f06886806bc55"
 """The first bytes of a Cache Directory Tagging Specification tag file, as uv writes at its cache root."""

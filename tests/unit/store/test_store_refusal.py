@@ -268,10 +268,11 @@ async def test_app_start_raises_the_refusal_and_cleanup_has_nothing_to_close(tmp
 def test_refusal_suggestion_names_everything_to_delete(
     store: StoreKind, live_name: str, reason: StoreRefusalReason
 ) -> None:
-    """Deleting only the main file leaves a -wal that SQLite replays, and in the add-on the snapshot beside it is
-    restored at the next start, bringing the refused data back (spec 167, D6).
+    """Deleting only the main file leaves a -wal that SQLite replays. In the add-on, the next start restores the
+    snapshot beside a deleted file, so the suggestion says that deleting it too is what starts empty (spec 167, D6).
     """
     suggestion = REFUSAL_SUGGESTIONS[(store, reason)]
 
     assert "-wal and -shm files" in suggestion
-    assert f"delete the {snapshot_path_for(Path(live_name)).name} beside it too" in suggestion
+    assert f"restores the {snapshot_path_for(Path(live_name)).name} beside it" in suggestion
+    assert "delete that too to start empty" in suggestion

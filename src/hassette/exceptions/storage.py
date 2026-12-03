@@ -16,11 +16,13 @@ STORE_LABELS: dict[StoreKind, str] = {"store": "app store database", "entity_sta
 """How a refusal message names each kind of store."""
 
 ADDON_SNAPSHOT_NOTE = (
-    " In the Home Assistant add-on, delete the {snapshot} beside it too, or it is restored at the next start."
+    " In the Home Assistant add-on, the next start restores the {snapshot} beside it, the last backup's copy, which"
+    " can be refused too if that backup ran after the problem began; delete that too to start empty."
 )
-"""The sentence a whole-file refusal suggestion ends with, since the add-on restores a deleted file from its snapshot.
-Each use fills in the snapshot's name as a literal, because this package can't import ``hassette.core``; a test pins
-the names against ``snapshot_path_for``."""
+"""The sentence a whole-file refusal suggestion ends with. Deleting only the live files rolls back to the last
+backup's snapshot, which a newer Hassette may also have written, and deleting the snapshot too starts empty. Each use
+fills in the snapshot's name as a literal, because this package can't import ``hassette.core``; a test pins the names
+against ``snapshot_path_for``."""
 
 REFUSAL_SUGGESTIONS: dict[tuple[StoreKind, StoreRefusalReason], str] = {
     ("store", "corrupt"): (

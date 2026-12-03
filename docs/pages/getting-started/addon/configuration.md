@@ -25,7 +25,7 @@ The telemetry database and the package cache live in the add-on's private `/data
 
 These are live databases, so leave them alone while the add-on runs. Stop the add-on before you restore or delete one, as [Store File Refused](../../troubleshooting.md#store-file-refused) describes. If you keep the config folder in git, add `data/` to your `.gitignore`.
 
-Backups leave out the live files and carry the snapshot beside each one (see [Backups](operating.md#backups)). The exclusions match by file name, so a file of your own named `hassette-state.db`, or at `<folder>/store/store.db`, is left out of backups too.
+Backups leave out the live files and carry the snapshot beside each one (see [Backups](operating.md#backups)). The exclusions match by name anywhere in the config folder, so a file or folder of your own named `uv_cache`, or a database of your own named `hassette-state.db` or `hassette.db` or at `<folder>/store/store.db`, is left out of backups too, with its `-wal` and `-shm` files.
 
 ## Add-on Options
 

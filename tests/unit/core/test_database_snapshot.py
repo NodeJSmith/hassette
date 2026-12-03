@@ -15,7 +15,6 @@ import pytest
 
 from hassette.core import database_snapshot_cli
 from hassette.core.database_snapshot import (
-    ADDON_BACKUP_EXCLUDE,
     CACHEDIR_TAG,
     CACHEDIR_TAG_SIGNATURE,
     STALE_TEMP_SECONDS,
@@ -33,6 +32,21 @@ from hassette.core.database_snapshot_cli import main
 # Rows committed before the snapshot starts; every one must be in it.
 COMMITTED_ROWS = 200
 OVERLAPPING_WRITERS = 4
+# A mirror of `backup_exclude` in NodeJSmith/hassette-addon's hassette/config.yaml, which Supervisor reads; keep the two
+# in sync by hand. The tests below pin that it excludes every live owned file and sidecar and never a snapshot
+# (design/specs/167-addon-state-in-config/design.md, D5).
+ADDON_BACKUP_EXCLUDE = (
+    "uv_cache",
+    "hassette.db",
+    "hassette.db-wal",
+    "hassette.db-shm",
+    "hassette-state.db",
+    "hassette-state.db-wal",
+    "hassette-state.db-shm",
+    "*/store/store.db",
+    "*/store/store.db-wal",
+    "*/store/store.db-shm",
+)
 # Where Supervisor sees the add-on's config folder, which holds data_dir (spec 167); it matches backup_exclude against
 # this full host path with PurePath.match.
 SUPERVISOR_CONFIG_FOLDER = PurePosixPath("/data/app_configs/0123abcd_hassette")
@@ -473,6 +487,17 @@ def test_one_failed_restore_fails_the_run(data_dir: Path, capsys: pytest.Capture
 
     assert f"couldn't restore {state}" in capsys.readouterr().err
     assert not state.exists()
+
+
+@pytest.mark.parametrize("command", ["snapshot", "restore"])
+def test_a_missing_data_dir_is_not_created_or_an_error(command: str, tmp_path: Path) -> None:
+    """A fresh add-on install runs restore before hassette has created data_dir, inside a config folder the seed
+    step must find empty; neither command may fail on it or create it (spec 167, Assumed).
+    """
+    data_dir = tmp_path / "absent"
+
+    assert main([command, str(data_dir)]) == 0
+    assert not data_dir.exists()
 
 
 def test_an_empty_data_dir_has_nothing_to_snapshot(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
