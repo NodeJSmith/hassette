@@ -1,7 +1,7 @@
 # Design: JSON app store values via pydantic, and `self.cache` becomes `self.store`
 
 **Date:** 2026-12-02
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4296, #3697
 **Prior art:** design/research/2026-11-19-persistence-model/research.md
