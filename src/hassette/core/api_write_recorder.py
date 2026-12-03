@@ -25,7 +25,12 @@ from hassette.context import CURRENT_EXECUTION_ID
 from hassette.core.execution_record_builder import format_display_value
 from hassette.core.pipeline_counters import PipelineCounter
 from hassette.core.telemetry.repository import TelemetryRepository
-from hassette.exceptions import CommandNotSentError, EntityNotFoundError, HttpRequestError
+from hassette.exceptions import (
+    CommandNotSentError,
+    EntityNotFoundError,
+    HttpRequestError,
+    WriteQueueUnavailableError,
+)
 from hassette.utils.warn_pacer import WarnPacer
 
 if typing.TYPE_CHECKING:
@@ -203,8 +208,7 @@ class ApiWriteRecorder:
         """Queue a row write fire-and-forget; count and warn on a drop, never raise."""
         try:
             queued = self.hassette.database_service.enqueue(coro)
-        except RuntimeError:
-            # enqueue() raises RuntimeError only when the queue isn't live (before startup or after shutdown).
+        except WriteQueueUnavailableError:
             self.logger.debug("Database service not ready — dropping api_writes row write")
             return
         if queued:

@@ -27,7 +27,7 @@ from hassette.core.registration import ListenerRegistration, ScheduledJobRegistr
 from hassette.core.sync_executor import SYNC_WORKER_HANDLE
 from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.error_context import ErrorContext
-from hassette.exceptions import DependencyError, HassetteError
+from hassette.exceptions import DependencyError, HassetteError, WriteQueueUnavailableError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
@@ -753,13 +753,12 @@ class CommandExecutor(Service):
         # drop) rather than suspending an unbounded number of spawned tasks under a Tier 2
         # detection storm. Blocking-event rows are diagnostic, not a completion contract.
         #
-        # enqueue() raises RuntimeError if the database service queue isn't live yet (before
-        # on_initialize) or after shutdown. The Tier 2 monkeypatch guard can fire in exactly
+        # enqueue() raises WriteQueueUnavailableError if the database service queue isn't live
+        # yet (before on_initialize) or after shutdown. The Tier 2 monkeypatch guard can fire in exactly
         # those windows — and it runs inside the wrapped primitive (e.g. socket.send), where a
         # raised exception would crash the caller. The detection path is observational, so a
         # not-yet-ready queue drops the row instead of propagating.
         try:
             self.hassette.database_service.enqueue(self.repository.insert_blocking_event(blocking_event))
-        except RuntimeError:
-            # enqueue() is the only RuntimeError source here, raised when the queue isn't live.
+        except WriteQueueUnavailableError:
             self.logger.debug("Database service not ready — dropping blocking-event row")

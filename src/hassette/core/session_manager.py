@@ -11,6 +11,7 @@ from hassette.core.database_sql import safe_rollback
 from hassette.core.pipeline_counters import PipelineCounter
 from hassette.core.telemetry.lifecycle_rows import LifecycleChange, serialize_details
 from hassette.core.telemetry.repository import TelemetryRepository
+from hassette.exceptions import WriteQueueUnavailableError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.utils.warn_pacer import WarnPacer
@@ -90,8 +91,7 @@ class SessionManager(Resource):
             )
             try:
                 queued = self._database_service.enqueue(insert_coro)
-            except RuntimeError:
-                # enqueue() closes the coroutine and raises RuntimeError only when the queue isn't live.
+            except WriteQueueUnavailableError:
                 self.count_lifecycle_drop("write queue not running")
                 return
             if not queued:

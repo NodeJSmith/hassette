@@ -8,7 +8,6 @@ from hassette.exceptions.apps import (
     LifecycleReentryError,
     RestartRefusedError,
     TaskBucketSealedError,
-    WriteQueueUnavailableError,
 )
 from hassette.exceptions.base import (
     BaseUrlRequiredError,
@@ -69,6 +68,7 @@ from hassette.exceptions.storage import (
     SchemaVersionError,
     StoreRefusedError,
     TelemetryUnavailableError,
+    WriteQueueUnavailableError,
 )
 
 __all__ = [

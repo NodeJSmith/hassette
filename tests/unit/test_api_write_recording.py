@@ -25,6 +25,7 @@ from hassette.exceptions import (
     HttpRequestError,
     ResponseLostError,
     ResponseTimeoutError,
+    WriteQueueUnavailableError,
 )
 from hassette.models.entities import LightEntity
 from hassette.models.helpers import CreateInputBooleanParams, UpdateInputBooleanParams
@@ -511,7 +512,7 @@ class TestDrops:
         rec.recorder.logger.warning.assert_called_once()
 
     def test_queue_not_live_drops_quietly(self, rec: Recorded) -> None:
-        rec.api.hassette.database_service.enqueue = MagicMock(side_effect=RuntimeError("not ready"))
+        rec.api.hassette.database_service.enqueue = MagicMock(side_effect=WriteQueueUnavailableError("not ready"))
 
         rec.recorder.enqueue(MagicMock())
 

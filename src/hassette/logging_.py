@@ -20,6 +20,7 @@ from hassette_wire import LogAuthor, LogLevel
 
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.context import CURRENT_EXECUTION_ID
+from hassette.exceptions import WriteQueueUnavailableError
 from hassette.logging_processors import (
     SEQ_ATTR,
     WARNING_CATEGORY_ATTR,
@@ -486,7 +487,7 @@ class LogPersistenceHandler(logging.Handler):
             try:
                 if not self._db_service.enqueue(self._db_service.insert_log_records(batch)):
                     self.record_drop(len(batch))
-            except RuntimeError:
+            except WriteQueueUnavailableError:
                 self.record_drop(len(batch))
 
         try:

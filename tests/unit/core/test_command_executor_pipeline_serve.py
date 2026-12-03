@@ -27,6 +27,7 @@ from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_pipeline import _UNOWNED_WARN_RATE_LIMIT_SECS, RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
+from hassette.exceptions import WriteQueueUnavailableError
 from tests.support.factories import make_execution_record
 from tests.support.helpers import make_controlled_clock
 
@@ -299,18 +300,18 @@ async def test_serve_shutdown_interrupts_retry_backoff_wait(monkeypatch: pytest.
 
 def test_record_blocking_event_swallows_uninitialized_db() -> None:
     """record_blocking_event is fire-and-forget: a not-yet-initialized database_service
-    (``enqueue`` raises ``RuntimeError`` before ``on_initialize``) drops the row and never propagates.
+    (``enqueue`` raises ``WriteQueueUnavailableError`` before ``on_initialize``) drops the row and never propagates.
 
     Regression: the Tier 2 monkeypatch guard wraps ``socket.send``. When it fired while the
     DatabaseService queue was still ``None`` (early startup, shutdown, or the test harness's own
-    xdist/rerunfailures socket IPC), the raised ``RuntimeError`` escaped through ``_detect`` into the
+    xdist/rerunfailures socket IPC), the raised exception escaped through ``_detect`` into the
     wrapped primitive and crashed the whole caller (pytest INTERNALERROR on 3.11).
     """
     executor = init_executor()
     # Repository returns an opaque handle; the real coroutine is closed by enqueue() in production.
     executor.repository.insert_blocking_event = MagicMock(return_value=MagicMock())
     executor.hassette.database_service.enqueue = MagicMock(
-        side_effect=RuntimeError("DatabaseService.enqueue() called before on_initialize()")
+        side_effect=WriteQueueUnavailableError("DatabaseService.enqueue() called before on_initialize()")
     )
 
     event = MonkeypatchEvent(

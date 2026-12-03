@@ -59,6 +59,15 @@ class TelemetryUnavailableError(HassetteError):
     """The telemetry store could not satisfy a read (down, slow, or closed)."""
 
 
+class WriteQueueUnavailableError(HassetteError):
+    """Raised by ``DatabaseService.submit()``/``enqueue()`` when the write queue is gone.
+
+    The distinct type lets callers catch exactly this rejection without also swallowing an unrelated ``RuntimeError``
+    — e.g. ``update_heartbeat()`` counts it as a heartbeat failure while a ``RuntimeError`` raised from inside the
+    submitted coroutine (such as ``Hassette.session_id`` racing a session teardown) still propagates.
+    """
+
+
 class SchemaVersionError(HassetteError):
     """Raised when the on-disk database schema version is ahead of the code's expected head.
 

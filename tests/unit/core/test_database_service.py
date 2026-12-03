@@ -15,6 +15,7 @@ from hassette_wire import ResourceStatus
 from hassette.core.database_service import DatabaseService
 from hassette.core.database_write_queue import WriteQueueItem, log_worker_exit, run_write_queue_worker
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
+from hassette.exceptions import WriteQueueUnavailableError
 from hassette.testing import wait_for
 from tests.support.helpers import async_noop
 from tests.support.task_buckets import sealed_fallback_task_factory
@@ -154,7 +155,7 @@ async def test_force_terminal_drains_write_queue(
     assert service.write_queue.queue is None
     assert future.cancelled()
     # detach_write_queue() recorded the teardown, so the rejection names the real cause.
-    with pytest.raises(RuntimeError, match="after shutdown"):
+    with pytest.raises(WriteQueueUnavailableError, match="after shutdown"):
         service.enqueue(sentinel_coro())
 
 
@@ -479,7 +480,7 @@ async def test_submit_waiting_for_capacity_when_the_queue_is_torn_down_never_run
         service.write_queue.start(maxsize=1)
 
     try:
-        with pytest.raises(RuntimeError, match=r"submit\(\) called after shutdown"):
+        with pytest.raises(WriteQueueUnavailableError, match=r"submit\(\) called after shutdown"):
             await asyncio.wait_for(caller, timeout=5)
     finally:
         service.write_queue.force_close()
@@ -661,13 +662,13 @@ class TestQueueUnavailableErrorMessage:
     async def test_submit_before_initialize(self, service: DatabaseService) -> None:
         assert service.write_queue.queue is None
 
-        with pytest.raises(RuntimeError, match=r"submit\(\) called before on_initialize\(\)"):
+        with pytest.raises(WriteQueueUnavailableError, match=r"submit\(\) called before on_initialize\(\)"):
             await service.submit(async_noop())
 
     def test_enqueue_before_initialize(self, service: DatabaseService) -> None:
         assert service.write_queue.queue is None
 
-        with pytest.raises(RuntimeError, match=r"enqueue\(\) called before on_initialize\(\)"):
+        with pytest.raises(WriteQueueUnavailableError, match=r"enqueue\(\) called before on_initialize\(\)"):
             service.enqueue(async_noop())
 
     @pytest.mark.parametrize("status", [ResourceStatus.FAILED, ResourceStatus.CRASHED])
@@ -682,9 +683,9 @@ class TestQueueUnavailableErrorMessage:
         """
         service._status = status
 
-        with pytest.raises(RuntimeError, match=r"submit\(\) called before on_initialize\(\)"):
+        with pytest.raises(WriteQueueUnavailableError, match=r"submit\(\) called before on_initialize\(\)"):
             await service.submit(async_noop())
-        with pytest.raises(RuntimeError, match=r"enqueue\(\) called before on_initialize\(\)"):
+        with pytest.raises(WriteQueueUnavailableError, match=r"enqueue\(\) called before on_initialize\(\)"):
             service.enqueue(async_noop())
 
     async def test_after_on_shutdown_reports_after_shutdown(
@@ -694,9 +695,9 @@ class TestQueueUnavailableErrorMessage:
         await service.on_shutdown()
 
         assert service.write_queue.queue is None
-        with pytest.raises(RuntimeError, match=r"submit\(\) called after shutdown"):
+        with pytest.raises(WriteQueueUnavailableError, match=r"submit\(\) called after shutdown"):
             await service.submit(async_noop())
-        with pytest.raises(RuntimeError, match=r"enqueue\(\) called after shutdown"):
+        with pytest.raises(WriteQueueUnavailableError, match=r"enqueue\(\) called after shutdown"):
             service.enqueue(async_noop())
 
     async def test_failed_restart_reports_before_initialize_not_stale_teardown(
@@ -718,7 +719,7 @@ class TestQueueUnavailableErrorMessage:
             await service.on_initialize()
 
         assert service.write_queue.queue is None
-        with pytest.raises(RuntimeError, match=r"enqueue\(\) called before on_initialize\(\)"):
+        with pytest.raises(WriteQueueUnavailableError, match=r"enqueue\(\) called before on_initialize\(\)"):
             service.enqueue(async_noop())
 
 
