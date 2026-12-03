@@ -96,16 +96,26 @@ async def test_wait_idle_timeout_names_what_is_outstanding(tracker: DispatchTrac
         await tracker.wait_idle(timeout=0.01)
 
 
-async def test_wait_idle_keeps_waiting_when_new_work_arrives_before_it_resumes(tracker: DispatchTracker) -> None:
+async def test_wait_idle_keeps_waiting_when_new_work_arrives_before_it_resumes(
+    tracker: DispatchTracker, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A send that lands between the counts reaching zero and the waiter resuming keeps the waiter waiting."""
+    parked = [asyncio.Event(), asyncio.Event()]  # set as the waiter enters its first and second idle wait
+    real_wait = tracker.idle_event.wait
+
+    async def signalling_wait() -> bool:
+        next(entry for entry in parked if not entry.is_set()).set()
+        return await real_wait()
+
+    monkeypatch.setattr(tracker.idle_event, "wait", signalling_wait)
+
     tracker.inbound_started()
     waiter = asyncio.create_task(tracker.wait_idle(timeout=1))
-    await asyncio.sleep(0)  # the waiter is now parked on the idle event
+    await asyncio.wait_for(parked[0].wait(), timeout=1)
 
     tracker.inbound_finished()  # idle: wakes the waiter
     tracker.inbound_started()  # busy again before the waiter runs
-    await asyncio.sleep(0)
-    await asyncio.sleep(0)
+    await asyncio.wait_for(parked[1].wait(), timeout=1)  # the waiter woke, saw the bus busy and waits again
     assert not waiter.done()
 
     tracker.inbound_finished()
