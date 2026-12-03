@@ -27,7 +27,9 @@ Only `BusService` knows whether the event channel is still drained: its drain lo
 on every exit, and `Hassette._fail_startup()` asks it via `close_streams_unless_draining()`. Does new
 code close the streams, or decide whether to, from the bus's status, `stop_requested()`, or another
 stand-in for "is the bus draining"? Does a new direct `EventStreamService.send_event()` caller handle
-`ClosedResourceError`/`BrokenResourceError` the way `Hassette.send_event()` does?
+`ClosedResourceError`/`BrokenResourceError` the way `Hassette.send_event()` does, and count the send
+with the bus's `DispatchTracker` (`src/hassette/core/dispatch_tracker.py`) so `await_dispatch_idle()`
+waits for it?
 
 ## Fatal Reason Before Shutdown
 `escalate_service_failure()` in `src/hassette/core/service_failure.py` is the one fatal exit route. Does it
