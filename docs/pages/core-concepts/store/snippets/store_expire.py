@@ -5,5 +5,6 @@ class MyApp(App[AppConfig]):
     async def on_initialize(self) -> None:
         payload = {"temp": 72, "humidity": 45}
         # --8<-- [start:expire]
-        await self.store.set("weather_data", payload, ttl=3600)  # expires in 1 hour
+        # expires in 1 hour
+        await self.store.set("weather_data", payload, ttl=3600)
         # --8<-- [end:expire]

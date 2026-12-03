@@ -22,7 +22,7 @@ class WaterLeakAlertApp(App[AppConfig]):
             last_sent = ZonedDateTime.parse_iso(raw)
             if last_sent > self.now().subtract(hours=4):
                 since = self.now() - last_sent
-                self.logger.info("Skipping notification - last sent %s ago", since)
+                self.logger.info("Skipped: last sent %s ago", since)
                 return
 
         # Send the notification (replace mobile_app_phone with your own)

@@ -14,7 +14,7 @@ class MotionCounterApp(App[AppConfig]):
             name="motion_counter",
         )
 
-    async def on_motion(self, event):
+    async def on_motion(self):
         self.motion_count += 1
         await self.store.set("motion_count", self.motion_count)
         self.logger.info("Total motion events: %s", self.motion_count)

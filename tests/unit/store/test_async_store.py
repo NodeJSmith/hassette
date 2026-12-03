@@ -204,7 +204,7 @@ async def test_clear_shrinks_the_file_and_leaves_no_free_pages(tmp_path: Path) -
 
 
 async def test_clear_shrinks_a_file_created_with_auto_vacuum_none(tmp_path: Path) -> None:
-    """A store file that A legacy store file created with ``auto_vacuum = NONE`` shrinks on clear() too."""
+    """A legacy store file created with ``auto_vacuum = NONE`` shrinks on clear() too."""
     db_path = tmp_path / "store.db"
     with contextlib.closing(sqlite3.connect(db_path)) as conn:
         conn.execute("PRAGMA auto_vacuum = NONE")

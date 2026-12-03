@@ -479,7 +479,7 @@ class TestRestRequestTimeout:
         assert config.rest_request_timeout_seconds == 7.25
 
 
-class TestDefaultCacheTtl:
+class TestDefaultStoreTtl:
     """Tests for HassetteConfig.default_store_ttl field."""
 
     def test_default_store_ttl_defaults_to_none(self) -> None:
