@@ -10,6 +10,7 @@ Covers the two guarantees the helper documents and that both call sites
 """
 
 import asyncio
+import itertools
 import logging
 import sqlite3
 from typing import Any
@@ -246,11 +247,18 @@ async def test_execute_pragma_waiting_retries_a_busy_pragma_until_it_succeeds() 
 
 
 async def test_execute_pragma_waiting_raises_busy_once_the_budget_is_spent(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("hassette.utils.aiosqlite_utils.SQLITE_BUSY_TIMEOUT_MS", 50)
+    """A fake loop clock that moves 1 s per read keeps the test independent of real scheduling delays.
+
+    The fake connection never yields to the loop, so the helper's first deadline check reads exactly one step past
+    the start: the first busy error is always retried, and the 5 s budget runs out after a few more reads.
+    """
+    monkeypatch.setattr("hassette.utils.aiosqlite_utils.SQLITE_BUSY_TIMEOUT_MS", 5000)
+    ticks = itertools.count()
+    monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: float(next(ticks)))
     conn = FakePragmaConn([busy_error() for _ in range(10_000)])
     with pytest.raises(sqlite3.OperationalError, match="database is locked"):
         await execute_pragma_waiting(conn, "PRAGMA journal_mode = WAL")  # pyright: ignore[reportArgumentType]
-    assert conn.calls > 1
+    assert 1 < conn.calls < 10_000
 
 
 @pytest.mark.parametrize("code", [None, sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_LOCKED])
