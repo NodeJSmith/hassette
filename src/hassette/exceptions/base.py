@@ -1,4 +1,7 @@
-"""Base classes, warnings, and configuration errors shared by every Hassette exception module."""
+"""Base classes and warnings shared by every Hassette exception module, plus errors with no narrower home.
+
+Those errors cover configuration, app class definitions, framework initialization and value conversion.
+"""
 
 from hassette.exception_base import ReconstructibleError
 

@@ -1,4 +1,4 @@
-"""Errors from the state registry and entity-to-state-class conversion."""
+"""Errors from the state cache, the state registry, and entity-to-state-class conversion."""
 
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any
@@ -7,6 +7,10 @@ from hassette.exceptions.base import HassetteError
 
 if TYPE_CHECKING:
     from hassette.models.states import BaseState
+
+
+class ResourceNotReadyError(HassetteError):
+    """Raised when the state cache is read before it is available, such as before the first sync with Home Assistant."""
 
 
 class StateRegistryError(HassetteError):
