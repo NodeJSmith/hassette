@@ -79,7 +79,11 @@ Cache access is a SQLite read. For values read many times per second, loading in
 --8<-- "pages/core-concepts/cache/snippets/cache_performance.py"
 ```
 
-`on_initialize` reads from the cache once. All access during the run uses the in-memory copy. `on_shutdown` — the lifecycle hook that mirrors `on_initialize`, called when Hassette stops cleanly — writes the final state back. Within Hassette's single async event loop, two handlers that touch the same key between `await` points cannot interleave, but when an `await` falls between a read and a write, the last write wins — for counters or accumulators, use instance variables as shown in the [Persistent Counters](#persistent-counters) pattern.
+`on_initialize` reads from the cache once. All access during the run uses the in-memory copy. `on_shutdown` — the lifecycle hook that mirrors `on_initialize`, called when Hassette stops cleanly — writes the final state back.
+
+A crash, power loss, or hard kill skips `on_shutdown`, so a shutdown-only write loses every change from that run. Values that must survive an unclean stop need a write on every change instead.
+
+Counters and accumulators write on every change, as [Persistent Counters](#persistent-counters) does. The count lives in an instance variable, and each increment writes the new value to the cache. Within Hassette's single async event loop, two handlers that touch the same key between `await` points cannot interleave. When an `await` falls between a cache read and its write, the last write wins and an increment is lost.
 
 ## Troubleshooting
 
