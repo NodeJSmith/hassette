@@ -3,7 +3,7 @@
 import os
 import re
 import shlex
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -28,6 +28,8 @@ ATTEMPTS_PER_UV_STEP = 2
 STARTUP_ALLOWANCE_SECS = 60
 BANNER_RULE = "─" * 57
 BANNER_TITLE = "HASSETTE CAN'T START: "
+# Where Supervisor mounts the add-on config folder (hassette-addon's config.yaml, `map: app_config`).
+CONFIG_FOLDER = "/config"
 
 
 def start_period_seconds() -> int:
@@ -123,18 +125,38 @@ def test_pinned_settings_outrank_hassette_toml(monkeypatch: pytest.MonkeyPatch, 
     assert web_api.token_file == Path("/config/.web_api_token")
 
 
-def test_backup_hook_and_restore_use_the_images_data_dir() -> None:
-    """backup_pre.sh runs with the image's environment, not run.sh's exports, so both scripts pass a literal data
-    directory to the snapshot CLI; it must be the data_dir the image gives hassette (spec 165).
+def image_data_dir(dockerfile: Path) -> PurePosixPath:
+    # A one-line ENV, or one line of a multi-line ENV block (whose value is followed by " \").
+    match = re.search(r"\bHASSETTE__DATA_DIR=([^\s\\]+)", dockerfile.read_text(encoding="utf-8"))
+    assert match is not None, f"{dockerfile} no longer sets HASSETTE__DATA_DIR"
+    return PurePosixPath(match[1])
+
+
+def test_addon_data_dir_is_a_folder_in_the_config_folder() -> None:
+    """data_dir is the config folder's `data` subfolder: users reach the config folder through Samba and the editor
+    add-ons, so a refused owned file can be fixed by hand (/data is private to the add-on), and a subfolder keeps
+    every store_key out of the user's own top-level folders (spec 167, D1).
     """
-    data_dir = re.search(r"HASSETTE__DATA_DIR=(\S+)", DOCKERFILE.read_text(encoding="utf-8"))
-    assert data_dir is not None, "the image no longer sets HASSETTE__DATA_DIR"
+    assert image_data_dir(ADDON_DOCKERFILE) == PurePosixPath(CONFIG_FOLDER) / "data"
+    assert f'CONFIG_ROOT="{CONFIG_FOLDER}"' in ADDON_RUN_SH.read_text(encoding="utf-8")
+
+
+def test_plain_image_keeps_its_data_dir() -> None:
+    """Plain Docker users mount /data themselves and can already reach it, so their files don't move (spec 167, D3)."""
+    assert image_data_dir(DOCKERFILE) == PurePosixPath("/data")
+
+
+def test_backup_hook_and_restore_read_the_images_data_dir() -> None:
+    """backup_pre.sh runs with the image's environment, not run.sh's exports, so both scripts read the add-on
+    image's HASSETTE__DATA_DIR rather than a literal path of their own (spec 165; spec 167, D3).
+    """
     hook = ADDON_BACKUP_PRE_SH.read_text(encoding="utf-8")
     script = ADDON_RUN_SH.read_text(encoding="utf-8")
 
-    assert f'DATA_DIR="{data_dir[1]}"' in hook
+    assert 'DATA_DIR="${HASSETTE__DATA_DIR}"' in hook
     assert '-m hassette.core.database_snapshot_cli snapshot "${DATA_DIR}"' in hook
-    assert f"-m hassette.core.database_snapshot_cli restore {data_dir[1]} " in script
+    assert '-m hassette.core.database_snapshot_cli restore "${HASSETTE__DATA_DIR}" ' in script
+    assert "export HASSETTE__DATA_DIR" not in script, "the add-on image's ENV is the one owner of the path"
     assert os.access(ADDON_BACKUP_PRE_SH, os.X_OK), "Supervisor execs backup_pre.sh directly"
 
 
@@ -145,6 +167,17 @@ def test_snapshot_restore_runs_before_hassette_starts() -> None:
     restore = script.index('"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore')
 
     assert restore < script.index("exec /app/scripts/docker_start.sh")
+
+
+def test_seed_runs_before_anything_creates_the_data_dir() -> None:
+    """The seed only fills an empty config folder, and data_dir is inside it, so seeding after the restore step (or
+    anything else that creates data_dir) would leave fresh installs with no starter files (spec 167, Assumed).
+    """
+    script = ADDON_RUN_SH.read_text(encoding="utf-8")
+
+    seed = script.index('cp -R "${SEED_DIR}/."')
+
+    assert seed < script.index('"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore')
 
 
 def test_start_removes_the_old_telemetry_snapshot() -> None:

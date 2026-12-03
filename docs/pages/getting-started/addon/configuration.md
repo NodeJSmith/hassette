@@ -13,10 +13,22 @@ The add-on's config folder is mounted at `/config` inside the container. From Sa
 | `.web_api_token` | The [web API token](#web-api-token) |
 | `.env` | Optional environment overrides for Hassette settings; pinned settings still win |
 | `pyproject.toml` and `uv.lock` | An optional locked project, installed on every start (see [Dependencies](#dependencies)) |
+| `data/` | Hassette's stored state: `hassette-state.db` and each app's store (see [Data Folder](#data-folder)) |
 
 At start, an empty config folder gets a commented `hassette.toml` and an `apps/` folder with one example app. A folder that holds anything, hidden files included, is left alone.
 
 The telemetry database and the package cache live in the add-on's private `/data` folder. Samba and the editors can't see it, and nothing there needs editing.
+
+### Data Folder
+
+`data/` is Hassette's `data_dir`. It holds the values of the entities apps declare (`hassette-state.db`) and one store folder per app instance (`<app_key>/<instance_name>/store/store.db`). Hassette creates it at the first start.
+
+These are live databases, so leave them alone while the add-on runs. Stop the add-on before you restore or delete one, as [Store File Refused](../../troubleshooting.md#store-file-refused) describes. If you keep the config folder in git, add `data/` to your `.gitignore`.
+
+Backups leave out the live files and carry the snapshot beside each one (see [Backups](operating.md#backups)).
+
+!!! warning "Some of your own files can be left out of backups"
+    The exclusions match by name anywhere in the config folder, so a file or folder of your own named `uv_cache`, or a database of your own named `hassette-state.db` or `hassette.db` or at `<folder>/store/store.db`, is left out of backups too, with its `-wal` and `-shm` files. The `uv_cache` match covers folders Hassette creates too: an app key, instance name or [`store_key`](../../core-concepts/store/index.md#instance-scoped-directories) named `uv_cache` leaves that instance's store, snapshot included, out of backups. To keep a file of your own in backups, rename it or copy it outside the add-on's folders. To keep a store, stop the add-on, rename the app key, instance or `store_key`, and move the store folder to the matching path under `data/`, so Hassette finds the old values instead of starting an empty store.
 
 ## Add-on Options
 
@@ -60,6 +72,7 @@ Nothing in this table needs setting: the add-on handles it. It sets these as env
 | `web_api.auth_enabled` | `true` | The direct port always requires the web API token. |
 | `web_api.trusted_proxies` | `["172.30.32.2"]` | Supervisor's ingress gateway. Sidebar requests from it skip the token check. |
 | `web_api.token_file` | `/config/.web_api_token` | Samba and the editors can see the config folder, so you can read the token. |
+| `data_dir` | `/config/data` | Samba and the editors can reach the stored state, so you can fix a damaged file by hand. |
 | `database.path` | `/data/hassette.db` | Backups leave out this file. See [Backups](operating.md#backups). |
 | `logging.log_format` | `compact` | The **Log** tab shows readable lines, trimmed for phone screens. Supervisor gives the add-on no terminal, so `auto` would pick JSON. |
 

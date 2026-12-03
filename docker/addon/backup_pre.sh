@@ -4,13 +4,13 @@
 # app's store.db), so this writes the consistent single-file snapshots the backup carries instead, each beside its
 # live file. run.sh restores them at start after a restore. The telemetry database is excluded with no snapshot.
 #
-# Supervisor runs it with the image's environment, not run.sh's exports, so the data directory is a literal.
-# tests/unit/test_addon_image.py checks it matches run.sh's and the image's.
+# Supervisor runs it with the image's environment, not run.sh's exports, so the data directory comes from the
+# add-on image's own HASSETTE__DATA_DIR ENV, as run.sh's restore step does (tests/unit/test_addon_image.py).
 
 # No -e: the failure branch below reports the error and exits itself.
 set -uo pipefail
 
-DATA_DIR="/data"
+DATA_DIR="${HASSETTE__DATA_DIR}"
 VENV_PYTHON="/app/.venv/bin/python"
 
 # Supervisor logs this script's output only at debug level, so each outcome is also written to the add-on log

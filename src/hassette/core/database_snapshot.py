@@ -101,7 +101,7 @@ def find_in_store_dirs(data_dir: Path, filename: str) -> Iterator[Path]:
 
     ``os.walk`` treats an entry whose type can't be read (``DirEntry.is_dir()`` raising) as a file without calling
     ``onerror``, so such a directory's stores are skipped. That needs a filesystem whose directory listing omits
-    entry types; the add-on's ext4 ``/data`` reports them.
+    entry types; the add-on's ext4 folders report them.
 
     Raises:
         OSError: a directory couldn't be listed (other than one that vanished mid-walk). Skipping it would leave

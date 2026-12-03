@@ -235,3 +235,7 @@ Both config models use `extra="allow"`, so a renamed TOML key would make an old 
 - `docs/pages/core-concepts/configuration` (unknown keys) and `apps/configuration.md` said app-table keys were unchecked or silently ignored; both now describe D7's check.
 - Instances sharing a `store_key` open the new file together on the first start after the upgrade, so `_setup` re-checks the table under `BEGIN IMMEDIATE` and only the instance that runs the DDL logs `Created empty store` (ship-time challenge Finding 1). `initialize()` also closes its connections when cancelled mid-setup, so a cancelled open can't keep the write lock (pre-commit code review).
 - The configuration page's per-app `forgotten_await_behavior` and `blocking_io_behavior` examples sat beside `config`, where D7 now stops startup; both moved inside `config` (doc persona review).
+
+## Addendum
+
+- 2026-12-03 (#4542, spec 167): `ADDON_EXCLUDE_PATTERNS` in `tests/unit/core/test_database_snapshot.py` was replaced by the exact-name `ADDON_BACKUP_EXCLUDE` in the same file, and the add-on's `data_dir` moved to `/config/data`, so the leftover `cache/cache.db` files stay in the add-on's private `/data`.

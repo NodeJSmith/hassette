@@ -112,11 +112,15 @@ An old `cache_key` or `cache_shared` key stops Hassette at startup with the unkn
 
 **Reads return JSON.** A value stored as a set, tuple, dataclass, model, enum or datetime reads back as its JSON form. Code that read one of these back needs a rebuild step, such as `Model.model_validate(value)` or `TypeAdapter(T).validate_python(value)`. [What Can Be Stored](../core-concepts/store/index.md#what-can-be-stored) lists what changes shape.
 
-**Stores start empty.** Each store moves from `{data_dir}/<key>/cache/cache.db` to `{data_dir}/<key>/store/store.db`. The new version doesn't read the old files, so every app's stored values reset once. The log shows `Created empty store at <path>` for each one. The old `cache.db` files, their `-wal` and `-shm` companions, and any add-on `cache.snapshot.db` stay where they were. Delete them once rolling back is no longer an option.
+**Stores start empty.** Each store moves from `{data_dir}/<key>/cache/cache.db` to `{data_dir}/<key>/store/store.db`. The new version doesn't read the old files, so every app's stored values reset once. The log shows `Created empty store at <path>` for each one. The old `cache.db` files, their `-wal` and `-shm` companions, and any add-on `cache.snapshot.db` stay where they were. Delete them once rolling back is no longer an option. In the Home Assistant add-on, `data_dir` moves too, from the add-on's private `/data` to the `data` folder in its config folder (see [Data Folder](../getting-started/addon/configuration.md#data-folder)). The old files stay in `/data`, where Samba and the editors can't reach them and nothing reads them.
 
 Rolling back to the previous release reads its old `cache.db` files again, with the values they held at the upgrade. Values written after the upgrade aren't visible to it. Revert `store_key` and `store_shared` to `cache_key` and `cache_shared` as part of the rollback. Until they are reverted, apps that shared a store each open their own, though the shared file itself is untouched.
 
 On the Home Assistant add-on, a backup taken before this upgrade holds `cache.snapshot.db` files. The new version doesn't restore them, so restoring such a backup leaves the app stores empty.
+
+## Declared Entity Values Reset Once
+
+This applies when upgrading from 0.68 or earlier, on every install type. The values of switches, sensors and binary sensors that apps declare (see [Integration Entities](../core-concepts/apps/integration-entities.md)) move out of `hassette.db` into `hassette-state.db` in `data_dir`. Hassette doesn't copy the old values, so each declared entity resets to its default once, at the first start after the upgrade. An app that sets its values from device state sets them again as it runs. A switch that holds an app's own setting comes back at its default. Set it again from Home Assistant.
 
 ## App Entries Are Tables Under `[hassette.apps]`
 

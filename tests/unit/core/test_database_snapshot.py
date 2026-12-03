@@ -32,9 +32,26 @@ from hassette.core.database_snapshot_cli import main
 # Rows committed before the snapshot starts; every one must be in it.
 COMMITTED_ROWS = 200
 OVERLAPPING_WRITERS = 4
-# The live-file patterns the hassette-addon backup_exclude carries once spec 165's follow-up ships. Supervisor
-# matches them with PurePath.match.
-ADDON_EXCLUDE_PATTERNS = ("hassette-state.db*", "*/store/store.db*", "hassette.db*")
+# A mirror of `backup_exclude` in NodeJSmith/hassette-addon's hassette/config.yaml, which Supervisor reads; keep the two
+# in sync by hand. The tests below pin that it excludes every live owned file and sidecar and never a snapshot
+# (design/specs/167-addon-state-in-config/design.md, D5).
+ADDON_BACKUP_EXCLUDE = (
+    "uv_cache",
+    "hassette.db",
+    "hassette.db-wal",
+    "hassette.db-shm",
+    "hassette-state.db",
+    "hassette-state.db-wal",
+    "hassette-state.db-shm",
+    "*/store/store.db",
+    "*/store/store.db-wal",
+    "*/store/store.db-shm",
+)
+# Where Supervisor sees the add-on's config folder, which holds data_dir (spec 167); it matches backup_exclude against
+# this full host path with PurePath.match.
+SUPERVISOR_CONFIG_FOLDER = PurePosixPath("/data/app_configs/0123abcd_hassette")
+# Where Supervisor sees the add-on's private /data folder.
+SUPERVISOR_DATA_FOLDER = PurePosixPath("/data/apps/data/0123abcd_hassette")
 
 
 def create_db(path: Path, rows: int) -> None:
@@ -299,15 +316,38 @@ def data_dir(tmp_path: Path) -> Path:
     return root
 
 
-def test_snapshot_names_never_match_the_addon_exclude_patterns(data_dir: Path) -> None:
-    """A snapshot matching an exclude would be silently dropped from the backup along with its live file."""
+def excluded_from_addon_backup(path: PurePosixPath) -> bool:
+    """Whether Supervisor leaves ``path`` out of an add-on backup, matching as ``_is_excluded_by_filter`` does."""
+    return any(path.match(pattern) for pattern in ADDON_BACKUP_EXCLUDE)
+
+
+def test_addon_backup_excludes_every_live_owned_file_and_no_snapshot(data_dir: Path) -> None:
+    """A live file in a backup can be torn mid-write; a snapshot dropped from one leaves the backup with no state."""
     owned = owned_files_to_snapshot(data_dir)
+    assert len(owned) == 3, "the fixture's state DB and two stores"
+    host_dir = SUPERVISOR_CONFIG_FOLDER / "data"
 
     for file in owned:
-        backup_path = PurePosixPath("/data") / file.snapshot.relative_to(data_dir)
-        live_path = PurePosixPath("/data") / file.live.relative_to(data_dir)
-        assert not any(backup_path.match(pattern) for pattern in ADDON_EXCLUDE_PATTERNS), backup_path
-        assert any(live_path.match(pattern) for pattern in ADDON_EXCLUDE_PATTERNS), live_path
+        for suffix in ("", "-wal", "-shm"):
+            live = host_dir / f"{file.live.relative_to(data_dir).as_posix()}{suffix}"
+            assert excluded_from_addon_backup(live), live
+        snapshot = host_dir / file.snapshot.relative_to(data_dir).as_posix()
+        assert not excluded_from_addon_backup(snapshot), snapshot
+
+
+@pytest.mark.parametrize("name", ["hassette.db", "hassette.db-wal", "hassette.db-shm", "uv_cache"])
+def test_addon_backup_excludes_telemetry_and_the_uv_cache(name: str) -> None:
+    """Both stay in the add-on's private /data: the telemetry database has no snapshot, and the cache refills."""
+    assert excluded_from_addon_backup(SUPERVISOR_DATA_FOLDER / name)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["hassette.toml", "apps/lights.py", "apps/data/notes.db", "apps/store.db", "apps/store/other.db", ".web_api_token"],
+)
+def test_addon_backup_keeps_user_files(path: str) -> None:
+    """The patterns are exact names, so the user's own files in the config folder stay in the backup."""
+    assert not excluded_from_addon_backup(SUPERVISOR_CONFIG_FOLDER / path)
 
 
 def test_snapshot_enumerates_the_state_db_and_every_store_at_any_depth(data_dir: Path) -> None:
@@ -447,6 +487,17 @@ def test_one_failed_restore_fails_the_run(data_dir: Path, capsys: pytest.Capture
 
     assert f"couldn't restore {state}" in capsys.readouterr().err
     assert not state.exists()
+
+
+@pytest.mark.parametrize("command", ["snapshot", "restore"])
+def test_a_missing_data_dir_is_not_created_or_an_error(command: str, tmp_path: Path) -> None:
+    """A fresh add-on install runs restore before hassette has created data_dir, inside a config folder the seed
+    step must find empty; neither command may fail on it or create it (spec 167, Assumed).
+    """
+    data_dir = tmp_path / "absent"
+
+    assert main([command, str(data_dir)]) == 0
+    assert not data_dir.exists()
 
 
 def test_an_empty_data_dir_has_nothing_to_snapshot(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

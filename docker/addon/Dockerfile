@@ -30,6 +30,13 @@ USER root
 
 COPY docker/addon/ /app/docker/addon/
 
+# hassette's owned state (hassette-state.db and each app's store) lives in the add-on config folder, which users
+# reach through Samba or the editor add-ons, so a refused file can be fixed by hand; /data is private to the add-on
+# (design/specs/167-addon-state-in-config/design.md, D1, D3). An ENV here, unlike an export in run.sh, also reaches
+# backup_pre.sh, which Supervisor runs with `docker exec`. run.sh and backup_pre.sh read the variable, never a
+# literal path.
+ENV HASSETTE__DATA_DIR=/config/data
+
 # The start period must outlast the slowest start: every uv step timing out online and again offline, then
 # hassette's own startup. tests/unit/test_addon_image.py fails when the uv timeouts outgrow it. 8126 is the
 # port run.sh pins. A passing check

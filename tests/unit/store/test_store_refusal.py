@@ -5,8 +5,12 @@ from pathlib import Path
 
 import pytest
 
+from hassette.core.database_snapshot import snapshot_path_for
+from hassette.core.integration_store import STATE_DB_FILENAME
 from hassette.exceptions import StoreRefusedError
+from hassette.exceptions.storage import REFUSAL_SUGGESTIONS, StoreKind, StoreRefusalReason
 from hassette.store._helpers import SUPPORTED_SCHEMA_VERSION
+from hassette.store.paths import STORE_DB_FILENAME
 from hassette.store.sync import SyncStore
 from hassette.store.wrapper import AsyncStore
 from hassette.utils.aiosqlite_utils import is_corruption
@@ -257,3 +261,18 @@ async def test_app_start_raises_the_refusal_and_cleanup_has_nothing_to_close(tmp
     await app.cleanup()
 
     assert app.store.db_path.read_bytes() == GARBAGE
+
+
+@pytest.mark.parametrize(("store", "live_name"), [("store", STORE_DB_FILENAME), ("entity_state", STATE_DB_FILENAME)])
+@pytest.mark.parametrize("reason", ["corrupt", "too_new"])
+def test_refusal_suggestion_names_everything_to_delete(
+    store: StoreKind, live_name: str, reason: StoreRefusalReason
+) -> None:
+    """Deleting only the main file leaves a -wal that SQLite replays. In the add-on, the next start restores the
+    snapshot beside a deleted file, so the suggestion says that deleting it too is what starts empty (spec 167, D6).
+    """
+    suggestion = REFUSAL_SUGGESTIONS[(store, reason)]
+
+    assert "-wal and -shm files" in suggestion
+    assert f"restores the {snapshot_path_for(Path(live_name)).name} beside it" in suggestion
+    assert "delete that too to start empty" in suggestion

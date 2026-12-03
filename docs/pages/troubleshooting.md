@@ -191,7 +191,7 @@ See also: [Database and Telemetry](core-concepts/database-telemetry.md#degraded-
 
 ## Stored Data Not Persisting
 
-**Data lost after restart.** Verify `data_dir` is correctly configured and writable. In Docker, ensure the `/data` volume is mounted. Store files live under `data_dir`.
+**Data lost after restart.** Verify `data_dir` is correctly configured and writable. In Docker, ensure the `/data` volume is mounted. In the Home Assistant add-on, `data_dir` is the `data` folder in the add-on's config folder (see [Data Folder](getting-started/addon/configuration.md#data-folder)). Store files live under `data_dir`.
 
 **Multi-instance collisions.** Each app instance gets its own store by default. If the app's section in `hassette.toml` sets an explicit `store_key`, every instance of that app shares one store. Remove the `store_key`, or use `self.app_config.instance_name` as a key prefix to isolate each instance's data:
 
@@ -208,7 +208,9 @@ See also: [App Store](core-concepts/store/patterns.md#troubleshooting).
 - **`corrupt`**: SQLite reports the file as damaged, or as not a database at all. Stop Hassette, then restore the file from a backup, or delete it to start that app's store empty.
 - **`too_new`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version. Otherwise stop Hassette, then restore an older copy from a backup, or delete the file.
 
-The file is at `{data_dir}/{app_key}/{instance_name}/store/store.db`, or `{data_dir}/{store_key}/store/store.db` when the app sets `store_key`. It keeps two companion files beside it, `store.db-wal` and `store.db-shm`. Restore all three from the same backup, or delete all three together. A backup with no `-wal` or `-shm` file means deleting the current ones before restoring, or SQLite can replay a stale `-wal` onto the restored file. In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it. Restoring a Home Assistant backup of the add-on restores its store files. The add-on also keeps a `store.snapshot.db` beside each store file for its backups, and restores it at start whenever `store.db` is missing. To reset a store in the add-on, delete `store.snapshot.db` along with the other three.
+The log line names the file: `<path>` is `{data_dir}/{app_key}/{instance_name}/store/store.db`, or `{data_dir}/{store_key}/store/store.db` when the app sets `store_key`. It keeps two companion files beside it, `store.db-wal` and `store.db-shm`. Restore all three from the same backup, or delete all three together. A backup with no `-wal` or `-shm` file means deleting the current ones before restoring, or SQLite can replay a stale `-wal` onto the restored file.
+
+In Docker, `data_dir` is the `/data` volume. In the Home Assistant add-on, it is the `data` folder in the add-on's config folder, which Samba and the editors reach under `app_configs/` (see [Data Folder](getting-started/addon/configuration.md#data-folder)). Stop the add-on from its page first. The add-on also keeps a `store.snapshot.db` beside each store file for its backups, and restores it at start whenever `store.db` is missing. The snapshot holds the store as of the last backup. Deleting only the other three rolls the store back to it at the next start. If that backup ran after the file went bad, or while a newer Hassette ran, the restored copy is refused too. To start the store empty, delete `store.snapshot.db` too. Restoring a Home Assistant backup of the add-on also restores its store files.
 
 **A store call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
 
@@ -224,6 +226,7 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
 
 - Restore `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` from the same backup. If the backup has no `-wal` or `-shm` file, delete the current one first, or SQLite can replay a stale `-wal` onto the restored file.
 - Reset every declared value: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` together. Apps set their values again when they start. In the Home Assistant add-on, delete `hassette-state.snapshot.db` too, or the add-on restores it at the next start.
+- Roll back to the last backup, in the Home Assistant add-on only: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm`, and keep `hassette-state.snapshot.db`. The next start restores the snapshot, which holds the values as of the last backup. If that backup ran after the file went bad, or while a newer Hassette ran, the restored copy is refused too.
 - Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found). Replace `/path/to/data_dir` with your `data_dir`. `mode=rw` makes a wrong path fail instead of creating an empty file, and `as_uri()` encodes characters like `#` and `?` in the path so SQLite doesn't misread them:
 
     ```bash
@@ -240,7 +243,7 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
 
 A refused instance that is no longer in your configuration logs its ERROR at every start until you remove its stored entities this way.
 
-On the Home Assistant add-on, `/data` is private: Samba, the editors and the terminal add-ons can't reach it. Restoring a Home Assistant backup of the add-on is the only fix there today.
+In the Home Assistant add-on, `data_dir` is the `data` folder in the add-on's config folder, which Samba and the editors reach under `app_configs/` (see [Data Folder](getting-started/addon/configuration.md#data-folder)). Stop the add-on from its page, then restore or delete the files there. Restoring a Home Assistant backup of the add-on also restores the file.
 
 **An entity `set()` or an app start fails with `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads every stored document, so this is damage that only a later write reached. A failed `set()` raises the error to its caller: the entity keeps its previous value, the instance keeps running, and each later write tries again. A failed write while an app starts fails that instance's start. The file isn't refused as a whole. The fix is the same as for `corrupt` above.
 
