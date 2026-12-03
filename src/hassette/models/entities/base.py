@@ -35,6 +35,9 @@ class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
 
         Returns:
             The newly fetched state.
+
+        Raises:
+            RuntimeError: if the entity has no bound ``Api`` and no Hassette instance is active in the current context.
         """
         self.state = cast("StateT", await self.api.get_state(self.entity_id))
         return self.state
@@ -83,9 +86,12 @@ class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
         """Return the cached sync facade, creating it from ``facade_cls`` on first access.
 
         Single caching authority for ``.sync`` — domain entities override only the facade
-        type via their ``sync`` property, not this caching logic. Unsafe to call with a
-        ``facade_cls`` that disagrees with an already-cached instance, so it raises rather
-        than hand back a wrongly-typed facade (e.g. a subclass that forgot to override ``sync``).
+        type via their ``sync`` property, not this caching logic. A subclass that doesn't
+        override ``sync`` inherits its parent's and gets the parent's facade.
+
+        Raises:
+            TypeError: if one entity instance is asked for a ``facade_cls`` that disagrees with
+                the facade already cached on it, rather than hand back a wrongly-typed facade.
         """
         if self._sync is None:
             self._sync = facade_cls(entity=self)
