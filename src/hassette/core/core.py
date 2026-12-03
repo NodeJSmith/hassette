@@ -271,9 +271,10 @@ class Hassette(HassetteAccessorsMixin, Resource):
         if self.event_streams_closed:
             self.logger.debug("send_event dropped: streams closed (topic=%s)", event.topic)
             return
-        # Counted from here until serve() has dispatched it, so the bus's idle wait covers the channel transit.
+        # Counted from here until its owner (serve() after dispatch, or this sender if the send raises) finishes it,
+        # so the bus's idle wait covers the channel transit.
         bus = self._bus_service
-        counted = bus is not None and bus.dispatch_tracker.inbound_started()
+        counted = bus is not None and bus.dispatch_tracker.inbound_started(event)
         delivered = False
         # the check above can't cover a send that was already waiting on a full channel when the streams closed
         try:
@@ -282,8 +283,9 @@ class Hassette(HassetteAccessorsMixin, Resource):
         except (ClosedResourceError, BrokenResourceError):
             self.logger.debug("send_event dropped: streams closed while sending (topic=%s)", event.topic)
         finally:
-            # A dropped or cancelled send never reaches serve(), which would otherwise finish the count.
-            if counted and not delivered and bus is not None:
+            # A send that raised may still have queued its event (anyio can raise CancelledError after queueing),
+            # so finish the count only if serve() hasn't already claimed it.
+            if counted and not delivered and bus is not None and bus.dispatch_tracker.claim_inbound(event):
                 bus.dispatch_tracker.inbound_finished()
 
     async def wait_for_ready(self, resources: list[Resource] | Resource, timeout: float | None = None) -> bool:

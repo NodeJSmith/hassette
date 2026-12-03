@@ -703,6 +703,7 @@ class BusService(Service):
                 self._draining = True
                 self.dispatch_tracker.drain_started()
                 async for event in self.stream:
+                    owns_count = self.dispatch_tracker.claim_inbound(event)
                     if self.shutdown_event.is_set():
                         active_timers = self._duration_hold.duration_timers_active
                         if active_timers > 0:
@@ -712,13 +713,15 @@ class BusService(Service):
                             )
                         self.logger.debug("Hassette is shutting down, exiting bus loop")
                         mark_not_ready(self, reason="Hassette is shutting down")
+                        # Claimed but never finished: drain_stopped() below zeroes the count.
                         break
                     try:
                         await self.dispatch(str(event.topic), event)
                     except Exception as exc:
                         self.logger.exception("Error processing event: %s", exc)
                     finally:
-                        self.dispatch_tracker.inbound_finished()
+                        if owns_count:
+                            self.dispatch_tracker.inbound_finished()
         finally:
             self._draining = False
             # Events still in the channel will never be dispatched now.
@@ -735,6 +738,8 @@ class BusService(Service):
         if self._draining:
             return
         self.logger.debug("Event bus is not draining; closing the event channel before teardown")
+        # Nothing will dispatch what was sent before the loop, so those events stop counting too.
+        self.dispatch_tracker.drain_stopped()
         await self.close_event_streams()
 
     async def close_event_streams(self) -> None:

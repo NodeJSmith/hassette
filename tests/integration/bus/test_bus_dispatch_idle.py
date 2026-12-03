@@ -9,9 +9,10 @@ import asyncio
 import contextlib
 import time
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 
 import pytest
-from anyio import ClosedResourceError
+from anyio import ClosedResourceError, create_memory_object_stream
 
 from hassette.testing import HassetteHarness, create_state_change_event, wait_for
 
@@ -129,3 +130,63 @@ async def test_stopped_drain_loop_leaves_nothing_counted(
 
     await hassette.send_event(create_state_change_event(entity_id=ENTITY_ID, old_value="on", new_value="off"))
     assert bus_service.is_dispatch_idle
+
+
+@pytest.mark.parametrize("buffer_size", [0, 1], ids=["unbuffered", "buffered"])
+async def test_send_cancelled_after_anyio_queued_its_event_is_finished_once(
+    bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
+    monkeypatch: pytest.MonkeyPatch,
+    buffer_size: int,
+) -> None:
+    """A sender cancelled after anyio took its event off a full channel doesn't finish the count a second time.
+
+    anyio raises ``CancelledError`` in that sender although its event was delivered: handed straight to the
+    receiver when unbuffered, or moved into the buffer behind older events when buffered. The test plays the
+    drain loop on its own channel, so the hand-off happens while the sender is blocked.
+    """
+    harness, hassette, _bus = bus_harness
+    tracker = harness.bus_service.dispatch_tracker
+    await harness.bus_service.await_dispatch_idle()  # startup's own events settle first
+    tracker.logger = MagicMock()  # to see an underflow warning
+
+    send_stream, receive_stream = create_memory_object_stream[object](buffer_size)
+    monkeypatch.setattr(hassette.event_stream_service, "send_event", send_stream.send)
+    sent = [
+        create_state_change_event(entity_id=ENTITY_ID, old_value=str(i), new_value="on") for i in range(buffer_size)
+    ]
+    for event in sent:  # fill the channel
+        await hassette.send_event(event)
+
+    sent.append(create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on"))
+    blocked = asyncio.create_task(hassette.send_event(sent[-1]))
+    await wait_for(lambda: send_stream.statistics().tasks_waiting_send == 1, desc="sender blocked on a full channel")
+    taken = [receive_stream.receive_nowait()]  # anyio delivers the blocked sender's event here
+    blocked.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await blocked
+    while receive_stream.statistics().current_buffer_used:
+        taken.append(receive_stream.receive_nowait())
+    assert taken == sent  # only this test's events, oldest first
+
+    for event in taken:  # what serve() does with each event it takes
+        if tracker.claim_inbound(event):
+            tracker.inbound_finished()
+
+    assert tracker.inbound_events == 0
+    assert tracker.is_idle
+    tracker.logger.warning.assert_not_called()
+    send_stream.close()
+    receive_stream.close()
+
+
+async def test_drain_loop_claims_every_event_it_takes(bus_harness: tuple[HassetteHarness, "Hassette", "Bus"]) -> None:
+    """``serve()`` claims each counted event it takes, so no send is left for its sender to finish."""
+    harness, hassette, _bus = bus_harness
+    tracker = harness.bus_service.dispatch_tracker
+    event = create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on")
+
+    await hassette.send_event(event)
+    await harness.bus_service.await_dispatch_idle()
+
+    assert tracker.claim_inbound(event) is False
+    assert not tracker.inbound_unclaimed

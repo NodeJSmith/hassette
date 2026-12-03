@@ -1,11 +1,14 @@
 """Unit tests for DispatchTracker: the bus is idle only when no event is in transit and no handler task is pending."""
 
 import asyncio
+from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
 
 from hassette.core.dispatch_tracker import DispatchTracker
+
+EVENT = object()
 
 
 @pytest.fixture
@@ -39,15 +42,16 @@ def test_task_counting(
     assert tracker.is_idle is expected_idle
 
 
-def test_underflow_is_logged() -> None:
+@pytest.mark.parametrize("finish", [DispatchTracker.task_finished, DispatchTracker.inbound_finished])
+def test_underflow_is_logged(finish: Callable[[DispatchTracker], None]) -> None:
     logger = MagicMock()
-    DispatchTracker(logger).task_finished()
+    finish(DispatchTracker(logger))
     logger.warning.assert_called_once()
 
 
 def test_idle_needs_both_counts_at_zero(tracker: DispatchTracker) -> None:
     """An event in transit keeps the tracker busy after every handler task has finished, and vice versa."""
-    assert tracker.inbound_started()
+    assert tracker.inbound_started(EVENT)
     tracker.task_started()
 
     tracker.task_finished()
@@ -63,34 +67,57 @@ def test_idle_needs_both_counts_at_zero(tracker: DispatchTracker) -> None:
 
 def test_sends_before_the_drain_loop_starts_are_counted(tracker: DispatchTracker) -> None:
     """The loop drains events sent before it starts, so those count too."""
-    assert tracker.inbound_started()
+    assert tracker.inbound_started(EVENT)
     assert not tracker.is_idle
 
 
 def test_drain_stop_forgets_inbound_events_and_counts_no_new_ones(tracker: DispatchTracker) -> None:
-    tracker.inbound_started()
+    tracker.inbound_started(EVENT)
     tracker.drain_stopped()
     assert tracker.is_idle
     assert tracker.inbound_events == 0
 
-    assert tracker.inbound_started() is False
+    assert tracker.inbound_started(EVENT) is False
     assert tracker.is_idle
 
     tracker.drain_started()
-    assert tracker.inbound_started() is True
+    assert tracker.inbound_started(EVENT) is True
 
 
-def test_late_inbound_finish_after_drain_stop_clamps_at_zero(tracker: DispatchTracker) -> None:
-    """A send counted before the loop stopped can still fail afterwards; the count stays at zero."""
-    tracker.inbound_started()
+def test_drain_stop_leaves_nothing_to_claim(tracker: DispatchTracker) -> None:
+    """A send counted before the loop stopped can still fail afterwards; the stop already forgot it."""
+    tracker.inbound_started(EVENT)
     tracker.drain_stopped()
-    tracker.inbound_finished()
+    assert tracker.claim_inbound(EVENT) is False
     assert tracker.inbound_events == 0
     assert tracker.is_idle
 
 
+def test_each_counted_send_has_exactly_one_owner(tracker: DispatchTracker) -> None:
+    """Whichever of the drain loop and the sender claims a send first finishes it; the other gets nothing."""
+    tracker.inbound_started(EVENT)
+    assert tracker.claim_inbound(EVENT) is True
+    assert tracker.claim_inbound(EVENT) is False
+    assert not tracker.is_idle
+
+    tracker.inbound_finished()
+    assert tracker.is_idle
+
+
+def test_uncounted_send_has_nothing_to_claim(tracker: DispatchTracker) -> None:
+    assert tracker.claim_inbound(EVENT) is False
+
+
+def test_same_event_sent_twice_is_claimed_per_send(tracker: DispatchTracker) -> None:
+    tracker.inbound_started(EVENT)
+    tracker.inbound_started(EVENT)
+    assert tracker.claim_inbound(EVENT) is True
+    assert tracker.claim_inbound(EVENT) is True
+    assert tracker.claim_inbound(EVENT) is False
+
+
 async def test_wait_idle_timeout_names_what_is_outstanding(tracker: DispatchTracker) -> None:
-    tracker.inbound_started()
+    tracker.inbound_started(EVENT)
     tracker.task_started()
     with pytest.raises(TimeoutError, match="1 events in transit, 1 dispatch tasks still pending"):
         await tracker.wait_idle(timeout=0.01)
@@ -109,12 +136,12 @@ async def test_wait_idle_keeps_waiting_when_new_work_arrives_before_it_resumes(
 
     monkeypatch.setattr(tracker.idle_event, "wait", signalling_wait)
 
-    tracker.inbound_started()
+    tracker.inbound_started(EVENT)
     waiter = asyncio.create_task(tracker.wait_idle(timeout=1))
     await asyncio.wait_for(parked[0].wait(), timeout=1)
 
     tracker.inbound_finished()  # idle: wakes the waiter
-    tracker.inbound_started()  # busy again before the waiter runs
+    tracker.inbound_started(EVENT)  # busy again before the waiter runs
     await asyncio.wait_for(parked[1].wait(), timeout=1)  # the waiter woke, saw the bus busy and waits again
     assert not waiter.done()
 

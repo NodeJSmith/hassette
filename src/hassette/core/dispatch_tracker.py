@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections import Counter
 
 DISPATCH_IDLE_DEFAULT_TIMEOUT = 2.0
 
@@ -10,14 +11,19 @@ class DispatchTracker:
     """Counts a bus's outstanding work: events in transit to its drain loop, and the handler tasks it spawned.
 
     The bus is idle when both counts are zero. Events count from ``Hassette.send_event`` because an event
-    spends several loop turns in the channel before any handler task exists. Duration-timer callbacks are
-    not counted.
+    spends several loop turns in the channel before any handler task exists. Each counted send is finished
+    by exactly one owner, whichever claims it first with ``claim_inbound``: the drain loop as it takes the
+    event, or the sender when its send raised. When the drain loop stops, ``drain_stopped`` zeroes what is
+    left instead. Duration-timer callbacks are not counted.
     """
 
     def __init__(self, logger: logging.Logger) -> None:
         self.logger = logger
         self.pending_tasks = 0
         self.inbound_events = 0
+        # Counted sends nobody has claimed yet, by event identity. anyio can raise CancelledError in a sender
+        # whose event it already queued, so the sender alone can't tell whether the loop will finish the count.
+        self.inbound_unclaimed: Counter[int] = Counter()
         # False once the drain loop has stopped: nothing would ever finish counting a later send.
         # Starts True so events sent before the loop starts are counted, since the loop drains them.
         self.counting_inbound = True
@@ -47,22 +53,40 @@ class DispatchTracker:
         """Done-callback form of ``task_finished``."""
         self.task_finished()
 
-    def inbound_started(self) -> bool:
-        """Count an event being sent into the channel, until the drain loop has dispatched it.
+    def inbound_started(self, event: object) -> bool:
+        """Count ``event`` being sent into the channel, until the drain loop has dispatched it.
 
-        Returns whether it counted: nothing counts once the drain loop has stopped, and the sender finishes
-        the count only for a send this call counted.
+        Returns whether it counted: nothing counts once the drain loop has stopped.
         """
         if not self.counting_inbound:
             return False
         self.inbound_events += 1
+        self.inbound_unclaimed[id(event)] += 1
         self.idle_event.clear()
         return True
 
+    def claim_inbound(self, event: object) -> bool:
+        """Claim one counted send of ``event``; the claimer finishes its count with ``inbound_finished``.
+
+        Returns False when there's nothing to claim: the send wasn't counted, or the other owner claimed it.
+        A sender that claims an event anyio had already queued leaves it uncounted until the loop takes it.
+        """
+        key = id(event)
+        if key not in self.inbound_unclaimed:
+            return False
+        if self.inbound_unclaimed[key] == 1:
+            del self.inbound_unclaimed[key]
+        else:
+            self.inbound_unclaimed[key] -= 1
+        return True
+
     def inbound_finished(self) -> None:
-        """Stop counting one inbound event: the drain loop dispatched it, or the send dropped it."""
-        # Clamped: a send counted while the drain loop ran can fail after the loop stopped and zeroed the count.
-        self.inbound_events = max(0, self.inbound_events - 1)
+        """Stop counting one inbound event whose send this caller claimed."""
+        if self.inbound_events <= 0:
+            self.logger.warning("Dispatch inbound-event count underflow (was %d); resetting to 0", self.inbound_events)
+            self.inbound_events = 0
+        else:
+            self.inbound_events -= 1
         self.set_idle_if_nothing_outstanding()
 
     def drain_started(self) -> None:
@@ -73,6 +97,7 @@ class DispatchTracker:
         """Forget events left in the channel and count no new sends: nothing will dispatch them."""
         self.counting_inbound = False
         self.inbound_events = 0
+        self.inbound_unclaimed.clear()
         self.set_idle_if_nothing_outstanding()
 
     def set_idle_if_nothing_outstanding(self) -> None:
