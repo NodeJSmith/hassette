@@ -8,7 +8,7 @@ import pytest
 from pydantic import BaseModel, TypeAdapter
 from whenever import ZonedDateTime
 
-from hassette.store._helpers import deserialize, resolve_ttl, serialize, validate_key
+from hassette.store._helpers import ADAPTER_CACHE_SIZE, adapter_for, deserialize, resolve_ttl, serialize, validate_key
 
 
 def test_resolve_ttl_uses_per_call_ttl_when_given() -> None:
@@ -130,3 +130,13 @@ def test_validate_key_rejects_non_string() -> None:
     """A non-string key raises ValueError."""
     with pytest.raises(ValueError, match="non-empty string"):
         validate_key(123)  # pyright: ignore[reportArgumentType]
+
+
+def test_adapter_cache_is_bounded() -> None:
+    """The adapter cache is bounded so hot-reloaded classes aren't pinned for the process's life."""
+    assert adapter_for.cache_info().maxsize == ADAPTER_CACHE_SIZE
+
+
+def test_dict_keys_that_stringify_alike_keep_the_last_value() -> None:
+    """Distinct keys with the same string form collapse on the way through JSON; the last one wins, with no error."""
+    assert deserialize(serialize({1: "a", "1": "b"}, "k"), "k") == {"1": "b"}

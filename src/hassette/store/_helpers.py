@@ -96,6 +96,10 @@ def json_fallback(value: object) -> Any:
     This is what lets the store take dataclasses, sets inside plain containers, ``whenever`` types and anything
     else pydantic can describe. A type pydantic can't build a schema for raises here, and ``to_json`` reports it as a
     ``PydanticSerializationError``.
+
+    This dump doesn't pass ``serialize_as_any``: with it, pydantic can't serialize ``whenever`` types. So a model
+    subclass held inside a type that only this fallback serializes (one with a hand-written core schema) is written
+    with its base model's fields only.
     """
     return adapter_for(type(value)).dump_python(value, mode="json")
 
@@ -103,7 +107,8 @@ def json_fallback(value: object) -> Any:
 def serialize(value: object, key: str) -> bytes:
     """Encode *value* as the JSON bytes stored in the ``store_entries.value`` column.
 
-    ``serialize_as_any`` keeps a subclass's extra fields when it sits in a field annotated with its base model.
+    ``serialize_as_any`` keeps a subclass's extra fields when it sits in a field annotated with its base model. The
+    one exception is a value only :func:`json_fallback` can serialize; its docstring says why.
     ``NaN`` and ``±inf`` are written as the ``NaN``/``Infinity`` tokens, which :func:`deserialize` reads back.
 
     Raises:

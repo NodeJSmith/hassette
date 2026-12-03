@@ -151,6 +151,45 @@ async def test_new_file_is_stamped_and_logged(tmp_path: Path, caplog: pytest.Log
     assert messages == [f"Created empty store at {db_path}"]
 
 
+async def test_concurrent_first_opens_of_a_shared_store_log_creation_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Instances sharing a store_key open the new file together; only the one that runs the DDL reports creating it."""
+    db_path = tmp_path / "shared" / "store" / "store.db"
+    instances = [AsyncStore(db_path) for _ in range(8)]
+    with caplog.at_level(logging.INFO, logger="hassette.store.wrapper"):
+        await asyncio.gather(*(instance.initialize() for instance in instances))
+    await asyncio.gather(*(instance.close() for instance in instances))
+
+    conn = sqlite3.connect(db_path)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SUPPORTED_SCHEMA_VERSION
+    finally:
+        conn.close()
+    messages = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Created empty store")]
+    assert messages == [f"Created empty store at {db_path}"]
+
+
+async def test_cancelled_setup_releases_the_write_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cancellation inside the creation transaction closes the connection, so the file isn't left write-locked."""
+    db_path = tmp_path / "store.db"
+    instance = AsyncStore(db_path)
+
+    async def cancel_inside_transaction(*_args: object) -> bool:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr("hassette.store.wrapper.table_exists", cancel_inside_transaction)
+    with pytest.raises(asyncio.CancelledError):
+        await instance.initialize()
+
+    conn = sqlite3.connect(db_path, timeout=0)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("ROLLBACK")
+    finally:
+        conn.close()
+
+
 async def test_reopening_an_existing_file_logs_nothing(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     db_path = tmp_path / "store.db"
     first = AsyncStore(db_path)

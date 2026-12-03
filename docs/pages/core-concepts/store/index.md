@@ -122,6 +122,7 @@ A value pydantic can't serialize, such as a plain class with no pydantic support
 A few types change shape on the way through JSON:
 
 - `dict` keys that aren't strings are stored as strings, so `{1: "x"}` reads back as `{"1": "x"}`. A `TypeAdapter(dict[int, str])` rebuilds the integer keys.
+- Distinct keys that become the same string collapse to the last one: `{1: "a", "1": "b"}` reads back as `{"1": "b"}`.
 - A model field annotated with a base class keeps a subclass's extra fields on disk. `model_validate` rebuilds it as the base class unless the field is a [discriminated union](https://docs.pydantic.dev/latest/concepts/unions/#discriminated-unions).
 - `NaN` and `±inf` are stored as the non-standard tokens `NaN` and `Infinity`, and read back as floats. A strict JSON reader outside Hassette rejects them.
 

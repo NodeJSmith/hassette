@@ -34,6 +34,7 @@ from hassette.utils.aiosqlite_utils import (
     connect_daemon,
     is_corruption,
     stop_connection_sync,
+    table_exists,
 )
 
 logger = logging.getLogger(__name__)
@@ -116,6 +117,11 @@ class AsyncStore:
             if isinstance(exc, sqlite3.Error) and is_corruption(exc):
                 raise StoreRefusedError(self.db_path, "corrupt") from exc
             raise
+        except BaseException:
+            # Cancellation mid-setup must still close the write connection, or it keeps holding the write lock.
+            with contextlib.suppress(Exception):
+                await self._close_connections()
+            raise
 
         self._sync = SyncStore(self.db_path, self.default_ttl)
 
@@ -127,28 +133,34 @@ class AsyncStore:
 
         A file without the store table gets the table and the ``SUPPORTED_SCHEMA_VERSION`` stamp in one transaction,
         so every store this code creates records the JSON value format, even when an earlier open failed after
-        SQLite created the file.
+        SQLite created the file. Instances that share a ``store_key`` can open a new file at the same moment, so the
+        table is checked again under the write lock and only the instance that runs the DDL reports creating it.
 
         Returns:
-            Whether this open created the store.
+            Whether this open created the store. ``False`` when another instance created it first.
         """
         self._write = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         self._write.row_factory = aiosqlite.Row
         has_table = await self._check_file()
         for pragma in WRITE_PRAGMAS:
             await self._write.execute(pragma)
+        created = False
         if not has_table:
-            await self._write.execute("BEGIN")
-            for statement in SCHEMA_DDL:
-                await self._write.execute(statement)
-            await self._write.execute(f"PRAGMA user_version = {SUPPORTED_SCHEMA_VERSION}")
+            # has_table came from a read without the write lock, so another instance sharing this store_key may
+            # have created the table since. Checking again under the lock makes the check and the DDL one step.
+            await self._write.execute("BEGIN IMMEDIATE")
+            created = not await table_exists(self._write, TABLE)
+            if created:
+                for statement in SCHEMA_DDL:
+                    await self._write.execute(statement)
+                await self._write.execute(f"PRAGMA user_version = {SUPPORTED_SCHEMA_VERSION}")
             await self._write.execute("COMMIT")
 
         self._read = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         self._read.row_factory = aiosqlite.Row
         await self._read.execute("PRAGMA query_only = ON")
         await self._read.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
-        return not has_table
+        return created
 
     async def _check_file(self) -> bool:
         """Run the owned stores' open-time check (:func:`~hassette.utils.aiosqlite_utils.check_file`) on this file.

@@ -65,6 +65,12 @@ def is_corruption(exc: sqlite3.Error) -> bool:
     return code is not None and (code & PRIMARY_CODE_MASK) in CORRUPTION_CODES
 
 
+async def table_exists(conn: aiosqlite.Connection, table: str) -> bool:
+    """Whether ``table`` exists in the database ``conn`` is open on."""
+    async with conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)) as cursor:
+        return await cursor.fetchone() is not None
+
+
 async def check_file(
     conn: aiosqlite.Connection, path: Path, *, table: str, supported_version: int, store: StoreKind
 ) -> bool:
@@ -99,8 +105,7 @@ async def check_file(
     if found > supported_version:
         raise StoreRefusedError(path, "too_new", store=store, found=found, supported=supported_version)
 
-    async with conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)) as cursor:
-        has_table = await cursor.fetchone() is not None
+    has_table = await table_exists(conn, table)
     if has_table:
         # table is a constant the calling store owns, never user input.
         async with conn.execute(f"SELECT 1 FROM {table} LIMIT 1") as cursor:  # noqa: S608

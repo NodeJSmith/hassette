@@ -222,7 +222,7 @@ Both config models use `extra="allow"`, so a renamed TOML key would make an old 
 - [x] Docs
 - [x] Issue #4296's body updated so AC 2, AC 3 and AC 4 match D1 and D4 (shown to the user before editing)
 - [ ] The PR's single `BREAKING CHANGE:` footer covers all of these: `self.cache` → `self.store` and the renamed package and classes (D3); the TOML keys, their startup failure on every route, and the `cache_key` → `store_key` rename named explicitly since no suggestion is printed (D3, D7); the silently unused `default_cache_ttl` ClassVar (D3); the new store path, stores starting empty, the old files left in place, and rollback reading them, provided the `store_*` keys are reverted to `cache_*` (otherwise shared-key apps open their own stores until they are) (D4); values stored as JSON and read back as JSON (D1); the removed `DummyCache`/`DummySyncCache`/`CacheProtocol`/`dummy_cache`/`cache=` and their replacements (D5)
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - A new store is detected by the store table being absent (the result of `check_file`), not by the file being absent, and its DDL and `user_version` stamp run in one transaction: an open that failed after SQLite created the file would otherwise leave a JSON-format file at version 0 forever (pre-commit code review). The INFO line keys on the same flag.
@@ -233,3 +233,5 @@ Both config models use `extra="allow"`, so a renamed TOML key would make an old 
 - The test helper `get_app_manifest_for_toml` writes only `APP_ENTRY_KEYS` fields; it used to dump `app_key`/`full_path`, which D7 now rejects.
 - The upgrading page's 0.61 "Default Cache Directory" section keeps its history but drops the keep-your-cache steps and their snippet, since a store reset by this release leaves nothing to move. The new "App Cache Renamed to App Store" section carries the migration.
 - `docs/pages/core-concepts/configuration` (unknown keys) and `apps/configuration.md` said app-table keys were unchecked or silently ignored; both now describe D7's check.
+- Instances sharing a `store_key` open the new file together on the first start after the upgrade, so `_setup` re-checks the table under `BEGIN IMMEDIATE` and only the instance that runs the DDL logs `Created empty store` (ship-time challenge Finding 1). `initialize()` also closes its connections when cancelled mid-setup, so a cancelled open can't keep the write lock (pre-commit code review).
+- The configuration page's per-app `forgotten_await_behavior` and `blocking_io_behavior` examples sat beside `config`, where D7 now stops startup; both moved inside `config` (doc persona review).
