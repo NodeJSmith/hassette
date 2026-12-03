@@ -27,6 +27,7 @@ paths:
 
 These live at module scope in their own test file, not in `helpers.py` — a reader scanning `helpers.py` alone won't find them. Each collapses a setup pattern specific to that one file:
 
+- `test_bus_error_handler_combos.py` — `hold_on_and_wait_for_error(harness, hold_clock, collector)`: turns `light.kitchen` on, advances the hold and waits for the collector, the trigger tail shared by the four duration error-handler tests.
 - `test_bus_error_handler_combos.py` — `make_error_collector_pair()`: builds the `(app_level, per_listener)` `_ErrorCollector()` pair used by the three tests proving a per-listener `on_error` handler takes precedence over an app-level one.
 
 ## Key conventions

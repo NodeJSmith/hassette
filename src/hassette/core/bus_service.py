@@ -15,6 +15,7 @@ from hassette.bus.error_context import BusErrorContext
 from hassette.bus.listeners import MATCHED, Listener, Subscription
 from hassette.bus.router import Router
 from hassette.core.database_service import DatabaseService
+from hassette.core.dispatch_tracker import DISPATCH_IDLE_DEFAULT_TIMEOUT, DispatchTracker
 from hassette.core.duration_hold_adapters import (
     HASS_STATE_CHANGED_EVENT_TYPE,
     compute_elapsed,
@@ -46,7 +47,6 @@ if typing.TYPE_CHECKING:
     from hassette.events.hass.raw import HassStateDict
     from hassette.resources.base import Resource
 
-_DISPATCH_IDLE_DEFAULT_TIMEOUT = 2.0
 
 # Rate-limit window for the "dispatch saturated" warning so a sustained flood logs once
 # per window, not once per blocked dispatch. Mirrors sync_executor_service saturation warns.
@@ -81,16 +81,8 @@ class BusService(Service):
         self.stream = stream
         self._executor = executor
         self.router = Router()
-        # Dispatch tracking for deterministic drain in test harnesses. Idle means both counters are zero.
-        self._dispatch_pending: int = 0
-        # Events sent into the channel that serve() hasn't finished dispatching. Counted from intake
-        # because an event spends several loop turns in transit before it spawns any handler task.
-        self._inbound_events: int = 0
-        # False once the drain loop has stopped: nothing would ever finish counting a later send.
-        # Starts True so events sent before the loop starts are counted, since the loop drains them.
-        self._counting_inbound: bool = True
-        self._dispatch_idle_event: asyncio.Event = asyncio.Event()
-        self._dispatch_idle_event.set()  # starts idle
+        # Dispatch tracking for deterministic drain in test harnesses.
+        self.dispatch_tracker = DispatchTracker(self.logger)
 
         # Bound concurrent handler invocations so a fan-out flood can't spawn unbounded tasks.
         # Read once at startup — resizing requires a restart (see LifecycleConfig docstring).
@@ -140,48 +132,6 @@ class BusService(Service):
         """Return the configured log level for the bus service (``logging.bus_service``)."""
         return self.hassette.config.logging.bus_service
 
-    def on_dispatch_done(self, _task: asyncio.Task[Any]) -> None:
-        """Callback for dispatch task completion — decrements pending counter."""
-        if self._dispatch_pending <= 0:
-            self.logger.warning("_dispatch_pending underflow detected (was %d); resetting to 0", self._dispatch_pending)
-            self._dispatch_pending = 0
-            self.set_idle_if_nothing_outstanding()
-            return
-        self.decrement_dispatch_pending()
-
-    def decrement_dispatch_pending(self) -> None:
-        """Decrement the pending-dispatch counter and signal idle when nothing else is outstanding."""
-        self._dispatch_pending -= 1
-        self.set_idle_if_nothing_outstanding()
-
-    def increment_dispatch_pending(self) -> None:
-        """Count one dispatched handler task (or immediate fire) until its done-callback decrements it."""
-        self._dispatch_pending += 1
-        self._dispatch_idle_event.clear()
-
-    def inbound_event_started(self) -> bool:
-        """Count an event ``Hassette.send_event`` is putting into the channel, until ``serve`` dispatches it.
-
-        Counts nothing once the drain loop has stopped, since nothing would ever finish the count. Returns whether
-        it counted, so the sender finishes the count only for a send this call counted.
-        """
-        if not self._counting_inbound:
-            return False
-        self._inbound_events += 1
-        self._dispatch_idle_event.clear()
-        return True
-
-    def inbound_event_finished(self) -> None:
-        """Stop counting one inbound event: ``serve`` dispatched it, or the send dropped it."""
-        # Clamped: a send counted while the drain loop ran can fail after the loop stopped and zeroed the count.
-        self._inbound_events = max(0, self._inbound_events - 1)
-        self.set_idle_if_nothing_outstanding()
-
-    def set_idle_if_nothing_outstanding(self) -> None:
-        """Set the idle event once both counters are zero: no inbound event and no dispatched task."""
-        if self._inbound_events == 0 and self._dispatch_pending == 0:
-            self._dispatch_idle_event.set()
-
     def release_dispatch_slot(self, _task: asyncio.Task[Any]) -> None:
         """Release one dispatch slot when a fan-out task finishes (success, error, or cancel).
 
@@ -224,7 +174,7 @@ class BusService(Service):
         returning — the listener's db_id is set and valid on return. For duration
         listeners, wires the timer and delegates cancel listener creation to
         ``DurationHoldManager``. Immediate-fire tasks are tracked in
-        ``_dispatch_pending`` so ``await_dispatch_idle`` drains them.
+        ``dispatch_tracker`` so ``await_dispatch_idle`` drains them.
 
         Returns:
             The db_id assigned to the listener by the database.
@@ -255,12 +205,12 @@ class BusService(Service):
         self.router.add_route(listener.topic, listener)
 
         if listener.entity_watch is not None and listener.entity_watch.immediate:
-            self.increment_dispatch_pending()
+            self.dispatch_tracker.task_started()
             immediate_task = self.task_bucket.spawn(
                 self._duration_hold.immediate_fire_task(listener, listener.entity_watch),
                 name="bus:immediate_fire",
             )
-            immediate_task.add_done_callback(self.on_dispatch_done)
+            immediate_task.add_done_callback(self.dispatch_tracker.on_task_done)
 
         return db_id
 
@@ -533,19 +483,19 @@ class BusService(Service):
                 return  # no acquire, no spawn, no pending/idle bookkeeping
         await self._dispatch_semaphore.acquire()
 
-        self.increment_dispatch_pending()
+        self.dispatch_tracker.task_started()
         try:
             task = self.task_bucket.spawn(self._dispatch(delivery), name="bus:dispatch_listener")
         except BaseException:
             # Spawn failed: no task runs, so no done-callback fires. Release the slot and
             # unwind the pending bookkeeping by hand.
             self._dispatch_semaphore.release()
-            self.decrement_dispatch_pending()
+            self.dispatch_tracker.task_finished()
             raise
         # Release the slot before decrementing pending so a newly-unblocked waiter sees
         # a consistent state (slot free, pending still counts the completing task).
         task.add_done_callback(self.release_dispatch_slot)
-        task.add_done_callback(self.on_dispatch_done)
+        task.add_done_callback(self.dispatch_tracker.on_task_done)
 
     def expand_topics(self, topic: str, event: AnyEvent) -> list[str]:
         """Return the topics an event is routed under, most specific first.
@@ -722,14 +672,14 @@ class BusService(Service):
     @property
     def is_dispatch_idle(self) -> bool:
         """Whether no event is in transit to ``serve`` and no dispatched handler task is pending."""
-        return self._dispatch_idle_event.is_set()
+        return self.dispatch_tracker.is_idle
 
     @property
     def dispatch_pending_count(self) -> int:
         """Number of dispatched handler tasks that have not yet completed."""
-        return self._dispatch_pending
+        return self.dispatch_tracker.pending_tasks
 
-    async def await_dispatch_idle(self, *, timeout: float = _DISPATCH_IDLE_DEFAULT_TIMEOUT) -> None:
+    async def await_dispatch_idle(self, *, timeout: float = DISPATCH_IDLE_DEFAULT_TIMEOUT) -> None:
         """Wait until every sent event is dispatched and every dispatched handler task has completed.
 
         Events count from ``Hassette.send_event``, so one still in transit through the channel keeps
@@ -738,13 +688,7 @@ class BusService(Service):
         Raises:
             TimeoutError: If events or dispatch tasks are still outstanding after ``timeout``.
         """
-        try:
-            await asyncio.wait_for(self._dispatch_idle_event.wait(), timeout=timeout)
-        except TimeoutError:
-            raise TimeoutError(
-                f"BusService dispatch did not go idle within {timeout}s "
-                f"({self._inbound_events} events in transit, {self._dispatch_pending} dispatch tasks still pending)"
-            ) from None
+        await self.dispatch_tracker.wait_idle(timeout=timeout)
 
     async def serve(self) -> None:
         """Worker loop that processes events from the stream.
@@ -757,7 +701,7 @@ class BusService(Service):
             async with self.stream:
                 mark_ready(self, reason="Stream opened")
                 self._draining = True
-                self._counting_inbound = True
+                self.dispatch_tracker.drain_started()
                 async for event in self.stream:
                     if self.shutdown_event.is_set():
                         active_timers = self._duration_hold.duration_timers_active
@@ -774,13 +718,10 @@ class BusService(Service):
                     except Exception as exc:
                         self.logger.exception("Error processing event: %s", exc)
                     finally:
-                        self.inbound_event_finished()
+                        self.dispatch_tracker.inbound_finished()
         finally:
             self._draining = False
-            # Events still in the channel will never be dispatched now, so stop waiting for them.
-            self._counting_inbound = False
-            self._inbound_events = 0
-            self.set_idle_if_nothing_outstanding()
+            self.dispatch_tracker.drain_stopped()  # events still in the channel will never be dispatched now
             if not self.stop_requested():
                 self.logger.warning("Event bus stopped unexpectedly; event sends are dropped from now on")
             await self.close_event_streams()

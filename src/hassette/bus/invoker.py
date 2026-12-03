@@ -112,7 +112,7 @@ class HandlerInvoker:
     that resolves when the handler actually runs (or is dropped/released). A queued trigger accepted
     into the deque has no live child until drain time, so its future would hang forever if the
     listener is released first. ``release_guard`` resolves every remaining future here so those outer
-    dispatch tasks unwind and ``_dispatch_pending`` settles."""
+    dispatch tasks unwind and the bus's ``DispatchTracker`` settles."""
 
     @classmethod
     def create(
@@ -193,7 +193,7 @@ class HandlerInvoker:
         bucket means the owner is stopping, and the invocation is skipped. For
         ``single``/``restart``/``queued`` the guard receives a run-and-track callable that spawns a
         fresh child task through ``task_bucket``; this method then awaits that child so the outer
-        dispatch task stays pending and remains counted by ``_dispatch_pending``. A ``restart``
+        dispatch task stays pending and remains counted by ``DispatchTracker``. A ``restart``
         cancellation of the child surfaces as ``CancelledError`` inside the child only — it is swallowed
         here so the outer dispatch task does not crash.
 
@@ -282,7 +282,7 @@ class HandlerInvoker:
         Queued triggers still parked in the guard's deque never spawn a child once released, so
         their outer dispatch tasks are parked on ``done`` futures that nothing else will resolve.
         ``release_and_drain`` resolves every remaining one so those tasks unwind and
-        ``_dispatch_pending`` settles.
+        the bus's ``DispatchTracker`` settles.
         """
         await release_and_drain(self.guard, self.pending_done)
 

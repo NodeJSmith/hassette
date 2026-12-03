@@ -46,6 +46,16 @@ def make_error_collector_pair() -> tuple[ErrorCollector, ErrorCollector]:
     return ErrorCollector(), ErrorCollector()
 
 
+async def hold_on_and_wait_for_error(
+    harness: HassetteHarness, hold_clock: HoldClock, collector: ErrorCollector
+) -> None:
+    """Turn light.kitchen on, let its duration hold elapse, and wait for ``collector`` to receive the error."""
+    await send_state_change(harness, "light.kitchen", "off", "on")
+    hold_clock.advance(DURATION)
+    await collector.wait(timeout=ASYNC_SAFETY_TIMEOUT)
+    await settle()
+
+
 async def test_duration_app_level_error_handler(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
     hold_clock: HoldClock,
@@ -75,11 +85,7 @@ async def test_duration_app_level_error_handler(
     )
     # dup-ignore-end
 
-    await send_state_change(harness, "light.kitchen", "off", "on")
-    hold_clock.advance(DURATION)
-
-    await errors.wait(timeout=ASYNC_SAFETY_TIMEOUT)
-    await settle()
+    await hold_on_and_wait_for_error(harness, hold_clock, errors)
 
     ctx = errors.single(ValueError)
     assert str(ctx.exception) == "duration handler failed"
@@ -113,11 +119,7 @@ async def test_duration_per_listener_error_handler_wins(
     )
     # dup-ignore-end
 
-    await send_state_change(harness, "light.kitchen", "off", "on")
-    hold_clock.advance(DURATION)
-
-    await per_listener.wait(timeout=ASYNC_SAFETY_TIMEOUT)
-    await settle()
+    await hold_on_and_wait_for_error(harness, hold_clock, per_listener)
 
     per_listener.single(RuntimeError)
     assert not app_level.contexts
@@ -148,11 +150,7 @@ async def test_duration_error_handler_receives_original_event(
     )
     # dup-ignore-end
 
-    await send_state_change(harness, "light.kitchen", "off", "on")
-    hold_clock.advance(DURATION)
-
-    await errors.wait(timeout=ASYNC_SAFETY_TIMEOUT)
-    await settle()
+    await hold_on_and_wait_for_error(harness, hold_clock, errors)
 
     ctx = errors.single(TypeError)
     assert isinstance(ctx.event, RawStateChangeEvent)
@@ -189,11 +187,7 @@ async def test_duration_once_error_handler_and_removal(
     )
     # dup-ignore-end
 
-    await send_state_change(harness, "light.kitchen", "off", "on")
-    hold_clock.advance(DURATION)
-
-    await errors.wait(timeout=ASYNC_SAFETY_TIMEOUT)
-    await settle()
+    await hold_on_and_wait_for_error(harness, hold_clock, errors)
     assert call_count == 1
     errors.single(ValueError)
 

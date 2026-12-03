@@ -120,7 +120,7 @@ async def test_await_dispatch_idle_blocks_until_queued_handlers_run(
 ) -> None:
     """await_dispatch_idle() must stay blocked while a queued handler is still pending (FIX 1).
 
-    Regression for the _dispatch_pending undercount: a QUEUED_ACCEPTED trigger spawns its child only
+    Regression for the dispatch pending-count undercount: a QUEUED_ACCEPTED trigger spawns its child only
     at drain time, so the outer dispatch task must remain counted across the queue wait. If it
     decrements early, await_dispatch_idle() returns while the second handler has not yet run.
     """

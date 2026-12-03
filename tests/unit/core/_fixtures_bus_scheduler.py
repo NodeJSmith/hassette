@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.router import Router
 from hassette.core.bus_service import BusService
+from hassette.core.dispatch_tracker import DispatchTracker
 from hassette.core.duration_hold_adapters import compute_elapsed, make_synthetic_state_event
 from hassette.core.event_filter import EventFilter
 from hassette.core.scheduler_service import SchedulerService
@@ -53,11 +54,7 @@ def make_bus_service(
         compute_elapsed=compute_elapsed,
         record_predicate_failure=partial(svc.record_predicate_failure_safely, is_synthetic=True),
     )
-    svc._dispatch_pending = 0
-    svc._inbound_events = 0
-    svc._counting_inbound = True
-    svc._dispatch_idle_event = asyncio.Event()
-    svc._dispatch_idle_event.set()
+    svc.dispatch_tracker = DispatchTracker(svc.logger)
     svc._dispatch_semaphore = asyncio.Semaphore(max_concurrent_dispatches)
     svc.saturation_warn_pacer = WarnPacer()
     return svc
