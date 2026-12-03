@@ -80,21 +80,21 @@ Telemetry history (`hassette.db`, the run history the web UI shows) is left out 
 After a restore, the live files are missing and their snapshots are present. At start, the add-on copies each snapshot into place and logs one line per file:
 
 ```text
-/data/hassette-state.db: restored from the snapshot taken 2026-12-02T03:00:12Z
+/config/data/hassette-state.db: restored from the snapshot taken 2026-12-02T03:00:12Z
 ```
 
 On every other start each line ends in `live file kept`, or in `no snapshot` when a file has neither a live copy nor a snapshot, as on the first start.
 
 Take backups while the add-on is running. Supervisor runs no pre-backup step for a stopped add-on, so its backup holds the snapshots from the last backup taken while it ran. An add-on that has never been backed up while running has no snapshots, and its backup holds none of this state.
 
-The backup includes the config folder: your apps, `hassette.toml` and the web API token. It leaves out the package cache, which refills on the next start.
+The backup includes the config folder: your apps, `hassette.toml`, the web API token and the snapshots in `data/`. It leaves out the package cache, which refills on the next start.
 
 ### When the snapshot fails
 
 If any snapshot before a backup fails, the add-on is left out of that backup, `/config` included. The backup does not carry older state in its place. The backup's details list Hassette as failed, and the add-on's log names the file and the reason:
 
 ```text
-ERROR: the backup can't include hassette's stored state: couldn't snapshot /data/hassette-state.db to /data/hassette-state.snapshot.db: <error>
+ERROR: the backup can't include hassette's stored state: couldn't snapshot /config/data/hassette-state.db to /config/data/hassette-state.snapshot.db: <error>
 ```
 
 The text after the snapshot path is the underlying error. Other add-ons and Home Assistant itself still back up. See [A backup lists Hassette as failed](#a-backup-lists-hassette-as-failed).

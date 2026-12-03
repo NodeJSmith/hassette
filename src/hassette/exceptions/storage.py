@@ -15,23 +15,33 @@ their values."""
 STORE_LABELS: dict[StoreKind, str] = {"store": "app store database", "entity_state": "entity state database"}
 """How a refusal message names each kind of store."""
 
+ADDON_SNAPSHOT_NOTE = (
+    " In the Home Assistant add-on, delete the {snapshot} beside it too, or it is restored at the next start."
+)
+"""The sentence a whole-file refusal suggestion ends with, since the add-on restores a deleted file from its snapshot.
+Each use fills in the snapshot's name as a literal, because this package can't import ``hassette.core``; a test pins
+the names against ``snapshot_path_for``."""
+
 REFUSAL_SUGGESTIONS: dict[tuple[StoreKind, StoreRefusalReason], str] = {
     ("store", "corrupt"): (
         "Hassette left the file in place. To fix it by hand, stop Hassette, then restore the file from a backup,"
-        " or delete it to start this app's store empty."
+        " or delete it with its -wal and -shm files to start this app's store empty."
+        + ADDON_SNAPSHOT_NOTE.format(snapshot="store.snapshot.db")
     ),
     ("store", "too_new"): (
         "Hassette left the file in place. Upgrade Hassette to a version that reads it. Otherwise, stop Hassette,"
-        " then restore an older copy from a backup, or delete the file to start this app's store empty."
+        " then restore an older copy from a backup, or delete the file with its -wal and -shm files to start this"
+        " app's store empty." + ADDON_SNAPSHOT_NOTE.format(snapshot="store.snapshot.db")
     ),
     ("entity_state", "corrupt"): (
         "Hassette left the file in place. To fix it by hand, stop Hassette, then restore the file from a backup, or"
         " delete it with its -wal and -shm files, which resets the value of every switch and sensor apps declare."
+        + ADDON_SNAPSHOT_NOTE.format(snapshot="hassette-state.snapshot.db")
     ),
     ("entity_state", "too_new"): (
         "Hassette left the file in place. Upgrade Hassette to a version that reads it. Otherwise, stop Hassette, then"
         " restore an older copy from a backup, or delete it with its -wal and -shm files, which resets the value of"
-        " every switch and sensor apps declare."
+        " every switch and sensor apps declare." + ADDON_SNAPSHOT_NOTE.format(snapshot="hassette-state.snapshot.db")
     ),
 }
 """The ``suggestion`` a whole-file refusal carries, by store and reason."""
