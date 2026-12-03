@@ -43,7 +43,7 @@ class DispatchTracker:
             self.pending_tasks -= 1
         self.set_idle_if_nothing_outstanding()
 
-    def on_task_done(self, _task: "asyncio.Task[object]") -> None:
+    def on_task_done(self, _task: asyncio.Task[object]) -> None:
         """Done-callback form of ``task_finished``."""
         self.task_finished()
 
@@ -90,6 +90,6 @@ class DispatchTracker:
             await asyncio.wait_for(self.idle_event.wait(), timeout=timeout)
         except TimeoutError:
             raise TimeoutError(
-                f"BusService dispatch did not go idle within {timeout}s "
+                f"Bus dispatch did not go idle within {timeout}s "
                 f"({self.inbound_events} events in transit, {self.pending_tasks} dispatch tasks still pending)"
             ) from None

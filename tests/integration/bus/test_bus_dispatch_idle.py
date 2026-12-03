@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
 
+ENTITY_ID = "light.kitchen"
+LONG_HOLD_SECONDS = 30  # never elapses during the test, so the timer stays armed
 LOOP_STALL_SECONDS = 0.02  # well past the 5 ms the idle wait used to sleep to cover an event in transit
 TRANSIT_HOPS = [0, 1, 2, 3, 4]
 """Loop turns after a send at which to stall. An event spawns its handler task about five turns after the send."""
@@ -46,9 +48,9 @@ async def test_idle_waits_for_event_in_transit_through_a_loop_stall(
     """A loop stall while the event is in transit doesn't let await_dispatch_idle return before the handler runs."""
     harness, hassette, bus = bus_harness
     handler, received, _fired = make_collector(hassette)
-    await bus.on_state_change("light.kitchen", handler=handler, name="idle_transit_handler")
+    await bus.on_state_change(ENTITY_ID, handler=handler, name="idle_transit_handler")
 
-    await hassette.send_event(create_state_change_event(entity_id="light.kitchen", old_value="off", new_value="on"))
+    await hassette.send_event(create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on"))
     stall_loop_after(hops)
     await harness.bus_service.await_dispatch_idle()
 
@@ -62,12 +64,14 @@ async def test_idle_waits_for_duration_timer_to_arm_through_a_loop_stall(
     """A duration listener's timer is armed, with a fresh ``completed`` event, once await_dispatch_idle returns."""
     harness, hassette, bus = bus_harness
     handler, _received, _fired = make_collector(hassette)
-    await bus.on_state_change("light.kitchen", changed_to="on", handler=handler, duration=30, name="idle_transit_hold")
-    timer = get_duration_timer(harness, "light.kitchen")
+    await bus.on_state_change(
+        ENTITY_ID, changed_to="on", handler=handler, duration=LONG_HOLD_SECONDS, name="idle_transit_hold"
+    )
+    timer = get_duration_timer(harness, ENTITY_ID)
     assert timer is not None
     completed_before_send = timer.completed
 
-    await hassette.send_event(create_state_change_event(entity_id="light.kitchen", old_value="off", new_value="on"))
+    await hassette.send_event(create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on"))
     stall_loop_after(hops)
     await harness.bus_service.await_dispatch_idle()
 
@@ -98,7 +102,7 @@ async def test_failed_send_does_not_leave_the_bus_busy(
     await harness.bus_service.await_dispatch_idle()  # startup's own events settle first
     monkeypatch.setattr(hassette.event_stream_service, "send_event", failing_send)
 
-    event = create_state_change_event(entity_id="light.kitchen", old_value="off", new_value="on")
+    event = create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on")
     with outcome:
         await hassette.send_event(event)
 
@@ -118,9 +122,9 @@ async def test_stopped_drain_loop_leaves_nothing_counted(
 
     bus_service.shutdown_event.set()
     # The loop takes this event, sees the shutdown and exits without dispatching it.
-    await hassette.send_event(create_state_change_event(entity_id="light.kitchen", old_value="off", new_value="on"))
+    await hassette.send_event(create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on"))
     await wait_for(lambda: not bus_service._draining, desc="bus drain loop stopped")  # coordinator-internal
     assert bus_service.is_dispatch_idle
 
-    await hassette.send_event(create_state_change_event(entity_id="light.kitchen", old_value="on", new_value="off"))
+    await hassette.send_event(create_state_change_event(entity_id=ENTITY_ID, old_value="on", new_value="off"))
     assert bus_service.is_dispatch_idle

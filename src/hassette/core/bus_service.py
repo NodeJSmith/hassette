@@ -721,7 +721,8 @@ class BusService(Service):
                         self.dispatch_tracker.inbound_finished()
         finally:
             self._draining = False
-            self.dispatch_tracker.drain_stopped()  # events still in the channel will never be dispatched now
+            # Events still in the channel will never be dispatched now.
+            self.dispatch_tracker.drain_stopped()
             if not self.stop_requested():
                 self.logger.warning("Event bus stopped unexpectedly; event sends are dropped from now on")
             await self.close_event_streams()
