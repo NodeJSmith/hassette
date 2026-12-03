@@ -7,7 +7,6 @@ Covers gaps in the test matrix:
 - on_error passthrough on the 4 Shape B delegate chains (design 007)
 """
 
-import asyncio
 from typing import TYPE_CHECKING, cast
 
 from whenever import SYSTEM_TZ, ZonedDateTime
@@ -21,20 +20,19 @@ from hassette.testing import AppTestHarness, HassetteHarness, make_state_dict, w
 from tests.support.helpers import settle
 
 from .conftest import (
+    ASYNC_SAFETY_TIMEOUT,
     DURATION,
     ELAPSED_BOUNDARY_DURATION,
     ELAPSED_EXCEEDS_OFFSET_SECONDS,
     ELAPSED_REMAINING_OFFSET_SECONDS,
     REMAINING_FIRE_TIMEOUT,
+    HoldClock,
 )
 from .helpers import ErrorCollector, send_live_event_and_wait_drain, send_state_change
 
 if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
-
-DURATION_ERROR_TIMEOUT = DURATION + 1.0
-"""Seconds to wait for an error handler behind a duration timer (duration + safety margin)."""
 
 
 class ErrorPassthroughConfig(AppConfig):
@@ -48,7 +46,10 @@ def make_error_collector_pair() -> tuple[ErrorCollector, ErrorCollector]:
     return ErrorCollector(), ErrorCollector()
 
 
-async def test_duration_app_level_error_handler(bus_harness: tuple[HassetteHarness, "Hassette", "Bus"]) -> None:
+async def test_duration_app_level_error_handler(
+    bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
+    hold_clock: HoldClock,
+) -> None:
     """Duration timer fires, handler raises → app-level on_error receives the error context."""
     harness, hassette, bus = bus_harness
 
@@ -75,8 +76,9 @@ async def test_duration_app_level_error_handler(bus_harness: tuple[HassetteHarne
     # dup-ignore-end
 
     await send_state_change(harness, "light.kitchen", "off", "on")
+    hold_clock.advance(DURATION)
 
-    await errors.wait(timeout=DURATION_ERROR_TIMEOUT)
+    await errors.wait(timeout=ASYNC_SAFETY_TIMEOUT)
     await settle()
 
     ctx = errors.single(ValueError)
@@ -86,6 +88,7 @@ async def test_duration_app_level_error_handler(bus_harness: tuple[HassetteHarne
 
 async def test_duration_per_listener_error_handler_wins(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
+    hold_clock: HoldClock,
 ) -> None:
     """Duration fire + per-listener on_error takes precedence over app-level handler."""
     harness, hassette, bus = bus_harness
@@ -111,8 +114,9 @@ async def test_duration_per_listener_error_handler_wins(
     # dup-ignore-end
 
     await send_state_change(harness, "light.kitchen", "off", "on")
+    hold_clock.advance(DURATION)
 
-    await per_listener.wait(timeout=DURATION_ERROR_TIMEOUT)
+    await per_listener.wait(timeout=ASYNC_SAFETY_TIMEOUT)
     await settle()
 
     per_listener.single(RuntimeError)
@@ -121,6 +125,7 @@ async def test_duration_per_listener_error_handler_wins(
 
 async def test_duration_error_handler_receives_original_event(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
+    hold_clock: HoldClock,
 ) -> None:
     """Error context from a duration fire carries the original triggering event."""
     harness, hassette, bus = bus_harness
@@ -144,8 +149,9 @@ async def test_duration_error_handler_receives_original_event(
     # dup-ignore-end
 
     await send_state_change(harness, "light.kitchen", "off", "on")
+    hold_clock.advance(DURATION)
 
-    await errors.wait(timeout=DURATION_ERROR_TIMEOUT)
+    await errors.wait(timeout=ASYNC_SAFETY_TIMEOUT)
     await settle()
 
     ctx = errors.single(TypeError)
@@ -156,6 +162,7 @@ async def test_duration_error_handler_receives_original_event(
 
 async def test_duration_once_error_handler_and_removal(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
+    hold_clock: HoldClock,
 ) -> None:
     """once=True + duration + on_error: handler raises, error handler fires, listener still removed."""
     harness, hassette, bus = bus_harness
@@ -183,8 +190,9 @@ async def test_duration_once_error_handler_and_removal(
     # dup-ignore-end
 
     await send_state_change(harness, "light.kitchen", "off", "on")
+    hold_clock.advance(DURATION)
 
-    await errors.wait(timeout=DURATION_ERROR_TIMEOUT)
+    await errors.wait(timeout=ASYNC_SAFETY_TIMEOUT)
     await settle()
     assert call_count == 1
     errors.single(ValueError)
@@ -194,7 +202,7 @@ async def test_duration_once_error_handler_and_removal(
     # Second trigger — listener should be gone (once contract upheld despite exception)
     await send_state_change(harness, "light.kitchen", "on", "off")
     await send_state_change(harness, "light.kitchen", "off", "on")
-    await asyncio.sleep(DURATION + 0.1)
+    assert hold_clock.deadlines() == []  # the removed listener armed no new hold
 
     assert call_count == 1, f"once=True handler fired {call_count} times despite error"
     assert len(errors.contexts) == 1

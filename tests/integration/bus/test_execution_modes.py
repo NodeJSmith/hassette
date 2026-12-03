@@ -21,7 +21,7 @@ from hassette.execution_mode import DEFAULT_QUEUE_DEPTH
 from hassette.testing import wait_for
 from tests.support.factories import make_mock_parent
 
-from .conftest import DURATION
+from .conftest import DURATION, HoldClock
 from .helpers import ENTITY, fire, make_gated_concurrency_handler, make_gated_handler, pump_event_loop, seed
 
 if typing.TYPE_CHECKING:
@@ -335,6 +335,7 @@ async def test_once_with_non_single_mode_fires_at_most_once(
 
 async def test_duration_hold_with_single_guards_at_expiry(
     bus_harness: "tuple[HassetteHarness, Hassette, Bus]",
+    hold_clock: HoldClock,
 ) -> None:
     """A duration-hold handler with mode='single' applies the overlap guard at hold-expiry dispatch."""
     harness, _hassette, bus = bus_harness
@@ -351,9 +352,11 @@ async def test_duration_hold_with_single_guards_at_expiry(
         duration=DURATION,
     )
 
-    # The handler does NOT start at trigger arrival — it starts only after the 50ms hold elapses.
+    # The handler does NOT start at trigger arrival — it starts only after the hold elapses.
     await fire(harness, "off", "on")
+    await harness.bus_service.await_dispatch_idle()  # the hold is armed; nothing runs until it elapses
     assert record.started == 0  # guard is not applied at trigger arrival
+    hold_clock.advance(DURATION)
     await wait_for(lambda: record.started == 1)
 
     assert record.started == 1  # the single guard applies at the delayed hold-expiry dispatch

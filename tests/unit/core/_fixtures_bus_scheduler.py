@@ -54,6 +54,8 @@ def make_bus_service(
         record_predicate_failure=partial(svc.record_predicate_failure_safely, is_synthetic=True),
     )
     svc._dispatch_pending = 0
+    svc._inbound_events = 0
+    svc._counting_inbound = True
     svc._dispatch_idle_event = asyncio.Event()
     svc._dispatch_idle_event.set()
     svc._dispatch_semaphore = asyncio.Semaphore(max_concurrent_dispatches)

@@ -189,8 +189,6 @@ class SingleExceptionApp(App[DrainTestConfig]):
 
     async def _crashing_work(self) -> None:
         # Sleep briefly so the task is still in-flight when the drain's Step 2 runs.
-        # The drain's await_dispatch_idle has a 5ms stability window; sleeping 20ms
-        # ensures the task is still pending when pending_tasks() is called.
         await asyncio.sleep(0.02)
         raise ValueError("boom")
 

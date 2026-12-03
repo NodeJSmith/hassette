@@ -21,6 +21,14 @@ if typing.TYPE_CHECKING:
 LOGGER = getLogger(__name__)
 
 
+async def sleep_for_hold(seconds: float) -> None:
+    """Wait out a hold.
+
+    Looked up at call time, so tests can replace it with a virtual clock.
+    """
+    await asyncio.sleep(seconds)
+
+
 class DurationTimer:
     """Manages a single delayed-fire task with predicate-based cancellation.
 
@@ -150,7 +158,7 @@ class DurationTimer:
 
         async def delayed_fire() -> None:
             try:
-                await asyncio.sleep(sleep_duration)
+                await sleep_for_hold(sleep_duration)
             except asyncio.CancelledError:  # noqa: ASYNC103 — expected: start() replaced us or cancel() ran
                 cycle_completed.set()
                 return  # noqa: ASYNC104
