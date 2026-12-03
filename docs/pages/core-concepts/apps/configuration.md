@@ -59,7 +59,7 @@ lights = ["light.entry"]
 ```
 
 !!! note "Two TOML paths, two purposes"
-    App registration fields (`filename`, `class_name`, `app_dir`, `enabled`, `autostart`, `display_name`, `description`, `store_key`, `store_shared`) live at `[hassette.apps.<key>]`. App configuration fields, including `instance_name`, live at `[hassette.apps.<key>.config]`. An app config value placed directly under `[hassette.apps.<key>]` stops Hassette at startup with the [unknown-key error](../configuration/index.md#unknown-keys). A registration field name such as `enabled` placed at the entry level sets that registration field, even when the app's `AppConfig` declares a field with the same name, so put every config value under `config`.
+    App registration fields (`filename`, `class_name`, `app_dir`, `enabled`, `autostart`, `display_name`, `description`, `store_key`, `store_shared`) live at `[hassette.apps.<key>]`. App configuration fields, including `instance_name`, live at `[hassette.apps.<key>.config]`. An app config value whose name isn't a registration field, placed directly under `[hassette.apps.<key>]`, stops Hassette at startup with the [unknown-key error](../configuration/index.md#unknown-keys). A registration field name such as `enabled` placed at the entry level sets that registration field, even when the app's `AppConfig` declares a field with the same name, so put every config value under `config`.
 
 Environment variables override individual `config` values at startup on an app with a single `config` table. The pattern is `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>`. For example, `HASSETTE__APPS__PRESENCE__CONFIG__MOTION_SENSOR=binary_sensor.hall_v2` overrides `motion_sensor` for the `presence` app. Environment variable values take precedence over TOML.
 
