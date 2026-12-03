@@ -118,6 +118,10 @@ Rolling back to the previous release reads its old `cache.db` files again, with 
 
 On the Home Assistant add-on, a backup taken before this upgrade holds `cache.snapshot.db` files. The new version doesn't restore them, so restoring such a backup leaves the app stores empty.
 
+## App Entries Are Tables Under `[hassette.apps]`
+
+This applies when upgrading from 0.68 or earlier. Each app is written as its own `[hassette.apps.<key>]` table. The `apps` and `manifests` names under `[hassette.apps]` are no longer accepted: `[hassette.apps.apps.<key>]`, `[hassette.apps.manifests.<key>]`, the matching `HASSETTE__APPS__APPS__*` variables, and an `apps=` or `manifests=` argument to `AppsConfig` all stop Hassette at startup. Move each entry up one level to `[hassette.apps.<key>]`.
+
 ## Log Persistence Level Removed
 
 This applies when upgrading from 0.63 or earlier. `log_persistence_level` under `[hassette.logging]` is gone. A config that still sets it stops Hassette at startup with the unknown-key error. Delete the line.

@@ -69,7 +69,7 @@ class TestValidateApps:
         if directory is not None:
             apps_cfg["directory"] = directory
         if apps is not None:
-            apps_cfg["apps"] = apps
+            apps_cfg.update(apps)
         return make_test_config(data_dir=tmp_path, apps=apps_cfg)
 
     def test_validate_apps_sets_app_dir(self, tmp_path: Path, app_dir: Path) -> None:

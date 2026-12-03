@@ -411,14 +411,19 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             **kwargs: Setting values, the highest-priority source. A ``config_dir`` here is explicit.
 
                 Note: relative ``str``/``Path`` values of path settings resolve against `cwd`, but a
-                model instance (``apps=AppsConfig(directory=Path("rel"))``) is used as given, without
-                anchoring.
+                model instance (``database=DatabaseConfig(path=Path("rel.db"))``) is used as given, without
+                anchoring. An ``AppsConfig`` instance is the exception: it is converted back to input
+                (`AppsConfig.as_input`), so its relative ``directory`` and app ``app_dir`` values resolve
+                against `cwd` too.
 
         Raises:
             ConfigError: The configuration is invalid.
         """
         environ = dict(os.environ if environ is None else environ)
         cwd = (cwd or Path.cwd()).resolve()
+        if isinstance(kwargs.get("apps"), AppsConfig):
+            # pydantic-settings dumps model kwargs and validates the dump, which would carry `apps`/`manifests`
+            kwargs["apps"] = kwargs["apps"].as_input()
         model_config = type(self).model_config
         locations = resolve_locations(
             environ,

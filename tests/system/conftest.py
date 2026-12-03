@@ -386,8 +386,9 @@ def app_entries(app_dir: Path) -> dict[str, RawAppDict]:
 def with_app_entries(config: HassetteConfig, app_dir: Path) -> HassetteConfig:
     """Return a deep copy of `config` reading `app_dir`, with an entry for every app class in it."""
     config = config.model_copy(deep=True)
-    config.apps.directory = app_dir
-    config.apps.apps = app_entries(app_dir)
+    config.apps = AppsConfig.model_validate(
+        {"directory": app_dir, "warn_unconfigured": config.apps.warn_unconfigured, **app_entries(app_dir)}
+    )
     return config
 
 

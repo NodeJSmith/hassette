@@ -199,7 +199,7 @@ class TestAppsConfig:
 
     def test_remove_incomplete_apps(self):
         """Apps missing required keys are removed with a warning."""
-        cfg = AppsConfig(apps={"incomplete": {"filename": "foo.py"}})  # pyright: ignore[reportArgumentType]
+        cfg = AppsConfig.model_validate({"incomplete": {"filename": "foo.py"}})
 
         assert "incomplete" not in cfg.apps
 
@@ -210,20 +210,16 @@ class TestAppsConfig:
 
     def test_inline_app_defs_extracted(self):
         """Dict-valued unknown keys are extracted as app definitions."""
-        cfg = AppsConfig(**{"my_app": {"filename": "f.py", "class_name": "C"}, "warn_unconfigured": False})  # pyright: ignore[reportArgumentType]
+        cfg = AppsConfig.model_validate({"my_app": {"filename": "f.py", "class_name": "C"}, "warn_unconfigured": False})
         assert "my_app" in cfg.apps
         assert cfg.warn_unconfigured is False
 
-    def test_inline_defs_merged_with_existing_apps_key(self):
-        """Inline app defs merge with an explicit apps dict."""
-        cfg = AppsConfig(
-            **{  # pyright: ignore[reportArgumentType]
-                "apps": {"existing": {"filename": "e.py", "class_name": "E"}},
-                "new_app": {"filename": "n.py", "class_name": "N"},
-            }
-        )
-        assert "existing" in cfg.apps
-        assert "new_app" in cfg.apps
+    @pytest.mark.parametrize("derived", ["apps", "manifests"])
+    @pytest.mark.parametrize("value", [{}, {"x": {"filename": "f.py", "class_name": "C"}}, "text"])
+    def test_derived_field_input_rejected(self, derived: str, value: Any):
+        """`apps` and `manifests` are never inputs, whatever their value."""
+        with pytest.raises(ValidationError, match=rf"'{derived}' isn't a setting"):
+            AppsConfig(**{derived: value})
 
     def test_non_dict_unknown_key_ignored(self):
         """Non-dict unknown keys don't blow up or get extracted."""

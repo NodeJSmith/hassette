@@ -198,15 +198,15 @@ class TestInitialStateSyncBeforeApps:
         config = TestConfig(
             data_dir=tmp_path / "data",
             web_api=WebApiConfig(run=True, port=unused_tcp_port_factory()),
-            apps=AppsConfig(
-                directory=app_dir,
-                apps={
+            apps=AppsConfig.model_validate(
+                {
+                    "directory": app_dir,
                     "state_reader": {
                         "filename": "state_reader.py",
                         "class_name": "StateReaderApp",
                         "config": {"instance_name": "state_reader", "test_entity": "light.office"},
                     },
-                },
+                }
             ),
         )
 

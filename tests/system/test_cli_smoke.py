@@ -67,7 +67,7 @@ def _web_config_with_bus_app(ha_url: str, tmp_path: Path) -> tuple[SystemTestCon
         base_url=ha_url,
         token=SecretStr(HA_TOKEN),
         data_dir=tmp_path / "data",
-        apps=AppsConfig(directory=SYSTEM_APPS_DIR, apps=app_entries(SYSTEM_APPS_DIR)),
+        apps=AppsConfig.model_validate({"directory": SYSTEM_APPS_DIR, **app_entries(SYSTEM_APPS_DIR)}),
         web_api=WebApiConfig(run=True, port=port),
         lifecycle=LifecycleConfig(startup_timeout_seconds=HASSETTE_STARTUP_TIMEOUT_SECONDS),
     )

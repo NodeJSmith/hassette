@@ -209,6 +209,53 @@ class TestFlagged:
         HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg), "HASSETTE__APP_DIR": "x"}, strict_inputs=False)
 
 
+class TestDerivedAppsFields:
+    """``apps`` and ``manifests`` hold derived data; an app is written as ``[hassette.apps.<key>]``."""
+
+    @pytest.mark.parametrize("field", ["apps", "manifests"])
+    @pytest.mark.parametrize("source", ["toml", "env-nested", "env-json"])
+    def test_rejected_from_config_sources(self, cfg: Path, field: str, source: str) -> None:
+        kwargs: dict[str, str | dict[str, str]]
+        if source == "toml":
+            kwargs = {"toml": f"[hassette.apps.{field}.porch]\nfilename = 'p.py'\nclass_name = 'P'\ncache_key = 'x'\n"}
+        elif source == "env-nested":
+            kwargs = {"env": {f"HASSETTE__APPS__{field.upper()}__PORCH__FILENAME": "p.py"}}
+        else:
+            kwargs = {"env": {f"HASSETTE__APPS__{field.upper()}": '{"porch": {"filename": "p.py", "class_name": "P"}}'}}
+
+        message = unknown_error(cfg, **kwargs)
+
+        assert f"'{field}' isn't a setting" in message
+        assert "[hassette.apps.my_app]" in message
+
+    @pytest.mark.parametrize("field", ["apps", "manifests"])
+    def test_rejected_as_init_kwarg(self, cfg: Path, field: str) -> None:
+        (cfg / "hassette.toml").write_text("", encoding="utf-8")
+
+        with pytest.raises(ConfigError, match=f"'{field}' isn't a setting"):
+            HassetteConfig(
+                environ={"HASSETTE__CONFIG_DIR": str(cfg)},
+                apps={field: {"porch": {"filename": "p.py", "class_name": "P"}}},  # pyright: ignore[reportArgumentType]
+            )
+
+    def test_copy_and_reload_keep_merged_apps(self, cfg: Path) -> None:
+        """Already-merged app entries (copies, reloads) don't trip the ban."""
+        config = load(
+            cfg,
+            toml=(
+                "[hassette.apps.porch]\nfilename = 'p.py'\nclass_name = 'P'\n"
+                "[hassette.apps.porch.config]\ninstance_name = 'porch'\n"
+            ),
+        )
+
+        assert config.model_copy(deep=True).apps.apps.keys() == {"porch"}
+        config.reload()
+        assert config.apps.apps.keys() == {"porch"}
+        assert HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg)}, apps=config.apps).apps.apps.keys() == {
+            "porch"
+        }
+
+
 class TestAccepted:
     @pytest.mark.parametrize(
         "env",
