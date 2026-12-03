@@ -145,7 +145,7 @@ Homes:
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] `hassette-addon` `backup_exclude` PR (issue #7) carrying the test's `ADDON_BACKUP_EXCLUDE` list, merged before or with the release
+- [ ] `hassette-addon` `backup_exclude` PR (issue #7) carrying the test's `ADDON_BACKUP_EXCLUDE` list, merged before or with the release (opened as hassette-addon#8)
 - [x] Ship-time challenge
 
 **Calls made during the build:**
