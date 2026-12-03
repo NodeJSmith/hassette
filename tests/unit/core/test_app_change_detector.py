@@ -45,7 +45,7 @@ class TestAppConfigPathPattern:
 
 
 class TestReimportPathPattern:
-    """REIMPORT_PATH_PATTERN must match `.filename`/`.class_name`/`.app_dir`/`.cache_key` as
+    """REIMPORT_PATH_PATTERN must match `.filename`/`.class_name`/`.app_dir`/`.store_key` as
     full path segments, not as a substring of a longer field name (e.g. a future
     `filename_prefix` field must not match) -- same substring-safety concern as
     `APP_CONFIG_PATH_PATTERN`.
@@ -57,7 +57,7 @@ class TestReimportPathPattern:
             "root['app1'].filename",
             "root['app1'].class_name",
             "root['app1'].app_dir",
-            "root['app1'].cache_key",
+            "root['app1'].store_key",
         ],
     )
     def test_matches_reimport_field_segment(self, path: str) -> None:
@@ -70,7 +70,7 @@ class TestReimportPathPattern:
             "root['app1'].class_name_override",
             "root['app1'].app_config",
             "root['app1'].app_dir_override",
-            "root['app1'].cache_key_override",
+            "root['app1'].store_key_override",
         ],
     )
     def test_does_not_match_field_name_prefix_collision(self, path: str) -> None:
@@ -148,7 +148,7 @@ class TestAppChangeDetector:
             filename: str | None = None,
             class_name: str | None = None,
             app_dir: Path | None = None,
-            cache_key: str | None = None,
+            store_key: str | None = None,
             enabled: bool = True,
         ) -> AppManifest:
             return AppManifest(
@@ -160,7 +160,7 @@ class TestAppChangeDetector:
                 app_config={"instance_name": app_key, **(app_config or {})},
                 full_path=full_path or Path(f"/apps/{app_key}.py"),
                 autostart=autostart,
-                cache_key=cache_key or "",
+                store_key=store_key or "",
                 enabled=enabled,
             )
 
@@ -550,9 +550,9 @@ class TestAppChangeDetector:
             ("filename", "old_app1.py", "new_app1.py"),
             ("class_name", "OldApp", "NewApp"),
             ("app_dir", Path("/apps/old"), Path("/apps/new")),
-            ("cache_key", "old_key", "new_key"),
+            ("store_key", "old_key", "new_key"),
         ],
-        ids=["filename", "class_name", "app_dir", "cache_key"],
+        ids=["filename", "class_name", "app_dir", "store_key"],
     )
     def test_implementation_field_change_triggers_reimport_not_reload(
         self,
@@ -572,10 +572,10 @@ class TestAppChangeDetector:
         - `app_dir` moves it just as surely, since `full_path` is `app_dir / filename`, and the
           move is invisible to the file watcher (which reports the changed *configuration* file,
           not the app's new source path).
-        - `cache_key` does not change which class loads, but `App.__init__` builds its AsyncCache
+        - `store_key` does not change which class loads, but `App.__init__` builds its AsyncStore
           exactly once from it and never rebuilds it. reload_apps's per-instance path only diffs
-          app_config, so a cache_key-only change would otherwise silently no-op and leave the
-          running instance bound to its old cache path.
+          app_config, so a store_key-only change would otherwise silently no-op and leave the
+          running instance bound to its old store path.
 
         See `REIMPORT_FIELDS` and its docstring in app_change_detector.py.
         """

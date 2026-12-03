@@ -294,3 +294,7 @@ snapshot in `backup_pre`, and a restore path for it. `backup_exclude` itself is 
 - A successful `backup_pre` also writes `Wrote the backup snapshots:` and the per-file lines to the add-on log, so the log confirms each backup's snapshot ran (ship-time challenge).
 - The modules keep their `database_snapshot` names, which the ledger and both add-on scripts use; the module docstring says they cover owned state, not the telemetry DB.
 - The owned-file tests join the per-file tests in `tests/unit/core/test_database_snapshot.py`, so the two share one set of DB helpers.
+
+## Addendum
+
+- 2026-12-02 (#4296, spec 166 D3): the app cache became the app store. Each app's file moved from `<cache_key>/cache/cache.db` to `<store_key>/store/store.db`, so the snapshot this ledger calls `cache.snapshot.db` is now `store.snapshot.db`, found under `store/` directories. hassette-addon#7's exclude pattern is `*/store/store.db*` to match. A backup taken before #4296 holds `cache.snapshot.db`, which the new restore doesn't look for, so it restores as empty app stores.

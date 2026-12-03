@@ -1,7 +1,7 @@
 """Consistent single-file snapshots of hassette's owned-state files, and restoring them into place.
 
-The owned files are ``data_dir / STATE_DB_FILENAME`` and each app's cache file
-(``data_dir / <cache_key> / CACHE_DIR_NAME / CACHE_DB_FILENAME``). They run in WAL mode, so a file's committed state
+The owned files are ``data_dir / STATE_DB_FILENAME`` and each app's store file
+(``data_dir / <store_key> / STORE_DIR_NAME / STORE_DB_FILENAME``). They run in WAL mode, so a file's committed state
 can span the main file and ``-wal``; a plain file copy taken while hassette writes can capture the two at different
 moments. A snapshot is written with SQLite's online backup API instead, which reads one consistent state while
 writers continue. Each snapshot sits beside its live file (``snapshot_path_for``), under a name no backup exclude
@@ -26,15 +26,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from hassette.cache.paths import CACHE_DB_FILENAME, CACHE_DIR_NAME
 from hassette.core.integration_store import STATE_DB_FILENAME
+from hassette.store.paths import STORE_DB_FILENAME, STORE_DIR_NAME
 from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS, delete_db_files, read_only_uri
 
 # A snapshot copy takes seconds, so a temp file this old belongs to a run that was killed, not a live writer.
 STALE_TEMP_SECONDS = 3600
 
 SNAPSHOT_INFIX = ".snapshot"
-"""Inserted before a live file's suffix to name its snapshot: ``cache.db`` -> ``cache.snapshot.db``."""
+"""Inserted before a live file's suffix to name its snapshot: ``store.db`` -> ``store.snapshot.db``."""
 
 CACHEDIR_TAG = "CACHEDIR.TAG"
 CACHEDIR_TAG_SIGNATURE = b"Signature: 8a477f597d28d172789f06886806bc55"
@@ -69,50 +69,50 @@ def owned_files_to_snapshot(data_dir: Path) -> list[OwnedFile]:
     """Every owned live file under ``data_dir`` that exists, paired with its snapshot path.
 
     Raises:
-        OSError: a directory or file couldn't be checked; see ``find_in_cache_dirs``.
+        OSError: a directory or file couldn't be checked; see ``find_in_store_dirs``.
     """
-    candidates = [data_dir / STATE_DB_FILENAME, *find_in_cache_dirs(data_dir, CACHE_DB_FILENAME)]
+    candidates = [data_dir / STATE_DB_FILENAME, *find_in_store_dirs(data_dir, STORE_DB_FILENAME)]
     return [OwnedFile(live, snapshot_path_for(live)) for live in candidates if is_present(live)]
 
 
 def owned_files_to_restore(data_dir: Path) -> list[OwnedFile]:
-    """The state DB, plus every app cache whose snapshot exists under ``data_dir``, by snapshot path.
+    """The state DB, plus every app store whose snapshot exists under ``data_dir``, by snapshot path.
 
     Only the two snapshot names ``snapshot_path_for`` produces are recognized, so a ``*.snapshot.db`` an app keeps
     in its own data is never restored over anything. The live file may be missing; that is what restore is for.
 
     Raises:
-        OSError: a directory couldn't be listed; see ``find_in_cache_dirs``.
+        OSError: a directory couldn't be listed; see ``find_in_store_dirs``.
     """
     state = data_dir / STATE_DB_FILENAME
-    caches = find_in_cache_dirs(data_dir, snapshot_path_for(Path(CACHE_DB_FILENAME)).name)
+    stores = find_in_store_dirs(data_dir, snapshot_path_for(Path(STORE_DB_FILENAME)).name)
     return [
         OwnedFile(state, snapshot_path_for(state)),
-        *(OwnedFile(snapshot.with_name(CACHE_DB_FILENAME), snapshot) for snapshot in caches),
+        *(OwnedFile(snapshot.with_name(STORE_DB_FILENAME), snapshot) for snapshot in stores),
     ]
 
 
-def find_in_cache_dirs(data_dir: Path, filename: str) -> Iterator[Path]:
-    """Yield each ``<dir>/CACHE_DIR_NAME/<filename>`` file under ``data_dir``, at any depth, in a stable order.
+def find_in_store_dirs(data_dir: Path, filename: str) -> Iterator[Path]:
+    """Yield each ``<dir>/STORE_DIR_NAME/<filename>`` file under ``data_dir``, at any depth, in a stable order.
 
-    A ``cache_key`` can span several path segments, so the whole tree is walked. A direct child of ``data_dir``
+    A ``store_key`` can span several path segments, so the whole tree is walked. A direct child of ``data_dir``
     holding a ``CACHEDIR.TAG`` (the add-on's uv cache) is skipped; a tag any deeper is ignored, so a tool's cache
-    marker inside an app's data can't drop that app's cache from backups. Symlinked directories are not followed.
+    marker inside an app's data can't drop that app's store from backups. Symlinked directories are not followed.
 
     ``os.walk`` treats an entry whose type can't be read (``DirEntry.is_dir()`` raising) as a file without calling
-    ``onerror``, so such a directory's caches are skipped. That needs a filesystem whose directory listing omits
+    ``onerror``, so such a directory's stores are skipped. That needs a filesystem whose directory listing omits
     entry types; the add-on's ext4 ``/data`` reports them.
 
     Raises:
         OSError: a directory couldn't be listed (other than one that vanished mid-walk). Skipping it would leave
-            its caches out of the backup silently, since backups exclude the live files.
+            its stores out of the backup silently, since backups exclude the live files.
     """
     for dirpath, dirnames, filenames in os.walk(data_dir, onerror=raise_walk_error):
         current = Path(dirpath)
         if current == data_dir:
             dirnames[:] = [name for name in dirnames if not is_tagged_cache_dir(current / name)]
         dirnames.sort()
-        if current.name == CACHE_DIR_NAME and current != data_dir and filename in filenames:
+        if current.name == STORE_DIR_NAME and current != data_dir and filename in filenames:
             yield current / filename
 
 

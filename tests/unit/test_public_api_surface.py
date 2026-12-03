@@ -24,7 +24,6 @@ TIER1_SYMBOLS = {
     "build_harness",
     "create_call_service_event",
     "create_state_change_event",
-    "dummy_cache",
     "make_full_state_change_event",
     "make_light_state_dict",
     "make_sensor_state_dict",
@@ -58,7 +57,7 @@ def test_tier2_not_importable_from_testing() -> None:
     """Tier 2 symbols are not importable directly from hassette.testing."""
     with pytest.raises(ImportError):
         # house-lint: ignore-next[HSL002] - import must be inline to assert it raises
-        from hassette.testing import make_mock_hassette  # noqa: F401  # pyright: ignore[reportUnusedImport]
+        from hassette.testing import make_mock_hassette  # noqa: F401  # pyright: ignore[reportUnusedImport, reportAttributeAccessIssue]
 
 
 def test_star_import_only_tier1() -> None:

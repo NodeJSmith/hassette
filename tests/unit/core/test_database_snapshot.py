@@ -34,7 +34,7 @@ COMMITTED_ROWS = 200
 OVERLAPPING_WRITERS = 4
 # The live-file patterns the hassette-addon backup_exclude carries once spec 165's follow-up ships. Supervisor
 # matches them with PurePath.match.
-ADDON_EXCLUDE_PATTERNS = ("hassette-state.db*", "*/cache/cache.db*", "hassette.db*")
+ADDON_EXCLUDE_PATTERNS = ("hassette-state.db*", "*/store/store.db*", "hassette.db*")
 
 
 def create_db(path: Path, rows: int) -> None:
@@ -290,11 +290,11 @@ def tag_cache_dir(directory: Path) -> None:
 
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
-    """A data_dir with the state DB, a one-segment and a two-segment cache key, and the telemetry DB."""
+    """A data_dir with the state DB, a one-segment and a two-segment store key, and the telemetry DB."""
     root = tmp_path / "data"
     create_db(root / "hassette-state.db", rows=1)
-    create_db(root / "lights" / "cache" / "cache.db", rows=2)
-    create_db(root / "climate" / "upstairs" / "cache" / "cache.db", rows=3)
+    create_db(root / "lights" / "store" / "store.db", rows=2)
+    create_db(root / "climate" / "upstairs" / "store" / "store.db", rows=3)
     create_db(root / "hassette.db", rows=4)
     return root
 
@@ -310,35 +310,35 @@ def test_snapshot_names_never_match_the_addon_exclude_patterns(data_dir: Path) -
         assert any(live_path.match(pattern) for pattern in ADDON_EXCLUDE_PATTERNS), live_path
 
 
-def test_snapshot_enumerates_the_state_db_and_every_cache_at_any_depth(data_dir: Path) -> None:
+def test_snapshot_enumerates_the_state_db_and_every_store_at_any_depth(data_dir: Path) -> None:
     owned = owned_files_to_snapshot(data_dir)
 
     assert {file.live.relative_to(data_dir).as_posix() for file in owned} == {
         "hassette-state.db",
-        "lights/cache/cache.db",
-        "climate/upstairs/cache/cache.db",
+        "lights/store/store.db",
+        "climate/upstairs/store/store.db",
     }
     assert all(file.snapshot == snapshot_path_for(file.live) for file in owned)
-    assert snapshot_path_for(data_dir / "x" / "cache" / "cache.db").name == "cache.snapshot.db"
+    assert snapshot_path_for(data_dir / "x" / "store" / "store.db").name == "store.snapshot.db"
     assert snapshot_path_for(data_dir / "hassette-state.db").name == "hassette-state.snapshot.db"
 
 
 def test_a_tagged_cache_dir_directly_under_data_dir_is_skipped(data_dir: Path) -> None:
     """The add-on's uv cache carries a CACHEDIR.TAG at /data/uv_cache; nothing beneath it is owned state."""
-    create_db(data_dir / "uv_cache" / "cache" / "cache.db", rows=1)
+    create_db(data_dir / "uv_cache" / "store" / "store.db", rows=1)
     tag_cache_dir(data_dir / "uv_cache")
 
     lives = snapshotted_lives(data_dir)
 
-    assert "uv_cache/cache/cache.db" not in lives
+    assert "uv_cache/store/store.db" not in lives
 
 
-def test_a_tag_deeper_in_an_apps_data_does_not_drop_its_cache(data_dir: Path) -> None:
+def test_a_tag_deeper_in_an_apps_data_does_not_drop_its_store(data_dir: Path) -> None:
     tag_cache_dir(data_dir / "climate" / "upstairs")
 
     lives = snapshotted_lives(data_dir)
 
-    assert "climate/upstairs/cache/cache.db" in lives
+    assert "climate/upstairs/store/store.db" in lives
 
 
 def test_a_tag_file_without_the_signature_does_not_prune(data_dir: Path) -> None:
@@ -346,20 +346,20 @@ def test_a_tag_file_without_the_signature_does_not_prune(data_dir: Path) -> None
 
     lives = snapshotted_lives(data_dir)
 
-    assert "lights/cache/cache.db" in lives
+    assert "lights/store/store.db" in lives
 
 
 def test_restore_recognizes_only_the_two_snapshot_names(data_dir: Path) -> None:
     """An app's own ``*.snapshot.db`` is never restored over its neighbour."""
-    (data_dir / "lights" / "cache" / "cache.snapshot.db").write_bytes(b"snapshot")
-    (data_dir / "lights" / "cache" / "readings.snapshot.db").write_bytes(b"an app's own file")
-    (data_dir / "lights" / "cache.snapshot.db").write_bytes(b"not inside a cache dir")
+    (data_dir / "lights" / "store" / "store.snapshot.db").write_bytes(b"snapshot")
+    (data_dir / "lights" / "store" / "readings.snapshot.db").write_bytes(b"an app's own file")
+    (data_dir / "lights" / "store.snapshot.db").write_bytes(b"not inside a store dir")
 
     owned = owned_files_to_restore(data_dir)
 
     assert owned == [
         OwnedFile(data_dir / "hassette-state.db", data_dir / "hassette-state.snapshot.db"),
-        OwnedFile(data_dir / "lights" / "cache" / "cache.db", data_dir / "lights" / "cache" / "cache.snapshot.db"),
+        OwnedFile(data_dir / "lights" / "store" / "store.db", data_dir / "lights" / "store" / "store.snapshot.db"),
     ]
 
 
@@ -375,8 +375,8 @@ def test_snapshot_then_restore_brings_back_every_owned_file_and_not_telemetry(
     assert main(["restore", str(data_dir)]) == 0
 
     assert row_count(data_dir / "hassette-state.db") == 1
-    assert row_count(data_dir / "lights" / "cache" / "cache.db") == 2
-    assert row_count(data_dir / "climate" / "upstairs" / "cache" / "cache.db") == 3
+    assert row_count(data_dir / "lights" / "store" / "store.db") == 2
+    assert row_count(data_dir / "climate" / "upstairs" / "store" / "store.db") == 3
     assert not (data_dir / "hassette.db").exists()
     assert not (data_dir / "hassette.snapshot.db").exists()
     out = capsys.readouterr().out
@@ -386,7 +386,7 @@ def test_snapshot_then_restore_brings_back_every_owned_file_and_not_telemetry(
 def test_restore_is_per_file_so_an_interrupted_restore_finishes_on_the_next_start(data_dir: Path) -> None:
     """One live file present (restored before an interruption) doesn't stop the rest being restored."""
     assert main(["snapshot", str(data_dir)]) == 0
-    lights = data_dir / "lights" / "cache" / "cache.db"
+    lights = data_dir / "lights" / "store" / "store.db"
     delete_live(lights)
 
     assert main(["restore", str(data_dir)]) == 0
@@ -407,7 +407,7 @@ def test_restore_keeps_present_live_files(data_dir: Path, capsys: pytest.Capture
 
     out = capsys.readouterr().out
     assert f"{data_dir / 'hassette-state.db'}: live file kept" in out
-    assert f"{data_dir / 'lights' / 'cache' / 'cache.db'}: live file kept" in out
+    assert f"{data_dir / 'lights' / 'store' / 'store.db'}: live file kept" in out
 
 
 def test_snapshot_reports_each_file_written(data_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -415,14 +415,14 @@ def test_snapshot_reports_each_file_written(data_dir: Path, capsys: pytest.Captu
 
     out = capsys.readouterr().out
     assert f"{data_dir / 'hassette-state.db'}: written" in out
-    assert f"{data_dir / 'climate' / 'upstairs' / 'cache' / 'cache.db'}: written" in out
+    assert f"{data_dir / 'climate' / 'upstairs' / 'store' / 'store.db'}: written" in out
 
 
 def test_one_failed_snapshot_fails_the_run_after_the_others_are_written(
     data_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Any failure fails backup_pre (D6), and the failure line names the file."""
-    broken = data_dir / "lights" / "cache" / "cache.db"
+    broken = data_dir / "lights" / "store" / "store.db"
     for suffix in ("-wal", "-shm"):
         Path(f"{broken}{suffix}").unlink(missing_ok=True)
     broken.write_bytes(b"this is not a database" * 100)
@@ -432,7 +432,7 @@ def test_one_failed_snapshot_fails_the_run_after_the_others_are_written(
     err = capsys.readouterr().err
     assert f"couldn't snapshot {broken}" in err
     assert (data_dir / "hassette-state.snapshot.db").is_file()
-    assert (data_dir / "climate" / "upstairs" / "cache" / "cache.snapshot.db").is_file()
+    assert (data_dir / "climate" / "upstairs" / "store" / "store.snapshot.db").is_file()
 
 
 def test_one_failed_restore_fails_the_run(data_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -475,7 +475,7 @@ def test_module_entry_point_writes_and_restores(data_dir: Path) -> None:
 def test_a_directory_that_cant_be_listed_fails_the_run(
     data_dir: Path, command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Skipping it would leave its caches out of the backup silently, since backups exclude the live files."""
+    """Skipping it would leave its stores out of the backup silently, since backups exclude the live files."""
     assert main(["snapshot", str(data_dir)]) == 0
     capsys.readouterr()
     real_scandir = os.scandir
@@ -512,7 +512,7 @@ def test_a_live_file_that_cant_be_checked_is_not_taken_for_missing(
         restore_snapshot(state, data_dir / "hassette-state.snapshot.db")
 
 
-def test_a_cache_dir_removed_mid_walk_is_skipped(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_store_dir_removed_mid_walk_is_skipped(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An app clearing its data while a backup runs leaves nothing to back up there, so it isn't a failure."""
     real_scandir = os.scandir
     vanished = data_dir / "lights"
@@ -526,7 +526,7 @@ def test_a_cache_dir_removed_mid_walk_is_skipped(data_dir: Path, monkeypatch: py
 
     lives = snapshotted_lives(data_dir)
 
-    assert lives == {"hassette-state.db", "climate/upstairs/cache/cache.db"}
+    assert lives == {"hassette-state.db", "climate/upstairs/store/store.db"}
 
 
 def test_a_snapshot_time_that_cant_be_read_still_reports_the_restore(
@@ -535,7 +535,7 @@ def test_a_snapshot_time_that_cant_be_read_still_reports_the_restore(
     """A failed age read after a restore loses only the age: the file counts as restored and later files restore."""
     assert main(["snapshot", str(data_dir)]) == 0
     state = data_dir / "hassette-state.db"
-    lights = data_dir / "lights" / "cache" / "cache.db"
+    lights = data_dir / "lights" / "store" / "store.db"
     delete_live(state)
     delete_live(lights)
 

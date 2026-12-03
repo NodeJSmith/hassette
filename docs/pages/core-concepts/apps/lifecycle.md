@@ -21,7 +21,7 @@ Three hooks fire in order:
 `before_initialize` and `after_initialize` exist for setup that must happen strictly before or after the main registration. Most apps only need `on_initialize`.
 
 !!! note
-    The base `before_initialize`, `on_initialize`, and `after_initialize` are empty, so overrides need no `super()` call. Hassette initializes `self.cache` itself before `before_initialize` runs.
+    The base `before_initialize`, `on_initialize`, and `after_initialize` are empty, so overrides need no `super()` call. Hassette initializes `self.store` itself before `before_initialize` runs.
 
 ## Shutdown
 

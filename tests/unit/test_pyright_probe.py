@@ -28,7 +28,7 @@ WORKTREE_ROOT = Path(__file__).resolve().parents[2]
 PROBE_DIR = WORKTREE_ROOT / "tests" / "pyright_probes"
 PROBE_FILE = PROBE_DIR / "forgotten_await_probe.py"
 HARNESS_TYPE_PROBE_FILE = PROBE_DIR / "harness_typing_probe.py"
-CACHE_GET_PROBE_FILE = PROBE_DIR / "cache_get_typing_probe.py"
+STORE_GET_PROBE_FILE = PROBE_DIR / "store_get_typing_probe.py"
 CALL_SERVICE_TARGET_PROBE_FILE = PROBE_DIR / "call_service_target_probe.py"
 
 EXPECTED_PROBE_COUNT = 8
@@ -69,9 +69,9 @@ def test_pyright_probe_fires_unused_coroutine() -> None:
       - Overloaded api:    call_service with ServiceResponse overload
       - Overloaded api:    call_service with None overload
       - None-returning:    turn_on
-      - Cache method:      get
-      - Cache method:      set
-      - Cache method:      get_or_set
+      - Store method:      get
+      - Store method:      set
+      - Store method:      get_or_set
     """
     try:
         result = subprocess.run(
@@ -144,10 +144,10 @@ def test_pyright_harness_probe_preserves_concrete_app_type() -> None:
     assert returncode == 0, f"AppTestHarness typing probe failed:\n{output}"
 
 
-def test_pyright_cache_get_probe_narrows_non_none_default() -> None:
-    """Pyright types cache ``get(key, default=x)`` as ``type(x)``, not ``type(x) | None`` (#2526)."""
-    returncode, output = run_clean_probe(CACHE_GET_PROBE_FILE)
-    assert returncode == 0, f"Cache get() typing probe failed:\n{output}"
+def test_pyright_store_get_probe_narrows_only_scalar_defaults() -> None:
+    """Pyright narrows store reads only for a scalar default or creator; everything else is ``JsonValue``."""
+    returncode, output = run_clean_probe(STORE_GET_PROBE_FILE)
+    assert returncode == 0, f"Store get() typing probe failed:\n{output}"
 
 
 def test_pyright_call_service_accepts_mixed_target() -> None:

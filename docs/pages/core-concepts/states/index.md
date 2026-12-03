@@ -243,4 +243,4 @@ The same helpers gate bus subscriptions through `where=`. [Presence Checks](../b
 - [Custom States](custom-states.md): define typed models for custom integrations
 - [State Conversion](conversion.md): how raw HA dicts become typed Python objects
 - [API Methods](../api/methods.md): retrieve states via the REST/WebSocket API
-- [App Cache](../cache/index.md): persist data locally across restarts
+- [App Store](../store/index.md): persist data locally across restarts

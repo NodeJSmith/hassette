@@ -159,6 +159,39 @@ class TestFlagged:
 
         assert f"{dotted} (from {cfg / 'hassette.toml'})" in message
 
+    def test_unknown_key_in_an_app_table(self, cfg: Path) -> None:
+        """An old ``cache_key`` in an app table fails startup rather than being silently dropped."""
+        message = unknown_error(
+            cfg, toml="[hassette.apps.porch]\nfilename = 'p.py'\nclass_name = 'P'\ncache_key = 'household'\n"
+        )
+
+        assert f"apps.porch.cache_key (from {cfg / 'hassette.toml'})" in message
+
+    def test_app_table_typo_suggests_the_app_key(self, cfg: Path) -> None:
+        message = unknown_error(cfg, toml="[apps.porch]\nfilename = 'p.py'\nclass_name = 'P'\nstore_shard = true\n")
+
+        assert "apps.porch.store_shard (from" in message
+        assert "did you mean apps.porch.store_shared?" in message
+
+    def test_unknown_key_in_an_app_env_field(self, cfg: Path) -> None:
+        message = unknown_error(cfg, env={"HASSETTE__APPS__PORCH__CACHE_SHARED": "true"})
+
+        assert "HASSETTE__APPS__PORCH__CACHE_SHARED (from environment)" in message
+
+    def test_unknown_key_in_an_app_json_env_value(self, cfg: Path) -> None:
+        message = unknown_error(
+            cfg, env={"HASSETTE__APPS__PORCH": '{"filename": "p.py", "class_name": "P", "cache_key": "household"}'}
+        )
+
+        assert "HASSETTE__APPS__PORCH.cache_key (from environment)" in message
+
+    def test_unknown_key_in_a_whole_apps_json_env_value(self, cfg: Path) -> None:
+        message = unknown_error(
+            cfg, env={"HASSETTE__APPS": '{"porch": {"filename": "p.py", "class_name": "P", "cache_key": "h"}}'}
+        )
+
+        assert "HASSETTE__APPS.porch.cache_key (from environment)" in message
+
     def test_every_unknown_key_listed_once(self, cfg: Path) -> None:
         message = unknown_error(
             cfg,
@@ -174,6 +207,53 @@ class TestFlagged:
         (cfg / "hassette.toml").write_text("bogus = 1\n", encoding="utf-8")
 
         HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg), "HASSETTE__APP_DIR": "x"}, strict_inputs=False)
+
+
+class TestDerivedAppsFields:
+    """``apps`` and ``manifests`` hold derived data; an app is written as ``[hassette.apps.<key>]``."""
+
+    @pytest.mark.parametrize("field", ["apps", "manifests"])
+    @pytest.mark.parametrize("source", ["toml", "env-nested", "env-json"])
+    def test_rejected_from_config_sources(self, cfg: Path, field: str, source: str) -> None:
+        kwargs: dict[str, str | dict[str, str]]
+        if source == "toml":
+            kwargs = {"toml": f"[hassette.apps.{field}.porch]\nfilename = 'p.py'\nclass_name = 'P'\ncache_key = 'x'\n"}
+        elif source == "env-nested":
+            kwargs = {"env": {f"HASSETTE__APPS__{field.upper()}__PORCH__FILENAME": "p.py"}}
+        else:
+            kwargs = {"env": {f"HASSETTE__APPS__{field.upper()}": '{"porch": {"filename": "p.py", "class_name": "P"}}'}}
+
+        message = unknown_error(cfg, **kwargs)
+
+        assert f"'{field}' isn't a setting" in message
+        assert "[hassette.apps.my_app]" in message
+
+    @pytest.mark.parametrize("field", ["apps", "manifests"])
+    def test_rejected_as_init_kwarg(self, cfg: Path, field: str) -> None:
+        (cfg / "hassette.toml").write_text("", encoding="utf-8")
+
+        with pytest.raises(ConfigError, match=f"'{field}' isn't a setting"):
+            HassetteConfig(
+                environ={"HASSETTE__CONFIG_DIR": str(cfg)},
+                apps={field: {"porch": {"filename": "p.py", "class_name": "P"}}},  # pyright: ignore[reportArgumentType]
+            )
+
+    def test_copy_and_reload_keep_merged_apps(self, cfg: Path) -> None:
+        """Already-merged app entries (copies, reloads) don't trip the ban."""
+        config = load(
+            cfg,
+            toml=(
+                "[hassette.apps.porch]\nfilename = 'p.py'\nclass_name = 'P'\n"
+                "[hassette.apps.porch.config]\ninstance_name = 'porch'\n"
+            ),
+        )
+
+        assert config.model_copy(deep=True).apps.apps.keys() == {"porch"}
+        config.reload()
+        assert config.apps.apps.keys() == {"porch"}
+        assert HassetteConfig(environ={"HASSETTE__CONFIG_DIR": str(cfg)}, apps=config.apps).apps.apps.keys() == {
+            "porch"
+        }
 
 
 class TestAccepted:
@@ -195,8 +275,13 @@ class TestAccepted:
     def test_unprefixed_dotenv_keys_are_ignored(self, cfg: Path) -> None:
         load(cfg, dotenv="MY_APP_SECRET=1\n")
 
-    def test_app_definition_tables_are_opaque(self, cfg: Path) -> None:
-        load(cfg, toml="[hassette.apps.my_app]\nfilename = 'a.py'\nclass_name = 'A'\nanything = 1\n")
+    def test_an_apps_own_config_is_not_checked(self, cfg: Path) -> None:
+        load(
+            cfg,
+            toml="[hassette.apps.my_app]\nfilename = 'a.py'\nclass_name = 'A'\nstore_key = 'k'\n"
+            "[hassette.apps.my_app.config]\nanything = 1\n",
+            env={"HASSETTE__APPS__MY_APP__CONFIG__WHATEVER": "1"},
+        )
 
     @pytest.mark.parametrize(
         "kwargs",

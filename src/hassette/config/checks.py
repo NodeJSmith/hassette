@@ -20,11 +20,15 @@ from hassette.config.classes import AppManifest, is_mapping_annotation, model_an
 from hassette.config.locations import ENV_NESTED_DELIMITER, SETTINGS_ENV_PREFIX, ConfigLocations, is_config_dir_env
 from hassette.config.models import AppsConfig
 from hassette.exceptions import ConfigError
+from hassette.types.types import RawAppDict
 from hassette.utils.alias_utils import str_aliases
 
 CONFIG_REFERENCE_URL = "https://hassette.readthedocs.io/en/stable/pages/core-concepts/configuration/"
 """Docs-site configuration reference: ``site_url`` in ``mkdocs.yml``, the version, then the page's path under
 ``docs/`` (``pages/core-concepts/configuration/index.md``)."""
+
+APP_ENTRY_KEYS = RawAppDict.__required_keys__ | RawAppDict.__optional_keys__
+"""The keys an app entry (``[apps.<key>]``, or ``HASSETTE__APPS__<KEY>``) accepts: the ones app loading reads."""
 
 
 @dataclass(frozen=True)
@@ -93,6 +97,13 @@ def find_unknown_keys(settings_cls: type[BaseSettings], build: ConfigBuild) -> l
             for dotted in unknown_toml_keys(model, json.loads(key.value or "")):
                 suggestion = suggest_toml_name(model, dotted)
                 name = f"{key.name}.{dotted}"
+                prefixed = f"{key.name}.{suggestion}" if suggestion else None
+                found.setdefault(name.upper(), UnknownKey(name, key.source, prefixed))
+        elif env_names.is_app_entry(key.name) and is_json_object(key.value):
+            # one app as one JSON value: check its keys as the same app table in TOML is checked
+            for app_key in unknown_app_keys(json.loads(key.value or "")):
+                suggestion = suggest_app_key(app_key)
+                name = f"{key.name}.{app_key}"
                 prefixed = f"{key.name}.{suggestion}" if suggestion else None
                 found.setdefault(name.upper(), UnknownKey(name, key.source, prefixed))
 
@@ -164,8 +175,9 @@ class EnvNames:
     def is_known(self, name: str, value: str | None) -> bool:
         """Report whether env var `name` (any case) maps to a setting or an app definition.
 
-        Under the ``HASSETTE__APPS__`` namespace, a name that isn't an `AppsConfig` field counts only when
-        it has a sub-key or its `value` is a JSON object.
+        Under the ``HASSETTE__APPS__`` namespace, a name that isn't an `AppsConfig` field names an app. It counts
+        when its next segment is an `APP_ENTRY_KEYS` field (anything below that, such as ``CONFIG__<FIELD>``, is
+        the app's own), or when it has no sub-key and its `value` is a JSON object.
 
         Returns:
             True if the name is recognized, False if it looks like a typo.
@@ -179,9 +191,20 @@ class EnvNames:
         if segments[0] in self.apps_fields:
             # a real AppsConfig field that isn't in `known`: a bad sub-key, e.g. HASSETTE__APPS__DIRECTORY__X
             return False
-        # anything else under HASSETTE__APPS__ names an app: HASSETTE__APPS__<KEY>__FILENAME=...,
-        # or HASSETTE__APPS__<KEY>='{"filename": ...}' (a scalar HASSETTE__APPS__<KEY>=x is a typo)
-        return len(segments) > 1 or is_json_object(value)
+        # anything else under HASSETTE__APPS__ names an app: HASSETTE__APPS__<KEY>__FILENAME=... (the field must be
+        # an app entry key; anything under its CONFIG__ is the app's own), or HASSETTE__APPS__<KEY>='{"filename": ...}'
+        # (a scalar HASSETTE__APPS__<KEY>=x is a typo)
+        if len(segments) > 1:
+            return segments[1] in APP_ENTRY_KEYS
+        return is_json_object(value)
+
+    def is_app_entry(self, name: str) -> bool:
+        """Report whether env var `name` (any case) names one whole app entry: ``HASSETTE__APPS__<KEY>``."""
+        lowered = name.lower()
+        if not lowered.startswith(self.apps_prefix):
+            return False
+        segments = lowered[len(self.apps_prefix) :].split(ENV_NESTED_DELIMITER)
+        return len(segments) == 1 and segments[0] not in self.apps_fields
 
     def suggest(self, name: str) -> str | None:
         """Return the closest known env name to `name`, upper-cased, or None if nothing is close."""
@@ -212,14 +235,15 @@ def collect_env_names(
 def unknown_toml_keys(model: type[BaseModel], data: dict[str, Any], prefix: str = "") -> Iterator[str]:
     """Yield the dotted name of each key in `data` that matches no field of `model`.
 
-    Table-valued keys under ``apps`` that aren't ``AppsConfig`` fields are app definitions and are
-    not checked.
+    Table-valued keys under ``apps`` that aren't ``AppsConfig`` fields are app definitions, checked against
+    `APP_ENTRY_KEYS`. An app's ``config`` table is its own and isn't checked.
     """
     names = {spelling: info for name, info in model.model_fields.items() for spelling in field_spellings(name, info)}
     for key, value in data.items():
         info = names.get(key)
         if info is None:
             if model is AppsConfig and isinstance(value, dict):
+                yield from (f"{prefix}{key}.{app_key}" for app_key in unknown_app_keys(value))
                 continue
             yield f"{prefix}{key}"
             continue
@@ -228,10 +252,30 @@ def unknown_toml_keys(model: type[BaseModel], data: dict[str, Any], prefix: str 
             yield from unknown_toml_keys(sub, value, f"{prefix}{key}.")
 
 
+def unknown_app_keys(data: dict[str, Any]) -> Iterator[str]:
+    """Yield each key of one app entry that isn't in `APP_ENTRY_KEYS`."""
+    yield from (key for key in data if key not in APP_ENTRY_KEYS)
+
+
+def suggest_app_key(key: str) -> str | None:
+    """Return the app entry key closest to `key`, or None if nothing is close."""
+    matches = difflib.get_close_matches(key, sorted(APP_ENTRY_KEYS), n=1)
+    return matches[0] if matches else None
+
+
 def suggest_toml_name(model: type[BaseModel], dotted: str) -> str | None:
-    """Return the setting in the same table whose name is closest to `dotted`'s last segment."""
+    """Return the setting in the same table whose name is closest to `dotted`'s last segment.
+
+    An app entry (``apps.<key>.<name>``) has no model to walk into, so its leaf is matched against the app entry
+    keys instead.
+    """
     *parents, leaf = dotted.split(".")
-    for parent in parents:
+    for index, parent in enumerate(parents):
+        if model is AppsConfig and parent not in model.model_fields:
+            # `parent` is an app key, and unknown_toml_keys only reports that app's own keys, one level below it
+            is_app_key_leaf = index == len(parents) - 1
+            suggestion = suggest_app_key(leaf) if is_app_key_leaf else None
+            return ".".join([*parents, suggestion]) if suggestion else None
         model = model_annotation(model.model_fields[parent].annotation) or model
     matches = difflib.get_close_matches(leaf, sorted(model.model_fields), n=1)
     return ".".join([*parents, matches[0]]) if matches else None

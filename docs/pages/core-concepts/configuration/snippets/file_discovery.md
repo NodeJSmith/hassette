@@ -50,7 +50,7 @@ On a configuration error it prints the problem to stderr, prints nothing to stdo
 
 `hassette run` refuses to start when a setting name matches nothing: a `HASSETTE__*` variable (in the process environment or a `.env` file) or a key in `hassette.toml`. The error lists each key with its source, suggests the closest real setting when one is near, and links back to this page.
 
-App definitions aren't checked: `[hassette.apps.<key>]` tables and `HASSETTE__APPS__<APP_KEY>__...` variables, including the `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides, keep working. Hassette reads those itself and passes the values to the app.
+App entries are checked too. A key in a `[hassette.apps.<key>]` table, a `HASSETTE__APPS__<APP_KEY>__<FIELD>` variable, or a JSON value for `HASSETTE__APPS__<APP_KEY>` must be one of the app entry fields: `filename`, `class_name`, `app_dir`, `enabled`, `autostart`, `display_name`, `description`, `config`, `store_key` and `store_shared`. The app's own `config` table, and `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides, aren't checked. Hassette passes those values to the app, whose `AppConfig` validates them.
 
 An app's [`AppConfig`](../apps/index.md#environment-variables) that reads the environment through its own `env_prefix` needs a prefix outside `HASSETTE__`:
 

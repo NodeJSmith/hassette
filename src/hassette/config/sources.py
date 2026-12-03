@@ -140,13 +140,9 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
     """Return `data` with every relative value of a ``Path``-typed field made absolute against `base`.
 
     Walks `model`'s field tree, so new ``Path`` fields are covered without a list to update. App
-    definitions are walked as `AppManifest` entries so their ``app_dir`` is anchored too. They come
-    in two shapes under ``apps``::
+    definitions are walked as `AppManifest` entries so their ``app_dir`` is anchored too::
 
         [hassette.apps.my_app]          # a table that isn't an AppsConfig field
-        app_dir = "src/my_app"
-
-        [hassette.apps.apps.my_app]     # an entry of the AppsConfig.apps mapping
         app_dir = "src/my_app"
 
     Values that aren't strings or paths, such as model instances passed as init kwargs, are left as
@@ -166,8 +162,6 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
                 out[key] = anchor(value, base)
         elif (sub := model_annotation(info.annotation)) is not None and isinstance(value, dict):
             out[key] = anchor_paths(sub, value, base)
-        elif model is AppsConfig and key == "apps" and isinstance(value, dict):  # [hassette.apps.apps.my_app]
-            out[key] = {k: anchor_paths(AppManifest, v, base) if isinstance(v, dict) else v for k, v in value.items()}
     return out
 
 

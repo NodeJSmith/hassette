@@ -24,6 +24,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from hassette.config.build import default_apps_dir
 from hassette.config.classes import AppManifest, ExcludeExtrasMixin
@@ -57,6 +58,8 @@ finalize, the write-queue drain, and the executor join. The stop stage gets
 
 LogLevelAnnotation = Annotated[LogLevel, BeforeValidator(partial(coerce_log_level, fallback=DEFAULT_LOG_LEVEL))]
 APP_REQUIRED_KEYS = frozenset({"filename", "class_name"})
+DERIVED_FIELDS = frozenset({"apps", "manifests"})
+"""`AppsConfig` fields that hold derived data: apps are written as tables beside the settings, not under these."""
 DEFAULT_WEB_API_PORT = 8126
 
 
@@ -484,7 +487,7 @@ class WebApiConfig(ExcludeExtrasMixin, BaseModel):
 
 
 class AppsConfig(ExcludeExtrasMixin, BaseModel):
-    """App directory, unconfigured-app warning, manifest, and raw-app-dict settings.
+    """App directory and unconfigured-app warning settings; each app entry is a table beside them.
 
     In TOML, app definitions live alongside these settings under ``[hassette.apps]``:
 
@@ -506,17 +509,26 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
     configures. The scan parses files without importing them and skips virtualenv, cache, version-control,
     and vendored-package directories."""
 
-    manifests: dict[str, AppManifest] = Field(default_factory=dict)
-    """Validated app manifests, keyed by app name."""
+    manifests: SkipJsonSchema[dict[str, AppManifest]] = Field(default_factory=dict)
+    """Validated app manifests, keyed by app name. Derived from `apps` at startup, never an input."""
 
-    apps: dict[str, RawAppDict] = Field(default_factory=dict)
-    """Raw configuration for Hassette apps, keyed by app name."""
+    apps: SkipJsonSchema[dict[str, RawAppDict]] = Field(default_factory=dict)
+    """Raw configuration for Hassette apps, keyed by app name. Filled from the app tables written under
+    ``[hassette.apps]`` (see `extract_app_definitions`), never an input itself."""
 
     # <config home>/apps during a config build (see hassette.config.build), else ./apps
     directory: Path = Field(default_factory=default_apps_dir)
     """Directory to load user apps from: absolute, or relative to the config file that sets it. Defaults to
     ``apps`` in the config home: ``config_dir`` when it is set explicitly, else ``/config`` if it exists, else
     the working directory."""
+
+    def as_input(self) -> dict[str, Any]:
+        """Return this config in the shape the constructor accepts: settings, then each app as its own entry.
+
+        A dump carries the derived `apps` and `manifests` fields, which the constructor rejects as input.
+        """
+        settings = self.model_dump(exclude=DERIVED_FIELDS)
+        return {**settings, **self.apps}
 
     @model_validator(mode="before")
     @classmethod
@@ -526,7 +538,13 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
             return data
         data = dict(data)
         known = set(cls.model_fields)
-        reserved = known - {"apps", "manifests"}
+        for derived in DERIVED_FIELDS:
+            if derived in data:
+                raise ValueError(
+                    f"{derived!r} isn't a setting: write each app as its own table under [hassette.apps], "
+                    f"such as [hassette.apps.my_app]."
+                )
+        reserved = known - DERIVED_FIELDS
         app_defs: dict[str, Any] = {}
         for key in list(data):
             if key in known:
@@ -540,11 +558,7 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
             if isinstance(data[key], dict):
                 app_defs[key] = data.pop(key)
         if app_defs:
-            existing = data.get("apps")
-            if isinstance(existing, dict):
-                data["apps"] = {**existing, **app_defs}
-            else:
-                data["apps"] = app_defs
+            data["apps"] = app_defs
         return data
 
     @field_validator("apps", mode="before")

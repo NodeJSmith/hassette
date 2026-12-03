@@ -179,7 +179,7 @@ def manifest_insert_params(manifest: AppManifest) -> dict[str, Any]:
     """Build the named-parameter dict for an app_manifests UPSERT.
 
     Only static metadata survives to the DB -- runtime-only fields (app_config, app_dir,
-    full_path, cache_key) are intentionally excluded; see the design doc's "Key Constraints"
+    full_path, store_key) are intentionally excluded; see the design doc's "Key Constraints"
     section for why.
 
     Args:

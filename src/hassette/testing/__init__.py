@@ -14,16 +14,7 @@ not part of the supported surface and may change without notice.
 Internal framework test infrastructure (web-layer factories, seed scenario
 helpers, codegen-only modules, etc.) lives in ``tests.support`` — outside
 ``src/`` and absent from the wheel.
-
-``dummy_cache`` is resolved lazily via module ``__getattr__`` rather than an
-eager top-level import: it's the only Tier 1 symbol backed by ``fixtures.py``,
-which imports ``pytest`` (an optional ``[test]``-extra dependency) at module
-level. An eager import would make every Tier 1 symbol -- not just
-``dummy_cache`` -- require ``pytest`` to be installed, just because they
-share this package's ``__init__.py``.
 """
-
-from typing import TYPE_CHECKING
 
 # Self-alias pattern (`X as X`) signals to ruff/pyright that these are intentional re-exports.
 from ._factories import create_call_service_event as create_call_service_event
@@ -47,22 +38,6 @@ from .exceptions import DrainFailure as DrainFailure
 from .exceptions import DrainTimeout as DrainTimeout
 from .recording_api import RecordingApi as RecordingApi
 
-if TYPE_CHECKING:
-    # Type checkers see this as a normal import; __getattr__ below provides it at runtime
-    # without requiring `pytest` to be importable just to import this package.
-    from .fixtures import dummy_cache as dummy_cache
-
-
-def __getattr__(name: str) -> object:
-    if name == "dummy_cache":
-        # house-lint: ignore-next[HSL002] - deliberately lazy: defers the `pytest` import this
-        # module needs until `dummy_cache` is actually accessed, not on package import.
-        from .fixtures import dummy_cache  # noqa: PLC0415 - lazy: defers the pytest import until accessed
-
-        return dummy_cache
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 __all__ = [
     "ApiCall",
     "AppConfigurationError",
@@ -76,7 +51,6 @@ __all__ = [
     "build_harness",
     "create_call_service_event",
     "create_state_change_event",
-    "dummy_cache",
     "make_full_state_change_event",
     "make_light_state_dict",
     "make_sensor_state_dict",

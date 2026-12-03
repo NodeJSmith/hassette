@@ -94,7 +94,7 @@ class DatabaseSizeFailsafeMixin:
         Deleting rows only moves their pages to the free list. Reclaiming them shrinks the file only
         on an ``auto_vacuum = INCREMENTAL`` database (every database the current migration runner
         creates); old ``auto_vacuum = NONE`` files keep their free pages on disk, which is fine
-        because the limit is on live data. Unlike the cache's ``clear()``, this doesn't use a full
+        because the limit is on live data. Unlike the app store's ``clear()``, this doesn't use a full
         ``VACUUM``: that rewrites the whole telemetry database while holding the write queue.
 
         Each step is isolated and its outcome never feeds back into the failsafe's decision. A

@@ -133,7 +133,7 @@
           "title": "Hassette Event Buffer Size",
           "type": "integer"
         },
-        "default_cache_ttl": {
+        "default_store_ttl": {
           "anyOf": [
             {
               "type": "integer"
@@ -143,8 +143,8 @@
             }
           ],
           "default": null,
-          "description": "Default TTL for cache entries in seconds. None means entries persist indefinitely.",
-          "title": "Default Cache Ttl"
+          "description": "Default TTL for app store entries in seconds. None means entries persist indefinitely.",
+          "title": "Default Store Ttl"
         },
         "asyncio_debug_mode": {
           "default": false,
@@ -205,148 +205,14 @@
     }
   },
   "$defs": {
-    "AppManifest": {
-      "additionalProperties": true,
-      "description": "Manifest for a Hassette app.",
-      "properties": {
-        "app_key": {
-          "description": "Reflects the key for this app in hassette.toml",
-          "title": "App Key",
-          "type": "string"
-        },
-        "enabled": {
-          "default": true,
-          "description": "Whether the app is enabled. Does not consider the `--app` filter.",
-          "title": "Enabled",
-          "type": "boolean"
-        },
-        "autostart": {
-          "default": true,
-          "description": "Whether the app starts automatically when Hassette starts. Orthogonal to `enabled`: an enabled app with autostart=false is registered and startable on demand, but is not started at startup or by a live config reload.",
-          "title": "Autostart",
-          "type": "boolean"
-        },
-        "filename": {
-          "description": "Filename of the app, will be looked for in app_path",
-          "examples": [
-            "my_app.py"
-          ],
-          "title": "Filename",
-          "type": "string"
-        },
-        "class_name": {
-          "description": "Class name of the app",
-          "examples": [
-            "MyApp"
-          ],
-          "title": "Class Name",
-          "type": "string"
-        },
-        "display_name": {
-          "description": "Display name of the app, will use app_key if not set",
-          "examples": [
-            "My App"
-          ],
-          "title": "Display Name",
-          "type": "string"
-        },
-        "description": {
-          "anyOf": [
-            {
-              "maxLength": 200,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional one-line description of what the app does. Surrounding whitespace is stripped; line breaks are\nrejected.",
-          "examples": [
-            "Turns on the porch light at sunset"
-          ],
-          "title": "Description"
-        },
-        "app_dir": {
-          "description": "Path to the app directory: absolute, or relative to the config file that sets it",
-          "examples": [
-            "./apps"
-          ],
-          "format": "path",
-          "title": "App Dir",
-          "type": "string"
-        },
-        "config": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            {
-              "items": {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              "type": "array"
-            }
-          ],
-          "description": "Instance configuration for the app",
-          "title": "Config"
-        },
-        "full_path": {
-          "description": "Fully resolved path to the app file",
-          "format": "path",
-          "title": "Full Path",
-          "type": "string"
-        },
-        "cache_key": {
-          "default": "",
-          "description": "Override the cache directory key. When empty (default), App.cache_key computes\n'{app_key}/{instance_name}'. When set, this value is used as-is.",
-          "title": "Cache Key",
-          "type": "string"
-        },
-        "cache_shared": {
-          "default": false,
-          "description": "Mark this app's resolved cache_key as intentionally shared with other apps. The\ncache_key collision warning is suppressed only when every app sharing the key sets this.",
-          "title": "Cache Shared",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "app_key",
-        "filename",
-        "class_name",
-        "display_name",
-        "app_dir",
-        "full_path"
-      ],
-      "title": "AppManifest",
-      "type": "object"
-    },
     "AppsConfig": {
-      "description": "App directory, unconfigured-app warning, manifest, and raw-app-dict settings.\n\nIn TOML, app definitions live alongside these settings under ``[hassette.apps]``:\n\n.. code-block:: toml\n\n    [hassette.apps]\n    directory = \"apps\"\n\n    [hassette.apps.my_app]\n    filename = \"my_app.py\"\n    class_name = \"MyApp\"\n\nThe ``model_validator`` separates known config fields from app-definition\ndicts so both coexist in the same TOML section.",
+      "description": "App directory and unconfigured-app warning settings; each app entry is a table beside them.\n\nIn TOML, app definitions live alongside these settings under ``[hassette.apps]``:\n\n.. code-block:: toml\n\n    [hassette.apps]\n    directory = \"apps\"\n\n    [hassette.apps.my_app]\n    filename = \"my_app.py\"\n    class_name = \"MyApp\"\n\nThe ``model_validator`` separates known config fields from app-definition\ndicts so both coexist in the same TOML section.",
       "properties": {
         "warn_unconfigured": {
           "default": true,
           "description": "Whether startup warns about each ``App``/``AppSync`` subclass in the app directory that no app entry\nconfigures. The scan parses files without importing them and skips virtualenv, cache, version-control,\nand vendored-package directories.",
           "title": "Warn Unconfigured",
           "type": "boolean"
-        },
-        "manifests": {
-          "additionalProperties": {
-            "$ref": "#/$defs/AppManifest"
-          },
-          "description": "Validated app manifests, keyed by app name.",
-          "title": "Manifests",
-          "type": "object"
-        },
-        "apps": {
-          "additionalProperties": {
-            "$ref": "#/$defs/RawAppDict"
-          },
-          "description": "Raw configuration for Hassette apps, keyed by app name.",
-          "title": "Apps",
-          "type": "object"
         },
         "directory": {
           "description": "Directory to load user apps from: absolute, or relative to the config file that sets it. Defaults to\n``apps`` in the config home: ``config_dir`` when it is set explicitly, else ``/config`` if it exists, else\nthe working directory.",
@@ -1024,77 +890,6 @@
         }
       },
       "title": "LoggingConfig",
-      "type": "object"
-    },
-    "RawAppDict": {
-      "description": "Structure for raw app configuration before processing.\n\nNot all fields are required at this stage, as we will enrich and validate them later.",
-      "properties": {
-        "filename": {
-          "title": "Filename",
-          "type": "string"
-        },
-        "class_name": {
-          "title": "Class Name",
-          "type": "string"
-        },
-        "display_name": {
-          "title": "Display Name",
-          "type": "string"
-        },
-        "description": {
-          "title": "Description",
-          "type": "string"
-        },
-        "app_dir": {
-          "anyOf": [
-            {
-              "format": "path",
-              "type": "string"
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "title": "App Dir"
-        },
-        "enabled": {
-          "title": "Enabled",
-          "type": "boolean"
-        },
-        "autostart": {
-          "title": "Autostart",
-          "type": "boolean"
-        },
-        "config": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            {
-              "items": {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              "type": "array"
-            }
-          ],
-          "title": "Config"
-        },
-        "cache_key": {
-          "title": "Cache Key",
-          "type": "string"
-        },
-        "cache_shared": {
-          "title": "Cache Shared",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "filename",
-        "class_name"
-      ],
-      "title": "RawAppDict",
       "type": "object"
     },
     "SchedulerConfig": {

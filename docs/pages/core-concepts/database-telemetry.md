@@ -212,5 +212,5 @@ Hassette recreates the database on next startup.
 ## Related Resources
 
 - [Global Configuration](configuration/index.md), all configuration fields
-- [App Cache](cache/index.md), the disk cache for app data (separate from telemetry)
+- [App Store](store/index.md), the durable store for app data (separate from telemetry)
 - [Command Reference](../cli/commands.md), every CLI command for querying telemetry

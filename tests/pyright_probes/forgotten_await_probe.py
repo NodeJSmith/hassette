@@ -22,7 +22,7 @@ from pathlib import Path
 
 from hassette.api.api import Api
 from hassette.bus.bus import Bus
-from hassette.cache.wrapper import AsyncCache
+from hassette.store.wrapper import AsyncStore
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from unittest.mock import MagicMock, AsyncMock
@@ -74,8 +74,8 @@ def _make_scheduler() -> Scheduler:
     return sched
 
 
-def _make_cache() -> AsyncCache:
-    return AsyncCache(db_path=Path("/tmp/probe_cache.db"))
+def _make_store() -> AsyncStore:
+    return AsyncStore(db_path=Path("/tmp/probe_store.db"))
 
 
 def _make_api() -> Api:
@@ -107,7 +107,7 @@ async def _handler(event: object) -> None:
     pass
 
 
-async def _cache_creator() -> str:
+async def _store_creator() -> str:
     return "value"
 
 
@@ -115,7 +115,7 @@ async def probe_cases() -> None:
     bus = _make_bus()
     sched = _make_scheduler()
     api = _make_api()
-    cache = _make_cache()
+    store = _make_store()
 
     # Simple bus method (bare call, no await)
     bus.on_state_change(  # PROBE: bus_on_state_change
@@ -134,11 +134,11 @@ async def probe_cases() -> None:
     # None-returning method: turn_on
     api.turn_on("light.kitchen")  # PROBE: api_turn_on
 
-    # Cache method (bare call, no await)
-    cache.get("probe_key")  # PROBE: cache_get
+    # Store method (bare call, no await)
+    store.get("probe_key")  # PROBE: store_get
 
-    # Cache method (bare call, no await)
-    cache.set("probe_key", "value")  # PROBE: cache_set
+    # Store method (bare call, no await)
+    store.set("probe_key", "value")  # PROBE: store_set
 
-    # Cache method (bare call, no await)
-    cache.get_or_set("probe_key", _cache_creator)  # PROBE: cache_get_or_set
+    # Store method (bare call, no await)
+    store.get_or_set("probe_key", _store_creator)  # PROBE: store_get_or_set

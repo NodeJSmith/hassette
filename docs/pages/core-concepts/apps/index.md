@@ -1,8 +1,8 @@
 # Apps Overview
 
-An app is a Python class that reacts to Home Assistant events and controls devices. Each app has its own config, state, and a set of typed accessors — `self.bus`, `self.scheduler`, `self.api`, `self.states`, `self.cache`, and `self.task_bucket` — for interacting with HA.
+An app is a Python class that reacts to Home Assistant events and controls devices. Each app has its own config, state, and a set of typed accessors — `self.bus`, `self.scheduler`, `self.api`, `self.states`, `self.store`, and `self.task_bucket` — for interacting with HA.
 
-`self.cache` is an async cache, not a raw disk-backed store — every data method is `await`ed.
+`self.store` keeps data across restarts as JSON, and every data method is `await`ed.
 
 ## Defining an App
 
@@ -165,13 +165,13 @@ See the [API](../api/index.md) page for state access, entity management, and mor
 
 ### Persist Data
 
-[`self.cache`](../cache/index.md) stores values that survive app restarts. It's an async cache scoped to the app instance — every read and write is `await`ed.
+[`self.store`](../store/index.md) stores values that survive app restarts. It's scoped to the app instance and stores values as JSON, and every read and write is `await`ed.
 
 ```python
---8<-- "pages/core-concepts/apps/snippets/apps_cache_counter.py:cache_counter"
+--8<-- "pages/core-concepts/apps/snippets/apps_store_counter.py:store_counter"
 ```
 
-See the [Cache](../cache/index.md) page for typed access, TTL, and cache invalidation.
+See the [App Store](../store/index.md) page for what can be stored, how reads come back, and TTL.
 
 ### Run Background Work
 

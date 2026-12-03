@@ -115,7 +115,7 @@ Docker containers commonly default to UTC. Home Assistant uses a local zone conf
 
 ### Data Directory and Upgrades
 
-`data_dir` sets the root for all persistent data Hassette writes, including the telemetry database and caches. The default is platform-specific. A relative `data_dir` resolves against the file or directory it was set from — see [Relative Paths](#relative-paths). Changing `data_dir` between major versions requires migrating the existing data manually. No automatic migration runs. `database.path` defaults to a file inside `data_dir` but can be overridden to an independent location.
+`data_dir` sets the root for all persistent data Hassette writes, including the telemetry database and app stores. The default is platform-specific. A relative `data_dir` resolves against the file or directory it was set from — see [Relative Paths](#relative-paths). Changing `data_dir` between major versions requires migrating the existing data manually. No automatic migration runs. `database.path` defaults to a file inside `data_dir` but can be overridden to an independent location.
 
 ### Apps Directory
 
@@ -172,13 +172,7 @@ The [`StateManager`](../states/index.md) — the local entity-state cache apps a
     The global value is the default for all apps. Each app can override it with its own `forgotten_await_behavior` field — see [App Configuration](../apps/configuration.md#developer-settings). Use `"error"` for apps under active development and `"warn"` for stable ones.
 
     ```toml
-    [hassette]
-    forgotten_await_behavior = "warn"   # explicit; unset behaves the same
-
-    # Override for a specific app:
-    [hassette.apps.my_dev_app]
-    config = { instance_name = "my_dev_app" }
-    forgotten_await_behavior = "error"
+    --8<-- "pages/core-concepts/configuration/snippets/forgotten_await_config.toml"
     ```
 
     See [Forgotten `await`](../../troubleshooting.md#forgotten-await) for diagnosis and [Pyright](../../troubleshooting.md#enabling-pyright) for the earliest static signal.

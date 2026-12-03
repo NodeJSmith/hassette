@@ -6,8 +6,6 @@ from whenever import ZonedDateTime
 
 from hassette.api import Api
 from hassette.bus import Bus
-from hassette.cache import AsyncCache, CacheProtocol
-from hassette.cache.paths import CACHE_DB_FILENAME, CACHE_DIR_NAME
 from hassette.config.classes import AppManifest, resolve_instance_name
 from hassette.conversion import StateRegistry, TypeRegistry
 from hassette.integration import Integration
@@ -15,6 +13,8 @@ from hassette.logging_ import LogIdentity, set_logger_identity
 from hassette.resources.base import FinalMeta, Resource
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
+from hassette.store import AsyncStore
+from hassette.store.paths import store_path
 from hassette.types import AppConfigT
 from hassette.types.enums import ResourceRole
 from hassette.utils import date_utils
@@ -49,8 +49,8 @@ _APP_PUBLIC_API: frozenset[str] = frozenset(
         "before_shutdown",
         "after_shutdown",
         "task_bucket",
-        "cache",
-        "cache_key",
+        "store",
+        "store_key",
         "is_ready",
         "wait_ready",
         "state_registry",
@@ -85,9 +85,9 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
     which send an event to the Bus and set the `status` attribute, based on the app's lifecycle.
     """
 
-    default_cache_ttl: ClassVar[int | None] = None
-    """Default TTL (seconds) for this app's cache entries. Falls back to
-    ``hassette.config.default_cache_ttl`` when unset, and to no expiration when both are unset."""
+    default_store_ttl: ClassVar[int | None] = None
+    """Default TTL (seconds) for this app's store entries. Falls back to
+    ``hassette.config.default_store_ttl`` when unset, and to no expiration when both are unset."""
 
     role: ClassVar[ResourceRole] = ResourceRole.APP
     """Role of the resource, e.g. 'App', 'Service', etc."""
@@ -145,8 +145,8 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
     app_config: AppConfigT
     """Configuration for this app instance."""
 
-    cache: CacheProtocol
-    """Cache instance for storing arbitrary data, scoped to this app instance."""
+    store: AsyncStore
+    """Durable key-value store for this app instance; values are stored as JSON and survive restarts."""
 
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
@@ -161,11 +161,10 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         app_manifest: AppManifest | None = None,
         api_factory: type[Resource] | None = None,
         parent: Resource | None = None,
-        cache: CacheProtocol | None = None,
         debug_capture: bool = False,
     ) -> None:
         # A directly constructed App gets the same name check config loading applies, so an unnamed one fails
-        # here instead of sharing a cache directory and logger name with its siblings.
+        # here instead of sharing a store directory and logger name with its siblings.
         resolve_instance_name(app_config.instance_name, app_key=app_key)
         # app_config must be set before super().__init__ because unique_name (used by the
         # logger) and owner_framework_log_level (used by the lifecycle logger's level) read app_config
@@ -189,14 +188,10 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
                 DEBUG_CAPTURE_ENDS % app_key,
             )
 
-        if cache is not None:
-            self.cache = cache
-        else:
-            db_path = hassette.config.data_dir / self.cache_key / CACHE_DIR_NAME / CACHE_DB_FILENAME
-            default_ttl = self.default_cache_ttl
-            if default_ttl is None:
-                default_ttl = hassette.config.default_cache_ttl
-            self.cache = AsyncCache(db_path, default_ttl)
+        default_ttl = self.default_store_ttl
+        if default_ttl is None:
+            default_ttl = hassette.config.default_store_ttl
+        self.store = AsyncStore(store_path(hassette.config.data_dir, self.store_key), default_ttl)
 
     def __dir__(self) -> list[str]:
         return sorted(_APP_PUBLIC_API)
@@ -285,14 +280,14 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         return self.app_config.instance_name
 
     @property
-    def cache_key(self) -> str:
-        """Key used to scope this app instance's cache directory.
+    def store_key(self) -> str:
+        """Key used to scope this app instance's store directory.
 
-        Returns the manifest's explicit ``cache_key`` when set; otherwise defaults to
-        ``f"{app_key}/{instance_name}"`` so each app instance gets its own cache directory.
+        Returns the manifest's explicit ``store_key`` when set; otherwise defaults to
+        ``f"{app_key}/{instance_name}"`` so each app instance gets its own store directory.
         """
-        if self.app_manifest and self.app_manifest.cache_key:
-            return self.app_manifest.cache_key
+        if self.app_manifest and self.app_manifest.store_key:
+            return self.app_manifest.store_key
         return f"{self.app_key}/{self.instance_name}"
 
     @property
@@ -311,33 +306,31 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
 
     @final
     async def _framework_before_hooks(self) -> None:
-        """Initialize the cache (check the file, open connections, create schema).
+        """Initialize the store (check the file, open connections, create schema).
 
-        Runs before ``before_initialize()`` so the cache is ready no matter how a subclass
-        overrides the user lifecycle hooks. An injected non-``AsyncCache`` (e.g. a ``DummyCache``
-        in tests) is used as-is.
+        Runs before ``before_initialize()`` so the store is ready no matter how a subclass
+        overrides the user lifecycle hooks.
         """
-        if isinstance(self.cache, AsyncCache):
-            await self.cache.initialize()
+        await self.store.initialize()
 
     @final
     async def cleanup(self) -> None:
         """Cleanup resources owned by the instance.
 
-        This method is called during shutdown to close the cache.
+        This method is called during shutdown to close the store.
         Child cleanup (Bus, Scheduler, etc.) is handled by _finalize_shutdown() propagation,
         not by this method.
 
-        Deliberately does not catch a ``self.cache.close()`` failure -- letting it propagate
+        Deliberately does not catch a ``self.store.close()`` failure -- letting it propagate
         is what lets ``_run_post_hook_shutdown_stage()``'s existing catch-all record a ``FAILED``
         shutdown outcome (it already logs the exception there). Swallowing it here would leave the
-        outcome ``DONE`` although the cache never confirmed it closed.
+        outcome ``DONE`` although the store never confirmed it closed.
         """
         await super().cleanup()
-        await self.cache.close()
+        await self.store.close()
 
     def _force_terminal(self) -> None:
-        """Override to also stop the cache's aiosqlite connections synchronously.
+        """Override to also stop the store's aiosqlite connections synchronously.
 
         ``_force_terminal()`` intentionally skips ``cleanup()`` (see
         ``Resource._force_terminal()``'s docstring) because production assumes force-terminal is
@@ -346,8 +339,7 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         open until the garbage collector eventually reclaims it, firing an unraisable-exception
         warning attributed to whichever test happens to be running at that moment.
         """
-        if isinstance(self.cache, AsyncCache):
-            self.cache.force_close()
+        self.store.force_close()
         super()._force_terminal()
 
 

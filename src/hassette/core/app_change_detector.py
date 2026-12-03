@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 APP_CONFIG_FIELD = "app_config"
 """The `AppManifest` attribute whose changes should trigger a config reload."""
 
-REIMPORT_FIELDS = ("filename", "class_name", "app_dir", "cache_key")
+REIMPORT_FIELDS = ("filename", "class_name", "app_dir", "store_key")
 """`AppManifest` attributes that require a full app reimport rather than a config-only reload.
 
 `filename`/`class_name`/`app_dir` name the app's implementation target: a change to any of
@@ -22,14 +22,14 @@ these means the app must reimport its class from a (possibly new) source file --
 (the file the app actually loads from) is `app_dir / filename`, so a change to `app_dir` alone
 moves the source file just as surely as a change to `filename`.
 
-`cache_key` is different in kind -- it doesn't affect which class or source file loads, only
-where the instance's cache lives. But it still belongs here: `App.__init__` builds its
-`AsyncCache` exactly once, keyed on `data_dir / self.cache_key`, and never rebuilds it. A live
-edit to `cache_key` alone doesn't touch `app_config`, so `reload_apps`'s per-instance diff (which
+`store_key` is different in kind -- it doesn't affect which class or source file loads, only
+where the instance's store lives. But it still belongs here: `App.__init__` builds its
+`AsyncStore` exactly once, keyed on `data_dir / self.store_key`, and never rebuilds it. A live
+edit to `store_key` alone doesn't touch `app_config`, so `reload_apps`'s per-instance diff (which
 only compares `app_config` old-vs-new) would see no change and silently no-op, leaving the
-running instance reading and writing its old cache file indefinitely. Routing it through
+running instance reading and writing its old store file indefinitely. Routing it through
 `reimport_apps` instead forces a full restart (re-importing the module if its file changed), which
-rebuilds the instance -- and its cache -- against the new manifest.
+rebuilds the instance -- and its store -- against the new manifest.
 
 See `REIMPORT_PATH_PATTERN`."""
 
@@ -47,7 +47,7 @@ APP_CONFIG_PATH_PATTERN = _field_path_pattern(APP_CONFIG_FIELD)
 """Matches `.app_config` as a full path segment -- see `_field_path_pattern`."""
 
 REIMPORT_PATH_PATTERN = _field_path_pattern(*REIMPORT_FIELDS)
-"""Matches `.filename`, `.class_name`, `.app_dir`, or `.cache_key` as a full path segment --
+"""Matches `.filename`, `.class_name`, `.app_dir`, or `.store_key` as a full path segment --
 see `_field_path_pattern`."""
 
 
@@ -63,7 +63,7 @@ class ChangeSet:
 
     reimport_apps: frozenset[str]
     """Apps needing class reimport (source file content changed, the manifest's implementation
-    target -- `filename`/`class_name`/`app_dir` -- changed, or `cache_key` changed)."""
+    target -- `filename`/`class_name`/`app_dir` -- changed, or `store_key` changed)."""
 
     reload_apps: frozenset[str]
     """Apps needing config reload."""
@@ -150,12 +150,12 @@ class AppChangeDetector:
             if APP_CONFIG_PATH_PATTERN.search(item.path())
         }
 
-        # Apps whose implementation target (filename/class_name/app_dir) or cache_key changed.
+        # Apps whose implementation target (filename/class_name/app_dir) or store_key changed.
         # A live edit to any of these means the app must be fully reimported -- either because
-        # its class now loads from a (possibly different) source file, or because its AsyncCache
-        # was bound to the old cache_key at construction time and never rebuilds on its own --
+        # its class now loads from a (possibly different) source file, or because its AsyncStore
+        # was bound to the old store_key at construction time and never rebuilds on its own --
         # so these apps route into reimport_apps below, not reload_apps (whose per-instance path
-        # only diffs app_config and would silently no-op on a cache_key-only change). The file
+        # only diffs app_config and would silently no-op on a store_key-only change). The file
         # watcher can't catch the filename/class_name/app_dir case on its own: it reports the
         # changed *configuration* file (e.g. hassette.toml), never the newly-configured source
         # path, so changed_file_paths never contains the app's new full_path either.
@@ -184,7 +184,7 @@ class AppChangeDetector:
         new_apps = current_keys - original_keys
 
         # Apps that need reimport due to file change or a reimport-triggering field
-        # (filename/class_name/app_dir/cache_key) change. Exclude new apps (they haven't been
+        # (filename/class_name/app_dir/store_key) change. Exclude new apps (they haven't been
         # imported yet) and apps not in current_keys (filtered by only_apps).
         changed = changed_file_paths or frozenset()
         reimport_apps = {

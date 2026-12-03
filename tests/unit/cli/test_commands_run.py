@@ -11,9 +11,10 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from hassette.cli import app
-from hassette.cli.commands.run import EX_CONFIG, cmd_run
+from hassette.cli.commands.run import cmd_run
 from hassette.cli.context import CLIContext
 from hassette.exceptions import AppPrecheckFailedError, ConfigError, FatalError
+from hassette.server import EX_CONFIG
 from tests.support.helpers import write_app
 from tests.unit.cli.conftest import capture_stderr
 
@@ -191,8 +192,8 @@ class TestRunCheck:
     @pytest.mark.parametrize(
         ("entry", "error"),
         [
-            pytest.param('[apps.porch]\nfilename = "porch.py"\nclass_name = "Porch"\ncache_key = "../escape"\n',
-                         "Invalid app 'porch'", id="unsafe-cache-key"),
+            pytest.param('[apps.porch]\nfilename = "porch.py"\nclass_name = "Porch"\nstore_key = "../escape"\n',
+                         "Invalid app 'porch'", id="unsafe-store-key"),
             pytest.param('[apps."a/b"]\nfilename = "ab.py"\nclass_name = "AB"\n', "App key 'a/b'", id="unsafe-key"),
             pytest.param('[apps.porch]\nfilename = ""\nclass_name = "Porch"\n',
                          "Invalid app 'porch'", id="empty-filename"),

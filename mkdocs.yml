@@ -78,9 +78,9 @@ nav:
           - Overview: pages/core-concepts/api/index.md
           - API Methods: pages/core-concepts/api/methods.md
           - Managing Helpers: pages/core-concepts/api/managing-helpers.md
-      - App Cache:
-          - Overview: pages/core-concepts/cache/index.md
-          - Patterns & Examples: pages/core-concepts/cache/patterns.md
+      - App Store:
+          - Overview: pages/core-concepts/store/index.md
+          - Patterns & Examples: pages/core-concepts/store/patterns.md
       - Database & Telemetry: pages/core-concepts/database-telemetry.md
       - Blocking-Call Detection: pages/core-concepts/blocking-io-detection.md
       - Configuration:

@@ -200,13 +200,11 @@ class TestAppStartupWarnings:
         config = make_config(
             tmp_path,
             app_dir,
-            apps={
-                "lights": {
-                    "filename": "one.py",
-                    "class_name": "LightsApp",
-                    "enabled": False,
-                    "config": {"instance_name": "lights"},
-                }
+            lights={
+                "filename": "one.py",
+                "class_name": "LightsApp",
+                "enabled": False,
+                "config": {"instance_name": "lights"},
             },
         )
 
@@ -214,7 +212,7 @@ class TestAppStartupWarnings:
 
     def test_entry_missing_required_keys_does_not_count(self, tmp_path: Path, app_dir: Path) -> None:
         path = write_app(app_dir, "one.py", APP_SOURCE)
-        config = make_config(tmp_path, app_dir, apps={"lights": {"filename": "one.py"}})
+        config = make_config(tmp_path, app_dir, lights={"filename": "one.py"})
 
         assert startup_warnings(config) == [unconfigured_app_warning(app_dir, path, "LightsApp", "lights_app")]
 
@@ -233,10 +231,10 @@ class TestAppStartupWarnings:
                 "config": {"instance_name": "lights_app_2"},
             }
         }
-        config = make_config(tmp_path, app_dir, apps=entries)
+        config = make_config(tmp_path, app_dir, **entries)
 
         warnings = startup_warnings(config)
-        config = make_config(tmp_path, app_dir, apps=entries, **pasted_entries(warnings))
+        config = make_config(tmp_path, app_dir, **entries, **pasted_entries(warnings))
 
         # suffixes follow walk order: root files first, then lights/ with garage.py before porch.py
         assert {key: manifest.full_path for key, manifest in config.apps.manifests.items()} == {

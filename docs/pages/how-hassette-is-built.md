@@ -20,7 +20,7 @@ The `main` branch is protected. A pull request can't merge until these checks pa
 
 ## Running it at home
 
-Hassette also runs my own house. My automation suite of a couple dozen apps tracks Hassette's `main` branch rather than releases, so new code runs in a real home before it ships. It uses most of the framework day to day: the bus, scheduler, API, state manager, cache and testing harness. I change those apps several times a week.
+Hassette also runs my own house. My automation suite of a couple dozen apps tracks Hassette's `main` branch rather than releases, so new code runs in a real home before it ships. It uses most of the framework day to day: the bus, scheduler, API, state manager, app store and testing harness. I change those apps several times a week.
 
 ## Why I build it this way
 

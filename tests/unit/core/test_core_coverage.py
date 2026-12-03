@@ -23,6 +23,7 @@ import hassette.core.core as core_module
 import hassette.core.startup_tasks as startup_tasks_module
 from hassette import context
 from hassette.config.config import HassetteConfig
+from hassette.config.models import AppsConfig
 from hassette.core.core import Hassette
 from hassette.core.startup_tasks import run_startup_tasks
 from hassette.exceptions import AppPrecheckFailedError, FatalError
@@ -187,8 +188,7 @@ class TestStartupTasksAppWarnings:
         write_app(tmp_path, "lights.py", "from hassette import App\n\nclass LightsApp(App): ...\n")
 
         with preserve_config(test_config):
-            test_config.apps.directory = tmp_path
-            test_config.apps.apps = {}
+            test_config.apps = AppsConfig(directory=tmp_path)
             logger = Mock()
             run_startup_tasks(test_config, logger)
 

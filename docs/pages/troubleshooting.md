@@ -189,28 +189,28 @@ The database file is at `/data/hassette.db` by default.
 
 See also: [Database and Telemetry](core-concepts/database-telemetry.md#degraded-mode).
 
-## Cache Not Persisting
+## Stored Data Not Persisting
 
-**Data lost after restart.** Verify `data_dir` is correctly configured and writable. In Docker, ensure the `/data` volume is mounted. Cache files live under `data_dir`.
+**Data lost after restart.** Verify `data_dir` is correctly configured and writable. In Docker, ensure the `/data` volume is mounted. Store files live under `data_dir`.
 
-**Multi-instance collisions.** Each app instance gets its own cache by default. If the app's section in `hassette.toml` sets an explicit `cache_key`, every instance of that app shares one cache. Remove the `cache_key`, or use `self.app_config.instance_name` as a key prefix to isolate each instance's data:
+**Multi-instance collisions.** Each app instance gets its own store by default. If the app's section in `hassette.toml` sets an explicit `store_key`, every instance of that app shares one store. Remove the `store_key`, or use `self.app_config.instance_name` as a key prefix to isolate each instance's data:
 
 ```python
 key = f"{self.app_config.instance_name}:last_seen"
 ```
 
-See also: [App Cache](core-concepts/cache/patterns.md#troubleshooting).
+See also: [App Store](core-concepts/store/patterns.md#troubleshooting).
 
-## Cache File Refused {#cache-file-refused}
+## Store File Refused {#store-file-refused}
 
-**An app fails to start with `StoreRefusedError`.** The log line reads `Refused to open cache database <path>: the file is corrupt or not a SQLite database` or `... written by a newer Hassette (schema version N; this version reads up to M)`. Hassette never deletes, moves or recreates the file, and adds no tables or rows to it. Every instance that shares the file fails the same way, and the other apps keep running.
+**An app fails to start with `StoreRefusedError`.** The log line reads `Refused to open app store database <path>: the file is corrupt or not a SQLite database` or `... written by a newer Hassette (schema version N; this version reads up to M)`. Hassette never deletes, moves or recreates the file, and adds no tables or rows to it. Every instance that shares the file fails the same way, and the other apps keep running.
 
-- **`corrupt`**: SQLite reports the file as damaged, or as not a database at all. Stop Hassette, then restore the file from a backup, or delete it to start that app's cache empty.
+- **`corrupt`**: SQLite reports the file as damaged, or as not a database at all. Stop Hassette, then restore the file from a backup, or delete it to start that app's store empty.
 - **`too_new`**: a newer version of Hassette wrote the file. Upgrade Hassette to that version. Otherwise stop Hassette, then restore an older copy from a backup, or delete the file.
 
-The file is at `{data_dir}/{app_key}/{instance_name}/cache/cache.db`, or `{data_dir}/{cache_key}/cache/cache.db` when the app sets `cache_key`. It keeps two companion files beside it, `cache.db-wal` and `cache.db-shm`. Restore all three from the same backup, or delete all three together. A backup with no `-wal` or `-shm` file means deleting the current ones before restoring, or SQLite can replay a stale `-wal` onto the restored file. In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it. Restoring a Home Assistant backup of the add-on restores its cache files. The add-on also keeps a `cache.snapshot.db` beside each cache file for its backups, and restores it at start whenever `cache.db` is missing. To reset a cache in the add-on, delete `cache.snapshot.db` along with the other three.
+The file is at `{data_dir}/{app_key}/{instance_name}/store/store.db`, or `{data_dir}/{store_key}/store/store.db` when the app sets `store_key`. It keeps two companion files beside it, `store.db-wal` and `store.db-shm`. Restore all three from the same backup, or delete all three together. A backup with no `-wal` or `-shm` file means deleting the current ones before restoring, or SQLite can replay a stale `-wal` onto the restored file. In Docker, `data_dir` is the `/data` volume. On the Home Assistant add-on, `/data` is private: Samba and the editors can't reach it. Restoring a Home Assistant backup of the add-on restores its store files. The add-on also keeps a `store.snapshot.db` beside each store file for its backups, and restores it at start whenever `store.db` is missing. To reset a store in the add-on, delete `store.snapshot.db` along with the other three.
 
-**A cache call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
+**A store call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
 
 ## Entity State File Refused {#entity-state-file-refused}
 
@@ -332,7 +332,7 @@ Api calls raise one of three classes, named for whether the command reached Home
 
 **`SchemaVersionError`** The database was created by a newer version of Hassette than the one currently running. Either upgrade Hassette or delete `hassette.db` to start fresh.
 
-**`StoreRefusedError`** An app's cache file, or `hassette-state.db`, is damaged or was written by a newer Hassette, so the app fails to start. See [Cache File Refused](#cache-file-refused) or [Entity State File Refused](#entity-state-file-refused).
+**`StoreRefusedError`** An app's store file, or `hassette-state.db`, is damaged or was written by a newer Hassette, so the app fails to start. See [Store File Refused](#store-file-refused) or [Entity State File Refused](#entity-state-file-refused).
 
 **`CannotOverrideFinalError`** An app class overrides a lifecycle method marked as final (such as `initialize`). Use the public hook (`on_initialize`) instead.
 

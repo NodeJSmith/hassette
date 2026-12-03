@@ -248,8 +248,8 @@ def clean_app(app_key: str, app_dict: RawAppDict, app_dir: Path) -> AppDict:
         autostart=app_dict.get("autostart", True),
         config=app_configs,
         full_path=full_path,
-        cache_key=app_dict.get("cache_key", ""),
-        cache_shared=app_dict.get("cache_shared", False),
+        store_key=app_dict.get("store_key", ""),
+        store_shared=app_dict.get("store_shared", False),
     )
     # Omitted when unset so AppManifest's own default (the app key) still applies.
     if display_name := app_dict.get("display_name"):

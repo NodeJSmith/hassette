@@ -27,7 +27,7 @@ from pydantic_settings import (
 from hassette import context as ctx
 from hassette.config.build import ACTIVE_BUILD, ConfigBuild, default_build_data_dir, open_build
 from hassette.config.checks import check_config_dir_not_in_files, check_explicit_locations, check_unknown_keys
-from hassette.config.classes import AppManifest, ExcludeExtrasMixin, local_overlay_paths, unsafe_cache_path_reason
+from hassette.config.classes import AppManifest, ExcludeExtrasMixin, local_overlay_paths, unsafe_store_path_reason
 from hassette.config.defaults import get_defaults_dict
 from hassette.config.helpers import filter_paths_to_unique_existing, get_dev_mode
 from hassette.config.locations import (
@@ -235,8 +235,8 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     hassette_event_buffer_size: int = Field(default=1000)
     """Buffer capacity of the internal anyio memory channel used to route events to the bus."""
 
-    default_cache_ttl: int | None = Field(default=None)
-    """Default TTL for cache entries in seconds. None means entries persist indefinitely."""
+    default_store_ttl: int | None = Field(default=None)
+    """Default TTL for app store entries in seconds. None means entries persist indefinitely."""
 
     asyncio_debug_mode: bool = Field(default=False)
     """Whether to enable asyncio debug mode."""
@@ -411,14 +411,19 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             **kwargs: Setting values, the highest-priority source. A ``config_dir`` here is explicit.
 
                 Note: relative ``str``/``Path`` values of path settings resolve against `cwd`, but a
-                model instance (``apps=AppsConfig(directory=Path("rel"))``) is used as given, without
-                anchoring.
+                model instance (``database=DatabaseConfig(path=Path("rel.db"))``) is used as given, without
+                anchoring. An ``AppsConfig`` instance is the exception: it is converted back to input
+                (`AppsConfig.as_input`), so its relative ``directory`` and app ``app_dir`` values resolve
+                against `cwd` too.
 
         Raises:
             ConfigError: The configuration is invalid.
         """
         environ = dict(os.environ if environ is None else environ)
         cwd = (cwd or Path.cwd()).resolve()
+        if isinstance(kwargs.get("apps"), AppsConfig):
+            # pydantic-settings dumps model kwargs and validates the dump, which would carry `apps`/`manifests`
+            kwargs["apps"] = kwargs["apps"].as_input()
         model_config = type(self).model_config
         locations = resolve_locations(
             environ,
@@ -554,7 +559,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         app_manifest_dict = validate_app_manifests(cleaned_apps_dict)
         self.apps.manifests = app_manifest_dict
 
-        warn_on_cache_key_collisions(app_manifest_dict)
+        warn_on_store_key_collisions(app_manifest_dict)
 
 
 def clean_explicit_apps(apps: AppsConfig) -> dict[str, AppDict]:
@@ -589,7 +594,7 @@ def validate_app_manifests(cleaned_apps: dict[str, AppDict]) -> dict[str, AppMan
             )
         if reason := unsafe_app_key_reason(k):
             raise ConfigError(
-                f"App key {k!r} {reason}; app keys are used as cache directory names. "
+                f"App key {k!r} {reason}; app keys are used as store directory names. "
                 f"Rename the app in your configuration (source: {v.get('full_path', 'unknown')})."
             )
         try:
@@ -623,52 +628,52 @@ def check_unique_instance_names(manifests: Mapping[str, AppManifest]) -> None:
 
 
 def unsafe_app_key_reason(app_key: str) -> str | None:
-    r"""Return why *app_key* can't be used as a cache directory name, or None if it is safe.
+    r"""Return why *app_key* can't be used as a store directory name, or None if it is safe.
 
-    The default cache key is ``{app_key}/{instance_name}``, so an app key must be a single path segment
-    (no ``/`` or ``\``) and must also pass the same checks as an explicit ``cache_key``.
+    The default store key is ``{app_key}/{instance_name}``, so an app key must be a single path segment
+    (no ``/`` or ``\``) and must also pass the same checks as an explicit ``store_key``.
     """
     if "/" in app_key or "\\" in app_key:
         return "must not contain path separators ('/' or '\\')"
-    return unsafe_cache_path_reason(app_key)
+    return unsafe_store_path_reason(app_key)
 
 
-def resolve_cache_keys(app_key: str, manifest: AppManifest) -> list[str]:
-    """Return the resolved cache_key(s) for every instance of *manifest*.
+def resolve_store_keys(app_key: str, manifest: AppManifest) -> list[str]:
+    """Return the resolved store_key(s) for every instance of *manifest*.
 
-    When ``manifest.cache_key`` is explicitly set, all instances share that single value
+    When ``manifest.store_key`` is explicitly set, all instances share that single value
     (the instance name is not appended). When unset, each instance gets its own default key
     ``{app_key}/{instance_name}``.
     """
-    if manifest.cache_key:
-        return [manifest.cache_key]
+    if manifest.store_key:
+        return [manifest.store_key]
 
     return [f"{app_key}/{name}" for name in configured_instance_names(manifest.app_config)]
 
 
-def warn_on_cache_key_collisions(manifests: dict[str, AppManifest]) -> None:
-    """Log a WARNING when different apps resolve to the same cache_key.
+def warn_on_store_key_collisions(manifests: dict[str, AppManifest]) -> None:
+    """Log a WARNING when different apps resolve to the same store_key.
 
-    Sharing a resolved cache_key across apps is usually a configuration mistake, so this surfaces
-    it at config-load time rather than as silent cross-app cache contamination. Intentional sharing
-    is opted into per app with ``cache_shared = true``. The warning is skipped only when every app
+    Sharing a resolved store_key across apps is usually a configuration mistake, so this surfaces
+    it at config-load time rather than as silent cross-app store contamination. Intentional sharing
+    is opted into per app with ``store_shared = true``. The warning is skipped only when every app
     sharing the key opts in; otherwise it names the apps missing the flag.
     """
     owners_by_resolved_key: dict[str, set[str]] = {}
     for app_key, manifest in manifests.items():
-        for resolved_key in resolve_cache_keys(app_key, manifest):
+        for resolved_key in resolve_store_keys(app_key, manifest):
             owners_by_resolved_key.setdefault(resolved_key, set()).add(app_key)
 
     for resolved_key, owners in owners_by_resolved_key.items():
         if len(owners) <= 1:
             continue
-        not_opted_in = sorted(owner for owner in owners if not manifests[owner].cache_shared)
+        not_opted_in = sorted(owner for owner in owners if not manifests[owner].store_shared)
         if not not_opted_in:
             continue
         LOGGER.warning(
-            "Multiple apps resolve to the same cache_key %r: %s. Apps without `cache_shared = true`: %s. "
-            "If sharing is intentional, set `cache_shared = true` on every app sharing this key; otherwise "
-            "set an explicit, unique `cache_key` on each app to avoid cache cross-contamination.",
+            "Multiple apps resolve to the same store_key %r: %s. Apps without `store_shared = true`: %s. "
+            "If sharing is intentional, set `store_shared = true` on every app sharing this key; otherwise "
+            "set an explicit, unique `store_key` on each app to avoid store cross-contamination.",
             resolved_key,
             sorted(owners),
             not_opted_in,

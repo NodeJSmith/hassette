@@ -70,8 +70,8 @@ INSTANCE_OUTCOME = InstanceOutcome(instance_name="kitchen", result=OutcomeResult
 # Every class defined in a hassette.exceptions submodule with its own ``__init__`` (except abstract EntityShapeError),
 # plus classes that inherit a structured ``__init__``, and CoreShuttingDownError, the one defined outside that package.
 ROUND_TRIP_SAMPLES: list[HassetteError] = [
-    StoreRefusedError(Path("/data/kitchen/cache/cache.db"), "corrupt"),
-    StoreRefusedError(Path("/data/kitchen/cache/cache.db"), "too_new", found=2, supported=0),
+    StoreRefusedError(Path("/data/kitchen/store/store.db"), "corrupt"),
+    StoreRefusedError(Path("/data/kitchen/store/store.db"), "too_new", found=2, supported=0),
     StoreRefusedError(Path("/data/hassette-state.db"), "corrupt", store="entity_state"),
     StoreRefusedError(Path("/data/hassette-state.db"), "corrupt", store="entity_state", instance=("my_app", "kitchen")),
     AppBlockedError("blocked", outcomes=(INSTANCE_OUTCOME,)),

@@ -1,0 +1,185 @@
+# App Store
+
+`self.store` keeps values that survive app restarts — counters, timestamps, API responses, user preferences. Every `App` instance gets one automatically, backed by its own SQLite database file. No setup required.
+
+Values are stored as JSON. A read returns plain JSON data, and the app rebuilds richer types such as models, dataclasses and datetimes with pydantic (see [What Can Be Stored](#what-can-be-stored)). Renaming or moving a class never makes a stored value unreadable.
+
+For real-time Home Assistant entity state, [`self.states`](../states/index.md) is the right tool. `self.store` is for app data, not entity state.
+
+## Basic Usage
+
+Every data method on `self.store` is `async` and must be awaited:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_basic_usage.py"
+```
+
+`get` returns `None` when a key is missing, or the value passed as `default` when one is given. A datetime comes back as its ISO string, so the snippet parses it with `ZonedDateTime.parse_iso`. `set` stores a value indefinitely unless a `ttl` is given or a default TTL is configured (see [TTL and Expiration](#ttl-and-expiration) below). `delete` removes a key; deleting a missing key is a no-op.
+
+## Instance-Scoped Directories
+
+Each app instance gets its own store directory and its own SQLite file. Two instances of the same `WeatherApp` class — say, one per city — do not share stored data, so a key like `"last_forecast"` in one instance never collides with another's copy.
+
+The default directory is `{data_dir}/{app_key}/{instance_name}/store/store.db`. `app_key` is the name of the app's table in `hassette.toml`, such as `weather` in `[hassette.apps.weather]`. Reordering `config` blocks leaves each instance's store with it, and renaming an instance starts a new store.
+
+!!! warning "Device names on Windows"
+    On a native Windows host, an instance named after a reserved device, such as `con`, `nul` or `aux`, has an unusable default store directory. Another instance name or an explicit `store_key` avoids the problem.
+
+`store_key` on an app's section in `hassette.toml` overrides the default directory. The most common reason is keeping stored data across an app rename:
+
+```toml
+--8<-- "pages/core-concepts/store/snippets/store_key_override.toml"
+```
+
+When `store_key` is set, Hassette uses it as-is with no instance name appended. Two apps that resolve to the same `store_key` share one store file. Sharing is usually a mistake, so Hassette logs a startup warning when different `app_key` values resolve to the same `store_key`.
+
+Intentional sharing is declared with `store_shared = true` on every app that shares the key:
+
+```toml
+--8<-- "pages/core-concepts/store/snippets/store_shared.toml"
+```
+
+The warning is skipped only when every app sharing the key sets `store_shared`. When any of them omits it, the warning still fires and names the apps missing the flag. A new app that accidentally lands on a shared key is still caught.
+
+## Lazy Population with `get_or_set`
+
+`get_or_set` reads a key, and on a miss, calls an async function to compute the value, stores it, and returns it:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_get_or_set.py:get_or_set"
+```
+
+`fetch_weather` only runs when the key is missing or the entry expired. Subsequent calls within the TTL window return the stored value without calling `fetch_weather` again. Like `get`, `get_or_set` always returns the JSON form, even on the call that ran `fetch_weather`, so the first call and every later one return the same thing.
+
+## TTL and Expiration
+
+`set` accepts a `ttl` parameter in seconds:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_expire.py:expire"
+```
+
+The entry expires after the given number of seconds; `get` returns `None` for an expired key and removes it from storage. Three levels resolve the default when `ttl` is omitted, in order:
+
+1. The per-call `ttl` argument to `set`
+2. The app subclass's `default_store_ttl` class attribute
+3. `default_store_ttl` in `hassette.toml` (a global fallback under `[hassette]`)
+
+When none of these are set, entries persist indefinitely. Both `default_store_ttl` settings are in seconds, like `ttl`. A class-level default applies to every `set` call in the app that omits `ttl`:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_default_ttl.py"
+```
+
+The global fallback covers every app that sets no class-level default:
+
+```toml
+--8<-- "pages/core-concepts/store/snippets/store_global_ttl.toml"
+```
+
+!!! warning "`ttl=0` deletes, it doesn't store"
+    `set(key, value, ttl=0)` deletes any existing entry at `key` and does not store the new value. Use `delete(key)` if that's the intent — `ttl=0` exists to let a computed TTL of zero (e.g., "already expired") behave the same way.
+
+## Synchronous Access
+
+[`AppSync`](../apps/index.md#synchronous-apps) apps run their lifecycle hooks and handlers in a thread pool, without `async`/`await`. `self.store.sync` exposes the same methods as plain synchronous calls:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_sync.py:sync"
+```
+
+`self.store.sync` opens its own connection to the same SQLite file — it works from `AppSync` handlers, but calling it from inside a running event loop raises `RuntimeError`, matching the safety contract of `self.bus.sync`, `self.scheduler.sync`, and `self.api.sync`.
+
+## What Can Be Stored
+
+`set` takes anything pydantic can serialize to JSON:
+
+- JSON types: `str`, `int`, `float`, `bool`, `None`, `list`, and `dict`
+- `tuple`, `set` and `frozenset`, stored as JSON arrays
+- Enums, stored as their values
+- Pydantic models and dataclasses
+- [`whenever`](https://whenever.readthedocs.io/) types such as `ZonedDateTime` and `Instant`, stored as ISO strings
+- Any of these nested inside each other
+
+A value pydantic can't serialize, such as a plain class with no pydantic support, raises `TypeError` at `set`. The message names the key and the type.
+
+`get` returns the stored JSON as plain Python data (`dict`, `list`, `str`, `int`, `float`, `bool` or `None`), whatever type was written. A set comes back as a list, a dataclass as a dict, and a datetime as a string. The type the value had is not stored, so the app rebuilds it. A pydantic model rebuilds with `model_validate`; any other type rebuilds with a `TypeAdapter`:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_rebuild.py:types"
+
+# ...
+
+--8<-- "pages/core-concepts/store/snippets/store_rebuild.py:rebuild"
+```
+
+`LightSnapshot.model_validate(raw)` turns the stored list back into a tuple and the ISO string back into a `ZonedDateTime`. `PEOPLE.validate_python` turns the stored list back into a set. The rebuilt value equals the one that was stored.
+
+!!! warning "Skipping the rebuild changes the type silently"
+    A read that skips the rebuild gets the JSON form. Most misuse fails loudly, such as `.brightness` on a dict. Identity and type checks don't: `value is Mode.AWAY` is `False` for the stored string `"away"`, and `isinstance(value, set)` is `False` for a stored list. Rebuild any value that wasn't plain JSON when it was stored.
+
+A few types change shape on the way through JSON:
+
+- `dict` keys that aren't strings are stored as strings, so `{1: "x"}` reads back as `{"1": "x"}`. A `TypeAdapter(dict[int, str])` rebuilds the integer keys.
+- Distinct keys that become the same string collapse to the last one: `{1: "a", "1": "b"}` reads back as `{"1": "b"}`.
+- A model field annotated with a base class keeps a subclass's extra fields on disk. `model_validate` rebuilds it as the base class unless the field is a [discriminated union](https://docs.pydantic.dev/latest/concepts/unions/#discriminated-unions).
+- `NaN` and `±inf` are stored as the non-standard tokens `NaN` and `Infinity`, and read back as floats. A strict JSON reader outside Hassette rejects them.
+
+### How Reads Are Typed
+
+A `str`, `int`, `float` or `bool` `default` types the read as that type: `await self.store.get("count", default=0)` reads as `int`. A `StrEnum` or `IntEnum` default narrows too, to the enum, but the read returns the plain value, so rebuild it with the enum class. Every other read is typed as pydantic's `JsonValue`, including a read with no default and one whose default is a list or dict. A type checker then flags container reads until the app rebuilds them, or casts them when they hold only plain JSON. `get_or_set` follows the same rule for its creator's return type.
+
+The type checker takes the default's type on trust. A stored value is returned as stored even when a default is passed, so a key that can hold another type needs its read annotated to match.
+
+## Testing Apps That Use the Store
+
+[`AppTestHarness`](../../testing/harness.md) runs an app against a real store in a temporary directory. Its `store=` argument writes values in before the app starts, so `on_initialize` reads them. [Seeding the App Store](../../testing/harness.md#seeding-the-app-store) shows it.
+
+Code that takes a store outside an app is typed against `AsyncStore`, or `SyncStore` for the synchronous facade. Both are imported from `hassette.store`. An `AsyncStore` opens on any path, so a test can build one without an app:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_standalone.py:standalone"
+```
+
+`initialize` opens the file and `close` releases it.
+
+## Unreadable Values
+
+A row whose bytes aren't JSON raises `ValueError` from `get` and `get_or_set`, naming the key. Hassette always writes JSON, so this means the file was damaged or something outside Hassette wrote the row. The row stays in place, and `get_or_set` doesn't call its creator. `delete` removes the row.
+
+## Damaged or Newer Store Files
+
+Hassette checks each store file when the app starts, before writing anything to it. A file that SQLite reports as damaged, or one written by a newer Hassette, is refused. The refusal raises [`StoreRefusedError`][hassette.exceptions.StoreRefusedError]. The instance fails to start, with the file's path and the problem as the reason. Every instance that shares the file fails the same way.
+
+Hassette never deletes, moves or recreates a refused file, so the data in it stays recoverable. Recovery means stopping Hassette, then restoring the file and its `-wal` and `-shm` companions from a backup, or deleting all three. A deleted file starts the store empty at the next start. [Troubleshooting](../../troubleshooting.md#store-file-refused) covers each case.
+
+Writes use SQLite's `synchronous = NORMAL` setting, the same as the telemetry database. A crash or restart can't corrupt the file.
+
+!!! warning "A power cut can roll back recent writes"
+    After a power cut or an operating system crash, the last few `set()` calls before it can be lost. The file itself stays intact.
+
+## Verify It Works
+
+A run counter shows whether stored data survives a restart. This app reads `run_count`, stores it incremented, and logs the new value:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_run_count.py"
+```
+
+Restart Hassette, then read the app's log:
+
+```
+hassette log --app my_app --since 1h
+```
+
+`my_app` stands for the app's key in `hassette.toml`, the `<key>` in `[hassette.apps.<key>]`.
+
+Each restart logs a count one higher than the last. A count stuck at `1` means the store file isn't persisting.
+
+Hassette logs one INFO line, `Created empty store at <path>`, when an app's store file is created. Normal reads and writes produce no log output.
+
+## See Also
+
+- [Patterns & Examples](patterns.md). Rate-limiting, counters, complex data, expiring entries, and troubleshooting.
+- [Global Settings](../configuration/index.md). `data_dir` reference.
+- [States](../states/index.md). Real-time HA entity state (not the store).

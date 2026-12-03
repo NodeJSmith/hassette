@@ -1,0 +1,10 @@
+# hassette.toml
+[hassette.apps.weather_display]
+config = { instance_name = "weather_display" }
+store_key = "weather/shared"
+store_shared = true
+
+[hassette.apps.weather_alerts]
+config = { instance_name = "weather_alerts" }
+store_key = "weather/shared"
+store_shared = true

@@ -86,9 +86,9 @@ def wire_hassette_without_ha(
         web_api=WebApiConfig(
             **{"run": True, "port": port, "auth_enabled": False, "host": "127.0.0.1", **web_api_overrides}
         ),
-        apps=AppsConfig(
-            directory=TEST_APPS_PATH,
-            apps={
+        apps=AppsConfig.model_validate(
+            {
+                "directory": TEST_APPS_PATH,
                 # my_app skips its on_initialize() body under pytest (checks PYTEST_VERSION),
                 # so it bootstraps instantly without touching HA — unlike my_app_sync, which
                 # would hit the real REST retry/backoff path and slow this test down.
@@ -97,7 +97,7 @@ def wire_hassette_without_ha(
                     "class_name": "MyApp",
                     "config": {"test_entity": "input_button.test", "instance_name": "unique_instance_name"},
                 },
-            },
+            }
         ),
         **(config_overrides or {}),
     )

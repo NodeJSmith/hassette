@@ -2,7 +2,7 @@
 
 Automates cover/blind positions on a daily schedule. Opens covers on
 weekday mornings, closes them at night, and logs positions hourly.
-Uses the cache to persist last-known positions across restarts.
+Uses the app store to persist last-known positions across restarts.
 
 Demo entities:
     - cover.kitchen_window
@@ -13,7 +13,7 @@ Demo entities:
 
 from hassette import App, AppConfig, RawStateChangeEvent
 
-CACHE_KEY_POSITIONS = "last_cover_positions"
+STORE_KEY_POSITIONS = "last_cover_positions"
 
 
 class CoverSchedulerConfig(AppConfig):
@@ -30,10 +30,10 @@ class CoverScheduler(App[CoverSchedulerConfig]):
         cfg = self.app_config
         self.logger.info("Cover scheduler started")
 
-        # Restore cached positions
-        cached = await self.cache.get(CACHE_KEY_POSITIONS)
-        if cached:
-            self.logger.info("Restored cached cover positions: %s", cached)
+        # Restore stored positions
+        stored = await self.store.get(STORE_KEY_POSITIONS)
+        if stored:
+            self.logger.info("Restored cover positions: %s", stored)
 
         # Open covers on weekday mornings (Mon-Fri)
         # if_exists="skip" makes this safe to call on app reload — if the job
@@ -78,10 +78,10 @@ class CoverScheduler(App[CoverSchedulerConfig]):
         )
 
     async def on_shutdown(self) -> None:
-        """Persist cover positions to cache before stopping."""
+        """Persist cover positions to the store before stopping."""
         positions = await self._get_cover_positions()
-        await self.cache.set(CACHE_KEY_POSITIONS, positions)
-        self.logger.info("Saved cover positions to cache: %s", positions)
+        await self.store.set(STORE_KEY_POSITIONS, positions)
+        self.logger.info("Saved cover positions to the store: %s", positions)
 
     async def open_all_covers(self) -> None:
         """Open all covers."""
@@ -107,7 +107,7 @@ class CoverScheduler(App[CoverSchedulerConfig]):
         """Hourly position log."""
         positions = await self._get_cover_positions()
         self.logger.info("Hourly cover positions: %s", positions)
-        await self.cache.set(CACHE_KEY_POSITIONS, positions)
+        await self.store.set(STORE_KEY_POSITIONS, positions)
 
     async def report_sun_state(self) -> None:
         """One-time startup report of sun state."""

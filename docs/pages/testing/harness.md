@@ -45,6 +45,16 @@ State must be seeded before simulation. The "Seed silently, then simulate"
 warning in [Write Your First Test](index.md#write-the-test) covers the ordering
 and why seeding never adds `api_recorder` calls.
 
+### Seeding the App Store
+
+The harness backs the app with a real [app store](../core-concepts/store/index.md) in its temporary directory. The `store=` argument writes values into it before the app starts, so `on_initialize` reads them:
+
+```python
+--8<-- "pages/testing/snippets/testing_store_seed.py"
+```
+
+Each value is written with the same `set` the app uses, under the app's default TTL, so it reads back as JSON, as it would in production. `harness.app.store` reads and writes the store during the test.
+
 ## Simulating Events
 
 Every `simulate_*` method sends an event through the bus and waits for all
@@ -453,6 +463,7 @@ the log output, where pytest's `caplog` fixture captures it:
 | `app_cls` | `type[App]` | The `App` subclass to test |
 | `config` | `Mapping[str, Any]` | Config values validated against the app's [AppConfig][hassette.app.app_config.AppConfig]. Must set `instance_name`. |
 | `tmp_path` | `Path \| None` | Directory for Hassette data. Auto-created and cleaned up if omitted. |
+| `store` | `Mapping[str, Any] \| None` | Values written to the app's store before the app starts. See [Seeding the App Store](#seeding-the-app-store). |
 
 ### Properties
 

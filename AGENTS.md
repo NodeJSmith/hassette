@@ -39,7 +39,7 @@ In `src/hassette/` runtime code (not `testing/`, `cli/`, or tests), bus handlers
 callbacks and service loops run concurrently on one event loop. A check followed by an action
 with an `await` between them can see the state change underneath it. Flag check-then-act
 sequences across an `await` on shared state another task can mutate (for example a job, listener,
-cache entry or app status), and say which task does it.
+store entry or app status), and say which task does it.
 
 - Safe path: re-check after the await, do the check and the action without an await between
   them, or hold the lock that guards that state.
@@ -49,7 +49,7 @@ cache entry or app status), and say which task does it.
 The public API is anything an app author imports from `hassette` or reaches through an `App`
 attribute: for example the names in `src/hassette/__init__.py`'s `__all__`, submodules the docs
 import from (`hassette.testing`, `hassette.events`, `hassette.models`, `hassette.exceptions`), and
-attributes such as `self.bus`, `self.scheduler`, `self.api`, `self.states` and `self.cache`.
+attributes such as `self.bus`, `self.scheduler`, `self.api`, `self.states` and `self.store`.
 Releases come from PR titles through release-please. When the PR title has no `!`, flag a change
 that would make an app that worked before fail to import or type-check, or that changes a public
 function's signature, return type or raised exceptions, removes a field from a public model, or

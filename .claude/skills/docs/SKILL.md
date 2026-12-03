@@ -18,7 +18,7 @@ The process was proven on the PR #970 overhaul (76 pages, 267 snippets). See `re
 ## Arguments
 
 $ARGUMENTS -- what to write or update. Examples:
-- `write docs for the new cache feature`
+- `write docs for the new store feature`
 - `rewrite the testing section`
 - `add a recipe for presence detection`
 - `outline the scheduler pages` (outline only, skip writing)

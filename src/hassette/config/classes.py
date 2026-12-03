@@ -1,10 +1,8 @@
 import re
-from copy import deepcopy
 from logging import getLogger
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import UnionType
 from typing import TYPE_CHECKING, Any, Union, get_args, get_origin
-from warnings import warn
 
 from mergedeep import merge
 from pydantic import (
@@ -181,11 +179,11 @@ class ExcludeExtrasMixin:
         return super().model_dump_json(exclude=exclude, **kwargs)  # pyright: ignore[reportAttributeAccessIssue]
 
 
-class AppManifest(ExcludeExtrasMixin, BaseModel):
+class AppManifest(BaseModel):
     """Manifest for a Hassette app."""
 
     model_config = ConfigDict(
-        extra="allow", coerce_numbers_to_str=True, validate_assignment=True, use_attribute_docstrings=True
+        extra="forbid", coerce_numbers_to_str=True, validate_assignment=True, use_attribute_docstrings=True
     )
 
     app_key: str = Field(default=...)
@@ -228,13 +226,13 @@ class AppManifest(ExcludeExtrasMixin, BaseModel):
     full_path: Path
     """Fully resolved path to the app file"""
 
-    cache_key: str = Field(default="")
-    """Override the cache directory key. When empty (default), App.cache_key computes
+    store_key: str = Field(default="")
+    """Override the store directory key. When empty (default), App.store_key computes
     '{app_key}/{instance_name}'. When set, this value is used as-is."""
 
-    cache_shared: bool = Field(default=False)
-    """Mark this app's resolved cache_key as intentionally shared with other apps. The
-    cache_key collision warning is suppressed only when every app sharing the key sets this."""
+    store_shared: bool = Field(default=False)
+    """Mark this app's resolved store_key as intentionally shared with other apps. The
+    store_key collision warning is suppressed only when every app sharing the key sets this."""
 
     def __repr__(self) -> str:
         return (
@@ -274,57 +272,23 @@ class AppManifest(ExcludeExtrasMixin, BaseModel):
             raise ValueError("description must be a single line (no line breaks)")
         return v
 
-    @field_validator("cache_key")
+    @field_validator("store_key")
     @classmethod
-    def validate_cache_key(cls, v: str) -> str:
-        """Reject a cache key that uses a framework-reserved prefix or is unsafe as a path; empty passes."""
+    def validate_store_key(cls, v: str) -> str:
+        """Reject a store key that uses a framework-reserved prefix or is unsafe as a path; empty passes."""
         if not v:
             return v
         if is_framework_key(v):
-            raise ValueError(f"cache_key {v!r} uses a framework-reserved prefix")
-        if reason := unsafe_cache_path_reason(v):
-            raise ValueError(f"cache_key {v!r} {reason}")
+            raise ValueError(f"store_key {v!r} uses a framework-reserved prefix")
+        if reason := unsafe_store_path_reason(v):
+            raise ValueError(f"store_key {v!r} {reason}")
         return v
 
-    def validate_model_extra(self) -> None:
-        """Move stray top-level extra fields into ``app_config`` and warn that they belong under ``config``.
-
-        The extras are merged only when ``app_config`` is empty, or is a dict whose keys don't overlap them;
-        otherwise the warning says they will be ignored.
-        """
-        if not self.model_extra:
-            return
-
-        keys = list(self.model_extra.keys())
-        msg = (
-            f"{type(self).__name__} - {self.display_name} - Instance configuration values should be"
-            " set under the `config` field:\n"
-            f"  {keys}\n"
-            "This will ensure proper validation and handling of custom configurations."
-        )
-
-        if not self.app_config:
-            self.app_config = deepcopy(self.model_extra)
-        elif isinstance(self.app_config, dict) and not set(self.app_config).intersection(set(keys)):
-            self.app_config.update(deepcopy(self.model_extra))
-        else:
-            if isinstance(self.app_config, list):
-                msg += "\nNote: Unable to merge extra fields into list-based config."
-            elif isinstance(self.app_config, dict):
-                msg += "\nNote: Unable to merge extra fields into existing config due to intersecting keys."
-
-            msg += "\nExtra fields will be ignored. Please update your configuration."
-
-        warn(msg, stacklevel=5)
-
     def model_post_init(self, context: Any) -> None:
-        """Merge stray top-level extras into the config, normalize it to one dict per instance, then name each.
+        """Normalize the config to one dict per instance, then name each.
 
-        Naming runs here, after the extras merge, because that merge can supply the only instance config. A
-        `ValueError` from `resolve_instance_name` surfaces as a `ValidationError`.
+        A `ValueError` from `resolve_instance_name` surfaces as a `ValidationError`.
         """
-        self.validate_model_extra()
-
         # No config at all is one instance with no settings.
         configs = normalize_app_config(self.app_config) or [{}]
         self.app_config = [
@@ -336,11 +300,11 @@ class AppManifest(ExcludeExtrasMixin, BaseModel):
         ]
 
 
-def unsafe_cache_path_reason(value: str) -> str | None:
-    """Return why *value* can't be used as a cache path under ``data_dir``, or None if it is safe.
+def unsafe_store_path_reason(value: str) -> str | None:
+    """Return why *value* can't be used as a store path under ``data_dir``, or None if it is safe.
 
-    This is the single definition of a safe cache path, shared by explicit ``cache_key`` values and
-    by the app keys that default cache keys are derived from.
+    This is the single definition of a safe store path, shared by explicit ``store_key`` values and
+    by the app keys that default store keys are derived from.
     """
     # Parse under both flavors so the verdict doesn't depend on the host OS: a value like "C:" or "\\x" is
     # an ordinary name on POSIX but drive- or root-anchored on Windows, where joining it discards data_dir.
