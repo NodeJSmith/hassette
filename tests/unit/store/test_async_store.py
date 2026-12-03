@@ -120,6 +120,39 @@ async def test_set_ttl_zero_deletes_existing_and_does_not_store(store: AsyncStor
     assert await store.get("key") is None
 
 
+async def test_get_or_set_ttl_zero_returns_json_form_without_storing(store: AsyncStore) -> None:
+    """get_or_set with ttl=0 returns the creator's result as JSON and leaves no entry behind."""
+
+    async def create() -> tuple[int, int]:
+        return (1, 2)
+
+    result = await store.get_or_set("key", create, ttl=0)
+
+    assert result == [1, 2]
+    assert await store.get("key", "missing") == "missing"
+
+
+async def test_set_ttl_zero_deletes_existing_even_when_value_is_unserializable(store: AsyncStore) -> None:
+    """ttl=0 deletes before serializing, so an unserializable value neither raises nor leaves the old entry."""
+    await store.set("key", "original")
+
+    await store.set("key", object(), ttl=0)
+    assert await store.get("key") is None
+
+
+async def test_set_default_ttl_zero_deletes_existing_even_when_value_is_unserializable(tmp_path: Path) -> None:
+    """An effective default_ttl of 0 takes the same delete-before-serialize path as an explicit ttl=0."""
+    instance = AsyncStore(tmp_path / "store.db", default_ttl=None)
+    await instance.initialize()
+    try:
+        await instance.set("key", "original")
+        instance.default_ttl = 0
+        await instance.set("key", object())
+        assert await instance.get("key") is None
+    finally:
+        await instance.close()
+
+
 async def test_delete_removes_entry(store: AsyncStore) -> None:
     """delete() removes the entry so a subsequent get() returns None."""
     await store.set("key", "value")

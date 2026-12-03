@@ -221,12 +221,17 @@ class AsyncStore:
             return MISSING
         return deserialize(value_blob, key)
 
-    async def _write_blob(self, key: str, blob: bytes, ttl: int | None) -> None:
-        """Upsert *blob* under *key*, or delete the row when the resolved TTL is ``0``."""
+    async def _write_value(self, key: str, value: object, ttl: int | None) -> bytes | None:
+        """Serialize and upsert *value* under *key* and return its blob, or delete the row when the TTL resolves to 0.
+
+        The TTL check comes first, so a ``ttl=0`` write deletes even when *value* can't be serialized.
+        """
         resolved_ttl = resolve_ttl(ttl, self.default_ttl)
         if resolved_ttl == 0:
             await self.delete(key)
-            return
+            return None
+
+        blob = serialize(value, key)
 
         expires_at = time.time() + resolved_ttl if resolved_ttl is not None else None
         await self._write_conn.execute(
@@ -234,6 +239,7 @@ class AsyncStore:
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at",
             (key, blob, expires_at),
         )
+        return blob
 
     # dup-ignore-start: @overloads and user-facing docstring must repeat on each store class
     @overload
@@ -273,7 +279,7 @@ class AsyncStore:
             TypeError: Pydantic can't serialize *value*; the message names the key and the type.
         """
         validate_key(key)
-        await self._write_blob(key, serialize(value, key), ttl)
+        await self._write_value(key, value, ttl)
 
     async def delete(self, key: str) -> None:
         """Delete the entry at *key*, if any."""
@@ -303,8 +309,10 @@ class AsyncStore:
         value = await self._lookup(key)
         if value is not MISSING:
             return value
-        blob = serialize(await creator(), key)
-        await self._write_blob(key, blob, ttl)
+        created = await creator()
+        blob = await self._write_value(key, created, ttl)
+        if blob is None:  # ttl=0 deleted instead of storing; still return the JSON form
+            blob = serialize(created, key)
         return deserialize(blob, key)
 
     async def clear(self) -> None:

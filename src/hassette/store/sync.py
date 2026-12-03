@@ -89,12 +89,17 @@ class SyncStore:
         finally:
             conn.close()
 
-    def _write_blob(self, key: str, blob: bytes, ttl: int | None) -> None:
-        """Upsert *blob* under *key*, or delete the row when the resolved TTL is ``0``."""
+    def _write_value(self, key: str, value: object, ttl: int | None) -> bytes | None:
+        """Serialize and upsert *value* under *key* and return its blob, or delete the row when the TTL resolves to 0.
+
+        The TTL check comes first, so a ``ttl=0`` write deletes even when *value* can't be serialized.
+        """
         resolved_ttl = resolve_ttl(ttl, self.default_ttl)
         if resolved_ttl == 0:
             self.delete(key)
-            return
+            return None
+
+        blob = serialize(value, key)
 
         expires_at = time.time() + resolved_ttl if resolved_ttl is not None else None
         conn = self._connect()
@@ -106,6 +111,7 @@ class SyncStore:
             )
         finally:
             conn.close()
+        return blob
 
     # dup-ignore-start: @overloads and user-facing docstring must repeat on each store class
     @overload
@@ -147,7 +153,7 @@ class SyncStore:
         """
         guard_not_in_event_loop("SyncStore.set")
         validate_key(key)
-        self._write_blob(key, serialize(value, key), ttl)
+        self._write_value(key, value, ttl)
 
     def delete(self, key: str) -> None:
         """Delete the row at *key*, if any, with a blocking SQLite write."""
@@ -179,8 +185,10 @@ class SyncStore:
         value = self._lookup(key)
         if value is not MISSING:
             return value
-        blob = serialize(creator(), key)
-        self._write_blob(key, blob, ttl)
+        created = creator()
+        blob = self._write_value(key, created, ttl)
+        if blob is None:  # ttl=0 deleted instead of storing; still return the JSON form
+            blob = serialize(created, key)
         return deserialize(blob, key)
 
     def clear(self) -> None:

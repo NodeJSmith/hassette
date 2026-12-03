@@ -65,6 +65,32 @@ def test_set_ttl_zero_deletes_existing_and_does_not_store(sync_store: SyncStore)
     assert sync_store.get("key") is None
 
 
+def test_set_ttl_zero_deletes_existing_even_when_value_is_unserializable(sync_store: SyncStore) -> None:
+    """ttl=0 deletes before serializing, so an unserializable value neither raises nor leaves the old entry."""
+    sync_store.set("key", "original")
+
+    sync_store.set("key", object(), ttl=0)
+    assert sync_store.get("key") is None
+
+
+def test_set_default_ttl_zero_deletes_existing_even_when_value_is_unserializable(async_store: AsyncStore) -> None:
+    """An effective default_ttl of 0 takes the same delete-before-serialize path as an explicit ttl=0."""
+    sync = SyncStore(async_store.db_path, default_ttl=None)
+    sync.set("key", "original")
+
+    zero_default = SyncStore(async_store.db_path, default_ttl=0)
+    zero_default.set("key", object())
+    assert sync.get("key") is None
+
+
+def test_get_or_set_ttl_zero_returns_json_form_without_storing(sync_store: SyncStore) -> None:
+    """get_or_set with ttl=0 returns the creator's result as JSON and leaves no entry behind."""
+    result = sync_store.get_or_set("key", lambda: (1, 2), ttl=0)
+
+    assert result == [1, 2]
+    assert sync_store.get("key", "missing") == "missing"
+
+
 def test_set_with_positive_ttl_expires_after_deadline(sync_store: SyncStore) -> None:
     """A value stored with a positive TTL is returned before expiry and absent after."""
     base_time = 1_000_000.0
