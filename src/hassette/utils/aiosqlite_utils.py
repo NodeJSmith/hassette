@@ -11,6 +11,8 @@ import aiosqlite
 
 from hassette.exceptions.storage import StoreKind, StoreRefusedError
 
+logger = logging.getLogger(__name__)
+
 SQLITE_BUSY_TIMEOUT_MS = 5000
 """SQLite busy_timeout (ms) for every hassette connection: the telemetry database, the app stores, and
 database snapshots."""
@@ -41,6 +43,9 @@ Every other code (BUSY, LOCKED, FULL, IOERR, CANTOPEN, READONLY, PERM) means a h
 now, so it propagates as an ordinary error rather than a refusal that calls the file corrupt.
 """
 
+BUSY_RETRY_INTERVAL_SECONDS = 0.01
+"""Pause between attempts in :func:`execute_pragma_waiting`."""
+
 CHECKPOINT_TRUNCATE_SQL = "PRAGMA wal_checkpoint(TRUNCATE)"
 """Checkpoints the WAL into the main file and truncates it to zero bytes."""
 
@@ -63,6 +68,33 @@ def is_corruption(exc: sqlite3.Error) -> bool:
     """
     code = getattr(exc, "sqlite_errorcode", None)
     return code is not None and (code & PRIMARY_CODE_MASK) in CORRUPTION_CODES
+
+
+def is_busy(exc: sqlite3.Error) -> bool:
+    """Return True if SQLite reported *exc* with a BUSY result code (``database is locked``)."""
+    code = getattr(exc, "sqlite_errorcode", None)
+    return code is not None and (code & PRIMARY_CODE_MASK) == sqlite3.SQLITE_BUSY
+
+
+async def execute_pragma_waiting(conn: aiosqlite.Connection, pragma: str) -> None:
+    """Run *pragma* on *conn*, retrying while SQLite reports it busy, for up to ``SQLITE_BUSY_TIMEOUT_MS``.
+
+    The connection's busy timeout doesn't cover every statement: switching ``journal_mode`` to WAL needs a lock on
+    the whole file, and SQLite fails it at once with SQLITE_BUSY when another connection is opening the same new
+    file. Waiting it out here gives that switch the same budget every other statement already has. The last busy
+    error is raised when the budget runs out; any other error is raised at once.
+    """
+    deadline = asyncio.get_running_loop().time() + SQLITE_BUSY_TIMEOUT_MS / 1000
+    while True:
+        try:
+            await conn.execute(pragma)
+        except sqlite3.OperationalError as exc:
+            if not is_busy(exc) or asyncio.get_running_loop().time() >= deadline:
+                raise
+            logger.debug("%s hit a busy database, retrying", pragma)
+            await asyncio.sleep(BUSY_RETRY_INTERVAL_SECONDS)
+        else:
+            return
 
 
 async def table_exists(conn: aiosqlite.Connection, table: str) -> bool:
