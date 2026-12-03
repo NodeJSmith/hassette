@@ -11,6 +11,7 @@ import pytest
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database_service import DatabaseService
 from hassette.core.database_write_queue import detach_write_queue
+from hassette.exceptions import WriteQueueUnavailableError
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.integration.database.conftest import seed_app_executions, write_queue
@@ -469,8 +470,8 @@ async def test_read_db_property_raises_before_init(service: DatabaseService) -> 
 
 
 async def test_enqueue_raises_before_init(service: DatabaseService) -> None:
-    """enqueue() raises RuntimeError when called before on_initialize()."""
-    with pytest.raises(RuntimeError, match="called before on_initialize"):
+    """enqueue() raises WriteQueueUnavailableError when called before on_initialize()."""
+    with pytest.raises(WriteQueueUnavailableError, match="called before on_initialize"):
         service.enqueue(async_noop())
 
 

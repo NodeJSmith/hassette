@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from hassette.exceptions import WriteQueueUnavailableError
 from hassette.logging_ import DEQUEUE_TIMEOUT_SECONDS, HassetteQueueListener, LogPersistenceHandler
 from tests.support.log_factories import make_log_record
 
@@ -26,10 +27,10 @@ def _enqueue_returning_false(coro: Coroutine[Any, Any, Any]) -> bool:
     return False
 
 
-def _enqueue_raising_runtime_error(coro: Coroutine[Any, Any, Any]) -> bool:
+def _enqueue_raising_queue_unavailable(coro: Coroutine[Any, Any, Any]) -> bool:
     """Stand in for a shut-down DB service: refuse the coroutine and raise."""
     coro.close()
-    raise RuntimeError("DB shut down")
+    raise WriteQueueUnavailableError("DB shut down")
 
 
 def _make_dropping_db_service(
@@ -38,7 +39,7 @@ def _make_dropping_db_service(
     """Return a db_service mock whose enqueue() refuses coroutines, so emitted records are dropped.
 
     Defaults to simulating a full queue (enqueue returns False). Pass
-    _enqueue_raising_runtime_error to simulate a shut-down service instead.
+    _enqueue_raising_queue_unavailable to simulate a shut-down service instead.
     """
     db_service = MagicMock()
     db_service.insert_log_records = MagicMock(return_value=MagicMock())
@@ -207,9 +208,9 @@ class TestLogPersistenceDropCountWithDB:
 
             assert handler.db_write_queue_drops == LogPersistenceHandler.BATCH_SIZE
 
-    def test_db_write_queue_drops_increments_on_db_shutdown_runtime_error(self) -> None:
-        """When enqueue() raises RuntimeError (DB shut down), db_write_queue_drops increases."""
-        db_service = _make_dropping_db_service(_enqueue_raising_runtime_error)
+    def test_db_write_queue_drops_increments_on_db_shutdown(self) -> None:
+        """When enqueue() raises WriteQueueUnavailableError (DB shut down), db_write_queue_drops increases."""
+        db_service = _make_dropping_db_service(_enqueue_raising_queue_unavailable)
         with _persistence_handler(db_service) as (handler, loop):
             _emit_records(handler, LogPersistenceHandler.BATCH_SIZE)
 
