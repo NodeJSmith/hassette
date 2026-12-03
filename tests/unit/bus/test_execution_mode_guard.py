@@ -4,7 +4,8 @@ import asyncio
 
 from hassette_wire import ExecutionMode
 
-from hassette.execution_mode import DEFAULT_QUEUE_DEPTH, ExecutionModeGuard, Outcome
+from hassette.execution_mode import DEFAULT_QUEUE_DEPTH, ExecutionModeGuard
+from hassette.types.enums import Outcome
 
 
 class Tracker:

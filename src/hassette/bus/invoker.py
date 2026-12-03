@@ -13,13 +13,13 @@ from hassette.bus.rate_limiter import RateLimiter
 from hassette.exceptions import TaskBucketSealedError
 from hassette.execution_mode import (
     ExecutionModeGuard,
-    Outcome,
     describe_stall_threshold,
     release_and_drain,
     resolve_effective_timeout,
     run_parallel,
     run_through_guard,
 )
+from hassette.types.enums import Outcome
 from hassette.utils.func_utils import callable_name, callable_short_name
 from hassette.utils.type_utils import get_typed_signature
 
