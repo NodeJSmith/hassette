@@ -1,4 +1,4 @@
-"""Errors from talking to Home Assistant over the WebSocket and REST APIs."""
+"""Errors from talking to Home Assistant over the WebSocket and REST APIs, and from Hassette's web API server."""
 
 from pathlib import Path
 

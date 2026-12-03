@@ -9,10 +9,6 @@ if TYPE_CHECKING:
     from hassette.schemas.app_outcomes import InstanceOutcome
 
 
-class ResourceNotReadyError(HassetteError):
-    """Raised when the state cache is read before it is available, such as before the first sync with Home Assistant."""
-
-
 class TaskBucketSealedError(RuntimeError, HassetteError):
     """Raised when a sealed ``TaskBucket`` rejects new work.
 
