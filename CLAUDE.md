@@ -126,7 +126,7 @@ class MyApp(App[MyConfig]):
 - **Issues:** read `.claude/reference/github-workflow.md` before filing — titles, required type/area/size labels, topic labels, body sections. For pre-existing findings from `/mine-clean-code` or review runs, also read `.claude/reference/clean-code-findings.md`.
 - **PR checks:** a red `file-sizes` or `duplicate-code` check always means this PR regressed something; fix it in-PR. Details in the same reference file.
 - **Closing issues:** repeat the keyword for each issue (`closes #1, closes #2`); `Closes #1, #2` only closes the first.
-- **CodeRabbit** auto-review is disabled. Once the PR is created and marked ready, comment `@coderabbitai review`.
+- **CodeRabbit** reviews every ready PR and each later push on its own, except PRs titled `docs:` or `chore:` (see `.coderabbit.yaml`). For one of those that still needs a review, comment `@coderabbitai review`.
 - **Roadmap:** `design/roadmap.md` is the source of truth for Now/Next and forced orderings — read it when asked what to pick up next. Each initiative is a GitHub milestone whose description holds its Done-when. A follow-up issue joins an initiative's milestone only if the Done-when fails without it; otherwise leave it milestone-less (`epic:*`/`topic:*` labels are fine).
 
 ## Changelog
