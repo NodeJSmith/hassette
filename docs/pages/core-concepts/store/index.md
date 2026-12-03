@@ -14,7 +14,7 @@ Every data method on `self.store` is `async` and must be awaited:
 --8<-- "pages/core-concepts/store/snippets/store_basic_usage.py"
 ```
 
-`get` returns `None` when a key is missing, or the value passed as `default` when one is given. A datetime comes back as its ISO string, so the snippet parses it with `ZonedDateTime.parse_iso`. `set` stores a value indefinitely unless a `ttl` is given (see [TTL and Expiration](#ttl-and-expiration) below). `delete` removes a key; deleting a missing key is a no-op.
+`get` returns `None` when a key is missing, or the value passed as `default` when one is given. A datetime comes back as its ISO string, so the snippet parses it with `ZonedDateTime.parse_iso`. `set` stores a value indefinitely unless a `ttl` is given or a default TTL is configured (see [TTL and Expiration](#ttl-and-expiration) below). `delete` removes a key; deleting a missing key is a no-op.
 
 ## Instance-Scoped Directories
 
@@ -46,7 +46,7 @@ The warning is skipped only when every app sharing the key sets `store_shared`. 
 `get_or_set` reads a key, and on a miss, calls an async function to compute the value, stores it, and returns it:
 
 ```python
-data = await self.store.get_or_set("weather", fetch_weather, ttl=3600)
+--8<-- "pages/core-concepts/store/snippets/store_get_or_set.py:get_or_set"
 ```
 
 `fetch_weather` only runs when the key is missing or the entry expired. Subsequent calls within the TTL window return the stored value without calling `fetch_weather` again. Like `get`, `get_or_set` always returns the JSON form, even on the call that ran `fetch_weather`, so the first call and every later one return the same thing.
@@ -85,8 +85,7 @@ The global fallback covers every app that sets no class-level default:
 [`AppSync`](../apps/index.md#synchronous-apps) apps run their lifecycle hooks and handlers in a thread pool, without `async`/`await`. `self.store.sync` exposes the same methods as plain synchronous calls:
 
 ```python
-self.store.sync.set("temp", reading, ttl=300)
-val = self.store.sync.get("temp")
+--8<-- "pages/core-concepts/store/snippets/store_sync.py:sync"
 ```
 
 `self.store.sync` opens its own connection to the same SQLite file — it works from `AppSync` handlers, but calling it from inside a running event loop raises `RuntimeError`, matching the safety contract of `self.bus.sync`, `self.scheduler.sync`, and `self.api.sync`.

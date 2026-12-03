@@ -12,7 +12,7 @@ An app block requires `filename` and `class_name`, and its `config` must set an 
 --8<-- "pages/core-concepts/configuration/snippets/single_instance.toml"
 ```
 
-The app key (`presence` here) also names the app's [store directory](../store/index.md#instance-scoped-directories), so it must be a single path segment. Letters, digits, `_`, and `-` are always safe. A key containing `.` must be quoted (`[hassette.apps."my.app"]`), or TOML reads it as nested tables. Keys that are empty, contain `/` or `\`, start with a Windows drive letter like `C:`, or are exactly `.` or `..` are rejected at startup. The key `__hassette__` and keys starting with `__hassette__.` are reserved for the framework.
+The app key (`presence` here) also names the app's [store directory](../store/index.md#instance-scoped-directories) by default, and an explicit [`store_key`](../store/index.md#instance-scoped-directories) replaces it there. The key must be a single path segment. Letters, digits, `_`, and `-` are always safe. A key containing `.` must be quoted (`[hassette.apps."my.app"]`), or TOML reads it as nested tables. Keys that are empty, contain `/` or `\`, start with a Windows drive letter like `C:`, or are exactly `.` or `..` are rejected at startup. The key `__hassette__` and keys starting with `__hassette__.` are reserved for the framework.
 
 `enabled` disables the app without removing the config block when set to `false`. `autostart` controls whether the app starts when Hassette starts — it defaults to `true`. `display_name` sets a friendly label for logs; it defaults to the app key (`presence` in the block above).
 
@@ -59,7 +59,7 @@ lights = ["light.entry"]
 ```
 
 !!! note "Two TOML paths, two purposes"
-    App registration fields (`filename`, `class_name`, `app_dir`, `enabled`, `autostart`, `display_name`, `description`, `store_key`, `store_shared`) live at `[hassette.apps.<key>]`. App configuration fields, including `instance_name`, live at `[hassette.apps.<key>.config]`. An app config value placed directly under `[hassette.apps.<key>]` stops Hassette at startup with the [unknown-key error](../configuration/index.md#unknown-keys), so every config value goes under `config`.
+    App registration fields (`filename`, `class_name`, `app_dir`, `enabled`, `autostart`, `display_name`, `description`, `store_key`, `store_shared`) live at `[hassette.apps.<key>]`. App configuration fields, including `instance_name`, live at `[hassette.apps.<key>.config]`. An app config value placed directly under `[hassette.apps.<key>]` stops Hassette at startup with the [unknown-key error](../configuration/index.md#unknown-keys). A registration field name such as `enabled` placed at the entry level sets that registration field, even when the app's `AppConfig` declares a field with the same name, so put every config value under `config`.
 
 Environment variables override individual `config` values at startup on an app with a single `config` table. The pattern is `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>`. For example, `HASSETTE__APPS__PRESENCE__CONFIG__MOTION_SENSOR=binary_sensor.hall_v2` overrides `motion_sensor` for the `presence` app. Environment variable values take precedence over TOML.
 
