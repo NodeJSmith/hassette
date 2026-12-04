@@ -579,6 +579,31 @@ async def test_predicate_exception_records_failure_and_does_not_run(
     assert any(j is job for j in remaining), "One-shot job should remain registered after a predicate failure"
 
 
+async def test_predicate_exception_note_reaches_error_message(
+    hassette_with_scheduler: HassetteHarness,
+) -> None:
+    """A note on a predicate's exception is recorded in ``error_message`` after the message."""
+
+    async def target() -> None:
+        pass
+
+    def bad_predicate() -> bool:
+        exc = ValueError("boom")
+        exc.add_note("predicate context")
+        raise exc
+
+    executor = hassette_with_scheduler.mock_executor
+    executor.enqueue_record.reset_mock()
+
+    job = await hassette_with_scheduler.scheduler.run_in(
+        target, delay=10, name="predicate_note_job", where=bad_predicate
+    )
+    await hassette_with_scheduler.scheduler_service.dispatch_and_log(job)
+
+    record = executor.enqueue_record.call_args[0][0]
+    assert record.error_message == "boom\npredicate context"
+
+
 async def test_predicate_receives_scheduled_job(hassette_with_scheduler: HassetteHarness) -> None:
     """A one-arg predicate receives the Job instance and can inspect its kwargs."""
     job_ran = asyncio.Event()
