@@ -265,7 +265,7 @@ If the container isn't running, `docker compose run --rm --entrypoint hassette h
 
 ### Unknown Keys
 
-**Unknown keys are startup errors.** A `HASSETTE__*` environment variable or `hassette.toml` key that matches no setting stops `hassette run` with exit code 78. Earlier versions ignored these silently. App definitions aren't checked: `[hassette.apps.<key>]` tables and `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides keep working as before.
+**Unknown keys are startup errors.** A `HASSETTE__*` environment variable or `hassette.toml` key that matches no setting stops `hassette run` with exit code 78. Earlier versions ignored these silently. App definitions are checked too. Each key in a `[hassette.apps.<key>]` table must be an [app registration field](../core-concepts/apps/configuration.md#passing-configuration), and so must the `<FIELD>` in each `HASSETTE__APPS__<APP_KEY>__<FIELD>` variable. Any other key stops startup. Only the app's own `config` table and its `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides go unchecked.
 
 **Retired items** fail as unknown keys. `config_dir` in a config file is the exception: it fails with its own message. Both exit with code 78. Replace each one:
 
