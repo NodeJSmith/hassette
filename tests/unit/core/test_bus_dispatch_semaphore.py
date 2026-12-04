@@ -200,8 +200,8 @@ async def test_drop_newest_skips_handler_when_saturated() -> None:
 
     assert not handler_invoked, "DROP_NEWEST handler must not be invoked under saturation"
     assert listener.invoker.backpressure_dropped == 1, "backpressure_dropped must increment by one per dropped event"
-    assert svc._dispatch_pending == 0
-    assert svc._dispatch_idle_event.is_set()
+    assert svc.dispatch_tracker.pending_tasks == 0
+    assert svc.dispatch_tracker.is_idle
 
     svc._dispatch_semaphore.release()
 
@@ -293,7 +293,7 @@ async def test_block_listener_blocks_then_runs_under_saturation() -> None:
 
 
 async def test_drop_newest_does_not_perturb_dispatch_idle() -> None:
-    """A dropped event leaves _dispatch_pending unchanged and await_dispatch_idle returns."""
+    """A dropped event leaves the pending-task count unchanged and await_dispatch_idle returns."""
     svc = make_bus_service(max_concurrent_dispatches=1)
     await svc._dispatch_semaphore.acquire()
 
@@ -301,13 +301,13 @@ async def test_drop_newest_does_not_perturb_dispatch_idle() -> None:
     svc.router.add_route(listener.topic, listener)
     svc._dispatch = MagicMock()
 
-    pending_before = svc._dispatch_pending
-    idle_was_set = svc._dispatch_idle_event.is_set()
+    pending_before = svc.dispatch_tracker.pending_tasks
+    idle_was_set = svc.dispatch_tracker.is_idle
 
     await asyncio.wait_for(svc.dispatch("test.topic", make_mock_event()), timeout=TEST_TIMEOUT)
 
-    assert svc._dispatch_pending == pending_before
-    assert svc._dispatch_idle_event.is_set() == idle_was_set
+    assert svc.dispatch_tracker.pending_tasks == pending_before
+    assert svc.dispatch_tracker.is_idle == idle_was_set
 
     # await_dispatch_idle must return immediately (does not hang).
     await asyncio.wait_for(svc.await_dispatch_idle(timeout=TEST_TIMEOUT), timeout=TEST_TIMEOUT)
@@ -363,5 +363,5 @@ async def test_queued_factory_rejected_at_drain_releases_its_dispatch_slot() -> 
 
     await asyncio.wait_for(svc.await_dispatch_idle(timeout=TEST_TIMEOUT), timeout=TEST_TIMEOUT)
 
-    assert svc._dispatch_pending == 0
+    assert svc.dispatch_tracker.pending_tasks == 0
     await assert_all_slots_reacquirable(svc, 2)

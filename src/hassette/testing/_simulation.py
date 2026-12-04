@@ -731,11 +731,9 @@ class SimulationMixin:
                     if still_pending:
                         self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)
 
-                # Step 3: stability check via await_dispatch_idle, which has its own 5ms anyio
-                # stability window. No-op when dispatch is already idle; re-runs the stability
-                # check if new events arrived during step 2. Re-check the deadline first —
-                # passing timeout=0 collapses the 5ms anyio window to nothing, defeating the
-                # whole point of using await_dispatch_idle here.
+                # Step 3: wait again for dispatch, which covers events the step-2 tasks sent
+                # (await_dispatch_idle counts each from send_event). Re-check the deadline first so
+                # an expired drain raises its own diagnostic rather than await_dispatch_idle's.
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)

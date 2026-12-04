@@ -189,8 +189,6 @@ class SingleExceptionApp(App[DrainTestConfig]):
 
     async def _crashing_work(self) -> None:
         # Sleep briefly so the task is still in-flight when the drain's Step 2 runs.
-        # The drain's await_dispatch_idle has a 5ms stability window; sleeping 20ms
-        # ensures the task is still pending when pending_tasks() is called.
         await asyncio.sleep(0.02)
         raise ValueError("boom")
 
@@ -346,13 +344,9 @@ def test_drain_uses_public_accessors_not_private_attributes() -> None:
     against future refactoring that re-introduces private attribute access.
     """
     source = inspect.getsource(AppTestHarness.drain_task_bucket)
-    assert "_dispatch_pending" not in source, (
-        "drain_task_bucket must not access bus_service._dispatch_pending directly; "
-        "use bus_service.dispatch_pending_count"
-    )
-    assert "_dispatch_idle_event" not in source, (
-        "drain_task_bucket must not access bus_service._dispatch_idle_event directly; "
-        "use bus_service.is_dispatch_idle or await_dispatch_idle()"
+    assert "dispatch_tracker" not in source, (
+        "drain_task_bucket must not reach into bus_service.dispatch_tracker; "
+        "use bus_service.dispatch_pending_count, is_dispatch_idle or await_dispatch_idle()"
     )
     assert "task_bucket._tasks" not in source, (
         "drain_task_bucket must not access app.task_bucket._tasks directly; use app.task_bucket.pending_tasks()"

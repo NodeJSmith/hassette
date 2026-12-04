@@ -2,16 +2,13 @@
 
 Tests cover:
 
-- ``is_dispatch_idle`` — returns True when ``_dispatch_idle_event`` is set,
-  False when it is cleared.
-- ``dispatch_pending_count`` — returns the current value of ``_dispatch_pending``.
+- ``is_dispatch_idle`` — reports the bus's ``DispatchTracker`` idle state.
+- ``dispatch_pending_count`` — reports the tracker's pending handler-task count.
 
 These properties are the recommended public surface for drain helpers and test
-infrastructure. The tests verify that they delegate to the correct private fields
-without adding any extra logic.
+infrastructure. The counting itself is covered in ``test_dispatch_tracker.py``.
 """
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -30,105 +27,21 @@ def bus_service() -> BusService:
     return BusService(hassette, stream=stream, executor=executor)
 
 
-def test_is_dispatch_idle_true_when_no_pending(bus_service: BusService) -> None:
-    """is_dispatch_idle is True when the idle event is set (no dispatches in flight).
-
-    BusService initialises with the idle event set, so a fresh instance must
-    report idle.
-
-    Direct private access is acceptable here — we are testing that the public
-    properties delegate correctly to these fields. Production code must use
-    ``is_dispatch_idle`` and ``dispatch_pending_count``.
-    """
-    assert bus_service._dispatch_idle_event.is_set()
+def test_fresh_service_is_idle_with_nothing_pending(bus_service: BusService) -> None:
+    """A freshly constructed BusService reports idle with no pending dispatch tasks."""
     assert bus_service.is_dispatch_idle is True
-
-
-def test_is_dispatch_idle_false_when_event_is_cleared(bus_service: BusService) -> None:
-    """is_dispatch_idle is False when the idle event has been cleared.
-
-    Simulates the state during an active dispatch by clearing the event
-    directly, matching what BusService.dispatch() does internally.
-    """
-    bus_service._dispatch_idle_event.clear()
-    assert bus_service.is_dispatch_idle is False
-
-
-def test_is_dispatch_idle_delegates_to_event_not_pending_count(bus_service: BusService) -> None:
-    """is_dispatch_idle reads _dispatch_idle_event, not _dispatch_pending.
-
-    Verifies that the property is a pure delegate — setting pending to 0
-    while the event is cleared still returns False (event is authoritative).
-    """
-    bus_service._dispatch_idle_event.clear()
-    bus_service._dispatch_pending = 0
-    # Event is cleared, so idle must be False regardless of the counter
-    assert bus_service.is_dispatch_idle is False
-
-    # Setting the event makes it True again
-    bus_service._dispatch_idle_event.set()
-    assert bus_service.is_dispatch_idle is True
-
-
-def test_dispatch_pending_count_zero_for_fresh_service(bus_service: BusService) -> None:
-    """dispatch_pending_count is 0 for a freshly constructed BusService."""
     assert bus_service.dispatch_pending_count == 0
 
 
-def test_dispatch_pending_count_reflects_current_value(bus_service: BusService) -> None:
-    """dispatch_pending_count returns the current value of _dispatch_pending."""
-    bus_service._dispatch_pending = 3
-    assert bus_service.dispatch_pending_count == 3
+def test_accessors_report_the_dispatch_tracker(bus_service: BusService) -> None:
+    """is_dispatch_idle and dispatch_pending_count follow the tracker as tasks start and finish."""
+    tracker = bus_service.dispatch_tracker
+    tracker.task_started()
+    tracker.task_started()
+    assert bus_service.is_dispatch_idle is False
+    assert bus_service.dispatch_pending_count == 2
 
-    bus_service._dispatch_pending = 0
-    assert bus_service.dispatch_pending_count == 0
-
-
-def test_dispatch_pending_count_tracks_increments(bus_service: BusService) -> None:
-    """dispatch_pending_count updates as _dispatch_pending changes."""
-    for expected in range(1, 6):
-        bus_service._dispatch_pending = expected
-        assert bus_service.dispatch_pending_count == expected
-
-
-def test_is_dispatch_idle_is_authoritative_over_pending_count(bus_service: BusService) -> None:
-    """is_dispatch_idle reads the idle event, not the pending counter.
-
-    When the event is set but _dispatch_pending is non-zero, the property must
-    still return True — the event is the authoritative idle signal. This covers
-    the inverse inconsistency case where a counter drift or concurrent update
-    could produce a misleading False result if the wrong field were consulted.
-    """
-    # Set up the inconsistent state: counter says "busy", event says "idle"
-    bus_service._dispatch_pending = 1
-    bus_service._dispatch_idle_event.set()
-    # Event is authoritative: is_dispatch_idle should be True
+    tracker.task_finished()
+    tracker.task_finished()
     assert bus_service.is_dispatch_idle is True
-    # Counter is still 1 but is not authoritative for the idle check
-    assert bus_service.dispatch_pending_count == 1
-
-
-@pytest.mark.parametrize(
-    ("initial_pending", "expected_pending", "expected_idle_set"),
-    [
-        pytest.param(0, 0, True, id="underflow_clamps_to_zero"),
-        pytest.param(3, 2, False, id="normal_decrement"),
-        pytest.param(1, 0, True, id="sets_idle_at_zero"),
-    ],
-)
-def test_on_dispatch_done(
-    bus_service: BusService, initial_pending: int, expected_pending: int, expected_idle_set: bool
-) -> None:
-    """on_dispatch_done decrements the pending counter and sets idle only when it reaches 0.
-
-    Covers the underflow-clamp case (counter already 0), a normal decrement (counter stays
-    positive), and the transition-to-idle case (counter reaches exactly 0).
-    """
-    bus_service._dispatch_pending = initial_pending
-    bus_service._dispatch_idle_event.clear()
-
-    task = MagicMock(spec=asyncio.Task)
-    bus_service.on_dispatch_done(task)
-
-    assert bus_service._dispatch_pending == expected_pending
-    assert bus_service._dispatch_idle_event.is_set() is expected_idle_set
+    assert bus_service.dispatch_pending_count == 0

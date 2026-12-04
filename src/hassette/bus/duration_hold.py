@@ -239,7 +239,7 @@ class DurationHoldManager:
 
         Route insertion is synchronous — the cancel-listener is immediately
         routable when this method returns. No background task is spawned for
-        route insertion; ``_dispatch_pending`` is not incremented.
+        route insertion; the bus's ``DispatchTracker`` does not count it.
 
         Properties:
         - Uses ``source_tier="framework"`` (filtered from user-facing counts).
@@ -268,7 +268,7 @@ class DurationHoldManager:
             handler=cancel_handler,
         )
 
-        # Sync route insertion — no task spawn, no _dispatch_pending tracking.
+        # Sync route insertion — no task spawn, nothing for the DispatchTracker to count.
         self.router.add_route(cancel_listener.topic, cancel_listener)
 
         def unsubscribe() -> None:

@@ -8,11 +8,13 @@ paths:
 ## Available fixtures (this directory's conftest.py)
 
 - `bus_harness` — yields `(HassetteHarness, Hassette, Bus)` with bus + scheduler + state_proxy + state_registry wired, state proxy marked ready, and a stubbed API (`get_states_raw` returns `[]`)
+- `hold_clock` — a `HoldClock` that replaces `duration_timer.sleep_for_hold`, so a duration hold ends only when the test calls `hold_clock.advance(seconds)`. New duration-hold tests use it: with a real-time hold, a loop stall can fire a "must not fire" timer. Send the trigger with `send_state_change` (which returns once the hold is armed) before advancing. A test that never advances, because a cancel ends its hold, requests it with `@pytest.mark.usefixtures("hold_clock")`. `hold_clock.deadlines()` lists the armed holds' deadlines.
 
 ## Shared helpers
 
 - `from hassette.testing import HassetteHarness` — builder used directly by `bus_harness`; seed state via `harness.seed_state()`
 - This directory's `helpers.py` also exposes `seed`, `fire`, `pump_event_loop`, `ENTITY`, and `EVENT_LOOP_YIELDS` — shared by `test_execution_modes.py` and `test_execution_modes_guards.py` for overlap-mode dispatch tests.
+- `get_duration_timer(harness, entity_id)` / `wait_for_timer_completed(timer)` — look up a duration listener's `DurationTimer` and await its current cycle's `completed` event (fired or cancelled).
 - `seed(harness, entity_id, state_value, *, attributes=None, last_changed=None)` — widened to accept optional `attributes`/`last_changed`, forwarded to `make_state_dict`. Used where a test only needs entity_id/state_value/attributes/last_changed instead of building a full state dict and calling `harness.seed_state()` directly.
 - `make_collector(hassette)` — returns `(handler, received, fired)`: an async handler that appends every received `RawStateChangeEvent` to `received` and signals `fired` (an `asyncio.Event`) via `hassette.task_bucket.post_to_loop` each time it runs. Replaces the repeated list+Event+handler+`wait_for` boilerplate. Only usable for `on_state_change`/`on_attribute_change` registrations — the handler is hard-typed to `RawStateChangeEvent`, so it does not fit `bus.on(topic=...)` registrations with other payload types or `on_error` callback patterns (confirmed by trial adoption during design; see `design/specs/097-dedupe-bus-test-scaffolding/design.md`). Currently adopted only in `test_bus_duration.py` and `test_bus_immediate.py`.
 - `make_gated_handler()` — returns `(handler, record)` where `record` is a `GatedHandlerRecord` (`gate`, `started`, `cancelled`, `completed`). The handler increments `record.started` and blocks on `record.gate` until the test calls `record.gate.set()`; if cancelled while waiting it increments `record.cancelled` and re-raises, otherwise it increments `record.completed`. Covers the gated started-counter shape used by `mode="single"`/`"restart"`, `debounce`, `duration`-hold, and live-execution-count tests — simpler callers just never read `cancelled`/`completed`. Does not fit the concurrency-peak shape (see `make_gated_concurrency_handler` below). Adopted in `test_execution_modes.py` (`test_single_runs_once_and_suppresses_refire`, `test_restart_cancels_first_and_runs_second`, `test_debounce_with_single_composes`, `test_duration_hold_with_single_guards_at_expiry`) and `test_execution_modes_guards.py` (`test_live_execution_counts_snapshot_keyed_by_db_id`).
@@ -25,10 +27,12 @@ paths:
 
 These live at module scope in their own test file, not in `helpers.py` — a reader scanning `helpers.py` alone won't find them. Each collapses a setup pattern specific to that one file:
 
+- `test_bus_error_handler_combos.py` — `hold_on_and_wait_for_error(harness, hold_clock, collector)`: turns `light.kitchen` on, advances the hold and waits for the collector, the trigger tail shared by the four duration error-handler tests.
 - `test_bus_error_handler_combos.py` — `make_error_collector_pair()`: builds the `(app_level, per_listener)` `_ErrorCollector()` pair used by the three tests proving a per-listener `on_error` handler takes precedence over an app-level one.
 
 ## Key conventions
 
 - `bus_harness` starts and stops the harness itself (`await harness.start()` / `await harness.stop()`) — don't wrap it in another harness context manager.
-- `DURATION = 0.2` (200ms) is the module's standard short wait for debounce/throttle timing assertions.
+- `DURATION = 0.2` (200ms) is the module's standard short wait for debounce/throttle timing assertions. Duration-hold tests use it as a virtual hold length on `hold_clock`, not a real wait.
+- `send_state_change` / `await_dispatch_idle` return once every event sent so far has been dispatched and its handler tasks finished: the bus counts each event from `Hassette.send_event`, so no settle sleep is needed after a send.
 - Many registration "arrange" blocks (`bus.on_state_change(...)`/`bus.on_attribute_change(...)`) and "trigger, wait, assert one fire" tails in `test_bus_duration.py`, `test_bus_immediate.py`, and `test_bus_error_handler_combos.py` are wrapped in `# dup-ignore-start`/`# dup-ignore-end` markers rather than extracted into helpers — each test's specific entity/predicate/duration/once/on_error kwargs (and, for tail blocks, its fire-count assertion) are the actual point of that test, and a shared helper would need as many parameters as the registration call itself. See `design/specs/097-dedupe-bus-test-scaffolding/design.md` (FR#12) for the full accounting.

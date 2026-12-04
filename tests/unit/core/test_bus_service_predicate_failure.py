@@ -144,8 +144,6 @@ class TestDispatchPredicateRecordingIsolation:
         bs._dispatch_semaphore = MagicMock()
         bs._dispatch_semaphore.locked.return_value = False
         bs._dispatch_semaphore.acquire = AsyncMock()
-        bs._dispatch_pending = 0
-        bs._dispatch_idle_event = MagicMock()
 
         def raising_pred(_ev: object) -> bool:
             raise ValueError("pred boom")

@@ -118,6 +118,17 @@ async def test_failed_startup_close_leaves_a_draining_bus_streams_open(hassette_
     assert hassette_instance.event_streams_closed is True
 
 
+async def test_failed_startup_close_forgets_events_sent_before_the_drain_loop(hassette_instance: Hassette) -> None:
+    """Events counted before a drain loop that never ran won't be dispatched, so they don't keep the bus busy."""
+    bus = hassette_instance.bus_service
+    await hassette_instance.send_event(make_hassette_event())
+    assert not bus.is_dispatch_idle
+
+    await bus.close_streams_unless_draining()
+
+    assert bus.is_dispatch_idle
+
+
 async def test_bus_drain_loop_closes_streams_on_a_requested_stop(hassette_instance: Hassette) -> None:
     """Every drain-loop exit closes the streams, a requested stop included: nothing would deliver a later event."""
     bus = hassette_instance.bus_service

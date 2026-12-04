@@ -19,7 +19,7 @@ or can the timing window allow both paths to write?
 `src/hassette/bus/listeners.py`. The sealed-bucket path during force-terminal
 teardown intentionally leaves the guard unreleased (documented as an accepted
 gap). Does any change make the sealed path reachable *outside* force-terminal
-teardown, or regress the normal unsealed drain of `_dispatch_pending` futures?
+teardown, or regress the normal unsealed drain of the dispatch tasks `DispatchTracker` counts?
 
 ## Backpressure vs Execution Mode Telemetry
 `backpressure` gates at the dispatch semaphore in
