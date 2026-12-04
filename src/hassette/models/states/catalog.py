@@ -1,6 +1,6 @@
 """State-class catalog: domain → BaseState subclass mapping.
 
-This leaf module owns the STATE_CATALOG dict, register_state_converter, resolve, and
+This leaf module owns the _STATE_CATALOG dict, register_state_converter, resolve, and
 StateKey. It imports nothing from hassette.conversion — it sits below the conversion
 layer in the package DAG so that models/states can be imported without pulling in conversion.
 
@@ -55,12 +55,12 @@ def resolve(*, domain: Hashable | None = None) -> type["BaseState"] | None:
     return _STATE_CATALOG.get(StateKey(domain=domain))
 
 
-def snapshot_catalog() -> "dict[StateKey, type[BaseState]]":
+def snapshot_catalog() -> dict[StateKey, type["BaseState"]]:
     """Return a shallow copy of the current catalog state."""
     return dict(_STATE_CATALOG)
 
 
-def restore_catalog(snap: "dict[StateKey, type[BaseState]]") -> None:
+def restore_catalog(snap: dict[StateKey, type["BaseState"]]) -> None:
     """Replace the catalog contents with a previously captured snapshot."""
     # In-place clear+update (not a rebind), so every module-level importer of
     # _STATE_CATALOG keeps seeing the same live dict.

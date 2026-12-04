@@ -32,7 +32,8 @@ from pydantic import AliasChoices, Field
 from whenever import Date, ZonedDateTime
 
 from hassette.const.sensor import DEVICE_CLASS, NON_NUMERIC_DEVICE_CLASSES
-from hassette.models.states.sensor import SensorState
+
+from .sensor import SensorState
 
 _KNOWN_DEVICE_CLASSES: frozenset[str] = frozenset(get_args(DEVICE_CLASS))
 """Every `SensorDeviceClass` member, generated from HA core. Used to normalize an unknown
