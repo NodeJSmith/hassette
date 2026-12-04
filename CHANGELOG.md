@@ -5,6 +5,83 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.69.0](https://github.com/NodeJSmith/hassette/compare/v0.68.0...v0.69.0) (2026-12-04)
+
+App data moves from `self.cache` to `self.store`, saved as JSON instead of pickle. Declared entity values and the stores get their own files that survive a `hassette.db` reset, and the Home Assistant add-on keeps them in its config folder, where you can reach them. Several breaking changes below need a rename or a config edit before you upgrade.
+
+### Breaking Changes
+
+- **`self.cache` is now `self.store`, and values are saved as JSON.** (#4573)
+  - Rename `self.cache` to `self.store`, the `hassette.cache` package to `hassette.store`, `AsyncCache` to `AsyncStore` and `SyncCache` to `SyncStore`.
+  - Rename the TOML keys `cache_key`, `cache_shared` and `default_cache_ttl` to `store_key`, `store_shared` and `default_store_ttl`. The same goes for their environment variables. An old key stops startup on every route (TOML tables, `HASSETTE__APPS__<KEY>__<FIELD>` variables and JSON-object env values). `cache_key` gets no did-you-mean hint, so rename it to `store_key` yourself.
+  - A class attribute `default_cache_ttl` on an app is silently unused. Rename it to `default_store_ttl`.
+  - Stores now live at `data_dir/<store_key>/store/store.db` and start empty. Pickled values are not migrated. The old `cache/cache.db` files are left in place; delete them once you won't roll back.
+  - To roll back, revert the `store_*` keys to `cache_*`. The old files are read again. Until you do, apps that share a key open their own stores.
+  - Values are stored as JSON and read back as JSON (`dict`, `list`, `str`, numbers, `bool`, `None`). `set()` serializes models, dataclasses, sets, tuples, enums and `whenever` types for you, and raises `TypeError` naming the key and type for a value it can't serialize. To get a rich value back, rebuild it with `model_validate` or a `TypeAdapter`. A row whose bytes aren't JSON raises `ValueError` naming the key, and the row is kept instead of being deleted.
+  - `DummyCache`, `DummySyncCache`, `CacheProtocol`, the `dummy_cache` fixture and `App(cache=...)` are removed. Seed a store with `AppTestHarness(..., store={...})`, use a standalone `AsyncStore` on a temp path, and type helper code against `AsyncStore` or `SyncStore`.
+- **A corrupt or newer store file is refused instead of deleted.** (#4545) The app store (`self.store`, called `self.cache` in earlier releases) used to delete and recreate a file SQLite reported as corrupt. `initialize()`, which the framework runs at app start, now raises `hassette.exceptions.StoreRefusedError` for a file SQLite reports as corrupt or not a database, or one written by a newer Hassette. The app fails to start with the file's path and the reason, and the file is left in place. To recover, stop Hassette, then restore the file from a backup or delete it; a deleted file starts the store empty. Two related changes: the per-open `PRAGMA integrity_check` is replaced by a cheap read check, so damage deeper in a table surfaces as a `sqlite3.DatabaseError` on the `get` or `set` that reaches it; and the store now uses `synchronous = NORMAL`, so after a power cut or OS crash the last few `set()` calls can roll back.
+- **Declared switch, sensor and binary sensor values reset once on upgrade, and move to `hassette-state.db`.** (#4549) Migration 031 drops `integration_entities` from `hassette.db`, and apps set their values again at the first start. Values now live in `data_dir/hassette-state.db` (plus its `-wal` and `-shm` files), so your own backups must include them. Rolling back to an earlier release requires deleting `hassette.db`, telemetry history included, because the older code refuses a newer schema.
+- **In the Home Assistant add-on, `hassette-state.db` and app stores move to the add-on config folder.** (#4583) They now live in `/config/data` inside the container, which is `app_configs/<repo>_hassette/data/` from Samba or Studio Code Server, instead of the private `/data`. Files written to `/data` by unreleased builds are not moved. The telemetry database and uv cache stay in `/data`, and plain Docker images keep `/data`.
+- **`database.shutdown_snapshot_path` is removed.** (#4566) Hassette no longer writes a copy of `hassette.db` when it shuts down. A config that still sets the key loads without error, but the setting does nothing. Docker and pip installs that relied on it for backups should back up the stopped database file instead.
+- **`WriteQueueUnavailableError` no longer subclasses `RuntimeError`, and has moved.** (#4579) Code that catches it with `except RuntimeError` must catch `WriteQueueUnavailableError` itself. Import it from `hassette.exceptions` (or `hassette.exceptions.storage`); `from hassette.exceptions.apps import WriteQueueUnavailableError` now raises `ImportError`.
+- **`ResourceNotReadyError` is no longer importable from `hassette.exceptions.apps`.** (#4591) Import it from `hassette.exceptions` (or `hassette.exceptions.state`) instead.
+
+### For App Authors: You Can Now Delete
+
+- **Sleeps or extra `await asyncio.sleep(0)` yields after `simulate_*` calls or harness drains in your tests, and retry loops that poll until a handler has run or a `duration=` hold has started.** `AppTestHarness` drains could return before a just-sent event's handlers had run or its duration timers had armed, so tests added waits to compensate. A drain now returns only once every event sent so far has been dispatched and no handler task is pending. Remove the waits and assert straight after the drain. (#4590)
+- **Handlers that read the new value from `event.payload.data.new_state` only because `self.states` might still hold the old one, or that re-fetch with `self.api.get_state(...)` inside a `state_changed` handler.** The state cache now updates before any `state_changed` handler runs, so `self.states` is current inside entity-topic, domain-wildcard and base-topic handlers, and a removed entity is already gone from it. Handlers still run as separate tasks, so under back-to-back events a handler can see a later event's state. Use `event.payload.data.new_state` (or `D.StateNew`) when you need the exact value for that event. (#4567)
+
+### App Data / Store
+
+- Stores get their own `AsyncStore` and `SyncStore` types that work on any path, so you can use one outside an app. `AppTestHarness(..., store={key: value})` writes its seeds through the real `set()` before the app starts, so `on_initialize` reads them, and `harness.app.store` reads and writes during a test. A new empty store logs `Created empty store at <path>` once. (#4573)
+- A refused store file's error names the file, says what is wrong and how to recover, and the troubleshooting page quotes the log lines. The `reason` attribute is unchanged. (#4545, #4548)
+- A cancelled `AsyncStore.initialize()` now closes its connections, so it can't keep the write lock. (#4573)
+
+### App-Declared Entities
+
+- Declared switch, sensor and binary sensor values are kept in a separate `data_dir/hassette-state.db`, so deleting `hassette.db` to recover from a bad telemetry database no longer resets them. Values are committed with `synchronous = FULL` before they are published to Home Assistant, so a committed value survives a power cut. Instances that leave the config and later return get their values back. (#4549)
+- If `hassette-state.db` is corrupt or written by a newer Hassette, it is refused in place: one ERROR is logged, the file is left untouched, and only apps that declare entities fail to start. Apps that declare none keep running. Troubleshooting has an "Entity State File Refused" entry with recovery steps for bare hosts, Docker and the add-on. (#4549)
+
+### Add-on
+
+- Backups carry consistent copies of the owned state. The add-on's `backup_pre` hook snapshots `hassette-state.db` and each app's `store.db` with SQLite's online backup API, writing `hassette-state.snapshot.db` and `store.snapshot.db` beside the live files. At start, `run.sh` restores any owned file whose live file is missing from its snapshot. If a file can't be snapshotted, the hook exits 1 and names it, so a backup never looks fine while holding stale state. (#4566, #4573)
+- Back up while the add-on is running: a backup of a stopped add-on carries the snapshots from its last running backup. The add-on's `backup_exclude` list is updated separately in hassette-addon. (#4566)
+- `hassette.db` gets no snapshot, because it holds telemetry that rebuilds. The old `/data/backup/hassette-snapshot.db` is deleted once at start. (#4566)
+- With the files in the config folder, you can fix a refused file by hand from Samba, the editor add-ons or the terminal add-ons. Deleting only the live files restores the last backup's `.snapshot.db` on the next start; delete the snapshot too to start empty. The refusal messages name the `-wal` and `-shm` files. (#4583)
+
+### Test Utilities
+
+- `AppTestHarness` drains and the bus test helpers now wait for events still in transit. Previously an event counted only once its handler task was spawned, and a fixed 5 ms sleep covered the gap, so a loop stall could return the drain before handlers had run or duration timers had armed. (#4590)
+
+### Bus
+
+- `state_changed` handlers see a current `self.states`. The bus updates the state cache before it dispatches each Home Assistant `state_changed` event, matching Home Assistant core, AppDaemon and NetDaemon. A cache write that raises is logged and the event is still dispatched, and removals reach handlers too. (#4567)
+- Listener priority is removed: `Bus(priority=)`, `ListenerOptions.priority`, `ListenerSummary.priority` in the web API, and the UI chip. It was never exposed to apps, and migration 032 drops `listeners.priority`. The released client handles responses without the field. (#4567)
+
+### API
+
+- `HistoryEntry` can be imported from the top-level package: `from hassette import HistoryEntry`, next to `ServiceResponse`. (#4560)
+
+### Error Handling
+
+- `ListenerNameRequiredError`'s message no longer shows an `on_state_change(...)` example, since the error is raised for every listener kind. (#4548)
+- The fire-and-forget write-queue paths (API write recorder, session manager, command executor, log persistence) now catch `WriteQueueUnavailableError` precisely. An unrelated `RuntimeError` raised there is no longer swallowed as a dropped write. (#4579)
+
+### Bug Fixes
+
+- Several instances sharing a `store_key` no longer fail to start when they open a new store file at the same time. SQLite fails the WAL switch with `database is locked` without waiting out the busy timeout, so one instance failed. Hassette now retries a busy pragma until the busy timeout passes. `hassette-state.db` and `hassette.db` use the same retry. (#4585)
+
+### Documentation
+
+- Each Hassette exception's docstring now says when it is raised. `OutcomeUnknownError` notes that on REST a connect, DNS lookup or connection-pool wait timeout raises `ResponseTimeoutError`, even though nothing was sent. (#4548)
+- `BaseEntity` docstrings are corrected: `_get_or_create_sync` raises only when one instance is asked for a facade class different from the cached one, a subclass that doesn't override `sync` gets its parent's facade, and `refresh` documents its `RuntimeError`. (#4580)
+- The declared entities page says the Hassette integration must be installed and paired first, shows `add_button(..., mode="queued")`, and names `DEVICE_CLASS` and `NON_NUMERIC_DEVICE_CLASSES` in `hassette.const.sensor` for sensor device classes. (#4550)
+- The testing harness page shows the declarations behind its integration-entities example and which handle `set_unavailable()` belongs to. (#4574)
+- The standalone `AsyncStore` test example shows its imports and helper, so it can be copied as is. (#4584)
+- The store patterns page says a crash, power loss or hard kill skips `on_shutdown`, so a shutdown-only write loses that run's changes, and points counters at writing on every change. (#4569)
+- `name=` is documented as required for `bus.on()` and the `on_*` methods, not every registration. `wait_for` generates its own name. (#4551)
+- The AppDaemon migration guide maps `time_zone` to `timezone` and says the location keys and `use_dictionary_unpacking` have no equivalent. (#4565)
+
 ## [0.68.0](https://github.com/NodeJSmith/hassette/compare/v0.67.0...v0.68.0) (2026-11-30)
 
 App-declared entities can now be binary sensors, and an app can mark any declared switch, sensor or binary sensor unavailable while it keeps running. Home Assistant shows both once hass-hassette supports them.
