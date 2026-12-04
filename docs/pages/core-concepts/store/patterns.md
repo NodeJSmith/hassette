@@ -93,6 +93,16 @@ If values do not survive a restart, check six common causes:
 - **Store directory lacks write permissions.** Check `ls -la {data_dir}/{app_key}/{instance_name}/store/` — the Hassette process must own the directory.
 - **Stored value can't be serialized.** A value pydantic can't serialize raises `TypeError` at `set`, naming the key and the type. Locks, functions and plain classes with no pydantic support all raise it. An open file is the exception: it is stored as a list of its lines, which uses up the handle.
 
+### A Stored Value No Longer Fits Its Type
+
+A row written before the app's model changed, such as a renamed or newly required field, raises pydantic's `ValidationError` from a typed `get` or `get_or_set`. The error's note names the key. The row stays in place, and `get_or_set` doesn't call its creator, so the error repeats until the row is replaced. When the value can be recomputed, catch the error, delete the key and call again:
+
+```python
+--8<-- "pages/core-concepts/store/snippets/store_stale_row.py:recover"
+```
+
+A `ValidationError` whose note says "creator result for store key" is different: the creator itself returned something that doesn't fit `type`. Nothing was stored, so fix the creator rather than the row.
+
 ### Store Grows Large
 
 The store has no size limit, and nothing purges expired entries in the background. An expired entry is removed only when its key is next read. A `ttl` keeps stale values from being returned, but it frees the row only for keys read again. `await self.store.invalidate(*keys)` deletes keys that are no longer read. `await self.store.clear()` deletes all entries and reclaims disk space (it runs `VACUUM` and truncates the WAL after deleting, so the file actually shrinks).

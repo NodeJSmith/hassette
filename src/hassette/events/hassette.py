@@ -8,6 +8,7 @@ from hassette.events.base import Event, HassettePayload
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types import ResourceRole, Topic
 from hassette.utils import get_traceback_string
+from hassette.utils.exception_utils import exception_message
 
 if TYPE_CHECKING:
     from hassette.core.app_registry import StatusChange
@@ -19,7 +20,7 @@ def extract_exception_fields(
     """Extract (message, type_name, traceback) from an exception, or (None, None, None)."""
     if exception is None:
         return None, None, None
-    return str(exception), type(exception).__name__, get_traceback_string(exception)
+    return exception_message(exception), type(exception).__name__, get_traceback_string(exception)
 
 
 @dataclass(slots=True, frozen=True)

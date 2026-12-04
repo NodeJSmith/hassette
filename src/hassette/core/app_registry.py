@@ -20,7 +20,7 @@ from hassette.schemas.app_snapshots import (
     tally_app_statuses,
 )
 from hassette.types.enums import BlockReason
-from hassette.utils.exception_utils import get_traceback_string
+from hassette.utils.exception_utils import exception_message, get_traceback_string
 
 if TYPE_CHECKING:
     from hassette import AppConfig
@@ -184,7 +184,7 @@ class AppRegistry:
                 app=None,
                 status=ResourceStatus.FAILED,
                 error=error,
-                error_message=str(error),
+                error_message=exception_message(error),
                 error_traceback=get_traceback_string(error) if error.__traceback__ else None,
                 needs_restart=flag,
             )

@@ -2,9 +2,11 @@
 
 import dataclasses
 import enum
+import sqlite3
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -33,6 +35,15 @@ class StrictReading(BaseModel):
     value: float
     taken_at: Instant
     range: tuple[int, int]
+
+
+def write_expired_row(db_path: Path, key: str, blob: bytes) -> None:
+    """Write a row that expired ten seconds ago, bypassing the store's own serialization."""
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        conn.execute("INSERT OR REPLACE INTO store_entries VALUES (?, ?, ?)", (key, blob, time.time() - 10))
+    finally:
+        conn.close()
 
 
 def round_trip_cases() -> list[Any]:
@@ -137,3 +148,156 @@ def test_sync_typed_get_or_set_returns_the_typed_value(sync_store: SyncStore) ->
 
     assert created == LightSnapshot(5, (0, 0, 0))
     assert sync_store.get_or_set("snap", lambda: LightSnapshot(9, (9, 9, 9)), type=LightSnapshot) == created
+
+
+@pytest.mark.parametrize(
+    ("value", "value_type"),
+    [
+        pytest.param(TAKEN_AT, Instant | None, id="optional_present"),
+        pytest.param(None, Instant | None, id="optional_null"),
+        pytest.param("a", Literal["a", "b"], id="literal"),
+        pytest.param(None, None, id="none"),
+    ],
+)
+async def test_typed_get_accepts_non_class_type_forms(store: AsyncStore, value: Any, value_type: Any) -> None:
+    await store.set("key", value)
+
+    assert await store.get("key", default="missing", type=value_type) == value
+
+
+async def test_type_none_is_a_typed_read_not_an_untyped_one(store: AsyncStore) -> None:
+    await store.set("key", 5)
+
+    with pytest.raises(ValidationError):
+        await store.get("key", type=None)
+
+
+async def test_stored_null_raises_when_type_does_not_admit_none(store: AsyncStore) -> None:
+    await store.set("count", None)
+
+    with pytest.raises(ValidationError):
+        await store.get("count", default=0, type=int)
+
+    assert await store.get("missing", type=int) is None
+
+
+async def test_expired_row_that_would_not_fit_type_is_a_miss_and_deleted(store: AsyncStore) -> None:
+    write_expired_row(store.db_path, "people", b'"carol"')
+
+    assert await store.get("people", default="fallback", type=set[Person]) == "fallback"
+    assert await store.get("people", default="gone") == "gone"
+
+
+def test_sync_expired_row_that_would_not_fit_type_is_a_miss_and_deleted(sync_store: SyncStore) -> None:
+    write_expired_row(sync_store.db_path, "people", b'"carol"')
+
+    assert sync_store.get("people", default="fallback", type=set[Person]) == "fallback"
+    assert sync_store.get("people", default="gone") == "gone"
+
+
+async def test_creator_result_that_does_not_fit_type_raises_and_stores_nothing(store: AsyncStore) -> None:
+    async def bad_creator() -> Any:
+        return ["carol"]
+
+    async def fixed_creator() -> set[Person]:
+        return {Person.ANN}
+
+    with pytest.raises(ValidationError) as exc_info:
+        await store.get_or_set("people", bad_creator, type=set[Person])
+
+    assert any("creator result for store key 'people'" in note for note in exc_info.value.__notes__)
+    assert await store.get("people", default="nothing stored") == "nothing stored"
+    assert await store.get_or_set("people", fixed_creator, type=set[Person]) == {Person.ANN}
+
+
+def test_sync_creator_result_that_does_not_fit_type_raises_and_stores_nothing(sync_store: SyncStore) -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        sync_store.get_or_set("people", lambda: ["carol"], type=set[Person])
+
+    assert any("nothing was stored" in note for note in exc_info.value.__notes__)
+    assert sync_store.get("people", default="nothing stored") == "nothing stored"
+
+
+async def test_present_row_that_does_not_fit_type_raises_without_calling_creator(store: AsyncStore) -> None:
+    """A stale row is kept and raises; deleting the key lets the creator rebuild it."""
+    calls = 0
+
+    async def creator() -> set[Person]:
+        nonlocal calls
+        calls += 1
+        return {Person.BOB}
+
+    await store.set("people", ["carol"])
+
+    with pytest.raises(ValidationError) as exc_info:
+        await store.get_or_set("people", creator, type=set[Person])
+
+    assert calls == 0
+    assert any("Stored value for key 'people'" in note for note in exc_info.value.__notes__)
+    assert await store.get("people") == ["carol"]
+
+    await store.delete("people")
+    assert await store.get_or_set("people", creator, type=set[Person]) == {Person.BOB}
+    assert calls == 1
+
+
+def stored_expiry(db_path: Path, key: str) -> float | None:
+    conn = sqlite3.connect(db_path)
+    try:
+        return conn.execute("SELECT expires_at FROM store_entries WHERE key = ?", (key,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+async def test_typed_get_or_set_with_ttl_zero_deletes_the_row_even_when_the_result_does_not_fit(
+    store: AsyncStore,
+) -> None:
+    async def bad_creator() -> Any:
+        return ["carol"]
+
+    write_expired_row(store.db_path, "people", b'"stale"')
+
+    with pytest.raises(ValidationError):
+        await store.get_or_set("people", bad_creator, ttl=0, type=set[Person])
+
+    assert await store.get("people", default="gone") == "gone"
+
+
+def test_sync_typed_get_or_set_with_ttl_zero_stores_nothing(sync_store: SyncStore) -> None:
+    assert sync_store.get_or_set("people", lambda: {Person.BOB}, ttl=0, type=set[Person]) == {Person.BOB}
+    assert sync_store.get("people", default="gone") == "gone"
+
+
+async def test_typed_get_or_set_honours_a_default_ttl_of_zero(tmp_path: Path) -> None:
+    instance = AsyncStore(tmp_path / "store.db", default_ttl=0)
+    await instance.initialize()
+    try:
+
+        async def creator() -> set[Person]:
+            return {Person.ANN}
+
+        assert await instance.get_or_set("people", creator, type=set[Person]) == {Person.ANN}
+        assert await instance.get("people", default="gone") == "gone"
+    finally:
+        await instance.close()
+
+
+async def test_typed_get_or_set_stores_the_row_with_its_ttl(store: AsyncStore) -> None:
+    async def creator() -> set[Person]:
+        return {Person.ANN}
+
+    before = time.time()
+    await store.get_or_set("people", creator, ttl=60, type=set[Person])
+
+    expiry = stored_expiry(store.db_path, "people")
+    assert expiry is not None
+    assert before + 60 <= expiry <= time.time() + 60
+
+
+def test_sync_typed_get_or_set_stores_the_row_with_its_ttl(sync_store: SyncStore) -> None:
+    before = time.time()
+    sync_store.get_or_set("people", lambda: {Person.ANN}, ttl=60, type=set[Person])
+
+    expiry = stored_expiry(sync_store.db_path, "people")
+    assert expiry is not None
+    assert before + 60 <= expiry <= time.time() + 60

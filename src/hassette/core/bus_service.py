@@ -33,6 +33,7 @@ from hassette.events import AnyEvent, HassPayload, RawStateChangeEvent
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.schemas.live_counts import LiveCounts
+from hassette.utils.exception_utils import exception_message
 from hassette.utils.func_utils import describe_predicate
 from hassette.utils.hass_utils import split_entity_id, valid_entity_id
 from hassette.utils.warn_pacer import WarnPacer
@@ -598,7 +599,7 @@ class BusService(Service):
             duration_ms=(time.time() - start_ts) * 1000,
             status=ExecutionStatus.ERROR,
             error_type=type(exc).__name__,
-            error_message=str(exc),
+            error_message=exception_message(exc),
             error_traceback=traceback_str,
             app_key=listener.identity.app_key,
             source_tier=listener.identity.source_tier,

@@ -10,6 +10,7 @@ from pathlib import Path
 from hassette_wire import ResourceStatus
 
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
+from hassette.utils.exception_utils import exception_message
 
 if typing.TYPE_CHECKING:
     from hassette.config.classes import AppManifest
@@ -191,4 +192,4 @@ def log_refusals(logger: Logger, app_key: str, outcomes: Iterable[InstanceOutcom
 
 def failure_reason(exc: BaseException) -> str:
     """An exception's message for an outcome's ``reason``, or its type name when it has none."""
-    return str(exc) or type(exc).__name__
+    return exception_message(exc) or type(exc).__name__

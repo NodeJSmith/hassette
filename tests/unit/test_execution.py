@@ -54,6 +54,16 @@ class TestTrackExecution:
         assert result.error_type == "ValueError"
         assert result.duration_ms >= 0.0
 
+    async def test_error_message_includes_exception_notes(self) -> None:
+        exc = ValueError("boom")
+        exc.add_note("reading store key 'k'")
+
+        with pytest.raises(ValueError, match="boom"):
+            async with track_execution() as result:
+                raise exc
+
+        assert result.error_message == "boom\nreading store key 'k'"
+
     async def test_cancelled_path(self) -> None:
         with pytest.raises(asyncio.CancelledError):
             async with track_execution() as result:

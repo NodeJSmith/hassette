@@ -7,6 +7,17 @@ def get_traceback_string(exception: BaseException) -> str:
     return "".join(traceback.format_exception(type(exception), exception, exception.__traceback__))
 
 
+def exception_message(exception: BaseException) -> str:
+    """Return ``str(exception)`` followed by each of its ``__notes__`` on its own line.
+
+    ``str()`` leaves out notes added with ``add_note()``, which is where context such as a store key lives (the
+    store's typed reads add one). Use this wherever an exception becomes a recorded message. Empty parts are
+    skipped, so an exception with no message and no notes still returns ``""`` for callers' fallbacks.
+    """
+    parts = [str(exception), *(str(note) for note in getattr(exception, "__notes__", ()))]
+    return "\n".join(part for part in parts if part)
+
+
 def get_short_traceback(limit: int = 1, indent_output: bool = True) -> str:
     """Get a short traceback string of the current exception. Must be called within an exception handler.
 
