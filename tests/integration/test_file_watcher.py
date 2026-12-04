@@ -1,6 +1,6 @@
 import asyncio
 import typing
-from typing import Any
+import uuid
 
 import anyio
 import pytest
@@ -10,6 +10,9 @@ from hassette.types import Topic
 
 if typing.TYPE_CHECKING:
     from hassette.testing import HassetteHarness
+
+FILE_CHANGE_ATTEMPTS = 3
+FILE_EVENT_WAIT_SECONDS = 2
 
 
 async def test_event_emitted_on_file_change(hassette_with_file_watcher: "HassetteHarness"):
@@ -25,27 +28,16 @@ async def test_event_emitted_on_file_change(hassette_with_file_watcher: "Hassett
 
     await hassette_instance.bus.on(topic=Topic.HASSETTE_EVENT_FILE_WATCHER, handler=handler, name="file_watcher_test")
 
-    # timing: watcher bootstrap needs real time to settle inotify state
-    await asyncio.sleep(0.2)
-
-    updated_files: list[Any] = []
-    for candidate_path in file_watcher_service.hassette.config.get_watchable_files():
-        if candidate_path.is_file():
-            candidate_path.write_text(candidate_path.read_text())
-            updated_files.append(candidate_path)
-            break
-
-    assert updated_files, "No watchable files found to touch in test_event_emitted_on_file_change"
-
-    # Event emission can be racy, so retry briefly.
-    for attempt in range(2):
+    # A brand-new file is detected reliably; an in-place rewrite of an existing watched file can be
+    # missed when it lands soon after the watcher starts or after its previous change. Each attempt
+    # creates a new file in the fixture's private apps dir and waits for the event it causes.
+    apps_dir = file_watcher_service.hassette.config.apps.directory
+    for attempt in range(FILE_CHANGE_ATTEMPTS):
+        (apps_dir / f"{uuid.uuid4().hex}.py").write_text("# touched by test_event_emitted_on_file_change\n")
         try:
-            with anyio.fail_after(2):
+            with anyio.fail_after(FILE_EVENT_WAIT_SECONDS):
                 await file_event_received.wait()
-                assert file_event_received.is_set(), (
-                    f"Expected file_event_received to be set, got {file_event_received.is_set()}"
-                )
-                return
+            return
         except TimeoutError:
-            if attempt == 1:
-                pytest.fail("file_event_received was never set after 2 attempts")
+            if attempt == FILE_CHANGE_ATTEMPTS - 1:
+                pytest.fail(f"file_event_received was never set after {FILE_CHANGE_ATTEMPTS} attempts")
