@@ -14,9 +14,8 @@ class DataStoreApp(App[AppConfig]):
         self, key: str, max_age_minutes: int = 60
     ) -> JsonValue:
         """Return the stored data if recent enough, or None."""
-        raw = await self.store.get(f"data:{key}")
-        if raw is not None:
-            entry = Stamped.model_validate(raw)
+        entry = await self.store.get(f"data:{key}", type=Stamped)
+        if entry is not None:
             cutoff = self.now().subtract(minutes=max_age_minutes)
             if entry.stored_at > cutoff:
                 return entry.value

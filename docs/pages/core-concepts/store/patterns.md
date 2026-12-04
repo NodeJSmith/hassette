@@ -16,7 +16,7 @@ A leak or alarm sensor can fire repeatedly during a single incident. Storing a t
 
 `P` is `hassette.event_handling.predicates` — helper functions that filter which events trigger a handler (see [Predicates](../bus/filtering.md)). `P.StateTo("on")` fires the handler only when the entity transitions to `"on"`.
 
-`await self.store.get(key)` returns `None` on the first call, so the notification goes out immediately. The timestamp is written after sending. On later triggers, `ZonedDateTime.parse_iso` turns the stored string back into a `ZonedDateTime`, and the handler compares it against the cooldown threshold — `last_sent > self.now().subtract(hours=4)` is true when the last notification was sent less than 4 hours ago. For per-entity rate limiting, include the entity ID in the key: `f"last_notification:{entity_id}"`.
+`await self.store.get(key)` returns `None` on the first call, so the notification goes out immediately. The timestamp is written after sending. On later triggers, `type=ZonedDateTime` reads the stored timestamp back as a `ZonedDateTime`, and the handler compares it against the cooldown threshold — `last_sent > self.now().subtract(hours=4)` is true when the last notification was sent less than 4 hours ago. For per-entity rate limiting, include the entity ID in the key: `f"last_notification:{entity_id}"`.
 
 ## Persistent Counters
 
@@ -36,7 +36,7 @@ External APIs impose rate limits. Storing the response alongside a timestamp let
 --8<-- "pages/core-concepts/store/snippets/store_api_response.py"
 ```
 
-`get_weather` checks the store first. The entry is a `WeatherEntry` model holding the fetch time and the forecast. `WeatherEntry.model_validate(raw)` rebuilds it from the stored JSON, including the `ZonedDateTime`. When `fetched_at` falls within the 30-minute window, the stored forecast is returned without a network call. A stale or absent entry triggers a fresh fetch and overwrites the stored entry.
+`get_weather` checks the store first. The entry is a `WeatherEntry` model holding the fetch time and the forecast. `type=WeatherEntry` rebuilds it from the stored JSON, including the `ZonedDateTime`. When `fetched_at` falls within the 30-minute window, the stored forecast is returned without a network call. A stale or absent entry triggers a fresh fetch and overwrites the stored entry.
 
 ## Expiring Entries
 
@@ -58,7 +58,7 @@ When the timestamp is needed for display or custom staleness logic, storing it e
 
 ## Storing Complex Data
 
-Dataclasses and pydantic models with typed fields work well for structured app state. The store writes them as JSON objects, and a `TypeAdapter` rebuilds them on read:
+Dataclasses and pydantic models with typed fields work well for structured app state. The store writes them as JSON objects, and `type=` rebuilds them on read:
 
 ```python
 --8<-- "pages/core-concepts/store/snippets/store_complex_data.py"

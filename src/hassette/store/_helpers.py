@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from typing import Any, TypeVar
 
 import pydantic_core
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS, checkpoint_blocked
 
@@ -23,8 +23,14 @@ ScalarT = TypeVar("ScalarT", bound=str | int | float | bool)
 
 A scalar's JSON form is the scalar itself, so the narrowed type holds for anything but a ``StrEnum``/``IntEnum``
 default, which reads back as its plain value. A container's contents can change shape through JSON, so containers
-don't narrow.
+don't narrow. A read given ``type=`` is typed by that instead (``ValueT``).
 """
+
+ValueT = TypeVar("ValueT")
+"""The type a read given ``type=`` validates a present row into."""
+
+DefaultT = TypeVar("DefaultT")
+"""The type of a typed read's ``default``, returned as-is when the row is missing or expired."""
 
 MISSING = object()
 """Sentinel for a missing or expired row, distinct from a stored ``None`` (JSON ``null``)."""
@@ -134,6 +140,27 @@ def deserialize(blob: bytes, key: str) -> Any:
         return pydantic_core.from_json(blob)
     except ValueError as exc:
         raise ValueError(f"Stored value for key {key!r} is not valid JSON and can't be read: {exc}") from exc
+
+
+def decode(blob: bytes, key: str, value_type: Any) -> Any:
+    """Decode a stored row's JSON bytes, rebuilt as *value_type* when one is given.
+
+    With ``value_type=None`` this is :func:`deserialize`. Otherwise the bytes are validated as JSON input against
+    *value_type*, so a model, dataclass, set, tuple, enum or ``whenever`` type comes back as itself. Validating JSON
+    input (not the decoded Python data) is what lets a ``strict=True`` model accept the strings and lists its JSON
+    form holds.
+
+    Raises:
+        pydantic.ValidationError: The row isn't JSON or doesn't fit *value_type*; a note on the error names *key*.
+            The row is left in place.
+    """
+    if value_type is None:
+        return deserialize(blob, key)
+    try:
+        return adapter_for(value_type).validate_json(blob)
+    except ValidationError as exc:
+        exc.add_note(f"Stored value for key {key!r} can't be read as {value_type!r}; the row is kept.")
+        raise
 
 
 def validate_key(key: str) -> None:

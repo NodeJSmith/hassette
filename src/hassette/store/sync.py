@@ -22,8 +22,10 @@ from hassette.store._helpers import (
     MISSING,
     TABLE,
     WRITE_PRAGMAS,
+    DefaultT,
     ScalarT,
-    deserialize,
+    ValueT,
+    decode,
     log_checkpoint_outcome,
     resolve_ttl,
     serialize,
@@ -54,8 +56,8 @@ class SyncStore:
             conn.execute(pragma)
         return conn
 
-    def _lookup(self, key: str) -> Any:
-        """Return the decoded value at *key*, or ``MISSING`` when the row is absent or expired.
+    def _lookup(self, key: str, value_type: Any = None) -> Any:
+        """Return the value at *key* via :func:`decode` (as *value_type* if given), or ``MISSING`` if absent or expired.
 
         An expired row is deleted before its bytes are decoded, so an expired undecodable row never raises.
         """
@@ -73,7 +75,7 @@ class SyncStore:
         if expires_at is not None and expires_at < time.time():
             self._delete_expired(key, value_blob, expires_at)
             return MISSING
-        return deserialize(value_blob, key)
+        return decode(value_blob, key, value_type)
 
     def _delete_expired(self, key: str, value_blob: bytes, expires_at: float | None) -> None:
         """Delete an expired row only if it is still the exact row this reader observed.
@@ -115,35 +117,45 @@ class SyncStore:
 
     # dup-ignore-start: @overloads and user-facing docstring must repeat on each store class
     @overload
+    def get(self, key: str, *, type: type[ValueT]) -> ValueT | None: ...
+    @overload
+    def get(self, key: str, default: DefaultT, *, type: type[ValueT]) -> ValueT | DefaultT: ...
+    @overload
     def get(self, key: str) -> JsonValue: ...
     @overload
     def get(self, key: str, default: ScalarT) -> ScalarT: ...
     @overload
     def get(self, key: str, default: object) -> JsonValue: ...
-    def get(self, key: str, default: object = None) -> Any:
-        """Return the stored value for *key* as plain JSON data, or *default* if the row is missing or expired.
+    def get(self, key: str, default: object = None, *, type: Any = None) -> Any:
+        """Return the stored value for *key*, or *default* if the row is missing or expired.
 
-        The value comes back as JSON data (``dict``, ``list``, ``str``, ``int``, ``float``, ``bool`` or ``None``),
-        whatever type was stored. Rebuild a model, dataclass, set, tuple, enum or datetime with
-        ``Model.model_validate(value)`` or ``TypeAdapter(T).validate_python(value)``.
+        With ``type=``, a present row is validated into that type and comes back as it: a model, dataclass, set,
+        tuple, enum or ``whenever`` datetime, nested in any way (``type=set[Person]``). The result is typed as
+        ``type`` (or ``type | None``, or ``type | <default's type>``).
 
-        A ``str``, ``int``, ``float`` or ``bool`` *default* types the result as the default's type; any other
-        default types it as ``JsonValue``. A present row, including a stored ``None``, is returned as stored
-        regardless of *default*.
+        Without ``type=``, the value comes back as JSON data (``dict``, ``list``, ``str``, ``int``, ``float``,
+        ``bool`` or ``None``), whatever type was stored. A ``str``, ``int``, ``float`` or ``bool`` *default* types
+        the result as the default's type; any other default types it as ``JsonValue``.
+
+        *default* applies only to a missing or expired row, and is returned as-is, never validated. A present row,
+        including a stored ``None``, is returned regardless of *default*.
 
         Raises:
-            ValueError: The stored bytes aren't JSON (a corrupted or externally written row). The row is kept.
+            ValueError: The stored bytes aren't JSON (a corrupted or externally written row). With ``type=``, also
+                a row that doesn't fit ``type``, as pydantic's ``ValidationError`` (a ``ValueError``). The row is
+                kept either way.
         """
         # dup-ignore-end
         guard_not_in_event_loop("SyncStore.get")
-        value = self._lookup(key)
+        value = self._lookup(key, type)
         return default if value is MISSING else value
 
     def set(self, key: str, value: object, ttl: int | None = None) -> None:
         """Store *value* under *key* as JSON, with a blocking SQLite write.
 
         Takes anything pydantic can serialize: JSON types, models, dataclasses, sets, tuples, enums and
-        ``whenever`` datetimes, nested in any way. Reads return the JSON form (see ``get()``).
+        ``whenever`` datetimes, nested in any way. ``get(key, type=...)`` reads it back as that type; an untyped
+        ``get()`` returns the JSON form.
 
         ``ttl=None`` falls back to ``self.default_ttl``. ``ttl=0`` deletes any existing entry and does not store the
         new value.
@@ -167,29 +179,42 @@ class SyncStore:
 
     # dup-ignore-start: @overloads and user-facing docstring must repeat on each store class
     @overload
+    def get_or_set(
+        self, key: str, creator: Callable[[], object], ttl: int | None = None, *, type: type[ValueT]
+    ) -> ValueT: ...
+    @overload
     def get_or_set(self, key: str, creator: Callable[[], ScalarT], ttl: int | None = None) -> ScalarT: ...
     @overload
     def get_or_set(self, key: str, creator: Callable[[], object], ttl: int | None = None) -> JsonValue: ...
-    def get_or_set(self, key: str, creator: Callable[[], object], ttl: int | None = None) -> Any:
+    def get_or_set(
+        self,
+        key: str,
+        creator: Callable[[], object],
+        ttl: int | None = None,
+        *,
+        type: Any = None,
+    ) -> Any:
         """Return the stored value for *key*, calling *creator* and storing its result on a miss.
 
-        A miss is a missing or expired row. On a miss the result is the JSON form of what *creator* returned,
-        the same value every later ``get()`` returns. A stored ``None`` is a hit.
+        A miss is a missing or expired row. On a miss the result is what *creator* returned, read back the way
+        every later ``get()`` with the same ``type=`` reads it: validated into ``type``, or its JSON form without
+        one. A stored ``None`` is a hit.
 
         Raises:
-            ValueError: The stored bytes aren't JSON. *creator* is not called.
+            ValueError: The stored bytes aren't JSON, or (with ``type=``) the row doesn't fit ``type``, as
+                pydantic's ``ValidationError``. On a hit *creator* is not called; on a miss the new row is kept.
             TypeError: Pydantic can't serialize *creator*'s result.
         """
         # dup-ignore-end
         guard_not_in_event_loop("SyncStore.get_or_set")
-        value = self._lookup(key)
+        value = self._lookup(key, type)
         if value is not MISSING:
             return value
         created = creator()
         blob = self._write_value(key, created, ttl)
-        if blob is None:  # ttl=0 deleted instead of storing; still return the JSON form
+        if blob is None:  # ttl=0 deleted instead of storing; still return the read-back form
             blob = serialize(created, key)
-        return deserialize(blob, key)
+        return decode(blob, key, type)
 
     def clear(self) -> None:
         """Delete all entries, then ``VACUUM`` and truncate the WAL (best-effort) so the file shrinks."""

@@ -16,14 +16,12 @@ class WaterLeakAlertApp(App[AppConfig]):
         """Send notification, but not more than once every 4 hours."""
         key = "last_leak_notification"
 
-        # Check when we last sent a notification (stored as an ISO string)
-        raw = await self.store.get(key)
-        if isinstance(raw, str):
-            last_sent = ZonedDateTime.parse_iso(raw)
-            if last_sent > self.now().subtract(hours=4):
-                since = self.now() - last_sent
-                self.logger.info("Skipped: last sent %s ago", since)
-                return
+        # Check when we last sent a notification
+        last_sent = await self.store.get(key, type=ZonedDateTime)
+        if last_sent is not None and last_sent > self.now().subtract(hours=4):
+            since = self.now() - last_sent
+            self.logger.info("Skipped: last sent %s ago", since)
+            return
 
         # Send the notification (replace mobile_app_phone with your own)
         await self.api.call_service(
