@@ -227,17 +227,19 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
 - Restore `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` from the same backup. If the backup has no `-wal` or `-shm` file, delete the current one first, or SQLite can replay a stale `-wal` onto the restored file.
 - Reset every declared value: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` together. Apps set their values again when they start. In the Home Assistant add-on, delete `hassette-state.snapshot.db` too, or the add-on restores it at the next start.
 - Roll back to the last backup, in the Home Assistant add-on only: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm`, and keep `hassette-state.snapshot.db`. The next start restores the snapshot, which holds the values as of the last backup. If that backup ran after the file went bad, or while a newer Hassette ran, the restored copy is refused too.
-- Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found). Replace `/path/to/data_dir` with your `data_dir`. `mode=rw` makes a wrong path fail instead of creating an empty file, and `as_uri()` encodes characters like `#` and `?` in the path so SQLite doesn't misread them:
+- Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found). Replace `/path/to/data_dir` with your `data_dir`, which `hassette.toml` sets and which has a platform-specific default (see [Data Directory and Upgrades](core-concepts/configuration/index.md#data-directory-and-upgrades)). `mode=rw` makes a wrong path fail instead of creating an empty file, and `as_uri()` encodes characters like `#` and `?` in the path so SQLite doesn't misread them:
 
     ```bash
-    python -c "import pathlib, sqlite3; p = pathlib.Path('/path/to/data_dir/hassette-state.db'); c = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
+    python -c "import pathlib, sqlite3; p = pathlib.Path('/path/to/data_dir/hassette-state.db'); c = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True); print(c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\").rowcount); c.commit()"
     ```
+
+    The command prints the number of rows it deleted. Expect 1 or more. A `0` means the `app_key` or `instance_name` doesn't match a stored row, so check both against the error.
 
     In Docker, `data_dir` is the `/data` volume. Stop the container, then run the same line in a one-off container that shares the volume:
 
     ```bash
     docker compose stop hassette
-    docker compose run --rm --entrypoint python hassette -c "import pathlib, sqlite3; p = pathlib.Path('/data/hassette-state.db'); c = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True); c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\"); c.commit()"
+    docker compose run --rm --entrypoint python hassette -c "import pathlib, sqlite3; p = pathlib.Path('/data/hassette-state.db'); c = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True); print(c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\").rowcount); c.commit()"
     docker compose start hassette
     ```
 
@@ -283,7 +285,7 @@ For container startup failures, dependency installation, health check failures, 
 
 **`InvalidAuthError`** Extends `HassetteError`. Home Assistant rejected the token. Hassette handles it internally on the WebSocket connection and never raises it into app code. Hassette retries 3 times, 60 seconds apart. Then it stays up and stops connecting. Generate a new long-lived access token, update `HASSETTE__TOKEN`, and restart.
 
-**`BaseUrlRequiredError`** `base_url` is missing entirely. Set it in `hassette.toml`.
+**`BaseUrlRequiredError`** `base_url` is empty or has no hostname. A host and port with no scheme, such as `homeassistant.local:8123`, also raises it. Set the full URL, for example `http://homeassistant.local:8123`.
 
 **`SchemeRequiredInBaseUrlError`** `base_url` is set but has no scheme. Use `http://` or `https://`.
 
