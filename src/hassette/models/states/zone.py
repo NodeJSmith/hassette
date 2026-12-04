@@ -17,6 +17,8 @@ class ZoneAttributes(AttributesBase):
 class ZoneState(NumericBaseState):
     """Representation of a Home Assistant zone state.
 
+    The state is the number of persons in the zone.
+
     See: https://www.home-assistant.io/integrations/zone/
     """
 
