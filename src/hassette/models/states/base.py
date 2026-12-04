@@ -9,9 +9,10 @@ from whenever import Time, TimeDelta, ZonedDateTime
 
 import hassette.utils.date_utils as date_utils
 from hassette.exceptions import NoDomainAnnotationError
-from hassette.models.states.catalog import register_state_converter
 from hassette.types import StateValueT
 from hassette.utils.alias_utils import alias_groups, canonicalize_aliases
+
+from .catalog import register_state_converter
 
 LOGGER = getLogger(__name__)
 
@@ -102,15 +103,15 @@ class BaseState(BaseModel, Generic[StateValueT]):
     entity_id: str = Field(...)
     """The full entity ID, e.g. 'light.living_room'."""
 
-    last_changed: ZonedDateTime | None = Field(None)
+    last_changed: ZonedDateTime | None = Field(default=None)
     """Time the state changed in the state machine, not updated when only attributes change."""
 
-    last_reported: ZonedDateTime | None = Field(None)
+    last_reported: ZonedDateTime | None = Field(default=None)
     """Time the state was written to the state machine, updated regardless of any changes to the state or
     state attributes.
     """
 
-    last_updated: ZonedDateTime | None = Field(None)
+    last_updated: ZonedDateTime | None = Field(default=None)
     """Time the state or state attributes changed in the state machine, not updated if neither state nor state
     attributes changed.
     """
