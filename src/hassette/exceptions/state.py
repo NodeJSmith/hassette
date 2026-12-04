@@ -54,7 +54,7 @@ class NoDomainAnnotationError(StateRegistryError):
 class DomainNotFoundError(StateRegistryError):
     """Raised when no state class is found for a given domain."""
 
-    def __init__(self, domain: str):
+    def __init__(self, domain: str) -> None:
         super().__init__(f"No state class found for domain '{domain}'.")
         self.domain = domain
         self.suggestion = (
@@ -86,7 +86,7 @@ class DomainRequiredError(StateRegistryError):
 class InvalidDataForStateConversionError(StateRegistryError):
     """Raised when the data provided for state conversion is invalid or malformed."""
 
-    def __init__(self, data: Any):
+    def __init__(self, data: Any) -> None:
         super().__init__(f"Invalid or malformed data provided for state conversion: {data!r}")
         self.data = data
 
@@ -94,7 +94,7 @@ class InvalidDataForStateConversionError(StateRegistryError):
 class UnableToConvertStateError(StateRegistryError):
     """Raised when a state dictionary cannot be converted to a specific state class."""
 
-    def __init__(self, entity_id: str, state_class: type["BaseState"]) -> None:
+    def __init__(self, entity_id: str, state_class: type["BaseState[Any]"]) -> None:
         super().__init__(f"Unable to convert state for entity_id '{entity_id}' to class {state_class.__name__}.")
         self.entity_id = entity_id
         self.state_class = state_class
@@ -109,14 +109,14 @@ class EntityShapeError(StateRegistryError):
     :class:`EntityNotInViewError`, which mixes in ``KeyError`` and must re-delegate; see its ``__init__``).
     """
 
-    def __init__(self, entity_id: str, device_class: str | None, state_class: type["BaseState"]) -> None:
+    def __init__(self, entity_id: str, device_class: str | None, state_class: type["BaseState[Any]"]) -> None:
         super().__init__(self._build_message(entity_id, device_class, state_class))
         self.entity_id = entity_id
         self.device_class = device_class
         self.state_class = state_class
 
     @abstractmethod
-    def _build_message(self, entity_id: str, device_class: str | None, state_class: type["BaseState"]) -> str:
+    def _build_message(self, entity_id: str, device_class: str | None, state_class: type["BaseState[Any]"]) -> str:
         raise NotImplementedError  # BaseException.__new__ skips ABCMeta's instantiation check
 
 
@@ -134,7 +134,7 @@ class UnableToConvertAnnotatedStateError(EntityShapeError):
     going through that wrapper.
     """
 
-    def _build_message(self, entity_id: str, device_class: str | None, state_class: type["BaseState"]) -> str:
+    def _build_message(self, entity_id: str, device_class: str | None, state_class: type["BaseState[Any]"]) -> str:
         return (
             f"Unable to convert state for entity_id '{entity_id}' (device_class: {device_class!r}) "
             f"to annotated class {state_class.__name__}."
@@ -153,7 +153,7 @@ class SensorShapeMismatchError(EntityShapeError):
     claim and does not raise this error.
     """
 
-    def _build_message(self, entity_id: str, device_class: str | None, state_class: type["BaseState"]) -> str:
+    def _build_message(self, entity_id: str, device_class: str | None, state_class: type["BaseState[Any]"]) -> str:
         return (
             f"Entity '{entity_id}' (device_class: {device_class!r}) does not match the value shape "
             f"declared by annotated class {state_class.__name__}."
@@ -174,7 +174,7 @@ class EntityNotInViewError(KeyError, EntityShapeError):
     no predicate keeps raising the underlying conversion error directly.
     """
 
-    def __init__(self, entity_id: str, device_class: str | None, state_class: type["BaseState"]) -> None:
+    def __init__(self, entity_id: str, device_class: str | None, state_class: type["BaseState[Any]"]) -> None:
         # Must delegate explicitly rather than inherit EntityShapeError.__init__. On Python <= 3.13
         # KeyError carries its own __init__ slot, and KeyError precedes EntityShapeError in this
         # class's MRO, so an inherited __init__ resolves to KeyError's — leaving entity_id,
@@ -189,7 +189,7 @@ class EntityNotInViewError(KeyError, EntityShapeError):
         # __init__, super() would resolve to KeyError; name the base directly.
         return HassetteError.__str__(self)
 
-    def _build_message(self, entity_id: str, device_class: str | None, state_class: type["BaseState"]) -> str:
+    def _build_message(self, entity_id: str, device_class: str | None, state_class: type["BaseState[Any]"]) -> str:
         return (
             f"Entity '{entity_id}' (device_class: {device_class!r}) is not a member of this view; "
             f"it does not match the shape expected by {state_class.__name__}."
@@ -199,7 +199,9 @@ class EntityNotInViewError(KeyError, EntityShapeError):
 class ConvertedTypeDoesNotMatchError(StateRegistryError):
     """Raised when a converted state does not match the expected type."""
 
-    def __init__(self, entity_id: str, expected_class: type["BaseState"], actual_class: type["BaseState"]) -> None:
+    def __init__(
+        self, entity_id: str, expected_class: type["BaseState[Any]"], actual_class: type["BaseState[Any]"]
+    ) -> None:
         super().__init__(
             f"Converted state for entity_id '{entity_id}' is of type {actual_class.__name__}, "
             f"expected {expected_class.__name__}."
@@ -212,6 +214,6 @@ class ConvertedTypeDoesNotMatchError(StateRegistryError):
 class InvalidEntityIdError(StateRegistryError):
     """Raised when an entity ID is invalid or malformed."""
 
-    def __init__(self, entity_id: Any):
+    def __init__(self, entity_id: Any) -> None:
         super().__init__(f"Invalid or malformed entity ID: {entity_id!r}")
         self.entity_id = entity_id

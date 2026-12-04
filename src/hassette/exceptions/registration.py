@@ -54,7 +54,7 @@ class ListenerNameRequiredError(HassetteError):
         self.handler_method = handler_method
         self.topic = topic
         super().__init__(
-            f"Listener registration requires a name.\n\n"
+            "Listener registration requires a name.\n\n"
             f"  handler: {handler_method}\n"
             f"  topic:   {topic}\n\n"
             'Provide a stable name via the `name=` parameter on the registration call, e.g. name="my_listener".'
@@ -73,11 +73,11 @@ class SchedulerNameRequiredError(HassetteError):
         self.handler_method = handler_method
         self.trigger_description = trigger_description
         super().__init__(
-            f"Scheduled job registration requires a name.\n\n"
+            "Scheduled job registration requires a name.\n\n"
             f"  handler: {handler_method}\n"
             f"  trigger: {trigger_description}\n\n"
-            f"Provide a stable name via the `name=` parameter:\n\n"
-            f'  await self.scheduler.run_in(self.handler, 5, name="my_job")'
+            "Provide a stable name via the `name=` parameter:\n\n"
+            '  await self.scheduler.run_in(self.handler, 5, name="my_job")'
         )
 
 
@@ -121,7 +121,7 @@ class DuplicateListenerError(HassetteError):
             f"A listener named {name!r} is already registered for topic {topic!r}.\n\n"
             f"  existing handler: {existing_handler}\n"
             f"  duplicate handler: {duplicate_handler}\n\n"
-            f"Use a different name for the second listener, or remove the first registration before re-registering."
+            "Use a different name for the second listener, or remove the first registration before re-registering."
         )
 
 
