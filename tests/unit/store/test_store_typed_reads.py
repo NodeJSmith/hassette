@@ -12,10 +12,12 @@ import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError
 from whenever import Instant
 
+from hassette.store._helpers import TABLE
 from hassette.store.sync import SyncStore
 from hassette.store.wrapper import AsyncStore
 
 TAKEN_AT = Instant.from_utc(2026, 12, 4, 8, 30)
+TTL_SECONDS = 60
 
 
 class Person(enum.Enum):
@@ -41,7 +43,7 @@ def write_raw_row(db_path: Path, key: str, blob: bytes, expires_at: float | None
     """Write a row's bytes directly, bypassing the store's own serialization."""
     conn = sqlite3.connect(db_path, isolation_level=None)
     try:
-        conn.execute("INSERT OR REPLACE INTO store_entries VALUES (?, ?, ?)", (key, blob, expires_at))
+        conn.execute(f"INSERT OR REPLACE INTO {TABLE} VALUES (?, ?, ?)", (key, blob, expires_at))
     finally:
         conn.close()
 
@@ -249,12 +251,12 @@ async def test_present_row_that_does_not_fit_type_raises_without_calling_creator
 def stored_expiry(db_path: Path, key: str) -> float | None:
     conn = sqlite3.connect(db_path)
     try:
-        return conn.execute("SELECT expires_at FROM store_entries WHERE key = ?", (key,)).fetchone()[0]
+        return conn.execute(f"SELECT expires_at FROM {TABLE} WHERE key = ?", (key,)).fetchone()[0]
     finally:
         conn.close()
 
 
-async def test_typed_get_or_set_with_ttl_zero_deletes_the_row_even_when_the_result_does_not_fit(
+async def test_typed_get_or_set_with_ttl_zero_raises_and_stores_nothing_when_the_result_does_not_fit(
     store: AsyncStore,
 ) -> None:
     async def bad_creator() -> Any:
@@ -292,20 +294,20 @@ async def test_typed_get_or_set_stores_the_row_with_its_ttl(store: AsyncStore) -
         return {Person.ANN}
 
     before = time.time()
-    await store.get_or_set("people", creator, ttl=60, type=set[Person])
+    await store.get_or_set("people", creator, ttl=TTL_SECONDS, type=set[Person])
 
     expiry = stored_expiry(store.db_path, "people")
     assert expiry is not None
-    assert before + 60 <= expiry <= time.time() + 60
+    assert before + TTL_SECONDS <= expiry <= time.time() + TTL_SECONDS
 
 
 def test_sync_typed_get_or_set_stores_the_row_with_its_ttl(sync_store: SyncStore) -> None:
     before = time.time()
-    sync_store.get_or_set("people", lambda: {Person.ANN}, ttl=60, type=set[Person])
+    sync_store.get_or_set("people", lambda: {Person.ANN}, ttl=TTL_SECONDS, type=set[Person])
 
     expiry = stored_expiry(sync_store.db_path, "people")
     assert expiry is not None
-    assert before + 60 <= expiry <= time.time() + 60
+    assert before + TTL_SECONDS <= expiry <= time.time() + TTL_SECONDS
 
 
 async def test_typed_read_of_a_non_json_row_raises_json_invalid_and_keeps_the_row(store: AsyncStore) -> None:

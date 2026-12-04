@@ -224,13 +224,12 @@ class SyncStore:
         if value is not MISSING:
             return value
         created = creator()
-        resolved_ttl = resolve_ttl(ttl, self.default_ttl)
-        if resolved_ttl == 0:  # deletes instead of storing (even if validation then fails), still returns the result
-            self.delete(key)
-            result, _ = read_back_created(created, key, type)
-            return result
         result, blob = read_back_created(created, key, type)  # validates before anything is written
-        self._upsert(key, blob, resolved_ttl)
+        resolved_ttl = resolve_ttl(ttl, self.default_ttl)
+        if resolved_ttl == 0:  # stores nothing, as set(ttl=0) does, but still returns the result
+            self.delete(key)
+        else:
+            self._upsert(key, blob, resolved_ttl)
         return result
 
     def clear(self) -> None:

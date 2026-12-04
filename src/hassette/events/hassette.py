@@ -7,8 +7,7 @@ from hassette_wire import ExecutionKind, ExecutionStatus, ResourceStatus
 from hassette.events.base import Event, HassettePayload
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types import ResourceRole, Topic
-from hassette.utils import get_traceback_string
-from hassette.utils.exception_utils import exception_message
+from hassette.utils.exception_utils import exception_message, get_traceback_string
 
 if TYPE_CHECKING:
     from hassette.core.app_registry import StatusChange
