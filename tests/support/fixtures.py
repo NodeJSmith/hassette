@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+import tomli_w
 
 from hassette.core import file_watcher as file_watcher_module
 from hassette.core.core import Hassette
@@ -139,17 +140,32 @@ async def hassette_with_scheduler(
 @pytest.fixture(scope="module")
 async def hassette_with_file_watcher(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config_with_apps,
+    test_config_class: "type[HassetteConfig]",
+    tmp_path_factory: pytest.TempPathFactory,
     request: pytest.FixtureRequest,
 ) -> HassetteHarness:
+    """Harness with the file watcher running against a config tree this module owns.
+
+    Tests here change watched paths to trigger events, so every watched path lives under a temp dir:
+    writing into shared ``tests/data`` races other xdist workers and sessions doing the same, and
+    leaves the working tree dirty.
+    """
+    root = tmp_path_factory.mktemp("file_watcher")
+    apps_dir = root / "apps"
+    apps_dir.mkdir()
+    toml_path = root / "hassette.toml"
+    toml_path.write_text(tomli_w.dumps({"hassette": {"apps": {"directory": apps_dir.as_posix()}}}), encoding="utf-8")
+
+    class FileWatcherTestConfig(test_config_class):
+        model_config = test_config_class.model_config.copy() | {"toml_file": [toml_path], "env_file": []}
+
+    config = FileWatcherTestConfig()
     patcher = patch.multiple(file_watcher_module, DEBOUNCE_MILLISECONDS=1, STEP_MILLISECONDS=5)
     patcher.start()
     # PT021: not `yield`, for the reason in _start_module_harness. Registered before the harness's
     # finalizer, so the constants stay patched until after it runs.
     request.addfinalizer(patcher.stop)  # noqa: PT021
-    return await _start_module_harness(
-        hassette_harness(test_config_with_apps).with_bus().with_file_watcher().with_api_mock(), request
-    )
+    return await _start_module_harness(hassette_harness(config).with_bus().with_file_watcher().with_api_mock(), request)
 
 
 @pytest.fixture(scope="module")
