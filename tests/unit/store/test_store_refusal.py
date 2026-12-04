@@ -2,6 +2,7 @@
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,7 +14,7 @@ from hassette.store._helpers import SUPPORTED_SCHEMA_VERSION
 from hassette.store.paths import STORE_DB_FILENAME
 from hassette.store.sync import SyncStore
 from hassette.store.wrapper import AsyncStore
-from hassette.utils.aiosqlite_utils import is_corruption
+from hassette.utils.aiosqlite_utils import check_file, is_corruption
 from tests.support.factories import make_app
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -178,7 +179,7 @@ async def test_coded_non_corruption_error_propagates_raw_and_closes_both_connect
 ) -> None:
     """A BUSY error from the checks is an ordinary startup failure, never a corrupt refusal.
 
-    Another connection holds an exclusive lock, so the real ``_check_file``'s first read gets ``SQLITE_BUSY``.
+    Another connection holds an exclusive lock, so the real ``check_file``'s first read gets ``SQLITE_BUSY``.
     """
     db_path = tmp_path / "store.db"
     write_foreign_db(db_path, user_version=0)
@@ -200,14 +201,15 @@ async def test_coded_non_corruption_error_propagates_raw_and_closes_both_connect
     assert db_path.read_bytes() == before
 
 
-async def test_corruption_after_the_checks_pass_is_still_a_refusal(tmp_path: Path) -> None:
+async def test_corruption_after_the_checks_pass_is_still_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A corruption code from the pragmas or DDL, raised after the checks passed, refuses the file the same way."""
     db_path = tmp_path / "store.db"
     store = AsyncStore(db_path)
-    real_check_file = store._check_file
 
-    async def check_then_fail_next_statement() -> None:
-        await real_check_file()
+    async def check_then_fail_next_statement(*args: Any, **kwargs: Any) -> bool:
+        has_table = await check_file(*args, **kwargs)
 
         async def raise_corrupt(*_args: object, **_kwargs: object) -> None:
             exc = sqlite3.DatabaseError("database disk image is malformed")
@@ -215,8 +217,9 @@ async def test_corruption_after_the_checks_pass_is_still_a_refusal(tmp_path: Pat
             raise exc
 
         store._write_conn.execute = raise_corrupt  # pyright: ignore[reportAttributeAccessIssue]
+        return has_table
 
-    store._check_file = check_then_fail_next_statement  # pyright: ignore[reportAttributeAccessIssue]
+    monkeypatch.setattr("hassette.store.wrapper.check_file", check_then_fail_next_statement)
     with pytest.raises(StoreRefusedError) as exc_info:
         await store.initialize()
 

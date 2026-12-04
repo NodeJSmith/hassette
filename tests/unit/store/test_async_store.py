@@ -404,8 +404,8 @@ async def test_initialize_propagates_non_corruption_errors(tmp_path: Path) -> No
 
 
 async def test_initialize_propagates_original_error_when_cleanup_close_also_fails(tmp_path: Path) -> None:
-    """A _close_connections() failure during non-corruption error cleanup must not mask the
-    original sqlite3.Error -- it's suppressed (already logged inside _close_connections()) so
+    """A close() failure during non-corruption error cleanup must not mask the
+    original sqlite3.Error -- it's suppressed (already logged inside close()) so
     the bare ``raise`` re-raises the error actually being handled, not the close failure.
     """
     db_path = tmp_path / "store.db"
@@ -420,7 +420,7 @@ async def test_initialize_propagates_original_error_when_cleanup_close_also_fail
         raise RuntimeError("close also failed")
 
     instance._setup = raise_locked  # pyright: ignore[reportAttributeAccessIssue]
-    instance._close_connections = raise_on_close  # pyright: ignore[reportAttributeAccessIssue]
+    instance.close = raise_on_close  # pyright: ignore[reportAttributeAccessIssue]
 
     with pytest.raises(sqlite3.OperationalError, match="database is locked"):
         await instance.initialize()

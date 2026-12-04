@@ -107,23 +107,19 @@ class AsyncStore:
 
         On any failure both connections are closed before the error propagates, so ``_write``/``_read`` are ``None``
         afterwards. Close errors are suppressed there: a connection already known to be broken failing to close is
-        not actionable, ``_close_connections()`` logs it itself, and propagating it would replace the error that
+        not actionable, ``close()`` logs it itself, and propagating it would replace the error that
         explains why the open failed.
         """
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
         try:
             created = await self._setup()
-        except Exception as exc:
-            with contextlib.suppress(Exception):
-                await self._close_connections()
-            if isinstance(exc, sqlite3.Error) and is_corruption(exc):
-                raise StoreRefusedError(self.db_path, "corrupt") from exc
-            raise
-        except BaseException:
+        except BaseException as exc:
             # Cancellation mid-setup must still close the write connection, or it keeps holding the write lock.
             with contextlib.suppress(Exception):
-                await self._close_connections()
+                await self.close()
+            if isinstance(exc, sqlite3.Error) and is_corruption(exc):
+                raise StoreRefusedError(self.db_path, "corrupt") from exc  # noqa: ASYNC104 — only for a sqlite3.Error
             raise
 
         self._sync = SyncStore(self.db_path, self.default_ttl)
@@ -139,12 +135,24 @@ class AsyncStore:
         SQLite created the file. Instances that share a ``store_key`` can open a new file at the same moment, so the
         table is checked again under the write lock and only the instance that runs the DDL reports creating it.
 
+        The file check is the owned stores' open-time check (:func:`~hassette.utils.aiosqlite_utils.check_file`).
+
         Returns:
             Whether this open created the store. ``False`` when another instance created it first.
+
+        Raises:
+            StoreRefusedError: The file's ``user_version`` is above ``SUPPORTED_SCHEMA_VERSION`` (``"too_new"``).
+            sqlite3.Error: A read failed; ``initialize()`` classifies it.
         """
         self._write = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         self._write.row_factory = aiosqlite.Row
-        has_table = await self._check_file()
+        has_table = await check_file(
+            self._write_conn,
+            self.db_path,
+            table=TABLE,
+            supported_version=SUPPORTED_SCHEMA_VERSION,
+            store="store",
+        )
         for pragma in WRITE_PRAGMAS:
             await execute_pragma_waiting(self._write, pragma)
         created = False
@@ -164,35 +172,6 @@ class AsyncStore:
         await self._read.execute("PRAGMA query_only = ON")
         await self._read.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
         return created
-
-    async def _check_file(self) -> bool:
-        """Run the owned stores' open-time check (:func:`~hassette.utils.aiosqlite_utils.check_file`) on this file.
-
-        Returns:
-            Whether the store table exists.
-
-        Raises:
-            StoreRefusedError: The file's ``user_version`` is above ``SUPPORTED_SCHEMA_VERSION`` (``"too_new"``).
-            sqlite3.Error: A read failed; ``initialize()`` classifies it.
-        """
-        return await check_file(
-            self._write_conn,
-            self.db_path,
-            table=TABLE,
-            supported_version=SUPPORTED_SCHEMA_VERSION,
-            store="store",
-        )
-
-    async def _close_connections(self) -> None:
-        """Close both connections, attempting each even if the other fails.
-
-        Propagates the first close failure rather than swallowing it: ``App.cleanup()`` relies on
-        that to distinguish a clean close from one that left a connection or background thread in
-        an unknown state, so ``_run_post_hook_shutdown_stage()`` records a ``FAILED`` shutdown
-        outcome instead of ``DONE`` for a store that never confirmed it closed. See
-        ``close_connection_pair()`` for the close and cancellation mechanics.
-        """
-        await close_connection_pair(self, self.CONN_ATTRS, logger)
 
     async def _delete_expired(self, key: str, value_blob: bytes, expires_at: float | None) -> None:
         """Delete an expired row only if it is still the exact row this reader observed.
@@ -368,11 +347,15 @@ class AsyncStore:
         await self._write_conn.execute(f"DELETE FROM {TABLE} WHERE key IN ({placeholders})", keys)  # noqa: S608
 
     async def close(self) -> None:
-        """Close both ``aiosqlite`` connections.
+        """Close both ``aiosqlite`` connections, attempting each even if the other fails.
 
-        Attempts both even if one fails; logs and raises the first close error encountered, if any.
+        Logs and propagates the first close failure rather than swallowing it: ``App.cleanup()`` relies on
+        that to distinguish a clean close from one that left a connection or background thread in
+        an unknown state, so ``_run_post_hook_shutdown_stage()`` records a ``FAILED`` shutdown
+        outcome instead of ``DONE`` for a store that never confirmed it closed. See
+        ``close_connection_pair()`` for the close and cancellation mechanics.
         """
-        await self._close_connections()
+        await close_connection_pair(self, self.CONN_ATTRS, logger)
 
     def force_close(self) -> None:
         """Synchronously stop both connections' background threads without the async close protocol.
