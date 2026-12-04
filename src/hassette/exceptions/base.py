@@ -86,7 +86,10 @@ class UndefinedUserConfigError(TypeError, HassetteError):
 
 
 class ConfigError(ValueError, HassetteError):
-    """The configuration is invalid as written and must be edited; ``hassette run`` exits 78 on it."""
+    """The configuration is invalid as written and must be edited.
+
+    ``hassette run`` exits with ``EX_CONFIG`` (``hassette.server``) on it.
+    """
 
 
 class CannotOverrideFinalError(TypeError, HassetteError):
@@ -97,9 +100,9 @@ class CannotOverrideFinalError(TypeError, HassetteError):
         method_name: str,
         origin_name: str,
         subclass_name: str,
-        suggested_alt: str | None = None,
+        alternative: str | None = None,
         location: str | None = None,
-    ):
+    ) -> None:
         msg = (
             f"App '{subclass_name}' attempted to override the final lifecycle method "
             f"'{method_name}' defined in {origin_name!r}."
@@ -107,8 +110,8 @@ class CannotOverrideFinalError(TypeError, HassetteError):
         if location:
             msg += f" (at {location})"
         super().__init__(msg)
-        if suggested_alt:
-            self.suggestion = f"Use '{suggested_alt}' instead."
+        if alternative:
+            self.suggestion = f"Use '{alternative}' instead."
 
 
 class HassetteNotInitializedError(RuntimeError, HassetteError):

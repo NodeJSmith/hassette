@@ -77,7 +77,7 @@ ROUND_TRIP_SAMPLES: list[HassetteError] = [
     AppBlockedError("blocked", outcomes=(INSTANCE_OUTCOME,)),
     AppRemovedError("removed", outcomes=(INSTANCE_OUTCOME,)),
     AuthTokenWriteError(Path("/tmp/token"), PermissionError(13, "denied")),
-    CannotOverrideFinalError("initialize", "Resource", "my.App", suggested_alt="on_initialize", location="a.py:3"),
+    CannotOverrideFinalError("initialize", "Resource", "my.App", alternative="on_initialize", location="a.py:3"),
     ConvertedTypeDoesNotMatchError("sensor.mode", NumericSensorState, EnumSensorState),
     CoreShuttingDownError("NOT_RUNNING"),
     DomainNotFoundError("light"),
@@ -343,7 +343,7 @@ def test_domain_not_found_error_suggestion_names_domain() -> None:
 
 
 def test_cannot_override_final_error_moves_alt_to_suggestion_line() -> None:
-    exc = CannotOverrideFinalError("initialize", "Resource", "my.App", suggested_alt="on_initialize", location="a.py:3")
+    exc = CannotOverrideFinalError("initialize", "Resource", "my.App", alternative="on_initialize", location="a.py:3")
     assert str(exc) == (
         "App 'my.App' attempted to override the final lifecycle method 'initialize' defined in 'Resource'."
         " (at a.py:3)\n  Suggestion: Use 'on_initialize' instead."
