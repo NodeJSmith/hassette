@@ -117,9 +117,9 @@ The values supplied under `config` are validated at startup against an [`AppConf
 
 `AppConfig` includes three developer-facing fields. Each one is a key in the app's `config` table in `hassette.toml`, set per instance like any other config value.
 
-- **`framework_log_level`** (a log level name such as `"DEBUG"`, or `None`): Level for the lines Hassette writes about this instance: its lifecycle, bus, scheduler, API, state and task lines. The app's own `log_level` is unaffected. `None` (the default) leaves those lines at their `logging.*` levels. See [Per-App Log Levels](../../operating/log-levels.md#hassettes-lines-about-one-app).
+- **`framework_log_level`** (a log level name such as `"DEBUG"`, or `None`): Level for the lines Hassette writes about this instance: its lifecycle, bus, scheduler, API, state and task lines. The app's own `log_level` is unaffected. `None` (the default) leaves those lines at their `logging.*` levels. TOML has no null value, so leaving the key out of `hassette.toml` gives `None`. See [Per-App Log Levels](../../operating/log-levels.md#hassettes-lines-about-one-app).
 
-- **`forgotten_await_behavior`** (`"ignore"` / `"warn"` / `"error"` or `None`): Per-app override for what happens when an async Hassette method runs without `await`. Examples include `self.bus.on_state_change(...)`, `self.scheduler.run_in(...)`, and `self.api.call_service(...)`. Without `await`, the call never takes effect. [Forgotten `await`](../../troubleshooting.md#forgotten-await) lists every covered method. `None` (the default) falls back to the global `forgotten_await_behavior` setting in `hassette.toml`.
+- **`forgotten_await_behavior`** (`"ignore"` / `"warn"` / `"error"` or `None`): Per-app override for what happens when an async Hassette method runs without `await`. Examples include `self.bus.on_state_change(...)`, `self.scheduler.run_in(...)`, and `self.api.call_service(...)`. Without `await`, the call never takes effect. [Forgotten `await`](../../troubleshooting.md#forgotten-await) lists every covered method. `None` (the default) falls back to the global `forgotten_await_behavior` setting in `hassette.toml`. TOML has no null value, so leaving the key out of `hassette.toml` gives `None`.
 
     ```toml
     --8<-- "pages/core-concepts/apps/snippets/app_config_forgotten_await.toml"
@@ -133,7 +133,7 @@ The values supplied under `config` are validated at startup against an [`AppConf
 
     `ForgottenAwaitBehavior` is imported from `hassette` — the snippet above shows the full import. Use `"error"` for apps under active development to surface forgotten `await` calls at runtime. Use `"warn"` (or `None` to inherit the global default) for production apps. See [Global Settings](../configuration/index.md#developer-settings) for the global default.
 
-- **`blocking_io_behavior`** (`"ignore"` / `"warn"` / `"error"` or `None`): Per-app override for blocking-call detection behavior. `None` (the default) falls back to the global `blocking_io.behavior` setting in `hassette.toml`, which itself defaults to `"warn"`.
+- **`blocking_io_behavior`** (`"ignore"` / `"warn"` / `"error"` or `None`): Per-app override for blocking-call detection behavior. `None` (the default) falls back to the global `blocking_io.behavior` setting in `hassette.toml`, which itself defaults to `"warn"`. TOML has no null value, so leaving the key out of `hassette.toml` gives `None`.
 
     ```toml
     --8<-- "pages/core-concepts/apps/snippets/app_config_blocking_io.toml"
