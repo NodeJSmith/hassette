@@ -1,7 +1,7 @@
 """Unit tests for ``close_connection_pair()``'s cancellation contract.
 
 Covers the two guarantees the helper documents and that both call sites
-(``AsyncStore._close_connections()`` and ``DatabaseService.close_connections()``) depend on:
+(``AsyncStore.close()`` and ``DatabaseService.close_connections()``) depend on:
 
     - both connections are always attempted and cleared, even when cancellation arrives while
       the *first* connection's background thread is being joined
