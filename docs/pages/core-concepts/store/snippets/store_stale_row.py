@@ -1,4 +1,6 @@
+# --8<-- [start:import]
 from pydantic import BaseModel, ValidationError
+# --8<-- [end:import]
 
 from hassette import App, AppConfig
 

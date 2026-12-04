@@ -95,13 +95,15 @@ If values do not survive a restart, check six common causes:
 
 ### A Stored Value No Longer Fits Its Type
 
-A row written before the app's model changed, such as a renamed or newly required field, raises pydantic's `ValidationError` from a typed `get` or `get_or_set`. The error's note names the key. The row stays in place, and `get_or_set` doesn't call its creator, so the error repeats until the row is replaced. When the value can be recomputed, catch the error, delete the key and call again:
+A typed `get` or `get_or_set` raises pydantic's `ValidationError` when the row was written before the app's model changed, such as after a renamed or newly required field. The error's note names the key. The row stays in place and `get_or_set` skips its creator, so the error repeats until something replaces the row. If the value can be recomputed, catch the error, delete the key and call again. Here `Forecast` is the app's own model and `fetch_forecast` its own async creator:
 
 ```python
+--8<-- "pages/core-concepts/store/snippets/store_stale_row.py:import"
+
 --8<-- "pages/core-concepts/store/snippets/store_stale_row.py:recover"
 ```
 
-A `ValidationError` whose note says "creator result for store key" is different: the creator itself returned something that doesn't fit `type`. Nothing was stored, so fix the creator rather than the row.
+A `ValidationError` whose note says "creator result for store key" has a different cause: the creator returned something that doesn't fit `type`. Nothing was stored, so fix the creator, not the row.
 
 ### Store Grows Large
 
