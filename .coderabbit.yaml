@@ -53,6 +53,39 @@ reviews:
         the REVIEW.md and answer each question against the code in this diff.
         Report any question whose answer reveals a bug or contract violation.
 
+        Scheduled runs and matched events are never silently lost. A job run
+        that is due, or an event already matched to a handler, must either run
+        or be recorded as dropped where the app author can see it: an
+        execution-mode `Outcome.DROPPED` or `Outcome.SUPPRESSED`, a
+        `DROP_NEWEST` backpressure drop, or another counter, status or WARNING
+        log. Flag a path that discards due or matched work without recording
+        it, especially a decision based on wall-clock time ("its fire time has
+        passed") rather than dispatch state ("it has been popped and
+        dispatched"). Treat these as major even when the window is short.
+        Predicates and filters that decide what matches, and registration
+        decisions such as an `if_exists` skip, are out of scope.
+
+        Interleaving across awaits. Outside `testing/` and `cli/`, bus
+        handlers, scheduler callbacks and service loops run concurrently on
+        one event loop. Flag a check-then-act sequence across an `await` on
+        shared state another task can mutate (a job, listener, store entry or
+        app status), and name the task that mutates it. Safe: re-check after
+        the await, or hold the lock that guards that state.
+
+        Public API and breaking changes. The public API is anything an app
+        author imports from `hassette` or reaches through an `App` attribute
+        (`hassette.testing`, `hassette.events`, `hassette.models`,
+        `hassette.exceptions`, `self.bus`, `self.scheduler`, `self.api`,
+        `self.states`, `self.store`, and so on). When the PR title has no `!`,
+        flag a change that would make an app that worked before fail: a removed
+        or renamed import, a changed signature or return type, a removed public
+        model field or `App` attribute, or a raised exception the old `except`
+        clause no longer catches. Raising a subclass of the old exception is
+        not breaking, and neither is a bug fix that changes behavior without
+        changing that shape. Safe: keep the old shape, or title the PR
+        `feat!:`/`fix!:`/`refactor!:` and end the body with a
+        `BREAKING CHANGE:` footer.
+
     - path: "frontend/**"
       instructions: |
         React + TypeScript, Tailwind CSS v4. Use `className=` (not `class=`).
