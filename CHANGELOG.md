@@ -5,6 +5,59 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.69.0](https://github.com/NodeJSmith/hassette/compare/v0.68.0...v0.69.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* `WriteQueueUnavailableError` no longer subclasses `RuntimeError` and has moved out of `hassette.exceptions.apps`.
+    #### What to change
+    - Code that catches it with `except RuntimeError` must catch
+    `WriteQueueUnavailableError` itself.
+    - Import it from `hassette.exceptions` (or
+    `hassette.exceptions.storage`); `from hassette.exceptions.apps import
+    WriteQueueUnavailableError` now raises `ImportError`.
+* `ResourceNotReadyError` is no longer importable from `hassette.exceptions.apps`. Import it from `hassette.exceptions` (or `hassette.exceptions.state`) instead.
+* in the Home Assistant add-on, hassette-state.db and app stores live in the data folder of the add-on config folder (/config/data) instead of the private /data. Owned state written to /data by unreleased builds is not moved.
+* `self.cache` is now `self.store`, and the `hassette.cache` package is `hassette.store` (`AsyncCache` → `AsyncStore`, `SyncCache` → `SyncStore`). The TOML keys `cache_key`, `cache_shared` and `default_cache_ttl` are now `store_key`, `store_shared` and `default_store_ttl` (env vars too). The old keys stop startup on every route; `cache_key` gets no did-you-mean, so rename it to `store_key` yourself. A class attribute `default_cache_ttl` on an app is silently unused: rename it to `default_store_ttl`. Stores now live at `data_dir/<store_key>/store/store.db` and start empty: pickled values aren't migrated. The old `cache/cache.db` files are left in place and can be deleted once you won't roll back. Rolling back reads them again, provided the `store_*` keys are reverted to `cache_*` (until then, shared-key apps open their own stores). Values are stored as JSON and read back as JSON: rebuild rich values with `model_validate` or a `TypeAdapter`. `DummyCache`, `DummySyncCache`, `CacheProtocol`, the `dummy_cache` fixture and `App(cache=...)` are removed: seed a store with `AppTestHarness(..., store={...})`, use a standalone `AsyncStore` on a temp path, and type helper code against `AsyncStore`/`SyncStore`.
+* the `database.shutdown_snapshot_path` setting is removed. Hassette no longer writes a copy of `hassette.db` on shutdown, and a config that still sets the key loads without error but the setting does nothing. Docker and pip installs that relied on it for backups should back up the stopped database file instead.
+* Declared switch, sensor and binary sensor values reset once on upgrade: migration 031 drops `integration_entities` from `hassette.db`, and apps set their values again at the first start. Values now live in `data_dir/hassette-state.db` (plus its `-wal` and `-shm`), which your own backups must now include. Rolling back to an earlier release requires deleting `hassette.db`, telemetry history included, because the older code refuses a newer schema.
+* `self.cache.initialize()` (run by the framework at app start) now raises `hassette.exceptions.StoreRefusedError` for a cache file SQLite reports as corrupt, or one written by a newer Hassette, instead of deleting and recreating it. The app fails to start with the file's path and the reason. To recover, stop Hassette, then restore the file from a backup or delete it; a deleted file starts the cache empty.
+
+### Features
+
+* export HistoryEntry from the top-level hassette package ([#4560](https://github.com/NodeJSmith/hassette/issues/4560)) ([4c7d557](https://github.com/NodeJSmith/hassette/commit/4c7d557487246cb2763621b5b7c42f11083327f0))
+* keep app-declared entity values in hassette-state.db ([#4549](https://github.com/NodeJSmith/hassette/issues/4549)) ([aa98093](https://github.com/NodeJSmith/hassette/commit/aa9809368936b2f52d1676fe8775e8ffaa92924a))
+* keep the add-on's stored state in its config folder ([#4583](https://github.com/NodeJSmith/hassette/issues/4583)) ([6c9fea4](https://github.com/NodeJSmith/hassette/commit/6c9fea4fa7bfea1e16209414f06c06112b6c3faf))
+* refuse a corrupt or newer app cache file instead of deleting it ([#4545](https://github.com/NodeJSmith/hassette/issues/4545)) ([a05c603](https://github.com/NodeJSmith/hassette/commit/a05c603fda1cfd7dff8250b3fbf6f6fe012cbf09))
+* snapshot hassette-state.db and app caches in add-on backups ([#4566](https://github.com/NodeJSmith/hassette/issues/4566)) ([d79ee2a](https://github.com/NodeJSmith/hassette/commit/d79ee2a08e47071fb02eea3bdc454c89f2ae733f))
+* store app data as JSON in self.store instead of pickling it in self.cache ([#4573](https://github.com/NodeJSmith/hassette/issues/4573)) ([a1a22be](https://github.com/NodeJSmith/hassette/commit/a1a22be297f6f4378fae8c7cbe207dc83ff28050))
+
+
+### Bug Fixes
+
+* stop app stores failing to start when several open a new store file at once ([#4585](https://github.com/NodeJSmith/hassette/issues/4585)) ([29d646c](https://github.com/NodeJSmith/hassette/commit/29d646cc4b4550d91adaa5e855ad4639a6301ad5))
+* stop AppTestHarness drains returning before a just-sent event's handlers run ([#4590](https://github.com/NodeJSmith/hassette/issues/4590)) ([a4e6feb](https://github.com/NodeJSmith/hassette/commit/a4e6febb3333ac3f9a56d626ad936dcc2244e03c))
+* update the state cache before state_changed handlers run ([#4567](https://github.com/NodeJSmith/hassette/issues/4567)) ([ec150c4](https://github.com/NodeJSmith/hassette/commit/ec150c4eceddc362e529e1b3d1dc47c18aa398ed))
+
+
+### Refactoring
+
+* move ResourceNotReadyError to hassette.exceptions.state ([#4591](https://github.com/NodeJSmith/hassette/issues/4591)) ([d3567ba](https://github.com/NodeJSmith/hassette/commit/d3567ba27a3574228af2ce416344e8e3f7ff6821))
+* WriteQueueUnavailableError no longer subclasses RuntimeError ([#4579](https://github.com/NodeJSmith/hassette/issues/4579)) ([deb00cd](https://github.com/NodeJSmith/hassette/commit/deb00cdd96225d7ca782984739385c4d8f9403bc))
+
+
+### Documentation
+
+* correct BaseEntity sync facade and refresh docstrings ([#4580](https://github.com/NodeJSmith/hassette/issues/4580)) ([ed98ad3](https://github.com/NodeJSmith/hassette/commit/ed98ad399d9c50af793a92d9c218f9b6d91b7934))
+* explain integration prerequisite, button mode=, and sensor device classes on declared entities page ([#4550](https://github.com/NodeJSmith/hassette/issues/4550)) ([f366a24](https://github.com/NodeJSmith/hassette/commit/f366a24edda277a2a233f50644d3312be142183e))
+* map AppDaemon's time_zone and location settings in the migration guide ([#4565](https://github.com/NodeJSmith/hassette/issues/4565)) ([ea83ab2](https://github.com/NodeJSmith/hassette/commit/ea83ab2a3707b1d852a0fd75c2c90f77d2a9a636))
+* say when cache writes happen for counters and that unclean stops skip on_shutdown ([#4569](https://github.com/NodeJSmith/hassette/issues/4569)) ([b5b9b95](https://github.com/NodeJSmith/hassette/commit/b5b9b959f7cd46e4980bd2c191f81efd895772d8))
+* say when each hassette exception is raised ([#4548](https://github.com/NodeJSmith/hassette/issues/4548)) ([447b378](https://github.com/NodeJSmith/hassette/commit/447b3789ffc06a8c06496700b679b19011916c6b))
+* scope the name= requirement to bus.on() and on_* methods ([#4551](https://github.com/NodeJSmith/hassette/issues/4551)) ([b457765](https://github.com/NodeJSmith/hassette/commit/b457765b55453dd8913dfc218baef0c322957de0))
+* show imports and helper in the standalone AsyncStore test example ([#4584](https://github.com/NodeJSmith/hassette/issues/4584)) ([c9bf219](https://github.com/NodeJSmith/hassette/commit/c9bf219636aa74f8a98e6250ca9e02896a371ad2))
+* show the declarations behind the integration-entities harness example ([#4574](https://github.com/NodeJSmith/hassette/issues/4574)) ([123bf60](https://github.com/NodeJSmith/hassette/commit/123bf604aab13c9f5743f67b028df2f6af351cea))
+
 ## [0.68.0](https://github.com/NodeJSmith/hassette/compare/v0.67.0...v0.68.0) (2026-11-30)
 
 App-declared entities can now be binary sensors, and an app can mark any declared switch, sensor or binary sensor unavailable while it keeps running. Home Assistant shows both once hass-hassette supports them.
