@@ -1,10 +1,8 @@
 # --8<-- [start:types]
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel
 from whenever import ZonedDateTime
 
 from hassette import App, AppConfig
-
-PEOPLE = TypeAdapter(set[str])
 
 
 class LightSnapshot(BaseModel):
@@ -23,10 +21,9 @@ class SnapshotApp(App[AppConfig]):
         await self.store.set("home", {"ann", "bob"})
 
         # --8<-- [start:rebuild]
-        raw = await self.store.get("snapshot")
-        if raw is not None:
-            snap = LightSnapshot.model_validate(raw)
-
-        home = PEOPLE.validate_python(await self.store.get("home", default=[]))
+        stored = await self.store.get("snapshot", type=LightSnapshot)
+        home = await self.store.get("home", set[str](), type=set[str])
         # --8<-- [end:rebuild]
-        self.logger.info("%s at %s, home: %s", snap.color, snap.taken_at, home)
+        if stored is not None:
+            self.logger.info("%s at %s", stored.color, stored.taken_at)
+        self.logger.info("home: %s", home)

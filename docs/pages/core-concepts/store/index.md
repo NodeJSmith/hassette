@@ -2,7 +2,7 @@
 
 `self.store` keeps values that survive app restarts — counters, timestamps, API responses, user preferences. Every `App` instance gets one automatically, backed by its own SQLite database file. No setup required.
 
-Values are stored as JSON. A read returns plain JSON data, and the app rebuilds richer types such as models, dataclasses and datetimes with pydantic (see [What Can Be Stored](#what-can-be-stored)). Renaming or moving a class never makes a stored value unreadable.
+Values are stored as JSON. A read with `type=` rebuilds the stored value as that type, such as a model, dataclass, set or datetime. A read without `type=` returns plain JSON data (see [What Can Be Stored](#what-can-be-stored)). Renaming or moving a class never makes a stored value unreadable.
 
 For real-time Home Assistant entity state, [`self.states`](../states/index.md) is the right tool. `self.store` is for app data, not entity state.
 
@@ -14,7 +14,7 @@ Every data method on `self.store` is `async` and must be awaited:
 --8<-- "pages/core-concepts/store/snippets/store_basic_usage.py"
 ```
 
-`get` returns `None` when a key is missing, or the value passed as `default` when one is given. A datetime comes back as its ISO string, so the snippet parses it with `ZonedDateTime.parse_iso`. `set` stores a value indefinitely unless a `ttl` is given or a default TTL is configured (see [TTL and Expiration](#ttl-and-expiration) below). `delete` removes a key; deleting a missing key is a no-op.
+`get` returns `None` when a key is missing, or the value passed as `default` when one is given. `type=ZonedDateTime` reads the stored datetime back as a `ZonedDateTime`. `set` stores a value indefinitely unless a `ttl` is given or a default TTL is configured (see [TTL and Expiration](#ttl-and-expiration) below). `delete` removes a key; deleting a missing key is a no-op.
 
 ## Instance-Scoped Directories
 
@@ -49,7 +49,7 @@ The warning is skipped only when every app sharing the key sets `store_shared`. 
 --8<-- "pages/core-concepts/store/snippets/store_get_or_set.py:get_or_set"
 ```
 
-`fetch_weather` only runs when the key is missing or the entry expired. Subsequent calls within the TTL window return the stored value without calling `fetch_weather` again. Like `get`, `get_or_set` always returns the JSON form, even on the call that ran `fetch_weather`, so the first call and every later one return the same thing.
+`fetch_weather` only runs when the key is missing or the entry expired. Subsequent calls within the TTL window return the stored value without calling `fetch_weather` again. `get_or_set` takes `type=` the same way `get` does. The call that ran `fetch_weather` returns what every later call returns: the value rebuilt as `type`, or its JSON form without `type=`.
 
 ## TTL and Expiration
 
@@ -103,7 +103,7 @@ The global fallback covers every app that sets no class-level default:
 
 A value pydantic can't serialize, such as a plain class with no pydantic support, raises `TypeError` at `set`. The message names the key and the type.
 
-`get` returns the stored JSON as plain Python data (`dict`, `list`, `str`, `int`, `float`, `bool` or `None`), whatever type was written. A set comes back as a list, a dataclass as a dict, and a datetime as a string. The type the value had is not stored, so the app rebuilds it. A pydantic model rebuilds with `model_validate`; any other type rebuilds with a `TypeAdapter`:
+The type a value had is not stored, so a read names it with `type=`. `get` validates the stored JSON into that type and returns it, nested types included:
 
 ```python
 --8<-- "pages/core-concepts/store/snippets/store_rebuild.py:types"
@@ -113,23 +113,29 @@ A value pydantic can't serialize, such as a plain class with no pydantic support
 --8<-- "pages/core-concepts/store/snippets/store_rebuild.py:rebuild"
 ```
 
-`LightSnapshot.model_validate(raw)` turns the stored list back into a tuple and the ISO string back into a `ZonedDateTime`. `PEOPLE.validate_python` turns the stored list back into a set. The rebuilt value equals the one that was stored.
+`type=LightSnapshot` turns the stored list back into a tuple and the ISO string back into a `ZonedDateTime`. `type=set[str]` turns the stored list back into a set. The rebuilt value equals the one that was stored. `type=` accepts anything pydantic validates, including dataclasses, enums, `dict[str, Model]` and `strict=True` models.
 
-!!! warning "Skipping the rebuild changes the type silently"
-    A read that skips the rebuild gets the JSON form. Most misuse fails loudly, such as `.brightness` on a dict. Identity and type checks don't: `value is Mode.AWAY` is `False` for the stored string `"away"`, and `isinstance(value, set)` is `False` for a stored list. Rebuild any value that wasn't plain JSON when it was stored.
+A `default` applies only when the row is missing or expired, and it's returned as-is. A stored row that doesn't fit `type` raises pydantic's `ValidationError`, a `ValueError` subclass, and the row stays in place. The app catches it and picks its own fallback.
+
+`get` without `type=` returns the stored JSON as plain Python data (`dict`, `list`, `str`, `int`, `float`, `bool` or `None`). A set comes back as a list, a dataclass as a dict, and a datetime as a string. This raw path suits values that were plain JSON when stored.
+
+!!! warning "An untyped read changes the type silently"
+    A read without `type=` gets the JSON form. Most misuse fails loudly, such as `.brightness` on a dict. Identity and type checks on an untyped read don't: `value is Mode.AWAY` is `False` for the stored string `"away"`, and `isinstance(value, set)` is `False` for a stored list. Any value that wasn't plain JSON when it was stored needs `type=` on its reads.
 
 A few types change shape on the way through JSON:
 
-- `dict` keys that aren't strings are stored as strings, so `{1: "x"}` reads back as `{"1": "x"}`. A `TypeAdapter(dict[int, str])` rebuilds the integer keys.
+- `dict` keys that aren't strings are stored as strings, so `{1: "x"}` reads back as `{"1": "x"}`. `type=dict[int, str]` rebuilds the integer keys.
 - Distinct keys that become the same string collapse to the last one: `{1: "a", "1": "b"}` reads back as `{"1": "b"}`.
-- A model field annotated with a base class keeps a subclass's extra fields on disk. `model_validate` rebuilds it as the base class unless the field is a [discriminated union](https://docs.pydantic.dev/latest/concepts/unions/#discriminated-unions).
+- A model field annotated with a base class keeps a subclass's extra fields on disk. A typed read rebuilds it as the base class unless the field is a [discriminated union](https://docs.pydantic.dev/latest/concepts/unions/#discriminated-unions).
 - `NaN` and `±inf` are stored as the non-standard tokens `NaN` and `Infinity`, and read back as floats. A strict JSON reader outside Hassette rejects them.
 
 ### How Reads Are Typed
 
-A `str`, `int`, `float` or `bool` `default` types the read as that type: `await self.store.get("count", default=0)` reads as `int`. A `StrEnum` or `IntEnum` default narrows too, to the enum, but the read returns the plain value, so rebuild it with the enum class. Every other read is typed as pydantic's `JsonValue`, including a read with no default and one whose default is a list or dict. A type checker then flags container reads until the app rebuilds them, or casts them when they hold only plain JSON. `get_or_set` follows the same rule for its creator's return type.
+A read with `type=T` is typed as `T`. `get` without a default reads as `T | None`, and `get` with a default reads as `T` or the default's type. `get_or_set` with `type=T` reads as `T`.
 
-The type checker takes the default's type on trust. A stored value is returned as stored even when a default is passed, so a key that can hold another type needs its read annotated to match.
+Without `type=`, a `str`, `int`, `float` or `bool` `default` types the read as that type: `await self.store.get("count", default=0)` reads as `int`. A `StrEnum` or `IntEnum` default narrows too, to the enum, but the read returns the plain value, and `type=` with the enum class rebuilds the member. Every other untyped read is typed as pydantic's `JsonValue`, including a read with no default and one whose default is a list or dict. A type checker then flags container reads until they pass `type=`, or casts them when they hold only plain JSON. `get_or_set` follows the same rule for its creator's return type.
+
+On an untyped read, the type checker takes the default's type on trust. A stored value is returned as stored even when a default is passed. A key that can hold another type needs `type=`, which checks the stored value at runtime.
 
 ## Testing Apps That Use the Store
 
@@ -145,7 +151,7 @@ Code that takes a store outside an app is typed against `AsyncStore`, or `SyncSt
 
 ## Unreadable Values
 
-A row whose bytes aren't JSON raises `ValueError` from `get` and `get_or_set`, naming the key. Hassette always writes JSON, so this means the file was damaged or something outside Hassette wrote the row. The row stays in place, and `get_or_set` doesn't call its creator. `delete` removes the row.
+A row whose bytes aren't JSON raises `ValueError` from `get` and `get_or_set`, naming the key. With `type=`, the error is pydantic's `ValidationError`, a `ValueError` subclass, with a note naming the key. Hassette always writes JSON, so this means the file was damaged or something outside Hassette wrote the row. The row stays in place, and `get_or_set` doesn't call its creator. `delete` removes the row.
 
 ## Damaged or Newer Store Files
 

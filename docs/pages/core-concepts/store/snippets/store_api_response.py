@@ -19,9 +19,8 @@ class WeatherApp(App[AppConfig]):
         key = f"weather:{location}"
 
         # Check the store first
-        raw = await self.store.get(key)
-        if raw is not None:
-            entry = WeatherEntry.model_validate(raw)
+        entry = await self.store.get(key, type=WeatherEntry)
+        if entry is not None:
             # Reuse the stored forecast if less than 30 minutes old
             if entry.fetched_at > self.now().subtract(minutes=30):
                 self.logger.info("Using stored weather for %s", location)

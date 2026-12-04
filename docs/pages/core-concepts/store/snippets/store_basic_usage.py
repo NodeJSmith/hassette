@@ -11,10 +11,9 @@ class MyApp(App[AppConfig]):
             "user_preferences", {"theme": "dark", "notifications": True}
         )
 
-        # Retrieve data: values come back as JSON (a datetime is a string)
-        raw = await self.store.get("last_run")
-        if isinstance(raw, str):
-            last_run = ZonedDateTime.parse_iso(raw)
+        # Retrieve data: type= rebuilds the stored datetime
+        last_run = await self.store.get("last_run", type=ZonedDateTime)
+        if last_run is not None:
             self.logger.info("Last run: %s", last_run)
 
         # Get with default value

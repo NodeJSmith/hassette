@@ -1,6 +1,5 @@
 from dataclasses import dataclass, replace
 
-from pydantic import TypeAdapter
 from whenever import ZonedDateTime
 
 from hassette import App, AppConfig
@@ -13,17 +12,12 @@ class EnergyStats:
     last_updated: ZonedDateTime
 
 
-STATS = TypeAdapter(EnergyStats)
-
 
 class EnergyTrackerApp(App[AppConfig]):
     async def on_initialize(self):
         # Rebuild the stored stats, or start fresh
-        raw = await self.store.get("energy_stats")
-        if raw is None:
-            self.stats = EnergyStats(0.0, 0.0, self.now())
-        else:
-            self.stats = STATS.validate_python(raw)
+        stored = await self.store.get("energy_stats", type=EnergyStats)
+        self.stats = stored or EnergyStats(0.0, 0.0, self.now())
 
         await self.scheduler.run_hourly(self.update_stats, name="update_stats")
 

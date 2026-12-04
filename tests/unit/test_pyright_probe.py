@@ -145,7 +145,7 @@ def test_pyright_harness_probe_preserves_concrete_app_type() -> None:
 
 
 def test_pyright_store_get_probe_narrows_only_scalar_defaults() -> None:
-    """Pyright narrows store reads only for a scalar default or creator; everything else is ``JsonValue``."""
+    """Pyright narrows store reads to ``type=``, or to a scalar default or creator; else ``JsonValue``."""
     returncode, output = run_clean_probe(STORE_GET_PROBE_FILE)
     assert returncode == 0, f"Store get() typing probe failed:\n{output}"
 
