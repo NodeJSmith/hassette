@@ -1,7 +1,7 @@
 # Design: Typed store reads (`type=` on `get` / `get_or_set`)
 
 **Date:** 2026-12-03
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4597
 **Prior art:** design/research/2026-11-19-persistence-model/research.md
@@ -16,7 +16,7 @@ This change adds a keyword-only `type=` to `get` and `get_or_set` on both classe
 
 Homes:
 - **The typed-read validation** is a new free function in `src/hassette/store/_helpers.py`, beside `deserialize`. It reuses the bounded `adapter_for` cache, so both store classes call one implementation. A second free function there serializes a `get_or_set` creator's result and validates it as `T`, returning the validated value and the bytes, so D2's validate-before-write order lives in one place (challenge Finding 4).
-- **Row lookup:** `_lookup` in `src/hassette/store/wrapper.py` and `src/hassette/store/sync.py` returns the row's bytes (or `MISSING`) and not the decoded value, so each caller picks untyped decode (`deserialize`) or typed validation. The expired-row delete stays in `_lookup`, before any decode.
+- **Row lookup:** `_lookup` in `src/hassette/store/wrapper.py` and `src/hassette/store/sync.py` takes the read's `type` and decodes the row through `decode()` in `_helpers.py` (untyped decode when `type` is `MISSING`, typed validation otherwise), or returns `MISSING` for an absent row. The expired-row delete stays in `_lookup`, before any decode. (Built this way instead of returning bytes; see the build calls.)
 - **Miss-path write:** each class's `_write_value` (TTL check, then serialize and upsert) splits its upsert into an upsert-only step that takes already-serialized bytes. The untyped `set()`/`get_or_set` path keeps calling `_write_value` unchanged; the typed miss resolves the TTL the same way (`ttl=0` deletes any existing row first and stores nothing), calls the `_helpers` function above, then calls the upsert-only step (D2).
 - **The overloads** go on each class's `get`/`get_or_set`, inside the existing `dup-ignore` blocks. Each class repeats its overloads and user-facing docstring by convention.
 - **Error messages:** `exception_message(exc)` in `src/hassette/utils/exception_utils.py`, beside `get_traceback_string`, called where hassette records an exception's message (`utils/execution.py`, `core/app_registry.py`) (D3).
@@ -163,13 +163,14 @@ Out of scope: a typed `set()`, per-key schema registration, inferring a type fro
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - Built as a follow-up to #4600: the autofixer shipped #4597 from the issue (merged 2026-12-04, before this ledger was committed). It matched D1, D4 and D6 but wrote before validating on a miss, used one note for both failure sides, had no `exception_message()`, accepted only `type[T]`, and treated `type=None` as untyped. This build brings D2, D3 and D5 into line on top of it.
+- `_lookup` takes `value_type` and decodes through `decode()` after the expired-row delete, instead of returning bytes for each caller to decode as D1 described. That leaves one decode site rather than a branch in each of the four callers, and keeps every behavior D1 specifies; tests pin the expired-row ordering per class. D1's `**Ratified:**` sentence stays as the record of what was approved.
 - One upsert-only `_upsert(key, blob, resolved_ttl)` per class replaces `_write_value`, and `set()` resolves the TTL then calls it too. Both write paths share one shape, and `set()`'s ttl-first order is unchanged.
 - `get` has one `Any` fallback overload with `default: object = ...` rather than two (D5's table counted 4 on `get`; 3 typed ones cover the same calls).
 - The ledger's D2 table says pyright catches a creator returning the wrong type. It doesn't: pyright widens `T` to both types (`get_or_set(k, str_creator, type=int)` reads as `str | int`), because the positional `creator` is solved before the keyword `type=`. The probe pins the widening; the mistake still surfaces wherever the caller uses the result as `T`. The creator is still typed `-> T`, as ratified.
-- The stored-row note keeps #4600's wording (`Stored value for key 'k' can't be read as T; the row is kept.`) instead of D3's example text. The creator-result note uses D3's.
-- `exception_message()` also replaces `str(exc)` in the bus and scheduler predicate-failure records (`core/bus_service.py`, `core/scheduler_dispatch.py`), beyond D3's three named sites, since they record the same kind of error message and D3's deciding factor is every surface.
+- The stored-row note reads `Stored value for key 'k' can't be read as T; the row is kept.` rather than D3's example text, because it also says the row was kept, which points the reader to the stale-row recovery; it still names the key and the failing side, as D3 requires. The creator-result note uses D3's text.
+- `exception_message()` replaces `str(exc)` at every site that turns a real exception into a recorded or displayed message, beyond D3's three named sites, since D3's deciding factor is every surface: the bus and scheduler predicate-failure records (`core/bus_service.py`, `core/scheduler_dispatch.py`), `extract_exception_fields` (`events/hassette.py`, which feeds the service and app status events and the UI's app status push), `failure_reason` (`core/app_lifecycle_common.py`, outcome reasons) and `describe_error` (`utils/service_utils.py`, wave-failure causes). Sites that stringify exceptions the framework builds on the spot (no notes) and log lines that already attach the traceback keep `str()`. It skips empty parts, so an exception with no message still falls back to its callers' defaults.
 - The stale-row recovery is a new snippet, `store_stale_row.py`, shown in a new `patterns.md` troubleshooting section, and `index.md` links to it.

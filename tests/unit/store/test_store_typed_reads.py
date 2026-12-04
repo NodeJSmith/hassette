@@ -37,13 +37,18 @@ class StrictReading(BaseModel):
     range: tuple[int, int]
 
 
-def write_expired_row(db_path: Path, key: str, blob: bytes) -> None:
-    """Write a row that expired ten seconds ago, bypassing the store's own serialization."""
+def write_raw_row(db_path: Path, key: str, blob: bytes, expires_at: float | None = None) -> None:
+    """Write a row's bytes directly, bypassing the store's own serialization."""
     conn = sqlite3.connect(db_path, isolation_level=None)
     try:
-        conn.execute("INSERT OR REPLACE INTO store_entries VALUES (?, ?, ?)", (key, blob, time.time() - 10))
+        conn.execute("INSERT OR REPLACE INTO store_entries VALUES (?, ?, ?)", (key, blob, expires_at))
     finally:
         conn.close()
+
+
+def write_expired_row(db_path: Path, key: str, blob: bytes) -> None:
+    """Write a row that expired ten seconds ago."""
+    write_raw_row(db_path, key, blob, expires_at=time.time() - 10)
 
 
 def round_trip_cases() -> list[Any]:
@@ -301,3 +306,37 @@ def test_sync_typed_get_or_set_stores_the_row_with_its_ttl(sync_store: SyncStore
     expiry = stored_expiry(sync_store.db_path, "people")
     assert expiry is not None
     assert before + 60 <= expiry <= time.time() + 60
+
+
+async def test_typed_read_of_a_non_json_row_raises_json_invalid_and_keeps_the_row(store: AsyncStore) -> None:
+    calls = 0
+
+    async def creator() -> set[Person]:
+        nonlocal calls
+        calls += 1
+        return {Person.ANN}
+
+    write_raw_row(store.db_path, "people", b"{not json")
+
+    with pytest.raises(ValidationError) as exc_info:
+        await store.get("people", type=set[Person])
+    assert exc_info.value.errors()[0]["type"] == "json_invalid"
+    assert any("'people'" in note for note in exc_info.value.__notes__)
+
+    with pytest.raises(ValidationError):
+        await store.get_or_set("people", creator, type=set[Person])
+    assert calls == 0
+
+    with pytest.raises(ValueError, match="not valid JSON"):
+        await store.get("people")
+
+
+def test_sync_typed_read_of_a_non_json_row_raises_json_invalid_and_keeps_the_row(sync_store: SyncStore) -> None:
+    write_raw_row(sync_store.db_path, "people", b"{not json")
+
+    with pytest.raises(ValidationError) as exc_info:
+        sync_store.get_or_set("people", lambda: {Person.ANN}, type=set[Person])
+
+    assert exc_info.value.errors()[0]["type"] == "json_invalid"
+    with pytest.raises(ValueError, match="not valid JSON"):
+        sync_store.get("people")
