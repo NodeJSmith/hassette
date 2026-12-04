@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from hassette_wire import ExecutionStatus
 
 from hassette.exceptions import DependencyError
+from hassette.utils.exception_utils import exception_message
 
 MAX_TRACEBACK_SIZE = 8192
 TRACEBACK_TRUNCATION_SUFFIX = "\n... [truncated]"
@@ -125,10 +126,10 @@ async def track_execution(
             # Only the framework's own deadline counts as a timeout; a TimeoutError raised by the
             # body (wait_for, HTTP clients) falls through to the error path below.
             result.status = ExecutionStatus.TIMED_OUT
-            result.error_message = str(exc) or "execution timed out"
+            result.error_message = exception_message(exc) or "execution timed out"
             raise
         result.status = ExecutionStatus.ERROR
-        result.error_message = str(exc)
+        result.error_message = exception_message(exc)
         result.is_di_failure = isinstance(exc, DependencyError)
         if known_errors and isinstance(exc, known_errors):
             result.error_traceback = None

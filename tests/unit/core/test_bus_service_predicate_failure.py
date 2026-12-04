@@ -72,6 +72,19 @@ class TestRecordPredicateFailure:
         assert record.session_id == 42
         assert record.execution_id is not None
 
+    def test_error_message_includes_exception_notes(self) -> None:
+        bs, executor = make_bus_service()
+        listener = make_listener_with_error_handler()
+        exc = ValueError("boom")
+        exc.add_note("predicate context")
+
+        bs._record_predicate_failure(
+            listener, "test.pred", make_hassette_event(topic="test.pred"), exc, time.time(), is_synthetic=False
+        )
+
+        record = executor.enqueue_record.call_args[0][0]
+        assert record.error_message == "boom\npredicate context"
+
     def test_records_trigger_summary_of_the_breaking_event(self) -> None:
         bs, executor = make_bus_service()
         listener = make_listener_with_error_handler()

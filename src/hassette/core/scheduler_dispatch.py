@@ -21,6 +21,7 @@ from hassette.execution_mode import (
 from hassette.scheduler.classes import Job
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.scheduler.triggers import _WaitingSentinel
+from hassette.utils.exception_utils import exception_message
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -343,7 +344,7 @@ class SchedulerDispatchMixin:
             duration_ms=(time.time() - start_ts) * 1000,
             status=ExecutionStatus.ERROR,
             error_type=type(exc).__name__,
-            error_message=str(exc),
+            error_message=exception_message(exc),
             error_traceback=traceback_str,
             app_key=job.app_key,
             source_tier=job.source_tier,

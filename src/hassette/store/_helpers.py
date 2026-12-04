@@ -143,23 +143,45 @@ def deserialize(blob: bytes, key: str) -> Any:
 
 
 def decode(blob: bytes, key: str, value_type: Any) -> Any:
-    """Decode a stored row's JSON bytes, rebuilt as *value_type* when one is given.
+    """Decode a stored row's JSON bytes, rebuilt as *value_type* unless it is ``MISSING``.
 
-    With ``value_type=None`` this is :func:`deserialize`. Otherwise the bytes are validated as JSON input against
-    *value_type*, so a model, dataclass, set, tuple, enum or ``whenever`` type comes back as itself. Validating JSON
-    input (not the decoded Python data) is what lets a ``strict=True`` model accept the strings and lists its JSON
-    form holds.
+    With ``value_type=MISSING`` (an untyped read) this is :func:`deserialize`. Otherwise the bytes are validated as
+    JSON input against *value_type*, so a model, dataclass, set, tuple, enum or ``whenever`` type comes back as
+    itself. ``None`` is a real type here: it validates as ``None``. Validating JSON input (not the decoded Python
+    data) is what lets a ``strict=True`` model accept the strings and lists its JSON form holds.
 
     Raises:
-        pydantic.ValidationError: The row isn't JSON or doesn't fit *value_type*; a note on the error names *key*.
-            The row is left in place.
+        ValueError: Untyped, the bytes aren't JSON.
+        pydantic.ValidationError: Typed, the row isn't JSON or doesn't fit *value_type*; a note on the error names
+            *key*. The row is left in place either way.
     """
-    if value_type is None:
+    if value_type is MISSING:
         return deserialize(blob, key)
     try:
         return adapter_for(value_type).validate_json(blob)
     except ValidationError as exc:
         exc.add_note(f"Stored value for key {key!r} can't be read as {value_type!r}; the row is kept.")
+        raise
+
+
+def read_back_created(value: object, key: str, value_type: Any) -> tuple[Any, bytes]:
+    """Serialize a ``get_or_set`` creator's result and read it back the way a later read of *key* would.
+
+    Returns the read-back value (validated as *value_type*, or the JSON form when it is ``MISSING``) and the bytes
+    to store. Validation runs before the caller writes anything, so a result that doesn't fit *value_type* is never
+    stored: the key stays a miss and a fixed creator recovers on the next call.
+
+    Raises:
+        TypeError: Pydantic can't serialize *value*.
+        pydantic.ValidationError: *value* doesn't fit *value_type* once serialized; a note on the error names *key*.
+    """
+    blob = serialize(value, key)
+    if value_type is MISSING:
+        return deserialize(blob, key), blob
+    try:
+        return adapter_for(value_type).validate_json(blob), blob
+    except ValidationError as exc:
+        exc.add_note(f"creator result for store key {key!r} does not fit {value_type!r}; nothing was stored.")
         raise
 
 

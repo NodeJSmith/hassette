@@ -49,7 +49,7 @@ The warning is skipped only when every app sharing the key sets `store_shared`. 
 --8<-- "pages/core-concepts/store/snippets/store_get_or_set.py:get_or_set"
 ```
 
-`fetch_weather` only runs when the key is missing or the entry expired. Subsequent calls within the TTL window return the stored value without calling `fetch_weather` again. `get_or_set` takes `type=` the same way `get` does. The call that ran `fetch_weather` returns what every later call returns: the value rebuilt as `type`, or its JSON form without `type=`.
+`fetch_weather` only runs when the key is missing or the entry expired. Subsequent calls within the TTL window return the stored value without calling `fetch_weather` again. `get_or_set` takes `type=` the same way `get` does. The call that ran `fetch_weather` returns what every later call returns: the value rebuilt as `type`, or its JSON form without `type=`. With `type=`, `get_or_set` checks the creator's result against `type` before storing it. A result that doesn't fit raises pydantic's `ValidationError` and stores nothing, so the next call runs the creator again. A stored row that no longer fits `type` also raises, without calling the creator. [A Stored Value No Longer Fits Its Type](patterns.md#a-stored-value-no-longer-fits-its-type) shows how to rebuild it.
 
 ## TTL and Expiration
 
@@ -115,7 +115,7 @@ The type a value had is not stored, so a read names it with `type=`. `get` valid
 
 `type=LightSnapshot` turns the stored list back into a tuple and the ISO string back into a `ZonedDateTime`. `type=set[str]` turns the stored list back into a set. The rebuilt value equals the one that was stored. `type=` accepts anything pydantic validates, including dataclasses, enums, `dict[str, Model]` and `strict=True` models.
 
-A `default` applies only when the row is missing or expired, and it's returned as-is. A stored row that doesn't fit `type` raises pydantic's `ValidationError`, a `ValueError` subclass, and the row stays in place. The app catches it and picks its own fallback.
+A `default` applies only when the row is missing or expired, and it's returned as-is. A stored `None` is a present row, not a missing one. With a `type` that doesn't allow `None`, it raises like any other row that doesn't fit. Use `type=X | None` to read values that can be `None`. A stored row that doesn't fit `type` raises pydantic's `ValidationError`, a `ValueError` subclass, and the row stays in place. The app catches it and picks its own fallback.
 
 `get` without `type=` returns the stored JSON as plain Python data (`dict`, `list`, `str`, `int`, `float`, `bool` or `None`). A set comes back as a list, a dataclass as a dict, and a datetime as a string. This raw path suits values that were plain JSON when stored.
 
@@ -131,7 +131,9 @@ A few types change shape on the way through JSON:
 
 ### How Reads Are Typed
 
-A read with `type=T` is typed as `T`. `get` without a default reads as `T | None`, and `get` with a default reads as `T` or the default's type. `get_or_set` with `type=T` reads as `T`.
+A read with `type=T` is typed as `T`. `get` without a default reads as `T | None`, and `get` with a default reads as `T` or the default's type. `get_or_set` with `type=T` reads as `T`, and its creator is expected to return `T`.
+
+`type=` also takes forms that aren't a class, such as `Instant | None`, `Literal["on", "off"]` or `Annotated[...]`. Pydantic validates them the same way, but the read is typed as `Any`, so annotate the variable that receives it. `type=None` is a typed read too: it returns a stored `None` and raises for anything else.
 
 Without `type=`, a `str`, `int`, `float` or `bool` `default` types the read as that type: `await self.store.get("count", default=0)` reads as `int`. A `StrEnum` or `IntEnum` default narrows too, to the enum, but the read returns the plain value, and `type=` with the enum class rebuilds the member. Every other untyped read is typed as pydantic's `JsonValue`, including a read with no default and one whose default is a list or dict. A type checker then flags container reads until they pass `type=`, or casts them when they hold only plain JSON. `get_or_set` follows the same rule for its creator's return type.
 

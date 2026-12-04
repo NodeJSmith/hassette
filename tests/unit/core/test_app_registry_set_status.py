@@ -262,3 +262,15 @@ class TestNeedsRestart:
 
         assert registry.get_needs_restart(APP_KEY, NAME) is None
         assert registry.flagged_app_keys() == []
+
+
+def test_failed_entry_error_message_includes_exception_notes(registry: AppRegistry) -> None:
+    error = ValueError("1 validation error for set[Person]")
+    error.add_note("Stored value for key 'people' can't be read as set[Person]; the row is kept.")
+    seed_failed(registry, APP_KEY, NAME, error)
+
+    info = registry.resolve_instance_info(APP_KEY, NAME)
+
+    assert info is not None
+    assert info.error_message is not None
+    assert "Stored value for key 'people'" in info.error_message
