@@ -15,7 +15,6 @@ class MediaPlayerStateValue(StrEnum):
     IDLE = "idle"
     PLAYING = "playing"
     PAUSED = "paused"
-    STANDBY = "standby"
     BUFFERING = "buffering"
 
 

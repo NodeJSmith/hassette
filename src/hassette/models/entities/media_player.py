@@ -250,7 +250,7 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, str]):
     def select_sound_mode(
         self,
         *,
-        sound_mode: str | None = None,
+        sound_mode: str,
     ) -> Coroutine[Any, Any, None]:
         """Selects a specific sound mode of a media player.
 
@@ -567,7 +567,7 @@ class MediaPlayerEntitySyncFacade(BaseEntitySyncFacade[MediaPlayerState, str]):
     def select_sound_mode(
         self,
         *,
-        sound_mode: str | None = None,
+        sound_mode: str,
     ) -> None:
         """Selects a specific sound mode of a media player.
 

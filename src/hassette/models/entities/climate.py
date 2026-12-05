@@ -97,7 +97,7 @@ class ClimateEntity(BaseEntity[ClimateState, str]):
     def set_hvac_mode(
         self,
         *,
-        hvac_mode: HVACMode | str | None = None,
+        hvac_mode: HVACMode | str,
     ) -> Coroutine[Any, Any, None]:
         """Sets the HVAC mode of a thermostat.
 
@@ -253,7 +253,7 @@ class ClimateEntitySyncFacade(BaseEntitySyncFacade[ClimateState, str]):
     def set_hvac_mode(
         self,
         *,
-        hvac_mode: HVACMode | str | None = None,
+        hvac_mode: HVACMode | str,
     ) -> None:
         """Sets the HVAC mode of a thermostat.
 

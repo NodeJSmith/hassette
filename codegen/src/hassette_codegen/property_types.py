@@ -24,7 +24,8 @@ HA_TYPE_MAP: list[tuple[str, str]] = [
     ("date", "Date"),
     ("time", "Time"),
     ("StateType", "str | int | float | None"),
-    ("UndefinedType", "object"),
+    # HA's "not set" sentinel; core annotates it as `Undefined` since 2026.12 (`UndefinedType` before).
+    ("Undefined", "object"),
     ("TodoItem", "Any"),
 ]
 

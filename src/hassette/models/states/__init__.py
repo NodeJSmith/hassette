@@ -198,6 +198,7 @@ from .update import (
     UpdateDeviceClass,
     UpdateEntityFeature,
     UpdateEntityStateAttribute,
+    UpdateReleaseNotesMessageSeverity,
     UpdateService,
     UpdateServiceArgument,
     UpdateState,
@@ -225,6 +226,7 @@ from .water_heater import (
 )
 from .weather import (
     WeatherAttributes,
+    WeatherEntityCapabilityAttribute,
     WeatherEntityFeature,
     WeatherEntityStateAttribute,
     WeatherService,
@@ -466,6 +468,7 @@ __all__ = [
     "UpdateDeviceClass",
     "UpdateEntityFeature",
     "UpdateEntityStateAttribute",
+    "UpdateReleaseNotesMessageSeverity",
     "UpdateService",
     "UpdateServiceArgument",
     "UpdateState",
@@ -489,6 +492,7 @@ __all__ = [
     "WaterHeaterServiceArgument",
     "WaterHeaterState",
     "WeatherAttributes",
+    "WeatherEntityCapabilityAttribute",
     "WeatherEntityFeature",
     "WeatherEntityStateAttribute",
     "WeatherService",

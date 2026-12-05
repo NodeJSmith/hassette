@@ -39,6 +39,7 @@ class ClimateEntityCapabilityAttribute(StrEnum):
     PRESET_MODES = "preset_modes"
     SWING_MODES = "swing_modes"
     SWING_HORIZONTAL_MODES = "swing_horizontal_modes"
+    TEMPERATURE_UNIT = "temperature_unit"
 
 
 class ClimateEntityStateAttribute(StrEnum):

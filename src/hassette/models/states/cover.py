@@ -8,6 +8,10 @@ from .base import AttributesBase, StringBaseState
 
 class CoverEntityCapabilityAttribute(StrEnum):
     SUPPORTED_SPEEDS = "supported_speeds"
+    OPEN_TILT_POSITION = "open_tilt_position"
+    CLOSED_TILT_POSITIONS = "closed_tilt_positions"
+    TILT_START_ANGLE = "tilt_start_angle"
+    TILT_END_ANGLE = "tilt_end_angle"
 
 
 class CoverEntityStateAttribute(StrEnum):
@@ -85,6 +89,10 @@ class CoverAttributes(AttributesBase):
     is_closing: bool | None = Field(default=None)
     is_opening: bool | None = Field(default=None)
     supported_speeds: list[str] | None = Field(default=None)
+    open_tilt_position: int | None = Field(default=None)
+    closed_tilt_positions: list[int] | None = Field(default=None)
+    tilt_start_angle: int | None = Field(default=None)
+    tilt_end_angle: int | None = Field(default=None)
 
     @property
     def supports_open(self) -> bool:
