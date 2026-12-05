@@ -4,7 +4,7 @@ Install Hassette, write a one-file app that logs a greeting on startup, and see 
 
 ## Prerequisites
 
-- **Python 3.11 or later**: check with `python --version`.
+- **Python 3.12 or later**: check with `python --version`.
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/)**: this guide uses `uv` to install Hassette.
 - **A running Home Assistant instance**: you'll need its URL and a long-lived access token (a token that does not expire, generated in HA).
 

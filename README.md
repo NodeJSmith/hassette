@@ -5,7 +5,7 @@
 # Hassette
 
 [![PyPI version](https://badge.fury.io/py/hassette.svg)](https://badge.fury.io/py/hassette)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/MIT)
 [![Documentation Status](https://app.readthedocs.org/projects/hassette/badge/?version=stable)](https://hassette.readthedocs.io/en/stable/?badge=stable)
 [![codecov](https://codecov.io/github/NodeJSmith/hassette/graph/badge.svg?token=I3E5S2E3X8)](https://codecov.io/github/NodeJSmith/hassette)
@@ -77,7 +77,7 @@ light = "light.garage"
 
 ## Get Started
 
-You need Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+You need Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
 uv tool install hassette

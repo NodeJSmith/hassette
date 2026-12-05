@@ -7,14 +7,14 @@ peers: AppDaemon, pyscript, NetDaemon, Node-RED, Home Assistant core, Home Assis
 
 # CLAUDE.md
 
-Hassette is an async-first Python framework for building Home Assistant automations. It emphasizes type safety (Pydantic models), dependency injection (FastAPI-style), and async/await patterns. Python 3.11+.
+Hassette is an async-first Python framework for building Home Assistant automations. It emphasizes type safety (Pydantic models), dependency injection (FastAPI-style), and async/await patterns. Python 3.12+.
 
 ## Common Commands
 
 ```bash
 uv sync                                   # install dependencies
 uv run nox -s dev                         # tests, local dev loop
-uv run nox -s tests                       # tests across Python 3.11–3.14 (CI)
+uv run nox -s tests                       # tests across Python 3.12–3.14 (CI)
 uv run nox -s tests_with_coverage         # backend coverage — never `pytest --cov` (under-reports; see tests/TESTING.md)
 uv run pytest tests/integration/test_api.py::test_function_name -v
 cd frontend && npm install                # once per worktree — worktrees don't share node_modules

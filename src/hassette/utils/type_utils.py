@@ -39,8 +39,8 @@ def flatten_types(items: Iterable[type | tuple[type, ...]]) -> tuple[type, ...]:
 def is_type_alias(tp: Any) -> bool:
     """True if `tp` is a bare type alias.
 
-    Duck-typed on purpose: `typing_extensions.TypeAliasType` (the only alias type on 3.11) is a
-    different class from `typing.TypeAliasType` on 3.12+, and both must be recognized.
+    Duck-typed on purpose: `typing_extensions.TypeAliasType` is a different class from
+    `typing.TypeAliasType` on every supported Python, and both must be recognized.
     """
     return hasattr(tp, "__value__") and hasattr(tp, "__type_params__")
 

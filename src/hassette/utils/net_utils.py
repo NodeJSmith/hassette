@@ -40,7 +40,7 @@ def is_loopback_host(host: str) -> bool:
     An IPv4-mapped IPv6 address (``"::ffff:127.0.0.1"``) is checked twice: once directly, and
     once against its mapped IPv4 form. ``IPv6Address.is_loopback`` recognizes these addresses
     on Python 3.13+ but not on 3.12 (a CPython stdlib behavior difference, not a documented
-    version floor) — this project supports 3.11-3.14, so the mapped-address fallback makes the
+    version floor) — this project supports 3.12-3.14, so the mapped-address fallback makes the
     classification version-independent instead of depending on which interpreter runs it.
     """
     host = host.strip("[]")

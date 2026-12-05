@@ -26,7 +26,7 @@ YAML also makes sense if you prefer visual tools or are new to programming. Hass
 
 | | HA YAML | Hassette |
 |---|---|---|
-| **Language** | YAML + Jinja2 | Python 3.11+ |
+| **Language** | YAML + Jinja2 | Python 3.12+ |
 | **Debugging** | HA trace viewer | Structured logs, web UI, Python debugger |
 | **Testing** | Manual | pytest integration, event simulation, time control |
 | **Version control** | Text files | Text files |
@@ -37,7 +37,7 @@ Hassette does not replace Home Assistant integrations, dashboards, or add-ons. I
 
 ## What Hassette Requires
 
-**Python 3.11 or later.** Hassette uses modern Python features and will not run on older versions.
+**Python 3.12 or later.** Hassette uses modern Python features and will not run on older versions.
 
 **A place to run the process.** On Home Assistant OS or Supervised, the [Hassette add-on](addon/index.md) runs it next to Home Assistant, with no token to create. Anywhere else, Hassette runs as its own process, on the same box or another one. The [Docker Setup guide](docker/index.md) covers that path.
 

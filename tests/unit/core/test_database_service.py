@@ -221,10 +221,7 @@ async def test_submit_returns_coroutine_result(
 async def test_submit_works_when_the_loops_fallback_bucket_is_sealed(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
-    """submit() still enqueues at exit, after the root's TaskBucket (the loop's fallback) is sealed.
-
-    Only fails without the fix on Python 3.11, where ``asyncio.wait_for`` wraps its awaitable in a task.
-    """
+    """submit() still enqueues at exit, after the root's TaskBucket (the loop's fallback) is sealed."""
 
     async def coro() -> int:
         return 42

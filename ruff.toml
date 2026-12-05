@@ -49,7 +49,7 @@ force-exclude = true
 line-length = 120
 indent-width = 4
 
-target-version = "py311"
+target-version = "py312"
 
 [lint]
 external = ["ASYNC103", "ASYNC104"]
@@ -103,6 +103,7 @@ ignore = [
     "ANN003", # missing-type-kwargs
     "ANN002", # missing-type-args (ANN002)
     "ARG002", # unused-method-argument (ARG002)
+    "UP040",  # non-pep695-type-alias (UP040): `type X = ...` changes runtime alias semantics (public aliases in hassette.types)
     "UP046",  # non-pep695-generic-class (UP046)
     "UP047",  # non-pep695-generic-function (UP047)
     "N801",   # invalid-class-name

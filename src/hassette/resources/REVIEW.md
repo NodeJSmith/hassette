@@ -34,5 +34,6 @@ At exit the root's TaskBucket is sealed and is the loop's task-factory fallback,
 a task created through the loop with no bucket in context is rejected (see
 `create_lifecycle_task()` in `src/hassette/resources/lifecycle.py`). Does code that
 runs in a shutdown hook or a root exit stage call `asyncio.gather()` on bare
-coroutines, or `asyncio.wait_for()` (which wraps its awaitable in a task on Python
-3.11), instead of `create_lifecycle_task()` and `asyncio.timeout()`?
+coroutines instead of wrapping each one in `create_lifecycle_task()`, or bound a wait with
+`asyncio.wait_for()` (which creates a task for a zero or negative timeout) instead of
+`asyncio.timeout()`?

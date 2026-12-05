@@ -6,7 +6,7 @@
     ],
     "venvPath": "..",
     "venv": ".venv",
-    "pythonVersion": "3.11",
+    "pythonVersion": "3.12",
     "typeCheckingMode": "basic",
 
     // Active checks — catch real bugs in snippet code

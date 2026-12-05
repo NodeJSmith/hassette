@@ -8,7 +8,7 @@ The response models come from `hassette-wire`, the package that defines every re
 
 - A running Hassette server. Its web API listens on port `8126` unless `web_api.port` says otherwise.
 - A web API token, unless the server trusts your machine as a proxy. [Web API token](../cli/configuration.md#web-api-token) covers where to find it.
-- Python 3.11 or newer. The client is async: you call its methods with `await`, inside a function that `asyncio.run()` starts.
+- Python 3.12 or newer. The client is async: you call its methods with `await`, inside a function that `asyncio.run()` starts.
 
 ```bash
 pip install hassette-client

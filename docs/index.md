@@ -66,7 +66,7 @@ The optional [Hassette integration](pages/getting-started/home-assistant-integra
 
 ## Get Started
 
-You need Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+You need Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
 --8<-- "pages/getting-started/snippets/install.sh"

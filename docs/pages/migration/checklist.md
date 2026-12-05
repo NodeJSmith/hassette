@@ -6,7 +6,7 @@ The [Migration Guide overview](index.md) covers pre-migration setup (installing 
 
 ## Before You Start
 
-- [ ] **Requires Python 3.11 or later.** Check with `python --version` or `python3 --version`. Hassette will not install on 3.10 or earlier. See [python.org/downloads](https://www.python.org/downloads/) to upgrade.
+- [ ] **Requires Python 3.12 or later.** Check with `python --version` or `python3 --version`. Hassette will not install on 3.11 or earlier. See [python.org/downloads](https://www.python.org/downloads/) to upgrade.
 
 ## Step 1: Configuration
 

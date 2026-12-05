@@ -46,7 +46,7 @@ class TestCodeTables:
         [(413, "Content Too Large"), (416, "Range Not Satisfiable"), (422, "Unprocessable Content")],
     )
     def test_titles_use_rfc_9110_phrases_on_every_python(self, status: int, title: str) -> None:
-        """Python 3.11-3.12 phrase these differently; the table must not follow the interpreter."""
+        """Python 3.12 phrases these differently; the table must not follow the interpreter."""
         assert STATUS_TITLES[status] == title
 
 

@@ -48,7 +48,7 @@ def track_service() -> Iterator[TrackService]:
 
     for svc in services:
         listener = svc._queue_listener
-        # QueueListener.stop() is not idempotent before Python 3.12 — skip already-stopped ones.
+        # QueueListener.stop() is not idempotent on 3.12 — skip already-stopped ones.
         if listener is not None and listener._thread is not None:  # pyright: ignore[reportAttributeAccessIssue]
             listener.stop()
     for logger, handlers in saved_handlers.items():
@@ -318,10 +318,7 @@ class TestLoggingServiceOnShutdown:
     async def test_on_shutdown_stops_listener_when_the_loops_fallback_bucket_is_sealed(
         self, track_service: TrackService
     ) -> None:
-        """The QueueListener still stops at exit, after the root's TaskBucket (the loop's fallback) is sealed.
-
-        Only fails without the fix on Python 3.11, where ``asyncio.wait_for`` wraps its awaitable in a task.
-        """
+        """The QueueListener still stops at exit, after the root's TaskBucket (the loop's fallback) is sealed."""
         svc = track_service(await make_initialized_logging_service())
         queue_listener = svc._queue_listener
         assert queue_listener is not None

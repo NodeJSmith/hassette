@@ -154,7 +154,7 @@ def installed_distributions(diff_lines: list[str]) -> set[str]:
 def project_pyproject(dependencies: list[str] | None = None, *, build_system: bool = True) -> str:
     """Return a minimal ``test-proj`` pyproject.toml, optionally with a hatchling ``[build-system]``."""
     deps = ", ".join(f'"{dep}"' for dep in dependencies or [])
-    content = f'[project]\nname = "test-proj"\nversion = "0.1.0"\nrequires-python = ">=3.11"\ndependencies = [{deps}]\n'
+    content = f'[project]\nname = "test-proj"\nversion = "0.1.0"\nrequires-python = ">=3.12"\ndependencies = [{deps}]\n'
     if build_system:
         content += "\n" + HATCHLING_BUILD_SYSTEM
     return content
