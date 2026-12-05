@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.0](https://github.com/NodeJSmith/hassette/compare/v0.70.0...v0.71.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* Hassette, hassette-wire and hassette-client now require Python 3.12 or later, and the `py3.11` Docker image tags are no longer published.
+* Entity wrappers' `.value` is now typed as the value type of the state model they wrap, not `str`. For example, `LightEntity.value` is `bool | None`, `NumberEntity.value` and `TimerListEntity.value` are `int | float | Decimal | None`, and string-state entities are `str | None`. Runtime behavior is unchanged; only the types the checker sees are different. Code that treated `entity.value` as a non-optional `str` (comparing `light.value == "on"`, or calling `entity.value.upper()`) now gets type errors. Compare against the real type (`light.value is True`) and handle `None` for unavailable or unknown states.
+* Generated models now follow Home Assistant 2026.12. `MediaPlayerStateValue.STANDBY` is removed (Home Assistant dropped the deprecated `standby` state; check for `OFF` or `IDLE` instead). `ClimateEntity.set_hvac_mode()` now requires `hvac_mode`, and `MediaPlayerEntity.select_sound_mode()` now requires `sound_mode`, matching Home Assistant, which now rejects those service calls without them.
+
+### Features
+
+* add timer_list model, generate enums for manual domains, and type entity values correctly ([#4632](https://github.com/NodeJSmith/hassette/issues/4632)) ([166b5f8](https://github.com/NodeJSmith/hassette/commit/166b5f8d5f54086c84bd8069ebedc879410a37f1))
+* require Python 3.12 or later ([#4651](https://github.com/NodeJSmith/hassette/issues/4651)) ([364a395](https://github.com/NodeJSmith/hassette/commit/364a395bfdf164cb014d620519489788556ca621))
+* update generated Home Assistant models to 2026.12 ([#4629](https://github.com/NodeJSmith/hassette/issues/4629)) ([4f4779c](https://github.com/NodeJSmith/hassette/commit/4f4779cae1ed5b85879ceaaf791ec79ed7e0a70d))
+
+
+### Bug Fixes
+
+* accept int values for person gps_accuracy and input_number initial, simplify air_quality unit type ([#4642](https://github.com/NodeJSmith/hassette/issues/4642)) ([c58789a](https://github.com/NodeJSmith/hassette/commit/c58789a738226432f85783d309de223863653a3f))
+* **deps:** update dependency cyclopts to &gt;=5.6,&lt;5.7 ([#4646](https://github.com/NodeJSmith/hassette/issues/4646)) ([4732627](https://github.com/NodeJSmith/hassette/commit/473262708534c27919ac4273f0cf92bb7ffc3fc2))
+* detect a changed Every start anchor on if_exists="skip" re-registration ([#4640](https://github.com/NodeJSmith/hassette/issues/4640)) ([441ece5](https://github.com/NodeJSmith/hassette/commit/441ece54587f106029a5eddb8013c0e4b8bd7605))
+* propagate shutdown coordinator cancellation while it cancels a pending start ([#4627](https://github.com/NodeJSmith/hassette/issues/4627)) ([b34c8b4](https://github.com/NodeJSmith/hassette/commit/b34c8b4a75384261ea4ba6d8d90bc726c74ea294))
+
+
+### Refactoring
+
+* derive status-event readiness from the resource itself ([#4650](https://github.com/NodeJSmith/hassette/issues/4650)) ([25a372e](https://github.com/NodeJSmith/hassette/commit/25a372e4d09c873a038083918af65382b781a24f))
+
+
+### Documentation
+
+* explain how to leave a developer setting unset in hassette.toml ([#4615](https://github.com/NodeJSmith/hassette/issues/4615)) ([c1d9302](https://github.com/NodeJSmith/hassette/commit/c1d930254866d062422221d7cb6a15a7a6453c4b))
+* explain the Topic enum before the operating guide uses it ([#4647](https://github.com/NodeJSmith/hassette/issues/4647)) ([1d6390d](https://github.com/NodeJSmith/hassette/commit/1d6390da0f141bfab9333138d7ec2609ebc3143c))
+* explain where an explicit store_key puts the store file ([#4638](https://github.com/NodeJSmith/hassette/issues/4638)) ([ba0dc30](https://github.com/NodeJSmith/hassette/commit/ba0dc3056ddbcb548724423b2a6f6f892da44396))
+* fix time-control examples and fill example gaps on testing pages ([#4635](https://github.com/NodeJSmith/hassette/issues/4635)) ([3d2a064](https://github.com/NodeJSmith/hassette/commit/3d2a064631c629b489bdeaf16c90d3db5061a3f8))
+* name AppSync's sync lifecycle hooks in the migration pitfalls ([#4622](https://github.com/NodeJSmith/hassette/issues/4622)) ([cf0f4f2](https://github.com/NodeJSmith/hassette/commit/cf0f4f23dbed4a4cf03d577b2e0240f7359e2684))
+* note that run_every first fires one interval after registration ([#4619](https://github.com/NodeJSmith/hassette/issues/4619)) ([f7cfd0a](https://github.com/NodeJSmith/hassette/commit/f7cfd0a6904fa1d52474c3110c17f168056c2fa6))
+* say what the state value means for timestamp-state and zone models ([#4617](https://github.com/NodeJSmith/hassette/issues/4617)) ([9a57d4b](https://github.com/NodeJSmith/hassette/commit/9a57d4b025928791f0a6655778c78bf7ee2bfd79))
+
 ## [0.70.0](https://github.com/NodeJSmith/hassette/compare/v0.69.0...v0.70.0) (2026-12-04)
 
 
