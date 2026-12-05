@@ -16,23 +16,23 @@ if TYPE_CHECKING:
 ALL_FEATURES = TimerListEntityFeature(sum(TimerListEntityFeature))
 
 
+def convert_timer_list(state: str, features: TimerListEntityFeature) -> TimerListState:
+    raw = make_state_dict("timer_list.kitchen_satellite", state, attributes={"supported_features": int(features)})
+    converted = STATE_REGISTRY.try_convert_state(cast("HassStateDict", raw))
+    assert type(converted) is TimerListState
+    return converted
+
+
 def test_timer_list_state_is_active_timer_count() -> None:
-    raw = make_state_dict("timer_list.kitchen_satellite", "2", attributes={"supported_features": int(ALL_FEATURES)})
+    state = convert_timer_list("2", ALL_FEATURES)
 
-    state = STATE_REGISTRY.try_convert_state(cast("HassStateDict", raw))
-
-    assert type(state) is TimerListState
     assert state.value == 2
     assert type(state.value) is int
 
 
 def test_timer_list_supported_features_map_to_flags() -> None:
-    features = TimerListEntityFeature.CREATE_TIMER | TimerListEntityFeature.PAUSE_TIMER
-    raw = make_state_dict("timer_list.kitchen_satellite", "0", attributes={"supported_features": int(features)})
+    state = convert_timer_list("0", TimerListEntityFeature.CREATE_TIMER | TimerListEntityFeature.PAUSE_TIMER)
 
-    state = STATE_REGISTRY.try_convert_state(cast("HassStateDict", raw))
-
-    assert type(state) is TimerListState
     assert state.value == 0
     assert state.attributes.supports_create_timer
     assert state.attributes.supports_pause_timer
