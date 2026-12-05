@@ -44,7 +44,7 @@ HA reaches `RUNNING` within seconds of accepting connections. The Diagnostics pa
 
 The `homeassistant_started` event marks an actual HA restart. Hassette delivers it only when it observes HA starting, either while waiting for `RUNNING` or while already connected. A connection that finds HA already `RUNNING` sees no such event. `hassette.event.websocket_connected` fires on every reconnect, including ones where HA never restarted.
 
-`Topic` has no member for this event, so apps pass its topic string to [`on()`](../core-concepts/bus/methods.md#ontopic) in `on_initialize`:
+Hassette's `Topic` enum, importable from `hassette`, names the built-in event topics. It has no member for `homeassistant_started`, so apps pass the raw topic string to [`on()`](../core-concepts/bus/methods.md#ontopic) in `on_initialize`:
 
 ```python
 --8<-- "pages/operating/snippets/ha_started_event.py:subscribe"
