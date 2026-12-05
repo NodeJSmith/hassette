@@ -89,25 +89,28 @@ async def harness_dispatch(
     invoke_fn: Callable[[], Awaitable[None]],
     error_handler: Callable[..., Any] | None,
     make_error_context: Callable[[Exception], Any],
-    log_label: str,
+    report: Callable[[BaseException], None],
 ) -> None:
     """Shared dispatch logic for bus and scheduler harness stubs.
 
-    The harness does NOT test timeout enforcement, task spawn isolation, or
-    failure counter — those are covered by integration tests via real CommandExecutor.
+    Absorbs a handler failure the way production's ``CommandExecutor`` does: ``report`` it (the stubs bind
+    ``Hassette.report_failure`` with the handler's owner), then run the error handler inline, reporting its
+    own failure too. The harness does NOT test timeout enforcement, task spawn isolation, or the failure
+    counter; integration tests cover those via the real CommandExecutor.
     """
-    if error_handler is None:
-        await invoke_fn()
-        return
     try:
         await invoke_fn()
     except asyncio.CancelledError:
         raise
     except Exception as exc:
+        report(exc)
+        if error_handler is None:
+            return
         ctx = make_error_context(exc)
         try:
             result = error_handler(ctx)
             if inspect.isawaitable(result):
                 await result
-        except Exception:
-            LOGGER.warning("Error handler raised during harness dispatch (%s)", log_label, exc_info=True)
+        except Exception as handler_exc:
+            handler_exc.add_note("raised by an error handler")
+            report(handler_exc)

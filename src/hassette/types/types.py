@@ -265,7 +265,7 @@ class SchedulerServiceProtocol(Protocol):
         """Start removing exactly the given jobs on the service's own task bucket.
 
         Returns:
-            A future to await for the removals; already completed if the task bucket is sealed.
+            A future to await for the removals; already completed once the scheduler has stopped.
         """
         ...
 

@@ -325,7 +325,7 @@ async def run_through_guard(
 
     - The spawned task's done-callback, installed by ``run_and_track``. Fires when the task
       completes, which may be after this function returns.
-    - ``run_and_track`` itself, when ``spawn`` raises (a sealed ``TaskBucket``, say) and so no
+    - ``run_and_track`` itself, when ``spawn`` raises (a cross-thread spawn timing out, say) and so no
       task exists to carry that callback. It resolves before re-raising because the error may
       never reach a caller: ``guard.drain_next`` drops such a factory and keeps draining.
       Resolving here rather than in ``drain_next`` is not a preference — ``drain_next`` holds
@@ -381,7 +381,7 @@ async def run_parallel(
     cancels it or reports it pending. Cancelling this wait cancels the invocation too, without
     waiting for it to unwind (the owner's bucket still tracks it). The owner cancelling the
     invocation ends the wait without raising here. Any other exception from the invocation, or from
-    ``spawn`` (a sealed ``TaskBucket``, say), propagates.
+    ``spawn``, propagates.
     """
     task = spawn(invoke(), name=spawn_name)
     try:

@@ -7,7 +7,7 @@ from hassette.exceptions.apps import (
     AppRemovedError,
     LifecycleReentryError,
     RestartRefusedError,
-    TaskBucketSealedError,
+    SchedulerStoppedError,
 )
 from hassette.exceptions.base import (
     BaseUrlRequiredError,
@@ -115,13 +115,13 @@ __all__ = [
     "ResponseTimeoutError",
     "RestartRefusedError",
     "SchedulerNameRequiredError",
+    "SchedulerStoppedError",
     "SchemaVersionError",
     "SchemeRequiredInBaseUrlError",
     "SensorShapeMismatchError",
     "ServeEndedError",
     "StateRegistryError",
     "StoreRefusedError",
-    "TaskBucketSealedError",
     "TelemetryUnavailableError",
     "TrustedProxyConfigError",
     "UnableToConvertAnnotatedStateError",

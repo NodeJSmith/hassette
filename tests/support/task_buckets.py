@@ -11,22 +11,23 @@ from tests.support.mock_hassette import make_mock_hassette
 
 
 @contextmanager
-def sealed_fallback_task_factory(bucket: TaskBucket | None = None) -> Iterator[None]:
+def stopped_fallback_task_factory(bucket: TaskBucket | None = None) -> Iterator[TaskBucket]:
     """Install a TaskBucket as the running loop's task-factory fallback for the wrapped block.
 
     The arrangement ``Hassette`` has during exit: its TaskBucket is the loop's fallback bucket (see
-    ``make_task_factory``) and is sealed, so any task created through the loop with no bucket in
-    context is rejected. With no ``bucket``, a fresh one is created already sealed; pass a resource's
-    own bucket to have it sealed by that resource's shutdown instead.
+    ``make_task_factory``) and its task-cancel stage has finished, so a task created through the loop with no
+    bucket in context lands there with a late-arrival WARNING. With no ``bucket``, a fresh one is created with
+    its stage already finished; pass a resource's own bucket to have that resource's shutdown finish it.
+    Yields the bucket, so a test can check what arrived late.
     """
     if bucket is None:
         bucket = TaskBucket(make_mock_hassette(), sync_executor=Mock(spec=SyncExecutor))
-        bucket.seal()
+        bucket.mark_shutdown_stage_finished()
     loop = asyncio.get_running_loop()
     previous_factory = loop.get_task_factory()
     loop.set_task_factory(make_task_factory(bucket))  # pyright: ignore[reportArgumentType]
     try:
-        yield
+        yield bucket
     finally:
         loop.set_task_factory(previous_factory)
 
@@ -47,6 +48,7 @@ def make_closing_task_bucket() -> MagicMock:
     but the ordering relative to surrounding awaits differs.
     """
     bucket = MagicMock()
+    bucket.shutdown_stage_finished = False
     task = MagicMock()
     task.done.return_value = True
     task.add_done_callback.side_effect = lambda callback: callback(task)

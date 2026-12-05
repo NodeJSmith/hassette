@@ -10,7 +10,6 @@ from hassette_wire import ExecutionMode
 
 from hassette.bus.injection import ParameterInjector
 from hassette.bus.rate_limiter import RateLimiter
-from hassette.exceptions import TaskBucketSealedError
 from hassette.execution_mode import (
     ExecutionModeGuard,
     describe_stall_threshold,
@@ -189,8 +188,9 @@ class HandlerInvoker:
         without a lock — no ``await`` between check-and-set.
 
         Mode guard: ``parallel`` runs ``invoke_fn`` as a child task in ``task_bucket`` (the owning
-        ``Bus``'s) and awaits it through ``run_parallel``, so the owner's teardown cancels it; a sealed
-        bucket means the owner is stopping, and the invocation is skipped. For
+        ``Bus``'s) and awaits it through ``run_parallel``, so the owner's teardown cancels it. Once the
+        owner's task-cancel stage has finished (``TaskBucket.shutdown_stage_finished``), the owner has
+        stopped and the invocation is skipped in every mode. For
         ``single``/``restart``/``queued`` the guard receives a run-and-track callable that spawns a
         fresh child task through ``task_bucket``; this method then awaits that child so the outer
         dispatch task stays pending and remains counted by ``DispatchTracker``. A ``restart``
@@ -225,17 +225,16 @@ class HandlerInvoker:
         def invoke_fn() -> Awaitable[None]:
             return delivery.invoke(executor, config_resolver)
 
+        if self.task_bucket.shutdown_stage_finished:
+            LOGGER.debug("Owner of handler '%s' has stopped, so the invocation didn't run", self.handler_short_name)
+            return
+
         if self.options.mode is ExecutionMode.PARALLEL:
-            try:
-                await run_parallel(
-                    spawn=lambda coro, *, name: self.task_bucket.spawn(coro, name=name),
-                    invoke=invoke_fn,
-                    spawn_name=f"bus:parallel_invocation:{self.handler_short_name}",
-                )
-            except TaskBucketSealedError:
-                LOGGER.debug(
-                    "Owner of handler '%s' is shutting down, so the invocation didn't run", self.handler_short_name
-                )
+            await run_parallel(
+                spawn=lambda coro, *, name: self.task_bucket.spawn(coro, name=name),
+                invoke=invoke_fn,
+                spawn_name=f"bus:parallel_invocation:{self.handler_short_name}",
+            )
             return
 
         outcome = await run_through_guard(

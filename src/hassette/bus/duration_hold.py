@@ -8,6 +8,7 @@ from hassette.bus.delivery import Delivery
 from hassette.bus.listeners import MATCHED, EntityWatch, Listener, Subscription
 from hassette.bus.router import Router
 from hassette.events.base import AnyEvent
+from hassette.task_bucket.task_bucket import bucket_owner
 from hassette.types import Topic
 
 if TYPE_CHECKING:
@@ -110,7 +111,6 @@ class DurationHoldManager:
         try:
             return predicate(event)
         except Exception as exc:
-            self.logger.exception("Predicate raised for %s; treating as non-match", listener)
             self.record_predicate_failure(listener, listener.topic, event, exc, predicate_start)
             return None
 
@@ -162,13 +162,8 @@ class DurationHoldManager:
 
             await self.dispatch_and_release_once(delivery)
         except Exception as exc:
-            self.logger.warning(
-                "immediate_fire: unexpected error for entity %s, immediate fire will not occur. owner=%s topic=%s",
-                entity_id,
-                listener.identity.owner_id,
-                listener.topic,
-                exc_info=exc,
-            )
+            exc.add_note(f"immediate fire for {entity_id} did not occur (owner={listener.identity.owner_id})")
+            self.task_bucket.hassette.report_failure(bucket_owner(self.task_bucket), exc)
 
     async def dispatch_and_release_once(self, delivery: Delivery) -> None:
         """Dispatch ``delivery`` and remove a ``once`` listener afterwards, even if dispatch raises."""

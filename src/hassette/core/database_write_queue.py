@@ -213,8 +213,8 @@ class WriteQueue:
         # runs first would otherwise win the slot every time under a fire-and-forget storm.
         self.waiting_submits += 1
         try:
-            # asyncio.timeout, not wait_for: the session finalize submits after the TaskBucket seal
-            # (see "No implicit task creation at exit" in .claude/rules/resource-lifecycle.md)
+            # asyncio.timeout, not wait_for: the session finalize submits after the root's task-cancel
+            # stage (see "No implicit task creation at exit" in .claude/rules/resource-lifecycle.md)
             async with asyncio.timeout(timeout):
                 await queue.put((coro, future))
         except TimeoutError:

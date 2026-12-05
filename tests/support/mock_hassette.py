@@ -9,10 +9,12 @@ import atexit
 import shutil
 import tempfile
 import threading
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock, seal
 
+from hassette.core.failure_report import report_failure
 from hassette.core.pipeline_counters import PipelineCounters
 from hassette.logging_ import LogIdentity
 from hassette.testing.config import TEST_WS_URL, make_test_config
@@ -61,6 +63,8 @@ def make_mock_hassette(
         - ``.config``: real :class:`~hassette.config.config.HassetteConfig` instance
         - ``.ready_event``, ``.shutdown_event``: :class:`asyncio.Event` instances
         - ``.report_service_failure``: :class:`~unittest.mock.Mock`, a synchronous no-op
+        - ``.report_failure``: :class:`~unittest.mock.Mock` wrapping the real failure channel
+          (logs once through the owner's lifecycle logger); ``.failure_sink`` is ``None``
         - ``.event_streams_closed``: ``False``
         - ``.loop_thread_id``: current thread ident
         - ``.loop``: running event loop (or ``None`` if ``set_loop=False``)
@@ -125,6 +129,9 @@ def make_mock_hassette(
     # Service failure reports — a synchronous no-op, like the harness's. Sealed, an unconfigured
     # attribute raises; unsealed, AsyncMock would return an unawaited coroutine.
     hassette.report_service_failure = Mock(return_value=None)
+    # The real failure channel, so sites still log their one ERROR; a Mock so tests can assert on reports.
+    hassette.failure_sink = None
+    hassette.report_failure = Mock(side_effect=partial(report_failure, hassette))
 
     # Event stream state
     hassette.event_streams_closed = False

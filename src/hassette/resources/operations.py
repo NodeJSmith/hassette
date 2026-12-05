@@ -9,7 +9,8 @@ import asyncio
 import typing
 from contextlib import suppress
 
-from hassette.resources.lifecycle import create_lifecycle_task, handle_failed, init_failure_log_level, start
+from hassette.context import use_task_bucket
+from hassette.resources.lifecycle import create_lifecycle_task, handle_failed, start
 from hassette.resources.shutdown_deadline import format_bound, shutdown_hook_bound, tighten_shutdown_deadline
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome, merge_outcomes
 from hassette.utils.service_utils import WaveOutcome, describe_children, describe_wave_causes, wait_for_wave
@@ -78,7 +79,11 @@ async def run_hooks(
     continue_on_error: bool = False,
     shutdown_bound: bool = False,
 ) -> "tuple[Exception, ...]":
-    """Execute lifecycle hooks with error handling.
+    """Execute lifecycle hooks with error handling, each under the resource's own TaskBucket.
+
+    Work a hook starts (``create_task``, ``gather`` over coroutines, a library's background task) belongs to
+    the resource whose hook it is: it lands in ``resource.task_bucket`` whoever started the resource, so it is
+    cancelled at that resource's task-cancel stage, right after its shutdown hooks, and its failures name it.
 
     Args:
         resource: The resource the hooks belong to.
@@ -106,29 +111,22 @@ async def run_hooks(
     handled: list[Exception] = []
     for method in hooks:
         try:
-            if shutdown_bound:
-                await run_bounded_hook(resource, method)
-            else:
-                await method()
+            with use_task_bucket(resource.task_bucket):
+                if shutdown_bound:
+                    await run_bounded_hook(resource, method)
+                else:
+                    await method()
         except asyncio.CancelledError as exc:
-            if continue_on_error:
-                resource.lifecycle_logger.warning("Shutdown hook was cancelled, forcing cleanup")
             with suppress(Exception):
                 await handle_failed(resource, exc)
             raise
         except Exception as exc:
-            if continue_on_error:
-                resource.lifecycle_logger.error("Error during shutdown: %s %s", type(exc).__name__, exc)
-                with suppress(Exception):
-                    await handle_failed(resource, exc)
-                handled.append(exc)
-            else:
-                # continue_on_error=False means this is an initialization hook (the only caller
-                # of that mode -- see Resource._initialize_body() and Service._initialize_body()).
-                # Level choice (demoted for apps): see init_failure_log_level().
-                with suppress(Exception):
-                    await handle_failed(resource, exc, log_level=init_failure_log_level(resource))
+            # handle_failed() reports every hook failure (the first one also moves the resource to FAILED).
+            with suppress(Exception):
+                await handle_failed(resource, exc)
+            if not continue_on_error:
                 raise
+            handled.append(exc)
     return tuple(handled)
 
 
@@ -203,8 +201,8 @@ async def shutdown_batch(resource: "Resource", batch: "list[Resource]", *, deadl
     """
     for child in batch:
         tighten_shutdown_deadline(child, deadline)
-    # create_lifecycle_task(), not asyncio.gather()'s own implicit task creation -- resource's own
-    # TaskBucket is already sealed here; see create_lifecycle_task()'s docstring for why that matters.
+    # create_lifecycle_task(), not asyncio.gather()'s own implicit task creation: resource's task-cancel
+    # stage has already finished here; see create_lifecycle_task()'s docstring.
     child_tasks = [
         create_lifecycle_task(child.shutdown(), name=f"resource:shutdown_propagate:{child.unique_name}")
         for child in batch
@@ -214,7 +212,8 @@ async def shutdown_batch(resource: "Resource", batch: "list[Resource]", *, deadl
     outcomes: list[ShutdownOutcome] = []
     for child, result in zip(batch, results, strict=True):
         if isinstance(result, BaseException):
-            resource.lifecycle_logger.error("Child %s shutdown failed: %s", child.unique_name, result)
+            if isinstance(result, Exception):
+                resource.hassette.report_failure(child, result)
             if (stored := child.shutdown_outcome) is not None:
                 outcomes.append(stored)
             outcomes.append(incomplete_outcome(f"{child.unique_name}'s shutdown raised {type(result).__name__}"))

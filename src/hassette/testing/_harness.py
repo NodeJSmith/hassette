@@ -1,11 +1,13 @@
 import asyncio
 import contextlib
+import gc
 import itertools
 import logging
 import threading
 import traceback
 import typing
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Any, cast
 from unittest.mock import AsyncMock, Mock
 
@@ -25,7 +27,7 @@ from hassette.core.api_resource import ApiResource
 from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
 from hassette.core.app_handler import AppHandler
 from hassette.core.bus_service import BusService
-from hassette.core.command_executor import CommandExecutor
+from hassette.core.command_executor import CommandExecutor, job_owner_bucket
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.loop_watchdog import LoopWatchdog
 from hassette.core.scheduler_service import SchedulerService
@@ -35,7 +37,8 @@ from hassette.resources.operations import start_children_and_wait
 from hassette.scheduler import Scheduler
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.state_manager import StateManager
-from hassette.task_bucket import TaskBucket, make_task_factory
+from hassette.task_bucket import TaskBucket, make_exception_handler, make_task_factory
+from hassette.task_bucket.task_bucket import bucket_owner
 from hassette.testing._harness_graph import DEPENDENCIES, STARTUP_ORDER
 from hassette.testing._harness_resources import (
     HarnessEventStreamService,
@@ -89,6 +92,7 @@ class HassetteHarness:
         self.api_base_url = URL.build(scheme="http", host="127.0.0.1", port=self.unused_tcp_port, path="/api/")
 
         self._previous_task_factory: typing.Any = None
+        self._previous_exception_handler: typing.Any = None
         self._hassette_ctx_token: typing.Any = None  # Token[Hassette] | None
         self._original_app_manifests: dict[str, AppManifest] | None = None
         self._original_tz = date_utils._configured_tz
@@ -380,6 +384,8 @@ class HassetteHarness:
         )
         self.hassette.task_bucket = bucket
         loop.set_task_factory(make_task_factory(self.hassette.task_bucket))  # pyright: ignore[reportArgumentType]
+        self._previous_exception_handler = loop.get_exception_handler()
+        loop.set_exception_handler(make_exception_handler(bucket, self._previous_exception_handler))
         return loop, loop_thread_id
 
     def _maybe_install_loop_watchdog(self, loop: asyncio.AbstractEventLoop, loop_thread_id: int) -> None:
@@ -453,6 +459,7 @@ class HassetteHarness:
 
         try:
             await self._shut_down_children_and_streams(shutdown_errors)
+            await collect_unretrieved_task_failures()
         finally:
             self._restore_context_and_loop()
 
@@ -523,6 +530,7 @@ class HassetteHarness:
 
         if self.hassette._loop is not None:
             self.hassette._loop.set_task_factory(self._previous_task_factory)
+            self.hassette._loop.set_exception_handler(self._previous_exception_handler)
         self.hassette._loop = None
         self.hassette._loop_thread_id = None
 
@@ -546,7 +554,7 @@ class HassetteHarness:
                         listener_name=repr(cmd.listener),
                         event=cmd.event,
                     ),
-                    log_label=f"topic={cmd.topic}",
+                    report=partial(self.hassette.report_failure, bucket_owner(cmd.listener.invoker.task_bucket)),
                 )
 
         mock_executor = make_stub_executor(_stub_execute, register_method="register_listener")
@@ -570,7 +578,10 @@ class HassetteHarness:
                         args=cmd.job.args,
                         kwargs=dict(cmd.job.kwargs),
                     ),
-                    log_label=f"job={cmd.job.name}",
+                    report=partial(
+                        self.hassette.report_failure,
+                        bucket_owner(job_owner_bucket(cmd, fallback=self.hassette.task_bucket)),
+                    ),
                 )
 
         mock_executor = make_stub_executor(_stub_execute, register_method="register_job")
@@ -661,3 +672,15 @@ def make_stub_executor(dispatch: Callable[[Any], Awaitable[None]], *, register_m
     mock_executor.execute = AsyncMock(side_effect=dispatch)
     setattr(mock_executor, register_method, AsyncMock(side_effect=_register_stub))
     return mock_executor
+
+
+async def collect_unretrieved_task_failures() -> None:
+    """Let finished tasks' callbacks run, then collect garbage, so unretrieved task failures reach the loop handler.
+
+    A task's failure is reported when it is garbage-collected (``make_exception_handler``); a task that ended in
+    the last loop turn or two is still held by its pending done-callbacks, and one in a reference cycle waits for
+    a collection. A failed task something still references is not reported (a known limitation).
+    """
+    for _ in range(2):
+        await asyncio.sleep(0)
+    gc.collect()

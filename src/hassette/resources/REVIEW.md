@@ -29,10 +29,11 @@ before `handle_failed()` records FAILED (for example a `handle_stop()` from a pa
 that doesn't check `ended_unrequested()`), so the guard swallows the failure and the
 service ends STOPPED instead of FAILED?
 
-## Implicit Task Creation After the Seal
-At exit the root's TaskBucket is sealed and is the loop's task-factory fallback, so
-a task created through the loop with no bucket in context is rejected (see
-`create_lifecycle_task()` in `src/hassette/resources/lifecycle.py`). Does code that
+## Implicit Task Creation After the Root's Task-Cancel Stage
+At exit the root's task-cancel stage has finished and its TaskBucket is the loop's
+task-factory fallback, so a task created through the loop with no bucket in context
+lands in a stopped owner's bucket with a WARNING (see `create_lifecycle_task()` in
+`src/hassette/resources/lifecycle.py`). Does code that
 runs in a shutdown hook or a root exit stage call `asyncio.gather()` on bare
 coroutines instead of wrapping each one in `create_lifecycle_task()`, or bound a wait with
 `asyncio.wait_for()` (which creates a task for a zero or negative timeout) instead of

@@ -21,7 +21,7 @@ from hassette_wire import ScheduleStatus
 from hassette.core.scheduler_service import SchedulerService
 from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
 from tests.support.factories import make_scheduled_job
-from tests.support.helpers import make_rejecting_task_bucket
+from tests.support.helpers import make_stopped_task_bucket
 
 from .conftest import make_scheduler_service
 
@@ -325,111 +325,50 @@ class TestDispatchRaceGuard:
         assert run_called, "run_job_with_guard must be called when job._dequeued is False"
 
 
-class TestDequeueJobSealedBucket:
-    """Regression tests for dequeue_job against a sealed task bucket (#1810).
+class TestDequeueJobAfterSchedulerStopped:
+    """dequeue_job once the scheduler's task-cancel stage has finished (#1810, spec 170 D10).
 
-    Reachable only after a force-terminal teardown, which seals the bucket without running
-    shutdown hooks. dequeue_job is the sync, non-awaited removal API — its callers cannot
-    handle a spawn rejection, so it must absorb ``TaskBucketSealedError`` rather than let it
-    escape. The rejection is caught at the spawn boundary rather than pre-checked via
-    ``is_sealed``, because ``Scheduler.remove_job()`` is reachable from a sync handler on a
-    worker thread that can be sealed out from under a pre-check.
+    dequeue_job is the sync, non-awaited removal API. Once the service has stopped it skips the
+    guard-release/persistence tail instead of spawning it into a stopped bucket, and still removes
+    live state.
     """
 
-    async def test_dequeue_job_on_sealed_bucket_does_not_raise(self) -> None:
-        """A sealed bucket rejects new work; dequeue_job must still return normally."""
+    async def test_dequeue_job_skips_the_tail_and_removes_live_state(self) -> None:
         svc = make_dequeue_service()
         job = make_scheduled_job(db_id=7)
         svc._jobs_by_id[7] = job
         await svc._job_queue.add(job)
-
-        svc.task_bucket = make_rejecting_task_bucket()
+        svc._executor.mark_job_removed = AsyncMock()
+        svc.task_bucket = make_stopped_task_bucket()
 
         assert svc.dequeue_job(job) is True
-        svc.task_bucket.spawn.assert_called_once()
 
-    async def test_dequeue_job_on_sealed_bucket_logs_debug_and_skips_persistence(self) -> None:
-        """The skipped tail means removed_at is never persisted — logged at debug level."""
-        svc = make_dequeue_service()
-        job = make_scheduled_job(db_id=7)
-        svc._jobs_by_id[7] = job
-        svc._executor.mark_job_removed = AsyncMock()
-
-        svc.task_bucket = make_rejecting_task_bucket()
-
-        svc.dequeue_job(job)
-
+        svc.task_bucket.spawn.assert_not_called()
         svc._executor.mark_job_removed.assert_not_awaited()
-        assert cast("MagicMock", svc.logger).debug.called, "sealed-bucket skip must emit a debug log"
-
-    async def test_dequeue_job_on_sealed_bucket_still_removes_live_state(self) -> None:
-        """Live-state removal happens regardless of whether the tail could be spawned."""
-        svc = make_dequeue_service()
-        job = make_scheduled_job(db_id=7)
-        svc._jobs_by_id[7] = job
-        await svc._job_queue.add(job)
-
-        svc.task_bucket = make_rejecting_task_bucket()
-
-        svc.dequeue_job(job)
-
         assert job._dequeued is True
         assert 7 not in svc._jobs_by_id
 
-    async def test_dequeue_job_absorbs_rejection_from_an_unsealed_looking_bucket(self) -> None:
-        """The race a pre-check could not close: bucket reads open, spawn still rejects.
 
-        A cross-thread ``spawn()`` re-checks the seal on the loop thread, so a worker-thread
-        caller can read ``is_sealed`` as False and still be rejected. Catching at the spawn
-        boundary covers that window; an ``is_sealed`` pre-check would let the error escape.
-        """
-        svc = make_dequeue_service()
-        job = make_scheduled_job(db_id=7)
-        svc._jobs_by_id[7] = job
-        await svc._job_queue.add(job)
+class TestRemoveJobsAfterSchedulerStopped:
+    """remove_jobs once the scheduler has stopped (#2250, spec 170 D10).
 
-        # is_sealed reports open while spawn() rejects anyway — the state a cross-thread
-        # caller observes mid-race. Illustrative of the window, not read by dequeue_job().
-        svc.task_bucket = make_rejecting_task_bucket()
-        svc.task_bucket.is_sealed = False
-
-        assert svc.dequeue_job(job) is True
-        assert 7 not in svc._jobs_by_id
-
-    async def test_dequeue_job_still_propagates_unrelated_spawn_failures(self) -> None:
-        """Only the sealed rejection is absorbed — other spawn failures must surface."""
-        svc = make_dequeue_service()
-        job = make_scheduled_job(db_id=7)
-        svc._jobs_by_id[7] = job
-        await svc._job_queue.add(job)
-
-        svc.task_bucket = make_rejecting_task_bucket(RuntimeError("loop is congested"))
-
-        with pytest.raises(RuntimeError, match="congested"):
-            svc.dequeue_job(job)
-
-
-class TestRemoveJobsSealedBucket:
-    """Regression tests for remove_jobs against a sealed task bucket (#2250).
-
-    remove_jobs() is reached from shutdown paths (Scheduler.remove_all_jobs via
-    App.on_shutdown and AppLifecycleService.remove_instance_registrations), exactly when a
-    force-terminal teardown may have sealed the bucket. It absorbs the rejection, removes live
-    state inline, and hands back an already-completed future the caller can still await.
+    remove_jobs() is reached from shutdown paths (Scheduler.remove_all_jobs via App.on_shutdown and
+    AppLifecycleService.remove_instance_registrations). Once the service has stopped it removes live state
+    inline and hands back an already-completed future the caller can still await.
     """
 
-    async def test_remove_jobs_on_sealed_bucket_returns_awaitable_completed_future(self) -> None:
+    async def test_remove_jobs_returns_awaitable_completed_future(self) -> None:
         svc = make_dequeue_service()
         cast("MagicMock", svc.hassette).loop = asyncio.get_running_loop()
-        svc.task_bucket = make_rejecting_task_bucket()
+        svc.task_bucket = make_stopped_task_bucket()
 
         result = svc.remove_jobs([make_scheduled_job(db_id=7)])
 
         assert result.done()
         assert await result is None
-        svc.task_bucket.spawn.assert_called_once()
+        svc.task_bucket.spawn.assert_not_called()
 
-    async def test_remove_jobs_on_sealed_bucket_still_removes_live_state(self) -> None:
+    async def test_remove_jobs_still_removes_live_state(self) -> None:
         svc = make_dequeue_service()
         cast("MagicMock", svc.hassette).loop = asyncio.get_running_loop()
         jobs = [make_scheduled_job(db_id=7), make_scheduled_job(db_id=8)]
@@ -440,7 +379,7 @@ class TestRemoveJobsSealedBucket:
         callback = MagicMock()
         svc._removal_callbacks[jobs[0].owner_id] = callback
         svc._executor.mark_job_removed = AsyncMock()
-        svc.task_bucket = make_rejecting_task_bucket()
+        svc.task_bucket = make_stopped_task_bucket()
 
         await svc.remove_jobs(jobs)
 
@@ -449,14 +388,6 @@ class TestRemoveJobsSealedBucket:
         assert list(svc._job_queue._queue) == []
         assert callback.call_count == len(jobs)
         svc._executor.mark_job_removed.assert_not_awaited()
-
-    async def test_remove_jobs_still_propagates_unrelated_spawn_failures(self) -> None:
-        """Only the sealed rejection is absorbed — other spawn failures must surface."""
-        svc = make_dequeue_service()
-        svc.task_bucket = make_rejecting_task_bucket(RuntimeError("loop is congested"))
-
-        with pytest.raises(RuntimeError, match="congested"):
-            svc.remove_jobs([make_scheduled_job(db_id=7)])
 
 
 class TestRemoveJobsPartialFailure:

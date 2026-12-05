@@ -13,7 +13,6 @@ from humanize import precisedelta
 
 from hassette.core.app_lifecycle_common import (
     FAILED,
-    INIT_FAILURE_TRACEBACK_LIMIT,
     NOT_STARTED,
     RUNNING,
     STARTING,
@@ -30,7 +29,6 @@ from hassette.resources.shutdown_deadline import deadline_in, tighten_shutdown_d
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome, merge_outcomes
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.utils import date_utils
-from hassette.utils.exception_utils import get_short_traceback
 
 if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
@@ -130,14 +128,10 @@ class AppInstanceLifecycleMixin:
                 await inst.initialize()
                 mark_ready(inst, reason="initialized")
         except Exception as exc:
-            self.logger.error(
-                "Timed out while starting app '%s' (%s):\n%s"
-                if isinstance(exc, TimeoutError)
-                else "Failed to start app '%s' (%s):\n%s",
-                inst.instance_name,
-                class_name,
-                get_short_traceback(-INIT_FAILURE_TRACEBACK_LIMIT),
-            )
+            if isinstance(exc, TimeoutError):
+                exc.add_note(f"app '{inst.instance_name}' ({class_name}) timed out while starting")
+            # Usually already reported by the failed hook; reporting again is a no-op then.
+            self.hassette.report_failure(inst, exc)
             skip_own_shutdown_hooks(inst)
             await self.shutdown_instance(inst, cause=exc, outcomes=outcomes)
             return
@@ -150,9 +144,8 @@ class AppInstanceLifecycleMixin:
             # Outside the startup timeout and shielded inside, so the commit's outcome is always known (spec 157 D10).
             await inst.integration._commit_declarations()
         except Exception as exc:
-            self.logger.exception(
-                "Failed to commit the declared entities of app '%s' (%s)", inst.instance_name, class_name
-            )
+            exc.add_note(f"committing the declared entities of app '{inst.instance_name}' ({class_name}) failed")
+            self.hassette.report_failure(inst, exc)
             # Initialization itself finished, so the app's own shutdown hooks still run.
             await self.shutdown_instance(inst, cause=exc, outcomes=outcomes)
             return
@@ -317,6 +310,7 @@ class AppInstanceLifecycleMixin:
                 force_terminated = task not in done
                 outcome = await self.walk_away_from_instance(inst, task) if force_terminated else task.result()
             except Exception as exc:
+                self.hassette.report_failure(inst, exc)
                 failure = cause or exc
                 await self.settle_raised_shutdown(inst, failure, outcomes=outcomes)
                 return None
@@ -334,7 +328,7 @@ class AppInstanceLifecycleMixin:
                 return outcome
 
             timed_out = force_terminated or outcome.result is ShutdownResult.TIMED_OUT
-            if outcome.is_restart_safe and not timed_out:
+            if outcome.is_restart_safe and not timed_out and outcome.result is not ShutdownResult.FAILED:
                 self.logger.info("Stopped app '%s' '%s' in %s", inst.instance_name, inst.class_name, friendly_time)
                 outcomes.succeeded(inst.instance_name)
                 await self.set_app_status(inst.app_key, inst.instance_name, STOPPED)
@@ -375,7 +369,6 @@ class AppInstanceLifecycleMixin:
         needs-restart outcome too; with no outcome at all, nothing proves the instance's work ended.
         """
         name = inst.instance_name
-        self.logger.error("Failed to stop app '%s':\n%s", name, get_short_traceback())
         stored = inst.shutdown_outcome
         if stored is None or not stored.is_restart_safe:
             left = describe_left_running(stored or ShutdownOutcome())
@@ -434,18 +427,23 @@ class AppInstanceLifecycleMixin:
         friendly_time: str,
         outcomes: ActionOutcomes,
     ) -> None:
-        """Settle a stop that timed out or left work running: one ERROR, a FAILED write, and maybe a flag.
+        """Settle a stop that failed, timed out or left work running: one ERROR, a FAILED write, maybe a flag.
 
-        Called only for a stop that timed out, left work running, or both; a clean stop that didn't time
-        out is STOPPED and never reaches here.
+        Called for a stop whose hook or ``cleanup()`` failed, that timed out, or that left work running; a
+        clean stop is STOPPED and never reaches here. A restart-safe stop (nothing still pending) can be
+        restarted: only work left running sets the needs-restart flag.
         """
         name = inst.instance_name
         if outcome.is_restart_safe:
-            # Restart-safe here means the stop timed out (see above) but nothing is still pending.
-            exc: Exception = TimeoutError(f"stop of app '{name}' timed out after {friendly_time}")
-            self.logger.error(
-                "Stop of app '%s' (%s) timed out after %s; nothing still pending", name, inst.class_name, friendly_time
-            )
+            exc: Exception
+            if timed_out:
+                exc = TimeoutError(f"stop of app '{name}' timed out after {friendly_time}")
+                detail = f"timed out after {friendly_time}"
+            else:
+                # The hook or cleanup() failure itself was reported where it happened, with its traceback.
+                exc = RuntimeError(f"stop of app '{name}' failed: {outcome.reason}")
+                detail = f"failed ({outcome.reason})"
+            self.logger.error("Stop of app '%s' (%s) %s; nothing still pending", name, inst.class_name, detail)
             await self.set_app_status(inst.app_key, name, FAILED, error=exc)
             outcomes.failed(name, str(exc))
             return
@@ -623,8 +621,9 @@ async def gather_all(coros: Iterable[Coroutine[typing.Any, typing.Any, T]], *, n
     """Run every coroutine to the end, then re-raise the first exception any of them raised.
 
     Unlike a plain ``asyncio.gather``, no coroutine is left running detached after another one raised.
-    Each runs in a ``create_lifecycle_task()`` task: at exit the root's TaskBucket is sealed and is the
-    loop's task-factory fallback, so the tasks ``asyncio.gather`` would create itself are rejected.
+    Each runs in a ``create_lifecycle_task()`` task: at exit the root's task-cancel stage has finished and its
+    TaskBucket is the loop's task-factory fallback, so each task ``asyncio.gather`` would create itself would
+    log a late-arrival WARNING.
     """
     tasks = [create_lifecycle_task(coro, name=name) for coro in coros]
     results = await asyncio.gather(*tasks, return_exceptions=True)

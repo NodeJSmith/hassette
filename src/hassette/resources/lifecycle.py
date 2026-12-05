@@ -10,7 +10,6 @@ lifecycle state (``ready_event``, ``shutdown_event``, ``_ready_reason``, ``_init
 """
 
 import asyncio
-import logging
 import threading
 import typing
 from contextlib import suppress
@@ -23,7 +22,7 @@ from hassette.exceptions import LifecycleReentryError, RestartRefusedError
 from hassette.resources.mixins import LifecycleMixin
 from hassette.resources.shutdown_deadline import elapsed_since, format_bound, shutdown_hook_bound
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome, merge_outcomes
-from hassette.types.enums import TERMINAL_STATUSES, ResourceRole
+from hassette.types.enums import TERMINAL_STATUSES
 
 if typing.TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -124,10 +123,9 @@ def start(resource: LifecycleMixin) -> asyncio.Task[None] | None:
     attempt inside the coordinator does that. See ``coordinate_initialize()``.
 
     The joiner is created outside the resource's own TaskBucket (the same lifecycle-owned task
-    mechanism the coordinator and shutdown body use, not ``task_bucket.spawn()``): a clean
-    teardown seals the bucket, and reopening it is itself one of the effects of the accepted
-    initialization attempt this joiner triggers, so admitting the joiner *through* the bucket
-    it is about to reopen would reject it with a sealed-bucket error.
+    mechanism the coordinator and shutdown body use, not ``task_bucket.spawn()``): after a clean
+    teardown the accepted attempt this joiner triggers cancels the bucket's leftovers
+    (``TaskBucket.reset_for_restart``), which would cancel the joiner itself.
 
     Thread-safe: when called from a thread other than the event loop's own (e.g. a sync handler
     running on the dedicated sync-handler thread pool), re-dispatches itself onto the loop
@@ -175,12 +173,10 @@ def start(resource: LifecycleMixin) -> asyncio.Task[None] | None:
 
     resource.lifecycle_logger.debug("%s starting", resource.unique_name)
     joiner = create_lifecycle_task(resource.initialize(), name=f"resource:start:{resource.unique_name}")
-    # The joiner usually re-raises the coordinator's own exception (via asyncio.shield), so its
-    # observer logs that at DEBUG once _last_error_logged holds it. For an app-role resource the
-    # inner layers log at DEBUG and record nothing, so with no initialize_instances() around this
-    # start() the joiner's ERROR is the only one. Exceptions raised before the coordinator task
-    # exists (a RestartRefusedError from coordinate_initialize()) also surface only here.
-    _install_exception_observer(resource, joiner, "start joiner")
+    # The joiner usually re-raises the coordinator's own exception (via asyncio.shield), which the
+    # failure channel already reported. Exceptions raised before the coordinator task exists (a
+    # RestartRefusedError from coordinate_initialize()) are reported only here.
+    _install_exception_observer(resource, joiner)
     resource._pending_start_task = joiner
 
     def _clear_pending_start(task: asyncio.Task) -> None:
@@ -260,12 +256,9 @@ def redispatch_to_loop_thread(resource: LifecycleMixin, fn: "Callable[[Lifecycle
     def _run_on_loop_thread() -> None:
         try:
             fn(resource)
-        except Exception:
-            resource.lifecycle_logger.exception(
-                "%s: cross-thread %s() failed after re-dispatch onto the loop thread",
-                resource.unique_name,
-                label,
-            )
+        except Exception as exc:
+            exc.add_note(f"raised by {label}() after re-dispatch onto the loop thread")
+            resource.hassette.report_failure(resource, exc)
 
     resource.hassette.loop.call_soon_threadsafe(_run_on_loop_thread)
     return True
@@ -289,65 +282,38 @@ async def handle_stop(resource: LifecycleMixin) -> None:
     await resource.hassette.send_event(event)
 
 
-def init_failure_log_level(resource: LifecycleMixin) -> int:
-    """Return the level for logging an initialization failure of ``resource``.
+async def handle_failed(resource: LifecycleMixin, exception: BaseException) -> None:
+    """Report the failure, then transition the resource to FAILED and emit a status event.
 
-    App-role resources have an outer, decision-owning layer that logs this same exception at
-    ERROR -- ``AppLifecycleService.initialize_instances()``'s ``await inst.initialize()``, or
-    ``start()``'s joiner observer when the app is started directly. Demoting to DEBUG here avoids
-    a second stacked ERROR traceback for the exact same failure (see #1826). Every other resource
-    (services, framework internals) has no such outer logger, so it keeps ERROR.
-    """
-    return logging.DEBUG if resource.role == ResourceRole.APP else logging.ERROR
-
-
-async def handle_failed(resource: LifecycleMixin, exception: BaseException, *, log_level: int = logging.ERROR) -> None:
-    """Transition the resource to FAILED and emit a status event.
+    The failure goes through the failure channel (``Hassette.report_failure``), which reports each exception
+    object once, so a caller further out that reports the same exception adds no second ERROR. A cancellation
+    is logged at WARNING and not reported: whoever cancelled owns that outcome. A failure arriving on a
+    resource that already reached STOPPED is logged at DEBUG and changes nothing: it doesn't un-stop it.
 
     Args:
         resource: The resource that failed.
         exception: The exception that caused the failure.
-        log_level: Level for the "<resource> failed" traceback log below. Defaults to ERROR.
-            Callers pass ``logging.DEBUG`` when a strictly outer, decision-owning layer already
-            logs this same exception at ERROR -- see ``run_hooks()`` in
-            ``hassette.resources.operations``, which demotes this for app-role resources during
-            initialization (``AppLifecycleService.initialize_instances()`` is that outer layer)
-            but leaves it at ERROR for every other resource, since those have no other logger
-            for an initialization failure. Only an ERROR-or-higher log is recorded in
-            ``_last_error_logged``, so a demoted failure is still logged at ERROR by a later
-            exception observer when no outer layer exists.
     """
-    if resource.status == ResourceStatus.FAILED:
-        resource.lifecycle_logger.debug("%s already in failed state", resource.unique_name, stacklevel=2)
-        return
-
     if resource.status in TERMINAL_STATUSES:
-        # The resource already reached its terminal end-state, STOPPED. A late error on an
-        # already-terminal resource must not move it to FAILED: it does not retroactively un-stop it.
-        # This happens during teardown when a submit-after-shutdown error ("cannot schedule new
-        # futures after shutdown") surfaces on an already-stopped resource.
-        # Every other state (NOT_STARTED, STARTING, RUNNING, STOPPING) keeps failing normally — a
-        # failure there is real, and callers do invoke handle_failed() on a not-yet-started resource.
+        # A late error on an already-stopped resource, e.g. a submit-after-shutdown error ("cannot schedule
+        # new futures after shutdown") during teardown. Every other state keeps failing normally: callers do
+        # invoke handle_failed() on a not-yet-started resource.
         resource.lifecycle_logger.debug(
-            "%s already terminal (%s); ignoring failure: %s - %s",
+            "%s already terminal (%s); ignoring failure: %s",
             resource.unique_name,
             resource.status,
             type(exception).__name__,
-            exception,
             stacklevel=2,
         )
         return
 
-    resource.lifecycle_logger.log(
-        log_level,
-        "%s failed: %s - %s",
-        resource.unique_name,
-        type(exception).__name__,
-        str(exception),
-        exc_info=exception,
-    )
-    if log_level >= logging.ERROR:
-        resource._last_error_logged = exception
+    if isinstance(exception, asyncio.CancelledError):
+        resource.lifecycle_logger.warning("%s was cancelled", resource.unique_name, stacklevel=2)
+    else:
+        resource.hassette.report_failure(resource, exception)
+
+    if resource.status == ResourceStatus.FAILED:
+        return
     resource.status = ResourceStatus.FAILED
     mark_not_ready(resource, "Failed")
     event = create_service_status_event(resource, ResourceStatus.FAILED, exception)
@@ -396,9 +362,7 @@ async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
         resource.lifecycle_logger.debug("%s already in crashed state", resource.unique_name, stacklevel=2)
         return
 
-    resource.lifecycle_logger.error(
-        "%s crashed: %s - %s", resource.unique_name, type(exception).__name__, str(exception), exc_info=exception
-    )
+    resource.hassette.report_failure(resource, exception)
     resource.status = ResourceStatus.CRASHED
     mark_not_ready(resource, "Crashed")
     event = create_service_status_event(resource, ResourceStatus.CRASHED, exception)
@@ -431,53 +395,25 @@ def reject_lifecycle_reentry(resource: LifecycleMixin, method_name: str) -> None
 def create_lifecycle_task(coro: "Coroutine[Any, Any, Any]", *, name: str) -> asyncio.Task:
     """Create a lifecycle-owned task outside TaskBucket ownership.
 
-    Not module-private despite the plain name -- ``shutdown_batch()`` (operations.py) and
-    ``gather_all()`` (core/app_lifecycle_instances.py) also use this to create each task they
-    gather at exit, for the same reason the coordinator/body tasks below need it: those
-    calls happen after ``_run_task_bucket_shutdown_stage()`` has already sealed the resource's
-    own TaskBucket, and for the root resource that bucket is also the loop's global fallback
-    bucket (see ``make_task_factory``). Letting ``asyncio.gather()`` create those child-shutdown
-    tasks the normal way would route them through the now-sealed factory and reject every one
-    immediately, silently aborting child teardown.
+    Uses the ``asyncio.Task`` constructor directly (not ``loop.create_task()``), the same mechanism
+    Hassette's own task factory (``make_task_factory``) uses internally, so the loop's factory never adds
+    the task to whichever TaskBucket is current in context. The shutdown body cancels TaskBucket work, so
+    a coordinator or body task in that bucket would cancel itself.
 
-    Uses the ``asyncio.Task`` constructor directly (not ``loop.create_task()``), the same
-    mechanism Hassette's own task factory (``make_task_factory``) uses internally. This
-    bypasses the loop's custom task factory, which would otherwise attribute the task to
-    whichever TaskBucket is current in context. The shutdown body cancels TaskBucket work, so
-    putting the coordinator or body task in that same bucket would create circular
-    self-cancellation.
+    ``shutdown_batch()`` (operations.py) and ``gather_all()`` (core/app_lifecycle_instances.py) use it for
+    each child shutdown they gather: those run after the parent's task-cancel stage, and a task arriving in
+    a bucket whose stage has finished logs a WARNING (``TaskBucket.add``).
     """
     loop = asyncio.get_running_loop()
     return asyncio.Task(coro, loop=loop, name=name)
 
 
-def _install_exception_observer(
-    resource: LifecycleMixin,
-    task: asyncio.Task,
-    label: str,
-    *,
-    log_level: int = logging.ERROR,
-) -> None:
-    """Attach a done callback that retrieves and logs any exception the task raised.
+def _install_exception_observer(resource: LifecycleMixin, task: asyncio.Task) -> None:
+    """Attach a done callback that retrieves any exception the task raised and reports it.
 
-    Ensures every lifecycle coordinator/body task is exception-observed even when every
-    external joiner cancels its own wait -- an unretrieved task exception would otherwise
-    surface as an "exception was never retrieved" warning with no other observer.
-
-    The first lifecycle log of an exception at ERROR records it in ``_last_error_logged``
-    (``handle_failed()`` or one of these observers). An observer whose task raised that same
-    exception object logs it at DEBUG instead, so each failure carries one ERROR traceback however
-    many tasks re-raise it.
-
-    Args:
-        resource: The resource that owns the observed task.
-        task: The lifecycle task to observe.
-        label: Human-readable name for the task, used in the log message.
-        log_level: Level for the "unhandled exception" log below. Defaults to ERROR.
-            ``coordinate_initialize()`` passes ``logging.DEBUG`` for app-role resources -- their
-            initialization exception is logged at ERROR by an outer layer:
-            ``AppLifecycleService.initialize_instances()``, or ``start()``'s joiner observer when
-            the app is started directly. Every other resource keeps ERROR here.
+    Ensures every lifecycle coordinator/body task is exception-observed even when every external joiner
+    cancels its own wait. The report goes through the failure channel, which drops an exception object it
+    already reported, so a failure re-raised by several lifecycle tasks carries one ERROR.
     """
 
     def _observe(t: asyncio.Task) -> None:
@@ -485,17 +421,7 @@ def _install_exception_observer(
             return
         exc = t.exception()
         if exc is not None:
-            level = logging.DEBUG if exc is resource._last_error_logged else log_level
-            if level >= logging.ERROR:
-                resource._last_error_logged = exc
-            resource.lifecycle_logger.log(
-                level,
-                "%s: %s task %r finished with an unhandled exception",
-                resource.unique_name,
-                label,
-                t.get_name(),
-                exc_info=exc,
-            )
+            resource.hassette.report_failure(resource, exc)
 
     task.add_done_callback(_observe)
 
@@ -523,23 +449,18 @@ async def coordinate_initialize(resource: LifecycleMixin) -> None:
     init_task = resource._init_task
     if init_task is None or init_task.done():
         if resource._shutdown_outcome is not None:
-            # First accepted initialization after a restart-safe teardown: consume the outcome
-            # and reopen the resources that a completed shutdown attempt sealed/cleared.
+            # First accepted initialization after a restart-safe teardown: consume the outcome,
+            # cancel work that arrived after the stop, and clear what the completed shutdown set.
             resource._shutdown_outcome = None
             resource._shutdown_task = None
             resource._shutdown_deadline = None
             resource._skip_own_shutdown_hooks = False
-            resource.task_bucket.reopen()
+            resource.task_bucket.reset_for_restart()
             resource.shutdown_event.clear()
         init_task = create_lifecycle_task(
             resource._initialize_body(), name=f"resource:initialize:{resource.unique_name}"
         )
-        # A new attempt raises new exception objects, so the previous attempt's record can go.
-        resource._last_error_logged = None
-        # Level choice (demoted for apps): see init_failure_log_level().
-        _install_exception_observer(
-            resource, init_task, "initialization coordinator", log_level=init_failure_log_level(resource)
-        )
+        _install_exception_observer(resource, init_task)
         resource._init_task = init_task
 
     await asyncio.shield(init_task)
@@ -643,7 +564,7 @@ async def _run_shutdown_coordinator(resource: "LifecycleMixin") -> ShutdownOutco
         body_task = create_lifecycle_task(
             resource._shutdown_body(), name=f"resource:shutdown_body:{resource.unique_name}"
         )
-        _install_exception_observer(resource, body_task, "shutdown body")
+        _install_exception_observer(resource, body_task)
         resource._shutdown_body_task = body_task
 
         # asyncio.wait, not a bare await: cancelling this coordinator must not cancel the body
@@ -655,7 +576,7 @@ async def _run_shutdown_coordinator(resource: "LifecycleMixin") -> ShutdownOutco
             # coordinator, not a fatal event for it: convert to INCOMPLETE instead of propagating.
             outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown body was cancelled")
         except Exception as exc:
-            resource.lifecycle_logger.exception("Shutdown body for %s raised", resource.unique_name)
+            resource.hassette.report_failure(resource, exc)
             outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown body raised {type(exc).__name__}")
 
         if pending_initializer is not None:
@@ -677,7 +598,7 @@ async def _run_shutdown_coordinator(resource: "LifecycleMixin") -> ShutdownOutco
         # left to propagate silently, so the "a completed attempt always produces an outcome"
         # invariant coordinate_initialize() relies on for its RestartRefusedError guard holds
         # even when the coordinator itself fails outside the body.
-        resource.lifecycle_logger.exception("Shutdown coordinator for %s raised", resource.unique_name)
+        resource.hassette.report_failure(resource, exc)
         outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown coordinator raised {type(exc).__name__}")
         existing = resource._shutdown_outcome
         if existing is not None:
@@ -728,7 +649,7 @@ async def coordinate_shutdown(resource: LifecycleMixin) -> ShutdownOutcome:
         task = create_lifecycle_task(
             _run_shutdown_coordinator(resource), name=f"resource:shutdown:{resource.unique_name}"
         )
-        _install_exception_observer(resource, task, "shutdown coordinator")
+        _install_exception_observer(resource, task)
         resource._shutdown_task = task
     elif task.done():
         await _cancel_pending_start(resource)
