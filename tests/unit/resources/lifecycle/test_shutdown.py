@@ -6,9 +6,11 @@ Verifies:
 - leaf resources and Service subclasses propagate the same way
 """
 
+import asyncio
+
 from hassette_wire import ResourceStatus
 
-from hassette.resources.lifecycle import start
+from hassette.resources.lifecycle import _cancel_pending_start, start
 from hassette.resources.operations import ordered_children_for_shutdown
 from hassette.testing import wait_for
 from tests.support.mock_hassette import make_mock_hassette
@@ -255,3 +257,41 @@ async def test_service_inherits_shutdown_propagation():
         child_b.unique_name,
         child_a.unique_name,
     ], f"Expected reverse order, got {shutdown_order}"
+
+
+async def test_cancel_pending_start_propagates_coordinator_cancellation():
+    """A cancellation delivered to the caller of ``_cancel_pending_start()`` while it waits on the
+    cancelled joiner must propagate, not be swallowed as if it were the joiner's own
+    ``CancelledError`` -- otherwise a force-terminated shutdown coordinator carries on into its
+    shutdown hooks (issue #4626).
+    """
+    resource = ConcreteResource(hassette=make_mock_hassette(sealed=False))
+    joiner_cancelling = asyncio.Event()
+    release_joiner = asyncio.Event()
+    reached_after = asyncio.Event()
+
+    async def slow_to_cancel_joiner() -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            joiner_cancelling.set()
+            await release_joiner.wait()
+            raise
+
+    async def coordinator() -> None:
+        await _cancel_pending_start(resource)
+        reached_after.set()
+
+    joiner = asyncio.create_task(slow_to_cancel_joiner())
+    await asyncio.sleep(0)  # let the joiner reach its first await so cancel() lands inside the try
+    resource._pending_start_task = joiner
+
+    coordinator_task = asyncio.create_task(coordinator())
+    await asyncio.wait_for(joiner_cancelling.wait(), timeout=1)
+    coordinator_task.cancel()
+    release_joiner.set()
+    await asyncio.wait([coordinator_task, joiner], timeout=1)
+
+    assert coordinator_task.cancelled(), "the coordinator's own cancellation must propagate"
+    assert not reached_after.is_set()
+    assert joiner.done()
