@@ -30,6 +30,13 @@ def make_owner() -> ConcreteResource:
     return owner
 
 
+def make_owner_with_sink() -> tuple[ConcreteResource, Mock]:
+    owner = make_owner()
+    sink = Mock()
+    owner.hassette.failure_sink = sink
+    return owner, sink
+
+
 def owner_records(caplog: pytest.LogCaptureFixture, owner: Resource) -> list[logging.LogRecord]:
     return [r for r in caplog.records if r.name == owner.lifecycle_logger.name]
 
@@ -51,9 +58,7 @@ async def test_one_error_with_traceback_through_the_owners_logger(caplog: pytest
 async def test_a_second_report_of_the_same_exception_is_debug_and_skips_the_sink(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    owner = make_owner()
-    sink = Mock()
-    owner.hassette.failure_sink = sink
+    owner, sink = make_owner_with_sink()
     exc = RuntimeError("once")
 
     with caplog.at_level(logging.DEBUG):
@@ -79,9 +84,7 @@ async def test_the_same_exception_is_reported_once_to_each_hassette() -> None:
 
 
 async def test_distinct_exceptions_are_each_reported() -> None:
-    owner = make_owner()
-    sink = Mock()
-    owner.hassette.failure_sink = sink
+    owner, sink = make_owner_with_sink()
 
     deliver_failure(owner.hassette, owner, RuntimeError("a"))
     deliver_failure(owner.hassette, owner, RuntimeError("a"))
@@ -103,9 +106,7 @@ async def test_a_raising_sink_is_logged_on_the_fallback_logger_not_raised(caplog
 
 
 async def test_an_exception_whose_str_raises_is_still_reported() -> None:
-    owner = make_owner()
-    sink = Mock()
-    owner.hassette.failure_sink = sink
+    owner, sink = make_owner_with_sink()
     exc = UnprintableError()
 
     deliver_failure(owner.hassette, owner, exc)
@@ -133,9 +134,7 @@ async def test_a_duplicate_report_drops_its_note() -> None:
 
 
 async def test_an_exception_that_cant_be_marked_is_still_reported() -> None:
-    owner = make_owner()
-    sink = Mock()
-    owner.hassette.failure_sink = sink
+    owner, sink = make_owner_with_sink()
     exc = UnmarkableError("frozen")
 
     deliver_failure(owner.hassette, owner, exc, note="in handler kitchen")
