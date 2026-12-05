@@ -565,20 +565,20 @@ async def _cancel_pending_start(resource: "LifecycleMixin") -> None:
     Safe to call whether or not the joiner has had an event-loop turn yet: cancelling before its
     first turn prevents the coroutine body (including ``coordinate_initialize()``'s synchronous
     admission mutations) from ever running at all, and cancelling it mid-flight is observed here
-    via the bare ``await`` under ``suppress(asyncio.CancelledError)``. See
-    ``_pending_start_task``'s docstring for the shutdown race this closes.
+    by waiting for it to finish. See ``_pending_start_task``'s docstring for the shutdown race
+    this closes.
 
-    Narrowly suppresses only ``asyncio.CancelledError`` from the joiner -- a bare
-    ``suppress(BaseException)`` here would also swallow a ``CancelledError`` delivered to the
-    *caller* of this function (the shutdown coordinator itself) while it awaits ``pending_start``,
-    silently discarding a genuine cancellation request against the coordinator. It would also
-    swallow ``KeyboardInterrupt``/``SystemExit`` raised from the joiner.
+    The wait uses ``asyncio.wait()``, which never raises the joiner's outcome, so a
+    ``CancelledError`` raised here can only be a cancellation of the *caller* (the shutdown
+    coordinator itself) and propagates. Awaiting the joiner directly under
+    ``suppress(asyncio.CancelledError)`` would swallow that cancellation along with the joiner's.
+    The joiner's own exception is not re-raised: the observer ``start()`` installs on it already
+    logs it.
     """
     pending_start = resource._pending_start_task
     if pending_start is not None and not pending_start.done():
         pending_start.cancel()
-        with suppress(asyncio.CancelledError):
-            await pending_start
+        await asyncio.wait([pending_start])
     resource._pending_start_task = None
 
 
