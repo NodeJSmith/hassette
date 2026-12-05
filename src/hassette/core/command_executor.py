@@ -466,28 +466,21 @@ class CommandExecutor(Service):
         )
         try:
             result = await self._execute(lambda: cmd.listener.invoker.invoke(cmd.event), cmd, execution_id)
-            owner_bucket = cmd.listener.invoker.task_bucket
-            if result.is_error and result.exc is not None:
-                self.hassette.report_failure(
-                    bucket_owner(owner_bucket),
-                    result.exc,
-                    note=f"in handler {cmd.listener!r} (topic={cmd.topic}, exec={execution_id})",
-                )
-
-            if (result.is_error or result.is_timed_out) and result.exc is not None:
-                error_handler = cmd.listener.invoker.error_handler or cmd.app_level_error_handler
-                if error_handler is not None:
-                    ctx = BusErrorContext(
-                        exception=result.exc,
-                        traceback="".join(traceback.format_exception(result.exc)),
-                        execution_id=execution_id,
-                        topic=cmd.topic,
-                        listener_name=repr(cmd.listener),
-                        event=cmd.event,
-                    )
-                    # FIXME(#573): no per-listener rate-limit on error handler spawns — high-frequency
-                    # failures can accumulate unbounded concurrent tasks.
-                    spawn_error_handler(self, error_handler, ctx, owner_bucket, name="executor:bus_error_handler")
+            self.handle_failed_result(
+                result,
+                cmd.listener.invoker.task_bucket,
+                note=f"in handler {cmd.listener!r} (topic={cmd.topic}, exec={execution_id})",
+                error_handler=cmd.listener.invoker.error_handler or cmd.app_level_error_handler,
+                build_ctx=lambda exc, tb: BusErrorContext(
+                    exception=exc,
+                    traceback=tb,
+                    execution_id=execution_id,
+                    topic=cmd.topic,
+                    listener_name=repr(cmd.listener),
+                    event=cmd.event,
+                ),
+                spawn_name="executor:bus_error_handler",
+            )
         finally:
             self.unbind_execution_context(token)
 
@@ -503,30 +496,51 @@ class CommandExecutor(Service):
         )
         try:
             result = await self._execute(cmd.callable, cmd, execution_id)
-            owner_bucket = job_owner_bucket(cmd, fallback=self.task_bucket)
-            if result.is_error and result.exc is not None:
-                self.hassette.report_failure(
-                    bucket_owner(owner_bucket),
-                    result.exc,
-                    note=f"in job {cmd.job.name!r} (job_db_id={cmd.job_db_id}, exec={execution_id})",
-                )
-
-            if (result.is_error or result.is_timed_out) and result.exc is not None:
-                error_handler = cmd.job.error_handler or cmd.app_level_error_handler
-                if error_handler is not None:
-                    ctx = SchedulerErrorContext(
-                        exception=result.exc,
-                        traceback="".join(traceback.format_exception(result.exc)),
-                        execution_id=execution_id,
-                        job_name=cmd.job.name,
-                        job_group=cmd.job.group,
-                        args=cmd.job.args,
-                        kwargs=dict(cmd.job.kwargs),
-                    )
-                    # FIXME(#573): no per-job rate-limit on error handler spawns.
-                    spawn_error_handler(self, error_handler, ctx, owner_bucket, name="executor:scheduler_error_handler")
+            self.handle_failed_result(
+                result,
+                job_owner_bucket(cmd, fallback=self.task_bucket),
+                note=f"in job {cmd.job.name!r} (job_db_id={cmd.job_db_id}, exec={execution_id})",
+                error_handler=cmd.job.error_handler or cmd.app_level_error_handler,
+                build_ctx=lambda exc, tb: SchedulerErrorContext(
+                    exception=exc,
+                    traceback=tb,
+                    execution_id=execution_id,
+                    job_name=cmd.job.name,
+                    job_group=cmd.job.group,
+                    args=cmd.job.args,
+                    kwargs=dict(cmd.job.kwargs),
+                ),
+                spawn_name="executor:scheduler_error_handler",
+            )
         finally:
             self.unbind_execution_context(token)
+
+    def handle_failed_result(
+        self,
+        result: ExecutionResult,
+        owner_bucket: TaskBucket,
+        *,
+        note: str,
+        error_handler: "Callable | None",
+        build_ctx: Callable[[BaseException, str], ErrorContext],
+        spawn_name: str,
+    ) -> None:
+        """Report a failed listener or job run with its owner, then spawn its error handler.
+
+        Only an error is reported (``_execute`` already logs a timeout, rate-limited); both run the error handler.
+        ``build_ctx`` gets the exception and its formatted traceback, and is only called when a handler exists.
+        """
+        exc = result.exc
+        if exc is None or not (result.is_error or result.is_timed_out):
+            return
+        if result.is_error:
+            self.hassette.report_failure(bucket_owner(owner_bucket), exc, note=note)
+        if error_handler is None:
+            return
+        ctx = build_ctx(exc, "".join(traceback.format_exception(exc)))
+        # FIXME(#573): no per-listener/per-job rate-limit on error handler spawns — high-frequency
+        # failures can accumulate unbounded concurrent tasks.
+        spawn_error_handler(self, error_handler, ctx, owner_bucket, name=spawn_name)
 
     async def invoke_error_handler(
         self,
