@@ -19,6 +19,7 @@ from hassette.events import AnyEvent, HassStateDict, RawStateChangeEvent, create
 from hassette.testing import HassetteHarness
 from hassette.testing.config import TEST_SYNC_EXECUTOR_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.factories import make_sync_executor
+from tests.support.task_buckets import LoopHooks
 
 LOGGER = getLogger(__name__)
 
@@ -57,8 +58,7 @@ async def _start_module_harness(harness: HassetteHarness, request: pytest.Fixtur
     def _teardown() -> None:
         # Order matters: restore the task factory before anything that might create a new
         # Task, including run_until_complete()'s own ensure_future() call.
-        loop.set_task_factory(harness._previous_task_factory)
-        loop.set_exception_handler(harness._previous_exception_handler)
+        LoopHooks(harness._previous_task_factory, harness._previous_exception_handler).restore(loop)
         loop.run_until_complete(harness.stop())
         harness.config.reload()
 

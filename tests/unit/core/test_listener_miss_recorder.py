@@ -177,7 +177,9 @@ class TestFlushLoop:
         await asyncio.wait([recorder.flush_task])
         await asyncio.sleep(0)  # the done callback runs on the next loop turn
 
-        cast("MagicMock", bucket.parent.hassette.report_failure).assert_called_once_with(bucket.parent, crash)
+        cast("MagicMock", bucket.parent.hassette.report_failure).assert_called_once_with(
+            bucket.parent, crash, note=None
+        )
 
     async def test_stop_flushes_what_is_pending_and_returns(self, hassette: MagicMock) -> None:
         """A stop wakes the loop mid-interval; its last flush writes everything recorded before the stop."""

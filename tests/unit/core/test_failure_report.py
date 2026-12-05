@@ -172,4 +172,4 @@ async def test_report_when_done_reports_a_failure_but_not_cancellation_or_succes
     await asyncio.wait([failed, cancelled, succeeded])
     await asyncio.sleep(0)
 
-    report.assert_called_once_with(owner, crash)
+    report.assert_called_once_with(owner, crash, note=None)

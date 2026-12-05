@@ -24,7 +24,7 @@ catches it, rather than to the generic ``TimeoutError`` family.
 """
 
 
-class DrainFailure(Exception):  # noqa: N818  # base class; concrete subclasses use the Error/Timeout suffix
+class DrainFailure(Exception):  # noqa: N818  # base class; its concrete subclass uses the Timeout suffix
     """Base class for all AppTestHarness drain failures.
 
     Catch drain failures with ``except DrainFailure:``. Do not raise this class

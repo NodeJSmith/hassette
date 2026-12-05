@@ -407,7 +407,7 @@ class TestAppLifecycleServiceIntegration:
 
         Regression test for #1826: the same exception used to be logged as three stacked
         ERROR tracebacks -- ``run_hooks()``'s ``handle_failed()`` call, the initialization
-        coordinator's exception observer, and ``AppLifecycleService.initialize_instances()``'s
+        coordinator's exception reporter, and ``AppLifecycleService.initialize_instances()``'s
         own catch. The failure channel now reports each exception object once, so the first
         layer to report it logs the one ERROR and the outer layers add nothing.
         """

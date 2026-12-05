@@ -23,5 +23,5 @@ async def test_a_failed_release_wait_is_reported_not_absorbed() -> None:
     await asyncio.wait([task], timeout=1)
     await asyncio.sleep(0)  # done-callbacks run on the next loop pass
 
-    cast("MagicMock", hassette.report_failure).assert_called_once_with(coordinator, crash)
+    cast("MagicMock", hassette.report_failure).assert_called_once_with(coordinator, crash, note=None)
     await coordinator.on_shutdown()

@@ -14,14 +14,14 @@ from hassette.utils.func_utils import is_async_callable
 LOGGER = getLogger(__name__)
 
 
-# Do not use raw floats in harness code — reference these constants instead so
-# any future re-tuning is a single-site edit.
 class ReportFailureFn(Protocol):
     """``Hassette.report_failure`` with the owner already bound."""
 
     def __call__(self, exc: BaseException, *, note: str | None = None) -> None: ...
 
 
+# Do not use raw floats in harness code — reference these constants instead so
+# any future re-tuning is a single-site edit.
 class Timeouts:
     """Centralised timeout constants for the test harness.
 

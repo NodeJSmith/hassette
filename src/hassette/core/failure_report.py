@@ -16,6 +16,7 @@ if typing.TYPE_CHECKING:
 
     from hassette.core.core import Hassette
     from hassette.resources.base import Resource
+    from hassette.resources.mixins import LifecycleMixin
 
 FailureSinkT = Callable[["Resource", BaseException], None]
 """Receives each reported failure once: the resource that owns the failed work, and the exception."""
@@ -71,18 +72,17 @@ def describe_exception(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
 
-def report_when_done(task: "asyncio.Task[typing.Any]", owner: "Resource") -> None:
+def report_when_done(task: "asyncio.Task[typing.Any]", owner: "LifecycleMixin", *, note: str | None = None) -> None:
     """Report ``task``'s failure with ``owner`` as soon as it ends.
 
     For a task the framework keeps a reference to: the loop exception handler reports a failure only when the
     task is garbage-collected, and a held task that is later drained with ``gather(..., return_exceptions=True)``
-    would have its failure absorbed instead. ``_install_exception_reporter`` (``resources/lifecycle.py``, typed
-    against the lifecycle mixin) and ``report_worker_exit`` (``database_write_queue.py``, with a note) are the
-    same callback for their own owners. Cancellation isn't a failure.
+    would have its failure absorbed instead. Lifecycle coordinator tasks use it too, since every joiner may cancel
+    its own wait. ``note`` is passed to ``report_failure``. Cancellation isn't a failure.
     """
 
     def report(done: "asyncio.Task[typing.Any]") -> None:
         if not done.cancelled() and (exc := done.exception()) is not None:
-            owner.hassette.report_failure(owner, exc)
+            owner.hassette.report_failure(owner, exc, note=note)
 
     task.add_done_callback(report)
