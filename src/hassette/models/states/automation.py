@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -6,6 +7,31 @@ from whenever import ZonedDateTime
 from hassette.utils.date_utils import convert_datetime_str_to_tz
 
 from .base import AttributesBase, BoolBaseState
+
+
+class AutomationService(StrEnum):
+    RELOAD = "reload"
+    TOGGLE = "toggle"
+    TRIGGER = "trigger"
+    TURN_OFF = "turn_off"
+    TURN_ON = "turn_on"
+
+
+class AutomationServiceArgument(StrEnum):
+    SKIP_CONDITION = "skip_condition"
+    STOP_ACTIONS = "stop_actions"
+    VARIABLES = "variables"
+
+
+class AutomationEntityCapabilityAttribute(StrEnum):
+    ID = "id"
+
+
+class AutomationEntityStateAttribute(StrEnum):
+    LAST_TRIGGERED = "last_triggered"
+    MODE = "mode"
+    CUR = "current"
+    MAX = "max"
 
 
 class AutomationAttributes(AttributesBase):

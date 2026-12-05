@@ -27,6 +27,7 @@ src/hassette/models/entities/switch.py
 src/hassette/models/entities/text.py
 src/hassette/models/entities/time.py
 src/hassette/models/entities/timer.py
+src/hassette/models/entities/timer_list.py
 src/hassette/models/entities/todo.py
 src/hassette/models/entities/update.py
 src/hassette/models/entities/vacuum.py
@@ -68,6 +69,7 @@ src/hassette/models/states/tag.py
 src/hassette/models/states/text.py
 src/hassette/models/states/time.py
 src/hassette/models/states/timer.py
+src/hassette/models/states/timer_list.py
 src/hassette/models/states/todo.py
 src/hassette/models/states/update.py
 src/hassette/models/states/vacuum.py

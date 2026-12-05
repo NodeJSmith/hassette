@@ -635,7 +635,11 @@ def _extract_domain(
 
 
 def _extract_manual_domain(domain_info: DiscoveredDomain, override: DomainOverride) -> ExtractedDomain:
-    """Build an ExtractedDomain from TOML-declared properties."""
+    """Build an ExtractedDomain for a domain whose entity class codegen can't parse.
+
+    Properties and base class come from the override; enums still come from ``const.py`` and services from
+    ``services.yaml``, which don't depend on the entity class.
+    """
     base_class = override.state_base_class or "StringBaseState"
     services = extract_services(domain_info.path) if domain_info.has_services_yaml else []
     if override.skip_services:
@@ -645,8 +649,8 @@ def _extract_manual_domain(domain_info: DiscoveredDomain, override: DomainOverri
         name=domain_info.name,
         base_class=base_class,
         properties=list(override.properties),
-        features=[],
-        strenums=[],
+        features=extract_features(domain_info.path),
+        strenums=extract_strenum(domain_info.path),
         services=services,
         override=override,
     )

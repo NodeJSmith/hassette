@@ -1,0 +1,5 @@
+# TimerListEntity doesn't use CACHED_PROPERTIES_WITH_ATTR_, so automatic discovery skips it.
+# Its timers aren't state attributes: they come from the get_timers service and a WebSocket subscription.
+discovery = "manual"
+# The state is the number of active timers.
+state_base_class = "NumericBaseState"

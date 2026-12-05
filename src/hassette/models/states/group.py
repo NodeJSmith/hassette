@@ -1,8 +1,31 @@
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import Field
 
 from .base import AttributesBase, StringBaseState
+
+
+class GroupService(StrEnum):
+    RELOAD = "reload"
+    REMOVE = "remove"
+    SET = "set"
+
+
+class GroupServiceArgument(StrEnum):
+    ADD_ENTITIES = "add_entities"
+    ALL = "all"
+    ENTITIES = "entities"
+    ICON = "icon"
+    NAME = "name"
+    OBJECT_ID = "object_id"
+    REMOVE_ENTITIES = "remove_entities"
+
+
+class GroupEntityStateAttribute(StrEnum):
+    AUTO = "auto"
+    ENTITY_ID = "entity_id"
+    ORDER = "order"
 
 
 class GroupAttributes(AttributesBase):

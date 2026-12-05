@@ -36,7 +36,8 @@ class {{ domain_title }}Attributes(AttributesBase):
 {% for prop in properties %}
     {{ prop.name }}: {{ prop.python_type }} = Field(default=None{% if prop.union_mode %}, union_mode={{ prop.union_mode | py_literal }}{% endif %}{% if prop.validation_aliases %}, validation_alias=AliasChoices({{ prop.validation_aliases | map("py_literal") | join(", ") }}){% endif %})
 {% endfor %}
-{% if not properties %}
+{# Each feature enum emits supports_* properties below, so the class body is only empty with neither. #}
+{% if not properties and not features %}
     pass
 {% endif %}
 {% if datetime_fields %}
