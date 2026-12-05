@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import VacuumState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.vacuum import VacuumAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class VacuumEntity(BaseEntity[VacuumState, str]):
+class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
     @property
     def attributes(self) -> VacuumAttributes:
         return self.state.attributes
@@ -121,7 +122,7 @@ class VacuumEntity(BaseEntity[VacuumState, str]):
         )
 
 
-class VacuumEntitySyncFacade(BaseEntitySyncFacade[VacuumState, str]):
+class VacuumEntitySyncFacade(BaseEntitySyncFacade[VacuumState, StringStateValue]):
     """Synchronous facade for VacuumEntity service methods."""
 
     def stop(self) -> None:

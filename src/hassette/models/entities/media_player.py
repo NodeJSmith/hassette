@@ -3,12 +3,13 @@ from typing import Any
 
 from hassette.models.services import ServiceResponse
 from hassette.models.states import MediaPlayerState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.media_player import MediaPlayerAttributes, MediaPlayerEnqueue, MediaType, RepeatMode
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class MediaPlayerEntity(BaseEntity[MediaPlayerState, str]):
+class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
     @property
     def attributes(self) -> MediaPlayerAttributes:
         return self.state.attributes
@@ -332,7 +333,7 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, str]):
         )
 
 
-class MediaPlayerEntitySyncFacade(BaseEntitySyncFacade[MediaPlayerState, str]):
+class MediaPlayerEntitySyncFacade(BaseEntitySyncFacade[MediaPlayerState, StringStateValue]):
     """Synchronous facade for MediaPlayerEntity service methods."""
 
     def turn_on(self) -> None:

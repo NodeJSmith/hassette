@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import ClimateState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.climate import ClimateAttributes, HVACMode
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class ClimateEntity(BaseEntity[ClimateState, str]):
+class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
     @property
     def attributes(self) -> ClimateAttributes:
         return self.state.attributes
@@ -170,7 +171,7 @@ class ClimateEntity(BaseEntity[ClimateState, str]):
         )
 
 
-class ClimateEntitySyncFacade(BaseEntitySyncFacade[ClimateState, str]):
+class ClimateEntitySyncFacade(BaseEntitySyncFacade[ClimateState, StringStateValue]):
     """Synchronous facade for ClimateEntity service methods."""
 
     def set_preset_mode(

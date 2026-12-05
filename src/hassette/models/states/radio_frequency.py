@@ -1,6 +1,12 @@
+from enum import StrEnum
 from typing import Literal
 
 from .base import AttributesBase, DateTimeBaseState
+
+
+class RadioFrequencyDeviceClass(StrEnum):
+    TRANSMITTER = "transmitter"
+    RECEIVER = "receiver"
 
 
 class RadioFrequencyAttributes(AttributesBase):

@@ -96,7 +96,7 @@ class TestEntityWrapperGenerator:
             ],
         )
         output = generate_wrapper_or_fail(domain)
-        assert "class FanEntity(BaseEntity[FanState, str]):" in output
+        assert "class FanEntity(BaseEntity[FanState, BoolStateValue]):" in output
         assert "def turn_on(" in output
         assert "def turn_off(" in output
         assert "def set_percentage(" in output
@@ -303,7 +303,7 @@ class TestEntityWrapperGenerator:
             ],
         )
         output = generate_wrapper_or_fail(domain)
-        assert "class FanEntitySyncFacade(BaseEntitySyncFacade[FanState, str]):" in output
+        assert "class FanEntitySyncFacade(BaseEntitySyncFacade[FanState, BoolStateValue]):" in output
 
     def test_sync_property_override_emitted(self) -> None:
         output = generate_wrapper_or_fail(_fan_turn_off_domain())
@@ -315,7 +315,7 @@ class TestEntityWrapperGenerator:
     def test_facade_methods_match_async_signatures(self) -> None:
         output = generate_wrapper_or_fail(_cover_domain())
         # Facade class present
-        assert "class CoverEntitySyncFacade(BaseEntitySyncFacade[CoverState, str]):" in output
+        assert "class CoverEntitySyncFacade(BaseEntitySyncFacade[CoverState, StringStateValue]):" in output
         # No-param service emits a void method with just self
         assert "def open_cover(self) -> None:" in output
         # Required-param service emits keyword-only param

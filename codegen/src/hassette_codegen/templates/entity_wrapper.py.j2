@@ -2,6 +2,7 @@ from collections.abc import Coroutine
 from typing import Any{% if type_aliases %}, Literal{% endif %}
 
 from hassette.models.states import {{ domain_title }}State
+from hassette.models.states.base import {{ state_value_type }}
 from hassette.models.states.{{ domain }} import {{ domain_title }}Attributes{% for enum in enum_imports %}, {{ enum }}{% endfor %}
 
 {% if has_response_services %}
@@ -18,7 +19,7 @@ from .base import BaseEntity, BaseEntitySyncFacade
 {% endfor %}
 
 
-class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, str]):
+class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, {{ state_value_type }}]):
     @property
     def attributes(self) -> {{ domain_title }}Attributes:
         return self.state.attributes
@@ -70,7 +71,7 @@ class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, str]):
 
 
 {# ---- Synchronous facade for {{ domain_title }}Entity ---- #}
-class {{ domain_title }}EntitySyncFacade(BaseEntitySyncFacade[{{ domain_title }}State, str]):
+class {{ domain_title }}EntitySyncFacade(BaseEntitySyncFacade[{{ domain_title }}State, {{ state_value_type }}]):
     """Synchronous facade for {{ domain_title }}Entity service methods."""
 {% for service in services %}
 {% if service.params %}

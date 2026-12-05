@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -6,6 +7,18 @@ from whenever import ZonedDateTime
 from hassette.utils.date_utils import convert_datetime_str_to_tz
 
 from .base import AttributesBase, StringBaseState
+
+
+class SunEntityStateAttribute(StrEnum):
+    AZIMUTH = "azimuth"
+    ELEVATION = "elevation"
+    RISING = "rising"
+    NEXT_DAWN = "next_dawn"
+    NEXT_DUSK = "next_dusk"
+    NEXT_MIDNIGHT = "next_midnight"
+    NEXT_NOON = "next_noon"
+    NEXT_RISING = "next_rising"
+    NEXT_SETTING = "next_setting"
 
 
 class SunAttributes(AttributesBase):

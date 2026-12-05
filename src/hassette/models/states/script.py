@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -6,6 +7,21 @@ from whenever import ZonedDateTime
 from hassette.utils.date_utils import convert_datetime_str_to_tz
 
 from .base import AttributesBase, BoolBaseState
+
+
+class ScriptEntityStateAttribute(StrEnum):
+    LAST_TRIGGERED = "last_triggered"
+    MODE = "mode"
+    CURRENT = "current"
+    MAX = "max"
+    LAST_ACTION = "last_action"
+
+
+class ScriptService(StrEnum):
+    RELOAD = "reload"
+    TOGGLE = "toggle"
+    TURN_OFF = "turn_off"
+    TURN_ON = "turn_on"
 
 
 class ScriptAttributes(AttributesBase):

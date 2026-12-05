@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import SelectState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.select import SelectAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class SelectEntity(BaseEntity[SelectState, str]):
+class SelectEntity(BaseEntity[SelectState, StringStateValue]):
     @property
     def attributes(self) -> SelectAttributes:
         return self.state.attributes
@@ -85,7 +86,7 @@ class SelectEntity(BaseEntity[SelectState, str]):
         )
 
 
-class SelectEntitySyncFacade(BaseEntitySyncFacade[SelectState, str]):
+class SelectEntitySyncFacade(BaseEntitySyncFacade[SelectState, StringStateValue]):
     """Synchronous facade for SelectEntity service methods."""
 
     def select_first(self) -> None:

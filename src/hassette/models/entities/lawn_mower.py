@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import LawnMowerState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.lawn_mower import LawnMowerAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class LawnMowerEntity(BaseEntity[LawnMowerState, str]):
+class LawnMowerEntity(BaseEntity[LawnMowerState, StringStateValue]):
     @property
     def attributes(self) -> LawnMowerAttributes:
         return self.state.attributes
@@ -50,7 +51,7 @@ class LawnMowerEntity(BaseEntity[LawnMowerState, str]):
         )
 
 
-class LawnMowerEntitySyncFacade(BaseEntitySyncFacade[LawnMowerState, str]):
+class LawnMowerEntitySyncFacade(BaseEntitySyncFacade[LawnMowerState, StringStateValue]):
     """Synchronous facade for LawnMowerEntity service methods."""
 
     def start_mowing(self) -> None:

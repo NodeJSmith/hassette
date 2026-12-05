@@ -3,6 +3,7 @@ from typing import Any, Literal
 
 from hassette.models.services import ServiceResponse
 from hassette.models.states import WeatherState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.weather import WeatherAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
@@ -10,7 +11,7 @@ from .base import BaseEntity, BaseEntitySyncFacade
 WeatherType = Literal["daily", "hourly", "twice_daily"]
 
 
-class WeatherEntity(BaseEntity[WeatherState, str]):
+class WeatherEntity(BaseEntity[WeatherState, StringStateValue]):
     @property
     def attributes(self) -> WeatherAttributes:
         return self.state.attributes
@@ -39,7 +40,7 @@ class WeatherEntity(BaseEntity[WeatherState, str]):
         )
 
 
-class WeatherEntitySyncFacade(BaseEntitySyncFacade[WeatherState, str]):
+class WeatherEntitySyncFacade(BaseEntitySyncFacade[WeatherState, StringStateValue]):
     """Synchronous facade for WeatherEntity service methods."""
 
     def get_forecasts(

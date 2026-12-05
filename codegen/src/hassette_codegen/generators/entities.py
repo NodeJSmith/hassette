@@ -160,6 +160,7 @@ def generate_entity_wrapper(domain: ExtractedDomain) -> str | None:
     return template.render(
         domain=domain.name,
         domain_title=domain_title,
+        state_value_type=domain.state_value_type,
         services=services_for_template,
         extra_imports=extra_imports,
         type_aliases=type_aliases,

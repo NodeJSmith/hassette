@@ -60,7 +60,7 @@ class TestFanFullPipeline:
 
     def test_entity_wrapper_structure(self) -> None:
         output = generate_wrapper_or_fail(_extract_full_domain("fan"))
-        assert "class FanEntity(BaseEntity[FanState, str]):" in output
+        assert "class FanEntity(BaseEntity[FanState, BoolStateValue]):" in output
         assert "def turn_on(" in output
         assert "def turn_off(" in output
         assert "-> Coroutine[Any, Any, None]:" in output

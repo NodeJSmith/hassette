@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -6,6 +7,28 @@ from whenever import ZonedDateTime
 from hassette.utils.date_utils import convert_datetime_str_to_tz
 
 from .base import AttributesBase, StringBaseState
+
+
+class TimerEntityStateAttribute(StrEnum):
+    DURATION = "duration"
+    EDITABLE = "editable"
+    LAST_TRANSITION = "last_transition"
+    FINISHES_AT = "finishes_at"
+    REMAINING = "remaining"
+    RESTORE = "restore"
+
+
+class TimerService(StrEnum):
+    CANCEL = "cancel"
+    CHANGE = "change"
+    FINISH = "finish"
+    PAUSE = "pause"
+    RELOAD = "reload"
+    START = "start"
+
+
+class TimerServiceArgument(StrEnum):
+    DURATION = "duration"
 
 
 class TimerAttributes(AttributesBase):

@@ -3,12 +3,13 @@ from typing import Any
 
 from hassette.models.services import ServiceResponse
 from hassette.models.states import ScheduleState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.schedule import ScheduleAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class ScheduleEntity(BaseEntity[ScheduleState, str]):
+class ScheduleEntity(BaseEntity[ScheduleState, StringStateValue]):
     @property
     def attributes(self) -> ScheduleAttributes:
         return self.state.attributes
@@ -28,7 +29,7 @@ class ScheduleEntity(BaseEntity[ScheduleState, str]):
         )
 
 
-class ScheduleEntitySyncFacade(BaseEntitySyncFacade[ScheduleState, str]):
+class ScheduleEntitySyncFacade(BaseEntitySyncFacade[ScheduleState, StringStateValue]):
     """Synchronous facade for ScheduleEntity service methods."""
 
     def get_schedule(self) -> ServiceResponse | None:
