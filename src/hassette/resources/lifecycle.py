@@ -164,6 +164,10 @@ def start(resource: LifecycleMixin) -> asyncio.Task[None] | None:
         resource.lifecycle_logger.debug("%s already started or running", resource.unique_name, stacklevel=2)
         return resource._init_task
 
+    if completed_init_is_current(resource):
+        resource.lifecycle_logger.debug("%s already initialized", resource.unique_name, stacklevel=2)
+        return resource._init_task
+
     # A second guard, not a duplicate of the one above: _init_task is only assigned once the
     # joiner below actually runs coordinate_initialize(), which can be a turn or more later.
     # Without this check, a second start() call issued before that first turn would see
@@ -514,6 +518,27 @@ def _install_exception_observer(
     task.add_done_callback(_observe)
 
 
+def completed_init_is_current(resource: LifecycleMixin) -> bool:
+    """Whether the resource's last initialization attempt succeeded and is still its current one.
+
+    True when ``_init_task`` finished without error or cancellation, no shutdown is in progress,
+    and no shutdown has stored an outcome since. Initialization callers join that attempt instead
+    of starting a second one, which would rerun the hooks and (for a ``Service``) orphan the first
+    ``serve()`` task. A failed or cancelled attempt, or one followed by a restart-safe shutdown,
+    is not current, so a new attempt starts. Neither is one whose shutdown is still running (its
+    outcome isn't stored yet): the caller waits for that outcome in ``coordinate_initialize()``.
+    """
+    init_task = resource._init_task
+    return (
+        init_task is not None
+        and init_task.done()
+        and not init_task.cancelled()
+        and init_task.exception() is None
+        and not resource.shutting_down
+        and resource._shutdown_outcome is None
+    )
+
+
 async def coordinate_initialize(resource: LifecycleMixin) -> None:
     """Coordinator front door for ``initialize()``.
 
@@ -533,6 +558,9 @@ async def coordinate_initialize(resource: LifecycleMixin) -> None:
     outcome = resource._shutdown_outcome
     if outcome is not None and not outcome.is_restart_safe:
         raise RestartRefusedError(resource.unique_name, outcome)
+
+    if completed_init_is_current(resource):
+        return
 
     init_task = resource._init_task
     if init_task is None or init_task.done():
