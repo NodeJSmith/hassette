@@ -73,7 +73,7 @@ class InputDatetimeState(DateTimeBaseState):
 
 class InputNumberAttributes(InputAttributesBase):
     max: int | float | None = Field(default=None)
-    initial: float | None = Field(default=None)
+    initial: int | float | None = Field(default=None)
     step: int | float | None = Field(default=None)
     mode: str | None = Field(default=None)
     min: int | float | None = Field(default=None)

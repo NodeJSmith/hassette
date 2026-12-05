@@ -12,7 +12,7 @@ class PersonAttributes(AttributesBase):
     in_zones: list[str] | None = Field(default=None)
     latitude: float | None = Field(default=None)
     longitude: float | None = Field(default=None)
-    gps_accuracy: float | None = Field(default=None)
+    gps_accuracy: int | float | None = Field(default=None)
     source: str | None = Field(default=None)
     user_id: str | None = Field(default=None)
     entity_picture: str | None = Field(default=None)
