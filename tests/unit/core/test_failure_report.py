@@ -123,7 +123,7 @@ async def test_an_exception_that_cant_be_marked_is_still_reported() -> None:
     owner.hassette.failure_sink = sink
     exc = UnmarkableError("frozen")
 
-    deliver_failure(owner.hassette, owner, exc)
+    deliver_failure(owner.hassette, owner, exc, note="in handler kitchen")
 
     sink.assert_called_once_with(owner, exc)
 

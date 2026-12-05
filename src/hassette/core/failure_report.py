@@ -33,18 +33,20 @@ def deliver_failure(hassette: "Hassette", owner: "Resource", exc: BaseException,
     with ``add_note()`` only when this report is the one that logs it. A second report of the same exception
     object is dropped, note included, and logged at DEBUG. An exception raised more than once as the same object
     is therefore reported only the first time. An exception that can't take the marker attribute (a frozen or
-    slotted one) is reported every time. A fault inside this function or the sink is logged on a plain stdlib
-    logger and never raised.
+    slotted one) is reported every time, without its note. A fault inside this function or the sink is logged on
+    a plain stdlib logger and never raised.
     """
     try:
         logger = owner.lifecycle_logger
         if getattr(exc, _REPORTED_ATTR, False):
             logger.debug("%s: %s already reported", owner.unique_name, type(exc).__name__)
             return
+        # An exception that refuses new attributes (frozen or slotted) is still reported, unmarked and unannotated.
         with contextlib.suppress(Exception):
             setattr(exc, _REPORTED_ATTR, True)
         if note is not None:
-            exc.add_note(note)
+            with contextlib.suppress(Exception):
+                exc.add_note(note)
         logger.error("%s failed: %s", owner.unique_name, describe_exception(exc), exc_info=exc)
         sink = hassette.failure_sink
         if sink is not None:
