@@ -22,7 +22,7 @@ class SnapshotApp(App[AppConfig]):
 
         # --8<-- [start:rebuild]
         stored = await self.store.get("snapshot", type=LightSnapshot)
-        home = await self.store.get("home", set[str](), type=set[str])
+        home = await self.store.get("home", default=set[str](), type=set[str])
         # --8<-- [end:rebuild]
         if stored is not None:
             self.logger.info("%s at %s", stored.color, stored.taken_at)

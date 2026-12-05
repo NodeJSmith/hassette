@@ -25,13 +25,15 @@ The default directory is `{data_dir}/{app_key}/{instance_name}/store/store.db`. 
 !!! warning "Device names on Windows"
     On a native Windows host, an instance named after a reserved device, such as `con`, `nul` or `aux`, has an unusable default store directory. Another instance name or an explicit `store_key` avoids the problem.
 
-`store_key` on an app's section in `hassette.toml` overrides the default directory. The most common reason is keeping stored data across an app rename:
+`store_key` on an app's section in `hassette.toml` overrides the default directory. Hassette uses it as-is with no instance name appended, so the file lives at `{data_dir}/{store_key}/store/store.db`.
+
+The most common reason is keeping stored data across an app rename. The old file sits under the old `app_key` and the instance name, so the `store_key` that reaches it is `<old app_key>/<instance_name>`. Here the app was renamed from `weather_v1` to `weather`:
 
 ```toml
 --8<-- "pages/core-concepts/store/snippets/store_key_override.toml"
 ```
 
-When `store_key` is set, Hassette uses it as-is with no instance name appended. Two apps that resolve to the same `store_key` share one store file. Sharing is usually a mistake, so Hassette logs a startup warning when different `app_key` values resolve to the same `store_key`.
+A `store_key` that matches no existing directory starts an empty store without any error. Two apps that resolve to the same `store_key` share one store file. Sharing is usually a mistake, so Hassette logs a startup warning when different `app_key` values resolve to the same `store_key`.
 
 Intentional sharing is declared with `store_shared = true` on every app that shares the key:
 
@@ -113,7 +115,7 @@ The type a value had is not stored, so a read names it with `type=`. `get` valid
 --8<-- "pages/core-concepts/store/snippets/store_rebuild.py:rebuild"
 ```
 
-`type=LightSnapshot` turns the stored list back into a tuple and the ISO string back into a `ZonedDateTime`. `type=set[str]` turns the stored list back into a set. The rebuilt value equals the one that was stored. `type=` accepts anything pydantic validates, including dataclasses, enums, `dict[str, Model]` and `strict=True` models.
+`type=LightSnapshot` turns the stored list back into a tuple and the ISO string back into a `ZonedDateTime`. `type=set[str]` turns the stored list back into a set. `default=set[str]()` is an empty set that type checkers read as `set[str]`; a bare `set()` would widen the result's type. The rebuilt value equals the one that was stored. `type=` accepts anything pydantic validates, including dataclasses, enums, `dict[str, Model]` and `strict=True` models.
 
 A `default` applies only when the row is missing or expired, and it's returned as-is. A stored `None` is a present row, not a missing one. With a `type` that doesn't allow `None`, it raises like any other row that doesn't fit. Use `type=X | None` to read values that can be `None`. A stored row that doesn't fit `type` raises pydantic's `ValidationError`, a `ValueError` subclass, and the row stays in place. The app catches it and picks its own fallback.
 
