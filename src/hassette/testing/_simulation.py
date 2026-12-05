@@ -29,7 +29,7 @@ from hassette.testing._factories import (
     create_service_registered_event,
     create_state_change_event,
 )
-from hassette.testing._harness_support import build_handler_failure
+from hassette.testing._harness_support import failure_from_reports
 from hassette.testing.exceptions import DrainTimeout
 from hassette.types import Topic
 from hassette.types.enums import FailureKind, ResourceRole
@@ -84,17 +84,23 @@ class SimulationMixin:
             raise RuntimeError("AppTestHarness is not active — no app available")
         return app
 
-    def raise_handler_failures(self) -> None:
+    def raise_handler_failures(self, *, cause: BaseException | None = None) -> None:
         """Raise the app's ``RUNTIME`` failure reports collected since the last read, clearing them.
+
+        Args:
+            cause: Chained as the raised failure's ``__cause__`` (the drain's ``DrainTimeout``).
 
         Raises:
             HandlerError: One or more handlers, jobs or tasks under the app raised.
             BaseException: The first non-``Exception`` failure (``pytest.fail()`` in a handler), with the rest as notes.
         """
         harness = self.require_harness()
-        failure = build_handler_failure(harness.hassette.take_failures(self.require_app(), FailureKind.RUNTIME))
-        if failure is not None:
-            raise failure
+        failure = failure_from_reports(harness.hassette.take_failures(self.require_app(), FailureKind.RUNTIME))
+        if failure is None:
+            return
+        if cause is not None:
+            raise failure from cause
+        raise failure
 
     @staticmethod
     def _validate_timeout(timeout: float) -> None:
@@ -763,7 +769,7 @@ class SimulationMixin:
         self,
         timeout: float,
         bus_service: "BusService",
-        app: "App | None",
+        app: "App",
     ) -> None:
         """Build and raise a diagnostic DrainTimeout with pending task names and debounce hint.
 
@@ -773,15 +779,13 @@ class SimulationMixin:
         Args:
             timeout: The drain timeout that elapsed.
             bus_service: The BusService instance to query for dispatch state.
-            app: The app whose task_bucket to query (may be None).
+            app: The app whose task_bucket to query.
 
         Raises:
             HandlerError: When the app reported failures (chained from DrainTimeout).
             DrainTimeout: When it reported none.
         """
-        task_names: list[str] = []
-        if app is not None:
-            task_names = [t.get_name() for t in app.task_bucket.pending_tasks()]
+        task_names = [t.get_name() for t in app.task_bucket.pending_tasks()]
 
         base = (
             f"AppTestHarness drain did not reach quiescence within {timeout}s "
@@ -797,8 +801,5 @@ class SimulationMixin:
                 "debounce delay."
             )
         timeout_err = DrainTimeout(base)
-        harness = self.require_harness()
-        failure = build_handler_failure(harness.hassette.take_failures(self.require_app(), FailureKind.RUNTIME))
-        if failure is not None:
-            raise failure from timeout_err
+        self.raise_handler_failures(cause=timeout_err)
         raise timeout_err

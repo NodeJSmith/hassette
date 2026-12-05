@@ -306,7 +306,7 @@ bucket are quiescent.
 | `DrainTimeout` | Handlers did not finish within the deadline |
 | `HandlerError` | One or more handlers, jobs or tasks raised an exception |
 
-Catch `(HandlerError, DrainTimeout)` to handle either outcome.
+Test code catches `(HandlerError, DrainTimeout)` to handle either outcome.
 
 When tasks include debounce handlers, the `timeout=` value should exceed the
 debounce window. [Concurrency](concurrency.md) covers task chain draining in
@@ -473,7 +473,8 @@ it. What the test sees depends on when the failure happened:
 | When it failed | Raised from | Raised as |
 |---|---|---|
 | Startup (`on_initialize()` and the hooks around it) | `async with AppTestHarness(...)` | The original exception |
-| A handler, scheduled job, predicate, error handler, or task the app spawned | The `simulate_*` call, `drain_task_bucket()` or `trigger_due_jobs()` that ran it, or harness exit when no call did | `HandlerError` |
+| A handler, scheduled job, predicate, error handler, or task the app spawned | The `simulate_*` call, `drain_task_bucket()` or `trigger_due_jobs()` that ran it | `HandlerError` |
+| The same, when no harness call raised it | Harness exit | The teardown `ExceptionGroup` below, with the `HandlerError` as a member |
 | Teardown (`on_shutdown()`, closing the app's store, its children) on a clean exit | Harness exit | `ExceptionGroup("errors during AppTestHarness teardown", ...)` |
 
 `HandlerError` is an `ExceptionGroup` of the original exceptions, so pytest
@@ -486,22 +487,22 @@ own type with `pytest.RaisesGroup(ValueError)` (see
 members with `except* ValueError`. `except* HandlerError` isn't allowed:
 Python forbids `except*` on a group type.
 
-An error handler registered with `on_error=` still runs, but the failure still
-fails the test, as it is still recorded as a failure in production. Assert on
-what the error handler did inside `pytest.raises(HandlerError)`.
+An error handler registered with `on_error=` still runs. The failure still
+fails the test, because production records it as a failure too. Assertions on
+what the error handler did go inside `pytest.raises(HandlerError)`.
 
-A `pytest.fail()` or `pytest.skip()` called inside a handler can't join a
-group, so it is raised as is, carrying the other failures as notes.
+A `pytest.fail()` or `pytest.skip()` inside a handler can't join a group.
+The harness raises it as is, with the other failures attached as notes.
 
 Handler failures the drain didn't wait for, such as a debounced or delayed
 handler that finished later, surface at the next harness call or at exit.
-At exit, the harness waits for the app's work to finish first; a timer that
-still hasn't fired by then is not checked.
+At exit, the harness first waits for the app's work to finish. It doesn't
+check a timer that hasn't fired by then.
 
 When the test body itself raised, the body's exception stays the one pytest
 reports. Each teardown failure, and any handler failure no call raised, is
 attached to it as a note with its traceback. The same holds when startup
-fails: a teardown failure becomes a note on the startup exception.
+fails, where a teardown failure becomes a note on the startup exception.
 
 ## Harness Constructor and Properties
 

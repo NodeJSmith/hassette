@@ -6,7 +6,7 @@ Two isolation mechanisms protect test state. Each targets a different scope.
 
 A `simulate_*` call that doesn't settle cleanly raises one of two exceptions.
 
-`HandlerError` fires when a handler, job, or task the app spawned raised. It is an `ExceptionGroup` of the original exceptions, one member per failure, each noted with what failed. [How App Failures Reach the Test](harness.md#how-app-failures-reach-the-test) lists the notes and the other places a `HandlerError` can come from.
+`HandlerError` fires when a handler, job, or task the app spawned raises. It is an `ExceptionGroup` holding the original exceptions, one per failure, each with a note naming what failed. [How App Failures Reach the Test](harness.md#how-app-failures-reach-the-test) lists the notes and the other sources of a `HandlerError`.
 
 `DrainTimeout` fires when the drain does not reach quiescence within the deadline. The exception message includes pending task names and a debounce hint when applicable. When handlers also failed, `HandlerError` is raised instead, chained from the `DrainTimeout`.
 
@@ -16,11 +16,11 @@ Neither inherits from the other, and `DrainTimeout` does not inherit from `Timeo
 --8<-- "pages/testing/snippets/testing_drain_exceptions.py"
 ```
 
-A harness startup that doesn't finish raises `TimeoutError`, not `DrainTimeout`, and a startup that fails raises the original exception. [Testing Startup Failures](harness.md#testing-startup-failures) covers both.
+A startup that doesn't finish raises `TimeoutError`, not `DrainTimeout`. A startup that fails raises the original exception. [Testing Startup Failures](harness.md#testing-startup-failures) covers both.
 
 ## Same-Class Concurrency (Always Applies)
 
-`AppTestHarness` synthesizes a fresh manifest for each app instance and passes it to the constructor. Nothing is written to the shared [App][hassette.app.app.App] class, so multiple harnesses for the same class run concurrently via `asyncio.gather()` without interfering. No lock guards this path — there is no shared mutable state to protect.
+`AppTestHarness` synthesizes a fresh manifest for each app instance and passes it to the constructor. Nothing is written to the shared [App][hassette.app.app.App] class, so multiple harnesses for the same class run concurrently via `asyncio.gather()` without interfering. Config validation shares one cached cell per config class. Each harness writes and reads it with no `await` between, so concurrent harnesses can't interleave.
 
 ## Time-Control Concurrency (freeze_time Only)
 

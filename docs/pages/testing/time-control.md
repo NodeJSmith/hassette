@@ -41,7 +41,7 @@ Calling `freeze_time` again replaces the frozen time. The old patchers stop and 
 
 ## `trigger_due_jobs()`
 
-`trigger_due_jobs` fires all jobs whose scheduled time is at or before the current frozen clock. It returns the number of jobs dispatched and completed. When a job, its `where=` predicate, or its error handler raised, it raises `HandlerError` after every due job has run ([How App Failures Reach the Test](harness.md#how-app-failures-reach-the-test)).
+`trigger_due_jobs` fires all jobs whose scheduled time is at or before the current frozen clock. It returns the number of jobs dispatched and completed. If a job, its `where=` predicate, or its error handler raises, `trigger_due_jobs` raises `HandlerError` once every due job has run. See [How App Failures Reach the Test](harness.md#how-app-failures-reach-the-test).
 
 ```python
 --8<-- "pages/testing/snippets/testing_trigger_due_jobs.py"

@@ -28,6 +28,7 @@ from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.loop_watchdog import LoopWatchdog
+from hassette.core.scheduler_dispatch import job_failure_source
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.websocket_service import WebsocketService
@@ -549,6 +550,7 @@ class HassetteHarness:
                         event=cmd.event,
                     ),
                     hassette=self.hassette,
+                    # The listener's bucket belongs to the Bus that registered it, so the report lands under its app.
                     source=cmd.listener.invoker.task_bucket,
                     label=f"handler: {cmd.listener!r}",
                 )
@@ -563,6 +565,8 @@ class HassetteHarness:
     async def _start_scheduler(self) -> None:
         async def _stub_execute(cmd: Any) -> None:
             if isinstance(cmd, ExecuteJob):
+                scheduler_service = self.hassette._scheduler_service
+                assert scheduler_service is not None, "jobs dispatch only once the scheduler service exists"
                 await harness_dispatch(
                     invoke_fn=cmd.callable,
                     error_handler=cmd.job.error_handler or cmd.app_level_error_handler,
@@ -575,7 +579,7 @@ class HassetteHarness:
                         kwargs=dict(cmd.job.kwargs),
                     ),
                     hassette=self.hassette,
-                    source=cmd.job._scheduler or self.hassette,
+                    source=job_failure_source(cmd.job, scheduler_service),
                     label=f"job: {cmd.job.name}",
                 )
 

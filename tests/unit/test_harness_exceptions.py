@@ -7,7 +7,7 @@ import pytest
 
 from hassette.testing import DrainTimeout, HandlerError
 from hassette.testing._harness_resources import FailureReport
-from hassette.testing._harness_support import build_handler_failure
+from hassette.testing._harness_support import failure_from_reports
 from hassette.types.enums import FailureKind
 
 
@@ -50,14 +50,14 @@ def test_drain_timeout_stands_alone() -> None:
 
 
 def test_no_reports_build_nothing() -> None:
-    assert build_handler_failure([]) is None
+    assert failure_from_reports([]) is None
 
 
 def test_single_failure_is_still_a_group_with_one_note() -> None:
     """One failure still raises HandlerError, its member noted once with the report label."""
     exc = ValueError("boom")
 
-    failure = build_handler_failure([make_report(exc, "handler: lights")])
+    failure = failure_from_reports([make_report(exc, "handler: lights")])
 
     assert type(failure) is HandlerError
     assert failure.exceptions == (exc,)
@@ -66,7 +66,7 @@ def test_single_failure_is_still_a_group_with_one_note() -> None:
 
 def test_group_matches_with_raises_group() -> None:
     """The documented way to match one handler failure by its original type."""
-    failure = build_handler_failure([make_report(ValueError("boom"), "job: nightly")])
+    failure = failure_from_reports([make_report(ValueError("boom"), "job: nightly")])
     assert failure is not None
 
     with pytest.RaisesGroup(ValueError):
@@ -80,7 +80,7 @@ def test_non_exception_failure_is_raised_directly_with_the_rest_as_notes() -> No
     outcome = info.value
     other = ValueError("boom")
 
-    failure = build_handler_failure([make_report(other, "task: a"), make_report(outcome, "handler: b")])
+    failure = failure_from_reports([make_report(other, "task: a"), make_report(outcome, "handler: b")])
 
     assert failure is outcome
     assert outcome.__notes__[0] == "handler: b"

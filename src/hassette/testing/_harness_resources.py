@@ -98,9 +98,14 @@ class RecordingHassette(Hassette):
 
         Reports whose source is this ``Hassette`` itself are taken too: they come from user code the harness couldn't
         attribute to an owner (an error handler that isn't a resource's bound method; see ``make_stub_executor()``).
+        With one app per harness, as ``AppTestHarness`` has, that code belongs to the app under test.
         """
-        taken = [r for r in self.failure_reports if r.kind is kind and (r.source is self or is_under(r.source, owner))]
-        self.failure_reports = [r for r in self.failure_reports if not any(r is t for t in taken)]
+        taken: list[FailureReport] = []
+        kept: list[FailureReport] = []
+        for report in self.failure_reports:
+            owned = report.source is self or is_under(report.source, owner)
+            (taken if report.kind is kind and owned else kept).append(report)
+        self.failure_reports = kept
         return taken
 
 
@@ -172,7 +177,7 @@ def is_under(resource: Resource, owner: Resource) -> bool:
     while current is not None:
         if current is owner:
             return True
-        if current.parent is current:
+        if current.parent is current:  # a root that names itself as its own parent ends the chain
             return False
         current = current.parent
     return False

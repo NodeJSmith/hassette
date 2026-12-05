@@ -142,10 +142,11 @@ def format_failure_note(label: str, exc: BaseException) -> str:
     return f"{label}:\n{''.join(traceback.format_exception(exc)).rstrip()}"
 
 
-def build_handler_failure(reports: "list[FailureReport]") -> BaseException | None:
+def failure_from_reports(reports: "list[FailureReport]") -> BaseException | None:
     """The exception that surfaces ``RUNTIME`` reports, or None when there are none.
 
-    Each original exception gets one note naming what failed (its report label). ``Exception``s are grouped into a
+    Adds a note naming what failed (its report label) to each original exception, in place, so pass each report
+    once; ``take_failures()`` removes the reports it returns, which guarantees that. ``Exception``s are grouped into a
     ``HandlerError``. A non-``Exception`` (``pytest.fail()``, ``pytest.skip()`` in a handler) can't join a group, so the
     first one is returned as is, with every other failure attached as a note.
     """
@@ -161,4 +162,4 @@ def build_handler_failure(reports: "list[FailureReport]") -> BaseException | Non
         return first_base.exc
     count = len(reports)
     excs = [r.exc for r in reports if isinstance(r.exc, Exception)]
-    return HandlerError(f"{count} handler failure{'s' if count != 1 else ''} in AppTestHarness", excs)
+    return HandlerError(f"{count} failure{'s' if count != 1 else ''} in the app under test", excs)

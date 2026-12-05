@@ -44,12 +44,12 @@ from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing._factories import make_state_dict
 from hassette.testing._harness import HassetteHarness
-from hassette.testing._harness_support import Timeouts, build_handler_failure, format_failure_note
+from hassette.testing._harness_support import Timeouts, failure_from_reports, format_failure_note
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import SimulationMixin
 from hassette.testing._time_control import TimeControlMixin
 from hassette.testing.config import make_test_config
-from hassette.testing.exceptions import DrainTimeout
+from hassette.testing.exceptions import DrainTimeout, HandlerError
 from hassette.testing.recording_api import RECORD_TYPE_TO_DOMAIN, RecordingApi
 from hassette.types.enums import FailureKind
 
@@ -59,6 +59,8 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 EPOCH_TIMESTAMP = "1970-01-01T00:00:00+00:00"
+UNRAISED_LABEL = "failures no harness call raised"
+"""Teardown-failure label for the exit backstop's read of the app's runtime failures."""
 AppType = TypeVar("AppType", bound=App)
 
 
@@ -279,9 +281,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         try:
             await self._setup(exit_stack)
         except BaseException as exc:
-            self._read_unraised_failures()
-            await exit_stack.aclose()
-            self._exit_stack = None
+            self._read_unraised_failures(exclude=exc)
+            await self._close_exit_stack(None)
             self._note_teardown_failures(exc)
             raise
 
@@ -316,7 +317,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         # stop() is registered before start() so a start that fails
         # partway (e.g. a readiness timeout) still restores the task factory, timezone and
         # watchdog it already changed — stop() tolerates a partially started harness.
-        exit_stack.push_async_callback(self._safe_harness_stop, harness)
+        exit_stack.push_async_callback(self._record_harness_stop, harness)
         await harness.start()
 
         # Set the global hassette ContextVar with context.use() so cleanup is always
@@ -356,7 +357,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self._app = app
 
         # Registered last so it unwinds first (LIFO): the app shuts down before harness.stop() runs.
-        exit_stack.push_async_callback(self._safe_app_shutdown, app)
+        exit_stack.push_async_callback(self._record_app_shutdown, app)
 
         await wait_for_app_start(app)
         # The lifecycle commits an instance's declared entities once initialize() has finished (so after the app
@@ -364,7 +365,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         # The harness starts the app directly, so it commits here.
         await app.integration._commit_declarations()
 
-    async def _safe_app_shutdown(self, app: App) -> None:
+    async def _record_app_shutdown(self, app: App) -> None:
         """Shut down the app, recording its teardown failures instead of raising them.
 
         The failures are the shutdown steps' reports (shutdown hooks, ``cleanup()`` closing the store, children), plus
@@ -381,44 +382,77 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         for report in hassette.take_failures(app, FailureKind.TEARDOWN):
             self._teardown_failures.append((report.label, report.exc))
 
-    async def _safe_harness_stop(self, harness: HassetteHarness) -> None:
+    async def _record_harness_stop(self, harness: HassetteHarness) -> None:
         """Stop the ``HassetteHarness``, recording its teardown group instead of raising it."""
         try:
             await harness.stop()
         except Exception as exc:
             self._teardown_failures.append(("HassetteHarness.stop()", exc))
 
-    def _read_unraised_failures(self) -> None:
-        """Record, as one teardown failure, the app's runtime failures no harness call raised (D3's exit backstop)."""
+    def _read_unraised_failures(self, *, exclude: BaseException | None = None) -> None:
+        """Record, as one teardown failure, the app's runtime failures that no harness call raised.
+
+        This is the exit backstop: a failure the test's own work caused fails the test even when no ``simulate_*``
+        call, drain or ``trigger_due_jobs()`` was there to raise it.
+
+        Args:
+            exclude: The exception already propagating, left out so its traceback isn't repeated in its own note.
+        """
         if self._harness is None or self._app is None:
             return
-        failure = build_handler_failure(self._harness.hassette.take_failures(self._app, FailureKind.RUNTIME))
+        reports = self._harness.hassette.take_failures(self._app, FailureKind.RUNTIME)
+        failure = failure_from_reports([r for r in reports if r.exc is not exclude])
         if failure is not None:
-            self._teardown_failures.append(("unraised handler failures", failure))
+            self._teardown_failures.append((UNRAISED_LABEL, failure))
 
     async def _wait_and_read_unraised_failures(self) -> None:
         """Wait for the app's work to finish, then record the failures no harness call raised.
 
-        The wait is the drain's. A drain that doesn't reach quiescence is logged and the read goes ahead: a timer
-        still pending at exit isn't a failure.
+        The wait is the drain's, which raises those failures itself once the work is quiescent; either way they are
+        recorded, not raised, so teardown still runs. A drain that doesn't reach quiescence is logged and the read
+        goes ahead: a timer still pending at exit isn't a failure.
+
+        Raises:
+            BaseException: A non-``Exception`` failure (``pytest.fail()`` in a handler) or a cancellation, which
+                ``__aexit__`` propagates as the exiting exception.
         """
         if self._harness is None or self._app is None:
             return
         try:
             await self.drain_task_bucket()
+        except HandlerError as exc:
+            self._teardown_failures.append((UNRAISED_LABEL, exc))
+            return
         except DrainTimeout:
             LOGGER.warning("AppTestHarness: the app's work was still running at exit", exc_info=True)
-        except asyncio.CancelledError:
-            raise
-        except BaseException as exc:
-            self._teardown_failures.append(("unraised handler failures", exc))
-            return
         self._read_unraised_failures()
+
+    async def _close_exit_stack(self, exc: BaseException | None) -> None:
+        """Unwind the exit stack, passing it ``exc``. A failure it raises carries the teardown failures as notes."""
+        exit_stack = self._exit_stack
+        self._exit_stack = None
+        if exit_stack is None:
+            return
+        try:
+            if exc is None:
+                await exit_stack.aclose()
+            else:
+                await exit_stack.__aexit__(type(exc), exc, exc.__traceback__)
+        except BaseException as stack_exc:
+            if stack_exc is not exc:
+                self._note_teardown_failures(stack_exc)
+            raise
+
+    @property
+    def _shutdown_failed(self) -> bool:
+        """Whether the app's shutdown finished with any result but ``DONE``."""
+        outcome = self._shutdown_outcome
+        return outcome is not None and outcome.result is not ShutdownResult.DONE
 
     def _note_teardown_failures(self, exc: BaseException) -> None:
         """Attach each teardown failure, and a failed shutdown outcome, to the exception already propagating."""
         outcome = self._shutdown_outcome
-        if outcome is not None and outcome.result is not ShutdownResult.DONE:
+        if outcome is not None and self._shutdown_failed:
             exc.add_note(f"AppTestHarness: app shutdown {outcome.result.name} ({outcome.reason})")
         for label, failure in self._teardown_failures:
             exc.add_note(format_failure_note(f"during teardown, {label}", failure))
@@ -433,12 +467,10 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         failures = [failure for _label, failure in self._teardown_failures]
         self._teardown_failures = []
         outcome = self._shutdown_outcome
-        failed_outcome = outcome is not None and outcome.result is not ShutdownResult.DONE
-        if not failures and not failed_outcome:
+        if not failures and not self._shutdown_failed:
             return
         message = "errors during AppTestHarness teardown"
-        if failed_outcome:
-            assert outcome is not None
+        if outcome is not None and self._shutdown_failed:
             message += f": {outcome.result.name} ({outcome.reason})"
             if not failures:
                 failures.append(RuntimeError(f"app shutdown {outcome.result.name}: {outcome.reason}"))
@@ -455,22 +487,25 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         """Tear down in LIFO order, surfacing every failure without replacing the test's own exception.
 
         On a clean exit, the app's work is drained first and any failure no harness call raised, a failed app
-        shutdown, or a failing ``HassetteHarness.stop()`` raises as one ``ExceptionGroup``. When the body raised,
-        every step still runs, and each failure becomes a note on the body's exception.
+        shutdown, or a failing ``HassetteHarness.stop()`` raises as one ``BaseExceptionGroup`` (an
+        ``ExceptionGroup`` unless a member isn't an ``Exception``). When the body raised, or the exit drain raised
+        a non-``Exception`` failure or was cancelled, every step still runs, and each failure becomes a note on that
+        exception.
         """
         if self._exit_stack is None:
             return
-        if exc is None:
-            await self._wait_and_read_unraised_failures()
-        else:
-            self._read_unraised_failures()
-        try:
-            await self._exit_stack.__aexit__(exc_type, exc, tb)
-        finally:
-            self._exit_stack = None
         if exc is not None:
+            self._read_unraised_failures(exclude=exc)
+            await self._close_exit_stack(exc)
             self._note_teardown_failures(exc)
             return
+        try:
+            await self._wait_and_read_unraised_failures()
+        except BaseException as exit_exc:
+            await self._close_exit_stack(exit_exc)
+            self._note_teardown_failures(exit_exc)
+            raise
+        await self._close_exit_stack(None)
         self._raise_teardown_failures()
 
     @property
@@ -611,12 +646,14 @@ async def wait_for_app_start(app: App) -> None:
     Raises:
         Exception: The exception initialization raised, with a note naming the app.
         TimeoutError: Initialization didn't finish within ``Timeouts.WAIT_FOR_READY``.
+        asyncio.CancelledError: The initialization attempt was cancelled.
     """
     init_task = start(app)
     # None only when start() redispatches from another thread; the harness always starts on the loop thread.
     assert init_task is not None, "start() redispatched: AppTestHarness must enter on the event loop thread"
     done, _pending = await asyncio.wait([init_task], timeout=Timeouts.WAIT_FOR_READY)
     if not done:
+        # The init task is left running: the app shutdown registered before this call cancels it during teardown.
         raise TimeoutError(
             f"AppTestHarness: {app.app_key} did not finish initializing within {Timeouts.WAIT_FOR_READY}s "
             f"(status: {app.status})"

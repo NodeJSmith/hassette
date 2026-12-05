@@ -332,10 +332,21 @@ Homes for the new pieces:
 
 ## Build
 
-- [ ] Implementation and tests committed
+- [x] Implementation and tests committed
 - [ ] Full-suite run (`uv run nox -s dev`, `-n 4`, a few pytest-randomly seeds) with D9's rule on; any `INCOMPLETE` on a healthy app recorded under Calls made during the build, and D9 revisited per its Pick-C condition
-- [ ] Docs
-- [ ] Grep gate: `DrainError|DrainFailure|task_exceptions|install_exception_recorder|uninstall_exception_recorder|HarnessHassette` returns no hits outside `design/` and `CHANGELOG.md`
+- [x] Docs
+- [x] Grep gate: `DrainError|DrainFailure|task_exceptions|install_exception_recorder|uninstall_exception_recorder|HarnessHassette` returns no hits outside `design/` and `CHANGELOG.md`
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+
+- `FailureKind` lives in `types/enums.py`, not `core/core.py`: `resources/` and `task_bucket/` import it, and `core.py` imports them, so a home in `core.py` is an import cycle.
+- `report_failure` takes a keyword `label: str = ""` (`<what>: <name>`): D1's pinned note must name the task, listener or job, which `source` (a bucket or resource) can't give. Empty falls back to `source.unique_name`.
+- The stub executor's `invoke_error_handler(handler, ctx)` gets no listener or job, so its report source is the handler's `__self__` when that is a Resource, else the root `RecordingHassette`; `take_failures` also takes root-sourced reports, since no production site reports with the root as source while the app runs.
+- Exit backstop: the clean-exit path waits with the drain (a `DrainTimeout` at exit is logged, not a failure, since a pending timer isn't one); the body-raised and failed-startup paths read without waiting, so an already-failing test doesn't pay an extra 2 s.
+- A non-DONE shutdown outcome with no TEARDOWN report becomes a plain `RuntimeError("app shutdown <RESULT>: <reason>")` member; the group is built with `BaseExceptionGroup` so a non-`Exception` member can't raise `TypeError`.
+- `shutdown_batch` reports only `Exception` results (a `CancelledError` child result isn't a failure); a coordinator-raised exception is reported too, and the collector dedupes by identity against the harness catching `app.shutdown()` raising.
+- Note formats: teardown `during teardown, <label>:\n<traceback>`; outcome `AppTestHarness: app shutdown <RESULT> (<reason>)`; startup `AppTestHarness: <app_key> failed during on_initialize` (for any init hook, per D6's pinned text).
+- `harness_dispatch` lets non-`Exception` `BaseException`s (e.g. `pytest.fail`) propagate; `TaskBucket._done` reports them as `task: <mode_invocation name>`, and they are raised directly per D1.
+- D7's `store.close` backstop: no path was found where `cleanup()` is skipped with the store open under the harness, except `_force_terminal`, which closes store connections synchronously itself. No extra backstop added.
+- A cancellation or non-`Exception` failure (`pytest.fail()`) raised by the exit drain is treated like a failing body: the exit stack still unwinds, teardown failures become notes on it, and it propagates as is (D1, D7). Only a `HandlerError` from the exit drain becomes a teardown-group member.
