@@ -103,7 +103,7 @@ A job can remove itself from inside its own handler. The `Job` reference is stor
 | Exception | When |
 |---|---|
 | `JobRemovedError` | The job's registration has been removed. |
-| `TaskBucketSealedError` | The scheduler service was force-terminated and accepts no more work. This happens only during framework teardown. |
+| [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] | The scheduler has stopped and accepts no more work. This happens only during framework teardown. |
 | `RuntimeError` | The job has no owning scheduler service. Jobs returned by `schedule()` or `register()` always have one. |
 
 The [Run Now button](../../web-ui/debug-handler.md) in the monitoring UI, and the REST API it calls, use the same submission path — see [Scheduler Overview](index.md#register-a-job-with-no-automatic-schedule) for registering a manual-only job.
@@ -143,7 +143,7 @@ On exception, Hassette logs the error, records it for telemetry, and keeps the j
 
 ### App-level handler
 
-`scheduler.on_error(handler)` registers a fallback handler for all jobs on this scheduler that lack a per-registration handler. The handler resolves at dispatch time, not at registration time. A later `on_error()` call replaces the earlier handler; the scheduler holds one app-level handler at a time.
+`scheduler.on_error(handler)` registers a fallback handler for all jobs on this scheduler that lack a per-registration handler. Error handlers run in the failed job's owner bucket, so the scheduler's shutdown cancels them and their failures name the app. The handler resolves at dispatch time, not at registration time. A later `on_error()` call replaces the earlier handler; the scheduler holds one app-level handler at a time.
 
 !!! warning "Registration order matters"
     `on_error()` must run before any job is registered in `on_initialize()`. For example, if you call `run_in(handler, delay=1)` before `on_error()`, and the job fires within that 1-second window while `on_initialize()` is still running, no error handler is registered for that execution.

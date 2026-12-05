@@ -18,7 +18,7 @@ from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.testing import wait_for
 from tests.support.helpers import async_noop
-from tests.support.task_buckets import sealed_fallback_task_factory
+from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE, stopped_fallback_task_factory
 from tests.unit.core._fixtures_database_service import initialized_service_with_worker, join_write_queue, service
 
 __all__ = ["initialized_service_with_worker", "service"]  # re-exposed as fixtures
@@ -218,17 +218,18 @@ async def test_submit_returns_coroutine_result(
     assert result == 42
 
 
-async def test_submit_works_when_the_loops_fallback_bucket_is_sealed(
-    initialized_service_with_worker: DatabaseService,
+async def test_submit_creates_no_task_in_the_stopped_fallback_bucket(
+    initialized_service_with_worker: DatabaseService, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """submit() still enqueues at exit, after the root's TaskBucket (the loop's fallback) is sealed."""
+    """submit() at exit, once the root's TaskBucket (the loop's fallback) has stopped, puts no task there."""
 
     async def coro() -> int:
         return 42
 
-    with sealed_fallback_task_factory():
+    with stopped_fallback_task_factory():
         result = await initialized_service_with_worker.submit(coro())
     assert result == 42
+    assert LATE_ARRIVAL_MESSAGE not in caplog.text
 
 
 async def test_submit_propagates_coroutine_exception(

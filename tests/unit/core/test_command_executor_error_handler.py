@@ -1,25 +1,16 @@
 """Tests for CommandExecutor error handler invocation path."""
 
 import asyncio
-from typing import Any, cast
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from hassette.bus.error_context import BusErrorContext
-from hassette.core.command_executor import CommandExecutor
 from hassette.scheduler.error_context import SchedulerErrorContext
 from tests.support.factories import make_invoke_handler_cmd
 
-from .conftest import make_execute_job_cmd, make_executor, make_mock_cmd_listener
-
-
-async def drain_tasks(executor: CommandExecutor) -> None:
-    """Allow all spawned error handler tasks to complete."""
-    tasks: list[asyncio.Task[Any]] = executor._spawned_tasks  # pyright: ignore[reportAttributeAccessIssue]  # set by make_executor()
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
-        tasks.clear()
+from .conftest import drain_spawned_tasks, make_execute_job_cmd, make_executor, make_mock_cmd_listener
 
 
 # dup-ignore-start: mirrors TestSchedulerErrorHandlerInvocation below — same test shapes
@@ -42,7 +33,7 @@ class TestBusErrorHandlerInvocation:
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(received_ctx) == 1
         ctx = received_ctx[0]
@@ -66,7 +57,7 @@ class TestBusErrorHandlerInvocation:
         cmd.topic = "hass.state_changed"
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(received_ctx) == 1
         ctx = received_ctx[0]
@@ -90,7 +81,7 @@ class TestBusErrorHandlerInvocation:
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert called == []
 
@@ -108,7 +99,7 @@ class TestBusErrorHandlerInvocation:
 
         with pytest.raises(asyncio.CancelledError):
             await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert called == []
 
@@ -125,7 +116,7 @@ class TestBusErrorHandlerInvocation:
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(called) == 1
         assert isinstance(called[0].exception, TimeoutError)
@@ -147,7 +138,7 @@ class TestBusErrorHandlerInvocation:
         cmd = make_invoke_handler_cmd(listener=listener, app_level_error_handler=app_handler)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(per_reg_called) == 1
         assert app_called == []
@@ -165,7 +156,7 @@ class TestBusErrorHandlerInvocation:
         cmd = make_invoke_handler_cmd(listener=listener, app_level_error_handler=app_handler)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(app_called) == 1
 
@@ -178,28 +169,30 @@ class TestBusErrorHandlerInvocation:
 
         # Should not raise
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         # No tasks spawned
         assert executor._error_handler_failures == 0
 
-    async def test_error_handler_failure_caught_and_logged(self) -> None:
-        """When the error handler itself raises, it is caught and logged."""
+    async def test_error_handler_failure_reported_with_owner(self) -> None:
+        """An error handler that raises is reported with the listener's owner, never propagated."""
         executor = make_executor()
+        handler_exc = ValueError("handler is broken")
 
         async def bad_handler(_ctx: BusErrorContext) -> None:
-            raise ValueError("handler is broken")
+            raise handler_exc
 
         listener = make_mock_cmd_listener(error_handler=bad_handler)
         listener.invoker.invoke = AsyncMock(side_effect=RuntimeError("original"))
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
-        # Should not propagate — executor._logger.error should have been called
-        # (error_handler_failures incremented)
         assert executor._error_handler_failures == 1
+        report = cast("MagicMock", executor.hassette.report_failure)
+        assert report.call_args_list[-1].args == (listener.invoker.task_bucket.parent, handler_exc)
+        assert any("raised by an error handler" in note for note in handler_exc.__notes__)
 
     async def test_error_handler_failure_increments_counter(self) -> None:
         """_error_handler_failures is incremented each time a handler fails."""
@@ -214,7 +207,7 @@ class TestBusErrorHandlerInvocation:
             cmd = make_invoke_handler_cmd(listener=listener)
             await executor.execute_handler(cmd)
 
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
         assert executor._error_handler_failures == 3
 
     async def test_error_handler_timeout_logs_warning(self) -> None:
@@ -230,23 +223,13 @@ class TestBusErrorHandlerInvocation:
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert executor._error_handler_failures == 1
 
-    async def test_error_handler_runs_in_separate_task(self) -> None:
-        """Error handler is spawned as a separate task, not inline."""
+    async def test_error_handler_runs_in_owner_bucket(self) -> None:
+        """The error handler is spawned in the failed handler's owner's bucket, not the executor's (D2)."""
         executor = make_executor()
-
-        # Track spawn calls
-        spawn_calls: list[str] = []
-        original_spawn = executor.task_bucket.spawn
-
-        def tracking_spawn(coro, *, name=None):
-            spawn_calls.append(name or "unnamed")
-            return original_spawn(coro, name=name)
-
-        executor.task_bucket.spawn = tracking_spawn
 
         async def error_handler(ctx: BusErrorContext) -> None:
             pass
@@ -256,12 +239,14 @@ class TestBusErrorHandlerInvocation:
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
-        assert any("error_handler" in name for name in spawn_calls)
+        owner_spawn = cast("MagicMock", listener.invoker.task_bucket.spawn)
+        assert [c.kwargs["name"] for c in owner_spawn.call_args_list] == ["executor:bus_error_handler"]
+        assert executor._spawned_tasks == []  # pyright: ignore[reportAttributeAccessIssue]  # set by make_executor()
 
-    async def test_framework_log_still_emitted_with_custom_handler(self) -> None:
-        """Framework error logging happens inside _execute(); custom handler runs after, not instead."""
+    async def test_handler_failure_reported_and_custom_handler_still_runs(self) -> None:
+        """The handler failure is reported with the listener's owner; the custom handler runs after, not instead."""
         executor = make_executor()
         error_handler_called = []
 
@@ -269,15 +254,16 @@ class TestBusErrorHandlerInvocation:
             error_handler_called.append(ctx)
 
         listener = make_mock_cmd_listener(error_handler=error_handler)
-        listener.invoker.invoke = AsyncMock(side_effect=RuntimeError("test"))
+        exc = RuntimeError("test")
+        listener.invoker.invoke = AsyncMock(side_effect=exc)
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
-        # Framework logging (via _log_error inside _execute) must have been called
-        cast("MagicMock", executor.logger).error.assert_called()
-        # User handler also called
+        cast("MagicMock", executor.hassette.report_failure).assert_called_once_with(
+            listener.invoker.task_bucket.parent, exc
+        )
         assert len(error_handler_called) == 1
 
     async def test_get_error_handler_failures_api(self) -> None:
@@ -293,7 +279,7 @@ class TestBusErrorHandlerInvocation:
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert executor.get_error_handler_failures() == 1
 
@@ -318,7 +304,7 @@ class TestSchedulerErrorHandlerInvocation:
         cmd.callable = AsyncMock(side_effect=RuntimeError("job boom"))
 
         await executor.execute_job(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(received_ctx) == 1
         ctx = received_ctx[0]
@@ -341,7 +327,7 @@ class TestSchedulerErrorHandlerInvocation:
         cmd.callable = AsyncMock(side_effect=exc)
 
         await executor.execute_job(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(received_ctx) == 1
         ctx = received_ctx[0]
@@ -365,7 +351,7 @@ class TestSchedulerErrorHandlerInvocation:
         cmd.callable = AsyncMock(return_value=None)
 
         await executor.execute_job(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert called == []
 
@@ -385,7 +371,7 @@ class TestSchedulerErrorHandlerInvocation:
         cmd.callable = AsyncMock(side_effect=RuntimeError("oops"))
 
         await executor.execute_job(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(per_reg_called) == 1
         assert app_called == []
@@ -402,7 +388,7 @@ class TestSchedulerErrorHandlerInvocation:
         cmd.callable = AsyncMock(side_effect=RuntimeError("fail"))
 
         await executor.execute_job(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(app_called) == 1
 
@@ -413,7 +399,7 @@ class TestSchedulerErrorHandlerInvocation:
         cmd.callable = AsyncMock(side_effect=RuntimeError("unhandled"))
 
         await executor.execute_job(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert executor._error_handler_failures == 0
 
@@ -428,7 +414,7 @@ class TestSchedulerErrorHandlerInvocation:
         cmd.callable = AsyncMock(side_effect=RuntimeError("original"))
 
         await executor.execute_job(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert executor._error_handler_failures == 1
 
@@ -444,7 +430,7 @@ class TestSchedulerErrorHandlerInvocation:
         cmd.callable = AsyncMock(side_effect=RuntimeError("original"))
 
         await executor.execute_job(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert executor._error_handler_failures == 1
 

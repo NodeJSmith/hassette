@@ -1,3 +1,5 @@
+# pyright: reportAttributeAccessIssue=false, reportArgumentType=false, reportUnusedVariable=false
+# A throwaway research probe that pokes asyncio internals on purpose; not held to the codebase's typing.
 # ruff: noqa  -- throwaway probe kept as evidence; it swallows exceptions on purpose
 """Probe: can a task-tracking done callback tell 'exception retrieved' from 'nobody retrieved'?
 

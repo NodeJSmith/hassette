@@ -45,11 +45,6 @@ def report_failure(hassette: "Hassette", owner: "Resource", exc: BaseException) 
         _FALLBACK_LOGGER.exception("Reporting a %s failed", type(exc).__name__)
 
 
-def was_reported(exc: BaseException) -> bool:
-    """Whether ``exc`` already went through ``report_failure()``."""
-    return bool(getattr(exc, _REPORTED_ATTR, False))
-
-
 def describe_exception(exc: BaseException) -> str:
     """``"<Type>: <message>"`` for ``exc``, or just the type name when its ``__str__`` is empty or raises."""
     try:

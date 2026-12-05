@@ -351,7 +351,7 @@ All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [share
 
 ### App-level handler
 
-`bus.on_error(handler)` registers a fallback called when any listener on the bus raises — either in the handler itself or in a `where=` predicate. This call is synchronous — no `await` needed. The handler receives a [`BusErrorContext`][hassette.bus.error_context.BusErrorContext].
+`bus.on_error(handler)` registers a fallback called when any listener on the bus raises — either in the handler itself or in a `where=` predicate. This call is synchronous — no `await` needed. The handler receives a [`BusErrorContext`][hassette.bus.error_context.BusErrorContext]. Error handlers, including those for `where=` predicates, run in the owner bucket of the listener that failed. The app's shutdown cancels them, and their failures name the app.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/handlers/bus_error_handler_app.py"

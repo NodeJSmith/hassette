@@ -303,9 +303,9 @@ the job trigger does not drain the downstream handler tasks itself.
 
 Without the drain, the handler task may still be pending at the assertion.
 
-`drain_task_bucket()` raises `DrainTimeout` or `DrainError`, both subclasses
-of `DrainFailure` (`from hassette.testing import DrainTimeout, DrainError,
-DrainFailure`). The `simulate_*` methods raise the same exceptions; see
+`drain_task_bucket()` raises `DrainTimeout`, a subclass of `DrainFailure`
+(`from hassette.testing import DrainTimeout, DrainFailure`). The drain only
+waits: it never raises an app's failures (see [Failures at Exit](#failures-at-exit)). The `simulate_*` methods raise the same exceptions; see
 [Timeouts](#timeouts). When debounced handlers are involved, pass a
 `timeout=` larger than the debounce window.
 
@@ -324,12 +324,23 @@ bucket are quiescent.
 | Exception | Meaning |
 |---|---|
 | `DrainTimeout` | Handlers did not finish within the deadline |
-| `DrainError` | One or more handlers raised an exception |
-| `DrainFailure` | Base class; catches both of the above |
+| `DrainFailure` | Base class for drain failures |
 
 When tasks include debounce handlers, the `timeout=` value should exceed the
 debounce window. [Concurrency](concurrency.md) covers task chain draining in
 detail.
+
+## Failures at Exit
+
+The harness collects every failure the app's code causes, from startup until the app has stopped. That covers handlers, jobs, lifecycle hooks, error handlers, and tasks whose exception nobody retrieved, including tasks that fail during the app's stop. Failures from framework services are logged, never raised.
+
+When the `async with` block exits cleanly, the harness raises the first collected failure as is and attaches each other failure to it as a note. A failure that isn't an `Exception`, such as the one `pytest.fail()` raises, is raised in preference. If the block body itself raised, that exception propagates, with the collected failures attached as notes.
+
+```python
+--8<-- "pages/testing/snippets/testing_failures_at_exit.py"
+```
+
+`simulate_*` calls don't raise a handler's failure. The failure surfaces when the block exits, so assertions after a `simulate_*` call still run.
 
 ## Asserting API Calls
 

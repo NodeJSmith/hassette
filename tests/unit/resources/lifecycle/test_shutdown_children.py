@@ -3,12 +3,13 @@
 import asyncio
 import contextlib
 
+import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome
 from tests.support.helpers import SHORT_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
-from tests.support.task_buckets import sealed_fallback_task_factory
+from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE, stopped_fallback_task_factory
 from tests.unit.resources.conftest import ConcreteResource
 
 from .conftest import (
@@ -126,11 +127,11 @@ async def test_task_bucket_shutdown_stage_seals_before_cleanup_and_records_pendi
     # cancellation at all.
     await asyncio.wait_for(entered.wait(), timeout=1)
 
-    cleanup_saw_sealed = []
+    cleanup_saw_finished = []
     original_cleanup = resource.cleanup
 
     async def _spying_cleanup() -> None:
-        cleanup_saw_sealed.append(resource.task_bucket.is_sealed)
+        cleanup_saw_finished.append(resource.task_bucket.shutdown_stage_finished)
         await original_cleanup()
 
     resource.cleanup = _spying_cleanup  # pyright: ignore[reportAttributeAccessIssue]
@@ -138,7 +139,7 @@ async def test_task_bucket_shutdown_stage_seals_before_cleanup_and_records_pendi
     try:
         outcome = await resource.shutdown()
 
-        assert cleanup_saw_sealed == [True], "TaskBucket must already be sealed by the time cleanup() runs"
+        assert cleanup_saw_finished == [True], "the task-cancel stage must have finished before cleanup() runs"
         assert "straggler" in outcome.still_running
         assert outcome.is_restart_safe is False
     finally:
@@ -204,27 +205,27 @@ async def test_a_cleanup_cut_at_its_cap_is_failed_not_timed_out():
     assert "cleanup() timed out" in outcome.reason
 
 
-async def test_shutdown_children_survives_root_bucket_sealed_as_global_factory_bucket():
-    """Child-shutdown propagation must succeed even when the parent's own TaskBucket is also
-    installed as the event loop's global task-factory fallback bucket -- the exact arrangement
-    ``Hassette.run_forever()`` uses for the root resource (``loop.set_task_factory(
-    make_task_factory(self.task_bucket))``).
+async def test_shutdown_children_creates_no_task_in_root_bucket_used_as_global_factory_bucket(
+    caplog: pytest.LogCaptureFixture,
+):
+    """Child shutdowns don't land in the parent's own TaskBucket when it is also the event loop's
+    global task-factory fallback bucket -- the arrangement ``Hassette.run_forever()`` uses for the
+    root resource (``loop.set_task_factory(make_task_factory(self.task_bucket))``).
 
-    Regression test: ``_run_task_bucket_shutdown_stage()`` seals the parent's own bucket before
-    ``_shutdown_children()`` runs. ``asyncio.gather()``'s own implicit task creation for each
-    ``child.shutdown()`` coroutine used to route through the loop's task factory with no bucket
-    context set, which fell back to the now-sealed global bucket and rejected every
-    child-shutdown task immediately -- silently aborting child teardown and surfacing as
-    a raised shutdown body (confirmed via CI: this exact mechanism broke every `system` job).
+    ``_run_task_bucket_shutdown_stage()`` finishes the parent's own bucket before
+    ``_shutdown_children()`` runs, so a child-shutdown task created implicitly through the loop
+    (``asyncio.gather()`` over bare coroutines) would land in that stopped bucket with a late-arrival
+    WARNING per child. ``shutdown_batch()`` wraps each in ``create_lifecycle_task()`` to avoid it.
     """
     hassette = make_mock_hassette(sealed=False)
     parent = SimpleParent(hassette)
     child = parent.add_child(ShutdownCounter)
 
-    with sealed_fallback_task_factory(parent.task_bucket):
+    with stopped_fallback_task_factory(parent.task_bucket):
         await parent.initialize()
         outcome = await parent.shutdown()
 
     assert outcome.is_restart_safe is True, f"expected a clean outcome, got {outcome}"
     assert child.shutdown_count == 1, "child's on_shutdown must have actually run"
     assert child.status == ResourceStatus.STOPPED
+    assert LATE_ARRIVAL_MESSAGE not in caplog.text

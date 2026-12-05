@@ -15,7 +15,6 @@ TIER1_SYMBOLS = {
     "ApiCall",
     "AppConfigurationError",
     "AppTestHarness",
-    "DrainError",
     "DrainFailure",
     "DrainTimeout",
     "EventCapture",

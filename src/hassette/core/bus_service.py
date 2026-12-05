@@ -551,18 +551,19 @@ class BusService(Service):
         *,
         is_synthetic: bool,
     ) -> None:
-        """Report a raising predicate with the listener's owner, then call ``_record_predicate_failure``.
+        """Call ``_record_predicate_failure``, then report the raising predicate with the listener's owner.
 
-        Shared by main dispatch and the duration-hold paths. A failure of the recording itself is reported
+        Shared by main dispatch and the duration-hold paths. The routing note is added after recording, so
+        the telemetry row's message is the predicate's own. A failure of the recording itself is reported
         with this service as owner, never raised, so a broken recorder can never crash a dispatch loop or a
         spawned timer task.
         """
-        exc.add_note(f"raised by the predicate of {listener!r}; the listener was skipped")
-        self.hassette.report_failure(bucket_owner(listener.invoker.task_bucket), exc)
         try:
             self._record_predicate_failure(listener, topic, event, exc, start_ts, is_synthetic=is_synthetic)
         except Exception as record_exc:
             self.hassette.report_failure(self, record_exc)
+        exc.add_note(f"raised by the predicate of {listener!r}; the listener was skipped")
+        self.hassette.report_failure(bucket_owner(listener.invoker.task_bucket), exc)
 
     def _record_predicate_failure(
         self,

@@ -229,15 +229,13 @@ async def test_run_forever_starts_and_shuts_down(hassette_instance: Hassette) ->
 
 
 async def test_run_forever_restores_prior_task_factory_on_shutdown(hassette_instance: Hassette) -> None:
-    """run_forever() installs its own task factory on the loop; a real shutdown must restore
-    whatever factory (if any) was installed before it, not leave the loop permanently routing
-    every later create_task() through a closure over this instance's now-sealed task_bucket.
+    """run_forever() installs its own task factory and loop exception handler; a real shutdown must restore
+    whatever was installed before it, not leave the loop routing every later create_task() and unretrieved
+    task failure through this stopped instance.
 
-    Regression test: an embedded caller (or a test suite reusing the same event loop across
-    cases, as ``tests/integration/conftest.py::hassette_instance``'s own docstring documents
-    working around) would otherwise see every subsequent task creation on this loop raise
-    "TaskBucket ... is sealed" -- confirmed as the exact mechanism behind CI's `system` test
-    failures, where pytest-asyncio's own end-of-session ``loop.shutdown_asyncgens()`` hit it.
+    An embedded caller (or a test suite reusing the same event loop across cases, as
+    ``tests/integration/conftest.py::hassette_instance``'s own docstring documents) would otherwise
+    keep tracking every later task in this instance's stopped bucket, with a late-arrival WARNING each.
     """
     stub_run_forever_collaborators(hassette_instance, stub_shutdown=False)
 
@@ -246,7 +244,11 @@ async def test_run_forever_restores_prior_task_factory_on_shutdown(hassette_inst
     def sentinel_factory(loop, coro):  # distinguishable stand-in for "whatever was there before"
         return asyncio.Task(coro, loop=loop)
 
+    def sentinel_handler(loop, context):  # distinguishable stand-in for the exception handler before
+        loop.default_exception_handler(context)
+
     loop.set_task_factory(sentinel_factory)
+    loop.set_exception_handler(sentinel_handler)
 
     with patch("hassette.core.core.start"):
         task = asyncio.create_task(hassette_instance.run_forever())
@@ -257,9 +259,15 @@ async def test_run_forever_restores_prior_task_factory_on_shutdown(hassette_inst
         hassette_instance.shutdown_event.set()
         await task
 
-    assert loop.get_task_factory() is sentinel_factory, (
-        "shutdown should have restored the factory that was installed before run_forever()"
-    )
+    try:
+        assert loop.get_task_factory() is sentinel_factory, (
+            "shutdown should have restored the factory that was installed before run_forever()"
+        )
+        assert loop.get_exception_handler() is sentinel_handler, (
+            "shutdown should have restored the exception handler that was installed before run_forever()"
+        )
+    finally:
+        loop.set_exception_handler(None)
 
 
 async def test_run_forever_waits_for_migration_longer_than_startup_timeout(hassette_instance: Hassette) -> None:

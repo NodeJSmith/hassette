@@ -183,7 +183,8 @@ class SchedulerDispatchMixin:
                     next_run = job.trigger.next_run_time(job.next_run, date_utils.now())
             except Exception as exc:
                 exc.add_note(
-                    f"raised by trigger {job.trigger!r} of job {job.name!r}; this fire runs, then the job completes"
+                    f"raised by trigger {job.trigger!r} of job {job.name!r} (db_id={job.db_id}); "
+                    "this fire runs, then the job completes"
                 )
                 self.hassette.report_failure(bucket_owner(self.job_bucket(job)), exc)
                 job.transition_to(ScheduleStatus.COMPLETED, reason=ScheduleStatusReason.TRIGGER_ERROR)
@@ -268,12 +269,13 @@ class SchedulerDispatchMixin:
                 kwargs = job.predicate_invoker.invoke({Job: job}) if job.predicate_invoker else {}
                 should_run = job.predicate(**kwargs)
             except Exception as exc:
-                exc.add_note(f"raised by the predicate of job {job.name!r}; the job did not run")
-                self.hassette.report_failure(bucket_owner(self.job_bucket(job)), exc)
+                # Recorded before the note is added, so the telemetry row's message is the predicate's own.
                 try:
                     self._record_predicate_failure(job, exc, predicate_start)
                 except Exception as record_exc:
                     self.hassette.report_failure(bucket_owner(self.task_bucket), record_exc)
+                exc.add_note(f"raised by the predicate of job {job.name!r}; the job did not run")
+                self.hassette.report_failure(bucket_owner(self.job_bucket(job)), exc)
                 return
 
             if not should_run:

@@ -249,6 +249,7 @@ class TestDequeueJobRemovalPersistence:
 
         spawned: list = []
         svc.task_bucket = MagicMock()
+        svc.task_bucket.shutdown_stage_finished = False
         svc.task_bucket.spawn = MagicMock(side_effect=lambda coro, **_kw: spawned.append(coro))
 
         svc.dequeue_job(job)
@@ -266,6 +267,7 @@ class TestDequeueJobRemovalPersistence:
 
         spawned: list = []
         svc.task_bucket = MagicMock()
+        svc.task_bucket.shutdown_stage_finished = False
         svc.task_bucket.spawn = MagicMock(side_effect=lambda coro, **_kw: spawned.append(coro))
 
         svc.dequeue_job(job)

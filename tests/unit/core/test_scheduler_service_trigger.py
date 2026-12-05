@@ -96,6 +96,20 @@ class TestRunJobWithGuardTriggerMode:
         svc.run_job.assert_called_once_with(job, trigger_mode=None, fire_at=None)
 
     @pytest.mark.parametrize("mode", [ExecutionMode.PARALLEL, ExecutionMode.SINGLE])
+    async def test_skipped_once_the_owner_stopped(self, mode: ExecutionMode) -> None:
+        """Once the owning Scheduler's task-cancel stage has finished, the job doesn't run (spec 170 D10)."""
+        svc = _make_trigger_service()
+        job = make_real_job(mode=mode)
+        scheduler = MagicMock()
+        scheduler.task_bucket = make_stopped_task_bucket()
+        job._scheduler = scheduler
+        svc.run_job = AsyncMock()
+
+        await svc.run_job_with_guard(job)
+
+        svc.run_job.assert_not_called()
+
+    @pytest.mark.parametrize("mode", [ExecutionMode.PARALLEL, ExecutionMode.SINGLE])
     async def test_threads_fire_at(self, mode: ExecutionMode) -> None:
         """run_job_with_guard(fire_at=...) threads the dispatch-local fallback through to run_job."""
         svc = _make_trigger_service()

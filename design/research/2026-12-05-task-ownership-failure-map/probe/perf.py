@@ -1,3 +1,5 @@
+# pyright: reportAttributeAccessIssue=false, reportArgumentType=false, reportUnusedVariable=false
+# A throwaway research probe that pokes asyncio internals on purpose; not held to the codebase's typing.
 # ruff: noqa  -- throwaway probe kept as evidence; it swallows exceptions on purpose
 """Cost of a Task subclass: create+run+await 50k trivial tasks, best of 5 (seconds per 50k)."""
 

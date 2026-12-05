@@ -14,15 +14,7 @@ from hassette.core.command_executor import CommandExecutor, ExecutionContext
 from hassette.core.execution_record import SYNTHETIC_ORIGIN, ExecutionRecord
 from tests.support.factories import make_hass_event, make_hassette_event, make_invoke_handler_cmd
 
-from .conftest import make_execute_job_cmd, make_executor, make_mock_cmd_listener
-
-
-async def drain_tasks(executor: CommandExecutor) -> None:
-    """Allow all spawned error handler tasks to complete."""
-    tasks: list[asyncio.Task[Any]] = executor._spawned_tasks  # pyright: ignore[reportAttributeAccessIssue]  # set by make_executor()
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
-        tasks.clear()
+from .conftest import drain_spawned_tasks, make_execute_job_cmd, make_executor, make_mock_cmd_listener
 
 
 def pop_enqueued_record(executor: CommandExecutor) -> ExecutionRecord:
@@ -413,7 +405,7 @@ class TestErrorHandlerExecutionIdInheritance:
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_tasks(executor)
+        await drain_spawned_tasks()
 
         assert len(main_id) == 1
         # dup-ignore-end

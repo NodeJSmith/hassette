@@ -4,9 +4,7 @@ Two isolation mechanisms protect test state. Each targets a different scope.
 
 ## DrainFailure Exception Hierarchy
 
-`DrainFailure` catches any drain-related failure from a `simulate_*` call that does not settle cleanly. Two concrete subclasses distinguish the failure mode.
-
-`DrainError` fires when handler tasks raise non-cancellation exceptions during drain. Its `task_exceptions` attribute is a `list[tuple[str, BaseException]]`, one entry per failed task.
+`DrainFailure` catches any drain-related failure from a `simulate_*` call that does not settle cleanly. Its concrete subclass, `DrainTimeout`, marks a drain that ran out of time. The drain only waits; a handler's own exception is raised when the harness block exits ([Failures at Exit](harness.md#failures-at-exit)).
 
 `DrainTimeout` fires when the drain does not reach quiescence within the deadline. The exception message includes pending task names and a debounce hint when applicable.
 

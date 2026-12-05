@@ -113,25 +113,26 @@ class TestRescheduleNoneRemovesJob:
 
 
 class TestRescheduleExceptionRemovesJob:
-    async def test_reschedule_exception_completes_job_with_trigger_error_and_logs(self) -> None:
-        """next_run_time() raising completes the job with TRIGGER_ERROR, logs the exception
-        with job_id/callable/trigger context, and still runs the current due fire.
+    async def test_reschedule_exception_completes_job_with_trigger_error_and_reports(self) -> None:
+        """next_run_time() raising completes the job with TRIGGER_ERROR, reports the exception with the job's
+        owner and a note naming the job and trigger, and still runs the current due fire.
         """
         svc = make_scheduler_service()
-        _trig, job = await dispatch_with_trigger(svc, next_raises=RuntimeError("bad trigger"))
+        trigger_exc = RuntimeError("bad trigger")
+        _trig, job = await dispatch_with_trigger(svc, next_raises=trigger_exc)
 
         cast("MagicMock", svc._job_queue).remove_job.assert_called_once_with(job)
         assert job.schedule_status is ScheduleStatus.COMPLETED
         assert job.schedule_status_reason is ScheduleStatusReason.TRIGGER_ERROR
-        cast("MagicMock", svc.logger).exception.assert_called_once()
         cast("AsyncMock", svc.run_job_with_guard).assert_called_once()
 
-        # Verify the log message contains db_id, callable name, trigger repr context
-        call_args = cast("MagicMock", svc.logger).exception.call_args
-        log_msg = call_args[0][0]
-        assert "db_id" in log_msg
-        assert "callable" in log_msg
-        assert "trigger" in log_msg
+        report = cast("MagicMock", svc.hassette.report_failure)
+        report.assert_called_once()
+        assert report.call_args.args[1] is trigger_exc
+        [note] = trigger_exc.__notes__
+        assert f"job {job.name!r}" in note
+        assert f"db_id={job.db_id}" in note
+        assert "trigger" in note
 
     async def test_reschedule_exception_does_not_propagate(self) -> None:
         """Exceptions from next_run_time() do NOT propagate — scheduler must not crash."""

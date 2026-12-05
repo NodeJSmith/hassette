@@ -84,26 +84,25 @@ The call runs on Hassette's dedicated sync-handler thread pool, not Python's def
 
     `create_task_on_loop(coro, *, name=None)` creates a task on the event loop. It must be called from the main event loop thread — unlike `spawn()`, it does no thread-safe dispatch. The bucket tracks it like any other spawned task.
 
+## Task Ownership
+
+Lifecycle hooks (`on_initialize`, `on_shutdown`, and the rest) run under the app's own task bucket. A task started in a hook belongs to the app, including one created with a plain `asyncio.create_task()`, so the bucket tracks it and cancels it when the app stops or reloads. Error handlers registered with `on_error` run in the owner bucket of the handler or job that failed (the app's `Bus` or `Scheduler`), so they are cancelled with the app and their failures name it.
+
+## Task Failures
+
+A task's failure counts only if nobody retrieved its exception. Awaiting the task, or collecting it with `asyncio.gather(..., return_exceptions=True)`, handles the failure. An exception nobody retrieved is reported when the task is garbage-collected, normally within a loop turn or two of the task ending.
+
+A task you hold a reference to is reported only once the reference goes away, so await or observe any task you keep.
+
+Every absorbed failure is logged once, as an `ERROR` with traceback on the owning app's logger. Hassette routes it through `Hassette.report_failure(owner, exc)`, which adds context to the exception as notes and then passes it to `Hassette.failure_sink`. The sink is a single slot, and the [test harness](../../testing/harness.md#failures-at-exit) sets itself there to collect failures.
+
 ## Shutdown
 
-Shutdown seals the bucket before it touches any tracked task. A sealed bucket rejects new work.
-`spawn()` closes the coroutine, so no "never awaited" warning appears, and raises
-[`TaskBucketSealedError`][hassette.exceptions.TaskBucketSealedError] (`from hassette.exceptions import TaskBucketSealedError`),
-a `RuntimeError` subclass. Code that may spawn during shutdown should catch that error. Checking `is_sealed` first isn't enough, because cross-thread spawns re-check on the loop
-thread. A task created through Hassette's task factory (the event-loop hook that assigns every framework-created task to a
-bucket) is cancelled immediately, with its exception consumed so the rejection can't surface as an
-unhandled-task warning. This closes the window where a handler still running during shutdown could
-spawn work that outlives the cancellation sweep.
+A bucket never refuses work. Shutdown cancels the bucket's tasks repeatedly until none remain, so a task created during teardown is swept as well. The wait is bounded by `task_cancellation_timeout_seconds` (default: 5s, or 10s in dev mode; configurable in [global settings](../configuration/index.md)). A shutdown hook can create and await tasks like any other hook.
 
-After sealing, Hassette cancels every tracked task and waits up to `task_cancellation_timeout_seconds`
-(default: 5s, or 10s in dev mode; configurable in [global settings](../configuration/index.md)) for them to finish.
-Tasks that exit within that window are gone. Tasks that don't are logged and their names are
-recorded as evidence that the app's teardown did not fully complete — see
-[Teardown Safety and Restart Refusal](../internals/lifecycle.md#teardown-safety-and-restart-refusal)
-for what that evidence means for restarting the same app object. `cancel_all()` doesn't promise a
-universal hard stop: Python task cancellation is cooperative, and a task that ignores it stays
-alive past the bounded wait. The bucket reopens automatically only when a later initialization
-attempt is accepted after a clean, restart-safe teardown.
+Tasks that exit within that window are gone. Tasks that don't are logged and their names are recorded as evidence that the app's teardown did not fully complete. See [Teardown Safety and Restart Refusal](../internals/lifecycle.md#teardown-safety-and-restart-refusal) for what that evidence means for restarting the same app object. Python task cancellation is cooperative, so a task that ignores it stays alive past the bounded wait.
+
+A task that lands in a bucket after its owner has stopped is tracked with a `WARNING` and cancelled when the owner next starts.
 
 Manual cleanup is not required.
 
@@ -114,13 +113,10 @@ list of the bucket's tasks that are still running; `pending_task_names()` return
 snapshot of their names, safe to call without awaiting anything. `cancel_all()` cancels every
 tracked task and returns a tuple of the names still pending after the bounded wait described above
 — an empty tuple means every task finished. `cancel_all_sync()` is the fire-and-forget variant for
-sync contexts. `seal()` and the `is_sealed` property expose the bucket's admission state directly. Custom
+sync contexts. Custom
 teardown sequences use these, as do the [test harness](../../testing/harness.md)'s drain helpers.
 Drain helpers are test-only methods that wait until the app's pending handlers and tasks finish; tasks
 from listeners registered directly on a Bus outside an App aren't covered.
-
-??? note "Advanced: collecting task exceptions in test infrastructure"
-    `install_exception_recorder(fn)` registers a callback that receives every non-cancellation exception raised by a bucket task — `asyncio.CancelledError` is excluded; `uninstall_exception_recorder(fn)` removes it. The [test harness](../../testing/harness.md) uses this to surface handler failures as `DrainError`, the test-only exception a drain raises when a task failed. Custom harnesses can do the same.
 
 ## See Also
 

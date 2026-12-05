@@ -1,0 +1,103 @@
+"""The failure channel: one ERROR per exception object, handed to the sink once, never raising (spec 170 D5)."""
+
+import logging
+from unittest.mock import Mock
+
+import pytest
+
+from hassette.core.failure_report import describe_exception, report_failure
+from hassette.resources.base import Resource
+from tests.support.mock_hassette import make_mock_hassette
+from tests.unit.resources.conftest import ConcreteResource
+
+
+class UnprintableError(Exception):
+    def __str__(self) -> str:
+        raise ValueError("cannot render")
+
+
+def make_owner() -> ConcreteResource:
+    owner = ConcreteResource(hassette=make_mock_hassette(sealed=False))
+    owner.lifecycle_logger.setLevel(logging.DEBUG)
+    return owner
+
+
+def owner_records(caplog: pytest.LogCaptureFixture, owner: Resource) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.name == owner.lifecycle_logger.name]
+
+
+async def test_one_error_with_traceback_through_the_owners_logger(caplog: pytest.LogCaptureFixture) -> None:
+    owner = make_owner()
+    exc = RuntimeError("boom")
+
+    with caplog.at_level(logging.DEBUG):
+        report_failure(owner.hassette, owner, exc)
+
+    [record] = owner_records(caplog, owner)
+    assert record.levelno == logging.ERROR
+    assert "RuntimeError: boom" in record.getMessage()
+    assert record.exc_info is not None
+    assert record.exc_info[1] is exc
+
+
+async def test_a_second_report_of_the_same_exception_is_debug_and_skips_the_sink(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    owner = make_owner()
+    sink = Mock()
+    owner.hassette.failure_sink = sink
+    exc = RuntimeError("once")
+
+    with caplog.at_level(logging.DEBUG):
+        report_failure(owner.hassette, owner, exc)
+        report_failure(owner.hassette, owner, exc)
+
+    assert [r.levelno for r in owner_records(caplog, owner)] == [logging.ERROR, logging.DEBUG]
+    sink.assert_called_once_with(owner, exc)
+
+
+async def test_distinct_exceptions_are_each_reported() -> None:
+    owner = make_owner()
+    sink = Mock()
+    owner.hassette.failure_sink = sink
+
+    report_failure(owner.hassette, owner, RuntimeError("a"))
+    report_failure(owner.hassette, owner, RuntimeError("a"))
+
+    assert sink.call_count == 2
+
+
+async def test_a_raising_sink_is_logged_on_the_fallback_logger_not_raised(caplog: pytest.LogCaptureFixture) -> None:
+    owner = make_owner()
+    owner.hassette.failure_sink = Mock(side_effect=RuntimeError("sink broke"))
+
+    with caplog.at_level(logging.ERROR, logger="hassette.failure_report"):
+        report_failure(owner.hassette, owner, ValueError("original"))
+
+    [fault] = [r for r in caplog.records if r.name == "hassette.failure_report"]
+    assert "ValueError" in fault.getMessage()
+    assert fault.exc_info is not None
+    assert str(fault.exc_info[1]) == "sink broke"
+
+
+async def test_an_exception_whose_str_raises_is_still_reported() -> None:
+    owner = make_owner()
+    sink = Mock()
+    owner.hassette.failure_sink = sink
+    exc = UnprintableError()
+
+    report_failure(owner.hassette, owner, exc)
+
+    sink.assert_called_once_with(owner, exc)
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (RuntimeError("boom"), "RuntimeError: boom"),
+        (RuntimeError(), "RuntimeError"),
+        (UnprintableError(), "UnprintableError: <str() failed>"),
+    ],
+)
+def test_describe_exception(exc: BaseException, expected: str) -> None:
+    assert describe_exception(exc) == expected

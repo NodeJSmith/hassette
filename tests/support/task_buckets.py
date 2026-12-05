@@ -9,6 +9,9 @@ from hassette.core.sync_executor import SyncExecutor
 from hassette.task_bucket import TaskBucket, make_task_factory
 from tests.support.mock_hassette import make_mock_hassette
 
+LATE_ARRIVAL_MESSAGE = "arrived after its owner stopped"
+"""Text of ``TaskBucket.add()``'s WARNING for a task that lands in a bucket whose owner has stopped."""
+
 
 @contextmanager
 def stopped_fallback_task_factory(bucket: TaskBucket | None = None) -> Iterator[TaskBucket]:

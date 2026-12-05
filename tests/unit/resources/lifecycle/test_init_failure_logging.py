@@ -1,10 +1,10 @@
 """Tests for how many ERROR records a failed initialization produces.
 
-A non-app resource whose ``on_initialize()`` raises must surface that exception at ERROR exactly
-once (``handle_failed()``'s "<resource> failed" record, with the traceback). The initialization
-coordinator's exception observer and ``start()``'s joiner observer see the same exception object
-and log it at DEBUG instead (#3501). An app-role resource's inner layers log at DEBUG, so when it is
-started directly the joiner's observer carries the one ERROR.
+A resource whose ``on_initialize()`` raises surfaces that exception at ERROR exactly once, with the
+traceback: every layer that sees it (``handle_failed()``, the initialization coordinator's exception
+observer, ``start()``'s joiner) reports it through ``Hassette.report_failure``, which reports each
+exception object once and logs later reports of it at DEBUG (#3501, spec 170 D5). App-role resources
+follow the same rule.
 """
 
 import asyncio
@@ -32,11 +32,7 @@ class FailingInitResource(ConcreteResource):
 
 
 class FailingInitAppRoleResource(FailingInitResource):
-    """App-role resource whose ``on_initialize()`` always raises.
-
-    ``run_hooks()`` passes DEBUG to ``handle_failed()`` and the coordinator observer logs at DEBUG for an
-    app-role failure, so neither records it and an outer layer has to log the ERROR.
-    """
+    """App-role resource whose ``on_initialize()`` always raises."""
 
     role = ResourceRole.APP
 
@@ -58,8 +54,8 @@ def assert_single_error_traceback(records: list[logging.LogRecord]) -> None:
     assert errors[0].exc_info is not None, "the surviving ERROR record must carry the traceback"
 
     debug_messages = [record.getMessage() for record in records if record.levelno == logging.DEBUG]
-    assert any("unhandled exception" in message for message in debug_messages), (
-        "the observer log should be demoted to DEBUG, not removed"
+    assert any("already reported" in message for message in debug_messages), (
+        "a later layer's report of the same exception should be logged at DEBUG"
     )
 
 
@@ -84,11 +80,7 @@ async def test_start_failure_logs_one_error(caplog: pytest.LogCaptureFixture) ->
         await asyncio.sleep(0)
 
     assert resource.status == ResourceStatus.FAILED
-    records = lifecycle_records(caplog, resource)
-    assert_single_error_traceback(records)
-    assert any("start joiner" in r.getMessage() for r in records if r.levelno == logging.DEBUG), (
-        "the start joiner's observer should log the re-raised exception at DEBUG"
-    )
+    assert_single_error_traceback(lifecycle_records(caplog, resource))
 
 
 async def test_observer_keeps_error_when_handle_failed_never_ran(caplog: pytest.LogCaptureFixture) -> None:
@@ -106,7 +98,7 @@ async def test_observer_keeps_error_when_handle_failed_never_ran(caplog: pytest.
 
     errors = [r for r in caplog.records if r.name == resource.lifecycle_logger.name and r.levelno >= logging.ERROR]
     assert len(errors) == 1, [r.getMessage() for r in errors]
-    assert "unhandled exception" in errors[0].getMessage()
+    assert "init boom" in errors[0].getMessage()
     assert errors[0].exc_info is not None
 
 
@@ -143,11 +135,7 @@ async def test_observer_keeps_error_when_handle_failed_raises_a_different_except
 
 
 async def test_start_failure_of_app_role_resource_logs_one_error(caplog: pytest.LogCaptureFixture) -> None:
-    """``start(app)`` outside ``initialize_instances()`` (e.g. ``AppTestHarness``) has no outer logger.
-
-    ``handle_failed()`` and the coordinator observer log an app-role failure at DEBUG, so nothing has
-    logged it at ERROR when the start joiner re-raises it: the joiner's observer must keep ERROR.
-    """
+    """``start(app)`` outside ``initialize_instances()`` (e.g. ``AppTestHarness``) reports the failure once."""
     resource = make_failing_resource(FailingInitAppRoleResource)
 
     with caplog.at_level(logging.DEBUG, logger=resource.lifecycle_logger.name):
@@ -156,8 +144,4 @@ async def test_start_failure_of_app_role_resource_logs_one_error(caplog: pytest.
         await asyncio.sleep(0)  # the joiner's observer is a done callback that may not have run yet
 
     assert resource.status == ResourceStatus.FAILED
-    errors = [r for r in lifecycle_records(caplog, resource) if r.levelno >= logging.ERROR]
-    assert len(errors) == 1, [r.getMessage() for r in errors]
-    assert "start joiner" in errors[0].getMessage()
-    assert errors[0].exc_info is not None
-    assert str(errors[0].exc_info[1]) == "init boom"
+    assert_single_error_traceback(lifecycle_records(caplog, resource))
