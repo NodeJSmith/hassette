@@ -12,6 +12,8 @@ and shutdown() (continue_on_error=True). Verifies:
 """
 
 import asyncio
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from hassette_wire import ResourceStatus
@@ -20,6 +22,9 @@ from hassette.resources.operations import run_hooks
 from tests.support.mock_hassette import make_mock_hassette
 
 from .conftest import ConcreteResource
+
+if TYPE_CHECKING:
+    from unittest.mock import MagicMock
 
 
 async def make_starting_resource() -> ConcreteResource:
@@ -146,3 +151,34 @@ class TestCancelledErrorAlwaysPropagates:
 
         assert calls == ["cancelled_hook"]
         assert resource.status == ResourceStatus.FAILED
+
+
+@dataclass(frozen=True)
+class FrozenHookError(Exception):
+    """An exception that can't take the reported marker, so every report of it logs again."""
+
+    message: str
+
+
+class TestHookFailureReportedOnce:
+    async def test_frozen_exception_on_non_terminal_resource_is_reported_once(self) -> None:
+        resource = await make_starting_resource()
+
+        async def boom() -> None:
+            raise FrozenHookError("frozen")
+
+        handled = await run_hooks(resource, [boom], continue_on_error=True)
+
+        assert len(handled) == 1
+        assert cast("MagicMock", resource.hassette.report_failure).call_count == 1
+
+    async def test_failure_on_terminal_resource_is_still_reported(self) -> None:
+        resource = await make_starting_resource()
+        resource._status = ResourceStatus.STOPPED
+
+        async def boom() -> None:
+            raise FrozenHookError("frozen")
+
+        await run_hooks(resource, [boom], continue_on_error=True)
+
+        assert cast("MagicMock", resource.hassette.report_failure).call_count == 1

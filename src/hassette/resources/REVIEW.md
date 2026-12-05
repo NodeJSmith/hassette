@@ -22,9 +22,10 @@ outcome before later evidence, children in shutdown order), and does every
 producer of a non-`DONE` result give it a reason naming the resource and step?
 
 ## Terminal-State Guard Completeness
-`handle_failed()` in `src/hassette/resources/lifecycle.py` silently returns when
-the resource's status is already in `TERMINAL_STATUSES` from
-`src/hassette/types/enums.py` (just `STOPPED`). Can a status write reach a service
+`handle_failed()` in `src/hassette/resources/lifecycle.py` returns without changing
+status when the resource's status is already in `TERMINAL_STATUSES` from
+`src/hassette/types/enums.py` (just `STOPPED`), reporting the failure only when the
+caller passes `report_if_terminal=True` (as `run_hooks()` does). Can a status write reach a service
 before `handle_failed()` records FAILED (for example a `handle_stop()` from a path
 that doesn't check `ended_unrequested()`), so the guard swallows the failure and the
 service ends STOPPED instead of FAILED?

@@ -125,8 +125,7 @@ def start(resource: LifecycleMixin) -> asyncio.Task[None] | None:
 
     The joiner is created outside the resource's own TaskBucket (the same lifecycle-owned task
     mechanism the coordinator and shutdown body use, not ``task_bucket.spawn()``): after a clean
-    teardown the accepted attempt this joiner triggers cancels the bucket's leftovers
-    (``TaskBucket.reset_for_restart``), which would cancel the joiner itself.
+    teardown the bucket is stage-finished, so it would cancel the joiner before it ran.
 
     Thread-safe: when called from a thread other than the event loop's own (e.g. a sync handler
     running on the dedicated sync-handler thread pool), re-dispatches itself onto the loop
@@ -284,19 +283,28 @@ async def handle_stop(resource: LifecycleMixin) -> None:
     await resource.hassette.send_event(event)
 
 
-async def handle_failed(resource: LifecycleMixin, exception: BaseException) -> None:
+async def handle_failed(
+    resource: LifecycleMixin, exception: BaseException, *, report_if_terminal: bool = False
+) -> None:
     """Report the failure, then transition the resource to FAILED and emit a status event.
 
     The failure goes through the failure channel (``Hassette.report_failure``), which reports each exception
     object once, so a caller further out that reports the same exception adds no second ERROR. A cancellation
     is logged at WARNING and not reported: whoever cancelled owns that outcome. A failure arriving on a
-    resource that already reached STOPPED is logged at DEBUG and changes nothing: it doesn't un-stop it.
+    resource that already reached a terminal status changes nothing (it doesn't un-stop it) and is logged at
+    DEBUG, unless ``report_if_terminal`` is set.
 
     Args:
         resource: The resource that failed.
         exception: The exception that caused the failure.
+        report_if_terminal: Report the failure even when the resource is already terminal. ``run_hooks()`` sets
+            it: a Service runs its shutdown hooks after its serve wrapper has set STOPPED, and a hook failure
+            there would otherwise never be reported.
     """
     if resource.status in TERMINAL_STATUSES:
+        if report_if_terminal and not isinstance(exception, asyncio.CancelledError):
+            resource.hassette.report_failure(resource, exception)
+            return
         # A late error on an already-stopped resource, e.g. a submit-after-shutdown error ("cannot schedule
         # new futures after shutdown") during teardown. Every other state keeps failing normally: callers do
         # invoke handle_failed() on a not-yet-started resource.
@@ -404,7 +412,8 @@ def create_lifecycle_task(coro: "Coroutine[Any, Any, Any]", *, name: str) -> asy
 
     ``shutdown_batch()`` (operations.py) and ``gather_all()`` (core/app_lifecycle_instances.py) use it for
     each child shutdown they gather: those run after the parent's task-cancel stage, and a task arriving in
-    a bucket whose stage has finished logs a WARNING (``TaskBucket.add``).
+    a bucket whose stage has finished is logged with a WARNING and, when that bucket came from the task's own
+    context, cancelled before it runs (``TaskBucket.add``).
     """
     loop = asyncio.get_running_loop()
     return asyncio.Task(coro, loop=loop, name=name)
@@ -433,8 +442,8 @@ async def coordinate_initialize(resource: LifecycleMixin) -> None:
     init_task = resource._init_task
     if init_task is None or init_task.done():
         if resource._shutdown_outcome is not None:
-            # First accepted initialization after a restart-safe teardown: consume the outcome,
-            # cancel work that arrived after the stop, and clear what the completed shutdown set.
+            # First accepted initialization after a restart-safe teardown: consume the outcome
+            # and clear what the completed shutdown set, including the bucket's stage-finished flag.
             resource._shutdown_outcome = None
             resource._shutdown_task = None
             resource._shutdown_deadline = None

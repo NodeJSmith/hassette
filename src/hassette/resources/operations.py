@@ -121,9 +121,8 @@ async def run_hooks(
                 await handle_failed(resource, exc)
             raise
         except Exception as exc:
-            # handle_failed() reports every hook failure (the first one also moves the resource to FAILED).
             with suppress(Exception):
-                await handle_failed(resource, exc)
+                await handle_failed(resource, exc, report_if_terminal=True)
             if not continue_on_error:
                 raise
             handled.append(exc)

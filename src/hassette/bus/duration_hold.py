@@ -121,11 +121,12 @@ class DurationHoldManager:
         by the injected ``make_synthetic_event`` factory if the entity is in
         the cache.
 
-        Error contract: any exception → log at WARNING; immediate fire becomes a no-op.
+        Error contract: any exception is reported through the failure channel at ERROR, owned by the bucket's
+        owner; immediate fire becomes a no-op.
         ``state_reader`` handles state-read errors; the outer try/except catches
         everything else (synthetic event build, timer setup, dispatch). A raising
         predicate is additionally recorded via ``record_predicate_failure`` (error
-        ``ExecutionRecord`` + error-handler routing); other failures are log-only, since
+        ``ExecutionRecord`` + error-handler routing); other failures are reported only, since
         they are not predicate failures and a synthetic-event build failure leaves no
         event to hand an error handler.
         """
