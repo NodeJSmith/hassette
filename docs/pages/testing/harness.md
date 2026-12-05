@@ -201,11 +201,13 @@ handles straight away.
 The test below drives the `CatFeederApp` from
 [Buttons, Switches and Sensors](../core-concepts/apps/integration-entities.md).
 Its `add_*` calls declare the keys the test presses and toggles, and keep the
-handles the test reads:
+handles the test reads. `on_feed` and `on_paused` set those handles. These are
+excerpts of the app's methods; the linked page shows the full class:
 
 ```python
 --8<--
 pages/core-concepts/apps/snippets/integration_entities.py:declare
+pages/core-concepts/apps/snippets/integration_entities.py:press
 pages/core-concepts/apps/snippets/integration_entities.py:toggle
 --8<--
 ```
