@@ -265,6 +265,47 @@ async def test_start_idempotent_when_task_running():
     await resource.shutdown()
 
 
+async def test_start_joins_completed_initialization():
+    """start() and initialize() after a successful attempt join it instead of re-initializing."""
+    hassette = make_mock_hassette(sealed=False)
+    resource = ConcreteResource(hassette)
+    calls = 0
+
+    async def _counting_on_initialize() -> None:
+        nonlocal calls
+        calls += 1
+
+    resource.on_initialize = _counting_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
+
+    first = start(resource)
+    assert first is not None
+    await first
+    first_task = resource._init_task
+
+    second = start(resource)
+    assert second is first_task
+    await resource.initialize()
+
+    assert calls == 1
+    assert resource._init_task is first_task
+    await resource.shutdown()
+
+
+async def test_start_on_running_service_keeps_serve_task():
+    """A second start() on a running Service does not spawn a second serve() task."""
+    svc = await make_running_simple_service()
+    serve_task = svc._serve_task
+    assert serve_task is not None
+
+    joined = start(svc)
+    assert joined is not None
+    await joined
+
+    assert svc._serve_task is serve_task
+    assert not serve_task.done()
+    await svc.shutdown()
+
+
 async def test_start_from_worker_thread_redispatches_onto_loop_thread():
     """start() called off the event-loop thread re-dispatches via call_soon_threadsafe.
 
