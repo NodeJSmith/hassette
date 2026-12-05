@@ -382,36 +382,19 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         self.lifecycle_logger.debug("Dependencies satisfied: [%s]", dep_names)
 
     def _force_terminal(self) -> None:
-        """Recursively force this resource and all descendants to STOPPED terminal state.
+        """Recursively force this resource and all descendants to the STOPPED terminal state.
 
-        Cancels tasks for resources that were never given a shutdown signal (grandchildren).
-        Service overrides this to also cancel _serve_task.
-
-        Stores an ``INCOMPLETE`` shutdown outcome on the resource before cancelling any work, so
-        restart is refused even if a caller inspects the outcome before this method's cancellation and
-        terminal-status side effects finish. Leaves an already completed outcome unchanged — a resource
-        that already proved ``is_restart_safe`` (or already recorded an unsafe outcome) is not
-        retroactively altered.
+        Before cancelling anything, marks the TaskBucket's shutdown stage finished and stores an
+        ``INCOMPLETE`` shutdown outcome carrying its pending task names, so restart is refused even if a
+        caller inspects the outcome mid-teardown; an outcome that was already recorded is left unchanged.
+        Either way, the method always recurses into children, because a resource with a recorded outcome
+        can still have unresponsive descendants whose tasks must be cancelled.
 
         Note: this does NOT call on_shutdown() hooks, so bus subscriptions and scheduler
         jobs owned by force-terminated resources are not cleaned up. This is intentional —
         calling hooks risks re-entrancy with the child's own finally block. Stale
         subscriptions may remain active against STOPPED resources; this is an accepted
         gap because force-terminal is nearly always followed by process exit.
-
-        Marks the TaskBucket's shutdown stage finished and takes its synchronous pending-name snapshot
-        before recording the outcome, so a force-terminal call from a deadline owner walking away (the root's exit
-        stages, ``AppLifecycleService``'s entry deadline) while ``_shutdown_body()`` never reached its
-        own TaskBucket stage -- see ``_run_task_bucket_shutdown_stage()`` -- still records TaskBucket's
-        final pending names even though the interrupted body's own stage never returned.
-
-        The "leave an already-completed outcome unchanged" guard below only skips re-recording
-        that outcome -- it does NOT skip the recursion into children. A resource whose own outcome
-        was already stored (e.g. a clean teardown, or an earlier force-terminal call) can still
-        have unresponsive descendants of its own; a deadline owner force-terminates every
-        unfinished child of its stage specifically to reach those descendants, so returning early
-        here would leave a hung grandchild's tasks alive after shutdown has already declared the
-        tree terminal.
         """
         if self._shutdown_outcome is None:
             self.task_bucket.mark_shutdown_stage_finished()
@@ -419,13 +402,9 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
                 f"{self.unique_name} was force-terminated", self.task_bucket.pending_task_names()
             )
         cancel(self)
-        # Cancel an active shutdown coordinator too -- but never the currently running task
-        # (self-cancellation mid-synchronous-execution is a footgun and would not take effect
-        # until the next suspension point anyway). This is the cross-resource case: a parent's
-        # own shutdown body force-terminating an unresponsive child whose shutdown coordinator
-        # is still pending elsewhere. Because the outcome above is stored first, the child's
-        # coordinator (`_run_shutdown_coordinator`) treats the resulting cancellation as a
-        # restart-unsafe return rather than letting `CancelledError` reach its joined callers.
+        # Cancel an active shutdown coordinator too, but never the currently running task:
+        # self-cancellation mid-synchronous-execution would not take effect until the next
+        # suspension point anyway.
         current_task = asyncio.current_task()
         if (
             self._shutdown_task is not None
@@ -434,7 +413,8 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         ):
             self._shutdown_task.cancel()
         self.task_bucket.cancel_all_sync()
-        self._status = ResourceStatus.STOPPED  # bypass setter to skip validation
+        # Direct assignment: no transition log or _previous_status update for a forced stop.
+        self._status = ResourceStatus.STOPPED
         mark_not_ready(self, "shutdown timed out")
         for child in self.children:
             child._force_terminal()
