@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from httpx2 import Response
 
-from hassette.exceptions import JobRemovedError
+from hassette.exceptions import JobRemovedError, SchedulerStoppedError
 from hassette.scheduler.classes import Job
 from hassette.scheduler.triggers import Every
 from tests.support.web_job_helpers import make_real_job
@@ -75,6 +75,17 @@ class TestTriggerJobEndpoint:
         response = await post_trigger(client, mock_hassette, job=job, submit_error=JobRemovedError(job.name, job.db_id))
 
         assert response.status_code == 409
+
+    async def test_returns_409_when_the_owning_scheduler_stopped(
+        self, client: "AsyncClient", mock_hassette: MagicMock
+    ) -> None:
+        """POST returns 409 when submit_job() raises SchedulerStoppedError, not a 500."""
+        job = make_registered_job(trigger=RECURRING_TRIGGER)
+
+        response = await post_trigger(client, mock_hassette, job=job, submit_error=SchedulerStoppedError("stopped"))
+
+        assert response.status_code == 409
+        assert response.json()["code"] == "job_not_registered"
 
     async def test_does_not_dequeue_pending_one_shot(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
         """Manual submission never dequeues or otherwise touches the automatic schedule."""

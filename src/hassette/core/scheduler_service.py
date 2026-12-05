@@ -531,14 +531,15 @@ class SchedulerService(SchedulerDispatchMixin, Service):
                 maps to this same live object in the registry (the registration was removed
                 — via ``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner
                 shutdown, or ``if_exists="replace"`` — after the caller obtained its handle).
-            SchedulerStoppedError: When this service has stopped (its task-cancel stage has
+            SchedulerStoppedError: When this service, or the job's owning ``Scheduler`` (an
+                app's, whose bucket stops with the app), has stopped (its task-cancel stage has
                 finished). Unlike removal, a submission is new work, so a rejected one must not
                 look accepted. Not ``JobRemovedError``: the registration is still live; the
-                service itself is what can no longer run work.
+                scheduler is what can no longer run work.
         """
         if job.db_id is None or self._jobs_by_id.get(job.db_id) is not job:
             raise JobRemovedError(job.name, job.db_id)
-        if self.task_bucket.shutdown_stage_finished:
+        if self.task_bucket.shutdown_stage_finished or self.job_bucket(job).shutdown_stage_finished:
             raise SchedulerStoppedError(f"The scheduler has stopped; job {job.name!r} was not submitted")
 
         self.task_bucket.spawn(

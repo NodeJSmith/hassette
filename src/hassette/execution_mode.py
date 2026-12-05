@@ -337,7 +337,9 @@ async def run_through_guard(
     trigger arrives: a ``queued`` invocation can wait behind a running one past its owner's stop, and a
     ``restart`` waits for the previous invocation to unwind. Once it returns False the invocation doesn't
     start, its completion bridge resolves, and the call returns ``Outcome.OWNER_STOPPED``; a queued invocation
-    skipped this way is dropped from the queue as the guard drains it.
+    skipped this way is dropped from the queue as the guard drains it, and its original call (which
+    first saw ``QUEUED_ACCEPTED``) returns ``OWNER_STOPPED`` once the skip happens. A queued invocation that
+    runs keeps ``QUEUED_ACCEPTED``.
 
     Completion bridge: every call adds one future to ``pending_done``, and the outer task parks
     on that future until something resolves it. Three paths do:
@@ -363,6 +365,7 @@ async def run_through_guard(
     loop = asyncio.get_running_loop()
     done: asyncio.Future[None] = loop.create_future()
     pending_done.add(done)
+    skipped = False
 
     def resolve_done() -> None:
         pending_done.discard(done)
@@ -370,7 +373,9 @@ async def run_through_guard(
             done.set_result(None)
 
     def run_and_track() -> "asyncio.Task[None]":
+        nonlocal skipped
         if not owner_running():
+            skipped = True
             resolve_done()
             raise InvocationSkipped
         try:
@@ -393,7 +398,7 @@ async def run_through_guard(
         resolve_done()
         return outcome
     await done
-    return outcome
+    return Outcome.OWNER_STOPPED if skipped else outcome
 
 
 async def run_parallel(

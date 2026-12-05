@@ -3254,7 +3254,7 @@
           "scheduler"
         ],
         "summary": "Trigger Job",
-        "description": "Manually submit a job for immediate execution.\n\nResolves the job by ``job_id`` (the job's ``db_id``) in the live scheduler registry, then\nsubmits it through the same ``SchedulerService.submit_job()`` path used by ``Job.submit()``\n\u2014 fire-and-observe, dispatched via ``run_job_with_guard(job, trigger_mode=\"manual\")``.\n\nA live registration always returns 202 accepted, even when overlap policy (``single``\nmode, queue capacity) later suppresses or drops the invocation \u2014 those outcomes are\ndecided asynchronously by the job's existing guard and are not previewed here. Returns\n409 when the job has no live registration: never registered, or removed via\n``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner shutdown, or\n``if_exists=\"replace\"`` since the caller last saw it.\n\nManual submission never consumes, moves, or completes a pending automatic occurrence \u2014\na pending one-shot or recurring schedule still fires at its own time.",
+        "description": "Manually submit a job for immediate execution.\n\nResolves the job by ``job_id`` (the job's ``db_id``) in the live scheduler registry, then\nsubmits it through the same ``SchedulerService.submit_job()`` path used by ``Job.submit()``\n\u2014 fire-and-observe, dispatched via ``run_job_with_guard(job, trigger_mode=\"manual\")``.\n\nA live registration always returns 202 accepted, even when overlap policy (``single``\nmode, queue capacity) later suppresses or drops the invocation \u2014 those outcomes are\ndecided asynchronously by the job's existing guard and are not previewed here. Returns\n409 when the job has no live registration: never registered, or removed via\n``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner shutdown, or\n``if_exists=\"replace\"`` since the caller last saw it, or when the scheduler that owns it (the service, or\nthe job's app) has stopped.\n\nManual submission never consumes, moves, or completes a pending automatic occurrence \u2014\na pending one-shot or recurring schedule still fires at its own time.",
         "operationId": "trigger_job_api_scheduler_jobs__job_id__trigger_post",
         "parameters": [
           {
@@ -3279,7 +3279,7 @@
             }
           },
           "409": {
-            "description": "`job_not_registered`: the job has no live registration",
+            "description": "`job_not_registered`: the job has no live registration, or its scheduler has stopped",
             "x-problem-codes": [
               "job_not_registered"
             ],

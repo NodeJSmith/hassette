@@ -376,7 +376,8 @@ All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [share
 | `event` | `Event[Any]` | The event being processed when the exception occurred. |
 | `execution_id` | `str \| None` | UUIDv7 identifying the execution that failed, or `None`. |
 
-Error handlers run as fire-and-forget tasks. Handlers that start near app shutdown may be cancelled before they complete. Error handlers are not a reliable delivery channel during system teardown.
+!!! warning "An error handler may not run during shutdown"
+    If a handler fails while the app is stopping, its error handler is cancelled with the app. If the owner has already stopped, the error handler is skipped (a `DEBUG` line records it). The failure itself is still logged at `ERROR` either way, and the test harness raises it [at exit](../../testing/harness.md#failures-at-exit). Do shutdown-time cleanup or alerting in `on_shutdown`, not in an error handler.
 
 ## Timeout Configuration
 

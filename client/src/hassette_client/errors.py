@@ -306,7 +306,7 @@ class ActionInProgressError(ConflictError):
 
 
 class JobNotRegisteredError(ConflictError):
-    """409 ``job_not_registered``: the scheduled job has no live registration."""
+    """409 ``job_not_registered``: the scheduled job has no live registration, or its scheduler has stopped."""
 
 
 class InstanceNotRunningError(ConflictError):

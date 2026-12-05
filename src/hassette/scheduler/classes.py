@@ -451,8 +451,9 @@ class Job:
             RuntimeError: When called on a job that has no owning SchedulerService — register
                 the job via ``Scheduler.schedule()`` or ``Scheduler.register()`` first.
             JobRemovedError: When the job's registration has since been removed.
-            SchedulerStoppedError: When the owning SchedulerService has stopped and can no longer
-                accept work.
+            SchedulerStoppedError: When the SchedulerService, or the app ``Scheduler`` that owns the
+                job, has stopped and can no longer accept work (framework teardown, or the app
+                stopping or reloading).
         """
         if self._scheduler_service is None:
             raise RuntimeError(

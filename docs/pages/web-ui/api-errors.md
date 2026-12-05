@@ -44,7 +44,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `path_traversal` | 403 | The app's source path resolves outside its app directory. |
 | `source_unavailable` | 500 | The app's source file exists but could not be read. |
 | `invalid_token` | 401 | The token sent to `POST /api/auth/session` is wrong. |
-| `job_not_registered` | 409 | The scheduled job has no live registration: never registered, or removed since the caller saw it. |
+| `job_not_registered` | 409 | The scheduled job has no live registration (never registered, or removed since the caller saw it), or the scheduler that owns it has stopped. |
 | `instance_not_running` | 409 | A button press or switch command targets an app instance that exists but isn't running. |
 | `entity_not_declared` | 409 | A button press or switch command names a key the running instance doesn't declare on that platform. |
 

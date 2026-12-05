@@ -393,7 +393,7 @@ class TestRunThroughGuard:
         assert len(pending_done) == 0
 
     async def test_queued_invocation_skipped_once_owner_stopped(self) -> None:
-        """A queued invocation never starts once its owner stops while it waits; its call returns, not parks."""
+        """A queued invocation skipped once its owner stops returns OWNER_STOPPED, not parks."""
         guard = ExecutionModeGuard(ExecutionMode.QUEUED)
         spawn, tasks = make_spawn()
         pending_done: set[asyncio.Future[None]] = set()
@@ -416,7 +416,7 @@ class TestRunThroughGuard:
 
         await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert primed.queued_task is not None
-        assert await asyncio.wait_for(primed.queued_task, timeout=HANG_GUARD_TIMEOUT_SECONDS) is Outcome.QUEUED_ACCEPTED
+        assert await asyncio.wait_for(primed.queued_task, timeout=HANG_GUARD_TIMEOUT_SECONDS) is Outcome.OWNER_STOPPED
         assert len(tasks) == 1
         assert len(pending_done) == 0
         assert len(guard.pending) == 0

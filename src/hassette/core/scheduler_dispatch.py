@@ -410,7 +410,10 @@ class SchedulerDispatchMixin:
             return
         bucket = self.job_bucket(job)
         if bucket.shutdown_stage_finished:
-            self.logger.debug("Owner of job %s has stopped, so the invocation didn't run", job)
+            # A manual submission was explicitly requested, so its drop is surfaced; automatic due-job
+            # skips stay quiet (spec 170 D10).
+            level = logging.WARNING if trigger_mode == "manual" else logging.DEBUG
+            self.logger.log(level, "Owner of job %s has stopped, so the invocation didn't run", job)
             return
         if job.mode is ExecutionMode.PARALLEL:
             await run_parallel(

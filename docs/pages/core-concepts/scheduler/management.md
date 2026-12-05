@@ -103,7 +103,7 @@ A job can remove itself from inside its own handler. The `Job` reference is stor
 | Exception | When |
 |---|---|
 | `JobRemovedError` | The job's registration has been removed. |
-| [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] | The scheduler has stopped and accepts no more work. This happens only during framework teardown. |
+| [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] | The scheduler has stopped and accepts no more work: the framework is shutting down, or the job's app is stopping or reloading. |
 | `RuntimeError` | The job has no owning scheduler service. Jobs returned by `schedule()` or `register()` always have one. |
 
 The [Run Now button](../../web-ui/debug-handler.md) in the monitoring UI, and the REST API it calls, use the same submission path — see [Scheduler Overview](index.md#register-a-job-with-no-automatic-schedule) for registering a manual-only job.
@@ -162,7 +162,8 @@ The `on_error=` parameter on any scheduling method takes precedence over the app
 
 Both levels accept sync or async callables.
 
-Error handlers run as fire-and-forget tasks. Handlers that start near app shutdown may be cancelled before they complete. Error handlers are not a reliable delivery channel during system teardown.
+!!! warning "An error handler may not run during shutdown"
+    If a job fails while the app is stopping, its error handler is cancelled with the app. If the owner has already stopped, the error handler is skipped (a `DEBUG` line records it). The failure itself is still logged at `ERROR` either way, and the test harness raises it [at exit](../../testing/harness.md#failures-at-exit). Do shutdown-time cleanup or alerting in `on_shutdown`, not in an error handler.
 
 ### Fields in the error handler
 
