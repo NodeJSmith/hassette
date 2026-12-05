@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import HumidifierState
+from hassette.models.states.base import BoolStateValue
 from hassette.models.states.humidifier import HumidifierAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class HumidifierEntity(BaseEntity[HumidifierState, str]):
+class HumidifierEntity(BaseEntity[HumidifierState, BoolStateValue]):
     @property
     def attributes(self) -> HumidifierAttributes:
         return self.state.attributes
@@ -77,7 +78,7 @@ class HumidifierEntity(BaseEntity[HumidifierState, str]):
         )
 
 
-class HumidifierEntitySyncFacade(BaseEntitySyncFacade[HumidifierState, str]):
+class HumidifierEntitySyncFacade(BaseEntitySyncFacade[HumidifierState, BoolStateValue]):
     """Synchronous facade for HumidifierEntity service methods."""
 
     def set_mode(

@@ -28,3 +28,15 @@ class ExtractedDomain:
     strenums: list[ExtractedEnum] = field(default_factory=list)
     services: list[ExtractedService] = field(default_factory=list)
     override: DomainOverride | None = None
+
+    @property
+    def state_base_class(self) -> str:
+        """The state model's base class: the override's when it sets one, otherwise the extracted one."""
+        if self.override and self.override.state_base_class:
+            return self.override.state_base_class
+        return self.base_class
+
+    @property
+    def state_value_type(self) -> str:
+        """The alias in ``hassette.models.states.base`` naming the state value type, e.g. ``BoolStateValue``."""
+        return self.state_base_class.removesuffix("BaseState") + "StateValue"

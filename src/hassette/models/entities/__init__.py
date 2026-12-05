@@ -25,6 +25,7 @@ from .switch import SwitchEntity, SwitchEntitySyncFacade
 from .text import TextEntity, TextEntitySyncFacade
 from .time import TimeEntity, TimeEntitySyncFacade
 from .timer import TimerEntity, TimerEntitySyncFacade
+from .timer_list import TimerListEntity, TimerListEntitySyncFacade
 from .todo import TodoEntity, TodoEntitySyncFacade
 from .update import UpdateEntity, UpdateEntitySyncFacade
 from .vacuum import VacuumEntity, VacuumEntitySyncFacade
@@ -91,6 +92,8 @@ __all__ = [
     "TimeEntitySyncFacade",
     "TimerEntity",
     "TimerEntitySyncFacade",
+    "TimerListEntity",
+    "TimerListEntitySyncFacade",
     "TodoEntity",
     "TodoEntitySyncFacade",
     "UpdateEntity",

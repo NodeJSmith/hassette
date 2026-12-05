@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import WaterHeaterState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.water_heater import WaterHeaterAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class WaterHeaterEntity(BaseEntity[WaterHeaterState, str]):
+class WaterHeaterEntity(BaseEntity[WaterHeaterState, StringStateValue]):
     @property
     def attributes(self) -> WaterHeaterAttributes:
         return self.state.attributes
@@ -90,7 +91,7 @@ class WaterHeaterEntity(BaseEntity[WaterHeaterState, str]):
         )
 
 
-class WaterHeaterEntitySyncFacade(BaseEntitySyncFacade[WaterHeaterState, str]):
+class WaterHeaterEntitySyncFacade(BaseEntitySyncFacade[WaterHeaterState, StringStateValue]):
     """Synchronous facade for WaterHeaterEntity service methods."""
 
     def set_away_mode(

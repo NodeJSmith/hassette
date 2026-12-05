@@ -1,6 +1,12 @@
+from enum import StrEnum
 from typing import Literal
 
 from .base import AttributesBase, DateTimeBaseState
+
+
+class InfraredDeviceClass(StrEnum):
+    EMITTER = "emitter"
+    RECEIVER = "receiver"
 
 
 class InfraredAttributes(AttributesBase):

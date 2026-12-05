@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import LockState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.lock import LockAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class LockEntity(BaseEntity[LockState, str]):
+class LockEntity(BaseEntity[LockState, StringStateValue]):
     @property
     def attributes(self) -> LockAttributes:
         return self.state.attributes
@@ -69,7 +70,7 @@ class LockEntity(BaseEntity[LockState, str]):
         )
 
 
-class LockEntitySyncFacade(BaseEntitySyncFacade[LockState, str]):
+class LockEntitySyncFacade(BaseEntitySyncFacade[LockState, StringStateValue]):
     """Synchronous facade for LockEntity service methods."""
 
     def lock(

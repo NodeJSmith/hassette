@@ -2,6 +2,7 @@ from collections.abc import Coroutine
 from typing import Any, Literal
 
 from hassette.models.states import CameraState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.camera import CameraAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
@@ -9,7 +10,7 @@ from .base import BaseEntity, BaseEntitySyncFacade
 CameraFormat = Literal["hls"]
 
 
-class CameraEntity(BaseEntity[CameraState, str]):
+class CameraEntity(BaseEntity[CameraState, StringStateValue]):
     @property
     def attributes(self) -> CameraAttributes:
         return self.state.attributes
@@ -113,7 +114,7 @@ class CameraEntity(BaseEntity[CameraState, str]):
         )
 
 
-class CameraEntitySyncFacade(BaseEntitySyncFacade[CameraState, str]):
+class CameraEntitySyncFacade(BaseEntitySyncFacade[CameraState, StringStateValue]):
     """Synchronous facade for CameraEntity service methods."""
 
     def turn_off(self) -> None:

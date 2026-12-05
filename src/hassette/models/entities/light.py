@@ -3,6 +3,7 @@ from typing import Any, Literal
 
 from hassette.const.colors import Color
 from hassette.models.states import LightState
+from hassette.models.states.base import BoolStateValue
 from hassette.models.states.light import LightAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
@@ -10,7 +11,7 @@ from .base import BaseEntity, BaseEntitySyncFacade
 LightFlash = Literal["long", "short"]
 
 
-class LightEntity(BaseEntity[LightState, str]):
+class LightEntity(BaseEntity[LightState, BoolStateValue]):
     @property
     def attributes(self) -> LightAttributes:
         return self.state.attributes
@@ -169,7 +170,7 @@ class LightEntity(BaseEntity[LightState, str]):
         )
 
 
-class LightEntitySyncFacade(BaseEntitySyncFacade[LightState, str]):
+class LightEntitySyncFacade(BaseEntitySyncFacade[LightState, BoolStateValue]):
     """Synchronous facade for LightEntity service methods."""
 
     def turn_on(

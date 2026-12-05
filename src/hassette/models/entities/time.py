@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import TimeState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.time import TimeAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class TimeEntity(BaseEntity[TimeState, str]):
+class TimeEntity(BaseEntity[TimeState, StringStateValue]):
     @property
     def attributes(self) -> TimeAttributes:
         return self.state.attributes
@@ -35,7 +36,7 @@ class TimeEntity(BaseEntity[TimeState, str]):
         )
 
 
-class TimeEntitySyncFacade(BaseEntitySyncFacade[TimeState, str]):
+class TimeEntitySyncFacade(BaseEntitySyncFacade[TimeState, StringStateValue]):
     """Synchronous facade for TimeEntity service methods."""
 
     def set_value(

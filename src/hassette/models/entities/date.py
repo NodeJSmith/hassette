@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import DateState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.date import DateAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class DateEntity(BaseEntity[DateState, str]):
+class DateEntity(BaseEntity[DateState, StringStateValue]):
     @property
     def attributes(self) -> DateAttributes:
         return self.state.attributes
@@ -35,7 +36,7 @@ class DateEntity(BaseEntity[DateState, str]):
         )
 
 
-class DateEntitySyncFacade(BaseEntitySyncFacade[DateState, str]):
+class DateEntitySyncFacade(BaseEntitySyncFacade[DateState, StringStateValue]):
     """Synchronous facade for DateEntity service methods."""
 
     def set_value(

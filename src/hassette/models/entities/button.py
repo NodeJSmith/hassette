@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import ButtonState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.button import ButtonAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class ButtonEntity(BaseEntity[ButtonState, str]):
+class ButtonEntity(BaseEntity[ButtonState, StringStateValue]):
     @property
     def attributes(self) -> ButtonAttributes:
         return self.state.attributes
@@ -26,7 +27,7 @@ class ButtonEntity(BaseEntity[ButtonState, str]):
         )
 
 
-class ButtonEntitySyncFacade(BaseEntitySyncFacade[ButtonState, str]):
+class ButtonEntitySyncFacade(BaseEntitySyncFacade[ButtonState, StringStateValue]):
     """Synchronous facade for ButtonEntity service methods."""
 
     def press(self) -> None:

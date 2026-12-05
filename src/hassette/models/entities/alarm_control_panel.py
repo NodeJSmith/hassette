@@ -3,11 +3,12 @@ from typing import Any
 
 from hassette.models.states import AlarmControlPanelState
 from hassette.models.states.alarm_control_panel import AlarmControlPanelAttributes
+from hassette.models.states.base import StringStateValue
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, str]):
+class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValue]):
     @property
     def attributes(self) -> AlarmControlPanelAttributes:
         return self.state.attributes
@@ -137,7 +138,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, str]):
         )
 
 
-class AlarmControlPanelEntitySyncFacade(BaseEntitySyncFacade[AlarmControlPanelState, str]):
+class AlarmControlPanelEntitySyncFacade(BaseEntitySyncFacade[AlarmControlPanelState, StringStateValue]):
     """Synchronous facade for AlarmControlPanelEntity service methods."""
 
     def alarm_disarm(

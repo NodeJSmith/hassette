@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import UpdateState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.update import UpdateAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class UpdateEntity(BaseEntity[UpdateState, str]):
+class UpdateEntity(BaseEntity[UpdateState, StringStateValue]):
     @property
     def attributes(self) -> UpdateAttributes:
         return self.state.attributes
@@ -54,7 +55,7 @@ class UpdateEntity(BaseEntity[UpdateState, str]):
         )
 
 
-class UpdateEntitySyncFacade(BaseEntitySyncFacade[UpdateState, str]):
+class UpdateEntitySyncFacade(BaseEntitySyncFacade[UpdateState, StringStateValue]):
     """Synchronous facade for UpdateEntity service methods."""
 
     def install(

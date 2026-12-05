@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import NumberState
+from hassette.models.states.base import NumericStateValue
 from hassette.models.states.number import NumberAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class NumberEntity(BaseEntity[NumberState, str]):
+class NumberEntity(BaseEntity[NumberState, NumericStateValue]):
     @property
     def attributes(self) -> NumberAttributes:
         return self.state.attributes
@@ -35,7 +36,7 @@ class NumberEntity(BaseEntity[NumberState, str]):
         )
 
 
-class NumberEntitySyncFacade(BaseEntitySyncFacade[NumberState, str]):
+class NumberEntitySyncFacade(BaseEntitySyncFacade[NumberState, NumericStateValue]):
     """Synchronous facade for NumberEntity service methods."""
 
     def set_value(

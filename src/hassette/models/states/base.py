@@ -14,6 +14,13 @@ from hassette.utils.alias_utils import alias_groups, canonicalize_aliases
 
 from .catalog import register_state_converter
 
+# The value type of each base state class below. Generated entity wrappers name these as their value type.
+StringStateValue = str | None
+DateTimeStateValue = ZonedDateTime | None
+TimeStateValue = Time | None
+BoolStateValue = bool | None
+NumericStateValue = int | float | Decimal | None
+
 LOGGER = getLogger(__name__)
 
 
@@ -237,13 +244,13 @@ def normalize_raw_state(values: dict[str, Any]) -> dict[str, Any]:
     return prepared
 
 
-class StringBaseState(BaseState[str | None]):
+class StringBaseState(BaseState[StringStateValue]):
     """Base class for string states."""
 
     value_type: ClassVar[type[Any] | tuple[type[Any], ...]] = (str, type(None))
 
 
-class DateTimeBaseState(BaseState[ZonedDateTime | None]):
+class DateTimeBaseState(BaseState[DateTimeStateValue]):
     """Base class for datetime states.
 
     Valid state values are ZonedDateTime or None.
@@ -252,7 +259,7 @@ class DateTimeBaseState(BaseState[ZonedDateTime | None]):
     value_type: ClassVar[type[Any] | tuple[type[Any], ...]] = (ZonedDateTime, type(None))
 
 
-class TimeBaseState(BaseState[Time | None]):
+class TimeBaseState(BaseState[TimeStateValue]):
     """Base class for Time states.
 
     Valid state values are Time or None.
@@ -261,7 +268,7 @@ class TimeBaseState(BaseState[Time | None]):
     value_type: ClassVar[type[Any] | tuple[type[Any], ...]] = (Time, type(None))
 
 
-class BoolBaseState(BaseState[bool | None]):
+class BoolBaseState(BaseState[BoolStateValue]):
     """Base class for boolean states.
 
     Valid state values are True, False, or None.
@@ -272,7 +279,7 @@ class BoolBaseState(BaseState[bool | None]):
     value_type: ClassVar[type[Any] | tuple[type[Any], ...]] = (bool, type(None))
 
 
-class NumericBaseState(BaseState[int | float | Decimal | None]):
+class NumericBaseState(BaseState[NumericStateValue]):
     """Base class for numeric states.
 
     Will convert string values to float, int, or Decimal.
