@@ -31,7 +31,7 @@ ALLOWLIST: dict[str, str] = {
     "hassette.app.app.App": "AppLifecycleService marks each app instance ready after its initialize() returns",
     "hassette.app.app.AppSync": "AppLifecycleService marks each app instance ready after its initialize() returns",
     "hassette.core.core.Hassette": "sets its own ready_event directly once the database phase of startup completes",
-    "hassette.testing._harness_resources.HarnessHassette": "inherits Hassette's direct ready_event.set()",
+    "hassette.testing._harness_resources.RecordingHassette": "inherits Hassette's direct ready_event.set()",
     "hassette.resources.service.Service": "abstract base; each concrete Service subclass marks itself ready",
     "hassette.bus.sync_events.BusSyncEventShortcuts": "intermediate base; BusSyncFacade supplies the lifecycle hooks",
     "hassette.scheduler.sync_convenience.SchedulerSyncConvenience": (

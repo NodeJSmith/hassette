@@ -21,11 +21,13 @@ from hassette.execution_mode import (
 from hassette.scheduler.classes import Job
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.scheduler.triggers import _WaitingSentinel
+from hassette.types.enums import FailureKind
 from hassette.utils.exception_utils import exception_message
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.core.command_executor import CommandExecutor
+    from hassette.resources.base import Resource
     from hassette.scheduler.job_queue import _ScheduledJobQueue
     from hassette.task_bucket.task_bucket import TaskBucket
 
@@ -181,7 +183,13 @@ class SchedulerDispatchMixin:
                     job._pending_entity_time_transition = None
                 else:
                     next_run = job.trigger.next_run_time(job.next_run, date_utils.now())
-            except Exception:
+            except Exception as exc:
+                self.hassette.report_failure(
+                    job_failure_source(job, typing.cast("Resource", self)),
+                    exc,
+                    FailureKind.RUNTIME,
+                    label=f"trigger: {job.name}",
+                )
                 self.logger.exception(
                     "dispatch_and_log: trigger raised for db_id=%s callable=%s trigger=%r — "
                     "running current fire then completing job",
@@ -331,6 +339,12 @@ class SchedulerDispatchMixin:
             exc: The exception the predicate raised.
             start_ts: Unix timestamp when predicate evaluation began.
         """
+        self.hassette.report_failure(
+            job_failure_source(job, typing.cast("Resource", self)),
+            exc,
+            FailureKind.RUNTIME,
+            label=f"predicate: {job.name}",
+        )
         session_id = self.hassette.try_session_id()
 
         traceback_str = "".join(traceback.format_exception(exc))
@@ -526,3 +540,11 @@ class SchedulerDispatchMixin:
             count += 1
 
         return count
+
+
+def job_failure_source(job: Job, service: "Resource") -> "Resource":
+    """The Scheduler that registered ``job``, so a failure report lands under the app that owns it.
+
+    Falls back to ``service`` for a job registered with no Scheduler.
+    """
+    return job._scheduler if job._scheduler is not None else service

@@ -93,6 +93,7 @@ class TimeControlMixin:
 
     # Provided via MRO by SimulationMixin when composed in AppTestHarness.
     def require_harness(self) -> "HassetteHarness": ...
+    def raise_handler_failures(self) -> None: ...
 
     # Single patch target for freeze_time. All production code accesses now() via
     # the module attribute (date_utils.now()), so patching the canonical source
@@ -247,7 +248,11 @@ class TimeControlMixin:
             The number of jobs that were dispatched and completed.
 
         Raises:
+            HandlerError: If a job, its predicate, its trigger or its error handler raised (after every due job
+                has run), or the app reported any other failure since the last harness call.
             RuntimeError: If the harness is not active.
         """
         harness = self.require_harness()
-        return await harness.scheduler_service.trigger_due_jobs()
+        count = await harness.scheduler_service.trigger_due_jobs()
+        self.raise_handler_failures()
+        return count

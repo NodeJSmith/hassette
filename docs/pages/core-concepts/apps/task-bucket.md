@@ -119,9 +119,6 @@ teardown sequences use these, as do the [test harness](../../testing/harness.md)
 Drain helpers are test-only methods that wait until the app's pending handlers and tasks finish; tasks
 from listeners registered directly on a Bus outside an App aren't covered.
 
-??? note "Advanced: collecting task exceptions in test infrastructure"
-    `install_exception_recorder(fn)` registers a callback that receives every non-cancellation exception raised by a bucket task — `asyncio.CancelledError` is excluded; `uninstall_exception_recorder(fn)` removes it. The [test harness](../../testing/harness.md) uses this to surface handler failures as `DrainError`, the test-only exception a drain raises when a task failed. Custom harnesses can do the same.
-
 ## See Also
 
 - [Apps Overview](index.md) for core capabilities and common patterns

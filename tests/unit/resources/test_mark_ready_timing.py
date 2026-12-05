@@ -50,7 +50,7 @@ from hassette.scheduler.sync import SchedulerSyncFacade
 from hassette.scheduler.sync_convenience import SchedulerSyncConvenience
 from hassette.state_manager.state_manager import StateManager
 from hassette.task_bucket.task_bucket import TaskBucket
-from hassette.testing._harness_resources import HarnessHassette
+from hassette.testing._harness_resources import RecordingHassette
 from hassette.testing.recording_api import RecordingApi
 from tests.support.ready_timing import assert_marks_ready_in, find_mark_ready_classes
 
@@ -104,7 +104,7 @@ NOT_SELF_MARKED: dict[type, str] = {
     SchedulerSyncConvenience: "intermediate base class of SchedulerSyncFacade",
     Hassette: "the coordinator signals startup through ready_event, not mark_ready()",
     Service: "abstract base class",
-    HarnessHassette: "the test harness sets ready_event directly, like Hassette",
+    RecordingHassette: "the test harness sets ready_event directly, like Hassette",
 }
 
 

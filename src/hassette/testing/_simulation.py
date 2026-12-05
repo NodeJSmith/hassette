@@ -29,9 +29,10 @@ from hassette.testing._factories import (
     create_service_registered_event,
     create_state_change_event,
 )
-from hassette.testing.exceptions import DrainError, DrainTimeout
+from hassette.testing._harness_support import build_handler_failure
+from hassette.testing.exceptions import DrainTimeout
 from hassette.types import Topic
-from hassette.types.enums import ResourceRole
+from hassette.types.enums import FailureKind, ResourceRole
 
 if TYPE_CHECKING:
     from hassette.app.app import App
@@ -83,6 +84,18 @@ class SimulationMixin:
             raise RuntimeError("AppTestHarness is not active — no app available")
         return app
 
+    def raise_handler_failures(self) -> None:
+        """Raise the app's ``RUNTIME`` failure reports collected since the last read, clearing them.
+
+        Raises:
+            HandlerError: One or more handlers, jobs or tasks under the app raised.
+            BaseException: The first non-``Exception`` failure (``pytest.fail()`` in a handler), with the rest as notes.
+        """
+        harness = self.require_harness()
+        failure = build_handler_failure(harness.hassette.take_failures(self.require_app(), FailureKind.RUNTIME))
+        if failure is not None:
+            raise failure
+
     @staticmethod
     def _validate_timeout(timeout: float) -> None:
         """Reject deadlines that cannot bound a simulation."""
@@ -113,7 +126,7 @@ class SimulationMixin:
         Raises:
             ValueError: If timeout is non-finite or negative.
             RuntimeError: If called outside ``async with AppTestHarness(...)``.
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
@@ -163,7 +176,7 @@ class SimulationMixin:
             The dispatched ``RawStateChangeEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         self._validate_timeout(timeout)
@@ -222,7 +235,7 @@ class SimulationMixin:
             The dispatched ``RawStateChangeEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         self._validate_timeout(timeout)
@@ -271,7 +284,7 @@ class SimulationMixin:
             The dispatched ``CallServiceEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         event = create_call_service_event(domain=domain, service=service, service_data=data)
@@ -293,7 +306,7 @@ class SimulationMixin:
 
         Raises:
             ValueError: If timeout is non-finite or negative.
-            DrainError: If any handler task raised a non-cancellation exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If the drain does not reach quiescence within ``timeout``.
         """
         event = create_component_loaded_event(component)
@@ -318,7 +331,7 @@ class SimulationMixin:
 
         Raises:
             ValueError: If timeout is non-finite or negative.
-            DrainError: If any handler task raised a non-cancellation exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If the drain does not reach quiescence within ``timeout``.
         """
         event = create_hassette_message_event(message, data)
@@ -341,7 +354,7 @@ class SimulationMixin:
             The dispatched ``ServiceRegisteredEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler task raised a non-cancellation exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         event = create_service_registered_event(domain, service)
@@ -375,7 +388,7 @@ class SimulationMixin:
             The dispatched ``HassetteServiceEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
@@ -414,7 +427,7 @@ class SimulationMixin:
             The dispatched ``HassetteServiceEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         return await self.simulate_hassette_service_status(
@@ -493,7 +506,7 @@ class SimulationMixin:
             The dispatched ``HassetteSimpleEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
@@ -517,7 +530,7 @@ class SimulationMixin:
             The dispatched ``HassetteSimpleEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
@@ -554,7 +567,7 @@ class SimulationMixin:
             The dispatched ``HassetteAppStateEvent``, returned after handlers have drained.
 
         Raises:
-            DrainError: If any handler raised an exception.
+            HandlerError: If any handler raised an exception.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
@@ -647,28 +660,25 @@ class SimulationMixin:
 
         Iterates: wait for bus dispatch idle, wait for task_bucket pending tasks, re-check.
         Exits only when both are quiescent after a yield cycle. Covers arbitrary-depth
-        task chains (A→B→C) and surfaces any handler exceptions via DrainError.
+        task chains (A→B→C), then raises every failure the app reported since the last harness call.
 
-        Exceptions are collected via an exception recorder installed on ``app.task_bucket``
-        for the duration of the drain. The recorder fires from the task's done callback,
-        which guarantees that fast-completing tasks (those that finish between successive
-        ``pending_tasks()`` snapshots) are still captured — closing the snapshot-timing
-        window that the ``asyncio.wait`` iteration pattern cannot cover.
+        Failures reach the harness as they happen, from the task's done callback or the dispatch that caught them,
+        so a task that finishes between two ``pending_tasks()`` snapshots is still covered. A failure in the app's
+        Bus or Scheduler buckets (debounce, throttle and duration timers) that finishes after the drain surfaces at
+        a later harness call, or at harness exit.
 
         Args:
             timeout: Maximum seconds to wait.
 
         Raises:
-            DrainError: If any handler task raised a non-cancellation exception.
+            HandlerError: If a handler, job, error handler, predicate or task under the app raised.
                 When a timeout also occurs, this is the primary exception
                 raised, chained from a ``DrainTimeout`` so the handler crash
                 is visible as the root failure.
             DrainTimeout: If the drain does not reach quiescence within
-                ``timeout`` and no handler exceptions were collected.
+                ``timeout`` and no handler failed.
 
-        Both ``DrainError`` and ``DrainTimeout`` inherit from ``DrainFailure``,
-        so callers can catch either outcome uniformly with
-        ``except DrainFailure:``.
+        Catch ``(HandlerError, DrainTimeout)`` to handle either outcome.
 
         Note:
             Only ``app.task_bucket`` is drained. Tasks spawned by Bus-owned callbacks
@@ -686,111 +696,88 @@ class SimulationMixin:
         app = self._app
         assert app is not None, "drain called before app was initialized — is the harness active?"
         deadline = asyncio.get_running_loop().time() + timeout
-        collected_exceptions: list[tuple[str, BaseException]] = []
 
-        # Install an exception recorder on app.task_bucket for the duration of the drain.
-        # This captures exceptions from tasks that complete at any point during the drain,
-        # including fast-completing tasks that finish between pending_tasks() snapshots.
-        # The seen_tasks guard prevents double-counting if a task's done callbacks fire
-        # in an order that would otherwise expose the same exception twice.
-        seen_tasks: set[asyncio.Task] = set()
+        while True:
+            # Top-of-loop deadline guard: prevents infinite spin on perpetually-spawning handlers
+            if asyncio.get_running_loop().time() >= deadline:
+                self._raise_drain_timeout(timeout, bus_service, app)
 
-        def _recorder(task: asyncio.Task, exc: BaseException) -> None:
-            if task in seen_tasks:
-                return
-            seen_tasks.add(task)
-            collected_exceptions.append((task.get_name(), exc))
+            # Step 1: wait for bus dispatch queue to clear. Wrap await_dispatch_idle
+            # to translate its TimeoutError into our diagnostic.
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                self._raise_drain_timeout(timeout, bus_service, app)
+            try:
+                await bus_service.await_dispatch_idle(timeout=remaining)
+            except TimeoutError:
+                self._raise_drain_timeout(timeout, bus_service, app)
 
-        app.task_bucket.install_exception_recorder(_recorder)
-
-        try:
-            while True:
-                # Top-of-loop deadline guard: prevents infinite spin on perpetually-spawning handlers
-                if asyncio.get_running_loop().time() >= deadline:
-                    self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)
-
-                # Step 1: wait for bus dispatch queue to clear. Wrap await_dispatch_idle
-                # to translate its TimeoutError into our diagnostic.
+            # Step 2: wait for any pending tasks in the app's task_bucket. Their failures are reported
+            # to the harness from the bucket's done callback; awaiting here only paces the loop.
+            pending = app.task_bucket.pending_tasks()
+            if pending:
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
-                    self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)
-                try:
-                    await bus_service.await_dispatch_idle(timeout=remaining)
-                except TimeoutError:
-                    self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)
+                    self._raise_drain_timeout(timeout, bus_service, app)
+                _done, still_pending = await asyncio.wait(pending, timeout=remaining)
+                if still_pending:
+                    self._raise_drain_timeout(timeout, bus_service, app)
 
-                # Step 2: wait for any pending tasks in the app's task_bucket.
-                # Exceptions are collected via the recorder installed above — no per-task
-                # collection needed here. We still await the tasks to pace the loop.
-                pending = app.task_bucket.pending_tasks()
-                if pending:
-                    remaining = deadline - asyncio.get_running_loop().time()
-                    if remaining <= 0:
-                        self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)
-                    _done, still_pending = await asyncio.wait(pending, timeout=remaining)
-                    if still_pending:
-                        self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)
+            # Step 3: wait again for dispatch, which covers events the step-2 tasks sent
+            # (await_dispatch_idle counts each from send_event). Re-check the deadline first so
+            # an expired drain raises its own diagnostic rather than await_dispatch_idle's.
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                self._raise_drain_timeout(timeout, bus_service, app)
+            try:
+                await bus_service.await_dispatch_idle(timeout=remaining)
+            except TimeoutError:
+                self._raise_drain_timeout(timeout, bus_service, app)
 
-                # Step 3: wait again for dispatch, which covers events the step-2 tasks sent
-                # (await_dispatch_idle counts each from send_event). Re-check the deadline first so
-                # an expired drain raises its own diagnostic rather than await_dispatch_idle's.
-                remaining = deadline - asyncio.get_running_loop().time()
-                if remaining <= 0:
-                    self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)
-                try:
-                    await bus_service.await_dispatch_idle(timeout=remaining)
-                except TimeoutError:
-                    self._raise_drain_timeout(timeout, bus_service, app, collected_exceptions)
-
-                # Step 4: exit condition — both sides quiescent.
-                if not app.task_bucket.pending_tasks():
-                    if bus_service.is_dispatch_idle:
-                        # All quiescent; surface any collected exceptions.
-                        if collected_exceptions:
-                            raise DrainError(collected_exceptions)
-                        # Warn if bus-level tasks are still pending. These live in
-                        # bus_service.task_bucket and are NOT drained by this method —
-                        # only app.task_bucket tasks are visible. Bus-level tasks arise
-                        # from listeners registered directly at the Bus level (outside an
-                        # App), including debounce/throttle callbacks. If this warning
-                        # fires unexpectedly, route the listener through App-level
-                        # registration (self.bus.on_state_change inside an App) to make
-                        # it visible to the drain.
-                        bus_pending = bus_service.task_bucket.pending_tasks()
-                        if bus_pending:
-                            LOGGER.warning(
-                                "drain_task_bucket: drain is quiescent for app.task_bucket, "
-                                "but %d bus-level task(s) are still pending and were NOT drained: %s. "
-                                "Register listeners through App.bus to include them in the drain.",
-                                len(bus_pending),
-                                [t.get_name() for t in bus_pending],
-                            )
-                        return
-                # else: loop back for another pass
-        finally:
-            app.task_bucket.uninstall_exception_recorder(_recorder)
+            # Step 4: exit condition — both sides quiescent.
+            if not app.task_bucket.pending_tasks():
+                if bus_service.is_dispatch_idle:
+                    # All quiescent; surface any reported failures.
+                    self.raise_handler_failures()
+                    # Warn if bus-level tasks are still pending. These live in
+                    # bus_service.task_bucket and are NOT drained by this method —
+                    # only app.task_bucket tasks are visible. Bus-level tasks arise
+                    # from listeners registered directly at the Bus level (outside an
+                    # App), including debounce/throttle callbacks. If this warning
+                    # fires unexpectedly, route the listener through App-level
+                    # registration (self.bus.on_state_change inside an App) to make
+                    # it visible to the drain.
+                    bus_pending = bus_service.task_bucket.pending_tasks()
+                    if bus_pending:
+                        LOGGER.warning(
+                            "drain_task_bucket: drain is quiescent for app.task_bucket, "
+                            "but %d bus-level task(s) are still pending and were NOT drained: %s. "
+                            "Register listeners through App.bus to include them in the drain.",
+                            len(bus_pending),
+                            [t.get_name() for t in bus_pending],
+                        )
+                    return
+            # else: loop back for another pass
 
     def _raise_drain_timeout(
         self,
         timeout: float,
         bus_service: "BusService",
         app: "App | None",
-        collected_exceptions: "list[tuple[str, BaseException]]",
     ) -> None:
         """Build and raise a diagnostic DrainTimeout with pending task names and debounce hint.
 
-        When exceptions have already been collected, raises ``DrainError`` chained from
+        When the app has already reported failures, raises them (``HandlerError``) chained from
         the ``DrainTimeout`` so the handler crash is visible as the primary failure.
 
         Args:
             timeout: The drain timeout that elapsed.
             bus_service: The BusService instance to query for dispatch state.
             app: The app whose task_bucket to query (may be None).
-            collected_exceptions: Exceptions gathered by the recorder so far.
 
         Raises:
-            DrainError: When ``collected_exceptions`` is non-empty (chained from DrainTimeout).
-            DrainTimeout: When no exceptions were collected.
+            HandlerError: When the app reported failures (chained from DrainTimeout).
+            DrainTimeout: When it reported none.
         """
         task_names: list[str] = []
         if app is not None:
@@ -809,8 +796,9 @@ class SimulationMixin:
                 "than the handler's debounce window. Pass `timeout=` larger than your largest "
                 "debounce delay."
             )
-        if collected_exceptions:
-            drain_err = DrainError(collected_exceptions)
-            timeout_err = DrainTimeout(base)
-            raise drain_err from timeout_err
-        raise DrainTimeout(base)
+        timeout_err = DrainTimeout(base)
+        harness = self.require_harness()
+        failure = build_handler_failure(harness.hassette.take_failures(self.require_app(), FailureKind.RUNTIME))
+        if failure is not None:
+            raise failure from timeout_err
+        raise timeout_err

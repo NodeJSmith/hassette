@@ -31,6 +31,7 @@ from hassette.core.loop_watchdog import LoopWatchdog
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.websocket_service import WebsocketService
+from hassette.resources.base import Resource
 from hassette.resources.operations import start_children_and_wait
 from hassette.scheduler import Scheduler
 from hassette.scheduler.error_context import SchedulerErrorContext
@@ -39,14 +40,15 @@ from hassette.task_bucket import TaskBucket, make_task_factory
 from hassette.testing._harness_graph import DEPENDENCIES, STARTUP_ORDER
 from hassette.testing._harness_resources import (
     HarnessEventStreamService,
-    HarnessHassette,
     HarnessIntegrationService,
     HarnessStateProxy,
+    RecordingHassette,
 )
 from hassette.testing._harness_support import (
     Timeouts,
     collect_shutdown_errors,
     harness_dispatch,
+    run_error_handler,
 )
 from hassette.testing._reset import (
     reset_app_handler,
@@ -80,9 +82,9 @@ class HassetteHarness:
         self.unused_tcp_port = unused_tcp_port
         self._components: set[str] = set()
 
-        # HarnessHassette.__init__ calls enable_basic_logging() which sets propagate=False and clears handlers.
+        # RecordingHassette.__init__ calls enable_basic_logging() which sets propagate=False and clears handlers.
         # We restore propagate=True afterwards so pytest's caplog fixture can capture hassette log records.
-        self.hassette = HarnessHassette(config=self.config)
+        self.hassette = RecordingHassette(config=self.config)
         logging.getLogger(HASSETTE_LOGGER_NAME).propagate = True
         self._exit_stack = contextlib.AsyncExitStack()  # canonical cleanup registry for background-task starters
         self.api_mock: SimpleTestServer | None = None
@@ -546,10 +548,12 @@ class HassetteHarness:
                         listener_name=repr(cmd.listener),
                         event=cmd.event,
                     ),
-                    log_label=f"topic={cmd.topic}",
+                    hassette=self.hassette,
+                    source=cmd.listener.invoker.task_bucket,
+                    label=f"handler: {cmd.listener!r}",
                 )
 
-        mock_executor = make_stub_executor(_stub_execute, register_method="register_listener")
+        mock_executor = make_stub_executor(_stub_execute, register_method="register_listener", hassette=self.hassette)
         mock_executor.reconcile_registrations = AsyncMock()
         self.hassette._bus_service = self.hassette.add_child(
             BusService, stream=self.hassette._event_stream_service.receive_stream.clone(), executor=mock_executor
@@ -570,10 +574,12 @@ class HassetteHarness:
                         args=cmd.job.args,
                         kwargs=dict(cmd.job.kwargs),
                     ),
-                    log_label=f"job={cmd.job.name}",
+                    hassette=self.hassette,
+                    source=cmd.job._scheduler or self.hassette,
+                    label=f"job: {cmd.job.name}",
                 )
 
-        mock_executor = make_stub_executor(_stub_execute, register_method="register_job")
+        mock_executor = make_stub_executor(_stub_execute, register_method="register_job", hassette=self.hassette)
         self.hassette._scheduler_service = self.hassette.add_child(SchedulerService, executor=mock_executor)
         self.hassette._scheduler = self.hassette.add_child(Scheduler)
 
@@ -641,13 +647,20 @@ class HassetteHarness:
     }
 
 
-def make_stub_executor(dispatch: Callable[[Any], Awaitable[None]], *, register_method: str) -> AsyncMock:
+def make_stub_executor(
+    dispatch: Callable[[Any], Awaitable[None]], *, register_method: str, hassette: RecordingHassette
+) -> AsyncMock:
     """Build a mock `CommandExecutor` whose `execute` runs `dispatch` and whose register method returns fresh ids.
+
+    Its `invoke_error_handler` really runs the handler (predicate failures route there), reporting the handler's
+    failure to `hassette`. The call carries no listener or job, so the report's source is the handler's owner when
+    it is a bound method of a `Resource`, and `hassette` itself otherwise (see `RecordingHassette.take_failures()`).
 
     Args:
         dispatch: Awaited with each command passed to `execute`.
         register_method: Name of the registration method (e.g. `register_listener`) to stub with an
             incrementing id counter starting at 1.
+        hassette: Receives error-handler failure reports.
 
     Returns:
         The configured `AsyncMock(spec=CommandExecutor)`.
@@ -657,7 +670,13 @@ def make_stub_executor(dispatch: Callable[[Any], Awaitable[None]], *, register_m
     async def _register_stub(*_args: Any, **_kwargs: Any) -> int:
         return next(id_counter)
 
+    async def _invoke_error_handler(handler: Callable[..., Any], ctx: Any) -> None:
+        owner = getattr(handler, "__self__", None)
+        source = owner if isinstance(owner, Resource) else hassette
+        await run_error_handler(handler, ctx, hassette=hassette, source=source)
+
     mock_executor = AsyncMock(spec=CommandExecutor)
     mock_executor.execute = AsyncMock(side_effect=dispatch)
+    mock_executor.invoke_error_handler = AsyncMock(side_effect=_invoke_error_handler)
     setattr(mock_executor, register_method, AsyncMock(side_effect=_register_stub))
     return mock_executor

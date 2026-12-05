@@ -31,7 +31,7 @@ from hassette.resources.shutdown_deadline import (
     elapsed_since,
 )
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome, merge_outcomes
-from hassette.types.enums import ResourceRole
+from hassette.types.enums import FailureKind, ResourceRole
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX
 
 from .mixins import LifecycleMixin
@@ -511,6 +511,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
             outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
         except Exception as exc:
             self.lifecycle_logger.exception("Error during cleanup: %s %s", type(exc).__name__, exc)
+            self.hassette.report_failure(self, exc, FailureKind.TEARDOWN, label=f"cleanup: {self.unique_name}")
             reason = f"{self.unique_name}: cleanup() raised {type(exc).__name__}"
             outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
         self.lifecycle_logger.debug(
@@ -533,6 +534,9 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
                 await self._on_children_stopped()
             except Exception as exc:
                 self.lifecycle_logger.exception("Error during _on_children_stopped: %s %s", type(exc).__name__, exc)
+                self.hassette.report_failure(
+                    self, exc, FailureKind.TEARDOWN, label=f"_on_children_stopped: {self.unique_name}"
+                )
                 reason = f"{self.unique_name}: _on_children_stopped() raised {type(exc).__name__}"
                 outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
 

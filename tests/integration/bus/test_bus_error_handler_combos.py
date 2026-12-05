@@ -9,6 +9,7 @@ Covers gaps in the test matrix:
 
 from typing import TYPE_CHECKING, cast
 
+import pytest
 from whenever import SYSTEM_TZ, ZonedDateTime
 
 from hassette.app.app import App
@@ -16,7 +17,7 @@ from hassette.app.app_config import AppConfig
 from hassette.bus.error_context import BusErrorContext
 from hassette.events import HassStateDict, RawStateChangeEvent
 from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent, HassetteSimpleEvent
-from hassette.testing import AppTestHarness, HassetteHarness, make_state_dict, wait_for
+from hassette.testing import AppTestHarness, HandlerError, HassetteHarness, make_state_dict, wait_for
 from tests.support.helpers import settle
 
 from .conftest import (
@@ -476,7 +477,8 @@ async def test_on_homeassistant_start_on_error_passthrough() -> None:
             await errors.record(self.hassette, ctx)
 
     async with AppTestHarness(HaStartErrorApp, config={"instance_name": "ha_start_error_app"}) as harness:
-        await harness.simulate_homeassistant_start()
+        with pytest.raises(HandlerError):
+            await harness.simulate_homeassistant_start()
         await errors.wait()
         await settle()
 
@@ -500,7 +502,8 @@ async def test_on_hassette_service_failed_on_error_passthrough() -> None:
             await errors.record(self.hassette, ctx)
 
     async with AppTestHarness(ServiceFailedErrorApp, config={"instance_name": "service_failed_error_app"}) as harness:
-        await harness.simulate_hassette_service_failed("SyntheticErrorPassthroughService")
+        with pytest.raises(HandlerError):
+            await harness.simulate_hassette_service_failed("SyntheticErrorPassthroughService")
         await errors.wait()
         await settle()
 
@@ -526,7 +529,8 @@ async def test_on_websocket_connected_on_error_passthrough() -> None:
     async with AppTestHarness(
         WebsocketConnectedErrorApp, config={"instance_name": "websocket_connected_error_app"}
     ) as harness:
-        await harness.simulate_websocket_connected()
+        with pytest.raises(HandlerError):
+            await harness.simulate_websocket_connected()
         await errors.wait()
         await settle()
 
@@ -548,7 +552,8 @@ async def test_on_app_running_on_error_passthrough() -> None:
             await errors.record(self.hassette, ctx)
 
     async with AppTestHarness(AppRunningErrorApp, config={"instance_name": "app_running_error_app"}) as harness:
-        await harness.simulate_app_running()
+        with pytest.raises(HandlerError):
+            await harness.simulate_app_running()
         await errors.wait()
         await settle()
 

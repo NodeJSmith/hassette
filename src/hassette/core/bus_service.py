@@ -33,6 +33,7 @@ from hassette.events import AnyEvent, HassPayload, RawStateChangeEvent
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.schemas.live_counts import LiveCounts
+from hassette.types.enums import FailureKind
 from hassette.utils.exception_utils import exception_message
 from hassette.utils.func_utils import describe_predicate
 from hassette.utils.hass_utils import split_entity_id, valid_entity_id
@@ -556,6 +557,9 @@ class BusService(Service):
         Shared by main dispatch and the duration-hold paths so a broken recorder can never
         crash a dispatch loop or a spawned timer task.
         """
+        self.hassette.report_failure(
+            listener.invoker.task_bucket, exc, FailureKind.RUNTIME, label=f"predicate: {listener!r}"
+        )
         try:
             self._record_predicate_failure(listener, topic, event, exc, start_ts, is_synthetic=is_synthetic)
         except Exception:

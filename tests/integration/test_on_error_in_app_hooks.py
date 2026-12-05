@@ -11,7 +11,7 @@ from hassette.app.app_config import AppConfig
 from hassette.bus.error_context import BusErrorContext
 from hassette.exceptions import DuplicateListenerError
 from hassette.scheduler.error_context import SchedulerErrorContext
-from hassette.testing import AppTestHarness, wait_for
+from hassette.testing import AppTestHarness, HandlerError, wait_for
 from hassette.types.types import IfExistsPolicy
 from tests.support.scheduler_dispatch_helpers import get_job_by_name
 
@@ -69,7 +69,8 @@ async def test_bus_on_error_from_init_hook_fires(app_cls: type[ErrorHandlerApp])
     async with AppTestHarness(app_cls, config=HOOK_APP_CONFIG) as harness:
         await harness.set_state("light.kitchen", "off")
 
-        await harness.simulate_state_change("light.kitchen", old_value="off", new_value="on")
+        with pytest.raises(HandlerError):
+            await harness.simulate_state_change("light.kitchen", old_value="off", new_value="on")
 
         await wait_for(lambda: len(harness.app.bus_errors) == 1, desc="bus on_error handler fired")
         assert str(harness.app.bus_errors[0].exception) == "handler failed"
@@ -83,7 +84,8 @@ async def test_scheduler_on_error_from_init_hook_fires(app_cls: type[ErrorHandle
         assert job.next_run is not None
         harness.freeze_time(job.next_run.add(seconds=1))
 
-        await harness.trigger_due_jobs()
+        with pytest.raises(HandlerError):
+            await harness.trigger_due_jobs()
 
         await wait_for(lambda: len(harness.app.scheduler_errors) == 1, desc="scheduler on_error handler fired")
         assert str(harness.app.scheduler_errors[0].exception) == "job failed"

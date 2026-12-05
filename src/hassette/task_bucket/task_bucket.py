@@ -16,6 +16,7 @@ from hassette.exceptions import TaskBucketSealedError
 from hassette.resources.base import Resource, register_task_bucket_factory
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.shutdown_deadline import elapsed_since
+from hassette.types.enums import FailureKind
 from hassette.types.types import CoroLikeT
 from hassette.utils.func_utils import is_async_callable
 from hassette.utils.loop_guard import guard_not_in_event_loop
@@ -30,13 +31,6 @@ T = TypeVar("T")
 P = ParamSpec("P")
 R = TypeVar("R")
 
-ExceptionRecorderT = Callable[[asyncio.Task[Any], BaseException], None]
-"""Callback signature for recording task exceptions during drain.
-
-Called by ``TaskBucket._done`` when a tracked task completes with a
-non-cancellation exception. See :meth:`TaskBucket.install_exception_recorder`.
-"""
-
 
 class TaskBucket(Resource):
     """Track and clean up a set of tasks for a service/app."""
@@ -46,9 +40,6 @@ class TaskBucket(Resource):
     _tasks: "set[asyncio.Task[Any]]"
 
     _sync_executor: "SyncExecutor"
-
-    _exception_recorders: "list[ExceptionRecorderT]"
-    """List of recorders called for each non-CancelledError task exception."""
 
     _slots: "asyncio.Semaphore | None"
     """Concurrency gate for ``spawn()``-ed work, or ``None`` when unbounded (the default)."""
@@ -85,7 +76,6 @@ class TaskBucket(Resource):
         super().__init__(hassette, parent=parent)
         self._slots = asyncio.Semaphore(max_tasks) if max_tasks is not None else None
         self._tasks = set()
-        self._exception_recorders = []
         self._sync_executor = sync_executor
         self._sealed = False
         mark_ready(self, reason="TaskBucket initialized")
@@ -171,50 +161,11 @@ class TaskBucket(Resource):
                 return  # noqa: ASYNC104
             if exc:
                 self.logger.error("[%s] task %s crashed", self.unique_name, done_task.get_name(), exc_info=exc)
-                for recorder in list(self._exception_recorders):
-                    try:
-                        recorder(done_task, exc)
-                    except Exception:
-                        self.logger.exception(
-                            "[%s] exception recorder failed for task %s",
-                            self.unique_name,
-                            done_task.get_name(),
-                        )
+                # after the log line: an override that raises here loses only the report, not the crash log
+                self.hassette.report_failure(self, exc, FailureKind.RUNTIME, label=f"task: {done_task.get_name()}")
 
         task.add_done_callback(lambda done_task: self._tasks.discard(done_task))
         task.add_done_callback(_done)
-
-    def install_exception_recorder(self, recorder: "ExceptionRecorderT") -> None:
-        """Install a callback that is called for each non-CancelledError task exception.
-
-        Called from the task's done callback, after the error is logged.
-        The recorder receives the completed task and the exception.
-
-        Intended for test infrastructure (e.g., AppTestHarness drain) that needs to
-        collect task exceptions regardless of whether the task completed during a
-        ``asyncio.wait`` call or between iterations.
-
-        Multiple recorders may be installed; all are called in installation order
-        (FIFO) when an exception occurs.
-
-        Args:
-            recorder: Callable ``(task, exc) -> None`` invoked on each non-cancellation
-                exception.
-        """
-        self._exception_recorders.append(recorder)
-
-    def uninstall_exception_recorder(self, recorder: "ExceptionRecorderT") -> None:
-        """Remove a previously installed exception recorder.
-
-        Safe to call even if the recorder was never installed — it is a no-op in
-        that case. Removes the first occurrence; assumes each installed recorder
-        is a distinct callable.
-
-        Args:
-            recorder: The recorder callable to remove.
-        """
-        with contextlib.suppress(ValueError):
-            self._exception_recorders.remove(recorder)
 
     def spawn(self, coro: CoroLikeT[T], *, name: str | None = None) -> asyncio.Task[T]:
         """Create and track a new task.

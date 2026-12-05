@@ -23,7 +23,7 @@ from hassette.exceptions import LifecycleReentryError, RestartRefusedError
 from hassette.resources.mixins import LifecycleMixin
 from hassette.resources.shutdown_deadline import elapsed_since, format_bound, shutdown_hook_bound
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome, merge_outcomes
-from hassette.types.enums import TERMINAL_STATUSES, ResourceRole
+from hassette.types.enums import TERMINAL_STATUSES, FailureKind, ResourceRole
 
 if typing.TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -670,6 +670,9 @@ async def _run_shutdown_coordinator(resource: "LifecycleMixin") -> ShutdownOutco
             outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown body was cancelled")
         except Exception as exc:
             resource.lifecycle_logger.exception("Shutdown body for %s raised", resource.unique_name)
+            resource.hassette.report_failure(
+                resource, exc, FailureKind.TEARDOWN, label=f"shutdown body: {resource.unique_name}"
+            )
             outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown body raised {type(exc).__name__}")
 
         if pending_initializer is not None:
@@ -692,6 +695,9 @@ async def _run_shutdown_coordinator(resource: "LifecycleMixin") -> ShutdownOutco
         # invariant coordinate_initialize() relies on for its RestartRefusedError guard holds
         # even when the coordinator itself fails outside the body.
         resource.lifecycle_logger.exception("Shutdown coordinator for %s raised", resource.unique_name)
+        resource.hassette.report_failure(
+            resource, exc, FailureKind.TEARDOWN, label=f"shutdown coordinator: {resource.unique_name}"
+        )
         outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown coordinator raised {type(exc).__name__}")
         existing = resource._shutdown_outcome
         if existing is not None:

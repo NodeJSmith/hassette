@@ -24,6 +24,7 @@ from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outc
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
 from hassette.task_bucket import TaskBucket, make_task_factory
+from hassette.types.enums import FailureKind
 from hassette.utils.service_utils import (
     WaveOutcome,
     WaveResult,
@@ -517,6 +518,25 @@ class Hassette(HassetteAccessorsMixin, Resource):
     def report_service_failure(self, service: "Service", exc: BaseException) -> None:
         """Route a post-handoff service failure, never awaiting (spec 134 D8); the seam harnesses replace."""
         route_service_failure(self, service, exc)
+
+    def report_failure(self, source: Resource, exc: BaseException, kind: FailureKind, *, label: str = "") -> None:
+        """Observe a user failure that a framework site caught and did not re-raise. A no-op here.
+
+        An observation hook for the test harness, which overrides it to fail the test with ``exc``. Each site keeps
+        its own log line, so production needs nothing from the report. Called synchronously from done callbacks and
+        teardown, so an override must never await or raise.
+
+        Report only where the exception stops propagating, never where it is re-raised: a failure re-raised to a
+        caller (an initialization failure to the ``start()`` joiner) is that caller's to surface.
+
+        Args:
+            source: The resource whose work failed: the task bucket a task crashed in, the resource whose shutdown
+                step raised.
+            exc: The original exception.
+            kind: When it happened, which decides when the harness reads it.
+            label: What failed, as ``<what>: <name>`` (``task: <task name>``, ``job: <job name>``), for the harness's
+                note on the exception. Empty means the source's name.
+        """
 
     def _raise_if_fatal_shutdown(self) -> None:
         """Raise FatalError (after a CRITICAL log) if a fatal reason was recorded.

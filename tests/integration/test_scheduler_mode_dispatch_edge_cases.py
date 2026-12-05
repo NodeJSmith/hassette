@@ -27,7 +27,7 @@ import hassette.utils.date_utils as date_utils
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.scheduler import Job
-from hassette.testing import AppTestHarness, wait_for
+from hassette.testing import AppTestHarness, HandlerError, wait_for
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.scheduler_dispatch_helpers import (
     freeze_and_dispatch,
@@ -136,6 +136,13 @@ async def test_trigger_error_runs_current_fire_then_completes_job() -> None:
 
         still_registered = harness.app.scheduler.list_jobs()
         assert any(j is job for j in still_registered), "Job should remain registered after a trigger error"
+
+        # The trigger's exception reaches the test at the next harness call, named after the job.
+        with pytest.raises(HandlerError) as info:
+            await harness.drain_task_bucket()
+        (exc,) = info.value.exceptions
+        assert isinstance(exc, RuntimeError)
+        assert exc.__notes__ == ["trigger: bad_trigger_job"]
 
 
 # Dequeued race: in-lock re-check prevents spurious re-push

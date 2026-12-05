@@ -104,6 +104,7 @@ def wire_root_fields(hassette: MagicMock) -> None:
 
     # Service failure reports are synchronous; a no-op like the harness's.
     hassette.report_service_failure = MagicMock(return_value=None)
+    hassette.report_failure = MagicMock(return_value=None)
 
 
 def wire_config(

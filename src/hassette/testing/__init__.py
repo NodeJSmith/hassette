@@ -33,19 +33,17 @@ from .app_harness import AppTestHarness as AppTestHarness
 from .build_harness import build_harness as build_harness
 from .config import make_test_config as make_test_config
 from .event_capture import EventCapture as EventCapture
-from .exceptions import DrainError as DrainError
-from .exceptions import DrainFailure as DrainFailure
 from .exceptions import DrainTimeout as DrainTimeout
+from .exceptions import HandlerError as HandlerError
 from .recording_api import RecordingApi as RecordingApi
 
 __all__ = [
     "ApiCall",
     "AppConfigurationError",
     "AppTestHarness",
-    "DrainError",
-    "DrainFailure",
     "DrainTimeout",
     "EventCapture",
+    "HandlerError",
     "HassetteHarness",
     "RecordingApi",
     "build_harness",

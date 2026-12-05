@@ -2,21 +2,21 @@
 
 Two isolation mechanisms protect test state. Each targets a different scope.
 
-## DrainFailure Exception Hierarchy
+## Handler and Drain Exceptions
 
-`DrainFailure` catches any drain-related failure from a `simulate_*` call that does not settle cleanly. Two concrete subclasses distinguish the failure mode.
+A `simulate_*` call that doesn't settle cleanly raises one of two exceptions.
 
-`DrainError` fires when handler tasks raise non-cancellation exceptions during drain. Its `task_exceptions` attribute is a `list[tuple[str, BaseException]]`, one entry per failed task.
+`HandlerError` fires when a handler, job, or task the app spawned raised. It is an `ExceptionGroup` of the original exceptions, one member per failure, each noted with what failed. [How App Failures Reach the Test](harness.md#how-app-failures-reach-the-test) lists the notes and the other places a `HandlerError` can come from.
 
-`DrainTimeout` fires when the drain does not reach quiescence within the deadline. The exception message includes pending task names and a debounce hint when applicable.
+`DrainTimeout` fires when the drain does not reach quiescence within the deadline. The exception message includes pending task names and a debounce hint when applicable. When handlers also failed, `HandlerError` is raised instead, chained from the `DrainTimeout`.
 
-`DrainTimeout` does not inherit from `TimeoutError`. Test code catches `DrainTimeout` or `DrainFailure` around `simulate_*` calls, not `TimeoutError`.
+Neither inherits from the other, and `DrainTimeout` does not inherit from `TimeoutError`. Test code catches `(HandlerError, DrainTimeout)` around `simulate_*` calls to handle either outcome.
 
 ```python
 --8<-- "pages/testing/snippets/testing_drain_exceptions.py"
 ```
 
-Harness startup timeouts raise `TimeoutError`, not a `DrainFailure` subclass. A startup timeout fires when `on_initialize()` exceeds its deadline. [Test Harness Reference](harness.md) covers startup lifecycle.
+A harness startup that doesn't finish raises `TimeoutError`, not `DrainTimeout`, and a startup that fails raises the original exception. [Testing Startup Failures](harness.md#testing-startup-failures) covers both.
 
 ## Same-Class Concurrency (Always Applies)
 

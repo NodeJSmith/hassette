@@ -8,7 +8,7 @@ from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.types.types import CoroLikeT
 
 if typing.TYPE_CHECKING:
-    from hassette.types.enums import ResourceRole
+    from hassette.types.enums import FailureKind, ResourceRole
 
 
 class _TaskBucketP(Protocol):
@@ -34,6 +34,8 @@ class _HassetteP(Protocol):
     loop_thread_id: int | None
 
     async def send_event(self, event: Any) -> None: ...
+
+    def report_failure(self, source: Any, exc: BaseException, kind: "FailureKind", *, label: str = "") -> None: ...
 
 
 # shim for typing only - LifecycleMixin needs these attributes to be present

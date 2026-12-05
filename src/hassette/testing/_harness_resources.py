@@ -1,8 +1,10 @@
 """Resource subclasses the test harness runs in place of their production counterparts."""
 
 from collections.abc import Coroutine
+from dataclasses import dataclass
 from typing import Any, TypeVar
 
+from hassette.config import HassetteConfig
 from hassette.core.core import Hassette
 from hassette.core.event_stream_service import EventStreamService
 from hassette.core.integration_service import IntegrationService
@@ -11,20 +13,48 @@ from hassette.core.state_proxy import StateProxy
 from hassette.integration.declarations import Declaration, EntityState
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
+from hassette.types.enums import FailureKind
 
 T = TypeVar("T")
 
 
-class HarnessHassette(Hassette):
-    """Thin Hassette subclass for use in the test harness.
+@dataclass(frozen=True)
+class FailureReport:
+    """One failure reported to ``RecordingHassette.report_failure()``."""
+
+    source: Resource
+    """The resource whose work failed."""
+
+    exc: BaseException
+    """The original exception."""
+
+    kind: FailureKind
+    """When it happened, which decides when ``AppTestHarness`` reads it."""
+
+    label: str
+    """What failed, as ``<what>: <name>``; ``AppTestHarness`` notes it on the exception."""
+
+
+class RecordingHassette(Hassette):
+    """Hassette subclass the test harness runs: it collects failure reports and skips startup waits.
 
     Overrides these methods to make the harness lifecycle work:
     - should_skip_dependency_check: prevents startup from blocking on unmet deps.
     - wait_for_ready: returns True immediately so services do not deadlock during
       harness-controlled startup.
-    - report_service_failure: a no-op, so a required service failing in a shared harness
-      never latches a fatal reason or requests shutdown for the tests that follow.
+    - report_failure: collects each reported failure (once per exception object) for ``take_failures()``.
+    - report_service_failure: collects the failure through ``report_failure()`` instead of routing it, so a
+      required service failing in a shared harness never latches a fatal reason or requests shutdown.
+
+    A standalone ``HassetteHarness`` collects but never reads, so its reports stay here until it is discarded.
     """
+
+    failure_reports: list[FailureReport]
+    """Failures reported and not yet taken, in report order."""
+
+    def __init__(self, config: HassetteConfig) -> None:
+        super().__init__(config)
+        self.failure_reports = []
 
     def should_skip_dependency_check(self) -> bool:
         return True
@@ -48,8 +78,30 @@ class HarnessHassette(Hassette):
         """
         return True
 
+    def report_failure(self, source: Resource, exc: BaseException, kind: FailureKind, *, label: str = "") -> None:
+        """Collect the report, ignoring an exception object already collected (one task awaiting another)."""
+        if any(report.exc is exc for report in self.failure_reports):
+            return
+        self.failure_reports.append(FailureReport(source, exc, kind, label or source.unique_name))
+
     def report_service_failure(self, service: Service, exc: BaseException) -> None:
-        """Ignore the report: the service's own status (FAILED or CRASHED) still records the failure."""
+        """Collect the failure as a ``RUNTIME`` report, unless shutdown has begun.
+
+        Mirrors ``route_service_failure()``, which doesn't treat a failure after shutdown began as one.
+        """
+        if self.shutdown_event.is_set() or self.fatal_shutdown_reason is not None:
+            return
+        self.report_failure(service, exc, FailureKind.RUNTIME, label=f"service: {service.unique_name}")
+
+    def take_failures(self, owner: Resource, kind: FailureKind) -> list[FailureReport]:
+        """Remove and return the ``kind`` reports whose source is ``owner`` or sits under it, in report order.
+
+        Reports whose source is this ``Hassette`` itself are taken too: they come from user code the harness couldn't
+        attribute to an owner (an error handler that isn't a resource's bound method; see ``make_stub_executor()``).
+        """
+        taken = [r for r in self.failure_reports if r.kind is kind and (r.source is self or is_under(r.source, owner))]
+        self.failure_reports = [r for r in self.failure_reports if not any(r is t for t in taken)]
+        return taken
 
 
 class HarnessStateProxy(StateProxy):
@@ -67,7 +119,7 @@ class HarnessStateProxy(StateProxy):
 class HarnessEventStreamService(EventStreamService):
     """EventStreamService variant that suppresses close_streams() for test harness reuse.
 
-    Module-scoped fixtures share a single HarnessHassette across many tests. Some test
+    Module-scoped fixtures share a single RecordingHassette across many tests. Some test
     scenarios trigger ``hassette.shutdown()``, which normally closes the anyio memory streams
     inside ``EventStreamService``. Closed streams cannot be reopened, so subsequent tests in
     the same module would receive ``ClosedResourceError`` on every ``send_event`` call.
@@ -112,3 +164,15 @@ class HarnessIntegrationService(IntegrationService):
 
     async def persist_state(self, instance: InstanceKey, declaration: Declaration, state: EntityState) -> None:
         pass
+
+
+def is_under(resource: Resource, owner: Resource) -> bool:
+    """Whether ``resource`` is ``owner`` or has it on its parent chain."""
+    current: Resource | None = resource
+    while current is not None:
+        if current is owner:
+            return True
+        if current.parent is current:
+            return False
+        current = current.parent
+    return False

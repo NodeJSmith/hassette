@@ -10,6 +10,8 @@ timeout.
 import asyncio
 import contextlib
 
+import pytest
+
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.testing import AppTestHarness
@@ -93,24 +95,26 @@ class _SlowCancelJobsApp(_ParallelWorkApp):
 
 
 async def test_a_job_slow_to_cancel_does_not_keep_other_jobs_running() -> None:
-    async with AppTestHarness(_SlowCancelJobsApp, config={"instance_name": "slow_cancel_jobs_app"}) as harness:
-        app = harness.app
-        app.hassette.config.lifecycle.shutdown_timeout_seconds = SHUTDOWN_HOOK_TIMEOUT_SECONDS
-        # trigger_due_jobs dispatches one job at a time, so dispatch each job in its own task instead.
-        dispatches = [
-            asyncio.create_task(harness.require_harness().scheduler_service.run_job_with_guard(job))
-            for job in app.scheduler.list_jobs()
-        ]
-        try:
-            await asyncio.wait_for(app.slow_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-            await asyncio.wait_for(app.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    # The app is shut down past its hook bound on purpose, so the harness exit reports the timed-out hook.
+    with pytest.raises(ExceptionGroup, match="TIMED_OUT"):  # noqa: PT012 - harness exit raises
+        async with AppTestHarness(_SlowCancelJobsApp, config={"instance_name": "slow_cancel_jobs_app"}) as harness:
+            app = harness.app
+            app.hassette.config.lifecycle.shutdown_timeout_seconds = SHUTDOWN_HOOK_TIMEOUT_SECONDS
+            # trigger_due_jobs dispatches one job at a time, so dispatch each job in its own task instead.
+            dispatches = [
+                asyncio.create_task(harness.require_harness().scheduler_service.run_job_with_guard(job))
+                for job in app.scheduler.list_jobs()
+            ]
+            try:
+                await asyncio.wait_for(app.slow_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+                await asyncio.wait_for(app.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-            await asyncio.wait_for(app.shutdown(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+                await asyncio.wait_for(app.shutdown(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-            assert app.cancelled.is_set(), "a job slow to cancel kept another job's invocation running"
-        finally:
-            for dispatch in dispatches:
-                dispatch.cancel()
-            await asyncio.wait_for(
-                asyncio.gather(*dispatches, return_exceptions=True), timeout=HANG_GUARD_TIMEOUT_SECONDS
-            )
+                assert app.cancelled.is_set(), "a job slow to cancel kept another job's invocation running"
+            finally:
+                for dispatch in dispatches:
+                    dispatch.cancel()
+                await asyncio.wait_for(
+                    asyncio.gather(*dispatches, return_exceptions=True), timeout=HANG_GUARD_TIMEOUT_SECONDS
+                )

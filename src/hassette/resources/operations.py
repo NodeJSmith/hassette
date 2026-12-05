@@ -12,6 +12,7 @@ from contextlib import suppress
 from hassette.resources.lifecycle import create_lifecycle_task, handle_failed, init_failure_log_level, start
 from hassette.resources.shutdown_deadline import format_bound, shutdown_hook_bound, tighten_shutdown_deadline
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome, merge_outcomes
+from hassette.types.enums import FailureKind
 from hassette.utils.service_utils import WaveOutcome, describe_children, describe_wave_causes, wait_for_wave
 
 if typing.TYPE_CHECKING:
@@ -119,6 +120,9 @@ async def run_hooks(
         except Exception as exc:
             if continue_on_error:
                 resource.lifecycle_logger.error("Error during shutdown: %s %s", type(exc).__name__, exc)
+                resource.hassette.report_failure(
+                    resource, exc, FailureKind.TEARDOWN, label=f"shutdown hook: {resource.unique_name}"
+                )
                 with suppress(Exception):
                     await handle_failed(resource, exc)
                 handled.append(exc)
@@ -215,6 +219,10 @@ async def shutdown_batch(resource: "Resource", batch: "list[Resource]", *, deadl
     for child, result in zip(batch, results, strict=True):
         if isinstance(result, BaseException):
             resource.lifecycle_logger.error("Child %s shutdown failed: %s", child.unique_name, result)
+            if isinstance(result, Exception):
+                child.hassette.report_failure(
+                    child, result, FailureKind.TEARDOWN, label=f"shutdown: {child.unique_name}"
+                )
             if (stored := child.shutdown_outcome) is not None:
                 outcomes.append(stored)
             outcomes.append(incomplete_outcome(f"{child.unique_name}'s shutdown raised {type(result).__name__}"))

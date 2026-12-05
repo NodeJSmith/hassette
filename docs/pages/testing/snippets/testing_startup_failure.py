@@ -1,5 +1,3 @@
-import logging
-
 import pytest
 
 from hassette.app import App, AppConfig
@@ -15,14 +13,9 @@ class GarageDoor(App[GarageDoorConfig]):
         raise RuntimeError("cover.garage_door is not configured")
 
 
-async def test_initialize_failure_times_out(caplog):
-    caplog.set_level(logging.ERROR)
-
-    with pytest.raises(TimeoutError):
+async def test_initialize_failure_raises_original_error():
+    with pytest.raises(RuntimeError, match="cover.garage_door is not configured"):
         async with AppTestHarness(
             GarageDoor, config={"instance_name": "garage_door"}
         ):
             pass
-
-    # The exception raised in on_initialize appears in the log output
-    assert "cover.garage_door is not configured" in caplog.text

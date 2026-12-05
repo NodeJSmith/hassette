@@ -284,11 +284,10 @@ the job trigger does not drain the downstream handler tasks itself.
 
 Without the drain, the handler task may still be pending at the assertion.
 
-`drain_task_bucket()` raises `DrainTimeout` or `DrainError`, both subclasses
-of `DrainFailure` (`from hassette.testing import DrainTimeout, DrainError,
-DrainFailure`). The `simulate_*` methods raise the same exceptions; see
-[Timeouts](#timeouts). When debounced handlers are involved, pass a
-`timeout=` larger than the debounce window.
+`drain_task_bucket()` raises `DrainTimeout` or `HandlerError`
+(`from hassette.testing import DrainTimeout, HandlerError`). The `simulate_*`
+methods raise the same exceptions; see [Timeouts](#timeouts). When debounced
+handlers are involved, pass a `timeout=` larger than the debounce window.
 
 ### Timeouts
 
@@ -305,8 +304,9 @@ bucket are quiescent.
 | Exception | Meaning |
 |---|---|
 | `DrainTimeout` | Handlers did not finish within the deadline |
-| `DrainError` | One or more handlers raised an exception |
-| `DrainFailure` | Base class; catches both of the above |
+| `HandlerError` | One or more handlers, jobs or tasks raised an exception |
+
+Catch `(HandlerError, DrainTimeout)` to handle either outcome.
 
 When tasks include debounce handlers, the `timeout=` value should exceed the
 debounce window. [Concurrency](concurrency.md) covers task chain draining in
@@ -456,16 +456,52 @@ raises `AppConfigurationError` the same way:
 
 ## Testing Startup Failures
 
-When `on_initialize()` raises, the harness startup times out with a plain
-`TimeoutError`. This is distinct from `DrainTimeout`, which surfaces only from
-`simulate_*` methods and `drain_task_bucket()`.
-
-The original exception is not attached to the `TimeoutError`. It appears in
-the log output, where pytest's `caplog` fixture captures it:
+When `on_initialize()` raises, `async with AppTestHarness(...)` raises that
+same exception, with a note naming the app. `pytest.raises()` matches it by
+its own type. An `on_initialize()` that never finishes raises `TimeoutError`
+after 5 seconds instead, naming the app and its status:
 
 ```python
 --8<-- "pages/testing/snippets/testing_startup_failure.py"
 ```
+
+## How App Failures Reach the Test
+
+A failure in the app fails the test even when nothing in the test checks for
+it. What the test sees depends on when the failure happened:
+
+| When it failed | Raised from | Raised as |
+|---|---|---|
+| Startup (`on_initialize()` and the hooks around it) | `async with AppTestHarness(...)` | The original exception |
+| A handler, scheduled job, predicate, error handler, or task the app spawned | The `simulate_*` call, `drain_task_bucket()` or `trigger_due_jobs()` that ran it, or harness exit when no call did | `HandlerError` |
+| Teardown (`on_shutdown()`, closing the app's store, its children) on a clean exit | Harness exit | `ExceptionGroup("errors during AppTestHarness teardown", ...)` |
+
+`HandlerError` is an `ExceptionGroup` of the original exceptions, so pytest
+prints every traceback. It is raised even for one failure. Each member carries
+one note naming what failed: `handler: <listener>`, `job: <job name>`,
+`task: <task name>`, `predicate: <listener or job>`, `trigger: <job name>`,
+`error handler: <function>`, or `service: <service>`. Match one failure by its
+own type with `pytest.RaisesGroup(ValueError)` (see
+[the drain example](concurrency.md#handler-and-drain-exceptions)), or handle
+members with `except* ValueError`. `except* HandlerError` isn't allowed:
+Python forbids `except*` on a group type.
+
+An error handler registered with `on_error=` still runs, but the failure still
+fails the test, as it is still recorded as a failure in production. Assert on
+what the error handler did inside `pytest.raises(HandlerError)`.
+
+A `pytest.fail()` or `pytest.skip()` called inside a handler can't join a
+group, so it is raised as is, carrying the other failures as notes.
+
+Handler failures the drain didn't wait for, such as a debounced or delayed
+handler that finished later, surface at the next harness call or at exit.
+At exit, the harness waits for the app's work to finish first; a timer that
+still hasn't fired by then is not checked.
+
+When the test body itself raised, the body's exception stays the one pytest
+reports. Each teardown failure, and any handler failure no call raised, is
+attached to it as a note with its traceback. The same holds when startup
+fails: a teardown failure becomes a note on the startup exception.
 
 ## Harness Constructor and Properties
 

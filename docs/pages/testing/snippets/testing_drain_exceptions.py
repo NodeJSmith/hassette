@@ -1,48 +1,41 @@
-from hassette.testing import (
-    AppTestHarness,
-    DrainError,
-    DrainFailure,
-    DrainTimeout,
-)
+import pytest
 
-from my_apps.motion_lights import MotionLights
+from hassette.app import App, AppConfig
+from hassette.testing import AppTestHarness, DrainTimeout, HandlerError
 
 
-async def test_drain_exception_handling():
-    async with AppTestHarness(
-        MotionLights,
-        config={
-            "instance_name": "motion_lights",
-            "motion_entity": "binary_sensor.motion",
-            "light_entity": "light.kitchen",
-        },
-    ) as harness:
+class ThermostatConfig(AppConfig):
+    pass
+
+
+class Thermostat(App[ThermostatConfig]):
+    async def on_initialize(self):
+        await self.bus.on_state_change(
+            "sensor.living_room", handler=self.on_temperature, name="temperature"
+        )
+
+    async def on_temperature(self):
+        raise ValueError("setpoint out of range")
+
+
+async def test_handler_failure_matched_by_original_type():
+    async with AppTestHarness(Thermostat, config={"instance_name": "thermostat"}) as harness:
+        with pytest.RaisesGroup(ValueError):
+            await harness.simulate_state_change(
+                "sensor.living_room", old_value="20", new_value="35"
+            )
+
+
+async def test_either_drain_outcome():
+    async with AppTestHarness(Thermostat, config={"instance_name": "thermostat"}) as harness:
         try:
             await harness.simulate_state_change(
-                "binary_sensor.motion", old_value="off", new_value="on"
+                "sensor.living_room", old_value="20", new_value="35"
             )
-        except DrainFailure:
-            # Catch any drain failure with a single except clause.
-            # Inspect the type to distinguish cause:
-            raise
-
-
-async def test_drain_specific_handling():
-    async with AppTestHarness(
-        MotionLights,
-        config={
-            "instance_name": "motion_lights",
-            "motion_entity": "binary_sensor.motion",
-            "light_entity": "light.kitchen",
-        },
-    ) as harness:
-        try:
-            await harness.simulate_state_change(
-                "binary_sensor.motion", old_value="off", new_value="on"
-            )
-        except DrainError as exc:
-            # exc.task_exceptions is a list of (task_name, exception) pairs
-            raise
+        except HandlerError as exc:
+            # exc.exceptions holds each original exception; each carries one
+            # note naming what failed, such as "handler: <listener>"
+            assert isinstance(exc.exceptions[0], ValueError)
         except DrainTimeout:
-            # diagnostic message includes pending task names and a debounce hint
+            # the message names the pending tasks and, when relevant, a debounce hint
             raise

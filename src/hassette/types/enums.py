@@ -191,3 +191,17 @@ class ConnectionState(StrEnum):
 
     Leaving this state takes a process restart, after fixing the token.
     """
+
+
+class FailureKind(StrEnum):
+    """When a swallowed user failure reported to ``Hassette.report_failure()`` happened.
+
+    Production ignores reports; the test harness reads each kind in its own window. A new report site uses
+    the kind its timing implies; a new kind needs a new read window.
+    """
+
+    RUNTIME = auto()
+    """While the app runs: a handler, job, error handler, predicate, trigger, task or app-owned service failed."""
+
+    TEARDOWN = auto()
+    """While a resource shuts down: a shutdown hook, ``cleanup()``, child shutdown or the shutdown body failed."""

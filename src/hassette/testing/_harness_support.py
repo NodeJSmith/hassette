@@ -3,13 +3,20 @@
 import asyncio
 import contextlib
 import inspect
+import traceback
 import typing
 from collections.abc import Awaitable, Callable, Generator
 from logging import getLogger
 from typing import Any
 
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
+from hassette.testing.exceptions import HandlerError
+from hassette.types.enums import FailureKind
 from hassette.utils.func_utils import is_async_callable
+
+if typing.TYPE_CHECKING:
+    from hassette.resources.base import Resource
+    from hassette.testing._harness_resources import FailureReport, RecordingHassette
 
 LOGGER = getLogger(__name__)
 
@@ -89,25 +96,69 @@ async def harness_dispatch(
     invoke_fn: Callable[[], Awaitable[None]],
     error_handler: Callable[..., Any] | None,
     make_error_context: Callable[[Exception], Any],
-    log_label: str,
+    *,
+    hassette: "RecordingHassette",
+    source: "Resource",
+    label: str,
 ) -> None:
-    """Shared dispatch logic for bus and scheduler harness stubs.
+    """Run one handler or job the way the harness's stub executors do, reporting a failure instead of raising.
 
-    The harness does NOT test timeout enforcement, task spawn isolation, or
-    failure counter — those are covered by integration tests via real CommandExecutor.
+    Like production's ``CommandExecutor``, a failure is logged at ERROR and never propagates. It is reported to
+    ``hassette`` as a ``RUNTIME`` failure from ``source``, then the error handler (when there is one) runs inline
+    so the drain covers it. A registered error handler doesn't turn the failure into a success.
+
+    The harness does NOT test timeout enforcement, task spawn isolation, or failure counters; those are covered by
+    integration tests via the real CommandExecutor.
     """
-    if error_handler is None:
-        await invoke_fn()
-        return
     try:
         await invoke_fn()
     except asyncio.CancelledError:
         raise
     except Exception as exc:
-        ctx = make_error_context(exc)
-        try:
-            result = error_handler(ctx)
-            if inspect.isawaitable(result):
-                await result
-        except Exception:
-            LOGGER.warning("Error handler raised during harness dispatch (%s)", log_label, exc_info=True)
+        LOGGER.error("Harness dispatch failed (%s)", label, exc_info=exc)
+        hassette.report_failure(source, exc, FailureKind.RUNTIME, label=label)
+        if error_handler is not None:
+            await run_error_handler(error_handler, make_error_context(exc), hassette=hassette, source=source)
+
+
+async def run_error_handler(
+    error_handler: Callable[..., Any], ctx: Any, *, hassette: "RecordingHassette", source: "Resource"
+) -> None:
+    """Run a user error handler inline, reporting its failure as a ``RUNTIME`` failure from ``source``."""
+    try:
+        result = error_handler(ctx)
+        if inspect.isawaitable(result):
+            await result
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        label = f"error handler: {getattr(error_handler, '__qualname__', repr(error_handler))}"
+        LOGGER.error("Error handler raised during harness dispatch (%s)", label, exc_info=exc)
+        hassette.report_failure(source, exc, FailureKind.RUNTIME, label=label)
+
+
+def format_failure_note(label: str, exc: BaseException) -> str:
+    """A note carrying another failure's full traceback, prefixed with what failed."""
+    return f"{label}:\n{''.join(traceback.format_exception(exc)).rstrip()}"
+
+
+def build_handler_failure(reports: "list[FailureReport]") -> BaseException | None:
+    """The exception that surfaces ``RUNTIME`` reports, or None when there are none.
+
+    Each original exception gets one note naming what failed (its report label). ``Exception``s are grouped into a
+    ``HandlerError``. A non-``Exception`` (``pytest.fail()``, ``pytest.skip()`` in a handler) can't join a group, so the
+    first one is returned as is, with every other failure attached as a note.
+    """
+    if not reports:
+        return None
+    for report in reports:
+        report.exc.add_note(report.label)
+    first_base = next((r for r in reports if not isinstance(r.exc, Exception)), None)
+    if first_base is not None:
+        for report in reports:
+            if report is not first_base:
+                first_base.exc.add_note(format_failure_note(f"also failed: {report.label}", report.exc))
+        return first_base.exc
+    count = len(reports)
+    excs = [r.exc for r in reports if isinstance(r.exc, Exception)]
+    return HandlerError(f"{count} handler failure{'s' if count != 1 else ''} in AppTestHarness", excs)

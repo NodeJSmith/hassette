@@ -46,30 +46,6 @@ async def boom(event: asyncio.Event):
     raise RuntimeError("boom")
 
 
-async def test_crash_invokes_exception_recorder(bucket: TaskBucket):
-    """Task crashes are observed via the exception recorder callback."""
-    task_started = asyncio.Event()
-    recorded: list[tuple[asyncio.Task, BaseException]] = []
-
-    def recorder(t: asyncio.Task, exc: BaseException) -> None:
-        recorded.append((t, exc))
-
-    bucket.install_exception_recorder(recorder)
-
-    try:
-        crashing_task = asyncio.create_task(boom(task_started), name="exploder")
-        await task_started.wait()
-        await asyncio.sleep(0)  # let done callbacks fire
-
-        assert crashing_task.done()
-        assert not crashing_task.cancelled()
-        assert len(recorded) == 1
-        assert recorded[0][0] is crashing_task
-        assert isinstance(recorded[0][1], RuntimeError)
-    finally:
-        bucket.uninstall_exception_recorder(recorder)
-
-
 async def stubborn(event: asyncio.Event):
     loop = asyncio.get_running_loop()
     end = loop.time() + 1  # longer than bucket timeout
