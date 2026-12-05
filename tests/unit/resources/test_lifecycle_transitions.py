@@ -291,6 +291,47 @@ async def test_start_joins_completed_initialization():
     await resource.shutdown()
 
 
+async def test_start_during_shutdown_reinitializes_after_shutdown_completes():
+    """start() while a shutdown is running waits for its outcome, then starts a new attempt."""
+    hassette = make_mock_hassette(sealed=False)
+    resource = ConcreteResource(hassette)
+    calls = 0
+    entered = asyncio.Event()
+    gate = asyncio.Event()
+
+    async def _counting_on_initialize() -> None:
+        nonlocal calls
+        calls += 1
+
+    async def _gated_on_shutdown() -> None:
+        entered.set()
+        await gate.wait()
+
+    resource.on_initialize = _counting_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
+    resource.on_shutdown = _gated_on_shutdown  # pyright: ignore[reportAttributeAccessIssue]
+
+    first = start(resource)
+    assert first is not None
+    await first
+    first_task = resource._init_task
+
+    shutdown_task = asyncio.create_task(resource.shutdown())
+    await asyncio.wait_for(entered.wait(), timeout=1)
+
+    joiner = start(resource)
+    assert joiner is not None
+    assert joiner is not first_task
+    assert calls == 1
+
+    gate.set()
+    await shutdown_task
+    await asyncio.wait_for(joiner, timeout=1)
+
+    assert calls == 2
+    assert resource._init_task is not first_task
+    await resource.shutdown()
+
+
 async def test_start_on_running_service_keeps_serve_task():
     """A second start() on a running Service does not spawn a second serve() task."""
     svc = await make_running_simple_service()

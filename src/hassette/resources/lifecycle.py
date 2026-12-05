@@ -521,11 +521,12 @@ def _install_exception_observer(
 def completed_init_is_current(resource: LifecycleMixin) -> bool:
     """Whether the resource's last initialization attempt succeeded and is still its current one.
 
-    True when ``_init_task`` finished without error or cancellation and no shutdown has stored an
-    outcome since. Initialization callers join that attempt instead of starting a second one, which
-    would rerun the hooks and (for a ``Service``) orphan the first ``serve()`` task. A failed or
-    cancelled attempt, or one followed by a restart-safe shutdown, is not current, so a new attempt
-    starts.
+    True when ``_init_task`` finished without error or cancellation, no shutdown is in progress,
+    and no shutdown has stored an outcome since. Initialization callers join that attempt instead
+    of starting a second one, which would rerun the hooks and (for a ``Service``) orphan the first
+    ``serve()`` task. A failed or cancelled attempt, or one followed by a restart-safe shutdown,
+    is not current, so a new attempt starts. Neither is one whose shutdown is still running (its
+    outcome isn't stored yet): the caller waits for that outcome in ``coordinate_initialize()``.
     """
     init_task = resource._init_task
     return (
@@ -533,6 +534,7 @@ def completed_init_is_current(resource: LifecycleMixin) -> bool:
         and init_task.done()
         and not init_task.cancelled()
         and init_task.exception() is None
+        and not resource.shutting_down
         and resource._shutdown_outcome is None
     )
 
