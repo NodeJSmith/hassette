@@ -82,6 +82,7 @@ class AppStatusSnapshot:
 
     instances: tuple[AppInstanceInfo, ...] = ()
     only_apps: tuple[str, ...] = ()
+    """App keys in the exclusive-app filter, sorted; empty when no filter is set."""
 
     def __post_init__(self) -> None:
         # frozen=True blocks attribute assignment, not mutation of a passed-in list; copy each
@@ -151,6 +152,7 @@ class AppFullSnapshot:
 
     manifests: tuple[AppManifestInfo, ...] = ()
     only_apps: tuple[str, ...] = ()
+    """App keys in the exclusive-app filter, sorted; empty when no filter is set."""
     total: int = 0
     status_counts: Mapping[AppStatus, int] = field(
         default_factory=lambda: dict.fromkeys(APP_STATUS_KEYS, 0), hash=False

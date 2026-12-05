@@ -7,7 +7,8 @@ both, breaks the ``web → core`` import cycle.
 Import policy: within ``hassette``, ``schemas`` may import ONLY ``hassette.types``,
 ``hassette.const``, and ``hassette.utils`` — no ``core``, no service logic. ``hassette_wire``,
 third-party (pydantic), and stdlib (``importlib.metadata``) imports are fine; the rule is about
-keeping ``schemas`` below ``core``/``web`` in the layer DAG.
+keeping ``schemas`` below ``core``/``web`` in the layer DAG. Type-only imports under ``TYPE_CHECKING`` are
+exempt, since they create no runtime layer edge (e.g. ``app_snapshots``' ``CommittedEntity``).
 
 Telemetry DB query results are typed models rather than raw ``dict`` returns, which prevents
 the "column rename -> silent template failure" class of bugs.

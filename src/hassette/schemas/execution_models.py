@@ -9,3 +9,4 @@ class AppLastError(NamedTuple):
     error_message: str
     error_type: str | None
     timestamp: float
+    """Unix epoch seconds when the failed execution started."""
