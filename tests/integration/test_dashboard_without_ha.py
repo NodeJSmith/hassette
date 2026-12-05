@@ -44,6 +44,7 @@ from tests.support.bare_hassette import (
     wait_for_web_api_ready,
 )
 from tests.support.helpers import make_addrinfo, patch_loop_getaddrinfo
+from tests.support.task_buckets import LoopHooks
 
 STARTUP_EVENT_TIMEOUT = 5
 HEALTH_ENDPOINT = "/api/health"
@@ -212,7 +213,7 @@ class TestInitialStateSyncBeforeApps:
 
         hassette = Hassette(config)
         loop = asyncio.get_running_loop()
-        previous_task_factory = loop.get_task_factory()
+        previous_loop_hooks = LoopHooks.capture(loop)
         # See wire_hassette_without_ha in tests/support/bare_hassette.py for why capturing our own Token here
         # (instead of relying on wire_services()'s internal, unexposed set_global_hassette() call)
         # is both necessary and valid in this plain-coroutine test body.
@@ -277,5 +278,5 @@ class TestInitialStateSyncBeforeApps:
             release_connection.set()
             keep_ws_alive.set()
             await teardown_bare_hassette(
-                hassette, run_task, loop, previous_task_factory=previous_task_factory, instance_token=instance_token
+                hassette, run_task, loop, previous_loop_hooks=previous_loop_hooks, instance_token=instance_token
             )

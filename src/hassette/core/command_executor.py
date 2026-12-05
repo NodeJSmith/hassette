@@ -468,8 +468,11 @@ class CommandExecutor(Service):
             result = await self._execute(lambda: cmd.listener.invoker.invoke(cmd.event), cmd, execution_id)
             owner_bucket = cmd.listener.invoker.task_bucket
             if result.is_error and result.exc is not None:
-                result.exc.add_note(f"in handler {cmd.listener!r} (topic={cmd.topic}, exec={execution_id})")
-                self.hassette.report_failure(bucket_owner(owner_bucket), result.exc)
+                self.hassette.report_failure(
+                    bucket_owner(owner_bucket),
+                    result.exc,
+                    note=f"in handler {cmd.listener!r} (topic={cmd.topic}, exec={execution_id})",
+                )
 
             if (result.is_error or result.is_timed_out) and result.exc is not None:
                 error_handler = cmd.listener.invoker.error_handler or cmd.app_level_error_handler
@@ -505,8 +508,11 @@ class CommandExecutor(Service):
             result = await self._execute(cmd.callable, cmd, execution_id)
             owner_bucket = job_owner_bucket(cmd, fallback=self.task_bucket)
             if result.is_error and result.exc is not None:
-                result.exc.add_note(f"in job {cmd.job.name!r} (job_db_id={cmd.job_db_id}, exec={execution_id})")
-                self.hassette.report_failure(bucket_owner(owner_bucket), result.exc)
+                self.hassette.report_failure(
+                    bucket_owner(owner_bucket),
+                    result.exc,
+                    note=f"in job {cmd.job.name!r} (job_db_id={cmd.job_db_id}, exec={execution_id})",
+                )
 
             if (result.is_error or result.is_timed_out) and result.exc is not None:
                 error_handler = cmd.job.error_handler or cmd.app_level_error_handler
@@ -552,10 +558,10 @@ class CommandExecutor(Service):
         except Exception as exc:  # broad: user error-handler code can raise anything; count and report
             self._error_handler_failures += 1
             if isinstance(exc, TimeoutError) and timeout is not None:
-                exc.add_note(f"error handler timed out after {timeout:.1f}s ({label})")
+                note = f"error handler timed out after {timeout:.1f}s ({label})"
             else:
-                exc.add_note(f"raised by an error handler ({label})")
-            self.hassette.report_failure(owner, exc)
+                note = f"raised by an error handler ({label})"
+            self.hassette.report_failure(owner, exc, note=note)
 
     async def register_listener(self, registration: ListenerRegistration) -> int:
         """Insert a listener registration into the listeners table.

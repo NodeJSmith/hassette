@@ -6,7 +6,7 @@ import inspect
 import typing
 from collections.abc import Awaitable, Callable, Generator
 from logging import getLogger
-from typing import Any
+from typing import Any, Protocol
 
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 from hassette.utils.func_utils import is_async_callable
@@ -16,6 +16,12 @@ LOGGER = getLogger(__name__)
 
 # Do not use raw floats in harness code — reference these constants instead so
 # any future re-tuning is a single-site edit.
+class ReportFailureFn(Protocol):
+    """``Hassette.report_failure`` with the owner already bound."""
+
+    def __call__(self, exc: BaseException, *, note: str | None = None) -> None: ...
+
+
 class Timeouts:
     """Centralised timeout constants for the test harness.
 
@@ -89,7 +95,7 @@ async def harness_dispatch(
     invoke_fn: Callable[[], Awaitable[None]],
     error_handler: Callable[..., Any] | None,
     make_error_context: Callable[[Exception], Any],
-    report: Callable[[BaseException], None],
+    report: ReportFailureFn,
 ) -> None:
     """Shared dispatch logic for bus and scheduler harness stubs.
 
@@ -103,6 +109,8 @@ async def harness_dispatch(
     except asyncio.CancelledError:
         raise
     except Exception as exc:
+        # Reported, not raised: the harness raises it when the block exits. Raising it at the simulate_* call
+        # instead is #1329.
         report(exc)
         if error_handler is None:
             return
@@ -112,5 +120,4 @@ async def harness_dispatch(
             if inspect.isawaitable(result):
                 await result
         except Exception as handler_exc:
-            handler_exc.add_note("raised by an error handler")
-            report(handler_exc)
+            report(handler_exc, note="raised by an error handler")

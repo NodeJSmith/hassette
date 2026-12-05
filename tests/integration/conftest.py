@@ -28,6 +28,7 @@ from tests.support.helpers import (
     cleanup_hassette_streams,
 )
 from tests.support.mock_hassette import make_mock_hassette
+from tests.support.task_buckets import LoopHooks
 
 if TYPE_CHECKING:
     from hassette.testing import HassetteHarness
@@ -86,14 +87,12 @@ async def hassette_instance(test_config: HassetteConfig, request: pytest.Fixture
     instance = Hassette(test_config)
     instance.wire_services()
     loop = asyncio.get_running_loop()
-    previous_task_factory = loop.get_task_factory()
-    previous_exception_handler = loop.get_exception_handler()
+    previous_loop_hooks = LoopHooks.capture(loop)
 
     def _teardown() -> None:
         # Order matters: restore the task factory before anything that might create a
         # new Task, including run_until_complete()'s internal ensure_future() call.
-        loop.set_task_factory(previous_task_factory)
-        loop.set_exception_handler(previous_exception_handler)
+        previous_loop_hooks.restore(loop)
         loop.run_until_complete(cleanup_hassette_streams(instance))
 
     # PT021: request.addfinalizer() instead of `yield` is deliberate here, not the usual

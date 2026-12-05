@@ -128,10 +128,10 @@ class AppInstanceLifecycleMixin:
                 await inst.initialize()
                 mark_ready(inst, reason="initialized")
         except Exception as exc:
-            if isinstance(exc, TimeoutError):
-                exc.add_note(f"app '{inst.instance_name}' ({class_name}) timed out while starting")
-            # Usually already reported by the failed hook; reporting again is a no-op then.
-            self.hassette.report_failure(inst, exc)
+            timed_out = isinstance(exc, TimeoutError)
+            note = f"app '{inst.instance_name}' ({class_name}) timed out while starting" if timed_out else None
+            # Usually already reported by the failed hook; reporting again is a no-op then, note included.
+            self.hassette.report_failure(inst, exc, note=note)
             skip_own_shutdown_hooks(inst)
             await self.shutdown_instance(inst, cause=exc, outcomes=outcomes)
             return
@@ -144,8 +144,9 @@ class AppInstanceLifecycleMixin:
             # Outside the startup timeout and shielded inside, so the commit's outcome is always known (spec 157 D10).
             await inst.integration._commit_declarations()
         except Exception as exc:
-            exc.add_note(f"committing the declared entities of app '{inst.instance_name}' ({class_name}) failed")
-            self.hassette.report_failure(inst, exc)
+            self.hassette.report_failure(
+                inst, exc, note=f"committing the declared entities of app '{inst.instance_name}' ({class_name}) failed"
+            )
             # Initialization itself finished, so the app's own shutdown hooks still run.
             await self.shutdown_instance(inst, cause=exc, outcomes=outcomes)
             return
@@ -440,7 +441,9 @@ class AppInstanceLifecycleMixin:
                 exc = TimeoutError(f"stop of app '{name}' timed out after {friendly_time}")
                 detail = f"timed out after {friendly_time}"
             else:
-                # The hook or cleanup() failure itself was reported where it happened, with its traceback.
+                # The caller routes a restart-safe stop here only when it timed out or its result is FAILED, so this
+                # is a hook or cleanup() that raised. That failure was reported where it happened, with its
+                # traceback; this exception is only the registry's error record, never raised or reported.
                 exc = RuntimeError(f"stop of app '{name}' failed: {outcome.reason}")
                 detail = f"failed ({outcome.reason})"
             self.logger.error("Stop of app '%s' (%s) %s; nothing still pending", name, inst.class_name, detail)

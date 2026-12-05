@@ -191,8 +191,9 @@ class TestBusErrorHandlerInvocation:
 
         assert executor._error_handler_failures == 1
         report = cast("MagicMock", executor.hassette.report_failure)
-        assert report.call_args_list[-1].args == (listener.invoker.task_bucket.parent, handler_exc)
-        assert any("raised by an error handler" in note for note in handler_exc.__notes__)
+        last = report.call_args_list[-1]
+        assert last.args == (listener.invoker.task_bucket.parent, handler_exc)
+        assert "raised by an error handler" in last.kwargs["note"]
 
     async def test_error_handler_failure_increments_counter(self) -> None:
         """_error_handler_failures is incremented each time a handler fails."""
@@ -261,9 +262,10 @@ class TestBusErrorHandlerInvocation:
         await executor.execute_handler(cmd)
         await drain_spawned_tasks()
 
-        cast("MagicMock", executor.hassette.report_failure).assert_called_once_with(
-            listener.invoker.task_bucket.parent, exc
-        )
+        report = cast("MagicMock", executor.hassette.report_failure)
+        report.assert_called_once()
+        assert report.call_args.args == (listener.invoker.task_bucket.parent, exc)
+        assert "in handler Listener<test>" in report.call_args.kwargs["note"]
         assert len(error_handler_called) == 1
 
     async def test_get_error_handler_failures_api(self) -> None:

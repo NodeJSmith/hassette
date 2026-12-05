@@ -511,8 +511,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
                 await self.cleanup()
         except TimeoutError as exc:
             reason = f"{self.unique_name}: cleanup() timed out after {cleanup_timeout:.2f}s"
-            exc.add_note(reason)
-            self.hassette.report_failure(self, exc)
+            self.hassette.report_failure(self, exc, note=reason)
             # FAILED, not TIMED_OUT: an app stop reads TIMED_OUT as "a shutdown hook timed out" and fails the stop.
             outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
         except Exception as exc:

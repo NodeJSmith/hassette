@@ -296,8 +296,8 @@ async def wait_for_wave(
 
     Shutdown wins over every other outcome, including a cancelled attempt, which counts as a failure
     only when no shutdown was requested. The attempts are never cancelled or awaited here, so a
-    shutdown doesn't wait for an attempt that hangs; the attempt's own exception observer is what
-    logs its failure.
+    shutdown doesn't wait for an attempt that hangs; the attempt's own exception reporter is what
+    reports its failure.
 
     Args:
         attempts: Each member mapped to the task its initialization attempt runs on (from

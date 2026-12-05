@@ -67,7 +67,7 @@ async def fail(message: str) -> None:
 async def test_unretrieved_failure_is_reported_with_the_owning_buckets_owner(installed: Installed) -> None:
     task = installed.owned.spawn(fail("nobody awaited me"), name="orphan")
     await asyncio.wait([task])
-    del task
+    del task  # drop the last reference so the task is collected, which is when its failure is reported
 
     await collect_unretrieved_task_failures()
 

@@ -562,8 +562,11 @@ class BusService(Service):
             self._record_predicate_failure(listener, topic, event, exc, start_ts, is_synthetic=is_synthetic)
         except Exception as record_exc:
             self.hassette.report_failure(self, record_exc)
-        exc.add_note(f"raised by the predicate of {listener!r}; the listener was skipped")
-        self.hassette.report_failure(bucket_owner(listener.invoker.task_bucket), exc)
+        self.hassette.report_failure(
+            bucket_owner(listener.invoker.task_bucket),
+            exc,
+            note=f"raised by the predicate of {listener!r}; the listener was skipped",
+        )
 
     def _record_predicate_failure(
         self,

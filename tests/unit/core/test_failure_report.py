@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from hassette.core.failure_report import describe_exception, report_failure
+from hassette.core.failure_report import deliver_failure, describe_exception
 from hassette.resources.base import Resource
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource
@@ -14,6 +14,13 @@ from tests.unit.resources.conftest import ConcreteResource
 class UnprintableError(Exception):
     def __str__(self) -> str:
         raise ValueError("cannot render")
+
+
+class UnmarkableError(Exception):
+    """Refuses new attributes, as a frozen or slotted exception does."""
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise AttributeError(name)
 
 
 def make_owner() -> ConcreteResource:
@@ -31,7 +38,7 @@ async def test_one_error_with_traceback_through_the_owners_logger(caplog: pytest
     exc = RuntimeError("boom")
 
     with caplog.at_level(logging.DEBUG):
-        report_failure(owner.hassette, owner, exc)
+        deliver_failure(owner.hassette, owner, exc)
 
     [record] = owner_records(caplog, owner)
     assert record.levelno == logging.ERROR
@@ -49,8 +56,8 @@ async def test_a_second_report_of_the_same_exception_is_debug_and_skips_the_sink
     exc = RuntimeError("once")
 
     with caplog.at_level(logging.DEBUG):
-        report_failure(owner.hassette, owner, exc)
-        report_failure(owner.hassette, owner, exc)
+        deliver_failure(owner.hassette, owner, exc)
+        deliver_failure(owner.hassette, owner, exc)
 
     assert [r.levelno for r in owner_records(caplog, owner)] == [logging.ERROR, logging.DEBUG]
     sink.assert_called_once_with(owner, exc)
@@ -61,8 +68,8 @@ async def test_distinct_exceptions_are_each_reported() -> None:
     sink = Mock()
     owner.hassette.failure_sink = sink
 
-    report_failure(owner.hassette, owner, RuntimeError("a"))
-    report_failure(owner.hassette, owner, RuntimeError("a"))
+    deliver_failure(owner.hassette, owner, RuntimeError("a"))
+    deliver_failure(owner.hassette, owner, RuntimeError("a"))
 
     assert sink.call_count == 2
 
@@ -72,7 +79,7 @@ async def test_a_raising_sink_is_logged_on_the_fallback_logger_not_raised(caplog
     owner.hassette.failure_sink = Mock(side_effect=RuntimeError("sink broke"))
 
     with caplog.at_level(logging.ERROR, logger="hassette.failure_report"):
-        report_failure(owner.hassette, owner, ValueError("original"))
+        deliver_failure(owner.hassette, owner, ValueError("original"))
 
     [fault] = [r for r in caplog.records if r.name == "hassette.failure_report"]
     assert "ValueError" in fault.getMessage()
@@ -86,7 +93,37 @@ async def test_an_exception_whose_str_raises_is_still_reported() -> None:
     owner.hassette.failure_sink = sink
     exc = UnprintableError()
 
-    report_failure(owner.hassette, owner, exc)
+    deliver_failure(owner.hassette, owner, exc)
+
+    sink.assert_called_once_with(owner, exc)
+
+
+async def test_the_note_is_added_by_the_report_that_logs() -> None:
+    owner = make_owner()
+    exc = RuntimeError("boom")
+
+    deliver_failure(owner.hassette, owner, exc, note="in handler kitchen")
+
+    assert exc.__notes__ == ["in handler kitchen"]
+
+
+async def test_a_duplicate_report_drops_its_note() -> None:
+    owner = make_owner()
+    exc = RuntimeError("boom")
+
+    deliver_failure(owner.hassette, owner, exc, note="first site")
+    deliver_failure(owner.hassette, owner, exc, note="second site")
+
+    assert exc.__notes__ == ["first site"]
+
+
+async def test_an_exception_that_cant_be_marked_is_still_reported() -> None:
+    owner = make_owner()
+    sink = Mock()
+    owner.hassette.failure_sink = sink
+    exc = UnmarkableError("frozen")
+
+    deliver_failure(owner.hassette, owner, exc)
 
     sink.assert_called_once_with(owner, exc)
 

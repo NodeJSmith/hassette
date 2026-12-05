@@ -334,12 +334,12 @@ class TestRunThroughGuard:
         guard = ExecutionModeGuard(ExecutionMode.QUEUED)
         pending_done: set[asyncio.Future[None]] = set()
 
-        sealed = False
+        rejecting = False
 
         def spawn(coro: Coroutine[Any, Any, None], *, name: str) -> asyncio.Task[None]:
-            if sealed:
-                coro.close()  # mirrors TaskBucket.spawn: close the rejected coroutine
-                raise RuntimeError("task bucket is sealed")
+            if rejecting:
+                coro.close()  # close the rejected coroutine so it is never "never awaited"
+                raise RuntimeError("spawn rejected")
             return asyncio.create_task(coro, name=name)
 
         async def invoke_queued() -> None:
@@ -349,9 +349,9 @@ class TestRunThroughGuard:
             guard, spawn, pending_done, invoke_queued=invoke_queued, hang_guard_timeout=HANG_GUARD_TIMEOUT_SECONDS
         )
 
-        # Seal, then let the running invocation finish so drain_next pops the queued factory
+        # Start rejecting, then let the running invocation finish so drain_next pops the queued factory
         # and its spawn is rejected.
-        sealed = True
+        rejecting = True
         primed.gate.set()
 
         await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
@@ -371,12 +371,12 @@ class TestRunThroughGuard:
 
         def spawn(coro: Coroutine[Any, Any, None], *, name: str) -> asyncio.Task[None]:  # noqa: ARG001
             coro.close()
-            raise RuntimeError("task bucket is sealed")
+            raise RuntimeError("spawn rejected")
 
         async def invoke() -> None:
             raise AssertionError("never reached")
 
-        with pytest.raises(RuntimeError, match="sealed"):
+        with pytest.raises(RuntimeError, match="spawn rejected"):
             await run_through_guard(guard, spawn, pending_done, invoke, MagicMock(), "n", no_timeout)
 
         assert len(pending_done) == 0

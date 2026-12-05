@@ -12,6 +12,7 @@ from hassette import context as hassette_context
 from hassette.config.models import AppsConfig, WebApiConfig
 from hassette.testing import wait_for
 from tests.support.helpers import cleanup_hassette_streams
+from tests.support.task_buckets import LoopHooks
 
 WEBAPI_READY_TIMEOUT = 10.0
 
@@ -21,23 +22,23 @@ async def teardown_bare_hassette(
     run_task: asyncio.Task,
     loop: asyncio.AbstractEventLoop,
     *,
-    previous_task_factory: object,
+    previous_loop_hooks: LoopHooks,
     instance_token: object,
 ) -> None:
     """Shut down a manually-wired Hassette instance and restore loop/context state.
 
     For tests that construct a bare Hassette (bypassing the harness) and drive it via
-    ``run_forever()``. Order matters: restore the task factory
+    ``run_forever()``. Order matters: restore the loop's task factory and exception handler
     before anything below (including ``cleanup_hassette_streams``'s internal task creation)
     that might create a new Task on this session-scoped loop — ``run_forever()`` installs a
-    TaskBucket-routing factory that seals once shutdown completes. Callers must set their own
+    factory that routes tasks to its TaskBucket and a handler that reports to this instance. Callers must set their own
     unblocking events (e.g. a hung ``serve()``'s wait event) before calling this.
 
     The restore/cleanup below runs in a ``finally`` block: ``suppress(Exception)`` around the
     wait for ``run_task`` does not catch ``asyncio.CancelledError`` (a ``BaseException``), so a
     cancellation delivered to *this* coroutine while awaiting ``run_task`` would otherwise skip
-    the task-factory restore and instance-token reset entirely. Since the loop is session-scoped,
-    a poisoned task factory or a stale global Hassette reference would then affect every later
+    the loop-hook restore and instance-token reset entirely. Since the loop is session-scoped,
+    a stale task factory or a stale global Hassette reference would then affect every later
     test on the same worker, not just this one. The instance-token reset gets its own nested
     ``finally`` around ``cleanup_hassette_streams`` for the same reason: a cancellation delivered
     specifically during that await would otherwise propagate past its own ``suppress(Exception)``
@@ -48,7 +49,7 @@ async def teardown_bare_hassette(
         with contextlib.suppress(Exception):
             await asyncio.wait_for(run_task, timeout=WEBAPI_READY_TIMEOUT)
     finally:
-        loop.set_task_factory(previous_task_factory)  # pyright: ignore[reportArgumentType]
+        previous_loop_hooks.restore(loop)
         try:
             with contextlib.suppress(Exception):
                 await cleanup_hassette_streams(hassette)
@@ -138,7 +139,7 @@ async def running_bare_hassette(
     Yields the instance and its ``run_forever()`` task.
     """
     loop = asyncio.get_running_loop()
-    previous_task_factory = loop.get_task_factory()
+    previous_loop_hooks = LoopHooks.capture(loop)
     hassette, never_connects, instance_token = wire_hassette_without_ha(
         tmp_path, port, config_overrides=config_overrides, **web_api_overrides
     )
@@ -150,7 +151,7 @@ async def running_bare_hassette(
     finally:
         never_connects.set()
         await teardown_bare_hassette(
-            hassette, run_task, loop, previous_task_factory=previous_task_factory, instance_token=instance_token
+            hassette, run_task, loop, previous_loop_hooks=previous_loop_hooks, instance_token=instance_token
         )
 
 

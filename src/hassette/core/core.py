@@ -47,7 +47,7 @@ from .bus_service import BusService
 from .command_executor import CommandExecutor
 from .database_service import DatabaseService
 from .event_stream_service import EventStreamService
-from .failure_report import FailureSinkT, report_failure
+from .failure_report import FailureSinkT, deliver_failure
 from .file_watcher import FileWatcherService
 from .hassette_accessors import HassetteAccessorsMixin, service_not_wired_error
 from .integration_service import IntegrationService
@@ -480,7 +480,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
             self._raise_if_fatal_shutdown()
             return False
 
-        # The attempt's own exception observer already logged a FAILED wave's traceback at ERROR; the
+        # The attempt's own exception reporter already reported a FAILED wave's traceback at ERROR; the
         # reason carries each cause so the exit message and session record name it too.
         reason = describe_wave_failure(result, timeout)
         self.logger.error("%s, shutting down\n%s", reason, describe_wave_members(result.resources))
@@ -520,13 +520,14 @@ class Hassette(HassetteAccessorsMixin, Resource):
         if self._fatal_shutdown_reason is None:
             self._fatal_shutdown_reason = reason
 
-    def report_failure(self, owner: Resource, exc: BaseException) -> None:
+    def report_failure(self, owner: Resource, exc: BaseException, *, note: str | None = None) -> None:
         """Report a failure of work ``owner`` owns: one ERROR with traceback, then ``failure_sink``.
 
-        Every site that absorbs a failure reports it here instead of logging it. Never raises and never
-        awaits; reporting the same exception object again is dropped (logged at DEBUG).
+        Every site that absorbs a failure reports it here instead of logging it, passing its context as
+        ``note``. Never raises and never awaits; reporting the same exception object again is dropped (logged at
+        DEBUG), note included.
         """
-        report_failure(self, owner, exc)
+        deliver_failure(self, owner, exc, note=note)
 
     def report_service_failure(self, service: "Service", exc: BaseException) -> None:
         """Route a post-handoff service failure, never awaiting (spec 134 D8); the seam harnesses replace."""
@@ -646,6 +647,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
         unfinished = [child for child in stage_children if not child.shutdown_completed]
         detail = f" during the {current_step()}" if current_step is not None else ""
         names = ", ".join(f"{child.class_name} ({child.status.value})" for child in unfinished) or "nothing left"
+        # Nothing raised here: the stage task is still running. A constructed TimeoutError carries the walk-away
+        # through the failure channel like any other failure, so the harness sink sees it too.
         self.report_failure(
             self,
             TimeoutError(

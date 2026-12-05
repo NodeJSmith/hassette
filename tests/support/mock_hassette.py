@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock, seal
 
-from hassette.core.failure_report import report_failure
+from hassette.core.failure_report import deliver_failure
 from hassette.core.pipeline_counters import PipelineCounters
 from hassette.logging_ import LogIdentity
 from hassette.testing.config import TEST_WS_URL, make_test_config
@@ -131,7 +131,7 @@ def make_mock_hassette(
     hassette.report_service_failure = Mock(return_value=None)
     # The real failure channel, so sites still log their one ERROR; a Mock so tests can assert on reports.
     hassette.failure_sink = None
-    hassette.report_failure = Mock(side_effect=partial(report_failure, hassette))
+    hassette.report_failure = Mock(side_effect=partial(deliver_failure, hassette))
 
     # Event stream state
     hassette.event_streams_closed = False

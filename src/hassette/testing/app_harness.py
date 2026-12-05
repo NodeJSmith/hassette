@@ -565,6 +565,7 @@ def has_app_ancestor(resource: Resource) -> bool:
         if isinstance(current, App):
             return True
         parent = current.parent
+        # Hassette is its own parent; stop there rather than loop.
         current = parent if parent is not current else None
     return False
 

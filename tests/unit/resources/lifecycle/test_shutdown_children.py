@@ -94,11 +94,10 @@ async def test_shutdown_children_merges_child_outcome_when_shutdown_raises():
     assert child_ok.shutdown_count == 1, "sibling must still complete despite the broken child"
 
 
-async def test_task_bucket_shutdown_stage_seals_before_cleanup_and_records_pending_tasks():
-    """The TaskBucket shutdown stage seals the bucket and records the
-    straggling task's name in ``still_running`` -- before ``cleanup()`` runs, so a task spawned before shutdown but
-    still pending after the bounded cancellation wait is rejected as new work and reported by
-    name.
+async def test_task_bucket_shutdown_stage_finishes_before_cleanup_and_records_pending_tasks():
+    """The TaskBucket shutdown stage marks itself finished and records the straggling task's name in
+    ``still_running`` before ``cleanup()`` runs, so a task spawned before shutdown but still pending after the
+    bounded cancellation wait is reported by name.
     """
     hassette = make_mock_hassette(sealed=False)
     hassette.config.lifecycle.task_cancellation_timeout_seconds = 0.05

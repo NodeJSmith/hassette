@@ -681,6 +681,6 @@ async def collect_unretrieved_task_failures() -> None:
     the last loop turn or two is still held by its pending done-callbacks, and one in a reference cycle waits for
     a collection. A failed task something still references is not reported (a known limitation).
     """
-    for _ in range(2):
+    for _ in range(2):  # the 0-2 loop turns a finished task waits on its done-callbacks
         await asyncio.sleep(0)
     gc.collect()

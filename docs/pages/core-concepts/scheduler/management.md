@@ -222,7 +222,7 @@ Jitter is useful when several apps schedule work at the same wall-clock time and
     ### Job not running?
 
     - **Wrong schedule.** A wrong time string or interval is the most common cause. `run_daily(at="07:00")` fires at 7 AM. `run_once(at="07:00")` fires at 7 AM today, or tomorrow if 7 AM has already passed.
-    - **Unhandled exception.** When a job raises, the scheduler catches it, logs at `ERROR`, and keeps the job on schedule. The job is not removed. Look for `ERROR hassette.CommandExecutor` lines followed by a traceback.
+    - **Unhandled exception.** When a job raises, the scheduler catches it, logs at `ERROR`, and keeps the job on schedule. The job is not removed. Look for an `ERROR` line from the app's scheduler logger (`hassette.apps.<instance_name>.Scheduler`) whose traceback carries an `in job '<name>'` note.
     - **Lost reference.** Losing the `Job` variable does not stop the job. The scheduler holds a strong reference. Losing the reference only prevents manual removal.
     - **Job is `completed`.** A finite trigger (`run_in`, `run_once`, or a custom trigger whose `next_run_time()` returned `None`) has fired its last occurrence. The job stays live and submit-capable — check `job.schedule_status` or the monitoring UI rather than assuming a missing next run means the job vanished.
 

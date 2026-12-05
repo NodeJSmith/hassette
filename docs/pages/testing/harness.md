@@ -490,8 +490,10 @@ When `on_initialize()` raises, the harness startup times out with a plain
 `TimeoutError`. This is distinct from `DrainTimeout`, which surfaces only from
 `simulate_*` methods and `drain_task_bucket()`.
 
-The original exception is not attached to the `TimeoutError`. It appears in
-the log output, where pytest's `caplog` fixture captures it:
+The original exception is not the `TimeoutError`'s cause, but a note names it
+(`Also failed in the app under test: RuntimeError: ...`), so it shows in the
+traceback and in `exc_info.value.__notes__`. It also appears in the log
+output, where pytest's `caplog` fixture captures it:
 
 ```python
 --8<-- "pages/testing/snippets/testing_startup_failure.py"

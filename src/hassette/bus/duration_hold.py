@@ -162,8 +162,11 @@ class DurationHoldManager:
 
             await self.dispatch_and_release_once(delivery)
         except Exception as exc:
-            exc.add_note(f"immediate fire for {entity_id} did not occur (owner={listener.identity.owner_id})")
-            self.task_bucket.hassette.report_failure(bucket_owner(self.task_bucket), exc)
+            self.task_bucket.hassette.report_failure(
+                bucket_owner(self.task_bucket),
+                exc,
+                note=f"immediate fire for {entity_id} did not occur (owner={listener.identity.owner_id})",
+            )
 
     async def dispatch_and_release_once(self, delivery: Delivery) -> None:
         """Dispatch ``delivery`` and remove a ``once`` listener afterwards, even if dispatch raises."""

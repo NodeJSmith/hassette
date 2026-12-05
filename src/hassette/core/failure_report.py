@@ -1,10 +1,11 @@
 """The one failure channel: every absorbed failure is logged here once and handed to ``Hassette.failure_sink``.
 
-Nothing here awaits or raises. ``report_failure()`` can run inside a garbage-collection finalizer (the loop
+Nothing here awaits or raises. ``deliver_failure()`` can run inside a garbage-collection finalizer (the loop
 exception handler fires when an unretrieved task is collected), so it does the least it can: log, mark, call
 the sink.
 """
 
+import contextlib
 import logging
 import typing
 from collections.abc import Callable
@@ -25,18 +26,25 @@ mark lives on the exception itself."""
 _FALLBACK_LOGGER = logging.getLogger("hassette.failure_report")
 
 
-def report_failure(hassette: "Hassette", owner: "Resource", exc: BaseException) -> None:
+def deliver_failure(hassette: "Hassette", owner: "Resource", exc: BaseException, *, note: str | None = None) -> None:
     """Log ``exc`` once at ERROR through ``owner``'s lifecycle logger and hand it to ``hassette.failure_sink``.
 
-    A second report of the same exception object is dropped and logged at DEBUG. A fault inside this
-    function or the sink is logged on a plain stdlib logger and never raised.
+    ``note`` is the reporting site's context (what was running, what happens next); it is added to ``exc``
+    with ``add_note()`` only when this report is the one that logs it. A second report of the same exception
+    object is dropped, note included, and logged at DEBUG. An exception raised more than once as the same object
+    is therefore reported only the first time. An exception that can't take the marker attribute (a frozen or
+    slotted one) is reported every time. A fault inside this function or the sink is logged on a plain stdlib
+    logger and never raised.
     """
     try:
         logger = owner.lifecycle_logger
         if getattr(exc, _REPORTED_ATTR, False):
             logger.debug("%s: %s already reported", owner.unique_name, type(exc).__name__)
             return
-        setattr(exc, _REPORTED_ATTR, True)
+        with contextlib.suppress(Exception):
+            setattr(exc, _REPORTED_ATTR, True)
+        if note is not None:
+            exc.add_note(note)
         logger.error("%s failed: %s", owner.unique_name, describe_exception(exc), exc_info=exc)
         sink = hassette.failure_sink
         if sink is not None:

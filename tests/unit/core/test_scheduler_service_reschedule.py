@@ -129,7 +129,7 @@ class TestRescheduleExceptionRemovesJob:
         report = cast("MagicMock", svc.hassette.report_failure)
         report.assert_called_once()
         assert report.call_args.args[1] is trigger_exc
-        [note] = trigger_exc.__notes__
+        note = report.call_args.kwargs["note"]
         assert f"job {job.name!r}" in note
         assert f"db_id={job.db_id}" in note
         assert "trigger" in note

@@ -94,7 +94,7 @@ A task's failure counts only if nobody retrieved its exception. Awaiting the tas
 
 A task you hold a reference to is reported only once the reference goes away, so await or observe any task you keep.
 
-Every absorbed failure is logged once, as an `ERROR` with traceback on the owning app's logger. Hassette routes it through `Hassette.report_failure(owner, exc)`, which adds context to the exception as notes and then passes it to `Hassette.failure_sink`. The sink is a single slot, and the [test harness](../../testing/harness.md#failures-at-exit) sets itself there to collect failures.
+Every absorbed failure is logged once, as an `ERROR` with traceback on the owning app's logger. Hassette routes it through `Hassette.report_failure(owner, exc)`, which logs it and then passes it to `Hassette.failure_sink`. Most reporting sites attach their context (which callback failed, what happens next) to the exception as a note. The sink is a single slot, and the [test harness](../../testing/harness.md#failures-at-exit) sets itself there to collect failures.
 
 ## Shutdown
 
@@ -102,7 +102,7 @@ A bucket never refuses work. Shutdown cancels the bucket's tasks repeatedly unti
 
 Tasks that exit within that window are gone. Tasks that don't are logged and their names are recorded as evidence that the app's teardown did not fully complete. See [Teardown Safety and Restart Refusal](../internals/lifecycle.md#teardown-safety-and-restart-refusal) for what that evidence means for restarting the same app object. Python task cancellation is cooperative, so a task that ignores it stays alive past the bounded wait.
 
-A task that lands in a bucket after its owner has stopped is tracked with a `WARNING` and cancelled when the owner next starts.
+A task that lands in a bucket after its owner has stopped is tracked with a `WARNING`. It runs on until it finishes, and is cancelled if the owner starts again.
 
 Manual cleanup is not required.
 

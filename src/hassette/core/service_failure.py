@@ -24,8 +24,9 @@ def route_service_failure(hassette: "Hassette", service: "Service", exc: BaseExc
     one ERROR goes through ``Hassette.report_failure``, after any escalation, with the routing decision as a note.
     """
     if hassette.shutdown_event.is_set() or hassette.fatal_shutdown_reason is not None:
-        exc.add_note(f"{service.role} '{service.class_name}' failed after shutdown began; not escalated")
-        hassette.report_failure(service, exc)
+        hassette.report_failure(
+            service, exc, note=f"{service.role} '{service.class_name}' failed after shutdown began; not escalated"
+        )
         return
     if service.required:
         escalate_service_failure(hassette, service, exc)
@@ -34,11 +35,11 @@ def route_service_failure(hassette: "Hassette", service: "Service", exc: BaseExc
     serve_task_name = serve_task.get_name() if serve_task is not None else None
     pending = [name for name in service.task_bucket.pending_task_names() if name != serve_task_name]
     recovery = "a hassette restart" if service.parent is hassette else "reloading the app that owns it"
-    exc.add_note(
+    note = (
         f"optional {service.role} '{service.unique_name}' stays down until {recovery} brings it back; "
         f"pending tasks: {', '.join(pending) or 'none'}"
     )
-    hassette.report_failure(service, exc)
+    hassette.report_failure(service, exc, note=note)
 
 
 def escalate_service_failure(hassette: "Hassette", service: "Service", exc: BaseException) -> None:
@@ -56,8 +57,7 @@ def escalate_service_failure(hassette: "Hassette", service: "Service", exc: Base
         reason = f"{service.role} '{service.class_name}' crashed: {type(exc).__name__}"
     hassette.record_fatal_reason(reason)
     request_shutdown(hassette, reason)
-    exc.add_note(f"{reason}; shutting down Hassette")
-    hassette.report_failure(service, exc)
+    hassette.report_failure(service, exc, note=f"{reason}; shutting down Hassette")
     event = HassetteServiceEvent.from_service_status(
         resource_name=service.class_name,
         role=service.role,

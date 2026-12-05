@@ -3,6 +3,8 @@
 import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
 from unittest.mock import MagicMock, Mock
 
 from hassette.core.sync_executor import SyncExecutor
@@ -11,6 +13,26 @@ from tests.support.mock_hassette import make_mock_hassette
 
 LATE_ARRIVAL_MESSAGE = "arrived after its owner stopped"
 """Text of ``TaskBucket.add()``'s WARNING for a task that lands in a bucket whose owner has stopped."""
+
+
+@dataclass(frozen=True)
+class LoopHooks:
+    """A loop's task factory and exception handler, which a running Hassette replaces as a pair.
+
+    Capture before Hassette starts and restore in teardown, so a later test on the shared session loop never
+    routes tasks to, or reports failures through, a stopped instance.
+    """
+
+    task_factory: Any
+    exception_handler: Any
+
+    @classmethod
+    def capture(cls, loop: asyncio.AbstractEventLoop) -> "LoopHooks":
+        return cls(loop.get_task_factory(), loop.get_exception_handler())
+
+    def restore(self, loop: asyncio.AbstractEventLoop) -> None:
+        loop.set_task_factory(self.task_factory)
+        loop.set_exception_handler(self.exception_handler)
 
 
 @contextmanager

@@ -32,7 +32,8 @@ R = TypeVar("R")
 class TaskBucket(Resource):
     """Track and clean up a set of tasks for a service/app.
 
-    A bucket never refuses a task. A failure of one of its tasks is reported (``Hassette.report_failure``,
+    A bucket never refuses a task; owners that must not start work once stopped check
+    ``shutdown_stage_finished`` themselves. A failure of one of its tasks is reported (``Hassette.report_failure``,
     with the bucket's owner) only when nobody retrieved the exception, by the loop exception handler from
     ``make_exception_handler``; awaiting a task, or ``gather(..., return_exceptions=True)``, handles it.
     """
@@ -110,7 +111,10 @@ class TaskBucket(Resource):
         self._shutdown_stage_finished = True
 
     def reset_for_restart(self) -> None:
-        """Cancel tasks that arrived after the owner stopped, and clear the stage-finished flag.
+        """Cancel every task still tracked, and clear the stage-finished flag.
+
+        The finished stage already cancelled what was there, so what's left is the tasks that arrived after
+        the owner stopped (or refused to die).
 
         Called when the owner's next initialization attempt is accepted, so leftovers from the stopped
         incarnation don't run alongside the new one.
@@ -137,7 +141,7 @@ class TaskBucket(Resource):
         """
         if self._shutdown_stage_finished:
             self.logger.warning(
-                "[%s] task %s arrived after its owner stopped; it is cancelled when the owner next starts",
+                "[%s] task %s arrived after its owner stopped; it runs on, and is cancelled if the owner starts again",
                 self.unique_name,
                 task.get_name(),
             )
