@@ -3,12 +3,13 @@ from typing import Any
 
 from hassette.models.services import ServiceResponse
 from hassette.models.states import TodoState
+from hassette.models.states.base import NumericStateValue
 from hassette.models.states.todo import TodoAttributes, TodoItemStatus
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class TodoEntity(BaseEntity[TodoState, str]):
+class TodoEntity(BaseEntity[TodoState, NumericStateValue]):
     @property
     def attributes(self) -> TodoAttributes:
         return self.state.attributes
@@ -122,7 +123,7 @@ class TodoEntity(BaseEntity[TodoState, str]):
         )
 
 
-class TodoEntitySyncFacade(BaseEntitySyncFacade[TodoState, str]):
+class TodoEntitySyncFacade(BaseEntitySyncFacade[TodoState, NumericStateValue]):
     """Synchronous facade for TodoEntity service methods."""
 
     def get_items(

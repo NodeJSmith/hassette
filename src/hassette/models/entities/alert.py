@@ -3,11 +3,12 @@ from typing import Any
 
 from hassette.models.states import AlertState
 from hassette.models.states.alert import AlertAttributes
+from hassette.models.states.base import StringStateValue
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class AlertEntity(BaseEntity[AlertState, str]):
+class AlertEntity(BaseEntity[AlertState, StringStateValue]):
     @property
     def attributes(self) -> AlertAttributes:
         return self.state.attributes
@@ -42,7 +43,7 @@ class AlertEntity(BaseEntity[AlertState, str]):
         )
 
 
-class AlertEntitySyncFacade(BaseEntitySyncFacade[AlertState, str]):
+class AlertEntitySyncFacade(BaseEntitySyncFacade[AlertState, StringStateValue]):
     """Synchronous facade for AlertEntity service methods."""
 
     def toggle(self) -> None:

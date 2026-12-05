@@ -2,6 +2,7 @@ from collections.abc import Coroutine
 from typing import Any, Literal
 
 from hassette.models.states import RemoteState
+from hassette.models.states.base import BoolStateValue
 from hassette.models.states.remote import RemoteAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
@@ -9,7 +10,7 @@ from .base import BaseEntity, BaseEntitySyncFacade
 RemoteCommandType = Literal["ir", "rf"]
 
 
-class RemoteEntity(BaseEntity[RemoteState, str]):
+class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
     @property
     def attributes(self) -> RemoteAttributes:
         return self.state.attributes
@@ -133,7 +134,7 @@ class RemoteEntity(BaseEntity[RemoteState, str]):
         )
 
 
-class RemoteEntitySyncFacade(BaseEntitySyncFacade[RemoteState, str]):
+class RemoteEntitySyncFacade(BaseEntitySyncFacade[RemoteState, BoolStateValue]):
     """Synchronous facade for RemoteEntity service methods."""
 
     def turn_on(

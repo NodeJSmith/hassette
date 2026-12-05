@@ -2,6 +2,7 @@ from collections.abc import Coroutine
 from typing import Any, Literal
 
 from hassette.models.states import FanState
+from hassette.models.states.base import BoolStateValue
 from hassette.models.states.fan import FanAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
@@ -9,7 +10,7 @@ from .base import BaseEntity, BaseEntitySyncFacade
 FanDirection = Literal["forward", "reverse"]
 
 
-class FanEntity(BaseEntity[FanState, str]):
+class FanEntity(BaseEntity[FanState, BoolStateValue]):
     @property
     def attributes(self) -> FanAttributes:
         return self.state.attributes
@@ -158,7 +159,7 @@ class FanEntity(BaseEntity[FanState, str]):
         )
 
 
-class FanEntitySyncFacade(BaseEntitySyncFacade[FanState, str]):
+class FanEntitySyncFacade(BaseEntitySyncFacade[FanState, BoolStateValue]):
     """Synchronous facade for FanEntity service methods."""
 
     def set_preset_mode(

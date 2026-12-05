@@ -3,11 +3,12 @@ from typing import Any
 
 from hassette.models.states import AutomationState
 from hassette.models.states.automation import AutomationAttributes
+from hassette.models.states.base import BoolStateValue
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class AutomationEntity(BaseEntity[AutomationState, str]):
+class AutomationEntity(BaseEntity[AutomationState, BoolStateValue]):
     @property
     def attributes(self) -> AutomationAttributes:
         return self.state.attributes
@@ -68,7 +69,7 @@ class AutomationEntity(BaseEntity[AutomationState, str]):
         )
 
 
-class AutomationEntitySyncFacade(BaseEntitySyncFacade[AutomationState, str]):
+class AutomationEntitySyncFacade(BaseEntitySyncFacade[AutomationState, BoolStateValue]):
     """Synchronous facade for AutomationEntity service methods."""
 
     def turn_on(self) -> None:

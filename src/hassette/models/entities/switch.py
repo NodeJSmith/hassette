@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import SwitchState
+from hassette.models.states.base import BoolStateValue
 from hassette.models.states.switch import SwitchAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class SwitchEntity(BaseEntity[SwitchState, str]):
+class SwitchEntity(BaseEntity[SwitchState, BoolStateValue]):
     @property
     def attributes(self) -> SwitchAttributes:
         return self.state.attributes
@@ -42,7 +43,7 @@ class SwitchEntity(BaseEntity[SwitchState, str]):
         )
 
 
-class SwitchEntitySyncFacade(BaseEntitySyncFacade[SwitchState, str]):
+class SwitchEntitySyncFacade(BaseEntitySyncFacade[SwitchState, BoolStateValue]):
     """Synchronous facade for SwitchEntity service methods."""
 
     def turn_on(self) -> None:

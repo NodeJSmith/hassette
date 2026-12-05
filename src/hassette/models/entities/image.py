@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import ImageState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.image import ImageAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class ImageEntity(BaseEntity[ImageState, str]):
+class ImageEntity(BaseEntity[ImageState, StringStateValue]):
     @property
     def attributes(self) -> ImageAttributes:
         return self.state.attributes
@@ -35,7 +36,7 @@ class ImageEntity(BaseEntity[ImageState, str]):
         )
 
 
-class ImageEntitySyncFacade(BaseEntitySyncFacade[ImageState, str]):
+class ImageEntitySyncFacade(BaseEntitySyncFacade[ImageState, StringStateValue]):
     """Synchronous facade for ImageEntity service methods."""
 
     def snapshot(

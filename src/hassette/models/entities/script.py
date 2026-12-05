@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import ScriptState
+from hassette.models.states.base import BoolStateValue
 from hassette.models.states.script import ScriptAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class ScriptEntity(BaseEntity[ScriptState, str]):
+class ScriptEntity(BaseEntity[ScriptState, BoolStateValue]):
     @property
     def attributes(self) -> ScriptAttributes:
         return self.state.attributes
@@ -42,7 +43,7 @@ class ScriptEntity(BaseEntity[ScriptState, str]):
         )
 
 
-class ScriptEntitySyncFacade(BaseEntitySyncFacade[ScriptState, str]):
+class ScriptEntitySyncFacade(BaseEntitySyncFacade[ScriptState, BoolStateValue]):
     """Synchronous facade for ScriptEntity service methods."""
 
     def turn_on(self) -> None:

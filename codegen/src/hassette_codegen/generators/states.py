@@ -28,9 +28,7 @@ def generate_state_model(domain: ExtractedDomain) -> str:
     if domain.override and "state" in domain.override.extra_imports:
         extra_imports = list(domain.override.extra_imports["state"])
 
-    base_class = domain.base_class
-    if domain.override and domain.override.state_base_class:
-        base_class = domain.override.state_base_class
+    base_class = domain.state_base_class
 
     domain_title = domain_to_title(domain.name)
 

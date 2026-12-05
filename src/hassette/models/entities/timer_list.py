@@ -3,12 +3,13 @@ from typing import Any
 
 from hassette.models.services import ServiceResponse
 from hassette.models.states import TimerListState
+from hassette.models.states.base import NumericStateValue
 from hassette.models.states.timer_list import TimerListAttributes, TimerStatus
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class TimerListEntity(BaseEntity[TimerListState, str]):
+class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
     @property
     def attributes(self) -> TimerListAttributes:
         return self.state.attributes
@@ -183,7 +184,7 @@ class TimerListEntity(BaseEntity[TimerListState, str]):
         )
 
 
-class TimerListEntitySyncFacade(BaseEntitySyncFacade[TimerListState, str]):
+class TimerListEntitySyncFacade(BaseEntitySyncFacade[TimerListState, NumericStateValue]):
     """Synchronous facade for TimerListEntity service methods."""
 
     def create_timer(

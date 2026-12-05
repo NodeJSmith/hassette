@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import SirenState
+from hassette.models.states.base import BoolStateValue
 from hassette.models.states.siren import SirenAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class SirenEntity(BaseEntity[SirenState, str]):
+class SirenEntity(BaseEntity[SirenState, BoolStateValue]):
     @property
     def attributes(self) -> SirenAttributes:
         return self.state.attributes
@@ -58,7 +59,7 @@ class SirenEntity(BaseEntity[SirenState, str]):
         )
 
 
-class SirenEntitySyncFacade(BaseEntitySyncFacade[SirenState, str]):
+class SirenEntitySyncFacade(BaseEntitySyncFacade[SirenState, BoolStateValue]):
     """Synchronous facade for SirenEntity service methods."""
 
     def turn_on(

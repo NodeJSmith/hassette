@@ -2,12 +2,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import CoverState
+from hassette.models.states.base import StringStateValue
 from hassette.models.states.cover import CoverAttributes
 
 from .base import BaseEntity, BaseEntitySyncFacade
 
 
-class CoverEntity(BaseEntity[CoverState, str]):
+class CoverEntity(BaseEntity[CoverState, StringStateValue]):
     @property
     def attributes(self) -> CoverAttributes:
         return self.state.attributes
@@ -137,7 +138,7 @@ class CoverEntity(BaseEntity[CoverState, str]):
         )
 
 
-class CoverEntitySyncFacade(BaseEntitySyncFacade[CoverState, str]):
+class CoverEntitySyncFacade(BaseEntitySyncFacade[CoverState, StringStateValue]):
     """Synchronous facade for CoverEntity service methods."""
 
     def open_cover(
