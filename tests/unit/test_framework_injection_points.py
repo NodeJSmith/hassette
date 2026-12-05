@@ -450,9 +450,8 @@ class TestTaskBucketReportsCrashes:
             await task
         await asyncio.sleep(0)  # let done callbacks fire
 
-        bucket.hassette.report_failure.assert_called_once_with(  # pyright: ignore[reportFunctionMemberAccess, reportAttributeAccessIssue]
-            bucket, err, FailureKind.RUNTIME, label="task: exploder"
-        )
+        report: Mock = bucket.hassette.report_failure  # pyright: ignore[reportAssignmentType]
+        report.assert_called_once_with(bucket, err, FailureKind.RUNTIME, label="task: exploder")
 
     async def test_cancelled_task_is_not_reported(self) -> None:
         """Cancellation is not a failure."""
@@ -464,7 +463,8 @@ class TestTaskBucketReportsCrashes:
             await task
         await asyncio.sleep(0)
 
-        bucket.hassette.report_failure.assert_not_called()  # pyright: ignore[reportFunctionMemberAccess, reportAttributeAccessIssue]
+        report: Mock = bucket.hassette.report_failure  # pyright: ignore[reportAssignmentType]
+        report.assert_not_called()
 
 
 class TestNowImportInvariant:

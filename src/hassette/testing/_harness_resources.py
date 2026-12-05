@@ -78,11 +78,11 @@ class RecordingHassette(Hassette):
         """
         return True
 
-    def report_failure(self, source: Resource, exc: BaseException, kind: FailureKind, *, label: str = "") -> None:
+    def report_failure(self, source: Resource, exc: BaseException, kind: FailureKind, *, label: str) -> None:
         """Collect the report, ignoring an exception object already collected (one task awaiting another)."""
         if any(report.exc is exc for report in self.failure_reports):
             return
-        self.failure_reports.append(FailureReport(source, exc, kind, label or source.unique_name))
+        self.failure_reports.append(FailureReport(source, exc, kind, label))
 
     def report_service_failure(self, service: Service, exc: BaseException) -> None:
         """Collect the failure as a ``RUNTIME`` report, unless shutdown has begun.

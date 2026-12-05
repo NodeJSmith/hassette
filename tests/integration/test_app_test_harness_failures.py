@@ -59,7 +59,6 @@ async def test_handler_failure_is_raised_once() -> None:
         with pytest.raises(HandlerError):
             await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
         await harness.drain_task_bucket()  # raises if the failure were still collected
-    # Reaching here means the exit raised nothing either.
 
 
 class ErrorHandlerApp(App[FailConfig]):

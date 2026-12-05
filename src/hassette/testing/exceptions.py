@@ -12,9 +12,7 @@ class HandlerError(ExceptionGroup):
     """Handlers, jobs or tasks run by the app under test raised.
 
     An ``ExceptionGroup`` of the original exceptions, so pytest prints every traceback. Each member carries one note
-    naming what failed, as ``<what>: <name>``: ``handler: <listener>``, ``job: <job name>``, ``task: <task name>``,
-    ``predicate: <listener or job>``, ``trigger: <job name>``, ``error handler: <function>`` or
-    ``service: <service>``.
+    naming what failed, as ``<what>: <name>`` (``handler: <listener>``, ``job: <job name>``, ``task: <task name>``).
 
     Raised even for a single failure, so the type doesn't depend on how many failed. Match one with
     ``pytest.raises(HandlerError)`` or ``pytest.RaisesGroup(ValueError)``, or handle members with

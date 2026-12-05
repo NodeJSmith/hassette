@@ -352,3 +352,7 @@ Homes for the new pieces:
 - A non-`Exception` failure (`pytest.fail()`) read at a clean exit is treated like a failing body: the exit stack still unwinds, teardown failures become notes on it, and it propagates as is (D1, D7). `Exception` failures read at exit become one `HandlerError` member of the teardown group.
 - Full-suite runs (`-n 4`): one in file order on the implementation commit (11867 passed), one with `--randomly-seed=4242` after the review fixes (11869 passed). No `INCOMPLETE` outcome on a healthy app, so D9's strict rule stands.
 - A third full-suite run (`--randomly-seed=777`) after the ship-time challenge's attribution change (every report of a kind is taken) passed, 11877 tests: no framework-sourced report fails a healthy test.
+
+## Addendum
+
+- 2026-12-04: the clean-code gate made `report_failure`'s `label` required, since every site passes one; the empty-label fallback in the Build calls is gone.

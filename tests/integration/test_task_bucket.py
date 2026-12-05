@@ -40,12 +40,6 @@ async def test_cancel_all_cancels_cooperative_tasks(bucket: TaskBucket):
     assert cooperative_task.cancelled(), "task should be cancelled after cancel_all"
 
 
-async def boom(event: asyncio.Event):
-    await asyncio.sleep(0)
-    event.set()
-    raise RuntimeError("boom")
-
-
 async def stubborn(event: asyncio.Event):
     loop = asyncio.get_running_loop()
     end = loop.time() + 1  # longer than bucket timeout

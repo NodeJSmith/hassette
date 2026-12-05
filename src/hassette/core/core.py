@@ -519,7 +519,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """Route a post-handoff service failure, never awaiting (spec 134 D8); the seam harnesses replace."""
         route_service_failure(self, service, exc)
 
-    def report_failure(self, source: Resource, exc: BaseException, kind: FailureKind, *, label: str = "") -> None:
+    def report_failure(self, source: Resource, exc: BaseException, kind: FailureKind, *, label: str) -> None:
         """Observe a user failure that a framework site caught and did not re-raise. A no-op here.
 
         An observation hook for the test harness, which overrides it to fail the test with ``exc``. Each site keeps
@@ -535,7 +535,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
             exc: The original exception.
             kind: When it happened, which decides when the harness reads it.
             label: What failed, as ``<what>: <name>`` (``task: <task name>``, ``job: <job name>``), for the harness's
-                note on the exception. Empty means the source's name.
+                note on the exception.
         """
 
     def _raise_if_fatal_shutdown(self) -> None:
