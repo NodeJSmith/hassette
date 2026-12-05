@@ -1,11 +1,12 @@
-"""The failure channel: one ERROR per exception object, handed to the sink once, never raising (spec 170 D5)."""
+"""The failure channel: one ERROR per exception object per Hassette, handed to the sink once, never raising (D5)."""
 
+import asyncio
 import logging
 from unittest.mock import Mock
 
 import pytest
 
-from hassette.core.failure_report import deliver_failure, describe_exception
+from hassette.core.failure_report import deliver_failure, describe_exception, report_when_done
 from hassette.resources.base import Resource
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource
@@ -61,6 +62,20 @@ async def test_a_second_report_of_the_same_exception_is_debug_and_skips_the_sink
 
     assert [r.levelno for r in owner_records(caplog, owner)] == [logging.ERROR, logging.DEBUG]
     sink.assert_called_once_with(owner, exc)
+
+
+async def test_the_same_exception_is_reported_once_to_each_hassette() -> None:
+    """A reused exception object (a shared test fixture) reaches every harness's sink, not only the first."""
+    first, second = make_owner(), make_owner()
+    first.hassette.failure_sink, second.hassette.failure_sink = Mock(), Mock()
+    exc = RuntimeError("shared")
+
+    deliver_failure(first.hassette, first, exc)
+    deliver_failure(second.hassette, second, exc)
+    deliver_failure(second.hassette, second, exc)
+
+    first.hassette.failure_sink.assert_called_once_with(first, exc)
+    second.hassette.failure_sink.assert_called_once_with(second, exc)
 
 
 async def test_distinct_exceptions_are_each_reported() -> None:
@@ -138,3 +153,24 @@ async def test_an_exception_that_cant_be_marked_is_still_reported() -> None:
 )
 def test_describe_exception(exc: BaseException, expected: str) -> None:
     assert describe_exception(exc) == expected
+
+
+async def test_report_when_done_reports_a_failure_but_not_cancellation_or_success() -> None:
+    owner = make_owner()
+    report = Mock()
+    owner.hassette.report_failure = report
+    crash = RuntimeError("held task failed")
+
+    async def fail() -> None:
+        raise crash
+
+    failed = asyncio.create_task(fail())
+    cancelled = asyncio.create_task(asyncio.sleep(3600))
+    succeeded = asyncio.create_task(asyncio.sleep(0))
+    for task in (failed, cancelled, succeeded):
+        report_when_done(task, owner)
+    cancelled.cancel()
+    await asyncio.wait([failed, cancelled, succeeded])
+    await asyncio.sleep(0)
+
+    report.assert_called_once_with(owner, crash)

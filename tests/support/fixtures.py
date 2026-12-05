@@ -49,7 +49,7 @@ async def _start_module_harness(harness: HassetteHarness, request: pytest.Fixtur
     factory and exception handler that ``HassetteHarness.start()`` saved
     *before* calling ``loop.run_until_complete()``, so that call's own internal Task
     creation (via ``ensure_future()``) is safe, and only then drives ``harness.stop()``
-    (which redundantly re-restores the same factory, harmlessly) plus the config reload.
+    (which finds them already restored and leaves them alone) plus the config reload.
     """
     await harness.start()
     loop = asyncio.get_running_loop()

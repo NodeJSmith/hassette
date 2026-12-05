@@ -487,10 +487,7 @@ class CommandExecutor(Service):
                     )
                     # FIXME(#573): no per-listener rate-limit on error handler spawns — high-frequency
                     # failures can accumulate unbounded concurrent tasks.
-                    owner_bucket.spawn(
-                        self.invoke_error_handler(error_handler, ctx, bucket_owner(owner_bucket)),
-                        name="executor:bus_error_handler",
-                    )
+                    spawn_error_handler(self, error_handler, ctx, owner_bucket, name="executor:bus_error_handler")
         finally:
             self.unbind_execution_context(token)
 
@@ -527,10 +524,7 @@ class CommandExecutor(Service):
                         kwargs=dict(cmd.job.kwargs),
                     )
                     # FIXME(#573): no per-job rate-limit on error handler spawns.
-                    owner_bucket.spawn(
-                        self.invoke_error_handler(error_handler, ctx, bucket_owner(owner_bucket)),
-                        name="executor:scheduler_error_handler",
-                    )
+                    spawn_error_handler(self, error_handler, ctx, owner_bucket, name="executor:scheduler_error_handler")
         finally:
             self.unbind_execution_context(token)
 
@@ -748,6 +742,20 @@ class CommandExecutor(Service):
             self.hassette.database_service.enqueue(self.repository.insert_blocking_event(blocking_event))
         except WriteQueueUnavailableError:
             self.logger.debug("Database service not ready — dropping blocking-event row")
+
+
+def spawn_error_handler(
+    executor: CommandExecutor, handler: "Callable", ctx: ErrorContext, owner_bucket: TaskBucket, *, name: str
+) -> None:
+    """Run ``handler`` for a failed callback as a task in its owner's bucket, unless that owner has stopped.
+
+    Once the owner's task-cancel stage has finished (``TaskBucket.shutdown_stage_finished``), nothing would cancel
+    the handler, so it is skipped with a DEBUG line. The failure it would have handled is reported either way.
+    """
+    if owner_bucket.shutdown_stage_finished:
+        owner_bucket.logger.debug("Owner of %s has stopped, so its error handler didn't run", ctx.log_label)
+        return
+    owner_bucket.spawn(executor.invoke_error_handler(handler, ctx, bucket_owner(owner_bucket)), name=name)
 
 
 def job_owner_bucket(cmd: ExecuteJob, *, fallback: TaskBucket) -> TaskBucket:

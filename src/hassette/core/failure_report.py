@@ -8,9 +8,12 @@ the sink.
 import contextlib
 import logging
 import typing
+import weakref
 from collections.abc import Callable
 
 if typing.TYPE_CHECKING:
+    import asyncio
+
     from hassette.core.core import Hassette
     from hassette.resources.base import Resource
 
@@ -18,8 +21,11 @@ FailureSinkT = Callable[["Resource", BaseException], None]
 """Receives each reported failure once: the resource that owns the failed work, and the exception."""
 
 _REPORTED_ATTR = "__hassette_failure_reported__"
-"""Marker set on an exception once it has been reported. Exceptions can't be weakly referenced, so the
-mark lives on the exception itself."""
+"""Marker set on an exception once it has been reported: a weak reference to the ``Hassette`` that reported it.
+
+Exceptions can't be weakly referenced, so the mark lives on the exception itself. It names the reporting
+instance so an exception object reused across instances (a shared test fixture, one per test harness) is
+reported once per instance, and the weak reference keeps the mark from holding a stopped instance alive."""
 
 # A plain stdlib logger, not a resource's: a fault while reporting must not route back through the
 # resource logger that may be the cause.
@@ -31,19 +37,20 @@ def deliver_failure(hassette: "Hassette", owner: "Resource", exc: BaseException,
 
     ``note`` is the reporting site's context (what was running, what happens next); it is added to ``exc``
     with ``add_note()`` only when this report is the one that logs it. A second report of the same exception
-    object is dropped, note included, and logged at DEBUG. An exception raised more than once as the same object
-    is therefore reported only the first time. An exception that can't take the marker attribute (a frozen or
-    slotted one) is reported every time, without its note. A fault inside this function or the sink is logged on
-    a plain stdlib logger and never raised.
+    object to the same ``hassette`` is dropped, note included, and logged at DEBUG. An exception raised more
+    than once as the same object is therefore reported only the first time in each ``Hassette`` instance. An
+    exception that can't take the marker attribute (a frozen or slotted one) is reported every time, without its
+    note. A fault inside this function or the sink is logged on a plain stdlib logger and never raised.
     """
     try:
         logger = owner.lifecycle_logger
-        if getattr(exc, _REPORTED_ATTR, False):
+        reported_by = getattr(exc, _REPORTED_ATTR, None)
+        if isinstance(reported_by, weakref.ref) and reported_by() is hassette:
             logger.debug("%s: %s already reported", owner.unique_name, type(exc).__name__)
             return
         # An exception that refuses new attributes (frozen or slotted) is still reported, unmarked and unannotated.
         with contextlib.suppress(Exception):
-            setattr(exc, _REPORTED_ATTR, True)
+            setattr(exc, _REPORTED_ATTR, weakref.ref(hassette))
         if note is not None:
             with contextlib.suppress(Exception):
                 exc.add_note(note)
@@ -62,3 +69,20 @@ def describe_exception(exc: BaseException) -> str:
     except Exception:
         text = "<str() failed>"
     return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
+def report_when_done(task: "asyncio.Task[typing.Any]", owner: "Resource") -> None:
+    """Report ``task``'s failure with ``owner`` as soon as it ends.
+
+    For a task the framework keeps a reference to: the loop exception handler reports a failure only when the
+    task is garbage-collected, and a held task that is later drained with ``gather(..., return_exceptions=True)``
+    would have its failure absorbed instead. Lifecycle coordinator tasks use it too, since every joiner may
+    cancel its own wait. ``report_worker_exit`` (``database_write_queue.py``) is the same callback with a note.
+    Cancellation isn't a failure.
+    """
+
+    def report(done: "asyncio.Task[typing.Any]") -> None:
+        if not done.cancelled() and (exc := done.exception()) is not None:
+            owner.hassette.report_failure(owner, exc)
+
+    task.add_done_callback(report)

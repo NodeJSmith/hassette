@@ -106,3 +106,26 @@ async def test_harness_closes_bus_stream_when_bus_never_started(tmp_path: Path) 
 
     bus_stream = harness.hassette._bus_service.stream  # pyright: ignore[reportOptionalMemberAccess]
     assert bus_stream._closed
+
+
+async def test_overlapping_harnesses_leave_the_live_ones_loop_hooks_in_place(tmp_path: Path) -> None:
+    """A harness stopping while a later one on its loop still runs leaves that one's loop hooks installed.
+
+    Otherwise the later harness would stop collecting its unretrieved task failures.
+    """
+    loop = asyncio.get_running_loop()
+    before_factory, before_handler = loop.get_task_factory(), loop.get_exception_handler()
+    first = HassetteHarness(make_test_config(data_dir=tmp_path / "first"), skip_global_set=True)
+    second = HassetteHarness(make_test_config(data_dir=tmp_path / "second"), skip_global_set=True)
+
+    await first.start()
+    await second.start()
+    second_factory, second_handler = loop.get_task_factory(), loop.get_exception_handler()
+    await first.stop()
+
+    assert loop.get_task_factory() is second_factory
+    assert loop.get_exception_handler() is second_handler
+
+    await second.stop()
+    loop.set_task_factory(before_factory)
+    loop.set_exception_handler(before_handler)

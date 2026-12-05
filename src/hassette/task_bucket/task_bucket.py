@@ -137,11 +137,13 @@ class TaskBucket(Resource):
         """Track ``task`` until it finishes.
 
         A task arriving after the owner's shutdown stage finished is still tracked, with a WARNING: some
-        callback outlived its stopped owner. Failures aren't observed here; see the class docstring.
+        callback outlived its stopped owner. The owner cancels it once its children have stopped, or, if it
+        arrives after that, when the owner next starts. Failures aren't observed here; see the class docstring.
         """
         if self._shutdown_stage_finished:
             self.logger.warning(
-                "[%s] task %s arrived after its owner stopped; it runs on, and is cancelled if the owner starts again",
+                "[%s] task %s arrived after its owner stopped; it is cancelled when the owner finishes stopping,"
+                " or, if it arrives after that, only when the owner starts again",
                 self.unique_name,
                 task.get_name(),
             )
@@ -490,7 +492,8 @@ def make_exception_handler(
         exc = context.get("exception")
         if isinstance(task, asyncio.Task) and isinstance(exc, BaseException):
             bucket = owning_bucket(task, global_bucket)
-            bucket.hassette.report_failure(bucket_owner(bucket), exc)
+            note = f"task {task.get_name()!r} in {bucket.unique_name} ended with an exception nobody retrieved"
+            bucket.hassette.report_failure(bucket_owner(bucket), exc, note=note)
             return
         if previous is not None:
             previous(loop, context)

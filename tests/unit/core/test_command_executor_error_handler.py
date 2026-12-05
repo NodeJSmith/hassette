@@ -246,6 +246,26 @@ class TestBusErrorHandlerInvocation:
         assert [c.kwargs["name"] for c in owner_spawn.call_args_list] == ["executor:bus_error_handler"]
         assert executor._spawned_tasks == []  # pyright: ignore[reportAttributeAccessIssue]  # set by make_executor()
 
+    async def test_error_handler_skipped_once_owner_stopped(self) -> None:
+        """After the owner's shutdown stage, the error handler isn't spawned; the failure is still reported."""
+        executor = make_executor()
+        called: list[BusErrorContext] = []
+
+        async def error_handler(ctx: BusErrorContext) -> None:
+            called.append(ctx)
+
+        listener = make_mock_cmd_listener(error_handler=error_handler)
+        listener.invoker.task_bucket.shutdown_stage_finished = True
+        listener.invoker.invoke = AsyncMock(side_effect=RuntimeError("late"))
+        cmd = make_invoke_handler_cmd(listener=listener)
+
+        await executor.execute_handler(cmd)
+        await drain_spawned_tasks()
+
+        cast("MagicMock", listener.invoker.task_bucket.spawn).assert_not_called()
+        assert called == []
+        cast("MagicMock", executor.hassette.report_failure).assert_called_once()
+
     async def test_handler_failure_reported_and_custom_handler_still_runs(self) -> None:
         """The handler failure is reported with the listener's owner; the custom handler runs after, not instead."""
         executor = make_executor()

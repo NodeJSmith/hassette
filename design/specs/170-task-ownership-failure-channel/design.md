@@ -1,7 +1,7 @@
 # Design: Task ownership and one failure channel
 
 **Date:** 2026-12-05
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4648, #1947
 **Prior art:** design/research/2026-12-05-task-ownership-failure-map/prior-art.md
@@ -227,7 +227,7 @@ Things that are records rather than reports stay at their sites: `ExecutionRecor
 **Recommendation:** D, because sealing is the part no app-framework peer has, and removing it deletes the #1947 cause, the `create_lifecycle_task` workaround and the inferred "owner is stopping" signal together.
 **Pick A instead if** sealed-bucket refusal is worth keeping for app buckets. **Pick C instead if** a task created during teardown is a bug worth crashing on.
 **Reversibility:** hard (deletes public API: `TaskBucketSealedError`, `is_sealed`)
-**Ratified:** Chose removing sealing (D) over accept-and-bound, immediate cancel or raising, to match HA, AppDaemon and NetDaemon and delete the #1947 cause, the `create_lifecycle_task` sealed-bucket workaround and the inferred owner-state signal, accepting a documented break of `TaskBucketSealedError`/`is_sealed`, a looping cancel stage bounded by the existing timeout, an explicit owner-state check at every former sealed-catch site (with `Job.submit()` raising a new `SchedulerStoppedError`), and a WARNING (not a raise) when a stopped owner's bucket receives a task, once its shutdown stage has finished, with such leftovers cancelled when the owner next starts (where `reopen()` runs today; chosen at the comb over cancelling immediately or never). Re-ratified at the sketch challenge (Finding 1, converging Findings 2 and 3).
+**Ratified:** Chose removing sealing (D) over accept-and-bound, immediate cancel or raising, to match HA, AppDaemon and NetDaemon and delete the #1947 cause, the `create_lifecycle_task` sealed-bucket workaround and the inferred owner-state signal, accepting a documented break of `TaskBucketSealedError`/`is_sealed`, a looping cancel stage bounded by the existing timeout, an explicit owner-state check at every former sealed-catch site (with `Job.submit()` raising a new `SchedulerStoppedError`), and a WARNING (not a raise) when a stopped owner's bucket receives a task, once its shutdown stage has finished, with such leftovers cancelled when the owner next starts (where `reopen()` runs today; chosen at the comb over cancelling immediately or never). Re-ratified at the sketch challenge (Finding 1, converging Findings 2 and 3). Refined at the ship-time challenge: queued invocations re-check the owner before each start, and leftovers are also cancelled once the owner's children stop (see Build, "Ship-time challenge resolutions").
 
 ### D11: What happens to `PROTECT_TASK` and the exception-recorder API?
 
@@ -276,7 +276,7 @@ Under every option: when the body raised, its exception propagates with each col
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 
@@ -295,3 +295,12 @@ Under every option: when the body raised, its exception propagates with each col
 - `job_owner_bucket` (command executor) and `SchedulerDispatchMixin.job_bucket` stay separate: their fallback chains differ.
 - `make_bus_service` test fixtures set the bucket's `shutdown_stage_finished=False`, so a mock bucket doesn't read as stopped.
 - A shutdown hook that times out (`ShutdownHookTimedOutError`) is reported as the owner's failure, so a harness test whose app hook times out fails at exit (`tests/integration/test_parallel_mode_shutdown.py`). Under D6 a hook timeout is a hook failure.
+- Ship-time challenge resolutions (each chosen by the user at the challenge):
+  - **Error handlers after the owner stops (Finding 2):** an error handler for a failure whose owner's shutdown stage has finished is not spawned (DEBUG line); the failure itself is still reported. One helper, `spawn_error_handler` in `src/hassette/core/command_executor.py`, serves the executor's handler/job paths and the bus and scheduler predicate-failure paths.
+  - **Queued invocations after the owner stops (Finding 3):** `run_through_guard` takes an `owner_running` callable and checks it each time the guard is about to start the invocation, not only when the trigger arrives. A queued invocation still waiting when its owner stops never starts and its dispatch returns; an invocation skipped before its first start returns the new `Outcome.OWNER_STOPPED`. The check sits in the factory `run_through_guard` builds (raising `InvocationSkipped`, which `drain_next` drops quietly) rather than in the guard's constructor, so each dropped factory resolves its own completion bridge and no dispatch task parks. This supersedes D10's "keeps today's timing" for queued invocations.
+  - **Late tasks in a stopped bucket (Finding 4):** `_run_post_hook_shutdown_stage` cancels whatever is left in the resource's bucket once its children have stopped. Apps are recreated rather than restarted, so D10's "cancelled when the owner next starts" never applied to them; a task arriving after this sweep still waits for the next start.
+  - **De-duplication scope (Finding 6):** the reported-mark on an exception is a weak reference to the reporting `Hassette`, so a reused exception object is reported once per instance (once per test harness) instead of once per process. Restructuring lifecycle reporting so each path has one reporter (dropping the mark) is a follow-up issue.
+  - **Held framework tasks (Finding 7):** `report_when_done(task, owner)` in `failure_report.py` reports a held task's failure when it ends. Used for `AppBootstrapCoordinator`'s and `StateProxy`'s bootstrap tasks and the listener-miss flush loop. Not used where an awaiter re-raises the exception to a reporter (`StateProxy`'s sync task) or the task drops its own reference before it can fail (the sync retry task, duration timers, debounce), since reporting from the callback would pre-empt the awaiter's report and drop its note.
+  - **Loop handler note (Finding 8):** the unretrieved-task report carries a note naming the task and that nobody retrieved its exception.
+  - **Overlapping harnesses (Finding 11):** a harness restores the loop's task factory and exception handler only if they are still the ones it installed.
+  - **Docs (Findings 5, 13, 14):** expected-failure testing (wrap in `pytest.raises`, check `harness.app_failures()`), "Writing a sink", and migration tables in `task-bucket.md` and `harness.md`.

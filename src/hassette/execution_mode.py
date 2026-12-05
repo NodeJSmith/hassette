@@ -110,6 +110,14 @@ def describe_stall_threshold(threshold: float, effective_timeout: float | None) 
     return f"{threshold:.0f}s ({STALL_TIMEOUT_FRACTION:.0%} of its {effective_timeout:.0f}s timeout)"
 
 
+class InvocationSkipped(Exception):  # noqa: N818 - a control signal, not an error
+    """Raised by a guard factory that declines to start its invocation because its owner has stopped.
+
+    ``ExecutionModeGuard.drain_next`` drops the factory quietly and moves on to the next; ``run_through_guard``
+    turns it into ``Outcome.OWNER_STOPPED``. The factory resolves its own completion bridge before raising.
+    """
+
+
 class ExecutionModeGuard:
     """Per-listener overlap state machine for the four execution modes.
 
@@ -231,6 +239,9 @@ class ExecutionModeGuard:
             run_and_track = self.pending.popleft()
             try:
                 task = run_and_track()
+            except InvocationSkipped:
+                LOGGER.debug("queued invocation declined to start; dropping it and draining the next")
+                continue
             except Exception:
                 LOGGER.exception("queued invocation failed to start; dropping it and draining the next")
                 continue
@@ -305,6 +316,8 @@ async def run_through_guard(
     warn: Callable[[float, float | None], None],
     spawn_name: str,
     resolve_timeout: Callable[[], float | None],
+    *,
+    owner_running: Callable[[], bool],
 ) -> Outcome:
     """Route one non-parallel invocation through ``guard``, bridging completion via a future.
 
@@ -317,8 +330,14 @@ async def run_through_guard(
 
     The parameters fall into three groups: the overlap state (``guard``, ``pending_done``), the
     invocation (``invoke``, ``warn``, ``resolve_timeout``), and the task machinery (``spawn``,
-    ``spawn_name``). ``spawn`` is a bare callable rather than a ``TaskBucket`` so this module
-    stays a dependency-free leaf.
+    ``spawn_name``), plus ``owner_running``, a lifecycle predicate. ``spawn`` and ``owner_running`` are bare
+    callables rather than a ``TaskBucket`` so this module stays a dependency-free leaf.
+
+    ``owner_running`` is checked each time the guard is about to start the invocation, not only when the
+    trigger arrives: a ``queued`` invocation can wait behind a running one past its owner's stop, and a
+    ``restart`` waits for the previous invocation to unwind. Once it returns False the invocation doesn't
+    start, its completion bridge resolves, and the call returns ``Outcome.OWNER_STOPPED``; a queued invocation
+    skipped this way is dropped from the queue as the guard drains it.
 
     Completion bridge: every call adds one future to ``pending_done``, and the outer task parks
     on that future until something resolves it. Three paths do:
@@ -351,6 +370,9 @@ async def run_through_guard(
             done.set_result(None)
 
     def run_and_track() -> "asyncio.Task[None]":
+        if not owner_running():
+            resolve_done()
+            raise InvocationSkipped
         try:
             task = spawn(run_with_stall_watch(invoke, warn, resolve_timeout), name=spawn_name)
         except BaseException:
@@ -363,7 +385,10 @@ async def run_through_guard(
         task.add_done_callback(lambda _t: resolve_done())
         return task
 
-    outcome = await guard.run(run_and_track)
+    try:
+        outcome = await guard.run(run_and_track)
+    except InvocationSkipped:
+        return Outcome.OWNER_STOPPED
     if outcome in (Outcome.SUPPRESSED, Outcome.DROPPED):
         resolve_done()
         return outcome

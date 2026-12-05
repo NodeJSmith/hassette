@@ -342,6 +342,18 @@ When the `async with` block exits cleanly, the harness raises the first collecte
 
 `simulate_*` calls don't raise a handler's failure. The failure surfaces when the block exits, so assertions after a `simulate_*` call still run.
 
+### Testing an expected failure
+
+To test a failure path on purpose, wrap the whole `async with` block in `pytest.raises`, as in the example above. `pytest.raises` matches only the first failure, and any later one is only a note on it, so a test that must not tolerate a second, unexpected failure checks `harness.app_failures()` after the block. It returns the collected app failures in arrival order and can still be read after the harness has exited:
+
+```python
+--8<-- "pages/testing/snippets/testing_expected_failure.py"
+```
+
+### Migrating from earlier versions
+
+`DrainError` is gone. A drain no longer raises a handler's failure: the harness raises it when the block exits. `DrainTimeout` and `DrainFailure` are unchanged. A custom harness that used `install_exception_recorder()` sets `Hassette.failure_sink` instead (see [Writing a sink](../core-concepts/apps/task-bucket.md#writing-a-sink)).
+
 ## Asserting API Calls
 
 `harness.api_recorder` exposes a `RecordingApi` that records the write calls

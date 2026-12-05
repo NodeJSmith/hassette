@@ -93,6 +93,9 @@ class HassetteHarness:
 
         self._previous_task_factory: typing.Any = None
         self._previous_exception_handler: typing.Any = None
+        # What this harness installed, so stop() restores the previous hooks only if these are still in place.
+        self._installed_task_factory: typing.Any = None
+        self._installed_exception_handler: typing.Any = None
         self._hassette_ctx_token: typing.Any = None  # Token[Hassette] | None
         self._original_app_manifests: dict[str, AppManifest] | None = None
         self._original_tz = date_utils._configured_tz
@@ -383,9 +386,11 @@ class HassetteHarness:
             sync_executor=self.hassette.sync_executor,
         )
         self.hassette.task_bucket = bucket
-        loop.set_task_factory(make_task_factory(self.hassette.task_bucket))  # pyright: ignore[reportArgumentType]
+        self._installed_task_factory = make_task_factory(self.hassette.task_bucket)
+        loop.set_task_factory(self._installed_task_factory)  # pyright: ignore[reportArgumentType]
         self._previous_exception_handler = loop.get_exception_handler()
-        loop.set_exception_handler(make_exception_handler(bucket, self._previous_exception_handler))
+        self._installed_exception_handler = make_exception_handler(bucket, self._previous_exception_handler)
+        loop.set_exception_handler(self._installed_exception_handler)
         return loop, loop_thread_id
 
     def _maybe_install_loop_watchdog(self, loop: asyncio.AbstractEventLoop, loop_thread_id: int) -> None:
@@ -528,9 +533,14 @@ class HassetteHarness:
                 context.HASSETTE_INSTANCE.reset(self._hassette_ctx_token)
         date_utils.configure(self._original_tz)
 
-        if self.hassette._loop is not None:
-            self.hassette._loop.set_task_factory(self._previous_task_factory)
-            self.hassette._loop.set_exception_handler(self._previous_exception_handler)
+        loop = self.hassette._loop
+        if loop is not None:
+            # Restore only what is still ours: a harness started after this one, on the same loop and still
+            # running, installed its own over ours, and putting back what we replaced would remove it.
+            if loop.get_task_factory() is self._installed_task_factory:
+                loop.set_task_factory(self._previous_task_factory)
+            if loop.get_exception_handler() is self._installed_exception_handler:
+                loop.set_exception_handler(self._previous_exception_handler)
         self.hassette._loop = None
         self.hassette._loop_thread_id = None
 

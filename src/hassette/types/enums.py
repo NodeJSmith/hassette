@@ -80,7 +80,7 @@ class BlockingIOBehavior(StrEnum):
 
 
 class Outcome(StrEnum):
-    """The result of handing a trigger to an ``ExecutionModeGuard``."""
+    """The result of handing a trigger to an ``ExecutionModeGuard`` through ``run_through_guard``."""
 
     RAN = auto()
     """The invocation was started immediately."""
@@ -93,6 +93,9 @@ class Outcome(StrEnum):
 
     DROPPED = auto()
     """A ``queued`` trigger was dropped because the pending queue is at its cap."""
+
+    OWNER_STOPPED = auto()
+    """The invocation's owner had stopped by the time the guard would have started it, so it didn't start."""
 
 
 class Topic(StrEnum):

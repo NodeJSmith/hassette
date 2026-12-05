@@ -24,6 +24,7 @@ from functools import partial
 
 from hassette.const.misc import SECONDS_PER_HOUR
 from hassette.core.execution_record_builder import summarize_trigger
+from hassette.core.failure_report import report_when_done
 from hassette.core.pipeline_counters import PipelineCounter
 from hassette.core.telemetry.helpers import LISTENER_MISS_NO_FILTER
 from hassette.core.telemetry.repository import TelemetryRepository
@@ -107,13 +108,7 @@ class ListenerMissRecorder:
         """
         self.flush_stop = asyncio.Event()
         self.flush_task = task_bucket.spawn(self.run_flush_loop(self.flush_stop), name="bus:listener_miss_flush")
-        owner = bucket_owner(task_bucket)
-
-        def observe(task: asyncio.Task[None]) -> None:
-            if not task.cancelled() and (exc := task.exception()) is not None:
-                self.hassette.report_failure(owner, exc)
-
-        self.flush_task.add_done_callback(observe)
+        report_when_done(self.flush_task, bucket_owner(task_bucket))
 
     async def stop(self) -> None:
         """Stop the flush loop and await its last flush, or flush directly when no loop is running.

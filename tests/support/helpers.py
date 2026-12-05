@@ -685,6 +685,7 @@ async def prime_guard(
     pending_done: "set[asyncio.Future[None]]",
     *,
     invoke_queued: Callable[[], Coroutine[Any, Any, None]] | None = None,
+    owner_running: Callable[[], bool] = lambda: True,
     hang_guard_timeout: float = 10.0,
 ) -> PrimedGuard:
     """Start one running invocation through the guard, optionally park a queued one behind it.
@@ -705,6 +706,7 @@ async def prime_guard(
         pending_done: The shared pending-done future set passed to ``run_through_guard``.
         invoke_queued: If given, the body for a second, queued invocation that parks behind
             the running one. If ``None``, only the running invocation is started.
+        owner_running: Passed to both ``run_through_guard`` calls; flip what it returns to stop the owner.
         hang_guard_timeout: Maximum seconds to wait for deterministic handshake events.
             Generous default covers CI scheduling jitter.
 
@@ -720,14 +722,18 @@ async def prime_guard(
         await gate.wait()
 
     running_task = asyncio.create_task(
-        run_through_guard(guard, spawn, pending_done, invoke_running, MagicMock(), "r", lambda: None)
+        run_through_guard(
+            guard, spawn, pending_done, invoke_running, MagicMock(), "r", lambda: None, owner_running=owner_running
+        )
     )
     await asyncio.wait_for(started.wait(), timeout=hang_guard_timeout)
 
     queued_task: asyncio.Task[Outcome] | None = None
     if invoke_queued is not None:
         queued_task = asyncio.create_task(
-            run_through_guard(guard, spawn, pending_done, invoke_queued, MagicMock(), "q", lambda: None)
+            run_through_guard(
+                guard, spawn, pending_done, invoke_queued, MagicMock(), "q", lambda: None, owner_running=owner_running
+            )
         )
         await wait_for(lambda: len(guard.pending) >= 1, timeout=hang_guard_timeout)
 

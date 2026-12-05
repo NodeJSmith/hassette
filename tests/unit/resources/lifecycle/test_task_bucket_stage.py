@@ -106,3 +106,32 @@ async def test_the_next_initialization_cancels_late_arrivals_and_clears_the_flag
     assert late.cancelled()
     assert resource.task_bucket.shutdown_stage_finished is False
     await resource.shutdown()
+
+
+class SpawnsIntoParentOnShutdown(ConcreteResource):
+    """A child whose shutdown hook starts a task in its parent's bucket, after the parent's stage finished."""
+
+    late: list[asyncio.Task[None]]
+
+    async def on_shutdown(self) -> None:
+        assert self.parent is not None
+        self.late.append(self.parent.task_bucket.spawn(asyncio.sleep(3600), name="late-from-child"))
+
+
+async def test_tasks_left_in_the_bucket_are_cancelled_once_the_children_stop(caplog: pytest.LogCaptureFixture) -> None:
+    """A task a child starts in its parent's finished bucket is cancelled when the parent finishes stopping.
+
+    Apps are recreated rather than restarted, so for an app nothing else would ever cancel it.
+    """
+    parent = ConcreteResource(hassette=make_mock_hassette(sealed=False))
+    child = parent.add_child(SpawnsIntoParentOnShutdown)
+    child.late = []
+    await parent.initialize()
+
+    with caplog.at_level(logging.WARNING):
+        await parent.shutdown()
+    [late] = child.late
+    await asyncio.wait([late], timeout=1)
+
+    assert LATE_ARRIVAL_MESSAGE in caplog.text
+    assert late.cancelled()

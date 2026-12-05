@@ -96,15 +96,29 @@ A task you hold a reference to is reported only once the reference goes away, so
 
 Every absorbed failure is logged once, as an `ERROR` with traceback on the owning app's logger. Hassette routes it through `Hassette.report_failure(owner, exc)`, which logs it and then passes it to `Hassette.failure_sink`. Most reporting sites attach their context (which callback failed, what happens next) to the exception as a note. The sink is a single slot, and the [test harness](../../testing/harness.md#failures-at-exit) sets itself there to collect failures.
 
+### Writing a sink
+
+A custom test harness can collect failures by setting `Hassette.failure_sink` to a function that takes the owning resource and the exception. Hassette calls it synchronously, sometimes from inside garbage collection, so it must not block or await: append to a list and inspect it later. It receives each failure once, after the failure was logged and its note attached. An exception the sink raises is logged and swallowed, so a sink can't fail a test by raising. Collect the failure and raise it from your own teardown instead.
+
 ## Shutdown
 
 A bucket never refuses work. Shutdown cancels the bucket's tasks repeatedly until none remain, so a task created during teardown is swept as well. The wait is bounded by `task_cancellation_timeout_seconds` (default: 5s, or 10s in dev mode; configurable in [global settings](../configuration/index.md)). A shutdown hook can create and await tasks like any other hook.
 
 Tasks that exit within that window are gone. Tasks that don't are logged and their names are recorded as evidence that the app's teardown did not fully complete. See [Teardown Safety and Restart Refusal](../internals/lifecycle.md#teardown-safety-and-restart-refusal) for what that evidence means for restarting the same app object. Python task cancellation is cooperative, so a task that ignores it stays alive past the bounded wait.
 
-A task that lands in a bucket after its owner has stopped is tracked with a `WARNING`. It runs on until it finishes, and is cancelled if the owner starts again.
+A task that lands in a bucket after its owner's tasks were cancelled, such as one started by a callback of the app's bus or scheduler while they are still stopping, is tracked with a `WARNING`. It is cancelled once the owner has finished stopping. One that arrives after that runs on until it finishes: an app is recreated rather than restarted, so nothing cancels it.
 
 Manual cleanup is not required.
+
+## Migrating from Earlier Versions
+
+| Earlier versions | Now |
+|---|---|
+| `TaskBucketSealedError`, `is_sealed`, `seal()`, `reopen()` | A bucket never refuses a task. Check `shutdown_stage_finished` to tell whether the owner has stopped. `Job.submit()` on a stopped scheduler raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError]. |
+| `install_exception_recorder()`, `uninstall_exception_recorder()` | Set `Hassette.failure_sink` (see [Writing a sink](#writing-a-sink)). |
+| `PROTECT_TASK` | Removed; nothing replaces it. |
+| A task started with `asyncio.create_task()` in `on_initialize` kept running after the app stopped or reloaded | It belongs to the app and is cancelled when the app stops. |
+| A task failure was logged by the bucket as soon as the task ended | It is reported only if nobody retrieved the exception, when the task is garbage-collected. |
 
 ## Inspecting and Cancelling Tasks
 

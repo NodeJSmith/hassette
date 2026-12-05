@@ -12,4 +12,5 @@ unhandled one from the handler.
 Does `TaskBucket.add()` still track (and only WARN about) a task arriving after
 `mark_shutdown_stage_finished()`? A bucket must never refuse or cancel a task at admission: code that
 creates a task during teardown would get an exception or a cancellation it can't expect. Leftovers are
-cancelled only by `reset_for_restart()` when the owner's next initialization is accepted.
+cancelled by `_run_post_hook_shutdown_stage()` once the owner's children have stopped, or, arriving after
+that, by `reset_for_restart()` when the owner's next initialization is accepted.

@@ -245,7 +245,9 @@ class HandlerInvoker:
             warn=self.warn_stalled,
             spawn_name="bus:mode_invocation",
             resolve_timeout=lambda: self.effective_timeout(config_resolver),
+            owner_running=lambda: not self.task_bucket.shutdown_stage_finished,
         )
+        # OWNER_STOPPED records nothing, like the owner-stopped check above.
         if outcome is Outcome.SUPPRESSED:
             delivery.drop("busy")
         elif outcome is Outcome.DROPPED:

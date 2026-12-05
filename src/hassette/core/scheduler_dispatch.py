@@ -10,6 +10,7 @@ from whenever import ZonedDateTime
 
 import hassette.utils.date_utils as date_utils
 from hassette.commands import ExecuteJob
+from hassette.core.command_executor import spawn_error_handler
 from hassette.core.execution_record import ExecutionRecord
 from hassette.execution_mode import (
     describe_stall_threshold,
@@ -370,10 +371,8 @@ class SchedulerDispatchMixin:
                 args=job.args,
                 kwargs=dict(job.kwargs),
             )
-            owner_bucket = self.job_bucket(job)
-            owner_bucket.spawn(
-                self._executor.invoke_error_handler(error_handler, ctx, bucket_owner(owner_bucket)),
-                name="scheduler:predicate_error_handler",
+            spawn_error_handler(
+                self._executor, error_handler, ctx, self.job_bucket(job), name="scheduler:predicate_error_handler"
             )
 
     def job_bucket(self, job: "Job") -> "TaskBucket":
@@ -389,7 +388,7 @@ class SchedulerDispatchMixin:
         their ``Bus``'s: the owner's teardown cancels it and reports it as pending if it won't end,
         even when the owner's job-removal hook was cut short. Once the owner's task-cancel stage has
         finished (``TaskBucket.shutdown_stage_finished``), the owner has stopped and the invocation is
-        skipped.
+        skipped, both when it arrives and, for a guarded mode, again whenever the guard is about to start it.
 
         - ``parallel``: runs ``run_job`` as a task and waits for it — concurrency comes from
           ``serve()`` spawning a fresh dispatch task per due-pop. No stall watch, no guard state. A
@@ -428,6 +427,7 @@ class SchedulerDispatchMixin:
                 warn=lambda secs, timeout: self.warn_stalled_job(job, secs, timeout),
                 spawn_name="scheduler:mode_invocation",
                 resolve_timeout=lambda: self.effective_job_timeout(job),
+                owner_running=lambda: not bucket.shutdown_stage_finished,
             )
 
     def effective_job_timeout(self, job: "Job") -> float | None:
