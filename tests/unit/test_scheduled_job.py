@@ -25,6 +25,13 @@ class TestMatchesTriggerID:
         job2 = make_scheduled_job(job=noop, trigger=Every(hours=2))
         assert not job1.matches(job2)
 
+    def test_diff_fields_reports_changed_every_start(self) -> None:
+        """Every(hours=1) with different start anchors reports a changed trigger."""
+        start = ZonedDateTime(2025, 8, 18, 0, 0, 0, tz="America/Chicago")
+        job1 = make_scheduled_job(job=noop, trigger=Every(hours=1, start=start))
+        job2 = make_scheduled_job(job=noop, trigger=Every(hours=1, start=start.add(minutes=15)))
+        assert job1.diff_fields(job2) == ["trigger"]
+
     def test_matches_different_group(self) -> None:
         """Same callable, same trigger, but different group → no match."""
         job1 = make_scheduled_job(job=noop, trigger=Every(hours=1), group="morning")

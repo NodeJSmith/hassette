@@ -177,6 +177,16 @@ def test_every_trigger_id() -> None:
     assert Every(hours=1).trigger_id() == "every:3600"
 
 
+def test_every_trigger_id_includes_start_anchor() -> None:
+    """Every triggers with the same interval but different start anchors get different trigger_ids."""
+    start_a = zdt(2025, 8, 18, 0, 0, 0)
+    start_b = zdt(2025, 8, 18, 0, 15, 0)
+    tid_a = Every(hours=1, start=start_a).trigger_id()
+    tid_b = Every(hours=1, start=start_b).trigger_id()
+    assert tid_a == f"every:3600@{start_a.format_iso()}"
+    assert tid_a != tid_b
+
+
 def test_daily_fires_at_wall_clock_time() -> None:
     """Daily(at='07:00').next_run_time uses cron grid, not 24h elapsed."""
     prev = zdt(2025, 8, 18, 7, 0, 0)
