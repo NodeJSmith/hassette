@@ -688,9 +688,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         to wrap with ``suppress(Exception)``.
         """
         try:
-            event = create_service_status_event(
-                self, self._status, ready=self.is_ready(), ready_phase=self._ready_reason
-            )
+            event = create_service_status_event(self, self._status)
             await self.hassette.send_event(event)
         except Exception:
             self.lifecycle_logger.warning(

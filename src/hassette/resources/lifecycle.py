@@ -33,8 +33,6 @@ def create_service_status_event(
     resource: LifecycleMixin,
     status: ResourceStatus,
     exception: Exception | BaseException | None = None,
-    ready: bool = False,
-    ready_phase: str | None = None,
 ) -> HassetteServiceEvent:
     """Build a service-status event from the resource's current state.
 
@@ -42,8 +40,6 @@ def create_service_status_event(
         resource: The resource emitting the event.
         status: The new lifecycle status.
         exception: Optional exception that triggered the transition.
-        ready: Whether the resource is currently ready.
-        ready_phase: Human-readable reason for the readiness state.
     """
     return HassetteServiceEvent.from_service_status(
         resource_name=resource.class_name,
@@ -51,8 +47,8 @@ def create_service_status_event(
         status=status,
         previous_status=resource._previous_status,
         exception=exception,
-        ready=ready,
-        ready_phase=ready_phase,
+        ready=resource.is_ready(),
+        ready_phase=resource._ready_reason,
     )
 
 
@@ -289,9 +285,7 @@ async def handle_stop(resource: LifecycleMixin) -> None:
     resource.lifecycle_logger.debug("%s stopping", resource.unique_name, stacklevel=2)
     resource.status = ResourceStatus.STOPPED
     mark_not_ready(resource, "Stopped")
-    event = create_service_status_event(
-        resource, ResourceStatus.STOPPED, ready=resource.is_ready(), ready_phase=resource._ready_reason
-    )
+    event = create_service_status_event(resource, ResourceStatus.STOPPED)
     await resource.hassette.send_event(event)
 
 
@@ -356,9 +350,7 @@ async def handle_failed(resource: LifecycleMixin, exception: BaseException, *, l
         resource._last_error_logged = exception
     resource.status = ResourceStatus.FAILED
     mark_not_ready(resource, "Failed")
-    event = create_service_status_event(
-        resource, ResourceStatus.FAILED, exception, ready=resource.is_ready(), ready_phase=resource._ready_reason
-    )
+    event = create_service_status_event(resource, ResourceStatus.FAILED, exception)
     await resource.hassette.send_event(event)
 
 
@@ -374,9 +366,7 @@ async def handle_running(resource: LifecycleMixin) -> None:
 
     resource.lifecycle_logger.debug("%s running", resource.unique_name, stacklevel=2)
     resource.status = ResourceStatus.RUNNING
-    event = create_service_status_event(
-        resource, ResourceStatus.RUNNING, ready=resource.is_ready(), ready_phase=resource._ready_reason
-    )
+    event = create_service_status_event(resource, ResourceStatus.RUNNING)
     await resource.hassette.send_event(event)
 
 
@@ -391,9 +381,7 @@ async def handle_starting(resource: LifecycleMixin) -> None:
         return
     resource.lifecycle_logger.debug("%s starting", resource.unique_name, stacklevel=2)
     resource.status = ResourceStatus.STARTING
-    event = create_service_status_event(
-        resource, ResourceStatus.STARTING, ready=resource.is_ready(), ready_phase=resource._ready_reason
-    )
+    event = create_service_status_event(resource, ResourceStatus.STARTING)
     await resource.hassette.send_event(event)
 
 
@@ -413,9 +401,7 @@ async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
     )
     resource.status = ResourceStatus.CRASHED
     mark_not_ready(resource, "Crashed")
-    event = create_service_status_event(
-        resource, ResourceStatus.CRASHED, exception, ready=resource.is_ready(), ready_phase=resource._ready_reason
-    )
+    event = create_service_status_event(resource, ResourceStatus.CRASHED, exception)
     await resource.hassette.send_event(event)
 
 
