@@ -96,8 +96,9 @@ async def run_incremental_vacuum(db: aiosqlite.Connection, pages: int) -> None:
     The pragma frees one page per statement step, so ``execute()`` alone frees a single page;
     fetching the (empty) result steps it to completion.
     """
-    async with db.execute(f"PRAGMA incremental_vacuum({pages})") as cursor:
-        await cursor.fetchall()
+    cursor = await db.execute(f"PRAGMA incremental_vacuum({pages})")
+    await cursor.fetchall()
+    await cursor.close()
 
 
 async def reclaim_free_pages(db: aiosqlite.Connection) -> FreePageReclaim:
