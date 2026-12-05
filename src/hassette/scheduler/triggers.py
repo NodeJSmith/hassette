@@ -385,8 +385,13 @@ class Every:
         return "interval"
 
     def trigger_id(self) -> str:
-        """Return ``every:<seconds>``, so jobs with the same interval share an identifier."""
-        return f"every:{int(self.interval_seconds)}"
+        """Return ``every:<seconds>``, plus ``@<ISO start>`` when a ``start`` anchor is set.
+
+        The anchor decides which interval grid the job fires on, so two triggers with the same
+        interval but different anchors get different identifiers.
+        """
+        base = f"every:{int(self.interval_seconds)}"
+        return base if self._start is None else f"{base}@{self._start.format_iso()}"
 
 
 class _CronBacked:
