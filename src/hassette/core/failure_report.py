@@ -76,9 +76,9 @@ def report_when_done(task: "asyncio.Task[typing.Any]", owner: "Resource") -> Non
 
     For a task the framework keeps a reference to: the loop exception handler reports a failure only when the
     task is garbage-collected, and a held task that is later drained with ``gather(..., return_exceptions=True)``
-    would have its failure absorbed instead. Lifecycle coordinator tasks use it too, since every joiner may
-    cancel its own wait. ``report_worker_exit`` (``database_write_queue.py``) is the same callback with a note.
-    Cancellation isn't a failure.
+    would have its failure absorbed instead. ``_install_exception_reporter`` (``resources/lifecycle.py``, typed
+    against the lifecycle mixin) and ``report_worker_exit`` (``database_write_queue.py``, with a note) are the
+    same callback for their own owners. Cancellation isn't a failure.
     """
 
     def report(done: "asyncio.Task[typing.Any]") -> None:

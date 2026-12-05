@@ -17,7 +17,6 @@ from typing import Any
 
 from hassette_wire import ResourceStatus
 
-from hassette.core.failure_report import report_when_done
 from hassette.events import HassetteServiceEvent
 from hassette.exceptions import LifecycleReentryError, RestartRefusedError
 from hassette.resources.mixins import LifecycleMixin
@@ -177,7 +176,7 @@ def start(resource: LifecycleMixin) -> asyncio.Task[None] | None:
     # The joiner usually re-raises the coordinator's own exception (via asyncio.shield), which the
     # failure channel already reported. Exceptions raised before the coordinator task exists (a
     # RestartRefusedError from coordinate_initialize()) are reported only here.
-    report_when_done(joiner, resource)
+    _install_exception_reporter(resource, joiner)
     resource._pending_start_task = joiner
 
     def _clear_pending_start(task: asyncio.Task) -> None:
@@ -199,7 +198,7 @@ def cancel(resource: LifecycleMixin) -> None:
     resource despite the cancellation request. Cancel-and-forget is safe here: ``cancel()`` is
     synchronous and cannot await the joiner the way ``_observe_active_initializer()`` does, but
     the joiner's own ``add_done_callback(_clear_pending_start)`` (set up in ``start()``) clears
-    ``_pending_start_task`` once it settles, and ``report_when_done()`` already
+    ``_pending_start_task`` once it settles, and ``_install_exception_reporter()`` already
     ensures its exception/cancellation is observed.
 
     Thread-safe: mirrors ``start()``'s cross-thread redispatch (see its docstring) via
@@ -410,6 +409,24 @@ def create_lifecycle_task(coro: "Coroutine[Any, Any, Any]", *, name: str) -> asy
     return asyncio.Task(coro, loop=loop, name=name)
 
 
+def _install_exception_reporter(resource: LifecycleMixin, task: asyncio.Task) -> None:
+    """Attach a done callback that retrieves any exception the task raised and reports it.
+
+    Ensures every lifecycle coordinator/body task is exception-observed even when every external joiner
+    cancels its own wait. The report goes through the failure channel, which drops an exception object it
+    already reported, so a failure re-raised by several lifecycle tasks carries one ERROR.
+    """
+
+    def _report(t: asyncio.Task) -> None:
+        if t.cancelled():
+            return
+        exc = t.exception()
+        if exc is not None:
+            resource.hassette.report_failure(resource, exc)
+
+    task.add_done_callback(_report)
+
+
 async def coordinate_initialize(resource: LifecycleMixin) -> None:
     """Coordinator front door for ``initialize()``.
 
@@ -444,7 +461,7 @@ async def coordinate_initialize(resource: LifecycleMixin) -> None:
         init_task = create_lifecycle_task(
             resource._initialize_body(), name=f"resource:initialize:{resource.unique_name}"
         )
-        report_when_done(init_task, resource)
+        _install_exception_reporter(resource, init_task)
         resource._init_task = init_task
 
     await asyncio.shield(init_task)
@@ -548,7 +565,7 @@ async def _run_shutdown_coordinator(resource: "LifecycleMixin") -> ShutdownOutco
         body_task = create_lifecycle_task(
             resource._shutdown_body(), name=f"resource:shutdown_body:{resource.unique_name}"
         )
-        report_when_done(body_task, resource)
+        _install_exception_reporter(resource, body_task)
         resource._shutdown_body_task = body_task
 
         # asyncio.wait, not a bare await: cancelling this coordinator must not cancel the body
@@ -633,7 +650,7 @@ async def coordinate_shutdown(resource: LifecycleMixin) -> ShutdownOutcome:
         task = create_lifecycle_task(
             _run_shutdown_coordinator(resource), name=f"resource:shutdown:{resource.unique_name}"
         )
-        report_when_done(task, resource)
+        _install_exception_reporter(resource, task)
         resource._shutdown_task = task
     elif task.done():
         await _cancel_pending_start(resource)
