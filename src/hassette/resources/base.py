@@ -512,12 +512,6 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
             elapsed_since(children_start),
         )
         outcomes.append(children_outcome)
-        # The children's callbacks could still spawn into this bucket after its own stage; cancel what they left.
-        if leftovers := self.task_bucket.cancellable_tasks():
-            names = ", ".join(sorted(t.get_name() for t in leftovers))
-            self.lifecycle_logger.debug("%s: cancelling tasks left in its bucket: %s", self.unique_name, names)
-            for task in leftovers:  # not awaited: nothing after this stage depends on them having ended
-                task.cancel()
 
         if children_outcome.is_restart_safe:
             try:

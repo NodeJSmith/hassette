@@ -12,7 +12,10 @@ from hassette.task_bucket import TaskBucket, make_task_factory
 from tests.support.mock_hassette import make_mock_hassette
 
 LATE_ARRIVAL_MESSAGE = "arrived after its owner stopped"
-"""Text of ``TaskBucket.add()``'s WARNING for a task that lands in a bucket whose owner has stopped."""
+"""Text of ``TaskBucket.add()``'s WARNING for a task that lands in a bucket whose owner has stopped.
+
+Both outcomes share it: a task whose own context chose the bucket is cancelled, a root-fallback one keeps running.
+"""
 
 
 @dataclass(frozen=True)
@@ -41,7 +44,8 @@ def stopped_fallback_task_factory(bucket: TaskBucket | None = None) -> Iterator[
 
     The arrangement ``Hassette`` has during exit: its TaskBucket is the loop's fallback bucket (see
     ``make_task_factory``) and its task-cancel stage has finished, so a task created through the loop with no
-    bucket in context lands there with a late-arrival WARNING. With no ``bucket``, a fresh one is created with
+    bucket in context lands there with a late-arrival WARNING and keeps running (a root-fallback arrival is not
+    cancelled; one whose own context names the bucket is). With no ``bucket``, a fresh one is created with
     its stage already finished; pass a resource's own bucket to have that resource's shutdown finish it.
     Yields the bucket, so a test can check what arrived late.
     """

@@ -1,6 +1,6 @@
 # Task Bucket
 
-`self.task_bucket` is available on every [`App`](../apps/index.md) instance. It runs background work and offloads blocking calls to threads. Handlers run on Hassette's event loop ([Async Basics](../../migration/async-basics.md) covers the event loop model), so anything slow that cannot be awaited — an HTTP library without async support, file I/O, heavy computation — goes through the task bucket instead of blocking every other handler. The bucket tracks all spawned tasks and cancels them on shutdown; no manual cleanup is required.
+`self.task_bucket` is available on every [`App`](../apps/index.md) instance. It runs background work and offloads blocking calls to threads. Handlers run on Hassette's event loop ([Async Basics](../../migration/async-basics.md) covers the event loop model), so anything slow that cannot be awaited — an HTTP library without async support, file I/O, heavy computation — goes through the task bucket instead of blocking every other handler. The bucket tracks all spawned tasks and cancels them on shutdown; manual cleanup is not required, except as noted in [Shutdown](#shutdown).
 
 ## Spawning Background Tasks
 
@@ -102,19 +102,18 @@ A custom test harness can collect failures by setting `Hassette.failure_sink` to
 
 ## Shutdown
 
-A bucket never refuses work. Shutdown cancels the bucket's tasks repeatedly until none remain, so a task created during teardown is swept as well. The wait is bounded by `task_cancellation_timeout_seconds` (default: 5s, or 10s in dev mode; configurable in [global settings](../configuration/index.md)). A shutdown hook can create and await tasks like any other hook.
+Shutdown cancels the bucket's tasks repeatedly until none remain, so a task created while the bucket is still stopping is swept as well. The wait is bounded by `task_cancellation_timeout_seconds` (default: 5s, or 10s in dev mode; configurable in [global settings](../configuration/index.md)). A shutdown hook can create and await tasks like any other hook.
 
 Tasks that exit within that window are gone. Tasks that don't are logged and their names are recorded as evidence that the app's teardown did not fully complete. See [Teardown Safety and Restart Refusal](../internals/lifecycle.md#teardown-safety-and-restart-refusal) for what that evidence means for restarting the same app object. Python task cancellation is cooperative, so a task that ignores it stays alive past the bounded wait.
 
-A task that lands in a bucket after its owner's tasks were cancelled, such as one started by a callback of the app's bus or scheduler while they are still stopping, is tracked with a `WARNING`. It is cancelled once the owner has finished stopping. One that arrives after that runs on until it finishes: an app is recreated rather than restarted, so nothing cancels it.
-
-Manual cleanup is not required.
+!!! warning "A task that arrives after the bucket's cancel stage is cancelled before it runs"
+    Once shutdown has finished cancelling the bucket's tasks, a task that arrives, such as one started by a bus or scheduler callback that was still running, is logged at `WARNING` and cancelled before it runs. (This covers tasks your app's own code starts; they carry the app's bucket. A task created with no bucket in context during process exit is only warned about.) To do work at stop, `await` it in `on_shutdown`. In a callback that can outlive the app, check `self.task_bucket.shutdown_stage_finished` and skip the work when it is true.
 
 ## Migrating from Earlier Versions
 
 | Earlier versions | Now |
 |---|---|
-| `TaskBucketSealedError`, `is_sealed`, `seal()`, `reopen()` | A bucket never refuses a task. Check `shutdown_stage_finished` to tell whether the owner has stopped. `Job.submit()` on a stopped scheduler raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError]. |
+| `TaskBucketSealedError`, `is_sealed`, `seal()`, `reopen()` | A bucket never raises for a task; one that arrives after its owner stopped is cancelled before it runs. Check `shutdown_stage_finished` to tell whether the owner has stopped. `Job.submit()` on a stopped scheduler raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError]. |
 | `install_exception_recorder()`, `uninstall_exception_recorder()` | Set `Hassette.failure_sink` (see [Writing a sink](#writing-a-sink)). |
 | `PROTECT_TASK` | Removed; nothing replaces it. |
 | A task started with `asyncio.create_task()` in `on_initialize` kept running after the app stopped or reloaded | It belongs to the app and is cancelled when the app stops. |

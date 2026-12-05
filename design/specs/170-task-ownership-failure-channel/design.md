@@ -304,3 +304,21 @@ Under every option: when the body raised, its exception propagates with each col
   - **Loop handler note (Finding 8):** the unretrieved-task report carries a note naming the task and that nobody retrieved its exception.
   - **Overlapping harnesses (Finding 11):** a harness restores the loop's task factory and exception handler only if they are still the ones it installed.
   - **Docs (Findings 5, 13, 14):** expected-failure testing (wrap in `pytest.raises`, check `harness.app_failures()`), "Writing a sink", and migration tables in `task-bucket.md` and `harness.md`.
+
+## Addendum
+
+### 2026-12-05: late arrivals are cancelled at admission
+
+D10's late arrivals no longer run. `TaskBucket.add()` keeps its WARNING and now calls `task.cancel()` on a task arriving after `shutdown_stage_finished`, so the body never starts (the task factory isn't eager). This is the option D10 marked "Not chosen: cancelling at once".
+
+Why: PR review found a restart-safety regression. A late task spawned during child shutdown was cancelled without being awaited and left out of the merged `ShutdownOutcome`, so a stop could be restart-safe while the task still ran; one arriving after that could run cleanup alongside the next initializer, since cancellation is cooperative. D10's reason against immediate cancel no longer held, because `create_lifecycle_task` keeps child shutdowns out of the parent's bucket.
+
+Narrowed (2026-12-05, later): only a task admitted by its own context (`spawn()` or `CURRENT_BUCKET` naming the bucket) is cancelled. A task the task factory admits to the root bucket as the no-context fallback (`add(fallback=True)`) still warns and runs. Restart safety matters only for buckets that restart, and the root never restarts in-process (one Hassette per process), while library tasks created at exit (uvicorn, anyio, aiohttp, or a `create_task` inside `wait_for_ready` during a late app init) would otherwise get an unasked-for `CancelledError`.
+
+Deleted: the post-children leftover sweep in `_run_post_hook_shutdown_stage` and the `cancel_all_sync()` in `TaskBucket.reset_for_restart`, which now only clears the flag. The "Late tasks in a stopped bucket (Finding 4)" resolution above is superseded accordingly.
+
+### 2026-12-05: a task's owner is recorded at admission
+
+The loop exception handler no longer reconstructs a task's owner from `task.get_context()` alone. `TaskBucket.add()` records the admitting bucket on the task as a plain attribute, and `owning_bucket` reads it first, falling back to the context only for a task no bucket admitted. A plain attribute, because a weak entry is already gone when the handler runs for a task collected through a reference cycle (the harness's `gc.collect()` path).
+
+Why: PR review found that `asyncio.create_task(coro, context=contextvars.Context())` from an app was tracked in the app's bucket but its unretrieved failure was attributed to the root, so `AppTestHarness` dropped it. KI-005 (lifecycle tasks) and tasks started from foreign threads are unchanged.

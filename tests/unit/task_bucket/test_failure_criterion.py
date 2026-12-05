@@ -127,18 +127,24 @@ async def test_contexts_that_are_not_task_failures_go_to_the_replaced_handler(in
     assert installed.failures == []
 
 
-async def test_a_task_arriving_after_the_stage_finished_is_tracked_with_a_warning(
+async def test_a_task_arriving_after_the_stage_finished_is_warned_about_and_cancelled_before_it_runs(
     installed: Installed, caplog: pytest.LogCaptureFixture
 ) -> None:
     bucket = installed.owned
     bucket.mark_shutdown_stage_finished()
 
-    with caplog.at_level(logging.WARNING):
-        late = bucket.spawn(asyncio.sleep(10), name="late")
+    ran: list[str] = []
 
-    assert late in bucket.pending_tasks()
+    async def late_body() -> None:
+        ran.append("late")
+
+    with caplog.at_level(logging.WARNING):
+        late = bucket.spawn(late_body(), name="late")
+    await asyncio.wait([late])
+
+    assert late.cancelled()
+    assert ran == []
     assert [r.getMessage() for r in caplog.records if LATE_ARRIVAL_MESSAGE in r.getMessage()] != []
-    late.cancel()
 
 
 async def test_no_warning_before_the_stage_finishes(installed: Installed, caplog: pytest.LogCaptureFixture) -> None:
@@ -149,16 +155,15 @@ async def test_no_warning_before_the_stage_finishes(installed: Installed, caplog
     assert LATE_ARRIVAL_MESSAGE not in caplog.text
 
 
-async def test_reset_for_restart_cancels_late_arrivals_and_clears_the_flag(installed: Installed) -> None:
+async def test_reset_for_restart_clears_the_flag_so_new_tasks_run(installed: Installed) -> None:
     bucket = installed.owned
     bucket.mark_shutdown_stage_finished()
-    late = bucket.spawn(asyncio.sleep(10), name="late")
 
     bucket.reset_for_restart()
-    await asyncio.wait([late])
+    task = bucket.spawn(asyncio.sleep(0, "ran"), name="after-restart")
 
-    assert late.cancelled()
     assert bucket.shutdown_stage_finished is False
+    assert await task == "ran"
 
 
 async def test_reset_for_restart_leaves_a_running_bucket_alone(installed: Installed) -> None:

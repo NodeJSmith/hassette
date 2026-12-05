@@ -1,8 +1,8 @@
 """The task-cancel shutdown stage with no sealing (spec 170 D10).
 
 The stage cancels until the bucket is empty, so work created while it runs is swept instead of refused; the
-stage-finished flag is set only after it (not during the shutdown hooks) or by ``_force_terminal()``; and the
-next accepted initialization cancels work that arrived after the stop.
+stage-finished flag is set only after it (not during the shutdown hooks) or by ``_force_terminal()``; a task that
+arrives after the flag is cancelled at admission; and the next accepted initialization only clears the flag.
 """
 
 import asyncio
@@ -95,16 +95,25 @@ async def test_force_terminal_sets_the_flag() -> None:
     assert resource.task_bucket.shutdown_stage_finished is True
 
 
-async def test_the_next_initialization_cancels_late_arrivals_and_clears_the_flag() -> None:
+async def test_a_late_task_never_runs_and_the_next_initialization_clears_the_flag() -> None:
     resource = await make_started()
     await resource.shutdown()
-    late = resource.task_bucket.spawn(asyncio.sleep(3600), name="late")
+    ran: list[str] = []
 
-    await resource.initialize()
+    async def late_body() -> None:
+        ran.append("late")
+
+    late = resource.task_bucket.spawn(late_body(), name="late")
     await asyncio.wait([late], timeout=1)
 
     assert late.cancelled()
+    assert ran == []
+    assert resource.task_bucket.shutdown_stage_finished is True
+
+    await resource.initialize()
+
     assert resource.task_bucket.shutdown_stage_finished is False
+    assert ran == []
     await resource.shutdown()
 
 
@@ -112,20 +121,28 @@ class SpawnsIntoParentOnShutdown(ConcreteResource):
     """A child whose shutdown hook starts a task in its parent's bucket, after the parent's stage finished."""
 
     late: list[asyncio.Task[None]]
+    ran: list[str]
 
     async def on_shutdown(self) -> None:
         assert self.parent is not None
-        self.late.append(self.parent.task_bucket.spawn(asyncio.sleep(3600), name="late-from-child"))
+
+        async def body() -> None:
+            self.ran.append("late-from-child")
+
+        self.late.append(self.parent.task_bucket.spawn(body(), name="late-from-child"))
 
 
-async def test_tasks_left_in_the_bucket_are_cancelled_once_the_children_stop(caplog: pytest.LogCaptureFixture) -> None:
-    """A task a child starts in its parent's finished bucket is cancelled when the parent finishes stopping.
+async def test_a_task_a_child_starts_in_the_finished_bucket_is_cancelled_before_it_runs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A task a child's shutdown hook starts in its parent's finished bucket is cancelled at admission.
 
-    Apps are recreated rather than restarted, so for an app nothing else would ever cancel it.
+    Its body never runs, so it can't outlive the parent's restart-safe outcome.
     """
     parent = ConcreteResource(hassette=make_mock_hassette(sealed=False))
     child = parent.add_child(SpawnsIntoParentOnShutdown)
     child.late = []
+    child.ran = []
     await parent.initialize()
 
     with caplog.at_level(logging.WARNING):
@@ -135,3 +152,29 @@ async def test_tasks_left_in_the_bucket_are_cancelled_once_the_children_stop(cap
 
     assert LATE_ARRIVAL_MESSAGE in caplog.text
     assert late.cancelled()
+    assert child.ran == []
+
+
+async def test_late_task_admission_cancels_unless_it_is_the_factory_fallback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A late arrival chosen by its own context is cancelled; a root-fallback admission warns and keeps running."""
+    bucket = TaskBucket(make_mock_hassette(), sync_executor=Mock(spec=SyncExecutor))
+    bucket.mark_shutdown_stage_finished()
+    gate = asyncio.Event()
+    own = asyncio.Task(gate.wait(), name="own-context")
+    fallback = asyncio.Task(gate.wait(), name="root-fallback")
+
+    with caplog.at_level(logging.WARNING):
+        bucket.add(own)
+        bucket.add(fallback, fallback=True)
+    await asyncio.sleep(0)
+
+    try:
+        assert own.cancelling() == 1
+        assert not fallback.cancelling()
+        assert not fallback.done()
+        assert caplog.text.count(LATE_ARRIVAL_MESSAGE) == 2
+    finally:
+        gate.set()
+        await asyncio.gather(own, fallback, return_exceptions=True)

@@ -23,6 +23,8 @@ if typing.TYPE_CHECKING:
     from hassette.core.sync_executor import SyncExecutor
 
 _CROSS_THREAD_SPAWN_TIMEOUT_SECONDS = 10.0
+# Attribute on a task naming the bucket that admitted it; set by TaskBucket.add, read by owning_bucket.
+_OWNER_ATTR = "_hassette_bucket"
 
 T = TypeVar("T")
 P = ParamSpec("P")
@@ -32,8 +34,9 @@ R = TypeVar("R")
 class TaskBucket(Resource):
     """Track and clean up a set of tasks for a service/app.
 
-    A bucket never refuses a task; owners that must not start work once stopped check
-    ``shutdown_stage_finished`` themselves. A failure of one of its tasks is reported (``Hassette.report_failure``,
+    A bucket never raises for a task, but once its owner's shutdown stage has finished it cancels each arriving
+    task its own context chose before it runs (see :meth:`add`); owners that must not start work once stopped can check
+    ``shutdown_stage_finished`` first. A failure of one of its tasks is reported (``Hassette.report_failure``,
     with the bucket's owner) only when nobody retrieved the exception, by the loop exception handler from
     ``make_exception_handler``; awaiting a task, or ``gather(..., return_exceptions=True)``, handles it.
     """
@@ -51,7 +54,8 @@ class TaskBucket(Resource):
     """Whether the owner's task-cancel shutdown stage has finished (or the owner was force-terminated).
 
     Set by ``mark_shutdown_stage_finished()``, cleared by ``reset_for_restart()``. A task arriving while it is
-    set is still tracked, with a WARNING. Owners that must not start work once stopped check it.
+    set is logged with a WARNING and, when its own context chose this bucket, cancelled before it runs (see
+    ``add``). Owners that must not start work once stopped check it.
     """
 
     def __init__(
@@ -107,21 +111,16 @@ class TaskBucket(Resource):
         return self._shutdown_stage_finished
 
     def mark_shutdown_stage_finished(self) -> None:
-        """Record that the owner's task-cancel stage has finished; later arrivals log a WARNING. Idempotent."""
+        """Record that the owner's task-cancel stage has finished; later arrivals follow ``add``. Idempotent."""
         self._shutdown_stage_finished = True
 
     def reset_for_restart(self) -> None:
-        """Cancel every task still tracked, and clear the stage-finished flag.
+        """Clear the stage-finished flag so the bucket admits work again.
 
-        The finished stage already cancelled what was there, so what's left is the tasks that arrived after
-        the owner stopped (or refused to die).
-
-        Called when the owner's next initialization attempt is accepted, so leftovers from the stopped
-        incarnation don't run alongside the new one.
+        Called when the owner's next initialization attempt is accepted. Nothing is cancelled here: a task that
+        arrived after the owner stopped was cancelled before it ran, and a task that refused to die already made
+        the shutdown outcome restart-unsafe, so the attempt is never accepted while one is still running.
         """
-        if not self._shutdown_stage_finished:
-            return
-        self.cancel_all_sync()
         self._shutdown_stage_finished = False
 
     def pending_task_names(self) -> tuple[str, ...]:
@@ -133,20 +132,40 @@ class TaskBucket(Resource):
         """
         return tuple(sorted(t.get_name() for t in self.pending_tasks()))
 
-    def add(self, task: asyncio.Task[Any]) -> None:
+    def add(self, task: asyncio.Task[Any], *, fallback: bool = False) -> None:
         """Track ``task`` until it finishes.
 
-        A task arriving after the owner's shutdown stage finished is still tracked, with a WARNING: some
-        callback outlived its stopped owner. The owner cancels it once its children have stopped, or, if it
-        arrives after that, when the owner next starts. Failures aren't observed here; see the class docstring.
+        A task arriving after the owner's shutdown stage finished means some callback outlived its stopped
+        owner. It is tracked and logged with a WARNING. When this bucket was chosen by the task's own context
+        (``spawn()``, or ``CURRENT_BUCKET`` naming it) the task is also cancelled before its first step, so its
+        body never runs and nothing is left running to overlap a restart (the task factory doesn't start tasks
+        eagerly). A task that is already running when added gets a cancellation request.
+
+        ``fallback=True`` marks a task no bucket claimed: the task factory admitted it to the root bucket only
+        because ``CURRENT_BUCKET`` was unset. It still warns when late but is not cancelled. Restart safety
+        matters only for buckets that restart, and the root never restarts in-process (one ``Hassette`` per
+        process), while library tasks created at exit (uvicorn, anyio, aiohttp, or a ``create_task`` inside
+        ``wait_for_ready`` during a late app init) would otherwise get a ``CancelledError`` nobody asked for.
+
+        Failures aren't observed here; see the class docstring. Admission also records this bucket as the task's
+        owner (``owning_bucket`` reads it), so a late arrival still names its bucket. A task added to a second
+        bucket belongs to the last one.
         """
+        setattr(task, _OWNER_ATTR, self)
         if self._shutdown_stage_finished:
-            self.logger.warning(
-                "[%s] task %s arrived after its owner stopped; it is cancelled when the owner finishes stopping,"
-                " or, if it arrives after that, only when the owner starts again",
-                self.unique_name,
-                task.get_name(),
-            )
+            if fallback:
+                self.logger.warning(
+                    "[%s] task %s arrived after its owner stopped; no bucket claimed it, so it is left running",
+                    self.unique_name,
+                    task.get_name(),
+                )
+            else:
+                self.logger.warning(
+                    "[%s] task %s arrived after its owner stopped; cancelled before it runs",
+                    self.unique_name,
+                    task.get_name(),
+                )
+                task.cancel()
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -421,7 +440,8 @@ def make_task_factory(
 
     Returns:
         A factory for ``loop.set_task_factory()`` that adds each task to the current
-        context's bucket, or to ``global_bucket`` when no bucket is active.
+        context's bucket, or to ``global_bucket`` (as a fallback admission, see ``TaskBucket.add``) when no
+        bucket is active. Only the former cancels a late arrival.
     """
 
     def factory(loop: asyncio.AbstractEventLoop, coro: CoroLikeT, **kwargs: Any) -> asyncio.Task[Any]:
@@ -446,7 +466,10 @@ def make_task_factory(
 
         # `is not None`, not truthiness: a bucket's truthiness must not call `__len__`
         current_bucket = ctx.CURRENT_BUCKET.get()
-        (current_bucket if current_bucket is not None else global_bucket).add(t)
+        if current_bucket is not None:
+            current_bucket.add(t)
+        else:
+            global_bucket.add(t, fallback=True)
         return t
 
     return factory
@@ -458,10 +481,17 @@ def bucket_owner(bucket: TaskBucket) -> Resource:
 
 
 def owning_bucket(task: asyncio.Task[Any], global_bucket: TaskBucket) -> TaskBucket:
-    """The bucket ``task`` was added to: the one current in its context, else ``global_bucket``.
+    """The bucket that owns ``task``: the one that admitted it, else the one current in its context.
 
-    Mirrors ``make_task_factory``'s choice, read back from the task's own context.
+    ``TaskBucket.add`` records the owner as an attribute on the task. It is an attribute, not a weak mapping,
+    because the handler can run for a task collected through a reference cycle, when a weak entry is already
+    gone. Only a task no bucket admitted falls back to the bucket in its own context, then to ``global_bucket``.
+    An explicit ``create_task(context=...)`` makes the context disagree with the admitting bucket, which is why
+    admission decides.
     """
+    admitted = getattr(task, _OWNER_ATTR, None)
+    if admitted is not None:
+        return admitted
     bucket = task.get_context().get(ctx.CURRENT_BUCKET)
     return bucket if bucket is not None else global_bucket
 
@@ -477,8 +507,8 @@ def make_exception_handler(
     only failure criterion for bucket tasks: an exception an awaiter retrieved was handled.
 
     Args:
-        global_bucket: The bucket the paired task factory falls back to; it owns tasks created with no bucket
-            in context.
+        global_bucket: The bucket the paired task factory falls back to; it owns tasks no bucket admitted and
+            whose context names none.
         previous: The handler this one replaces, or ``None`` for asyncio's default.
 
     Returns:
