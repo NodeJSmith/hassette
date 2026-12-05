@@ -1,12 +1,14 @@
 from typing import Any, TypeAliasType, TypeVarTuple
 
 import pytest
+from typing_extensions import TypeAliasType as BackportTypeAliasType  # noqa: UP035 -- a distinct class to test
 from typing_extensions import TypeVar
 
 from hassette import STATE_REGISTRY
 from hassette.events import HassStateDict
 from hassette.utils.type_utils import (
     get_pretty_actual_type_from_value,
+    is_type_alias,
     normalize_annotation,
     normalize_for_isinstance,
     unwrap_type_alias,
@@ -29,6 +31,12 @@ DependentDefault = TypeAliasType(
     "DependentDefault", dict[T, UDependent], type_params=(T, UDependent)
 )  # type DependentDefault[T, U = list[T]] = dict[T, U]
 Packed = TypeAliasType("Packed", tuple[*Ts], type_params=(Ts,))  # type Packed[*Ts] = tuple[*Ts]
+
+# `typing_extensions.TypeAliasType` is a separate class on every supported Python; `is_type_alias` must accept both.
+Plain = TypeAliasType("Plain", int)
+Generic = TypeAliasType("Generic", list[T], type_params=(T,))
+BackportPlain = BackportTypeAliasType("BackportPlain", int)
+BackportGeneric = BackportTypeAliasType("BackportGeneric", list[T], type_params=(T,))
 
 
 class CyclicAlias:
@@ -111,6 +119,19 @@ def test_get_pretty_actual_type_from_dumped_state(hass_state_dicts: list[HassSta
 )
 def test_unwrap_type_alias_resolves(alias: Any, expected: Any):
     assert unwrap_type_alias(alias) == expected
+
+
+@pytest.mark.parametrize(
+    ("plain", "generic"),
+    [(Plain, Generic), (BackportPlain, BackportGeneric)],
+    ids=["typing", "typing_extensions"],
+)
+def test_both_alias_constructors_are_recognized_and_resolved(plain: Any, generic: Any):
+    """`typing_extensions.TypeAliasType` is a distinct class from `typing.TypeAliasType`; both must work."""
+    assert is_type_alias(plain)
+    assert is_type_alias(generic)
+    assert unwrap_type_alias(plain) is int
+    assert unwrap_type_alias(generic[str]) == list[str]
 
 
 def test_unwrap_type_alias_returns_unsubstituted_value_for_too_few_args():
