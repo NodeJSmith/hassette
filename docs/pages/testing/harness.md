@@ -496,8 +496,10 @@ The harness raises it as is, with the other failures attached as notes.
 
 Handler failures the drain didn't wait for, such as a debounced or delayed
 handler that finished later, surface at the next harness call or at exit.
-At exit, the harness first waits for the app's work to finish. It doesn't
-check a timer that hasn't fired by then.
+Exit reads the failures reported so far without waiting. The app's shutdown
+cancels work still running, so a task the app spawned that fails after the
+test body ends goes unseen. A test that starts background work through a
+direct method call ends with `await harness.drain_task_bucket()` to catch it.
 
 When the test body itself raised, the body's exception stays the one pytest
 reports. Each teardown failure, and any handler failure no call raised, is

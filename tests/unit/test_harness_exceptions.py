@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from hassette.testing import DrainTimeout, HandlerError
-from hassette.testing._harness_resources import FailureReport
+from hassette.testing._harness_resources import FailureReport, RecordingHassette
 from hassette.testing._harness_support import failure_from_reports
 from hassette.types.enums import FailureKind
 
@@ -85,3 +85,14 @@ def test_non_exception_failure_is_raised_directly_with_the_rest_as_notes() -> No
     assert failure is outcome
     assert outcome.__notes__[0] == "handler: b"
     assert outcome.__notes__[1].startswith("also failed: task: a:\nValueError: boom")
+
+
+def test_recording_hassette_ignores_a_second_report_of_the_same_exception(test_config) -> None:
+    """One task awaiting another sees the same exception object; the collector keeps one report of it."""
+    hassette = RecordingHassette(test_config)
+    exc = ValueError("boom")
+
+    hassette.report_failure(hassette, exc, FailureKind.RUNTIME, label="task: inner")
+    hassette.report_failure(hassette, exc, FailureKind.RUNTIME, label="task: outer")
+
+    assert [report.label for report in hassette.failure_reports] == ["task: inner"]

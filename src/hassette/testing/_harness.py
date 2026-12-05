@@ -32,7 +32,6 @@ from hassette.core.scheduler_dispatch import job_failure_source
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.websocket_service import WebsocketService
-from hassette.resources.base import Resource
 from hassette.resources.operations import start_children_and_wait
 from hassette.scheduler import Scheduler
 from hassette.scheduler.error_context import SchedulerErrorContext
@@ -657,8 +656,8 @@ def make_stub_executor(
     """Build a mock `CommandExecutor` whose `execute` runs `dispatch` and whose register method returns fresh ids.
 
     Its `invoke_error_handler` really runs the handler (predicate failures route there), reporting the handler's
-    failure to `hassette`. The call carries no listener or job, so the report's source is the handler's owner when
-    it is a bound method of a `Resource`, and `hassette` itself otherwise (see `RecordingHassette.take_failures()`).
+    failure to `hassette`. The call carries no listener or job, so the report's source is `hassette` itself; the
+    label names the handler.
 
     Args:
         dispatch: Awaited with each command passed to `execute`.
@@ -675,9 +674,7 @@ def make_stub_executor(
         return next(id_counter)
 
     async def _invoke_error_handler(handler: Callable[..., Any], ctx: Any) -> None:
-        owner = getattr(handler, "__self__", None)
-        source = owner if isinstance(owner, Resource) else hassette
-        await run_error_handler(handler, ctx, hassette=hassette, source=source)
+        await run_error_handler(handler, ctx, hassette=hassette, source=hassette)
 
     mock_executor = AsyncMock(spec=CommandExecutor)
     mock_executor.execute = AsyncMock(side_effect=dispatch)

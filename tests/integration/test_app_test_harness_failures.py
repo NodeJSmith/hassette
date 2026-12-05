@@ -16,7 +16,6 @@ from hassette.resources.shutdown_outcome import ShutdownResult, incomplete_outco
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.testing import AppTestHarness, HandlerError, HassetteHarness, wait_for
 from hassette.testing._harness_support import Timeouts
-from hassette.testing._time_control import FREEZE_TIME_LOCK
 
 TEARDOWN_MESSAGE = "errors during AppTestHarness teardown"
 
@@ -190,11 +189,17 @@ class LateTaskApp(App[FailConfig]):
         raise ValueError("late boom")
 
 
+async def wait_for_a_report(harness: AppTestHarness) -> None:
+    """Wait until a failure is reported, without a harness call that would raise it, leaving it for the exit read."""
+    hassette = harness.require_harness().hassette
+    await wait_for(lambda: bool(hassette.failure_reports), desc="background failure reported")
+
+
 async def test_failure_outside_any_harness_call_fails_the_clean_exit() -> None:
     """A failure no harness call raised fails the test at exit, nested as one HandlerError (D3, D8)."""
     with pytest.raises(ExceptionGroup) as info:
-        async with AppTestHarness(LateTaskApp, config={"instance_name": "late_task"}):
-            pass
+        async with AppTestHarness(LateTaskApp, config={"instance_name": "late_task"}) as harness:
+            await wait_for_a_report(harness)
 
     assert info.value.message == TEARDOWN_MESSAGE
     (nested,) = info.value.exceptions
@@ -383,41 +388,27 @@ class LateFailApp(App[FailConfig]):
 
 
 async def test_pytest_fail_found_at_exit_is_raised_directly_after_teardown() -> None:
-    """A non-Exception failure the exit drain finds reaches the test as is, and the app still shuts down."""
+    """A non-Exception failure read at exit reaches the test as is, and the app still shuts down."""
     apps: list[App] = []
-    with pytest.raises(pytest.fail.Exception, match=r"late task called pytest\.fail"):
-        async with AppTestHarness(LateFailApp, config={"instance_name": "late_fail"}) as harness:
-            apps.append(harness.app)
-
-    assert apps[0].status is ResourceStatus.STOPPED
-
-
-class SlowTaskApp(App[FailConfig]):
-    async def on_initialize(self) -> None:
-        self.task_bucket.spawn(asyncio.sleep(30), name="slow_task")
-
-
-async def test_cancelled_exit_drain_still_tears_down() -> None:
-    """Cancelling the test while the exit drain waits still shuts the app down and releases the frozen clock."""
-    exit_drain_started = asyncio.Event()
-    real_drain = AppTestHarness.drain_task_bucket
-    apps: list[App] = []
-
-    async def signalling_drain(self: AppTestHarness, *, timeout: float = 2.0) -> None:
-        exit_drain_started.set()
-        await real_drain(self, timeout=timeout)
 
     async def run() -> None:
-        async with AppTestHarness(SlowTaskApp, config={"instance_name": "slow_task"}) as harness:
+        async with AppTestHarness(LateFailApp, config={"instance_name": "late_fail"}) as harness:
             apps.append(harness.app)
-            harness.freeze_time(ZonedDateTime(2026, 1, 1, 12, tz="UTC"))
+            await wait_for_a_report(harness)
 
-    with patch.object(AppTestHarness, "drain_task_bucket", signalling_drain):
-        task = asyncio.create_task(run())
-        await asyncio.wait_for(exit_drain_started.wait(), timeout=5)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+    with pytest.raises(pytest.fail.Exception, match=r"late task called pytest\.fail"):
+        await run()
 
     assert apps[0].status is ResourceStatus.STOPPED
-    assert not FREEZE_TIME_LOCK.locked()
+
+
+class ForeverTaskApp(App[FailConfig]):
+    async def on_initialize(self) -> None:
+        self.task_bucket.spawn(asyncio.Event().wait(), name="forever")
+
+
+async def test_clean_exit_reads_without_waiting_for_the_apps_work() -> None:
+    """Exit doesn't drain: a never-ending app task costs nothing, and app shutdown cancels it."""
+    with patch.object(AppTestHarness, "drain_task_bucket", side_effect=AssertionError("exit drained")):
+        async with AppTestHarness(ForeverTaskApp, config={"instance_name": "forever"}):
+            pass

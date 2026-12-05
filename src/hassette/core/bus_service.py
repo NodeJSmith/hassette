@@ -557,13 +557,13 @@ class BusService(Service):
         Shared by main dispatch and the duration-hold paths so a broken recorder can never
         crash a dispatch loop or a spawned timer task.
         """
-        self.hassette.report_failure(
-            listener.invoker.task_bucket, exc, FailureKind.RUNTIME, label=f"predicate: {listener!r}"
-        )
         try:
             self._record_predicate_failure(listener, topic, event, exc, start_ts, is_synthetic=is_synthetic)
         except Exception:
             self.logger.exception("Failed to record predicate failure for %s", listener)
+        self.hassette.report_failure(
+            listener.invoker.task_bucket, exc, FailureKind.RUNTIME, label=f"predicate: {listener!r}"
+        )
 
     def _record_predicate_failure(
         self,

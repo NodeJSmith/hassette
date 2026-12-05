@@ -92,8 +92,10 @@ class TimeControlMixin:
     _exit_stack: AsyncExitStack | None
 
     # Provided via MRO by SimulationMixin when composed in AppTestHarness.
-    def require_harness(self) -> "HassetteHarness": ...
-    def raise_handler_failures(self, *, cause: BaseException | None = None) -> None: ...
+    if TYPE_CHECKING:
+        # Type-only, so composing this mixin without SimulationMixin fails loudly instead of skipping the raise.
+        def require_harness(self) -> "HassetteHarness": ...
+        def _raise_handler_failures(self, *, cause: BaseException | None = None) -> None: ...
 
     # Single patch target for freeze_time. All production code accesses now() via
     # the module attribute (date_utils.now()), so patching the canonical source
@@ -254,5 +256,5 @@ class TimeControlMixin:
         """
         harness = self.require_harness()
         count = await harness.scheduler_service.trigger_due_jobs()
-        self.raise_handler_failures()
+        self._raise_handler_failures()
         return count

@@ -49,7 +49,6 @@ from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import SimulationMixin
 from hassette.testing._time_control import TimeControlMixin
 from hassette.testing.config import make_test_config
-from hassette.testing.exceptions import DrainTimeout, HandlerError
 from hassette.testing.recording_api import RECORD_TYPE_TO_DOMAIN, RecordingApi
 from hassette.types.enums import FailureKind
 
@@ -281,7 +280,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         try:
             await self._setup(exit_stack)
         except BaseException as exc:
-            self._read_unraised_failures(exclude=exc)
+            if (unraised := self._take_unraised_failure(exclude=exc)) is not None:
+                self._teardown_failures.append((UNRAISED_LABEL, unraised))
             await self._close_exit_stack(None)
             self._note_teardown_failures(exc)
             raise
@@ -379,7 +379,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             LOGGER.warning("AppTestHarness: app.shutdown() raised during teardown", exc_info=True)
             self._shutdown_outcome = app.shutdown_outcome
             hassette.report_failure(app, exc, FailureKind.TEARDOWN, label=f"shutdown: {app.unique_name}")
-        for report in hassette.take_failures(app, FailureKind.TEARDOWN):
+        for report in hassette.take_failures(FailureKind.TEARDOWN):
             self._teardown_failures.append((report.label, report.exc))
 
     async def _record_harness_stop(self, harness: HassetteHarness) -> None:
@@ -389,43 +389,20 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         except Exception as exc:
             self._teardown_failures.append(("HassetteHarness.stop()", exc))
 
-    def _read_unraised_failures(self, *, exclude: BaseException | None = None) -> None:
-        """Record, as one teardown failure, the app's runtime failures that no harness call raised.
+    def _take_unraised_failure(self, *, exclude: BaseException | None = None) -> BaseException | None:
+        """Take the runtime failures reported so far that no harness call raised, as one exception (or None).
 
         This is the exit backstop: a failure the test's own work caused fails the test even when no ``simulate_*``
-        call, drain or ``trigger_due_jobs()`` was there to raise it.
+        call, drain or ``trigger_due_jobs()`` was there to raise it. It reads without waiting: work still running at
+        exit is cancelled by the app's shutdown.
 
         Args:
             exclude: The exception already propagating, left out so its traceback isn't repeated in its own note.
         """
-        if self._harness is None or self._app is None:
-            return
-        reports = self._harness.hassette.take_failures(self._app, FailureKind.RUNTIME)
-        failure = failure_from_reports([r for r in reports if r.exc is not exclude])
-        if failure is not None:
-            self._teardown_failures.append((UNRAISED_LABEL, failure))
-
-    async def _wait_and_read_unraised_failures(self) -> None:
-        """Wait for the app's work to finish, then record the failures no harness call raised.
-
-        The wait is the drain's, which raises those failures itself once the work is quiescent; either way they are
-        recorded, not raised, so teardown still runs. A drain that doesn't reach quiescence is logged and the read
-        goes ahead: a timer still pending at exit isn't a failure.
-
-        Raises:
-            BaseException: A non-``Exception`` failure (``pytest.fail()`` in a handler) or a cancellation, which
-                ``__aexit__`` propagates as the exiting exception.
-        """
-        if self._harness is None or self._app is None:
-            return
-        try:
-            await self.drain_task_bucket()
-        except HandlerError as exc:
-            self._teardown_failures.append((UNRAISED_LABEL, exc))
-            return
-        except DrainTimeout:
-            LOGGER.warning("AppTestHarness: the app's work was still running at exit", exc_info=True)
-        self._read_unraised_failures()
+        if self._harness is None:
+            return None
+        reports = self._harness.hassette.take_failures(FailureKind.RUNTIME)
+        return failure_from_reports([r for r in reports if r.exc is not exclude])
 
     async def _close_exit_stack(self, exc: BaseException | None) -> None:
         """Unwind the exit stack, passing it ``exc``. A failure it raises carries the teardown failures as notes."""
@@ -486,25 +463,27 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         """Tear down in LIFO order, surfacing every failure without replacing the test's own exception.
 
-        On a clean exit, the app's work is drained first and any failure no harness call raised, a failed app
-        shutdown, or a failing ``HassetteHarness.stop()`` raises as one ``BaseExceptionGroup`` (an
-        ``ExceptionGroup`` unless a member isn't an ``Exception``). When the body raised, or the exit drain raised
-        a non-``Exception`` failure or was cancelled, every step still runs, and each failure becomes a note on that
-        exception.
+        On a clean exit, any failure no harness call raised, a failed app shutdown, or a failing
+        ``HassetteHarness.stop()`` raises as one ``ExceptionGroup``. When the body raised, or an unraised failure
+        is a non-``Exception`` (``pytest.fail()`` in a handler), every step still runs, and each failure becomes a
+        note on that exception.
         """
         if self._exit_stack is None:
             return
+        unraised = self._take_unraised_failure(exclude=exc)
         if exc is not None:
-            self._read_unraised_failures(exclude=exc)
+            if unraised is not None:
+                self._teardown_failures.append((UNRAISED_LABEL, unraised))
             await self._close_exit_stack(exc)
             self._note_teardown_failures(exc)
             return
-        try:
-            await self._wait_and_read_unraised_failures()
-        except BaseException as exit_exc:
-            await self._close_exit_stack(exit_exc)
-            self._note_teardown_failures(exit_exc)
-            raise
+        if unraised is not None and not isinstance(unraised, Exception):
+            # pytest.fail() in a handler can't join the teardown group, so it exits like a failing body.
+            await self._close_exit_stack(unraised)
+            self._note_teardown_failures(unraised)
+            raise unraised
+        if unraised is not None:
+            self._teardown_failures.append((UNRAISED_LABEL, unraised))
         await self._close_exit_stack(None)
         self._raise_teardown_failures()
 

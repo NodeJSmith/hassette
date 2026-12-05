@@ -93,18 +93,16 @@ class RecordingHassette(Hassette):
             return
         self.report_failure(service, exc, FailureKind.RUNTIME, label=f"service: {service.unique_name}")
 
-    def take_failures(self, owner: Resource, kind: FailureKind) -> list[FailureReport]:
-        """Remove and return the ``kind`` reports whose source is ``owner`` or sits under it, in report order.
+    def take_failures(self, kind: FailureKind) -> list[FailureReport]:
+        """Remove and return the ``kind`` reports, in report order.
 
-        Reports whose source is this ``Hassette`` itself are taken too: they come from user code the harness couldn't
-        attribute to an owner (an error handler that isn't a resource's bound method; see ``make_stub_executor()``).
-        With one app per harness, as ``AppTestHarness`` has, that code belongs to the app under test.
+        Every report counts, whatever its source: an ``AppTestHarness`` builds its own harness around one app, so a
+        failure anywhere in it is a failure of the test.
         """
         taken: list[FailureReport] = []
         kept: list[FailureReport] = []
         for report in self.failure_reports:
-            owned = report.source is self or is_under(report.source, owner)
-            (taken if report.kind is kind and owned else kept).append(report)
+            (taken if report.kind is kind else kept).append(report)
         self.failure_reports = kept
         return taken
 
@@ -169,15 +167,3 @@ class HarnessIntegrationService(IntegrationService):
 
     async def persist_state(self, instance: InstanceKey, declaration: Declaration, state: EntityState) -> None:
         pass
-
-
-def is_under(resource: Resource, owner: Resource) -> bool:
-    """Whether ``resource`` is ``owner`` or has it on its parent chain."""
-    current: Resource | None = resource
-    while current is not None:
-        if current is owner:
-            return True
-        if current.parent is current:  # a root that names itself as its own parent ends the chain
-            return False
-        current = current.parent
-    return False

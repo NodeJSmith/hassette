@@ -1,7 +1,7 @@
 # Design: AppTestHarness surfaces app failures as test failures
 
 **Date:** 2026-12-04
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #1328, #1329, #1340
 **Prior art:** design/research/2026-12-04-harness-failure-surfacing/research.md
@@ -32,7 +32,7 @@ This change makes each of these fail the test with the original exception, using
 Out of scope: production `CommandExecutor` behavior, an opt-out setting, a lingering-task check on exit (HA's `verify_cleanup`), and pytest fixture or plugin changes.
 
 Homes for the new pieces:
-- **Failure seam:** `Hassette.report_failure(source: Resource, exc: BaseException, kind)` (a `TaskBucket` is a `Resource` and reports itself; the filter walks `source`'s parents) and its `kind` enum in `src/hassette/core/core.py`, called from the report sites D12 lists (D12).
+- **Failure seam:** `Hassette.report_failure(source: Resource, exc: BaseException, kind)` (a `TaskBucket` is a `Resource` and reports itself; `AppTestHarness` takes every report of a kind, so `source` only supplies the default label) and its `kind` enum in `src/hassette/core/core.py`, called from the report sites D12 lists (D12).
 - **Failure collector:** the `RecordingHassette.report_failure` override (D13; today's `HarnessHassette`) in `src/hassette/testing/_harness_resources.py` (D2).
 - **Startup wait:** `AppTestHarness._setup`.
 - **Teardown primacy guard:** `AppTestHarness` (`__aenter__` failure path, `__aexit__`, `_safe_app_shutdown`).
@@ -63,7 +63,7 @@ Homes for the new pieces:
 | `except*` works | Yes, on leaf types (`except* ValueError`); `except* HandlerError` is a `TypeError` (Python forbids `except*` on group types) | No | Only when several failed |
 | Type stable across failure counts | Yes | Yes | No |
 | Breaking change | `.task_exceptions` becomes `.exceptions`. The task or listener name moves to a note on each sub-exception | None | The type changes with the count |
-| Non-`Exception` failures (`pytest.fail()`/`pytest.skip()` in a handler or spawned task) | Can't be members (`TypeError` on construction). After quiescence the first is re-raised directly with the others as notes; only `Exception`s are grouped (challenge Finding 2) | Held in the list | The bare exception when it's the only failure |
+| Non-`Exception` failures (`pytest.fail()`/`pytest.skip()` in a handler or spawned task) | Can't be members (`TypeError` on construction). At the harness call (after its quiescence) or at exit, the first is re-raised directly with the others as notes; only `Exception`s are grouped (challenge Finding 2) | Held in the list | The bare exception when it's the only failure |
 | Distinguishable from a user handler's own `ExceptionGroup` (e.g. from `asyncio.TaskGroup`) and from D8's teardown group | Yes, by type | Yes | No, when several failed (a plain group would be indistinguishable) |
 | What peers do | trio 0.25 strict groups by default, `asyncio.TaskGroup`, pytest 8.4 `RaisesGroup` | No peer aggregates. Each surfaces only the first failure | No peer. Trio moved away from this ("loose" groups) |
 
@@ -85,7 +85,7 @@ Homes for the new pieces:
 |---|---|---|---|---|
 | Writer and state together | Yes. The stubs and the list share an owner | The writer calls into a foreign object | No owner | Yes. Every report site (production and stub) writes through the seam its owner overrides |
 | Standalone `HassetteHarness` | Collects but never raises. Its handler failures stay as silent as today, which is the behavior #1329 complains about, left unchanged there | Same, with no sink installed | Leaks between concurrent harnesses unless scoped | Same as A |
-| New API surface | One attribute and a take-and-clear method on `HassetteHarness` | A constructor or builder parameter | None visible, but hidden state | The override plus a take-and-clear method on `RecordingHassette`; `AppTestHarness` filters to reports from its app or under it, by kind (D12) |
+| New API surface | One attribute and a take-and-clear method on `HassetteHarness` | A constructor or builder parameter | None visible, but hidden state | The override plus a take-and-clear method on `RecordingHassette`; `AppTestHarness` takes every report of a kind (ship-time challenge Finding 3) |
 | Fit with "one live `Hassette()` per process" | Fine | Fine | Fine, but it adds process-global state | Fine: the collector lives on the one `Hassette` |
 | What peers do | Starlette and Dramatiq keep failure state on the test client or broker that runs the work | unknown | No peer found | HA keeps it on the hook its fixture installs (brief, #1329 table) |
 
@@ -93,7 +93,7 @@ Homes for the new pieces:
 **Pick B instead if** `HassetteHarness` should know nothing about failure surfacing.
 **Pick C instead if** never; listed for completeness.
 **Reversibility:** easy (internal).
-**Ratified:** Chose the collector on the `RecordingHassette.report_failure` override (D12), which `AppTestHarness` takes and clears, keeping reports from its app or under it by kind, over `HassetteHarness`, a sink passed in, or a ContextVar, so the collector sits where every report lands, accepting (challenge Finding 15) that a standalone `HassetteHarness` retains collected failures for its lifetime and concurrent `simulate_*` calls on one `AppTestHarness` report every failure from whichever call finishes first.
+**Ratified:** Chose the collector on the `RecordingHassette.report_failure` override (D12), which `AppTestHarness` takes and clears, keeping reports from its app or under it by kind, over `HassetteHarness`, a sink passed in, or a ContextVar, so the collector sits where every report lands, accepting (challenge Finding 15) that a standalone `HassetteHarness` retains collected failures for its lifetime and concurrent `simulate_*` calls on one `AppTestHarness` report every failure from whichever call finishes first. At the ship-time challenge (Finding 3), chose taking every report of the kind, as Home Assistant's `hass` fixture does, over the owner filter (reports from the app or under it, plus root-sourced ones) or a leftover check, since each `AppTestHarness` owns one harness and one app, so a wrong `source` at a report site can't make a test pass silently, accepting that a framework failure inside the test's own harness now fails the test.
 
 ### D3: When do handler failures raise?
 
@@ -108,7 +108,7 @@ Homes for the new pieces:
 | Failures outside any harness call | Fail the test at clean exit (with the D7 primacy rule) | Stay in logs | Fail at clean exit |
 | Coverage beyond `harness_dispatch` (challenge Finding 5, then D12) | Everything D12's seam reports: crashes in any task bucket under the app (they raise at the next harness call or the exit backstop if they have finished by then), scheduler and bus predicate failures, custom trigger failures, and app-owned `serve()` failures. The stub executor's `invoke_error_handler` really runs the handler, so predicate error handlers behave per D4 | Same gaps, unanswered | Same gaps |
 | Attribution boundary (round-2 Finding 5) | Deterministic only for `app.task_bucket` and bus-dispatch failures, which the drain waits for. Failures in the app's Bus and Scheduler buckets (debounce, throttle and duration timers, their tasks) surface at whichever later read they finish before; a timer that hasn't fired by exit isn't covered. The lingering-work check that closes this is #4631 | n/a | n/a |
-| Exit read point (challenge Finding 3) | Final quiescence wait (the drain's), then read the collector, then app shutdown and the rest of D7. A failure recorded after the read, i.e. one teardown itself caused, stays in the logs | n/a | Same question, unanswered |
+| Exit read point (challenge Finding 3; ship-time challenge Finding 1) | Read the collector without waiting, then app shutdown and the rest of D7. Work still running at exit is cancelled by the shutdown, so its failure is not seen; a failure recorded after the read, i.e. one teardown itself caused, stays in the logs | n/a | Same question, unanswered |
 | Traceback points near the cause | Yes | Yes | Only through the original traceback |
 | What peers do | Starlette and Dramatiq raise at the call. HA and Textual add the exit backstop | Starlette, Dramatiq, Celery | HA, Textual |
 
@@ -116,7 +116,7 @@ Homes for the new pieces:
 **Pick B instead if** a failure outside any harness call should not fail the test.
 **Pick C instead if** raising mid-test is unwanted (it breaks the `simulate_*` docstrings' promise).
 **Reversibility:** easy.
-**Ratified:** Chose raising at the triggering call (`simulate_*`, `drain_task_bucket`, `trigger_due_jobs`) with clean exit as a backstop, over call-only or exit-only, to put the failure at the line that caused it and drop none the test caused, accepting that failures outside any harness call surface only at exit. At the challenge (Finding 3), chose the exit order quiesce, read, then shut down, accepting that a handler failure that starts during teardown stays in the logs. Coverage beyond `harness_dispatch` comes from D12's seam (superseding Finding 5's lifetime recorder and executor method), with the stub's `invoke_error_handler` running predicate error handlers per D4. At the round-2 challenge (Finding 5), chose stating the attribution boundary (deterministic for `app.task_bucket` and dispatch, best-effort for the app's Bus and Scheduler buckets, unfired timers not covered) over a bounded second exit wait, and filed #4631 for the Home Assistant `verify_cleanup`-style lingering task and timer check with an opt-out, which closes the gap and D9's `still_running` case.
+**Ratified:** Chose raising at the triggering call (`simulate_*`, `drain_task_bucket`, `trigger_due_jobs`) with clean exit as a backstop, over call-only or exit-only, to put the failure at the line that caused it and drop none the test caused, accepting that failures outside any harness call surface only at exit. At the challenge (Finding 3), chose the exit order quiesce, read, then shut down, accepting that a handler failure that starts during teardown stays in the logs. Coverage beyond `harness_dispatch` comes from D12's seam (superseding Finding 5's lifetime recorder and executor method), with the stub's `invoke_error_handler` running predicate error handlers per D4. At the round-2 challenge (Finding 5), chose stating the attribution boundary (deterministic for `app.task_bucket` and dispatch, best-effort for the app's Bus and Scheduler buckets, unfired timers not covered) over a bounded second exit wait, and filed #4631 for the Home Assistant `verify_cleanup`-style lingering task and timer check with an opt-out, which closes the gap and D9's `still_running` case. At the ship-time challenge (Finding 1), chose reading at exit without waiting, as HA's `hass` fixture and Textual do, over a 2 s exit drain or a dispatch-only wait, so a never-ending app task costs a test nothing, accepting that a failure from an app-spawned task still running when the test body ends is lost unless the test drains first.
 
 ### D4: When an error handler is registered, does the original failure still fail the test?
 
@@ -171,7 +171,7 @@ Homes for the new pieces:
 
 | | A: One rule for every teardown step | B: Only app shutdown and store close |
 |---|---|---|
-| Steps covered | D3's unraised handler failures (read first, after the final quiescence wait D3 fixes), then the app shutdown outcome (D9) and its `TEARDOWN` reports, then `harness.stop()`, on both the `__aexit__` and failed-`__aenter__` paths | App shutdown and `store.close()` |
+| Steps covered | D3's unraised handler failures (read first, without waiting, per D3), then the app shutdown outcome (D9) and its `TEARDOWN` reports, then `harness.stop()`, on both the `__aexit__` and failed-`__aenter__` paths | App shutdown and `store.close()` |
 | A body failure plus a failing `harness.stop()` | The body exception stays primary, with a note | `harness.stop()`'s group replaces the body exception (today's bug) |
 | Restoring process-global state (ContextVar, time patchers, task factory) | Still always runs: every step runs regardless of earlier failures | Same |
 | What peers do | Starlette's per-request `exc_type is None` guard | No peer leaves part of teardown unguarded on purpose |
@@ -274,7 +274,7 @@ Homes for the new pieces:
 | Report sites | Where production swallows a user exception, never where it re-raises: `TaskBucket._done` (every bucket, so Bus and Scheduler buckets too), both `_record_predicate_failure`s, duration-hold predicates, custom trigger failures, every teardown producer holding an exception (listed in the read contract's `TEARDOWN` row), and `RecordingHassette.report_service_failure`, which delegates to `report_failure` so the collector has one entry point (round-2 Finding 9). The harness stub executors report handler and job failures into the same collector, naming as `source` the listener invoker's `task_bucket` for a bus handler and the bucket or scheduler that owns the job for a scheduled job (round-2 Finding 7) | Each surface patched separately; bus predicates, trigger failures and app `serve()` failures still uncovered |
 | `ShutdownOutcome` / spec 141 | Untouched. Shutdown causes with no exception (a whole shutdown cut off at its deadline, cancellation, forced terminal state) raise a summary from `result` and `reason` (D9) | New field, merge and repr rules |
 | Double reports | Report only where swallowed; the collector dedupes by exception identity (the `_last_error_logged` idiom), for a task that awaits another | Recorder `seen_tasks` guard per drain |
-| Which failures count | `AppTestHarness` keeps reports whose source is the app or sits under it (the parent walk `owner_log_identity` uses), read in the windows the read contract below assigns to `RUNTIME` and `TEARDOWN` | Implicit in where each mechanism is installed |
+| Which failures count | `AppTestHarness` takes every report of a kind from its own `RecordingHassette` (ship-time challenge Finding 3), read in the windows the read contract below assigns to `RUNTIME` and `TEARDOWN` | Implicit in where each mechanism is installed |
 | Deletes | `TaskBucket.install_exception_recorder`/`uninstall_exception_recorder` and the drain's per-drain recorder | Nothing |
 | Startup | Unchanged (D6): init failures re-raise to the joiner, so the seam doesn't report them | Same |
 | Risk | "Report only where swallowed" is a convention; a test per kind asserts exactly one report. Sealed test mocks (`tests/support/mock_hassette.py`, `web_mocks.py`) need a `report_failure` no-op | Each new surface needs its own mechanism |
@@ -288,7 +288,7 @@ Homes for the new pieces:
 
 | Kind | Report sites | Read | Raised as | A report after its read |
 |---|---|---|---|---|
-| `RUNTIME` | Handlers and jobs (from the stub executors), error handlers, task-bucket crashes, scheduler and bus predicates, duration holds, custom triggers, app-owned `serve()` failures | At the triggering harness call, and at the exit read after final quiescence (D3) | `HandlerError` (D1) | Stays in the logs (D3's teardown rule) |
+| `RUNTIME` | Handlers and jobs (from the stub executors), error handlers, task-bucket crashes, scheduler and bus predicates, duration holds, custom triggers, app-owned `serve()` failures | At the triggering harness call, and at the exit read, without waiting (D3) | `HandlerError` (D1) | Stays in the logs (D3's teardown rule) |
 | `TEARDOWN` | Shutdown hooks, `cleanup()` raised (an app's `store.close()`), `_on_children_stopped()` raised, a child's `shutdown()` raised, the shutdown body or coordinator raised | After `app.shutdown()` (D7) | Members of D8's teardown group, or notes on a propagating exception (D7) | n/a: read last |
 | (service failure after shutdown began) | `RecordingHassette.report_service_failure` | Not reported | n/a | Mirrors `route_service_failure` (`core/service_failure.py`), which treats it as not a failure |
 
@@ -333,20 +333,22 @@ Homes for the new pieces:
 ## Build
 
 - [x] Implementation and tests committed
-- [ ] Full-suite run (`uv run nox -s dev`, `-n 4`, a few pytest-randomly seeds) with D9's rule on; any `INCOMPLETE` on a healthy app recorded under Calls made during the build, and D9 revisited per its Pick-C condition
+- [x] Full-suite run (`uv run nox -s dev`, `-n 4`, a few pytest-randomly seeds) with D9's rule on; any `INCOMPLETE` on a healthy app recorded under Calls made during the build, and D9 revisited per its Pick-C condition
 - [x] Docs
 - [x] Grep gate: `DrainError|DrainFailure|task_exceptions|install_exception_recorder|uninstall_exception_recorder|HarnessHassette` returns no hits outside `design/` and `CHANGELOG.md`
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 
 - `FailureKind` lives in `types/enums.py`, not `core/core.py`: `resources/` and `task_bucket/` import it, and `core.py` imports them, so a home in `core.py` is an import cycle.
 - `report_failure` takes a keyword `label: str = ""` (`<what>: <name>`): D1's pinned note must name the task, listener or job, which `source` (a bucket or resource) can't give. Empty falls back to `source.unique_name`.
-- The stub executor's `invoke_error_handler(handler, ctx)` gets no listener or job, so its report source is the handler's `__self__` when that is a Resource, else the root `RecordingHassette`; `take_failures` also takes root-sourced reports, since no production site reports with the root as source while the app runs.
-- Exit backstop: the clean-exit path waits with the drain (a `DrainTimeout` at exit is logged, not a failure, since a pending timer isn't one); the body-raised and failed-startup paths read without waiting, so an already-failing test doesn't pay an extra 2 s.
+- The stub executor's `invoke_error_handler(handler, ctx)` gets no listener or job, so its report source is the root `RecordingHassette`; the label names the handler. Since ship-time challenge Finding 3, `take_failures` takes every report of a kind, so the source only supplies the default label.
+- Exit backstop: every exit path reads without waiting (D3, ship-time challenge Finding 1).
 - A non-DONE shutdown outcome with no TEARDOWN report becomes a plain `RuntimeError("app shutdown <RESULT>: <reason>")` member; the group is built with `BaseExceptionGroup` so a non-`Exception` member can't raise `TypeError`.
 - `shutdown_batch` reports only `Exception` results (a `CancelledError` child result isn't a failure); a coordinator-raised exception is reported too, and the collector dedupes by identity against the harness catching `app.shutdown()` raising.
 - Note formats: teardown `during teardown, <label>:\n<traceback>`; outcome `AppTestHarness: app shutdown <RESULT> (<reason>)`; startup `AppTestHarness: <app_key> failed during on_initialize` (for any init hook, per D6's pinned text).
 - `harness_dispatch` lets non-`Exception` `BaseException`s (e.g. `pytest.fail`) propagate; `TaskBucket._done` reports them as `task: <mode_invocation name>`, and they are raised directly per D1.
 - D7's `store.close` backstop: no path was found where `cleanup()` is skipped with the store open under the harness, except `_force_terminal`, which closes store connections synchronously itself. No extra backstop added.
-- A cancellation or non-`Exception` failure (`pytest.fail()`) raised by the exit drain is treated like a failing body: the exit stack still unwinds, teardown failures become notes on it, and it propagates as is (D1, D7). Only a `HandlerError` from the exit drain becomes a teardown-group member.
+- A non-`Exception` failure (`pytest.fail()`) read at a clean exit is treated like a failing body: the exit stack still unwinds, teardown failures become notes on it, and it propagates as is (D1, D7). `Exception` failures read at exit become one `HandlerError` member of the teardown group.
+- Full-suite runs (`-n 4`): one in file order on the implementation commit (11867 passed), one with `--randomly-seed=4242` after the review fixes (11869 passed). No `INCOMPLETE` outcome on a healthy app, so D9's strict rule stands.
+- A third full-suite run (`--randomly-seed=777`) after the ship-time challenge's attribution change (every report of a kind is taken) passed, 11877 tests: no framework-sourced report fails a healthy test.

@@ -84,18 +84,18 @@ class SimulationMixin:
             raise RuntimeError("AppTestHarness is not active — no app available")
         return app
 
-    def raise_handler_failures(self, *, cause: BaseException | None = None) -> None:
-        """Raise the app's ``RUNTIME`` failure reports collected since the last read, clearing them.
+    def _raise_handler_failures(self, *, cause: BaseException | None = None) -> None:
+        """Raise the ``RUNTIME`` failure reports collected since the last read, clearing them.
 
         Args:
             cause: Chained as the raised failure's ``__cause__`` (the drain's ``DrainTimeout``).
 
         Raises:
-            HandlerError: One or more handlers, jobs or tasks under the app raised.
+            HandlerError: One or more handlers, jobs or tasks raised.
             BaseException: The first non-``Exception`` failure (``pytest.fail()`` in a handler), with the rest as notes.
         """
         harness = self.require_harness()
-        failure = failure_from_reports(harness.hassette.take_failures(self.require_app(), FailureKind.RUNTIME))
+        failure = failure_from_reports(harness.hassette.take_failures(FailureKind.RUNTIME))
         if failure is None:
             return
         if cause is not None:
@@ -744,7 +744,7 @@ class SimulationMixin:
             if not app.task_bucket.pending_tasks():
                 if bus_service.is_dispatch_idle:
                     # All quiescent; surface any reported failures.
-                    self.raise_handler_failures()
+                    self._raise_handler_failures()
                     # Warn if bus-level tasks are still pending. These live in
                     # bus_service.task_bucket and are NOT drained by this method —
                     # only app.task_bucket tasks are visible. Bus-level tasks arise
@@ -801,5 +801,5 @@ class SimulationMixin:
                 "debounce delay."
             )
         timeout_err = DrainTimeout(base)
-        self.raise_handler_failures(cause=timeout_err)
+        self._raise_handler_failures(cause=timeout_err)
         raise timeout_err

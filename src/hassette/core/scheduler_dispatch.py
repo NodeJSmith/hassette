@@ -184,18 +184,18 @@ class SchedulerDispatchMixin:
                 else:
                     next_run = job.trigger.next_run_time(job.next_run, date_utils.now())
             except Exception as exc:
-                self.hassette.report_failure(
-                    job_failure_source(job, typing.cast("Resource", self)),
-                    exc,
-                    FailureKind.RUNTIME,
-                    label=f"trigger: {job.name}",
-                )
                 self.logger.exception(
                     "dispatch_and_log: trigger raised for db_id=%s callable=%s trigger=%r — "
                     "running current fire then completing job",
                     job.db_id,
                     getattr(job.job, "__qualname__", str(job.job)),
                     job.trigger,
+                )
+                self.hassette.report_failure(
+                    job_failure_source(job, typing.cast("Resource", self)),
+                    exc,
+                    FailureKind.RUNTIME,
+                    label=f"trigger: {job.name}",
                 )
                 job.transition_to(ScheduleStatus.COMPLETED, reason=ScheduleStatusReason.TRIGGER_ERROR)
                 await self.persist_schedule_status(job)
@@ -339,12 +339,6 @@ class SchedulerDispatchMixin:
             exc: The exception the predicate raised.
             start_ts: Unix timestamp when predicate evaluation began.
         """
-        self.hassette.report_failure(
-            job_failure_source(job, typing.cast("Resource", self)),
-            exc,
-            FailureKind.RUNTIME,
-            label=f"predicate: {job.name}",
-        )
         session_id = self.hassette.try_session_id()
 
         traceback_str = "".join(traceback.format_exception(exc))
@@ -365,6 +359,12 @@ class SchedulerDispatchMixin:
             execution_id=execution_id,
         )
         self._executor.enqueue_record(record)
+        self.hassette.report_failure(
+            job_failure_source(job, typing.cast("Resource", self)),
+            exc,
+            FailureKind.RUNTIME,
+            label=f"predicate: {job.name}",
+        )
 
         app_level_error_handler = job.resolve_app_error_handler()
         error_handler = job.error_handler or app_level_error_handler
@@ -543,7 +543,7 @@ class SchedulerDispatchMixin:
 
 
 def job_failure_source(job: Job, service: "Resource") -> "Resource":
-    """The Scheduler that registered ``job``, so a failure report lands under the app that owns it.
+    """The Scheduler that registered ``job``: the resource whose work failed, for a failure report's ``source``.
 
     Falls back to ``service`` for a job registered with no Scheduler.
     """
