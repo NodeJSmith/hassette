@@ -23,6 +23,12 @@ class UpdateDeviceClass(StrEnum):
     FIRMWARE = "firmware"
 
 
+class UpdateReleaseNotesMessageSeverity(StrEnum):
+    INFO = "info"
+    WARNING = "warning"
+    ERROR = "error"
+
+
 class UpdateService(StrEnum):
     CLEAR_SKIPPED = "clear_skipped"
     INSTALL = "install"

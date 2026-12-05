@@ -45,8 +45,8 @@ wire_name = "humidity"
 # Widened for #1752 (confirmed genuine-risk platform assignment -- mqtt/climate.py's
 # _handle_mode_received assigns a raw MQTT payload string via setattr with no HVACMode(...)
 # conversion -- not a general scanner; see media_player.toml for the numeric-widening
-# equivalent, #1751). Mirrored on the write side below (param_type_overrides) since hvac_mode
-# appears in both set_hvac_mode and set_temperature, both already optional with a None default.
+# equivalent, #1751). Mirrored on the write side below (param_type_overrides, minus None) since hvac_mode
+# appears in both set_hvac_mode (required) and set_temperature (optional).
 #
 # union_mode="left_to_right" (enum listed first) makes Pydantic try HVACMode coercion before
 # falling back to plain str -- without it, smart-union mode always matches plain str first, so
@@ -57,8 +57,11 @@ name = "hvac_mode"
 type = "HVACMode | str | None"
 union_mode = "left_to_right"
 
+# No `| None` here, unlike the property override above: generate_entity_wrapper
+# (generators/entities.py) appends `| None` to optional service fields itself, and
+# set_hvac_mode's hvac_mode is required.
 [param_type_overrides]
-hvac_mode = "HVACMode | str | None"
+hvac_mode = "HVACMode | str"
 
 [extra_imports]
 entity = ["from hassette.models.states.climate import HVACMode"]

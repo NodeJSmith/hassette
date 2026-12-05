@@ -11,6 +11,7 @@ class WaterHeaterEntityCapabilityAttribute(StrEnum):
     MAX_TEMP = "max_temp"
     TARGET_TEMP_STEP = "target_temp_step"
     OPERATION_LIST = "operation_list"
+    TEMPERATURE_UNIT = "temperature_unit"
 
 
 class WaterHeaterEntityStateAttribute(StrEnum):

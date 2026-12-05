@@ -3,3 +3,9 @@
 [[property_overrides]]
 name = "restart_required"
 remove = true
+
+# HA uses release_notes_messages only for the update/release_notes WebSocket command; UpdateEntity.state_attributes
+# (update/entity.py) never includes it, so it would always be None on the wire.
+[[property_overrides]]
+name = "release_notes_messages"
+remove = true

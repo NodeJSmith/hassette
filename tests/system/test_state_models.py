@@ -58,7 +58,6 @@ DOMAIN_ALLOWLIST: dict[str, str] = {
     "infrared": "needs an infrared transmitter integration",
     "radio_frequency": "needs a radio-frequency transmitter integration",
     "tag": "tags are created through the tag WebSocket collection, not YAML config",
-    "tts": "the demo tts platform is a legacy provider, which creates no tts entity",
     "wake_word": "needs a wake-word engine integration",
 }
 """Registered domains the system HA cannot provide, each with the reason. A domain that becomes

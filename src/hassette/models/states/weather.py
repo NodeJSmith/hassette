@@ -6,6 +6,14 @@ from pydantic import Field
 from .base import AttributesBase, StringBaseState
 
 
+class WeatherEntityCapabilityAttribute(StrEnum):
+    TEMPERATURE_UNIT = "temperature_unit"
+    PRESSURE_UNIT = "pressure_unit"
+    WIND_SPEED_UNIT = "wind_speed_unit"
+    VISIBILITY_UNIT = "visibility_unit"
+    PRECIPITATION_UNIT = "precipitation_unit"
+
+
 class WeatherEntityStateAttribute(StrEnum):
     TEMPERATURE = "temperature"
     APPARENT_TEMPERATURE = "apparent_temperature"
