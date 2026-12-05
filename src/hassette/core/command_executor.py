@@ -538,8 +538,6 @@ class CommandExecutor(Service):
         if error_handler is None:
             return
         ctx = build_ctx(exc, "".join(traceback.format_exception(exc)))
-        # FIXME(#573): no per-listener/per-job rate-limit on error handler spawns — high-frequency
-        # failures can accumulate unbounded concurrent tasks.
         spawn_error_handler(self, error_handler, ctx, owner_bucket, name=spawn_name)
 
     async def invoke_error_handler(
@@ -769,6 +767,8 @@ def spawn_error_handler(
     if owner_bucket.shutdown_stage_finished:
         owner_bucket.logger.debug("Owner of %s has stopped, so its error handler didn't run", ctx.log_label)
         return
+    # FIXME(#573): no per-listener/per-job rate-limit on error handler spawns — high-frequency
+    # failures can accumulate unbounded concurrent tasks.
     owner_bucket.spawn(executor.invoke_error_handler(handler, ctx, bucket_owner(owner_bucket)), name=name)
 
 
