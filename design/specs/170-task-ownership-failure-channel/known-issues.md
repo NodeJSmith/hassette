@@ -4,7 +4,7 @@ Real issues found while building this feature and intentionally left unfixed.
 
 ## KI-001: One failure path can have several reporters, so the channel de-duplicates per exception object
 
-Status: open
+Status: filed (#4660)
 Recorded: 2026-12-05 (sketch-stucture-gaps)
 Source: ship-challenge
 Reason not fixed now: out-of-scope
