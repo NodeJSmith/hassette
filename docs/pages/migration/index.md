@@ -53,7 +53,11 @@ If a feature you depend on is missing, [open an issue](https://github.com/NodeJS
 
 **`self.api.*`, `self.bus.on_*`, and `self.scheduler.*` are async and must be awaited.** Forgetting `await` returns a coroutine object. Nothing is registered or called.
 
-**[`AppSync`][hassette.app.app.AppSync] apps use `.sync` facades.** If you subclass `AppSync` for synchronous handlers, use `self.bus.sync.on_state_change(...)` and `self.scheduler.sync.run_in(...)`. The async methods are not available in sync hooks.
+**[`AppSync`][hassette.app.app.AppSync] apps use sync hooks and `.sync` facades.** Put setup in `def on_initialize_sync(self):` and teardown in `def on_shutdown_sync(self):`. `AppSync` runs these hooks in a thread. Don't define `on_initialize` or `on_shutdown` on an `AppSync` subclass: both are final, and overriding them raises `CannotOverrideFinalError`. Inside the sync hooks, call `self.bus.sync.on_state_change(...)` and `self.scheduler.sync.run_in(...)`, because the async methods are not available there.
+
+```python
+--8<-- "pages/migration/snippets/concepts_appsync.py"
+```
 
 ## Per-App Migration Checklist
 
