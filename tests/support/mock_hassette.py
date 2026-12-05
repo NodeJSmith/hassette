@@ -6,6 +6,7 @@ Provides :func:`make_mock_hassette` (internal test-suite helper) and
 
 import asyncio
 import atexit
+import logging
 import shutil
 import tempfile
 import threading
@@ -65,6 +66,8 @@ def make_mock_hassette(
         - ``.report_service_failure``: :class:`~unittest.mock.Mock`, a synchronous no-op
         - ``.report_failure``: :class:`~unittest.mock.Mock` wrapping the real failure channel
           (logs once through the owner's lifecycle logger); ``.failure_sink`` is ``None``
+        - ``.lifecycle_logger``: the ``hassette`` logger, and ``.unique_name``: ``"Hassette"``, which the failure
+          channel reads when the root is the owner
         - ``.event_streams_closed``: ``False``
         - ``.loop_thread_id``: current thread ident
         - ``.loop``: running event loop (or ``None`` if ``set_loop=False``)
@@ -209,6 +212,10 @@ def make_mock_hassette(
     # _create_task_bucket reads `hassette.sync_executor` unconditionally, so sealed
     # mocks need it stubbed or every TaskBucket construction raises AttributeError.
     hassette.sync_executor = None
+
+    # Root ownership (bucket_owner of a parentless bucket) makes deliver_failure read these from the root.
+    hassette.lifecycle_logger = logging.getLogger("hassette")
+    hassette.unique_name = "Hassette"
 
     if sealed:
         seal(hassette)

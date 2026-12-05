@@ -103,16 +103,20 @@ async def harness_dispatch(
     ``Hassette.report_failure`` with the handler's owner), then run the error handler inline, reporting its
     own failure too. The harness does NOT test timeout enforcement, task spawn isolation, or the failure
     counter; integration tests cover those via the real CommandExecutor.
+
+    Every ``BaseException`` except cancellation, ``KeyboardInterrupt`` and ``SystemExit`` is reported, so
+    ``pytest.fail()`` inside a handler fails the test at harness exit. The error handler runs only for an
+    ``Exception``, as in production.
     """
     try:
         await invoke_fn()
-    except asyncio.CancelledError:
+    except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
         raise
-    except Exception as exc:
+    except BaseException as exc:
         # Reported, not raised: the harness raises it when the block exits. Raising it at the simulate_* call
         # instead is #1329.
         report(exc)
-        if error_handler is None:
+        if error_handler is None or not isinstance(exc, Exception):
             return
         ctx = make_error_context(exc)
         try:

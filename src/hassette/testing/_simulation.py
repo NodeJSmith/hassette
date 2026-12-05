@@ -670,14 +670,8 @@ class SimulationMixin:
             await self._await_dispatch_idle_or_raise(deadline, timeout, bus_service, app)
 
             # Step 2: wait for any pending tasks in the app's task_bucket.
-            pending = app.task_bucket.pending_tasks()
-            if pending:
-                remaining = deadline - loop.time()
-                if remaining <= 0:
-                    self._raise_drain_timeout(timeout, bus_service, app)
-                _done, still_pending = await asyncio.wait(pending, timeout=remaining)
-                if still_pending:
-                    self._raise_drain_timeout(timeout, bus_service, app)
+            if not await self._wait_app_tasks(app, deadline):
+                self._raise_drain_timeout(timeout, bus_service, app)
 
             # Step 3: wait again for dispatch, which covers events the step-2 tasks sent
             # (await_dispatch_idle counts each from send_event).
@@ -698,6 +692,23 @@ class SimulationMixin:
                         [t.get_name() for t in bus_pending],
                     )
                 return
+
+    async def _wait_app_tasks(self, app: "App", deadline: float) -> bool:
+        """Wait for the app's pending tasks until ``deadline``; return False if any is still pending.
+
+        Its own frame holds the task lists, so they are gone before the caller raises ``DrainTimeout``: a
+        traceback that kept them alive would hold a failed task's last reference past the harness's exit read,
+        and its failure would go unreported. It does not retrieve exceptions.
+        """
+        loop = asyncio.get_running_loop()
+        pending = app.task_bucket.pending_tasks()
+        if not pending:
+            return True
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            return False
+        _done, still_pending = await asyncio.wait(pending, timeout=remaining)
+        return not still_pending
 
     async def _await_dispatch_idle_or_raise(
         self, deadline: float, timeout: float, bus_service: "BusService", app: "App | None"

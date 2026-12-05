@@ -309,3 +309,36 @@ def test_drain_uses_public_accessors_not_private_attributes() -> None:
     assert "task_bucket._tasks" not in source, (
         "drain_task_bucket must not access app.task_bucket._tasks directly; use app.task_bucket.pending_tasks()"
     )
+
+
+class FailingAndHangingTasksApp(App[DrainTestConfig]):
+    """Handler that spawns one task that fails while the drain waits and one that outlives the drain."""
+
+    release: asyncio.Event
+
+    async def on_initialize(self) -> None:
+        self.release = asyncio.Event()
+        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="fail_and_hang")
+
+    async def on_change(self, event: RawStateChangeEvent) -> None:
+        self.task_bucket.spawn(self.fail(), name="fail_and_hang:fails")
+        self.task_bucket.spawn(self.release.wait(), name="fail_and_hang:hangs")
+
+    async def fail(self) -> None:
+        await asyncio.sleep(0.01)  # still pending when the drain starts waiting, so the drain's wait sees it finish
+        raise ValueError("task boom")
+
+
+async def drain_to_a_timeout_then_exit() -> None:
+    async with AppTestHarness(FailingAndHangingTasksApp, config={"instance_name": "fail_and_hang"}) as harness:
+        with pytest.raises(DrainTimeout) as exc_info:
+            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on", timeout=0.2)
+        kept = exc_info.value  # held through harness exit, as a test's own variable would be
+        harness.app.release.set()
+        assert kept is not None
+
+
+async def test_a_failed_task_is_still_raised_at_exit_after_the_drain_times_out() -> None:
+    """The drain's frame doesn't keep a failed task alive, so a kept DrainTimeout doesn't hide the failure."""
+    with pytest.raises(ValueError, match="task boom"):
+        await drain_to_a_timeout_then_exit()

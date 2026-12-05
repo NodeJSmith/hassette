@@ -16,6 +16,7 @@ Typical usage::
 See design/specs/025-end-user-test-utils/design.md for architecture details.
 """
 
+import contextlib
 import inspect
 import re
 import shutil
@@ -574,4 +575,6 @@ def attach_failure_notes(exc: BaseException, failures: list[BaseException]) -> N
     """Add a note to ``exc`` naming each other collected failure, so none is hidden behind it."""
     for failure in failures:
         if failure is not exc:
-            exc.add_note(f"Also failed in the app under test: {describe_exception(failure)}")
+            # A frozen or slotted exception can't take a note; the failure still raises without it.
+            with contextlib.suppress(Exception):
+                exc.add_note(f"Also failed in the app under test: {describe_exception(failure)}")

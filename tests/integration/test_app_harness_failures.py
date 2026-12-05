@@ -7,6 +7,8 @@ failures name the app.
 """
 
 import asyncio
+import contextvars
+from dataclasses import dataclass
 
 import pytest
 
@@ -14,6 +16,8 @@ from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.bus.error_context import BusErrorContext
 from hassette.events import RawStateChangeEvent
+from hassette.resources.base import Resource
+from hassette.resources.service import Service
 from hassette.testing import AppTestHarness
 
 
@@ -166,3 +170,92 @@ async def test_an_app_task_failing_during_the_apps_stop_is_raised_on_exit() -> N
     with pytest.raises(RuntimeError, match="stop boom"):
         async with AppTestHarness(FailsDuringStopApp, config={"instance_name": "fails_during_stop"}):
             pass
+
+
+class ExplicitContextTaskApp(App[FailureConfig]):
+    async def on_initialize(self) -> None:
+        asyncio.create_task(self.fail(), context=contextvars.Context())  # noqa: RUF006 - unreferenced on purpose: only an unretrieved failure reaches the handler
+
+    async def fail(self) -> None:
+        raise ValueError("explicit context boom")
+
+
+async def test_a_task_created_with_an_explicit_context_is_still_owned_by_the_app() -> None:
+    """The bucket that admitted the task owns its failure, even though its context carries no bucket."""
+    with pytest.raises(ValueError, match="explicit context boom"):
+        async with AppTestHarness(ExplicitContextTaskApp, config={"instance_name": "explicit_context"}):
+            await asyncio.sleep(0)
+
+
+class FailingHandlerApp(App[FailureConfig]):
+    """Registers one handler in the mode named by ``mode``; the handler calls ``pytest.fail()``."""
+
+    mode: str = "single"
+
+    async def on_initialize(self) -> None:
+        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="fails", mode=self.mode)
+
+    async def on_change(self, event: RawStateChangeEvent) -> None:
+        pytest.fail("handler said fail")
+
+
+@pytest.mark.parametrize("mode", ["single", "restart", "queued", "parallel"])
+async def test_pytest_fail_in_a_handler_fails_the_test_in_every_execution_mode(mode: str) -> None:
+    app_cls = type("FailingHandlerAppInMode", (FailingHandlerApp,), {"mode": mode})
+    with pytest.raises(pytest.fail.Exception, match="handler said fail"):
+        async with AppTestHarness(app_cls, config={"instance_name": f"failing_{mode}"}) as harness:
+            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+
+
+@dataclass(frozen=True)
+class FrozenDataclassError(Exception):  # add_note raises FrozenInstanceError on it
+    reason: str
+
+
+async def report_a_frozen_failure_then_another() -> None:
+    async with AppTestHarness(RaisingHandlerApp, config={"instance_name": "raising_handler"}) as harness:
+        hassette = harness.require_harness().hassette
+        hassette.report_failure(harness.app, FrozenDataclassError("frozen"))
+        hassette.report_failure(harness.app, ValueError("second"))
+
+
+async def test_a_failure_that_cannot_take_a_note_is_still_raised() -> None:
+    with pytest.raises(FrozenDataclassError):
+        await report_a_frozen_failure_then_another()
+
+
+class ShutdownRaisingService(Service):
+    """An optional app-owned service: its serve wrapper sets STOPPED before ``on_shutdown`` runs."""
+
+    required = False
+
+    async def serve(self) -> None:
+        await asyncio.Event().wait()
+
+    async def on_shutdown(self) -> None:
+        raise RuntimeError("service shutdown boom")
+
+
+class OwnsShutdownRaisingServiceApp(App[FailureConfig]):
+    async def on_initialize(self) -> None:
+        self.add_child(ShutdownRaisingService)
+
+
+async def run_the_service_app_recording_reports(reports: list[tuple[Resource, BaseException]]) -> None:
+    async with AppTestHarness(OwnsShutdownRaisingServiceApp, config={"instance_name": "owns_service"}) as harness:
+        hassette = harness.require_harness().hassette
+        real_report = hassette.report_failure
+
+        def spy(owner: Resource, exc: BaseException, note: str | None = None) -> None:
+            reports.append((owner, exc))
+            real_report(owner, exc, note=note)
+
+        hassette.report_failure = spy
+
+
+async def test_a_services_shutdown_hook_failure_is_reported_once_even_though_the_service_is_stopped() -> None:
+    reports: list[tuple[Resource, BaseException]] = []
+    with pytest.raises(RuntimeError, match="service shutdown boom"):
+        await run_the_service_app_recording_reports(reports)
+
+    assert [type(owner).__name__ for owner, _ in reports] == ["ShutdownRaisingService"]

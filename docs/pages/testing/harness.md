@@ -340,6 +340,9 @@ When the `async with` block exits cleanly, the harness raises the first collecte
 --8<-- "pages/testing/snippets/testing_failures_at_exit.py"
 ```
 
+!!! warning "A task you still hold isn't raised at exit"
+    A failed task that your app or test still references, such as `self._task = asyncio.create_task(...)`, isn't raised at exit. Python reports a task's exception only when the last reference to the task goes away. The harness keeps the app alive while it reads the failures, and the app keeps your task alive, so the task is never garbage-collected before the check. `asyncio.wait()` doesn't retrieve the exception either. `await` the task, or collect it with `asyncio.gather(..., return_exceptions=True)` and assert on the result. Either way the failure counts as handled, so the harness doesn't also raise it. [Task Failures](../core-concepts/apps/task-bucket.md#task-failures) has the rules for which failures count.
+
 `simulate_*` calls don't raise a handler's failure. The failure surfaces when the block exits, so assertions after a `simulate_*` call still run.
 
 ### Testing an expected failure
