@@ -88,8 +88,8 @@ The call runs on Hassette's dedicated sync-handler thread pool, not Python's def
 
 Shutdown seals the bucket before it touches any tracked task. A sealed bucket rejects new work.
 `spawn()` closes the coroutine, so no "never awaited" warning appears, and raises
-`TaskBucketSealedError`, a `RuntimeError` subclass. Code that may spawn during shutdown should catch
-that error. Checking `is_sealed` first isn't enough, because cross-thread spawns re-check on the loop
+[`TaskBucketSealedError`][hassette.exceptions.TaskBucketSealedError] (`from hassette.exceptions import TaskBucketSealedError`),
+a `RuntimeError` subclass. Code that may spawn during shutdown should catch that error. Checking `is_sealed` first isn't enough, because cross-thread spawns re-check on the loop
 thread. A task created through Hassette's task factory (the event-loop hook that assigns every framework-created task to a
 bucket) is cancelled immediately, with its exception consumed so the rejection can't surface as an
 unhandled-task warning. This closes the window where a handler still running during shutdown could

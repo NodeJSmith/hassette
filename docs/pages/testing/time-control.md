@@ -5,6 +5,12 @@ The time control API on [`AppTestHarness`](harness.md) freezes the harness clock
 !!! note "`whenever` is installed automatically"
     Code examples on this page import from [`whenever`](https://whenever.readthedocs.io/en/latest/), Hassette's date/time library. It ships as a direct dependency of `hassette`, so no separate install is needed.
 
+The examples on this page test `ReminderApp`, which schedules one job an hour after it starts. The tests import it from `my_apps.reminder`:
+
+```python
+--8<-- "pages/testing/snippets/testing_reminder_app.py"
+```
+
 The canonical sequence is: freeze, advance, trigger.
 
 ```python
@@ -12,6 +18,8 @@ The canonical sequence is: freeze, advance, trigger.
 ```
 
 `freeze_time` pins the clock at a known point. `advance_time` moves it forward. `trigger_due_jobs` fires every job whose scheduled time is at or before the frozen clock.
+
+The app schedules its job in `on_initialize`, before the test can freeze the clock. That due time comes from the real clock, so the test freezes at `Instant.now()`. A fixed date in the past leaves the job far in the future, and `trigger_due_jobs()` returns `0`. Run times round to the nearest second, so the test advances one second past the hour.
 
 The three steps are separate because advancing time and dispatching jobs are distinct operations. A test that advances the clock by 30 minutes may only care about the first job. Remaining due jobs stay untriggered until an explicit `trigger_due_jobs` call. This separation gives each test precise control over which jobs fire and when.
 
