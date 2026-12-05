@@ -117,25 +117,30 @@ async def test_trigger_error_runs_current_fire_then_completes_job() -> None:
         async def task(self) -> None:
             fired.set()
 
-    async with AppTestHarness(_BadTriggerApp, config={"instance_name": "bad_trigger_app"}) as harness:
-        job = await get_job_by_name(harness, "bad_trigger_job")
-        assert job.next_run is not None
+    async def run() -> None:
+        async with AppTestHarness(_BadTriggerApp, config={"instance_name": "bad_trigger_app"}) as harness:
+            job = await get_job_by_name(harness, "bad_trigger_job")
+            assert job.next_run is not None
 
-        # Freeze past job's due time and dispatch
-        harness.freeze_time(job.next_run.add(seconds=1))
-        await scheduler_service_for(harness).dispatch_and_log(job)
-        await asyncio.sleep(0)
+            # Freeze past job's due time and dispatch
+            harness.freeze_time(job.next_run.add(seconds=1))
+            await scheduler_service_for(harness).dispatch_and_log(job)
+            await asyncio.sleep(0)
 
-        # Current fire should have run
-        assert fired.is_set(), "Current fire should have run even when trigger raises"
+            # Current fire should have run
+            assert fired.is_set(), "Current fire should have run even when trigger raises"
 
-        # Job completes (no future fires) but stays live in the per-app registry.
-        assert job.schedule_status is ScheduleStatus.COMPLETED
-        assert job.schedule_status_reason is ScheduleStatusReason.TRIGGER_ERROR
-        assert job.next_run is None
+            # Job completes (no future fires) but stays live in the per-app registry.
+            assert job.schedule_status is ScheduleStatus.COMPLETED
+            assert job.schedule_status_reason is ScheduleStatusReason.TRIGGER_ERROR
+            assert job.next_run is None
 
-        still_registered = harness.app.scheduler.list_jobs()
-        assert any(j is job for j in still_registered), "Job should remain registered after a trigger error"
+            still_registered = harness.app.scheduler.list_jobs()
+            assert any(j is job for j in still_registered), "Job should remain registered after a trigger error"
+
+    # The trigger failure is reported through the failure channel, so the harness raises it at exit.
+    with pytest.raises(RuntimeError, match="trigger intentionally raises"):
+        await run()
 
 
 # Dequeued race: in-lock re-check prevents spurious re-push

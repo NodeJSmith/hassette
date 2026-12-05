@@ -568,7 +568,7 @@ async def test_predicate_exception_records_failure_and_does_not_run(
     assert record.execution_id is not None
 
     executor.invoke_error_handler.assert_called_once()
-    handler_arg, ctx = executor.invoke_error_handler.call_args[0]
+    handler_arg, ctx, _owner = executor.invoke_error_handler.call_args[0]
     assert handler_arg is on_error
     assert isinstance(ctx.exception, ZeroDivisionError)
     assert ctx.job_name == "predicate_raises_job"

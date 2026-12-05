@@ -274,8 +274,24 @@ Under every option: when the body raised, its exception propagates with each col
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+
+- The channel lives in `src/hassette/core/failure_report.py`, with `Hassette.report_failure` delegating to it, the same shape as `report_service_failure`: it keeps the core coordinator thin.
+- A `CancelledError` reaching `handle_failed` is logged at WARNING and not reported: whoever cancelled owns that outcome.
+- A handler or job that times out stays on the rate-limited timeout WARNING and is not reported, but an error handler that times out is reported: a callback timeout is an expected runtime condition, while an error handler that hangs is a bug in user code.
+- DI and `HassetteError` failures now log with their full traceback, one format for every reported failure. The app-tier traceback trimming in `ExecutionResult.error_traceback` telemetry is unchanged.
+- The routing decisions `service_failure` used to log separately are now notes on its one ERROR.
+- The harness reads failures after two loop turns plus `gc.collect()`, which covers the probe's 0–2 turn window for unreferenced tasks.
+- The invoker skips every execution mode once its owner has stopped, not only the modes that spawn.
+- `DrainFailure` stays as `DrainTimeout`'s base: the base still names the category drain callers catch.
+- `app_lifecycle_start_stop.py`'s app_key-level error logs stay: they aren't in the map's swallow-site table, and they report on the app as a whole, not a single failure.
+- D9's stop summary is a separate ERROR without a traceback; each hook's failure carries its own traceback through the channel.
+- Routing notes are added after telemetry is recorded, so the stored `error_message` is the callback's own message.
+- `ExecutionModeGuard.drain_next` keeps its `LOGGER.exception`: `execution_mode.py` is hassette-agnostic, and the failure there is a framework spawn failure, not app code.
+- `job_owner_bucket` (command executor) and `SchedulerDispatchMixin.job_bucket` stay separate: their fallback chains differ.
+- `make_bus_service` test fixtures set the bucket's `shutdown_stage_finished=False`, so a mock bucket doesn't read as stopped.
+- A shutdown hook that times out (`ShutdownHookTimedOutError`) is reported as the owner's failure, so a harness test whose app hook times out fails at exit (`tests/integration/test_parallel_mode_shutdown.py`). Under D6 a hook timeout is a hook failure.

@@ -2,9 +2,12 @@
 
 from dataclasses import dataclass
 
+import pytest
+
 from hassette import D
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
+from hassette.exceptions import DependencyResolutionError
 from hassette.testing import AppTestHarness
 
 
@@ -40,8 +43,16 @@ async def test_message_filter_ignores_other_names():
 
 
 async def test_message_without_data_fails_a_required_field():
-    """A message sent without `data` validates `{}`, so a required field skips the handler."""
-    async with AppTestHarness(TrackerApp, config={"instance_name": "tracker"}) as harness:
-        await harness.simulate_hassette_message("tracker_done")
+    """A message sent without `data` validates `{}`, so a required field skips the handler.
 
-        assert harness.app.received == []
+    The resolution failure is reported as the app's failure, so the harness raises it at exit.
+    """
+
+    async def run() -> None:
+        async with AppTestHarness(TrackerApp, config={"instance_name": "tracker"}) as harness:
+            await harness.simulate_hassette_message("tracker_done")
+
+            assert harness.app.received == []
+
+    with pytest.raises(DependencyResolutionError, match="failed to convert parameter 'data'"):
+        await run()

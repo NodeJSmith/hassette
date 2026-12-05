@@ -86,7 +86,7 @@ async def test_predicate_failure_invokes_per_listener_error_handler(hassette_wit
     await hassette.send_event(event)
     await wait_for(lambda: executor.invoke_error_handler.call_count > 0, desc="error handler invoked")
 
-    handler_arg, ctx = executor.invoke_error_handler.call_args[0]
+    handler_arg, ctx, _owner = executor.invoke_error_handler.call_args[0]
     assert handler_arg is on_error
     assert isinstance(ctx, BusErrorContext)
     assert isinstance(ctx.exception, ValueError)
@@ -127,7 +127,7 @@ async def test_predicate_failure_invokes_app_level_error_handler(hassette_with_b
     await hassette.send_event(event)
     await wait_for(lambda: executor.invoke_error_handler.call_count > 0, desc="app-level error handler invoked")
 
-    handler_arg, ctx = executor.invoke_error_handler.call_args[0]
+    handler_arg, ctx, _owner = executor.invoke_error_handler.call_args[0]
     assert handler_arg is app_on_error
     assert isinstance(ctx.exception, RuntimeError)
 
