@@ -1,7 +1,7 @@
 # Design: Task ownership and one failure channel
 
 **Date:** 2026-12-05
-**Status:** draft
+**Status:** ratified
 **Mode:** sketch
 **Issues:** #4648, #1947
 **Prior art:** design/research/2026-12-05-task-ownership-failure-map/prior-art.md
@@ -11,20 +11,22 @@
 PR #4636 (closed) tried to make `AppTestHarness` fail tests on app failures by adding a report call at about ten production sites. Every review round ran into two production flaws, documented in the structural map at `design/research/2026-12-05-task-ownership-failure-map/research.md`:
 
 1. **Ownership is inherited from whichever code started the work.** Only `TaskBucket.spawn()` sets `CURRENT_BUCKET` (`src/hassette/task_bucket/task_bucket.py`); every other task joins the bucket of the task that created it. Handlers and jobs land correctly in the app's Bus or Scheduler bucket. Lifecycle hooks, error handlers and predicate error handlers don't: in production an app's raw `create_task()` in `on_initialize` lands in `AppHandler`'s bucket and leaks past a runtime app stop, and shutdown hooks at exit run in the already-sealed global bucket, so their `create_task()` raises `TaskBucketSealedError` (#1947).
-2. **Failures leave through about 25 sites, each logging and recording by hand** (the map's swallow-site table, rows 1–26). `TaskBucket._done` logs ERROR "task crashed" even when an awaiter handled the exception (probe-confirmed false ERROR in production), and calling `.exception()` silences asyncio's own never-retrieved report. A raising `on_shutdown` is reported as a successful stop (map row 23).
+2. **Failures leave through many sites, each logging and recording by hand** (the map's swallow-site table, scoped by D6). `TaskBucket._done` logs ERROR "task crashed" even when an awaiter handled the exception (probe-confirmed false ERROR in production), and calling `.exception()` silences asyncio's own never-retrieved report. A raising `on_shutdown` is reported as a successful stop (map row 23).
 
 This change fixes both in production, then has the harness listen to the result:
 
 - **Ownership:** every place user code starts (lifecycle hooks, error handlers, predicate error handlers) runs under the bucket of the resource that owns it. Home: `src/hassette/resources/operations.py` (`run_hooks`), `src/hassette/resources/lifecycle.py`, `src/hassette/core/command_executor.py`, `src/hassette/core/bus_service.py`, `src/hassette/core/scheduler_dispatch.py`.
-- **Failure criterion:** a bucket task's failure is reported by a loop exception handler that fires only for exceptions nobody retrieved. Home: next to `make_task_factory` in `src/hassette/task_bucket/task_bucket.py`, installed and restored wherever the factory is (`Hassette.run_forever` in `src/hassette/core/core.py`, `HassetteHarness.start/stop` in `src/hassette/testing/_harness.py`). With the 3.12 floor (PR #4651), the handler finds the owning bucket from `task.get_context()`. The handler handles only contexts whose `future` is a bucket task with an `exception`; every other context goes to the handler it replaced, or to `loop.default_exception_handler` when there was none. In the harness, `gc.collect()` runs after every child has stopped and before the loop handler and task factory are restored; the read follows. A harness test has an app task raise during the app's stop and checks that it's raised on exit.
-- **One failure channel:** production owns it, absorb sites report into it instead of logging by hand, and the harness sets itself as the sink. Home: `Hassette.report_failure` (D5).
-- **Teardown:** buckets stop sealing; work created during teardown is swept by the bucket's cancel stage instead of raising into the caller (D10). #23's raising-hook-as-success is decided in D9.
+- **Failure criterion:** a bucket task's failure is reported by a loop exception handler that fires only for exceptions nobody retrieved. Home: next to `make_task_factory` in `src/hassette/task_bucket/task_bucket.py`, installed and restored wherever the factory is (`Hassette.run_forever` in `src/hassette/core/core.py`, `HassetteHarness.start/stop` in `src/hassette/testing/_harness.py`). With the 3.12 floor (PR #4651), the handler finds the owning bucket from `task.get_context()`. The handler handles only contexts whose `future` is a bucket task with an `exception`; every other context goes to the handler it replaced, or to `loop.default_exception_handler` when there was none. In the harness, `gc.collect()` runs after every child has stopped and before the loop handler and task factory are restored; the read follows. A harness test has an app task raise during the app's stop and checks that it's raised on exit. `ListenerMissRecorder.flush_task` (`src/hassette/core/listener_miss_recorder.py`) observes its own task (D4).
+- **One failure channel:** production owns it, absorb sites report into it instead of logging by hand, and the harness sets itself as the sink. Home: `Hassette.report_failure` and `Hassette.failure_sink` in `src/hassette/core/core.py` (D5). It reports each exception object once: a second report of the same object is dropped and logged at DEBUG.
+- **Teardown:** `TaskBucket` no longer seals (D10; mechanics in its table's column D). Homes: the looping cancel stage in `_run_task_bucket_shutdown_stage` and `_force_terminal` (`src/hassette/resources/base.py`); the stage-finished flag and its WARNING in `TaskBucket` (`src/hassette/task_bucket/task_bucket.py`); the leftover cancel on the restart path in `src/hassette/resources/lifecycle.py`, where `reopen()` is called today; the stage-finished check at the bus and scheduler sites named in D10; `SchedulerStoppedError` beside `TaskBucketSealedError` in `src/hassette/exceptions/apps.py`, exported from `src/hassette/exceptions/__init__.py`, replacing it in the `Job.submit`/`submit_job` docstrings. Map row 23's raising-hook-as-success is decided in D9.
 
-**Deleted** (sketch challenge, Finding 10): `TaskBucket._done`'s exception path, `_exception_recorders`, `ExceptionRecorderT` and the recorder API (D4, D11); `PROTECT_TASK` and `DrainError` (D11); `seal()`, `is_sealed`, `reopen()`, `TaskBucketSealedError` and the rejected-task path in `add()` (D10); the `create_lifecycle_task` gather call sites in `src/hassette/resources/operations.py` (`shutdown_batch`) and `src/hassette/core/app_lifecycle_instances.py` (`gather_all`), which existed only for sealing (D10); and `_last_error_logged` with the exception observer's DEBUG-vs-ERROR switch (`src/hassette/resources/lifecycle.py`, `src/hassette/resources/mixins.py`), replaced by `report_failure` reporting each exception object once through a marker attribute on the exception (exceptions can't be weakly referenced).
+"Finding N" references in this ledger point to the `sketch-challenge` record in `review-log.jsonl` beside it.
 
-**Docs and frontend:** the docs site changes in the same PR: `docs/pages/core-concepts/apps/task-bucket.md` (ownership rule, failure criterion, recorder removal, `Hassette.report_failure` and `failure_sink`), the app lifecycle and error-handler pages for D1–D3 and D9, plus migration notes. No new persisted fields; a stopped app that failed its hook shows the existing FAILED status in the UI, so no frontend change.
+**Deleted** (sketch challenge, Finding 10; the build greps for remaining `seal`, `is_sealed`, `reopen`, `TaskBucketSealedError` and `PROTECT_TASK` references, including the `LifecycleMixin` protocol in `src/hassette/resources/mixins.py`, comments in `src/hassette/core/core.py`, `src/hassette/task_bucket/REVIEW.md` and docstrings in `src/hassette/execution_mode.py`): `TaskBucket._done`'s exception path, `_exception_recorders`, `ExceptionRecorderT` and the recorder API (D4, D11); `PROTECT_TASK` and `DrainError` (D11); `seal()`, `is_sealed`, `reopen()`, `TaskBucketSealedError` and the rejected-task path in `add()` (D10); the sealed-bucket rationale in `create_lifecycle_task`'s docstring and its call-site comments (the helper and its call sites stay, D10); the `seal()` call in `_force_terminal` (`src/hassette/resources/base.py`), which still takes its pending-name snapshot (D10); and `_last_error_logged` with the exception observer's DEBUG-vs-ERROR switch (`src/hassette/resources/lifecycle.py`, `src/hassette/resources/mixins.py`), replaced by `report_failure` reporting each exception object once through a marker attribute on the exception (exceptions can't be weakly referenced).
 
-**Harness:** `AppTestHarness` is the channel's sink for its whole life and, on a clean exit, raises the app's collected failures (D8, D12). That is the clean-exit half of #1340, pulled in so the read rule ships with the channel. The harness's dispatch stub (`harness_dispatch` in `src/hassette/testing/_harness_support.py`) reports a handler failure and any error-handler failure through `report_failure` with the app as owner, as production's `CommandExecutor` does under D6, so exit raises them; raising at the `simulate` call stays in #1329 (sketch challenge, Finding 9).
+**Docs and frontend:** the docs site changes in the same PR: `docs/pages/core-concepts/apps/task-bucket.md` (ownership rule, failure criterion, recorder removal, `Hassette.report_failure` and `failure_sink`), the app lifecycle and error-handler pages for D1–D3 and D9, the testing pages that document `DrainError` and the drain (`docs/pages/testing/harness.md`, `docs/pages/testing/concurrency.md` and their snippet; D8, D11, D12), plus migration notes. No new persisted fields; a stopped app that failed its hook shows the existing FAILED status in the UI, so no frontend change.
+
+**Harness:** `AppTestHarness` is the channel's sink for its whole life and, on a clean exit, raises the app's collected failures (D8, D12). Homes: the exit read, the owner-ancestry filter and the raise go in `AppTestHarness.__aexit__` (`src/hassette/testing/app_harness.py`); the drain's recorder and `DrainError` path come out of `src/hassette/testing/_simulation.py`. That is the clean-exit half of #1340, pulled in so the read rule ships with the channel. The harness's dispatch stub (`harness_dispatch` in `src/hassette/testing/_harness_support.py`) reports a handler failure and any error-handler failure through `report_failure` with the app as owner, as production's `CommandExecutor` does under D6, so exit raises them; raising at the `simulate` call stays in #1329 (sketch challenge, Finding 9).
 
 **Out of scope:** #1329 (handler failures surfacing at the simulate call) and the primacy half of #1340 beyond D12's rule. Each is rebuilt on this as its own small PR. #3114 (TaskBucket stops subclassing Resource) stays a separate refactor; the prior art found nothing tying it to this.
 
@@ -32,7 +34,7 @@ This change fixes both in production, then has the harness listen to the result:
 
 - **Failure handling:** happy path with loud failure; no retries or degraded modes. The reporting path itself must never crash the code that reports.
 - **Compatibility:** break freely. `TaskBucket`'s public API (`install_exception_recorder`, `TaskBucketSealedError`, `is_sealed`) and log output may change, with a changelog entry and migration notes; no compat shims.
-- **Scope:** #4648's acceptance criteria 1–4 (owner known, one channel, read rule, framework-teardown policy) plus #23, with the harness as the channel's sink and raising collected app failures on a clean exit (the clean-exit half of #1340, added during ratification of D8: it ships here because D11 removes `DrainError`, so without it app failures would stop failing tests in this PR). #1329 is a follow-up PR.
+- **Scope:** #4648's acceptance criteria 1–4 (owner known, one channel, read rule, framework-teardown policy) plus map row 23 (raising `on_shutdown` reported as success), with the harness as the channel's sink and raising collected app failures on a clean exit (the clean-exit half of #1340, added during ratification of D8: it ships here because D11 removes `DrainError`, so without it app failures would stop failing tests in this PR). #1329 is a follow-up PR.
 - **Rollout:** ships outright as `feat!:`.
 - **Hardening:** project defaults. A failure from a task nobody awaited is reported when the task is garbage-collected (0–2 loop turns normally, later through a reference cycle, and only when the reference goes for a task something still holds), as HA and AppDaemon accept.
 - **Altitude:** `build`; one session builds it from file-level references.
@@ -47,7 +49,7 @@ This change fixes both in production, then has the harness listen to the result:
 
 | | A: Each resource's hooks run under its own bucket | B: Only App hooks run under the app's bucket | C: Leave inheritance; rely on D10 to stop the sealed-bucket raise |
 |---|---|---|---|
-| Fixes #1947 (shutdown hook `create_task` at exit) | Yes: the resource's bucket is sealed only after its hooks (`base.py` stage order) | Yes for apps; framework services' hooks still inherit | Masks it: tasks land in the root bucket after its seal |
+| Fixes #1947 (shutdown hook `create_task` at exit) | Yes: the resource's bucket is cancelled only after its hooks (`base.py` stage order) | Yes for apps; framework services' hooks still inherit | Masks it: tasks land in the root bucket after its seal |
 | `on_initialize` raw tasks owned by the app | Yes | Yes | No: stay in `AppHandler`'s bucket and leak past a runtime stop |
 | Rules to remember | One: hooks run under their resource's bucket | Two: apps differ from everything else | None new |
 | Shutdown hook can use tasks it creates | Yes: they're cancelled at the bucket stage right after the hooks (AppDaemon order) | Same for apps | Unchanged |
@@ -64,29 +66,29 @@ This change fixes both in production, then has the harness listen to the result:
 
 **Deciding factor:** user code runs in the app that owns it, so stopping the app stops it and its failures name the app.
 
-| | A: The bucket the failed callback ran in (app's Bus or Scheduler) | B: The app's own `task_bucket` | C: Keep framework buckets |
+| | A: The owning app's Bus or Scheduler bucket (the failed callback's owner's bucket) | B: The app's own `task_bucket` | C: Keep framework buckets |
 |---|---|---|---|
 | Cancelled when the app stops | Yes | Yes | No (outlives the app) |
 | Failure attributed to the app | Yes | Yes | No |
 | Matches where the failed callback ran | Yes: same bucket as the handler or job | No: a different bucket in the same app | No |
-| Harness drain sees it | Only if the drain watches the Bus and Scheduler buckets (D8 widens it) | Yes, today's drain bucket | No |
+| Harness sees it | Reported with the app as owner, so exit raises it (D8, D12) | Same | No: owner is a framework service |
 | What peers do | NetDaemon runs `onError` inline with the callback; AppDaemon and Textual attribute by the dispatcher (prior art Q2) | Same attribution, different bucket | No peer runs it in a framework service |
 
-**Recommendation:** A, because the error handler is the failed callback's continuation and belongs in the same bucket.
-**Pick B instead if** you want every app-run piece of user code in one bucket the drain already watches. **Pick C instead if** an error handler should be able to report a failure after its app has stopped.
+**Recommendation:** A, because the error handler is the failed callback's continuation and belongs in its owner's bucket. For a predicate error handler, the owner is the app that registered the listener.
+**Pick B instead if** you want every app-run piece of user code in one bucket. **Pick C instead if** an error handler should be able to report a failure after its app has stopped.
 **Reversibility:** easy
-**Ratified:** Chose running error handlers and predicate error handlers in the bucket the failed callback ran in (the app's Bus or Scheduler bucket) over the app's task_bucket or framework buckets, so app stop cancels them and their failures name the app, accepting that an error handler still running when its app stops is cancelled.
+**Ratified:** Chose running error handlers and predicate error handlers in the owning app's Bus or Scheduler bucket (the failed callback's owner's bucket) over the app's task_bucket or framework buckets, so app stop cancels them and their failures name the app, accepting that an error handler still running when its app stops is cancelled.
 
 ### D3: Do raw tasks started in `on_initialize` survive a runtime app stop?
 
-**Situation:** today they live in `AppHandler`'s bucket (production) and keep running after the app stops or reloads, which leaks a task per reload. Under D1-A they live in the app's bucket and are cancelled when it stops. A user app could rely on the old behaviour; that can't be measured in this repo.
+**Situation:** follows from D1-A; recorded separately because it changes user-visible behaviour. Today they live in `AppHandler`'s bucket (production) and keep running after the app stops or reloads, which leaks a task per reload. Under D1-A they live in the app's bucket and are cancelled when it stops. A user app could rely on the old behaviour; that can't be measured in this repo.
 
 **Deciding factor:** a stopped app leaves nothing running.
 
 | | A: Cancelled with the app | B: Keep them running (move to a framework bucket) |
 |---|---|---|
 | Reload leaks a task per cycle | No | Yes, as today |
-| Behaviour change for users | Yes: changelog and migration note ("use a Service or keep a reference" not needed; the task stops with the app) | None |
+| Behaviour change for users | Yes: changelog and migration note; the task now stops with the app | None |
 | What peers do | HA, NetDaemon cancel owner-tracked work at unload; peers leave untracked implicit tasks alone (prior art Q1) | Peers that don't track implicit tasks behave like this |
 
 **Recommendation:** A, because hassette already tracks these tasks through inheritance, and a tracked task outliving its app is the leak the map found.
@@ -129,7 +131,7 @@ This change fixes both in production, then has the harness listen to the result:
 | What peers do | Textual: sites call `_handle_exception`, the channel renders (Q7) | HA: logging plus a passive handler (Q6, Q7) | No peer keeps per-site logs plus a separate API | Textual: a method sites call (`_handle_exception`) |
 
 **Recommendation:** D (revised at the sketch challenge, Finding 7), because `kind` had no reader beyond D7's filter, which owner ancestry answers, and the method sits beside its precedent `report_service_failure`; one harness per `Hassette` needs only one sink.
-**Pick D instead if** the one listener the harness needs is enough and the method should sit beside `report_service_failure`. **Pick B instead if** you'd rather have zero new API and accept that every site keeps its own logging discipline. **Pick C instead if** a separate class is more structure than a method warrants.
+**Pick A instead if** more than one consumer needs the failures or a `kind` classification has a real reader. **Pick B instead if** you'd rather have zero new API and accept that every site keeps its own logging discipline. **Pick C instead if** a separate class is more structure than a method warrants.
 **Reversibility:** hard (every absorb site and the harness bind to it)
 **Ratified:** Chose `Hassette.report_failure(owner, exc)` with one `failure_sink` slot and no `kind` (D) over the `FailureChannel` object, logging-as-channel, or #4636's method beside per-site logs, so sites stop ordering and guarding their own reports, the harness gets the typed exception and owner, and every part of the signature has a reader, accepting one sink at a time (widening the slot to a list later is additive). First ratified as A; re-ratified at the sketch challenge (Finding 7). At the sketch challenge, accepted as known limitations: `report_failure` can run inside a garbage-collection finalizer and log through a `queue.Queue`-backed handler, so a collection landing inside that queue's lock on the same thread can hang the process, as asyncio's own report already can (Finding 13); and a fault inside `report_failure` or the sink is logged through a plain stdlib logger rather than raised, so a buggy sink can let a test pass while the log shows the error (Finding 14).
 
@@ -152,7 +154,7 @@ Things that are records rather than reports stay at their sites: `ExecutionRecor
 **Recommendation:** A, because B leaves the double-logging and keeps a second path the harness can't see.
 **Pick B instead if** the build must stay small and framework teardown logging can be cleaned up later.
 **Reversibility:** easy per site
-**Ratified:** Chose routing every absorb site (~25) through the channel (table corrected at the sketch challenge, Finding 6: the gain is AC2 and one guarded format, while the double-log fix is deletion) and removing per-site failure logging over user-code sites only, so each failure is reported once and the harness sees every kind, accepting the larger build; records (telemetry rows, outcomes, statuses, registry, fatal latch) stay at their sites.
+**Ratified:** Chose routing every absorb site through the channel (table corrected at the sketch challenge, Finding 6: the gain is AC2 and one guarded format, while the double-log fix is deletion) and removing per-site failure logging over user-code sites only, so each failure is reported once and the harness sees every failure, accepting the larger build; records (telemetry rows, outcomes, statuses, registry, fatal latch) stay at their sites.
 
 ### D7: Do framework services' teardown failures fail a test?
 
@@ -184,14 +186,14 @@ Things that are records rather than reports stay at their sites: `ExecutionRecor
 | Machinery | One sink, two read points | One sink, one read | One window per kind |
 | What peers do | No peer reads mid-run | HA and Textual: collector live for the whole run, read once at the end (task-failure brief P2) | No peer |
 
-**Recommendation:** A, because it keeps the drain's existing `DrainError`.
-**Pick B instead if** `DrainError` was compensating for the missing model rather than a feature worth keeping. **Pick C instead if** failures must be attributed to the operation running when they arrived.
+**Recommendation:** B (chosen at ratification over the original recommendation, A, which kept the drain's `DrainError`), because `DrainError` was compensating for the missing model and HA and Textual read once at the end.
+**Pick A instead if** `DrainError` is a feature worth keeping. **Pick C instead if** failures must be attributed to the operation running when they arrived.
 **Reversibility:** easy
-**Ratified:** Chose one sink live for the whole harness, read once after the final stop after gc.collect() (B), over drain-point reads or per-kind windows, because DrainError was compensating for the missing model and HA and Textual read once at the end, accepting DrainError's removal (D11) and pulling the clean-exit raise (D12) into this PR so app failures keep failing tests.
+**Ratified:** Chose one sink live for the whole harness, read once after the final stop (B; the stop collects garbage before restoring the loop handler, Summary's Failure criterion bullet), over drain-point reads or per-kind windows, because DrainError was compensating for the missing model and HA and Textual read once at the end, accepting DrainError's removal (D11) and pulling the clean-exit raise (D12) into this PR so app failures keep failing tests.
 
 ### D9: Is a raising `on_shutdown` a successful stop?
 
-**Situation:** when a shutdown hook raises, `run_hooks` records a FAILED outcome, but `AppLifecycleService.shutdown_instance` (`src/hassette/core/app_lifecycle_instances.py`) treats a FAILED-but-restart-safe outcome as success: INFO "Stopped app", status STOPPED, counted in `outcomes.succeeded`. Spec 141 justified that only for a slow `cleanup()`, never for a raising hook.
+**Situation:** when a shutdown hook raises, `run_hooks` records a FAILED outcome, but `AppLifecycleService.shutdown_instance` (`src/hassette/core/app_lifecycle_instances.py`) treats a FAILED-but-restart-safe outcome as success: INFO "Stopped app", status STOPPED, counted in `outcomes.succeeded`. Spec 141 justified that only for a slow `cleanup()`, never for a raising hook. The same FAILED outcome also covers a `cleanup()` that raised or timed out (`.claude/rules/resource-lifecycle.md`, Shutdown outcomes); under every option below those are treated the same as a raising hook.
 
 **Deciding factor:** report what happened, without blocking a restart that's safe.
 
@@ -215,17 +217,17 @@ Things that are records rather than reports stay at their sites: `ExecutionRecor
 | | A: Accept and track in sealed buckets; owner gives late work one bounded wait | B: Accept, cancel immediately, log a WARNING | C: Keep raising | D: Remove sealing (peer model) |
 |---|---|---|---|---|
 | Teardown code that awaits a task it created | Completes within the bound | Gets `CancelledError` | Gets `TaskBucketSealedError` | Completes or is cancelled by the stage's loop, within the bound |
-| Where the wait runs | Unnamed: no stage follows the root's children (challenge Finding 3) | n/a | n/a | The existing cancel stage, looping cancel-and-wait until the bucket is empty or the existing timeout ends |
-| `create_lifecycle_task` sealed-bucket workaround | Removable | Still needed (immediate cancel would cancel child shutdowns) | Needed | Removed; the helper stays only to keep a shutdown task out of the bucket it cancels |
-| Scheduler/bus "owner is stopping" skip | Unchanged if `spawn()` keeps refusing | Same | Same | An explicit check of the owner's lifecycle state; `spawn()` stops refusing |
-| A callback that outlived its stopped app | Silently accepted | Cancelled with a WARNING | Raises | WARNING logged when a stopped owner's bucket receives a task; leftovers cancelled when the owner starts again |
-| Mechanisms | Seal plus a new wait phase | Seal | Seal | None new; `seal()`, `is_sealed`, `reopen()`, `TaskBucketSealedError` and the rejected-task path deleted |
+| Where the wait runs | Unnamed: no stage follows the root's children (challenge Finding 3) | n/a | n/a | The existing cancel stage, looping cancel-and-wait until the bucket is empty or the existing timeout ends, so work created during teardown is swept instead of raising into its caller |
+| `create_lifecycle_task` sealed-bucket workaround | Removable | Still needed (immediate cancel would cancel child shutdowns) | Needed | Rationale removed; `shutdown_batch` and `gather_all` keep the helper, because child shutdown tasks are created after the parent's bucket stage and must not land in its finished bucket (that would log the WARNING below once per child) |
+| Scheduler/bus "owner is stopping" skip | Unchanged if `spawn()` keeps refusing | Same | Same | Every site that catches `TaskBucketSealedError` today checks the bucket's stage-finished flag, which is set at the same point the seal is today (after the owner's shutdown hooks, or in `_force_terminal`), so every site keeps today's timing; `shutdown_event` is not used, because it is set before the hooks and the Bus's own `on_shutdown` cancels listeners, whose guard release must still run. Invocation skips (`bus/invoker.py`, `scheduler_dispatch.py`) and cleanup tails (`Listener.cancel`'s guard release, `SchedulerService.dequeue_job` and `remove_jobs`) skip silently when it is set, without the WARNING. `SchedulerService.submit_job`, and so `Job.submit()`, raises a new `SchedulerStoppedError` when it is set, keeping today's rule that a rejected submission never looks accepted (chosen at the comb over skipping with a WARNING). `spawn()` stops refusing |
+| A callback that outlived its stopped app | Silently accepted | Cancelled with a WARNING | Raises | The bucket keeps a non-raising stage-finished flag, set when `_run_task_bucket_shutdown_stage` returns or `_force_terminal` runs. `add()` logs a WARNING for a task arriving while it's set (not during shutdown hooks, so D1's hook tasks don't warn). The restart path cancels those leftovers and clears the flag where `reopen()` is called today. Not chosen: cancelling at once, or never |
+| Mechanisms | Seal plus a new wait phase | Seal | Seal | One flag replaces the seal; `seal()`, `is_sealed`, `reopen()`, `TaskBucketSealedError` and the rejected-task path deleted; one new public exception, `SchedulerStoppedError` |
 | What peers do | HA, AppDaemon, NetDaemon accept and bound, without sealing | No peer | trio, anyio, `TaskGroup` (caller-entered scopes) | HA, AppDaemon, NetDaemon |
 
 **Recommendation:** D, because sealing is the part no app-framework peer has, and removing it deletes the #1947 cause, the `create_lifecycle_task` workaround and the inferred "owner is stopping" signal together.
 **Pick A instead if** sealed-bucket refusal is worth keeping for app buckets. **Pick C instead if** a task created during teardown is a bug worth crashing on.
 **Reversibility:** hard (deletes public API: `TaskBucketSealedError`, `is_sealed`)
-**Ratified:** Chose removing sealing (D) over accept-and-bound, immediate cancel or raising, to match HA, AppDaemon and NetDaemon and delete the #1947 cause, the `create_lifecycle_task` sealed-bucket workaround and the inferred owner-state signal, accepting a documented break of `TaskBucketSealedError`/`is_sealed`, a looping cancel stage bounded by the existing timeout, an explicit owner-state check at the scheduler and bus skip sites, and a WARNING (not a raise) when a stopped owner's bucket receives a task. Re-ratified at the sketch challenge (Finding 1, converging Findings 2 and 3).
+**Ratified:** Chose removing sealing (D) over accept-and-bound, immediate cancel or raising, to match HA, AppDaemon and NetDaemon and delete the #1947 cause, the `create_lifecycle_task` sealed-bucket workaround and the inferred owner-state signal, accepting a documented break of `TaskBucketSealedError`/`is_sealed`, a looping cancel stage bounded by the existing timeout, an explicit owner-state check at every former sealed-catch site (with `Job.submit()` raising a new `SchedulerStoppedError`), and a WARNING (not a raise) when a stopped owner's bucket receives a task, once its shutdown stage has finished, with such leftovers cancelled when the owner next starts (where `reopen()` runs today; chosen at the comb over cancelling immediately or never). Re-ratified at the sketch challenge (Finding 1, converging Findings 2 and 3).
 
 ### D11: What happens to `PROTECT_TASK` and the exception-recorder API?
 
@@ -240,11 +242,11 @@ Things that are records rather than reports stay at their sites: `ExecutionRecor
 
 ### D12: What does a clean harness exit raise for collected app failures?
 
-**Situation:** with D8-B, `AppTestHarness.__aexit__` stops the harness, collects garbage, and reads the app's failures from its sink (failures whose owner has no `App` ancestor excluded, D7). Something has to be raised. Spec 169 ratified `HandlerError(ExceptionGroup)`; its addendum keeps "`pytest.fail()` raised as is" as still sound. When the body itself raised, raising again from `__aexit__` would replace the body's exception.
+**Situation:** with D8-B, `AppTestHarness.__aexit__` stops the harness (whose stop collects garbage before restoring the loop handler; see the Summary's Failure criterion bullet) and reads the app's failures from its sink (failures whose owner has no `App` ancestor excluded, D7). Something has to be raised. Spec 169 ratified `HandlerError(ExceptionGroup)`; its addendum keeps "`pytest.fail()` raised as is" as still sound. When the body itself raised, raising again from `__aexit__` would replace the body's exception.
 
 **Deciding factor:** match the peer harnesses' shape, without hiding the other failures.
 
-| | A: Always a strict `ExceptionGroup` subclass, one member per failure | B: The bare exception when there's one failure, a group when several | C: The first failure only | D: The first failure, with each other failure attached as a note |
+| | A: Always a strict `ExceptionGroup` subclass, one member per failure | B: The bare exception when there's one failure, a group when several | C: The first failure only | D: The first failure (a non-`Exception` failure preferred, else first to reach the sink), with each other failure attached as a note |
 |---|---|---|---|---|
 | `pytest.raises(OriginalError)` matches | No: needs `pytest.RaisesGroup` | For one failure only (type depends on count) | Yes | Yes |
 | Other failures visible in the traceback | Yes | Yes | No: only in captured logs (the channel logs every failure, D5) | Yes, as notes; also in captured logs |
@@ -252,23 +254,23 @@ Things that are records rather than reports stay at their sites: `ExecutionRecor
 | Reported problems | None found | None found | pytest #8355 ("only one exception is seen" in fixture teardown), fixed by moving to groups (#10226); no complaints found for HA's `hass` fixture or Textual's `run_test` | Addresses #8355's complaint without a group |
 | What peers do | stdlib `TaskGroup`, trio (not app-harness peers) | No peer found | HA (`hass` fixture, #33312), Textual, Dramatiq, AppDaemon test libs | First-failure peers plus the primacy rule's note format |
 
-Under every option: when the body raised, its exception propagates with each collected failure attached as a note (spec 169's primacy rule), so nothing is replaced. A failure that isn't an `Exception` (e.g. `pytest.fail()`'s `Failed`) is raised as is.
+Under every option: when the body raised, its exception propagates with each collected failure attached as a note (spec 169's primacy rule), so nothing is replaced. A failure that isn't an `Exception` (e.g. `pytest.fail()`'s `Failed`) is raised as is, in preference to any `Exception` failure; otherwise "first" means first to reach the sink.
 
 **Recommendation:** D, because it keeps the peer harnesses' shape and plain `pytest.raises`, and the notes answer the one reported problem with first-only.
 **Pick A instead if** tests need to assert on every failure programmatically. **Pick C instead if** notes add noise and the captured log is enough.
 **Reversibility:** easy
-**Ratified:** Chose raising the first collected app failure as is, with each other failure attached as a note, over a group, a count-dependent type or first-only, to keep the HA/Textual shape and plain pytest.raises while answering pytest #8355's hidden-failure complaint, accepting that later failures are notes rather than catchable exceptions.
+**Ratified:** Chose raising the first collected app failure as is, with each other failure attached as a note, over a group, a count-dependent type or first-only, to keep the HA/Textual shape and plain pytest.raises while answering pytest #8355's hidden-failure complaint, accepting that later failures are notes rather than catchable exceptions. Which failure is raised (chosen at the comb over plain arrival order): a non-`Exception` failure such as `pytest.fail()`'s `Failed` when there is one, otherwise the first to reach the sink; all others become notes.
 
 ## Assumed
 
 - Python 3.12 is the floor, so `asyncio.Task.get_context()` exists and `asyncio.wait_for` with a positive timeout creates no inner task. Evidence: PR #4651; probe in that PR's description.
 - A loop exception handler receives the task as `context["future"]` and the original exception as `context["exception"]`, and fires 0–2 loop turns after the task ends when nothing else references it. Evidence: `design/research/2026-12-05-task-ownership-failure-map/probe-unhandled-exceptions.md`.
-- Each resource's bucket is sealed and cancelled in `_run_task_bucket_shutdown_stage`, after the resource's shutdown hooks and before `cleanup()` and its children. Evidence: `src/hassette/resources/base.py`.
+- Each resource's bucket is cancelled (today also sealed; D10 removes the seal) in `_run_task_bucket_shutdown_stage`, after the resource's shutdown hooks and before `cleanup()` and its children. Evidence: `src/hassette/resources/base.py`.
 - Handlers and jobs already run in the app's Bus and Scheduler buckets. Evidence: `src/hassette/bus/invoker.py` (`bus:mode_invocation` spawn), `src/hassette/core/scheduler_dispatch.py` (`scheduler:mode_invocation` spawn).
 - In production `App.parent` is `None` (the App is the root of its own tree); in the harness it's the harness's `Hassette`. Attributing a bucket to its app walks owners up to the first `App`, never past it. Evidence: `src/hassette/core/app_factory.py`, `src/hassette/testing/app_harness.py`.
 - `report_service_failure` must stay synchronous and never await, and route escalation (fatal latch, `request_shutdown`) before any logging. Evidence: spec 134 D8, `src/hassette/core/service_failure.py`.
 - The logging pipeline's queue handler resolves `exc_info` in `prepare()` before records cross the queue. Evidence: `src/hassette/logging_.py` (`prepare`).
-- Decisions from the abandoned spec 169 ledger that still hold for the follow-ups (`HandlerError` as an `ExceptionGroup`, `pytest.fail()` raised as is, error handlers still running while the original fails the test) are not built here. Evidence: `design/specs/169-harness-failure-surfacing/design.md` addendum.
+- Spec 169's `HandlerError(ExceptionGroup)` is superseded by D12. Its "error handlers still run while the original fails the test" holds for #1329 and is not built here. `pytest.fail()` raised as is and the primacy rule are built here (D12). Evidence: `design/specs/169-harness-failure-surfacing/design.md` addendum.
 
 ## Build
 
