@@ -10,10 +10,21 @@ from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from datetime import time
 from logging import CRITICAL, DEBUG, ERROR, INFO, WARNING
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, Literal, Protocol, Required, TypeAlias, TypeVar, runtime_checkable
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Final,
+    Literal,
+    Protocol,
+    Required,
+    TypeAlias,
+    TypeAliasType,
+    TypeVar,
+    runtime_checkable,
+)
 
 from hassette_wire import LogLevel
-from typing_extensions import TypeAliasType, TypedDict
+from typing_extensions import TypedDict
 from whenever import Time, TimeDelta, ZonedDateTime
 
 if TYPE_CHECKING:

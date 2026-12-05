@@ -333,8 +333,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         # _shutdown_body() can restore it instead of leaving the loop permanently routing
         # create_task() through a closure over this instance's own task_bucket.
         self._previous_task_factory = self.loop.get_task_factory()
-        # pyright ignore is to handle what seems like another 3.11 bug/type issue
-        self.loop.set_task_factory(make_task_factory(self.task_bucket))  # pyright: ignore[reportArgumentType]
+        self.loop.set_task_factory(make_task_factory(self.task_bucket))
 
         # Install Tier 1 loop-responsiveness watchdog after the loop thread id is captured.
         # Gated on watchdog_enabled (default True); the executor provides marker attribution.
@@ -710,9 +709,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
             # test suite reusing the loop across cases) must not keep routing create_task()
             # through a closure over self.task_bucket, which is now permanently sealed.
             if self._loop is not None:
-                # pyright ignore for the same apparent 3.11 stub issue as the set_task_factory()
-                # call in run_forever() -- a plain callable/None argument is flagged there too.
-                self._loop.set_task_factory(self._previous_task_factory)  # pyright: ignore[reportArgumentType]
+                self._loop.set_task_factory(self._previous_task_factory)
 
             # Fallback for a shutdown body that raised before its own handle_stop(): otherwise the root is
             # already STOPPED and handle_stop() is a no-op. The event_streams_closed check only skips a

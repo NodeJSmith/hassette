@@ -19,7 +19,7 @@ Check every instance of these claim types. Skip everything else.
 | `config` | Config keys, section names, file names, env prefixes |
 | `cli` | Commands, subcommands, flags, example invocations ("`hassette listener --app <key> --since 1h`") |
 | `import-path` | Module paths and aliases ("`D` is `hassette.dependencies`", "triggers live in `hassette.scheduler.triggers`") |
-| `version` | Version requirements ("Python 3.11+") |
+| `version` | Version requirements ("Python 3.12+") |
 | `file-path` | Repo or runtime file paths referenced in prose |
 
 Code examples on the page come from snippet files that CI type-checks with Pyright — do not re-verify that they compile. DO check that prose claims *about* an example match what the example and the underlying API actually do (e.g., prose says "waits 10 seconds" but the snippet passes `debounce=5`).

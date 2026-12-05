@@ -93,12 +93,11 @@ async def get_live_data_mb(db: aiosqlite.Connection) -> float:
 async def run_incremental_vacuum(db: aiosqlite.Connection, pages: int) -> None:
     """Run ``PRAGMA incremental_vacuum``, freeing up to ``pages`` pages.
 
-    The pragma frees one page per statement step, so ``execute()`` alone frees a single page, and
-    Python 3.11's ``sqlite3`` resets the statement after one step because it returns no columns, so
-    fetching the result doesn't help there. ``executescript()`` steps it to completion on every
-    supported Python. It commits any open transaction first; every caller runs it outside one.
+    The pragma frees one page per statement step, so ``execute()`` alone frees a single page;
+    fetching the (empty) result steps it to completion.
     """
-    await db.executescript(f"PRAGMA incremental_vacuum({pages})")
+    async with db.execute(f"PRAGMA incremental_vacuum({pages})") as cursor:
+        await cursor.fetchall()
 
 
 async def reclaim_free_pages(db: aiosqlite.Connection) -> FreePageReclaim:

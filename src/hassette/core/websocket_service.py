@@ -572,8 +572,8 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         if (recv_task := self._recv_task) is not None:
             self._recv_task = None  # detach first: the done-callback ignores a task we cancel
             recv_task.cancel()
-            # asyncio.timeout, not wait_for: on 3.11 wait_for swallows a cancellation that lands
-            # as its inner awaitable completes, so shutdown would resume the reconnect loop.
+            # asyncio.timeout re-raises a cancellation that lands as the receive task finishes,
+            # so shutdown doesn't resume the reconnect loop.
             with suppress(Exception):
                 async with asyncio.timeout(CLEANUP_TIMEOUT_SECONDS):
                     await asyncio.gather(recv_task, return_exceptions=True)

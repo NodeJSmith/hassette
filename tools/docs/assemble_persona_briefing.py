@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # dependencies = ["beautifulsoup4"]
 # ///
 """Assemble a reader briefing for doc-persona-review.

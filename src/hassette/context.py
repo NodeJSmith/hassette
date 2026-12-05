@@ -17,11 +17,8 @@ PROTECT_TASK: ContextVar[bool] = ContextVar("PROTECT_TASK", default=False)
 """When True in the ambient context at task-creation time, make_task_factory()'s factory
 skips bucket registration for that task entirely -- it is never added to any TaskBucket, so
 no cancel_all()/cancel_all_sync() on any bucket can ever cancel it as a side effect. Checked
-at creation time (inside the loop's task factory), not at cancellation time: Task.get_context()
-(needed to inspect another task's own bound context from outside it) was only added in Python
-3.12, and this project supports 3.11+, so cancellation-time inspection isn't viable here. Reading
-the *ambient* ContextVar at creation time works on every supported version, the same way
-CURRENT_BUCKET already does in the same factory.
+at creation time (inside the loop's task factory), not at cancellation time: a protected task
+is never registered in a bucket, so no cancel_all() has it to inspect.
 
 Exists for callers (a test's own top-level task; a caller whose task would otherwise end up
 incidentally tracked in a bucket it doesn't own or control) that must not be swept up by an

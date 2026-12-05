@@ -2,7 +2,7 @@
     "include": ["."],
     "venvPath": "../..",
     "venv": ".venv",
-    "pythonVersion": "3.11",
+    "pythonVersion": "3.12",
     "typeCheckingMode": "basic",
     "reportMissingImports": "none",
     "reportMissingModuleSource": "none",

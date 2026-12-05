@@ -40,7 +40,7 @@ reviews:
   path_instructions:
     - path: "src/hassette/**"
       instructions: |
-        Async-first Python framework, 3.11+. Enforce the project's hard rules:
+        Async-first Python framework, 3.12+. Enforce the project's hard rules:
         never `from __future__ import annotations`, never `Optional[X]` (use
         `X | None`), no lazy imports (top-level only, except TYPE_CHECKING
         guards). Type hints everywhere; code must be pyright-clean. No blanket

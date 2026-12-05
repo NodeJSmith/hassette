@@ -10,7 +10,7 @@ readme = "README.md"
 authors = [{ name = "Jessica", email = "12jessicasmith34@gmail.com" }]
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.12,<3.15"
 # Floors stay at or below Home Assistant's pins (homeassistant/package_constraints.txt in HA core),
 # independent of the root package's own floors, so a root bump can never make this package
 # uninstallable inside HA. The version pin sits on its own line because
@@ -24,7 +24,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",

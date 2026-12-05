@@ -209,7 +209,7 @@ async def test_seal_rejects_task_factory_add_and_cancels_task(bucket: TaskBucket
     # kwargs — see make_task_factory()'s docstring). Since a rejected task's factory call never
     # returns, that post-hoc rename never runs, so the task's name at rejection time is still the
     # coroutine's fallback name ("rogue"), not "rejected-rogue" — confirmed by reproducing this
-    # exact mismatch locally on 3.11. Identity (there is exactly one captured task, and it's the
+    # exact mismatch locally on a pre-3.14 Python. Identity (there is exactly one captured task, and it's the
     # one this test created) is what the assertions below actually need, not its name.
     captured_tasks: list[asyncio.Task] = []
     original_add = bucket.add

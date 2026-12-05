@@ -478,8 +478,8 @@ def raise_recv_task_end(recv_task: asyncio.Task) -> NoReturn:
 
 async def event_set_within(event: asyncio.Event, timeout: float) -> bool:
     """True if ``event`` is set within ``timeout`` seconds."""
-    # asyncio.timeout, not wait_for: on 3.11 wait_for can swallow a cancellation that lands as
-    # the event is set, which would keep serve() running through shutdown.
+    # asyncio.timeout re-raises a cancellation that lands as the event is set, so serve() stops at
+    # shutdown instead of reading it as "event set".
     try:
         async with asyncio.timeout(timeout):
             await event.wait()

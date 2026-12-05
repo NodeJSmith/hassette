@@ -1,7 +1,7 @@
-from typing import Any, TypeVarTuple
+from typing import Any, TypeAliasType, TypeVarTuple
 
 import pytest
-from typing_extensions import TypeAliasType, TypeVar
+from typing_extensions import TypeVar
 
 from hassette import STATE_REGISTRY
 from hassette.events import HassStateDict
@@ -18,7 +18,7 @@ UDefault = TypeVar("UDefault", default=int)
 UDependent = TypeVar("UDependent", default=list[T])
 Ts = TypeVarTuple("Ts")
 
-# PEP 695 equivalents in the comments; `TypeAliasType` builds them on 3.11 too.
+# PEP 695 equivalents in the comments; type-parameter defaults need 3.13 syntax, so build them explicitly.
 Identity = TypeAliasType("Identity", T, type_params=(T,))  # type Identity[T] = T
 NestedIdentity = TypeAliasType("NestedIdentity", Identity[Identity[T]], type_params=(T,))
 Pair = TypeAliasType("Pair", dict[T, U], type_params=(T, U))  # type Pair[T, U] = dict[T, U]

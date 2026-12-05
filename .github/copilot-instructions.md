@@ -4,7 +4,7 @@
 
 ## Project
 
-Hassette is an async-first Python framework for building Home Assistant automations. Python 3.11–3.14. The frontend is React + TypeScript + Vite, styled with Tailwind CSS v4 and shadcn/ui.
+Hassette is an async-first Python framework for building Home Assistant automations. Python 3.12–3.14. The frontend is React + TypeScript + Vite, styled with Tailwind CSS v4 and shadcn/ui.
 
 Core components: App (user automations), Bus (event pub/sub), Scheduler (triggers/jobs), Api (HA REST/WebSocket), StateManager (state access/caching). All are async. `Resource` is the base class; `Service` extends it for background services.
 
@@ -48,7 +48,7 @@ Core components: App (user automations), Bus (event pub/sub), Scheduler (trigger
 
 ## Testing
 
-- `uv run nox -s dev` for local test runs. `uv run nox -s tests` for CI-equivalent (Python 3.11–3.14).
+- `uv run nox -s dev` for local test runs. `uv run nox -s tests` for CI-equivalent (Python 3.12–3.14).
 - `prek -a` for lint/format; `prek run pyright -a --stage pre-push` for type checking.
 - Two test harnesses: `HassetteHarness` (real components, integration tests) and `create_hassette_stub()` (MagicMock, web/API tests).
 - E2E tests use Playwright with Chromium.

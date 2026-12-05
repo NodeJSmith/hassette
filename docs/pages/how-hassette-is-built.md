@@ -13,7 +13,7 @@ The public API stays small on purpose. A convenience method has to save real boi
 The `main` branch is protected. A pull request can't merge until these checks pass, whether a person or an agent wrote it:
 
 - Pyright type checking, plus linting and formatting.
-- Unit and integration tests on Python 3.11, 3.12, 3.13 and 3.14.
+- Unit and integration tests on Python 3.12, 3.13 and 3.14.
 - System tests against a real Home Assistant running in Docker, including restarts and injected failures.
 - End-to-end browser tests of the web UI.
 - Drift checks. The generated entity models must match the pinned Home Assistant release, and the HTTP API must stay compatible with clients that have already been released.

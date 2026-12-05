@@ -3,11 +3,8 @@
 import ast
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TypeVar
 
 ENTITY_BASES = {"Entity", "ToggleEntity", "RestoreEntity"}
-
-T = TypeVar("T")
 
 
 def find_entity_class(tree: ast.Module) -> ast.ClassDef | None:
@@ -40,7 +37,7 @@ def parse_module_or_none(filepath: Path) -> ast.Module | None:
         return None
 
 
-def iter_classdef_literal_members(
+def iter_classdef_literal_members[T](
     node: ast.ClassDef, literal_type: type[T], *, skip_private: bool = False
 ) -> Iterator[tuple[str, T]]:
     """Yield ``(name, value)`` for each simple ``NAME = <literal>`` assignment in a class body.

@@ -22,7 +22,7 @@ For development, use `latest-py3.13`:
 
 `latest-py3.*` tags track the most recent stable release. New features arrive on the next pull.
 
-Python 3.11, 3.12, 3.13, and 3.14 are all supported. Replace `py3.13` in the tag with your preferred version.
+Python 3.12, 3.13, and 3.14 are all supported. Replace `py3.13` in the tag with your preferred version.
 
 ## Updating
 

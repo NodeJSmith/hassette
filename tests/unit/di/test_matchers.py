@@ -3,10 +3,9 @@
 """Unit tests for TypeMatcher and AnnotatedMatcher."""
 
 from collections.abc import Callable
-from typing import Annotated, Any, TypeVar, TypeVarTuple
+from typing import Annotated, Any, TypeAliasType, TypeVar, TypeVarTuple
 
 import pytest
-from typing_extensions import TypeAliasType
 
 from hassette.di import AnnotatedMatcher, AnnotationDetails, InjectionParam, TypeMatcher, build_injection_plan
 from hassette.events import AnyEvent, CallServiceEvent, Event, EventPayload, RawStateChangeEvent
