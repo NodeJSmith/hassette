@@ -521,8 +521,8 @@ service raised.
 
 A required service whose `serve()` fails before the service is ready never becomes
 ready, so harness entry times out with a plain `TimeoutError` after
-`WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`). The `serve()` failure
-itself is logged with its traceback and reaches `failure_sink`.
+`WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`). The `TimeoutError`
+doesn't carry the cause: look in the log for the service's `serve()` failure.
 
 ## Harness Constructor and Properties
 
