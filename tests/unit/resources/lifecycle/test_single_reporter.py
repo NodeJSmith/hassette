@@ -580,3 +580,46 @@ async def test_shutdown_hook_awaiting_a_failing_shutdown(hassette, sink, logs, m
     assert outcome.result is ShutdownResult.FAILED
     assert outcome.reason is not None
     assert "RuntimeError" in outcome.reason, "the outcome reason names the root exception, not the wrapper"
+
+
+async def test_hook_awaiting_a_refused_restart(hassette, sink, logs) -> None:
+    """The refusal is reported once at ERROR by the refused resource; the awaiting one logs a WARNING (D5)."""
+    other = ConcreteResource(hassette)
+    other._shutdown_outcome = incomplete_outcome("left running")
+    resource = AwaitsOtherResourceInHook(hassette)
+    resource.other = other
+
+    with pytest.raises(ResourceFailedError) as caught:
+        await resource.initialize()
+
+    await assert_reported_once(logs, sink, other, "RestartRefusedError")
+    assert_one_warning_naming(logs, resource, other)
+    assert isinstance(caught.value.original, RestartRefusedError)
+
+
+class FatalHookResource(ConcreteResource):
+    async def on_initialize(self) -> None:
+        raise FatalError("fatal hook boom")
+
+
+class ServeAwaitsOtherResource(Service):
+    required = False
+    other: Resource
+
+    async def serve(self) -> None:
+        await self.other.initialize()
+
+
+async def test_serve_awaiting_a_front_door_that_failed_with_a_fatal_error_ends_failed(hassette, sink, logs) -> None:
+    """A FatalError behind a front door arrives as ResourceFailedError, so the service ends FAILED (D7)."""
+    hassette.report_service_failure = lambda service, exc: hassette.report_failure(service, exc)
+    other = FatalHookResource(hassette)
+    service = ServeAwaitsOtherResource(hassette)
+    service.other = other
+
+    await service.initialize()
+    await wait_for(lambda: service.status == ResourceStatus.FAILED, desc="serve failure recorded")
+
+    await assert_reported_once(logs, sink, other, "fatal hook boom")
+    assert_one_warning_naming(logs, service, other)
+    assert service.status == ResourceStatus.FAILED, "not CRASHED: the FatalError is the wrapper's original"

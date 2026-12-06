@@ -80,24 +80,23 @@ class ResourceFailedError(HassetteError):
         self,
         resource_name: str,
         operation: Literal["initialize", "shutdown"],
-        original: BaseException,
+        cause: BaseException,
         *,
         detail: str | None = None,
     ) -> None:
-        """Wrap ``original``, the exception this hop received, already reported.
+        """Wrap ``cause``, the already-reported exception this hop received.
 
         Args:
             resource_name: The ``unique_name`` of the resource whose operation failed.
             operation: ``"initialize"`` or ``"shutdown"``.
-            original: The exception being converted. When it is itself a ``ResourceFailedError``, its root is
-                stored as ``original``; ``__cause__`` is always the exception passed here.
+            cause: The exception being converted, set as ``__cause__``. ``original`` is its root: ``cause``
+                itself, or ``cause.original`` when ``cause`` is a ``ResourceFailedError``.
             detail: Extra text appended to the message, such as other failed children.
         """
         # Set here rather than with `raise ... from` at each call site: some callers return the wrapper for a
         # front door to raise. Setting __cause__ also sets __suppress_context__.
-        self.__cause__ = original
-        if isinstance(original, ResourceFailedError):
-            original = original.original
+        self.__cause__ = cause
+        original = cause.original if isinstance(cause, ResourceFailedError) else cause
         self.resource_name = resource_name
         self.operation = operation
         self.original = original

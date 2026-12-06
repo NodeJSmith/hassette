@@ -16,7 +16,9 @@ class ErrorContext(ABC):
         exception: The exception that was raised. Retains its ``__traceback__``
             chain — use ``traceback`` (the string field) for display. The live
             traceback pins originating stack frame locals until this context is
-            garbage-collected (bounded by ``error_handler_timeout_seconds``).
+            garbage-collected (bounded by ``error_handler_timeout_seconds``). A callback that awaited
+            another resource's ``initialize()`` or ``shutdown()`` and failed with it receives a
+            ``ResourceFailedError``; read its ``original`` for the exception that actually failed.
         traceback: Formatted traceback string.
         execution_id: UUIDv7 identifying the execution that failed, or None.
     """

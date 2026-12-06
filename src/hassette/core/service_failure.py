@@ -21,8 +21,10 @@ def route_service_failure(hassette: "Hassette", service: "Service", exc: BaseExc
     """Route a reported failure: a required service's ends the process, an optional one's is reported once.
 
     A report arriving once shutdown was requested, or once a fatal reason is latched, is reported and not
-    escalated, so a clean stop still exits 0. A failed optional service is left dead in place. The failure's
-    one ERROR goes through ``Hassette.report_failure``, after any escalation, with the routing decision as a note.
+    escalated, so a clean stop still exits 0. A failed optional service is left dead in place. The failure goes
+    through ``Hassette.report_failure``, after any escalation, with the routing decision as a note: one ERROR, or
+    one WARNING carrying that note when ``serve()`` awaited a front door that failed (a ``ResourceFailedError``,
+    whose ERROR the resource it started in already logged).
     """
     if hassette.shutdown_event.is_set() or hassette.fatal_shutdown_reason is not None:
         hassette.report_failure(

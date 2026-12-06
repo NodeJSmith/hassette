@@ -514,6 +514,11 @@ output, where pytest's `caplog` fixture captures it:
 --8<-- "pages/testing/snippets/testing_startup_failure.py"
 ```
 
+A framework service that fails while the harness starts its components raises
+[`ResourceFailedError`][hassette.exceptions.ResourceFailedError] from harness
+entry, naming the failed service. Its `original` is the exception the service
+raised.
+
 ## Harness Constructor and Properties
 
 ### Constructor

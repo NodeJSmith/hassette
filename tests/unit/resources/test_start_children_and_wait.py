@@ -127,3 +127,21 @@ def test_all_cancelled_children_fall_back_to_runtime_error(parent: Parent):
 
     assert type(error) is RuntimeError
     assert "NeverReady (cancelled)" in str(error)
+
+
+def test_mixed_wave_picks_the_first_wrapper_and_names_the_rest(parent: Parent):
+    """A cancelled entry is skipped, the first wrapper is chosen, and every other child is named (D6)."""
+    cancelled = parent.add_child(NeverReady)
+    wrapped = parent.add_child(FailsOnInit)
+    plain = parent.add_child(OtherFailsOnInit)
+    child_error = ResourceFailedError(wrapped.unique_name, "initialize", ValueError("bad config"))
+    result = WaveResult(
+        WaveOutcome.FAILED, resources=(cancelled, wrapped, plain), errors=(None, child_error, OSError("disk gone"))
+    )
+
+    error = children_failed_error(parent, result)
+
+    assert isinstance(error, ResourceFailedError)
+    assert error.resource_name == wrapped.unique_name
+    assert error.__cause__ is child_error
+    assert "other failed children: NeverReady (cancelled), OtherFailsOnInit (OSError: disk gone)" in str(error)

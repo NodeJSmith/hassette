@@ -25,7 +25,7 @@ import typing
 from collections.abc import Callable
 
 from hassette.exceptions import ResourceFailedError
-from hassette.utils.exception_utils import safe_str
+from hassette.utils.exception_utils import safe_str, unwrap_failure
 
 if typing.TYPE_CHECKING:
     import asyncio
@@ -76,8 +76,10 @@ def deliver_failure(hassette: "Hassette", owner: "Resource", exc: BaseException,
 def describe_exception(exc: BaseException) -> str:
     """``"<Type>: <message>"`` for ``exc``, or just the type name when its ``__str__`` is empty.
 
-    A ``__str__`` that raises gives ``safe_str()``'s placeholder as the message.
+    A ``__str__`` that raises gives ``safe_str()``'s placeholder as the message. An already-reported lifecycle
+    failure is described by its root exception (``unwrap_failure()``).
     """
+    exc = unwrap_failure(exc)
     text = safe_str(exc)
     return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 

@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from hassette.core.failure_report import deliver_failure, describe_exception, report_when_done
+from hassette.exceptions import ResourceFailedError
 from hassette.resources.base import Resource
 from tests.support.helpers import UnprintableError
 from tests.support.mock_hassette import make_mock_hassette
@@ -110,6 +111,7 @@ async def test_an_exception_that_refuses_its_note_is_still_reported() -> None:
         (RuntimeError("boom"), "RuntimeError: boom"),
         (RuntimeError(), "RuntimeError"),
         (UnprintableError(), "UnprintableError: <str() failed>"),
+        (ResourceFailedError("my.App", "initialize", ValueError("bad config")), "ValueError: bad config"),
     ],
 )
 def test_describe_exception(exc: BaseException, expected: str) -> None:
@@ -135,3 +137,23 @@ async def test_report_when_done_reports_a_failure_but_not_cancellation_or_succes
     await asyncio.sleep(0)
 
     report.assert_called_once_with(owner, crash, note=None)
+
+
+async def test_an_already_reported_failure_logs_one_warning_with_the_sites_note(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A ``ResourceFailedError`` gets one WARNING naming the failed resource and the note (spec 172 D3)."""
+    owner, sink = make_owner_with_sink()
+    exc = ResourceFailedError("garage.Door", "initialize", RuntimeError("relay stuck"))
+
+    with caplog.at_level(logging.DEBUG):
+        deliver_failure(owner.hassette, owner, exc, note="the service stays down")
+
+    [record] = owner_records(caplog, owner)
+    assert record.levelno == logging.WARNING
+    message = record.getMessage()
+    assert "garage.Door failed to initialize (RuntimeError)" in message
+    assert message.endswith("; the service stays down")
+    assert record.exc_info is None
+    sink.assert_not_called()
+    assert not getattr(exc, "__notes__", None), "the shared instance other awaiters hold isn't mutated"

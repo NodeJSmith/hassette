@@ -13,6 +13,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.core.app_registry import AppRegistry, InstanceEntry
+from hassette.exceptions import ResourceFailedError
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppStatusSnapshot
 from tests.support.app_registry_helpers import seed_failed, seed_running
 
@@ -468,3 +469,20 @@ class TestAppRegistry:
         registry.set_manifests({"app1": manifest, "app2": manifest})
 
         assert set(registry.active_manifests) == {"app1", "app2"}
+
+
+def test_a_failed_entry_records_a_wrapped_failures_root() -> None:
+    """A failed init arrives as the front door's ``ResourceFailedError``; the entry records its root (spec 172 D4)."""
+    registry = AppRegistry()
+    try:
+        raise ValueError("bad config")
+    except ValueError as exc:
+        root = exc
+    seed_failed(registry, "kitchen", "kitchen", ResourceFailedError("kitchen.App", "initialize", root))
+
+    entry = registry.get_instances("kitchen")["kitchen"]
+
+    assert entry.error_message == "bad config"
+    assert entry.error_traceback is not None
+    assert "ValueError: bad config" in entry.error_traceback
+    assert "ResourceFailedError" not in entry.error_traceback
