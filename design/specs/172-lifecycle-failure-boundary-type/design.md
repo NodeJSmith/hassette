@@ -1,7 +1,7 @@
 # Design: An Already-Reported Failure Type at Lifecycle Boundaries
 
 **Date:** 2026-12-06
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4660
 **Prior art:** design/research/2026-12-05-lifecycle-failure-single-reporter/prior-art.md
@@ -224,10 +224,10 @@ Out of scope: non-lifecycle failures. Report sites keep reporting the exceptions
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
-- `ResourceFailedError.__init__` takes the exception it is converting, sets `__cause__` to it, and stores its `.original` when that is itself a `ResourceFailedError` (D1's "carried forward"). Every conversion site passes the exception it caught, unchanged, so one place holds both the nesting and the chaining rule. This also serves the sites that return the wrapper for a front door to raise (`refuse_restart()`, D6's helper), and `fail_attempt()` returns its wrapper the same way, raised by the init body as `raise await fail_attempt(self, exc)`.
+- `ResourceFailedError.__init__` takes the exception it is converting as `cause` (the parameter is named for the `__cause__` it sets, so it isn't confused with the root `.original` attribute; renamed at the ship-time challenge), sets `__cause__` to it, and stores its `.original` when that is itself a `ResourceFailedError` (D1's "carried forward"). Every conversion site passes the exception it caught, unchanged, so one place holds both the nesting and the chaining rule. This also serves the sites that return the wrapper for a front door to raise (`refuse_restart()`, D6's helper), and `fail_attempt()` returns its wrapper the same way, raised by the init body as `raise await fail_attempt(self, exc)`.
 - The type builds its message with its own `str()` fallback rather than `safe_str()`: `hassette.exceptions` imports nothing from `hassette.utils`, whose package `__init__` imports modules that import `hassette.exceptions`.
 - D3's WARNING reads `"<owner> failed: <failed resource> failed to <operation> (<original type>)"`, plus `"; <note>"` when the site gave one, so 171 D1's parent-names-child line keeps its shape.
 - D6's "other failed children" go in the new instance's message through a keyword `detail=` on the constructor (`children_failed_error()` in `operations.py`), not as an `add_note()`, matching the ledger's "in its message".
