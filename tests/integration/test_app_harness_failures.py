@@ -328,16 +328,25 @@ class AwaitsBrokenFrontDoorApp(App[FailureConfig]):
         await self.broken.initialize()
 
 
-async def run_and_count_reports(trigger: str, reports: list[tuple[Resource, BaseException]]) -> None:
+async def run_and_count_reports(
+    trigger: str, reports: list[tuple[Resource, BaseException]], sunk: list[tuple[Resource, BaseException]]
+) -> None:
     async with AppTestHarness(AwaitsBrokenFrontDoorApp, config={"instance_name": "awaits_broken"}) as harness:
         hassette = harness.require_harness().hassette
         real_report = hassette.report_failure
+        real_sink = hassette.failure_sink
+        assert real_sink is not None
 
         def spy(owner: Resource, exc: BaseException, note: str | None = None) -> None:
             reports.append((owner, exc))
             real_report(owner, exc, note=note)
 
+        def sink_spy(owner: Resource, exc: BaseException) -> None:
+            sunk.append((owner, exc))
+            real_sink(owner, exc)
+
         hassette.report_failure = spy
+        hassette.failure_sink = sink_spy
         if trigger == "handler":
             await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
         else:
@@ -351,13 +360,16 @@ async def test_a_callback_awaiting_a_failed_front_door_reports_the_root_once(
 ) -> None:
     """The resource reports its own failure; the callback's absorption is a WARNING with no sink entry."""
     reports: list[tuple[Resource, BaseException]] = []
+    sunk: list[tuple[Resource, BaseException]] = []
     with pytest.raises(ValueError, match="broken resource"):
-        await run_and_count_reports(trigger, reports)
+        await run_and_count_reports(trigger, reports, sunk)
 
     assert [(type(owner).__name__, type(exc).__name__) for owner, exc in reports] == [
         ("BrokenResource", "ValueError"),
         ("Bus" if trigger == "handler" else "Scheduler", "ResourceFailedError"),
     ]
+    # Only the root reaches the sink; the callback's absorbed wrapper doesn't.
+    assert [(type(owner).__name__, type(exc).__name__) for owner, exc in sunk] == [("BrokenResource", "ValueError")]
     errors = [r for r in caplog.records if r.levelno >= logging.ERROR and "broken resource" in r.getMessage()]
     assert len(errors) == 1, [r.getMessage() for r in errors]
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "failed to initialize" in r.getMessage()]
