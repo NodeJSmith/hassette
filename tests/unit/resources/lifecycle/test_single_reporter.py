@@ -166,6 +166,12 @@ def send_event_failing_for(resource: Resource, status: ResourceStatus) -> Any:
     return send
 
 
+async def start_then_shut_down(resource: Resource) -> ShutdownOutcome:
+    """Initialize ``resource``, then shut it down, returning the shutdown's outcome."""
+    await resource.initialize()
+    return await resource.shutdown()
+
+
 @pytest.mark.parametrize("cls", [FailingHookResource, FailingHookService], ids=["resource", "service"])
 async def test_hook_failure_through_initialize(hassette, sink, logs, cls) -> None:
     resource = cls(hassette)
@@ -322,9 +328,7 @@ async def test_a_failing_crashed_event_send_is_reported_on_its_own(hassette, sin
 
 async def test_shutdown_body_failure(hassette, sink, logs) -> None:
     resource = RaisingBodyResource(hassette)
-    await resource.initialize()
-
-    outcome = await resource.shutdown()
+    outcome = await start_then_shut_down(resource)
 
     assert outcome.result is ShutdownResult.INCOMPLETE
     await assert_reported_once(logs, sink, resource, "body boom")
@@ -332,9 +336,7 @@ async def test_shutdown_body_failure(hassette, sink, logs) -> None:
 
 async def test_shutdown_hook_failure(hassette, sink, logs) -> None:
     resource = RaisingShutdownHookResource(hassette)
-    await resource.initialize()
-
-    await resource.shutdown()
+    await start_then_shut_down(resource)
 
     await assert_reported_once(logs, sink, resource, "shutdown hook boom")
     assert resource.status == ResourceStatus.STOPPED
@@ -480,9 +482,7 @@ async def test_init_hook_reentering_its_own_front_door(hassette, sink, logs) -> 
 
 async def test_shutdown_hook_reentering_its_own_front_door(hassette, sink, logs) -> None:
     resource = ReenteringShutdownResource(hassette)
-    await resource.initialize()
-
-    outcome = await resource.shutdown()
+    outcome = await start_then_shut_down(resource)
 
     assert outcome.result is ShutdownResult.FAILED
     await assert_reported_once(logs, sink, resource, "LifecycleReentryError")
