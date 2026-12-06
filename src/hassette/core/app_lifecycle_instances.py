@@ -3,7 +3,7 @@
 import asyncio
 import typing
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
-from logging import Logger
+from logging import ERROR, WARNING, Logger
 from timeit import default_timer as timer
 
 import anyio
@@ -442,7 +442,7 @@ class AppInstanceLifecycleMixin:
         friendly_time: str,
         outcomes: ActionOutcomes,
     ) -> None:
-        """Settle a stop that failed, timed out or left work running: one ERROR, a FAILED write, maybe a flag.
+        """Settle a stop that failed, timed out or left work running: one log line, a FAILED write, maybe a flag.
 
         Called for a stop whose hook or ``cleanup()`` failed, that timed out, or that left work running; a
         clean stop is STOPPED and never reaches here. A restart-safe stop (nothing still pending) can be
@@ -452,15 +452,19 @@ class AppInstanceLifecycleMixin:
         if outcome.is_restart_safe:
             exc: Exception
             if timed_out:
+                # Nothing else reports a stop that timed out, so this line is its ERROR.
                 exc = TimeoutError(f"stop of app '{name}' timed out after {friendly_time}")
                 detail = f"timed out after {friendly_time}"
+                level = ERROR
             else:
                 # The caller routes a restart-safe stop here only when it timed out or its result is FAILED, so this
                 # is a hook or cleanup() that raised. That failure was reported where it happened, with its
-                # traceback; this exception is only the registry's error record, never raised or reported.
+                # traceback; this exception is only the registry's error record, never raised or reported, and the
+                # line below is a summary of it, so it stays below ERROR.
                 exc = RuntimeError(f"stop of app '{name}' failed: {outcome.reason}")
                 detail = f"failed ({outcome.reason})"
-            self.logger.error("Stop of app '%s' (%s) %s; nothing still pending", name, inst.class_name, detail)
+                level = WARNING
+            self.logger.log(level, "Stop of app '%s' (%s) %s; nothing still pending", name, inst.class_name, detail)
             await self.set_app_status(inst.app_key, name, FAILED, error=exc)
             outcomes.failed(name, str(exc))
             return

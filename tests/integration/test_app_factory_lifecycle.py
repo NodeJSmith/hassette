@@ -525,12 +525,9 @@ def collect_reports(
 def reported_errors(
     caplog: pytest.LogCaptureFixture, lifecycle: AppLifecycleService, inst: "App[AppConfig]"
 ) -> list[logging.LogRecord]:
-    """``inst``'s and the lifecycle service's ERROR records that carry a traceback, i.e. failure reports.
-
-    An ERROR without a traceback (``settle_failed_stop``'s outcome summary) is a record, not a report.
-    """
+    """``inst``'s and the lifecycle service's ERROR records."""
     loggers = {lifecycle.logger.name, inst.logger.name, inst.lifecycle_logger.name}
-    return [r for r in caplog.records if r.name in loggers and r.levelno >= logging.ERROR and r.exc_info is not None]
+    return [r for r in caplog.records if r.name in loggers and r.levelno >= logging.ERROR]
 
 
 class TestAppLayerReportsOnceThroughTheRealChannel:
@@ -591,6 +588,12 @@ class TestAppLayerReportsOnceThroughTheRealChannel:
         errors = reported_errors(caplog, app_lifecycle, inst)
         assert len(errors) == 1, [r.getMessage() for r in errors]
         assert "app shutdown boom" in errors[0].getMessage()
+        assert errors[0].exc_info is not None
+        # The stop's outcome summary repeats an already-reported failure, so it is a WARNING, not a second ERROR.
+        summaries = [
+            r for r in caplog.records if r.name == app_lifecycle.logger.name and "Stop of app" in r.getMessage()
+        ]
+        assert [r.levelno for r in summaries] == [logging.WARNING]
         assert [str(exc) for exc in reports] == ["app shutdown boom"]
 
 
