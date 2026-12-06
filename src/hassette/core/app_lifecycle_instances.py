@@ -108,8 +108,8 @@ class AppInstanceLifecycleMixin:
         """Initialize one instance, recording its outcome; on failure or timeout, shut it down as a failed init.
 
         STARTING is written and sent before the startup timeout opens, so a slow event send never counts
-        against the app's startup budget. The ``try`` covers only the initialization itself, whose failures the
-        attempt already reported; this site reports only the timeout its own scope caused. The RUNNING
+        against the app's startup budget. The ``try`` covers only the initialization itself; its catch hands every
+        failure to the channel, which logs an already-reported ``ResourceFailedError`` as one WARNING. The RUNNING
         write follows it, and a failure to send its event is a telemetry failure, not an app failure: it is
         logged and the app keeps running.
 
@@ -128,13 +128,15 @@ class AppInstanceLifecycleMixin:
             with anyio.fail_after(self.startup_timeout) as startup_scope:
                 await inst.initialize()
         except Exception as exc:
-            # Only the deadline firing is this site's own failure. The scope sets cancelled_caught only when it
-            # absorbed the cancellation its own deadline caused; a hook's own TimeoutError, or anything else
-            # initialize() raised, leaves it False and was reported inside the attempt.
-            if startup_scope.cancelled_caught:
-                self.hassette.report_failure(
-                    inst, exc, note=f"app '{inst.instance_name}' ({class_name}) timed out while starting"
-                )
+            # This site absorbs the failure, so it hands it to the channel. A failure initialize() raised is a
+            # ResourceFailedError the attempt already reported, which the channel logs as one WARNING. The scope
+            # sets cancelled_caught only when its own deadline fired, which is this site's own failure.
+            note = (
+                f"app '{inst.instance_name}' ({class_name}) timed out while starting"
+                if startup_scope.cancelled_caught
+                else None
+            )
+            self.hassette.report_failure(inst, exc, note=note)
             skip_own_shutdown_hooks(inst)
             await self.shutdown_instance(inst, cause=exc, outcomes=outcomes)
             return
@@ -326,7 +328,9 @@ class AppInstanceLifecycleMixin:
                 try:
                     outcome = task.result()
                 except Exception as exc:
-                    # Not reported: the instance's shutdown coordinator task already reported what shutdown() raised.
+                    # shutdown() raises the ResourceFailedError its coordinator already reported; the channel logs
+                    # it as one WARNING.
+                    self.hassette.report_failure(inst, exc)
                     await self.settle_raised_shutdown(inst, cause or exc, outcomes=outcomes)
                     return None
 
@@ -411,7 +415,8 @@ class AppInstanceLifecycleMixin:
         """Settle a failed init's outcome: the failure entry, and a needs-restart flag if work may still run.
 
         The FAILED write replaces the instance's STARTING entry. The init failure itself was already reported at
-        ERROR (by the attempt, or by the startup timeout); a needs-restart flag gets its own ERROR.
+        ERROR (by the attempt, or by the startup timeout; an attempt's ``ResourceFailedError`` adds one WARNING at
+        ``initialize_instance()``'s catch); a needs-restart flag gets its own ERROR.
         """
         if outcome.is_restart_safe:
             await self.set_app_status(inst.app_key, inst.instance_name, FAILED, error=cause)
@@ -533,8 +538,11 @@ class AppInstanceLifecycleMixin:
         owner (bounded by ``WALK_AWAY_CLEANUP_TIMEOUT_SECONDS``). Returns the outcome force-termination
         left, which is ``INCOMPLETE``.
         """
-        inst._force_terminal()
-        task.cancel()
+        try:
+            inst._force_terminal()
+        finally:
+            # Even when force-termination raises, the stop this site walked away from must not keep running.
+            task.cancel()
         try:
             with anyio.fail_after(WALK_AWAY_CLEANUP_TIMEOUT_SECONDS):
                 await self.remove_instance_registrations(inst)

@@ -8,7 +8,7 @@ walk-away and registration-removal tests live in test_app_lifecycle_service_inst
 import asyncio
 import logging
 import typing
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
@@ -275,51 +275,6 @@ class TestInitializeInstances:
         app0.shutdown.assert_not_awaited()
         app1.initialize.assert_awaited_once()
         assert failure_writes(mock_registry) == []
-
-    @pytest.mark.parametrize(
-        "error", [TimeoutError("hook timed out"), ValueError("Init failed")], ids=["timeout", "raise"]
-    )
-    async def test_a_failure_initialize_raised_is_not_reported_again(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_app_instance: AsyncMock,
-        mock_manifest: MagicMock,
-        error: Exception,
-    ) -> None:
-        """The attempt reported what ``initialize()`` raised, including a hook's own ``TimeoutError`` (spec 171 D5)."""
-        mock_app_instance.initialize.side_effect = error
-        instances: dict[str, App] = {"test_instance": mock_app_instance}
-
-        await lifecycle_service.initialize_instances("test_app", instances, mock_manifest, outcomes=AnyNameOutcomes())
-
-        cast("MagicMock", lifecycle_service.hassette.report_failure).assert_not_called()
-        mock_app_instance.shutdown.assert_awaited_once()
-
-    async def test_the_startup_timeout_firing_is_reported_once_with_its_note(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_app_instance: AsyncMock,
-        mock_manifest: MagicMock,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Only the timeout this site's own scope caused is its failure to report (spec 171 D5)."""
-        monkeypatch.setattr(AppLifecycleService, "startup_timeout", property(lambda _self: 0.01))
-
-        async def hang() -> None:
-            await asyncio.Event().wait()
-
-        mock_app_instance.initialize.side_effect = hang
-        instances: dict[str, App] = {"test_instance": mock_app_instance}
-
-        await lifecycle_service.initialize_instances("test_app", instances, mock_manifest, outcomes=AnyNameOutcomes())
-
-        report = cast("MagicMock", lifecycle_service.hassette.report_failure)
-        [reported] = report.call_args_list
-        owner, exc = reported.args
-        assert owner is mock_app_instance
-        assert isinstance(exc, TimeoutError)
-        assert reported.kwargs["note"] == "app 'test_instance' (TestApp) timed out while starting"
-        mock_app_instance.shutdown.assert_awaited_once()
 
     async def test_continues_after_failure(
         self, lifecycle_service: AppLifecycleService, mock_manifest: MagicMock, mock_registry: MagicMock

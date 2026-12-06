@@ -16,6 +16,7 @@ from hassette.core.app_lifecycle_common import AppAdmissionMode
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.core.app_registry import AppRegistry
 from hassette.exceptions import AppPrecheckFailedError, InvalidInheritanceError
+from hassette.resources import lifecycle as lifecycle_module
 from hassette.schemas.app_snapshots import AppInstanceInfo
 from hassette.utils import app_utils
 from tests.support.app_manifests import make_test_app_manifest
@@ -409,8 +410,8 @@ class TestAppLifecycleServiceIntegration:
         Regression test for #1826: the same exception used to be logged as three stacked
         ERROR tracebacks -- ``run_hooks()``'s ``handle_failed()`` call, the initialization
         coordinator's exception reporter, and ``AppLifecycleService.initialize_instances()``'s
-        own catch. The failure channel now reports each exception object once, so the first
-        layer to report it logs the one ERROR and the outer layers add nothing.
+        own catch. The attempt now logs the one ERROR and raises an already-reported
+        ``ResourceFailedError``; the outer layers hand it to the channel, which adds one WARNING and no ERROR.
         """
         instances = create_app(app_factory, app_registry, failing_manifest)
 
@@ -565,6 +566,51 @@ class TestAppLayerReportsOnceThroughTheRealChannel:
         assert "app 'gated_timeout' (GatedInitApp) timed out while starting" in getattr(reports[0], "__notes__", [])
         assert inst.status == ResourceStatus.STOPPED
 
+    @pytest.mark.parametrize(
+        "error", [RuntimeError("init boom"), TimeoutError("hook timed out")], ids=["raise", "own-timeout"]
+    )
+    async def test_an_init_hook_failure_is_reported_once_and_the_app_layer_adds_a_warning(
+        self,
+        hassette_with_app_handler: "HassetteHarness",
+        app_factory: AppFactory,
+        app_lifecycle: AppLifecycleService,
+        app_registry: AppRegistry,
+        failing_manifest: AppManifest,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        error: Exception,
+    ):
+        """The attempt reports the hook's failure; the app layer hands the ``ResourceFailedError`` it receives to
+        the channel, which logs one WARNING. A hook's own ``TimeoutError`` is not the startup deadline.
+        """
+        instances = create_app(app_factory, app_registry, failing_manifest)
+        inst = instances["failing"]
+
+        async def fail() -> None:
+            raise error
+
+        monkeypatch.setattr(inst, "on_initialize", fail)
+        reports = collect_reports(hassette_with_app_handler, monkeypatch, inst)
+
+        with caplog.at_level(logging.DEBUG, logger="hassette"):
+            await app_lifecycle.initialize_instances(
+                failing_manifest.app_key, instances, failing_manifest, outcomes=AnyNameOutcomes()
+            )
+
+        errors = reported_errors(caplog, app_lifecycle, inst)
+        assert len(errors) == 1, [r.getMessage() for r in errors]
+        assert reports == [error]
+        warnings = [
+            r
+            for r in caplog.records
+            if r.name == inst.lifecycle_logger.name
+            and r.levelno == logging.WARNING
+            and "failed to initialize" in r.getMessage()
+        ]
+        assert [r.getMessage() for r in warnings] == [
+            f"{inst.unique_name} failed: {inst.unique_name} failed to initialize ({type(error).__name__})"
+        ]
+
     @pytest.mark.usefixtures("running_multi_instance")
     async def test_a_shutdown_hook_failure_through_shutdown_instance_is_reported_once(
         self,
@@ -595,6 +641,51 @@ class TestAppLayerReportsOnceThroughTheRealChannel:
         ]
         assert [r.levelno for r in summaries] == [logging.WARNING]
         assert [str(exc) for exc in reports] == ["app shutdown boom"]
+
+    @pytest.mark.usefixtures("running_multi_instance")
+    async def test_a_raising_shutdown_coordinator_is_reported_once_and_the_app_layer_adds_a_warning(
+        self,
+        hassette_with_app_handler: "HassetteHarness",
+        app_lifecycle: AppLifecycleService,
+        app_registry: AppRegistry,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        """The coordinator reports its own failure and ``shutdown()`` raises ``ResourceFailedError``;
+        ``shutdown_instance()`` hands that to the channel, which logs one WARNING.
+        """
+        inst = get_app(app_registry, "multi_instance")
+        reports = collect_reports(hassette_with_app_handler, monkeypatch, inst)
+        error = RuntimeError("coordinator boom")
+        real_request_shutdown = lifecycle_module.request_shutdown
+
+        def request_shutdown(resource: object, reason: str) -> None:
+            if resource is inst:
+                raise error
+            real_request_shutdown(resource, reason)  # pyright: ignore[reportArgumentType]
+
+        monkeypatch.setattr(lifecycle_module, "request_shutdown", request_shutdown)
+
+        try:
+            with caplog.at_level(logging.DEBUG, logger="hassette"):
+                await app_lifecycle.shutdown_instance(inst, outcomes=AnyNameOutcomes())
+        finally:
+            # The coordinator failed before the shutdown body ran, so nothing closed the app's store.
+            await inst.store.close()
+
+        errors = [r for r in reported_errors(caplog, app_lifecycle, inst) if "coordinator boom" in r.getMessage()]
+        assert len(errors) == 1, [r.getMessage() for r in errors]
+        assert reports == [error]
+        warnings = [
+            r
+            for r in caplog.records
+            if r.name == inst.lifecycle_logger.name
+            and r.levelno == logging.WARNING
+            and "failed to shutdown" in r.getMessage()
+        ]
+        assert [r.getMessage() for r in warnings] == [
+            f"{inst.unique_name} failed: {inst.unique_name} failed to shutdown (RuntimeError)"
+        ]
 
 
 class TestFailedInitShutdown:
