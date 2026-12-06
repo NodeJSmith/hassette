@@ -3,6 +3,7 @@
 import pytest
 from hassette_wire import ResourceStatus
 
+from hassette.exceptions import ResourceFailedError
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
 from tests.support.helpers import block_until_cancelled
@@ -47,7 +48,7 @@ async def test_serve_not_spawned_until_after_initialize_completes():
 async def test_after_initialize_failure_never_starts_serve():
     svc = FailingAfterInitializeService(make_mock_hassette(sealed=False))
 
-    with pytest.raises(RuntimeError, match="after_initialize failed"):
+    with pytest.raises(ResourceFailedError, match="after_initialize failed"):
         await svc.initialize()
 
     assert svc._serve_task is None, "a failed initialization body must not start serve()"
@@ -59,7 +60,7 @@ async def test_child_initialization_failure_never_starts_serve():
     svc = SpawnOrderService(make_mock_hassette(sealed=False))
     svc.add_child(FailingChild)
 
-    with pytest.raises(RuntimeError, match="child failed"):
+    with pytest.raises(ResourceFailedError, match="child failed"):
         await svc.initialize()
 
     assert svc._serve_task is None, "a failed child initialization must not start the parent's serve()"

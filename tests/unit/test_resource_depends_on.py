@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from hassette_wire import ResourceStatus
 
+from hassette.exceptions import ResourceFailedError
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
 from tests.support.factories import wire_dependent_resource
@@ -166,11 +167,11 @@ async def test_depends_on_timeout_reports_once_and_fails_the_resource() -> None:
     hassette = build_hassette(wait_for_ready_return=False, shutdown_set=False)
     resource, _ = wire_dependent_resource(hassette, _ResourceWithDepA, _SimpleDepA)
 
-    with pytest.raises(RuntimeError, match="timed out") as raised:
+    with pytest.raises(ResourceFailedError, match="timed out") as raised:
         await resource.initialize()
 
     assert resource.status == ResourceStatus.FAILED
-    hassette.report_failure.assert_called_once_with(resource, raised.value)
+    hassette.report_failure.assert_called_once_with(resource, raised.value.original)
 
 
 async def test_skip_dependency_check_bypasses() -> None:

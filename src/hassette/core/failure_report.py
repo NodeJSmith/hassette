@@ -4,19 +4,19 @@ Nothing here awaits or raises. ``deliver_failure()`` can run inside a garbage-co
 exception handler fires when an unretrieved task is collected), so it does the least it can: log, then call
 the sink.
 
-The channel logs every call; it does not de-duplicate. Each failure has exactly one reporter, by where the
-reporting catch sits:
+The channel logs every call; it does not de-duplicate by identity. Two rules keep each failure to one report:
 
-- A reporting catch covers only its own resource's work.
-- An exception received from another lifecycle operation is never reported by the receiver: a child's
-  ``initialize()``, a ``shutdown()`` call, the task ``start()`` returns. Those operations report their own
-  failures before the exception leaves them.
-- A lifecycle front door that raises on its own (``RestartRefusedError`` from the restart check) reports
-  immediately before raising. ``LifecycleReentryError`` is the one exception: it is raised only from inside
-  the resource's own lifecycle task, so the catch around that task's work reports it.
+- **A resource's own work has one reporter, by where its catch sits.** A reporting catch covers only its own
+  resource's work: a hook, a handler, a job, a task.
+- **"Already reported" travels in the type.** A lifecycle operation reports its own failure, then raises
+  ``ResourceFailedError`` chained from it: the init attempt (``fail_attempt()``), the shutdown coordinator, and
+  a front door refusing a restart (``refuse_restart()``). Any site that later absorbs that exception, wherever
+  it sits (a parent's init catch, a hook that awaited another resource, a bucket task, a bus handler or a
+  scheduler job), hands it here like any other, and the channel logs one WARNING naming the failed resource
+  instead of reporting it again. No receiving site needs to know which exceptions are already reported.
 
-A site that would report what it received logs a second ERROR for the same failure, and a catch that covers
-both its own work and another operation's has to be split.
+``LifecycleReentryError`` is raised only from inside the resource's own lifecycle task, so the catch around that
+task's work reports it as that resource's own failure.
 """
 
 import contextlib
@@ -24,6 +24,7 @@ import logging
 import typing
 from collections.abc import Callable
 
+from hassette.exceptions import ResourceFailedError
 from hassette.utils.exception_utils import safe_str
 
 if typing.TYPE_CHECKING:
@@ -44,12 +45,23 @@ _FALLBACK_LOGGER = logging.getLogger("hassette.failure_report")
 def deliver_failure(hassette: "Hassette", owner: "Resource", exc: BaseException, *, note: str | None = None) -> None:
     """Log ``exc`` at ERROR through ``owner``'s lifecycle logger and hand it to ``hassette.failure_sink``.
 
-    Every call logs and delivers: one failure path has one reporter (see the module docstring), so a second
-    call for the same exception is a second report. ``note`` is the reporting site's context (what was
-    running, what happens next), added to ``exc`` with ``add_note()``. A fault inside this function or the
-    sink is logged on a plain stdlib logger and never raised.
+    ``note`` is the reporting site's context (what was running, what happens next), added to ``exc`` with
+    ``add_note()``. A ``ResourceFailedError`` was already reported where it was raised (see the module
+    docstring), so it gets one WARNING on ``owner``'s lifecycle logger naming the failed resource, the original's
+    type and ``note``: no traceback, no sink call, and no ``add_note()``, since other awaiters share the instance.
+    A fault inside this function or the sink is logged on a plain stdlib logger and never raised.
     """
     try:
+        if isinstance(exc, ResourceFailedError):
+            owner.lifecycle_logger.warning(
+                "%s failed: %s failed to %s (%s)%s",
+                owner.unique_name,
+                exc.resource_name,
+                exc.operation,
+                type(exc.original).__name__,
+                f"; {note}" if note is not None else "",
+            )
+            return
         if note is not None:
             with contextlib.suppress(Exception):
                 exc.add_note(note)
@@ -75,9 +87,10 @@ def report_when_done(task: "asyncio.Task[typing.Any]", owner: "LifecycleMixin", 
 
     For a task the framework keeps a reference to: the loop exception handler reports a failure only when the
     task is garbage-collected, and a held task that is later drained with ``gather(..., return_exceptions=True)``
-    would have its failure absorbed instead. The shutdown coordinator and body tasks use it too: their failure
-    must be reported even when every caller has stopped waiting. Don't add it to a task whose awaiter reports
-    the exception: that is two reporters for one failure. ``note`` is passed to ``report_failure``.
+    would have its failure absorbed instead. The shutdown body task uses it too: its failure must be reported
+    even when every caller has stopped waiting. Don't add it to a task whose awaiter reports
+    the exception, or to a lifecycle task that raises ``ResourceFailedError`` (its failure was reported where it
+    was raised; mark it retrieved instead). ``note`` is passed to ``report_failure``.
     Cancellation isn't a failure.
     """
 

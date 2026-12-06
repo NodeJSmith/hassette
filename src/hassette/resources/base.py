@@ -34,6 +34,7 @@ from hassette.resources.shutdown_deadline import (
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome, merge_outcomes
 from hassette.types.enums import ResourceRole
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX
+from hassette.utils.exception_utils import failure_type_name
 
 from .mixins import LifecycleMixin
 
@@ -497,7 +498,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
             outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
         except Exception as exc:
             self.hassette.report_failure(self, exc)
-            reason = f"{self.unique_name}: cleanup() raised {type(exc).__name__}"
+            reason = f"{self.unique_name}: cleanup() raised {failure_type_name(exc)}"
             outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
         self.lifecycle_logger.debug(
             "%s: cleanup() stage completed in %.2fs",
@@ -519,7 +520,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
                 await self._on_children_stopped()
             except Exception as exc:
                 self.hassette.report_failure(self, exc)
-                reason = f"{self.unique_name}: _on_children_stopped() raised {type(exc).__name__}"
+                reason = f"{self.unique_name}: _on_children_stopped() raised {failure_type_name(exc)}"
                 outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
 
         # Runs with closed streams too: the transition still happens and only its event is dropped (spec 134 D9).
@@ -563,10 +564,11 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
     async def _initialize_body(self) -> None:
         """Class-specific initialization work, run exactly once per coordinated attempt.
 
-        Its own steps sit in two catches that report a failure once and mark the resource FAILED
-        (``fail_attempt()``); the child step between them sits outside both, since a failed child has
-        already reported (``initialize_children()``). Keep this shape in sync with
-        ``Service._initialize_body()``, including ``_auto_wait_dependencies()`` running before the hooks.
+        One catch spans the whole attempt: ``fail_attempt()`` reports the failure, marks the resource
+        FAILED and raises ``ResourceFailedError``. A child that failed raises its own already-reported
+        ``ResourceFailedError``, which the failure channel logs as one WARNING naming the child. Keep this
+        shape in sync with ``Service._initialize_body()``, including ``_auto_wait_dependencies()`` running
+        before the hooks.
         """
         self.lifecycle_logger.debug("Initializing %s: %s", self.role, self.unique_name)
         # Only Exception: a CancelledError here comes from cancel() or shutdown(), which own that
@@ -580,15 +582,10 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
             await run_hooks(
                 self, [self._framework_before_hooks, self.before_initialize, self.on_initialize, self.after_initialize]
             )
-        except Exception as exc:
-            await fail_attempt(self, exc)
-            raise
-        await initialize_children(self)
-        try:
+            await initialize_children(self)
             await handle_running(self)
         except Exception as exc:
-            await fail_attempt(self, exc)
-            raise
+            raise await fail_attempt(self, exc)  # noqa: B904 — fail_attempt() chains it to exc
 
     async def _framework_before_hooks(self) -> None:
         """Framework-owned setup that runs before ``before_initialize()``.

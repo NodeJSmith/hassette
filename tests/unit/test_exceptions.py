@@ -45,6 +45,7 @@ from hassette.exceptions import (
     OutcomeUnknownError,
     RegistryNotReadyError,
     RegistryValidationError,
+    ResourceFailedError,
     ResponseLostError,
     ResponseTimeoutError,
     RestartRefusedError,
@@ -103,6 +104,7 @@ ROUND_TRIP_SAMPLES: list[HassetteError] = [
     ResponseLostError("connection lost", close_code=1006),
     ResponseTimeoutError("timed out", original_data={"type": "fire_event"}),
     RestartRefusedError("my.App", ShutdownOutcome(ShutdownResult.INCOMPLETE, ("task-1",), "my.App: body raised")),
+    ResourceFailedError("my.App", "initialize", ResourceFailedError("my.Child", "initialize", ValueError("bad"))),
     WebsocketClosedError("dropped", close_code=1006),
     SchedulerNameRequiredError("a.handler", "every 5s"),
     SensorShapeMismatchError("sensor.mode", "enum", NumericSensorState),
@@ -435,3 +437,18 @@ def test_oserror_mixin_without_init_keeps_errno_parsing_through_round_trip() -> 
     rebuilt = copy.deepcopy(err)
     assert (rebuilt.errno, rebuilt.strerror, rebuilt.filename) == (13, "denied", "/tmp/x")
     assert str(rebuilt) == str(err)
+
+
+def test_resource_failed_error_keeps_the_root_original_through_nesting() -> None:
+    root = ValueError("bad config")
+    inner = ResourceFailedError("my.Child", "initialize", root)
+
+    outer = ResourceFailedError("my.App", "initialize", inner)
+
+    assert outer.original is root
+    assert outer.resource_name == "my.App"
+    assert str(outer) == "my.App failed to initialize: ValueError: bad config"
+
+
+def test_resource_failed_error_message_for_an_original_without_text() -> None:
+    assert str(ResourceFailedError("my.App", "shutdown", TimeoutError())) == "my.App failed to shutdown: TimeoutError"

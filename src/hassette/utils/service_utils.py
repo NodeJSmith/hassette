@@ -6,7 +6,7 @@ from enum import Enum, auto
 from pathlib import Path
 
 from hassette.const import HASSETTE_LOGGER_NAME
-from hassette.utils.exception_utils import exception_message
+from hassette.utils.exception_utils import exception_message, failure_type_name
 
 if typing.TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -380,11 +380,15 @@ def describe_children(resource: "Resource") -> str:
 
 
 def describe_error(error: BaseException | None) -> str:
-    """Return ``Type: message`` for a failed attempt's exception, or ``cancelled`` for a cancelled one."""
+    """Return ``Type: message`` for a failed attempt's exception, or ``cancelled`` for a cancelled one.
+
+    An already-reported lifecycle failure is described by its root exception (``unwrap_failure()``).
+    """
     if error is None:
         return "cancelled"
     message = exception_message(error)
-    return f"{type(error).__name__}: {message}" if message else type(error).__name__
+    type_name = failure_type_name(error)
+    return f"{type_name}: {message}" if message else type_name
 
 
 def describe_wave_causes(result: WaveResult) -> str:

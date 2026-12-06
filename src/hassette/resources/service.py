@@ -115,9 +115,9 @@ class Service(Resource):
         failure never does.  Children and after_initialize() must not wait on this
         Service's serve() or readiness — serve() cannot start until they return.
 
-        Keep the catch shape in sync with Resource._initialize_body(): two catches around the
-        Service's own steps report a failure once (``fail_attempt()``), and the child step sits
-        between them, outside both.
+        Keep the catch shape in sync with Resource._initialize_body(): one catch spans the whole
+        attempt, and ``fail_attempt()`` reports, marks the Service FAILED and raises
+        ``ResourceFailedError``.
         """
         self.lifecycle_logger.debug("Initializing %s: %s", self.role, self.unique_name)
         # Only Exception: a CancelledError here comes from cancel() or shutdown(), which own that
@@ -131,15 +131,10 @@ class Service(Resource):
             await run_hooks(
                 self, [self._framework_before_hooks, self.before_initialize, self.on_initialize, self.after_initialize]
             )
-        except Exception as exc:
-            await fail_attempt(self, exc)
-            raise
-        await initialize_children(self)
-        try:
+            await initialize_children(self)
             self._serve_task = self.task_bucket.spawn(self._serve_wrapper(), name=f"service:serve:{self.class_name}")
         except Exception as exc:
-            await fail_attempt(self, exc)
-            raise
+            raise await fail_attempt(self, exc)  # noqa: B904 — fail_attempt() chains it to exc
 
     async def _shutdown_body(self) -> ShutdownOutcome:
         """NOTE: keep hook ordering in sync with Resource._shutdown_body()."""

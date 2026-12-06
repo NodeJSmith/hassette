@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from hassette_wire import ExecutionStatus
 
 from hassette.exceptions import DependencyError
-from hassette.utils.exception_utils import exception_message
+from hassette.utils.exception_utils import exception_message, get_traceback_string, unwrap_failure
 
 MAX_TRACEBACK_SIZE = 8192
 TRACEBACK_TRUNCATION_SUFFIX = "\n... [truncated]"
@@ -39,7 +39,8 @@ class ExecutionResult:
 
     exc: BaseException | None = None
     """The exception raised during execution, or None if the execution succeeded or was cancelled.
-    Populated for both ``Exception`` and ``TimeoutError`` — not for ``CancelledError``."""
+    Populated for both ``Exception`` and ``TimeoutError`` — not for ``CancelledError``. A ``ResourceFailedError``
+    stays as raised here, while ``error_type``, ``error_message`` and ``error_traceback`` describe its root."""
 
     thread_leaked: bool = False
     """True when the execution timed out and the sync worker thread was still alive after the timeout.
@@ -121,7 +122,10 @@ async def track_execution(
         raise
     except Exception as exc:
         result.exc = exc
-        result.error_type = type(exc).__name__
+        # The row describes what actually failed: an awaited front door's ResourceFailedError records its root.
+        recorded = unwrap_failure(exc)
+        result.error_type = type(recorded).__name__
+        # The raw exception, not `recorded`: only this context manager's own deadline is a timeout.
         if isinstance(exc, TimeoutError) and deadline.expired():
             # Only the framework's own deadline counts as a timeout; a TimeoutError raised by the
             # body (wait_for, HTTP clients) falls through to the error path below.
@@ -129,12 +133,12 @@ async def track_execution(
             result.error_message = exception_message(exc) or "execution timed out"
             raise
         result.status = ExecutionStatus.ERROR
-        result.error_message = exception_message(exc)
-        result.is_di_failure = isinstance(exc, DependencyError)
-        if known_errors and isinstance(exc, known_errors):
+        result.error_message = exception_message(recorded)
+        result.is_di_failure = isinstance(recorded, DependencyError)
+        if known_errors and isinstance(recorded, known_errors):
             result.error_traceback = None
         else:
-            tb = traceback.format_exc()
+            tb = traceback.format_exc() if recorded is exc else get_traceback_string(recorded)
             if len(tb) > MAX_TRACEBACK_SIZE:
                 tb = tb[:MAX_TRACEBACK_SIZE] + TRACEBACK_TRUNCATION_SUFFIX
             result.error_traceback = tb

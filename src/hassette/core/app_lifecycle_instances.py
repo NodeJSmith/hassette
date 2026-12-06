@@ -380,7 +380,7 @@ class AppInstanceLifecycleMixin:
     ) -> None:
         """Settle a teardown that raised: FAILED with ``failure``, flagged unless its stored outcome is safe.
 
-        The coordinator stores an ``INCOMPLETE`` outcome before re-raising, so this is normally a
+        The coordinator stores an ``INCOMPLETE`` outcome before raising ``ResourceFailedError``, so this is normally a
         needs-restart outcome too; with no outcome at all, nothing proves the instance's work ended.
         """
         name = inst.instance_name

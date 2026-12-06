@@ -6,6 +6,7 @@ from hassette.exceptions.apps import (
     AppPrecheckFailedError,
     AppRemovedError,
     LifecycleReentryError,
+    ResourceFailedError,
     RestartRefusedError,
     SchedulerStoppedError,
 )
@@ -110,6 +111,7 @@ __all__ = [
     "OutcomeUnknownError",
     "RegistryNotReadyError",
     "RegistryValidationError",
+    "ResourceFailedError",
     "ResourceNotReadyError",
     "ResponseLostError",
     "ResponseTimeoutError",

@@ -96,6 +96,8 @@ A task you hold a reference to is reported only once the reference goes away, so
 
 Every absorbed failure is logged once, as an `ERROR` with traceback on the owning app's logger. Hassette routes it through `Hassette.report_failure(owner, exc)`, which logs it and then passes it to `Hassette.failure_sink`. Most reporting sites attach their context (which callback failed, what happens next) to the exception as a note. The sink is a single slot, and the [test harness](../../testing/harness.md#failures-at-exit) sets itself there to collect failures.
 
+A [`ResourceFailedError`][hassette.exceptions.ResourceFailedError] is the exception: a task that awaited another resource's `initialize()` ends with one when that initialization fails. That failure was already logged and collected where it happened, so `report_failure()` logs one `WARNING` naming the failed resource instead, with the site's context appended. It logs no traceback, adds no note to the exception, and makes no sink entry. See [Lifecycle failures](../internals/lifecycle.md#lifecycle-failures).
+
 ### Writing a sink
 
 A custom test harness can collect failures by setting `Hassette.failure_sink` to a function that takes the owning resource and the exception. Hassette calls it synchronously, sometimes from inside garbage collection, so it must not block or await: append to a list and inspect it later. It receives each failure once, after the failure was logged and its note attached. An exception the sink raises is logged and swallowed, so a sink can't fail a test by raising. Collect the failure and raise it from your own teardown instead.

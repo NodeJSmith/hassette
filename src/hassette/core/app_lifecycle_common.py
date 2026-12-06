@@ -10,7 +10,7 @@ from pathlib import Path
 from hassette_wire import ResourceStatus
 
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
-from hassette.utils.exception_utils import exception_message
+from hassette.utils.exception_utils import exception_message, failure_type_name
 
 if typing.TYPE_CHECKING:
     from hassette.config.classes import AppManifest
@@ -183,5 +183,8 @@ def log_refusals(logger: Logger, app_key: str, outcomes: Iterable[InstanceOutcom
 
 
 def failure_reason(exc: BaseException) -> str:
-    """An exception's message for an outcome's ``reason``, or its type name when it has none."""
-    return exception_message(exc) or type(exc).__name__
+    """An exception's message for an outcome's ``reason``, or its type name when it has none.
+
+    An already-reported lifecycle failure is described by its root exception (``unwrap_failure()``).
+    """
+    return exception_message(exc) or failure_type_name(exc)

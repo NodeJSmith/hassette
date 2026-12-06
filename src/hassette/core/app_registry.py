@@ -20,7 +20,7 @@ from hassette.schemas.app_snapshots import (
     tally_app_statuses,
 )
 from hassette.types.enums import BlockReason
-from hassette.utils.exception_utils import exception_message, get_traceback_string
+from hassette.utils.exception_utils import exception_message, get_traceback_string, unwrap_failure
 
 if TYPE_CHECKING:
     from hassette import AppConfig
@@ -180,12 +180,14 @@ class AppRegistry:
         if to is ResourceStatus.STOPPED:
             self._remove(app_key, instance_name)
         elif to is ResourceStatus.FAILED and error is not None:  # the guard above makes error set for FAILED
+            # A front door's ResourceFailedError records its root's traceback, as before the wrapper existed.
+            root = unwrap_failure(error)
             self._instances[app_key][instance_name] = InstanceEntry(
                 app=None,
                 status=ResourceStatus.FAILED,
                 error=error,
                 error_message=exception_message(error),
-                error_traceback=get_traceback_string(error) if error.__traceback__ else None,
+                error_traceback=get_traceback_string(root) if root.__traceback__ else None,
                 needs_restart=flag,
             )
         else:

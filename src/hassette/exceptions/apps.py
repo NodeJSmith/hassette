@@ -1,6 +1,6 @@
 """Errors from app and resource lifecycle: startup gating, readiness, restarts and removal."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from hassette.exceptions.base import FatalError, HassetteError
 
@@ -47,6 +47,68 @@ class AppRemovedError(HassetteError):
 
 class AppPrecheckFailedError(HassetteError):
     """Raised at startup when at least one app failed to load; the earlier log lines name each app and its error."""
+
+
+class ResourceFailedError(HassetteError):
+    """A resource's lifecycle operation failed, and that failure has already been reported.
+
+    Raised by the lifecycle front doors when their operation fails: ``await resource.initialize()``,
+    ``await resource.shutdown()`` (when its coordinator fails; failed hooks are returned in the outcome), the task
+    ``start()`` returns, and ``start()``'s own refusal. A re-entrant call raises ``LifecycleReentryError`` instead.
+
+    The failure was logged with its traceback and handed to the failure sink before this was raised, so a site
+    that receives one doesn't report it as a new failure: the failure channel logs one WARNING naming the
+    resource instead. The framework raises this type; user code that
+    raises it itself gets the same one-line WARNING, with no traceback.
+
+    A failure can pass through several resources (a hook awaits another resource's ``initialize()``). Each hop
+    raises a new ``ResourceFailedError`` for the exception it received. The constructor chains to that exception
+    (``__cause__``), so the traceback shows every hop, while ``original`` always names the root exception.
+
+    Attributes:
+        resource_name: The ``unique_name`` of the resource whose operation failed.
+        operation: ``"initialize"`` or ``"shutdown"``.
+        original: The root exception: what the failing hook or step raised, or the ``RestartRefusedError``
+            when a front door refused a new attempt.
+    """
+
+    resource_name: str
+    operation: Literal["initialize", "shutdown"]
+    original: BaseException
+
+    def __init__(
+        self,
+        resource_name: str,
+        operation: Literal["initialize", "shutdown"],
+        original: BaseException,
+        *,
+        detail: str | None = None,
+    ) -> None:
+        """Wrap ``original``, the exception this hop received, already reported.
+
+        Args:
+            resource_name: The ``unique_name`` of the resource whose operation failed.
+            operation: ``"initialize"`` or ``"shutdown"``.
+            original: The exception being converted. When it is itself a ``ResourceFailedError``, its root is
+                stored as ``original``; ``__cause__`` is always the exception passed here.
+            detail: Extra text appended to the message, such as other failed children.
+        """
+        # Set here rather than with `raise ... from` at each call site: some callers return the wrapper for a
+        # front door to raise. Setting __cause__ also sets __suppress_context__.
+        self.__cause__ = original
+        if isinstance(original, ResourceFailedError):
+            original = original.original
+        self.resource_name = resource_name
+        self.operation = operation
+        self.original = original
+        # Not safe_str(): hassette.exceptions imports nothing from hassette.utils, whose package imports it.
+        try:
+            text = str(original)
+        except Exception:
+            text = "<str() failed>"
+        described = f"{type(original).__name__}: {text}" if text else type(original).__name__
+        message = f"{resource_name} failed to {operation}: {described}"
+        super().__init__(f"{message}; {detail}" if detail else message)
 
 
 class RestartRefusedError(FatalError):

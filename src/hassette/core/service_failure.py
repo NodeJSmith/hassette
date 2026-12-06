@@ -10,6 +10,7 @@ from hassette_wire import ResourceStatus
 from hassette.events import HassetteServiceEvent
 from hassette.exceptions import ServeEndedError
 from hassette.resources.lifecycle import request_shutdown
+from hassette.utils.exception_utils import failure_type_name
 
 if typing.TYPE_CHECKING:
     from hassette.core.core import Hassette
@@ -54,7 +55,7 @@ def escalate_service_failure(hassette: "Hassette", service: "Service", exc: Base
     if isinstance(exc, ServeEndedError):
         reason = f"{service.role} '{service.class_name}' serve() ended without shutdown"
     else:
-        reason = f"{service.role} '{service.class_name}' crashed: {type(exc).__name__}"
+        reason = f"{service.role} '{service.class_name}' crashed: {failure_type_name(exc)}"
     hassette.record_fatal_reason(reason)
     request_shutdown(hassette, reason)
     hassette.report_failure(service, exc, note=f"{reason}; shutting down Hassette")

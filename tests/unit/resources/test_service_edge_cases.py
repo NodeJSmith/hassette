@@ -21,7 +21,7 @@ from unittest.mock import AsyncMock
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.exceptions import FatalError, RestartRefusedError
+from hassette.exceptions import FatalError, ResourceFailedError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import start
 from hassette.resources.service import Service
@@ -124,7 +124,7 @@ class TestServiceInitializeDependencyFailure:
         hassette = build_hassette()  # hassette.children defaults to []
         svc = ServiceWithDep(hassette)
 
-        with pytest.raises(RuntimeError, match="_DepType"):
+        with pytest.raises(ResourceFailedError, match="_DepType"):
             await svc.initialize()
 
         assert svc.status == ResourceStatus.FAILED
@@ -382,10 +382,10 @@ class TestServiceResistantServeNeverReplaced:
             assert outcome.is_restart_safe is False
             assert svc.shutdown_outcome is outcome
 
-            with pytest.raises(RestartRefusedError):
+            with pytest.raises(ResourceFailedError, match="RestartRefusedError"):
                 start(svc)
 
-            with pytest.raises(RestartRefusedError):
+            with pytest.raises(ResourceFailedError, match="RestartRefusedError"):
                 await svc.initialize()
 
             assert svc._serve_task is old_task, "no replacement serve() task may ever be created after refusal"

@@ -1,6 +1,8 @@
 import traceback
 from textwrap import indent
 
+from hassette.exceptions import ResourceFailedError
+
 
 def get_traceback_string(exception: BaseException) -> str:
     """Get a formatted traceback string from an exception."""
@@ -15,14 +17,32 @@ def safe_str(exception: BaseException) -> str:
         return "<str() failed>"
 
 
+def unwrap_failure(exception: BaseException) -> BaseException:
+    """Return the root exception of an already-reported lifecycle failure, or ``exception`` itself.
+
+    A lifecycle front door raises ``ResourceFailedError`` wrapping the exception that actually failed. Records
+    (status events, outcome and startup reasons, execution rows) describe that root exception, as they did before
+    the wrapper existed, so every helper that turns an exception into a record or a string calls this first.
+    """
+    return exception.original if isinstance(exception, ResourceFailedError) else exception
+
+
+def failure_type_name(exception: BaseException) -> str:
+    """The type name a record shows for ``exception``: its root's, for an already-reported lifecycle failure."""
+    return type(unwrap_failure(exception)).__name__
+
+
 def exception_message(exception: BaseException) -> str:
     """Return ``str(exception)`` followed by each of its ``__notes__`` on its own line.
+
+    An already-reported lifecycle failure is described by its root exception (``unwrap_failure()``).
 
     ``str()`` leaves out notes added with ``add_note()``, which is where context such as a store key lives (the
     store's typed reads add one). Use this wherever an exception becomes a recorded message. Empty parts are
     skipped, so an exception with no message and no notes still returns ``""`` for callers' fallbacks. A
     ``__str__`` that raises becomes ``safe_str()``'s placeholder, so recording a failure can't fail on its message.
     """
+    exception = unwrap_failure(exception)
     parts = [safe_str(exception), *(str(note) for note in getattr(exception, "__notes__", ()))]
     return "\n".join(part for part in parts if part)
 

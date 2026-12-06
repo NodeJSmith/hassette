@@ -19,11 +19,12 @@ from hassette_wire import ResourceStatus
 
 from hassette.core.failure_report import report_when_done
 from hassette.events import HassetteServiceEvent
-from hassette.exceptions import LifecycleReentryError, RestartRefusedError
+from hassette.exceptions import LifecycleReentryError, ResourceFailedError, RestartRefusedError
 from hassette.resources.mixins import LifecycleMixin
 from hassette.resources.shutdown_deadline import elapsed_since, format_bound, shutdown_hook_bound
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome, merge_outcomes
 from hassette.types.enums import TERMINAL_STATUSES
+from hassette.utils.exception_utils import failure_type_name
 
 if typing.TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -133,8 +134,8 @@ def start(resource: LifecycleMixin) -> asyncio.Task[None] | None:
     ``create_lifecycle_task()`` (see its docstring), which requires a running loop on the calling
     thread. Unlike ``spawn()``'s cross-thread path, this is pure fire-and-forget: the
     calling thread has already returned by the time the re-dispatched call actually runs, so a
-    ``RestartRefusedError`` raised at that point cannot propagate back to it; the refusal is
-    reported where it is raised, like every refusal.
+    refusal raised at that point cannot propagate back to it; the refusal is reported where it
+    is raised, like every refusal.
 
     ``loop_thread_id`` is ``None`` before ``run_forever()`` captures it -- only redispatches when
     positively known to be on a different thread, rather than treating "unknown" as "different."
@@ -146,12 +147,12 @@ def start(resource: LifecycleMixin) -> asyncio.Task[None] | None:
     Returns:
         The task the current initialization attempt runs on, so a caller can join the attempt
         without starting a new one: the joiner this call spawned, the one a previous call left
-        pending, or the in-flight ``_init_task``. Each raises the attempt's exception when it
-        fails, already reported. ``None`` only on cross-thread redispatch, where no task exists yet.
+        pending, or the in-flight ``_init_task``. Each raises ``ResourceFailedError`` when the
+        attempt fails, already reported. ``None`` only on cross-thread redispatch, where no task exists yet.
 
     Raises:
-        RestartRefusedError: The last shutdown left work that may still be running. Reported before it is
-            raised, so a caller doesn't report it again.
+        ResourceFailedError: The last shutdown left work that may still be running. Its ``original`` is the
+            ``RestartRefusedError`` carrying the stored outcome. Reported before it is raised.
     """
     if redispatch_to_loop_thread(resource, start, "start"):
         return None
@@ -177,8 +178,8 @@ def start(resource: LifecycleMixin) -> asyncio.Task[None] | None:
 
     resource.lifecycle_logger.debug("%s starting", resource.unique_name)
     joiner = create_lifecycle_task(resource.initialize(), name=f"resource:start:{resource.unique_name}")
-    # Everything the joiner can raise was reported where it was raised (the attempt, or the refusal in
-    # coordinate_initialize()), so a fire-and-forget start() only needs the exception marked retrieved.
+    # The joiner raises only ResourceFailedError (the attempt's, or the refusal in coordinate_initialize()),
+    # already reported, so a fire-and-forget start() only needs the exception marked retrieved.
     joiner.add_done_callback(mark_exception_retrieved)
     resource._pending_start_task = joiner
 
@@ -235,8 +236,8 @@ def cancel(resource: LifecycleMixin) -> None:
 def redispatch_to_loop_thread(resource: LifecycleMixin, fn: "Callable[[LifecycleMixin], object]", label: str) -> bool:
     """Schedule ``fn(resource)`` on the event loop thread when called from any other thread.
 
-    Fire-and-forget: the calling thread does not wait. The one exception ``fn`` raises by design, a
-    ``RestartRefusedError`` from ``start()``, was reported where it was raised and is dropped here.
+    Fire-and-forget: the calling thread does not wait. The one exception ``fn`` raises by design, the
+    ``ResourceFailedError`` for ``start()``'s refusal, was reported where it was raised and is dropped here.
     Anything else is a bug and reaches the loop's callback exception handler. Calls are queued through
     ``call_soon_threadsafe``, so redispatches from one thread run in the order they were submitted.
 
@@ -260,7 +261,7 @@ def redispatch_to_loop_thread(resource: LifecycleMixin, fn: "Callable[[Lifecycle
     def _run_on_loop_thread() -> None:
         try:
             fn(resource)
-        except RestartRefusedError:
+        except ResourceFailedError:
             resource.lifecycle_logger.debug(
                 "%s: %s() refused after re-dispatch onto the loop thread", resource.unique_name, label
             )
@@ -310,7 +311,7 @@ async def handle_failed(resource: LifecycleMixin, exception: BaseException) -> N
             "%s already terminal (%s); not marking FAILED: %s",
             resource.unique_name,
             resource.status,
-            type(exception).__name__,
+            failure_type_name(exception),
             stacklevel=2,
         )
         return
@@ -392,33 +393,38 @@ async def send_failure_status(resource: LifecycleMixin, status: ResourceStatus, 
         resource.hassette.report_failure(resource, status_exc, note=f"emitting its {status} status event raised")
 
 
-async def fail_attempt(resource: LifecycleMixin, exception: Exception) -> None:
-    """Report a failure of ``resource``'s own initialization work, then transition it to FAILED.
+async def fail_attempt(resource: LifecycleMixin, exception: Exception) -> ResourceFailedError:
+    """Report an init attempt's failure, transition ``resource`` to FAILED, and return the error to raise.
 
-    The one reporter of an init attempt's failure: ``_initialize_body()`` calls it from the catch around the
-    resource's own steps (not around its children's ``initialize()`` calls, which report their own failures).
+    ``_initialize_body()`` raises what it returns from the one catch around the whole attempt. Reporting and
+    converting happen here together, so the attempt's task, and every caller of ``initialize()``, ends with an
+    already-reported ``ResourceFailedError`` chained from ``exception``. When ``exception`` is itself one (a child's
+    ``initialize()``, or a hook that awaited another resource's front door), the failure channel logs one WARNING
+    naming that resource instead of a second traceback.
     """
     resource.hassette.report_failure(resource, exception)
     await handle_failed(resource, exception)
+    return ResourceFailedError(resource.unique_name, "initialize", exception)
 
 
-def refuse_restart(resource: LifecycleMixin, outcome: ShutdownOutcome) -> RestartRefusedError:
-    """Report and return the ``RestartRefusedError`` for ``resource``, for its admission check to raise.
+def refuse_restart(resource: LifecycleMixin, outcome: ShutdownOutcome) -> ResourceFailedError:
+    """Report a ``RestartRefusedError`` for ``resource`` and return the ``ResourceFailedError`` to raise.
 
-    The refusal is raised before any attempt exists, so nothing else reports it: the front door that raises it
-    is its reporter, and callers of ``start()``/``initialize()`` never report what they receive.
+    The refusal is raised before any attempt exists, so the front door that raises it is its reporter: the plain
+    ``RestartRefusedError`` is reported here at ERROR, and the returned wrapper (chained from it, ``original`` set
+    to it) tells every receiving site it was already reported.
     """
-    exc = RestartRefusedError(resource.unique_name, outcome)
-    resource.hassette.report_failure(resource, exc)
-    return exc
+    refusal = RestartRefusedError(resource.unique_name, outcome)
+    resource.hassette.report_failure(resource, refusal)
+    return ResourceFailedError(resource.unique_name, "initialize", refusal)
 
 
 def mark_exception_retrieved(task: asyncio.Task[Any]) -> None:
     """Done-callback that marks ``task``'s exception retrieved without reporting it.
 
     For a lifecycle task whose failure was already reported where it happened (the init attempt, a ``start()``
-    joiner). Lifecycle tasks bypass TaskBucket ownership, so an unretrieved exception would otherwise reach
-    asyncio's "exception was never retrieved" log when the task is collected.
+    joiner, the shutdown coordinator). Lifecycle tasks bypass TaskBucket ownership, so an unretrieved exception
+    would otherwise reach asyncio's "exception was never retrieved" log when the task is collected.
     """
     if not task.cancelled():
         task.exception()
@@ -495,8 +501,8 @@ async def coordinate_initialize(resource: LifecycleMixin) -> None:
         init_task = create_lifecycle_task(
             resource._initialize_body(), name=f"resource:initialize:{resource.unique_name}"
         )
-        # The body reports its own failures (fail_attempt()); a caller that stops waiting still needs the
-        # exception marked retrieved.
+        # The body reports its own failures and ends with ResourceFailedError (fail_attempt()); a caller that
+        # stops waiting still needs the exception marked retrieved.
         init_task.add_done_callback(mark_exception_retrieved)
         resource._init_task = init_task
 
@@ -614,7 +620,7 @@ async def _run_shutdown_coordinator(resource: "LifecycleMixin") -> ShutdownOutco
         except Exception as exc:
             # Reported by the body task's report_when_done() (installed above), which also covers a body that
             # fails after its coordinator has been walked away from.
-            outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown body raised {type(exc).__name__}")
+            outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown body raised {failure_type_name(exc)}")
 
         if pending_initializer is not None:
             outcome = merge_outcomes(outcome, ShutdownOutcome(still_running=(pending_initializer,)))
@@ -629,19 +635,20 @@ async def _run_shutdown_coordinator(resource: "LifecycleMixin") -> ShutdownOutco
         # every joined caller gets that outcome instead of CancelledError.
         return existing  # noqa: ASYNC104
     except Exception as exc:
-        # Anything else escaping the try body (observing the initializer, requesting shutdown,
-        # reading a config value) makes the outcome INCOMPLETE, not a bare crash -- mirrors how
-        # a raising shutdown body is turned into an INCOMPLETE outcome above rather than
-        # left to propagate silently, so the "a completed attempt always produces an outcome"
-        # invariant coordinate_initialize() relies on for its RestartRefusedError guard holds
-        # even when the coordinator itself fails outside the body. The coordinator task's report_when_done()
-        # (installed in coordinate_shutdown()) reports the exception; this branch only records the outcome.
-        outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown coordinator raised {type(exc).__name__}")
+        # Anything else escaping the try body (observing the initializer, requesting shutdown, reading a config
+        # value) makes the outcome INCOMPLETE, as a raising shutdown body does above, so the "a completed attempt
+        # always produces an outcome" invariant coordinate_initialize()'s restart refusal relies on holds even when
+        # the coordinator fails outside the body.
+        #
+        # This branch is the failure's one reporter: it reports, then raises the already-reported
+        # ResourceFailedError to every caller.
+        outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown coordinator raised {failure_type_name(exc)}")
         existing = resource._shutdown_outcome
         if existing is not None:
             outcome = merge_outcomes(existing, outcome)
         resource._shutdown_outcome = outcome
-        raise
+        resource.hassette.report_failure(resource, exc)
+        raise ResourceFailedError(resource.unique_name, "shutdown", exc)  # noqa: B904 — the constructor chains it
 
     # A retained body task (or a concurrent _force_terminal() call) may already have stored
     # an outcome on this attempt (e.g. a forced terminal) before this point is reached. Merge
@@ -686,7 +693,9 @@ async def coordinate_shutdown(resource: LifecycleMixin) -> ShutdownOutcome:
         task = create_lifecycle_task(
             _run_shutdown_coordinator(resource), name=f"resource:shutdown:{resource.unique_name}"
         )
-        report_when_done(task, resource)
+        # The coordinator reports its own failure (its outer except); callers that stop waiting still need the
+        # exception marked retrieved.
+        task.add_done_callback(mark_exception_retrieved)
         resource._shutdown_task = task
     elif task.done():
         await _cancel_pending_start(resource)

@@ -222,8 +222,15 @@ Out of scope: non-lifecycle failures. Report sites keep reporting the exceptions
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+- `ResourceFailedError.__init__` takes the exception it is converting, sets `__cause__` to it, and stores its `.original` when that is itself a `ResourceFailedError` (D1's "carried forward"). Every conversion site passes the exception it caught, unchanged, so one place holds both the nesting and the chaining rule. This also serves the sites that return the wrapper for a front door to raise (`refuse_restart()`, D6's helper), and `fail_attempt()` returns its wrapper the same way, raised by the init body as `raise await fail_attempt(self, exc)`.
+- The type builds its message with its own `str()` fallback rather than `safe_str()`: `hassette.exceptions` imports nothing from `hassette.utils`, whose package `__init__` imports modules that import `hassette.exceptions`.
+- D3's WARNING reads `"<owner> failed: <failed resource> failed to <operation> (<original type>)"`, plus `"; <note>"` when the site gave one, so 171 D1's parent-names-child line keeps its shape.
+- D6's "other failed children" go in the new instance's message through a keyword `detail=` on the constructor (`children_failed_error()` in `operations.py`), not as an `add_note()`, matching the ledger's "in its message".
+- Type-name record and reason sites call one helper, `failure_type_name()` (`exception_utils.py`), and message sites rely on `exception_message()` unwrapping itself. That covers D4's listed sites plus three it didn't name: the `cleanup()` and `_on_children_stopped()` reasons in `Resource._shutdown_body()`, the coordinator's shutdown-body reason, and the app lifecycle telemetry row's `exception_type` (`core/telemetry/lifecycle_rows.py`).
+- The app registry's FAILED entry unwraps for its stored traceback (`error_traceback`), alongside its message, which `exception_message()` already unwraps. `get_traceback_string()` itself doesn't unwrap: it also formats log records, where the wrapper's chain shows the hops.
+- `docs/pages/testing/harness.md` is unchanged: its startup-failure section reads the sink's originals (Assumed), and `HassetteHarness` setup failures aren't documented there.

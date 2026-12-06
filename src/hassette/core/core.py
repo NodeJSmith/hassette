@@ -526,8 +526,9 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """Report a failure of work ``owner`` owns: one ERROR with traceback, then ``failure_sink``.
 
         Every site that absorbs a failure reports it here instead of logging it, passing its context as
-        ``note``. Never raises and never awaits. Each call is a report: a failure path has one reporter, by where
-        its catch sits (rule in ``hassette.core.failure_report``).
+        ``note``. Never raises and never awaits. A ``ResourceFailedError`` was already reported where it was raised,
+        so it gets one WARNING and no sink call; anything else is a new report (rule in
+        ``hassette.core.failure_report``).
         """
         deliver_failure(self, owner, exc, note=note)
 
