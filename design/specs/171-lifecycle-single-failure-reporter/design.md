@@ -1,7 +1,7 @@
 # Design: One Reporter per Lifecycle Failure Path
 
 **Date:** 2026-12-05
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4660
 **Prior art:** design/research/2026-12-05-lifecycle-failure-single-reporter/prior-art.md
@@ -201,7 +201,7 @@ Out of scope: the non-lifecycle report sites (bus, scheduler, command executor, 
 
 - [x] Implementation and tests committed
 - [x] Docs: none needed on the docs site. `task-bucket.md`'s "logged once" and "receives each failure once" still hold and never claimed the channel de-duplicates. In-code statements, `REVIEW.md` and `.claude/rules/resource-lifecycle.md` updated.
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - Shared helpers in `lifecycle.py`: `fail_attempt()` (report, then `handle_failed()`) is D1's catch body in both `_initialize_body` methods; `refuse_restart()` builds and reports D4's refusal for both admission checks; `mark_exception_retrieved()` is the retrieve-only done-callback on the init task and `start()` joiners. One definition each instead of four or two copies.
