@@ -318,15 +318,13 @@ async def test_drop_newest_does_not_perturb_dispatch_idle() -> None:
 async def test_queued_factory_rejected_at_drain_releases_its_dispatch_slot() -> None:
     """A queued invocation whose spawn is rejected at drain time still frees its slot (#1805).
 
-    ``ExecutionModeGuard.drain_next`` drops a factory whose spawn raises (a sealed TaskBucket
-    during teardown) and keeps draining. Without the bridge resolving that factory's completion
+    ``ExecutionModeGuard.drain_next`` drops a factory whose spawn raises (a cross-thread spawn
+    timing out, say) and keeps draining. Without the bridge resolving that factory's completion
     future, the queued trigger's dispatch task parks forever holding one of the
     ``max_concurrent_dispatches`` permits — a silent, permanent capacity leak.
     """
     svc = make_bus_service(max_concurrent_dispatches=2)
 
-    # A real TaskBucket, so the rejection this test hinges on is the production sealed-spawn
-    # path rather than a stand-in that could drift from it.
     handler_bucket = TaskBucket(make_mock_hassette(), sync_executor=Mock(spec=SyncExecutor))
 
     listener = create_listener(
@@ -356,9 +354,13 @@ async def test_queued_factory_rejected_at_drain_releases_its_dispatch_slot() -> 
     await wait_for(lambda: len(listener.invoker.guard.pending) >= 1)
     assert svc._dispatch_semaphore.locked(), "both permits are held while one trigger is queued"
 
-    # Seal the handler bucket, then let the running invocation finish: drain_next pops the
-    # queued factory and its spawn is rejected.
-    handler_bucket.seal()
+    # Make the handler bucket's spawn fail, then let the running invocation finish: drain_next
+    # pops the queued factory and its spawn raises.
+    def failing_spawn(coro, *, name=None):  # noqa: ARG001
+        coro.close()
+        raise RuntimeError("cross-thread spawn timed out")
+
+    handler_bucket.spawn = failing_spawn  # pyright: ignore[reportAttributeAccessIssue]
     gate.set()
 
     await asyncio.wait_for(svc.await_dispatch_idle(timeout=TEST_TIMEOUT), timeout=TEST_TIMEOUT)

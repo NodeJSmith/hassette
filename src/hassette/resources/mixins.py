@@ -15,7 +15,7 @@ class _TaskBucketP(Protocol):
     def spawn(self, coro: CoroLikeT, *, name: str | None = None) -> asyncio.Task: ...
     def cancel_all_sync(self) -> None: ...
     async def cancel_all(self, *, timeout: float | None = None) -> "tuple[str, ...]": ...
-    def reopen(self) -> None: ...
+    def reset_for_restart(self) -> None: ...
 
 
 class _LifecycleConfigP(Protocol):
@@ -34,6 +34,7 @@ class _HassetteP(Protocol):
     loop_thread_id: int | None
 
     async def send_event(self, event: Any) -> None: ...
+    def report_failure(self, owner: Any, exc: BaseException, *, note: str | None = None) -> None: ...
 
 
 # shim for typing only - LifecycleMixin needs these attributes to be present
@@ -76,20 +77,6 @@ class LifecycleMixin(_LifecycleHostP):
     Authoritative: every initialization path (``start()`` and a direct ``initialize()``)
     is tracked by this single task. Concurrent initialization callers join this task rather than
     each starting their own attempt.
-    """
-
-    _last_error_logged: BaseException | None = None
-    """The exception the lifecycle most recently logged at ERROR with its traceback.
-
-    Set by ``handle_failed()`` and by the lifecycle tasks' exception observers, only when they log at
-    ERROR; cleared when a new initialization attempt starts. An observer whose task raised this same
-    object logs it at DEBUG instead (see ``_install_exception_observer()``). That dedupes an
-    initialization failure across ``handle_failed()``, the coordinator's observer, and ``start()``'s
-    joiner observer: the coordinator's observer is registered on ``_init_task`` before the joiner's
-    ``asyncio.shield()`` and so always runs first. It covers only these lifecycle logs, not
-    ``AppLifecycleService.initialize_instances()``'s own ERROR, and remembers one exception: a
-    different ERROR log on the same resource between two observers of one failure lets the second
-    log it again.
     """
 
     _pending_start_task: asyncio.Task | None = None

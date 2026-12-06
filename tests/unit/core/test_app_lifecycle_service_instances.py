@@ -24,6 +24,7 @@ from hassette.resources.shutdown_deadline import deadline_in
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome, merge_outcomes
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
+from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.testing import EventCapture
 from hassette.types import Topic
 from tests.support.app_registry_helpers import seed_failed, seed_running
@@ -31,7 +32,7 @@ from tests.support.factories import make_mock_parent
 from tests.support.helpers import noop
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.outcomes import AnyNameOutcomes
-from tests.support.task_buckets import sealed_fallback_task_factory
+from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE, stopped_fallback_task_factory
 
 from .conftest import (
     app_state_payloads,
@@ -394,7 +395,7 @@ class TestShutdownInstanceEntryDeadline:
         assert write.kwargs["needs_restart"] is not None
 
     # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
-    async def test_a_raised_hook_still_reports_stopped(
+    async def test_a_raised_hook_reports_a_failed_stop_that_allows_restart(
         self,
         real_registry_service: AppLifecycleService,
         mock_app_instance: AsyncMock,
@@ -402,16 +403,24 @@ class TestShutdownInstanceEntryDeadline:
         event_capture: EventCapture,
     ) -> None:
         # dup-ignore-end
-        """Only a timed-out stop is FAILED here; a hook that raised is evidence on the outcome, not a timeout."""
+        """A shutdown hook that raised is a failed stop (FAILED, outcomes.failed), still restart-safe (spec 170 D9)."""
         event_capture.install(mock_hassette)
         seed_running(real_registry_service.registry, "test_app", mock_app_instance)
         mock_app_instance.shutdown = AsyncMock(return_value=ShutdownOutcome(ShutdownResult.FAILED, reason="hook"))
+        outcomes = AnyNameOutcomes()
 
-        await real_registry_service.shutdown_instance(mock_app_instance, outcomes=AnyNameOutcomes())
+        await real_registry_service.shutdown_instance(mock_app_instance, outcomes=outcomes)
 
-        assert app_state_payloads(event_capture, ResourceStatus.FAILED) == []
-        [stopped] = app_state_payloads(event_capture, ResourceStatus.STOPPED)
-        assert stopped.previous_status is ResourceStatus.RUNNING
+        assert app_state_payloads(event_capture, ResourceStatus.STOPPED) == []
+        [failed] = app_state_payloads(event_capture, ResourceStatus.FAILED)
+        assert failed.previous_status is ResourceStatus.RUNNING
+        assert failed.needs_restart is None
+        [outcome] = outcomes.snapshot()
+        assert (outcome.instance_name, outcome.result, outcome.needs_restart) == (
+            "test_instance",
+            OutcomeResult.FAILED,
+            False,
+        )
 
 
 class TestShutdownInstances:
@@ -521,19 +530,20 @@ class TestShutdownAll:
         app1.shutdown.assert_awaited_once()
         app2.shutdown.assert_awaited_once()
 
-    async def test_stops_apps_when_the_loops_fallback_bucket_is_sealed(
-        self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock
+    async def test_stops_apps_without_a_task_in_the_stopped_fallback_bucket(
+        self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """App stops still run at exit, when the root's sealed TaskBucket is the loop's task-factory fallback."""
+        """App stops run at exit, once the root's TaskBucket (the loop's fallback) has stopped, with no task there."""
         app1 = make_mock_app_instance(instance_name="app1")
         app2 = make_mock_app_instance(instance_name="app2")
         set_registry_apps(mock_registry, {"app1": {"app1": app1}, "app2": {"app2": app2}})
 
-        with sealed_fallback_task_factory():
+        with stopped_fallback_task_factory():
             await lifecycle_service.shutdown_all()
 
         app1.shutdown.assert_awaited_once()
         app2.shutdown.assert_awaited_once()
+        assert LATE_ARRIVAL_MESSAGE not in caplog.text
 
     async def test_clears_registry(self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock) -> None:
         """Calls registry.clear_all() after shutdown."""

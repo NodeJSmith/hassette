@@ -39,24 +39,26 @@ async def _start_module_harness(harness: HassetteHarness, request: pytest.Fixtur
     pytest-asyncio resumes a ``yield``-based async-generator fixture's teardown by creating
     a brand-new Task on the shared (session-scoped) event loop. If a test running against
     this harness triggers a real ``hassette.shutdown()``, the loop's task factory -- installed by
-    ``HassetteHarness.start()`` and still pointing at this harness's now-sealed root TaskBucket --
-    rejects that very Task-creation call before ``HassetteHarness.stop()`` (which itself correctly
-    restores the previous task factory in its own ``finally`` block) ever gets a chance to run.
-    Because that loop is shared for the rest of the pytest-xdist worker's session, every later
-    test on the worker then fails the same way, regardless of which module it lives in.
+    ``HassetteHarness.start()`` and still pointing at this harness's root TaskBucket, whose owner
+    has stopped -- routes that very Task into the stopped bucket before ``HassetteHarness.stop()``
+    (which restores the previous loop hooks in its own ``finally`` block) ever gets a chance to run.
+    Because that loop is shared for the rest of the pytest-xdist worker's session, later tests on
+    the worker would inherit the stopped instance's task factory and exception handler.
 
     A synchronous ``request.addfinalizer()`` callback sidesteps this: it restores the task
-    factory that ``HassetteHarness.start()`` saved (``harness._previous_task_factory``)
-    *before* calling ``loop.run_until_complete()``, so that call's own internal Task
-    creation (via ``ensure_future()``) is safe, and only then drives ``harness.stop()``
-    (which redundantly re-restores the same factory, harmlessly) plus the config reload.
+    factory that ``HassetteHarness.start()`` saved *before* calling ``loop.run_until_complete()``,
+    so that call's own internal Task creation (via ``ensure_future()``) is safe, and only then
+    drives ``harness.stop()`` plus the config reload. The exception handler stays installed until
+    ``stop()`` has collected unretrieved task failures, then ``stop()`` restores it.
     """
     await harness.start()
     loop = asyncio.get_running_loop()
 
     def _teardown() -> None:
         # Order matters: restore the task factory before anything that might create a new
-        # Task, including run_until_complete()'s own ensure_future() call.
+        # Task, including run_until_complete()'s own ensure_future() call. The exception handler stays
+        # installed so stop()'s collection of unretrieved task failures still reaches the harness; stop()
+        # restores it afterwards.
         loop.set_task_factory(harness._previous_task_factory)
         loop.run_until_complete(harness.stop())
         harness.config.reload()

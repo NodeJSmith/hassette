@@ -24,14 +24,6 @@ STOPPING = ResourceStatus.STOPPING
 STOPPED = ResourceStatus.STOPPED
 NOT_STARTED = ResourceStatus.NOT_STARTED
 
-# Deeper than the exception_utils.get_short_traceback default (1): init failures often
-# surface several frames deep (anyio.fail_after -> on_initialize -> nested awaits), and a
-# single frame is rarely enough to show the app's own code rather than just anyio internals.
-# Passed as a negative limit (see call sites below) so traceback.format_exc keeps the frames
-# closest to the raise — the app author's own code — instead of the frames closest to this
-# module's try block.
-INIT_FAILURE_TRACEBACK_LIMIT = 5
-
 # Per-manifest upsert timeout. A failed write degrades one app's dashboard row — it must
 # never block app startup or a hot-reload. See design doc "Persist trigger".
 MANIFEST_UPSERT_TIMEOUT_SECONDS = 5.0

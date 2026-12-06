@@ -100,7 +100,7 @@ class WriteQueue:
         self.worker = create_lifecycle_task(
             run_write_queue_worker(self, queue), name=f"write_worker:{self.owner.unique_name}"
         )
-        self.worker.add_done_callback(lambda task: log_worker_exit(self, task))
+        self.worker.add_done_callback(lambda task: report_worker_exit(self, task))
 
     def record_progress(self) -> None:
         """Count one unit of write work the owner finished outside a queued job, such as a committed batch."""
@@ -213,8 +213,8 @@ class WriteQueue:
         # runs first would otherwise win the slot every time under a fire-and-forget storm.
         self.waiting_submits += 1
         try:
-            # asyncio.timeout, not wait_for: the session finalize submits after the TaskBucket seal
-            # (see "No implicit task creation at exit" in .claude/rules/resource-lifecycle.md)
+            # asyncio.timeout, not wait_for: the session finalize submits after the root's task-cancel
+            # stage (see "No implicit task creation at exit" in .claude/rules/resource-lifecycle.md)
             async with asyncio.timeout(timeout):
                 await queue.put((coro, future))
         except TimeoutError:
@@ -333,28 +333,28 @@ async def run_write_queue_worker(write_queue: WriteQueue, queue: "asyncio.Queue[
             if future is not None and not future.done():
                 future.set_exception(exc)
             else:
-                write_queue.logger.exception("Unhandled error in enqueued DB write")
+                write_queue.owner.hassette.report_failure(
+                    write_queue.owner, exc, note="raised by an enqueued DB write nobody awaits"
+                )
         finally:
             write_queue.executing_future = None
             queue.task_done()
 
 
-def log_worker_exit(write_queue: WriteQueue, task: "asyncio.Task[None]") -> None:
-    """Log an unhandled exception from ``write_queue.worker``.
+def report_worker_exit(write_queue: WriteQueue, task: "asyncio.Task[None]") -> None:
+    """Report an unhandled exception from ``write_queue.worker`` through the failure channel.
 
-    The worker bypasses TaskBucket entirely (see ``WriteQueue.start()``), so ``TaskBucket.add()``'s own done
-    callback -- the only other place a worker crash gets logged and forwarded to the installed exception
-    recorders -- never runs for it. Without this callback, a worker crash (e.g. a ``ValueError`` from
-    ``queue.task_done()``) would go completely unlogged, and every later ``submit()`` would sit out its full queue
+    The worker bypasses TaskBucket entirely (see ``WriteQueue.start()``) and the write queue holds it, so the
+    loop exception handler never sees its failure. Without this callback, a worker crash (e.g. a ``ValueError``
+    from ``queue.task_done()``) would go unreported, and every later ``submit()`` would sit out its full queue
     timeout awaiting a future no worker will ever resolve.
     """
     if task.cancelled():
         return
     exc = task.exception()
     if exc is not None:
-        write_queue.logger.error(
-            "DB write worker for %s exited unexpectedly", write_queue.owner.unique_name, exc_info=exc
-        )
+        owner = write_queue.owner
+        owner.hassette.report_failure(owner, exc, note=f"the DB write worker for {owner.unique_name} exited")
 
 
 def detach_write_queue(write_queue: WriteQueue) -> "asyncio.Queue[WriteQueueItem] | None":

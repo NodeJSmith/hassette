@@ -6,13 +6,16 @@ Provides :func:`make_mock_hassette` (internal test-suite helper) and
 
 import asyncio
 import atexit
+import logging
 import shutil
 import tempfile
 import threading
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock, seal
 
+from hassette.core.failure_report import deliver_failure
 from hassette.core.pipeline_counters import PipelineCounters
 from hassette.logging_ import LogIdentity
 from hassette.testing.config import TEST_WS_URL, make_test_config
@@ -61,6 +64,10 @@ def make_mock_hassette(
         - ``.config``: real :class:`~hassette.config.config.HassetteConfig` instance
         - ``.ready_event``, ``.shutdown_event``: :class:`asyncio.Event` instances
         - ``.report_service_failure``: :class:`~unittest.mock.Mock`, a synchronous no-op
+        - ``.report_failure``: :class:`~unittest.mock.Mock` wrapping the real failure channel
+          (logs once through the owner's lifecycle logger); ``.failure_sink`` is ``None``
+        - ``.lifecycle_logger``: the ``hassette`` logger, and ``.unique_name``: ``"Hassette"``, which the failure
+          channel reads when the root is the owner
         - ``.event_streams_closed``: ``False``
         - ``.loop_thread_id``: current thread ident
         - ``.loop``: running event loop (or ``None`` if ``set_loop=False``)
@@ -125,6 +132,9 @@ def make_mock_hassette(
     # Service failure reports — a synchronous no-op, like the harness's. Sealed, an unconfigured
     # attribute raises; unsealed, AsyncMock would return an unawaited coroutine.
     hassette.report_service_failure = Mock(return_value=None)
+    # The real failure channel, so sites still log their one ERROR; a Mock so tests can assert on reports.
+    hassette.failure_sink = None
+    hassette.report_failure = Mock(side_effect=partial(deliver_failure, hassette))
 
     # Event stream state
     hassette.event_streams_closed = False
@@ -202,6 +212,10 @@ def make_mock_hassette(
     # _create_task_bucket reads `hassette.sync_executor` unconditionally, so sealed
     # mocks need it stubbed or every TaskBucket construction raises AttributeError.
     hassette.sync_executor = None
+
+    # Root ownership (bucket_owner of a parentless bucket) makes deliver_failure read these from the root.
+    hassette.lifecycle_logger = logging.getLogger("hassette")
+    hassette.unique_name = "Hassette"
 
     if sealed:
         seal(hassette)

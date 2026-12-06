@@ -32,6 +32,7 @@ from hassette.scheduler import Scheduler
 from hassette.testing import wait_for
 from hassette.types.types import RawAppDict
 from hassette.utils.app_utils import find_unconfigured_app_classes, suggested_app_key
+from tests.support.task_buckets import LoopHooks
 
 logger = logging.getLogger(__name__)
 
@@ -272,15 +273,12 @@ async def startup_context(
     hassette = Hassette(config)
     hassette.wire_services()
     loop = asyncio.get_running_loop()
-    # Capture the factory before run_forever() installs its own (Hassette.run_forever() routes
-    # every new task through this instance's TaskBucket via loop.set_task_factory()). Restored
-    # unconditionally below — mirrors HassetteHarness._restore_context_and_loop() and
-    # tests/integration/conftest.py::hassette_instance, which close the same gap for the same
-    # reason: a shutdown that times out or gets force-cancelled can leave the loop routing
-    # create_task() through this instance's now-sealed TaskBucket, which crashes any later task
-    # creation on the shared session loop (e.g. pytest-asyncio's own async-generator teardown
-    # machinery) with "sealed and rejected new work".
-    previous_task_factory = loop.get_task_factory()
+    # Capture the loop hooks before run_forever() installs its own (a task factory routing every new task
+    # through this instance's TaskBucket, and an exception handler reporting to this instance). Restored
+    # unconditionally below, as HassetteHarness and tests/integration/conftest.py::hassette_instance do: a
+    # shutdown that times out or gets force-cancelled can leave both pointing at this stopped instance on
+    # the shared session loop.
+    previous_loop_hooks = LoopHooks.capture(loop)
     task = asyncio.create_task(hassette.run_forever())
     try:
         deadline = loop.time() + timeout
@@ -307,7 +305,7 @@ async def startup_context(
                     await hassette.shutdown()
             await asyncio.sleep(0)
         finally:
-            loop.set_task_factory(previous_task_factory)
+            previous_loop_hooks.restore(loop)
 
 
 async def in_own_context(phase: Callable[[], Coroutine[Any, Any, T]]) -> T:

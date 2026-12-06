@@ -41,6 +41,8 @@ def make_bus_service(
     svc.router = Router()
     task_bucket = MagicMock()
     task_bucket.spawn = MagicMock(side_effect=lambda coro, **_kw: asyncio.create_task(coro))
+    # The service is running; a truthy MagicMock here would make listeners built on it skip every invocation.
+    task_bucket.shutdown_stage_finished = False
     svc.task_bucket = task_bucket
     svc._duration_hold = DurationHoldManager(
         executor=svc._executor,

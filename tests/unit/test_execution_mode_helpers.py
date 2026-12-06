@@ -24,6 +24,7 @@ from hassette.execution_mode import (
     run_with_stall_watch,
     stall_threshold,
 )
+from hassette.types.enums import Outcome
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, prime_guard
 
 SHORT_STALL_THRESHOLD_SECONDS = 0.05
@@ -235,7 +236,9 @@ class TestRunThroughGuard:
         # can prove the SUPPRESSED call leaves no residue of its own future.
         pending_before_second = len(pending_done)
         second_task = asyncio.create_task(
-            run_through_guard(guard, spawn, pending_done, second_invoke, warn, "t2", no_timeout)
+            run_through_guard(
+                guard, spawn, pending_done, second_invoke, warn, "t2", no_timeout, owner_running=lambda: True
+            )
         )
         await asyncio.wait_for(second_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert not second_task.exception(), "second task raised unexpectedly"
@@ -264,7 +267,9 @@ class TestRunThroughGuard:
 
         # Third — queue is full; this should be DROPPED and return quickly.
         third = asyncio.create_task(
-            run_through_guard(guard, spawn, pending_done, invoke_dropped, MagicMock(), "d", no_timeout)
+            run_through_guard(
+                guard, spawn, pending_done, invoke_dropped, MagicMock(), "d", no_timeout, owner_running=lambda: True
+            )
         )
         await asyncio.wait_for(third, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
@@ -285,7 +290,9 @@ class TestRunThroughGuard:
             nonlocal completed
             completed = True
 
-        await run_through_guard(guard, spawn, pending_done, invoke, MagicMock(), "name", no_timeout)
+        await run_through_guard(
+            guard, spawn, pending_done, invoke, MagicMock(), "name", no_timeout, owner_running=lambda: True
+        )
 
         assert completed
         # After successful await, pending_done should be empty (future resolved via done-callback).
@@ -319,7 +326,9 @@ class TestRunThroughGuard:
             return asyncio.create_task(coro, name=name)
 
         pending_done: set[asyncio.Future[None]] = set()
-        await run_through_guard(guard, spawn, pending_done, invoke, MagicMock(), "my-task", no_timeout)
+        await run_through_guard(
+            guard, spawn, pending_done, invoke, MagicMock(), "my-task", no_timeout, owner_running=lambda: True
+        )
 
         assert len(spawn_calls) == 1
         assert spawn_calls[0]["name"] == "my-task"
@@ -334,12 +343,12 @@ class TestRunThroughGuard:
         guard = ExecutionModeGuard(ExecutionMode.QUEUED)
         pending_done: set[asyncio.Future[None]] = set()
 
-        sealed = False
+        rejecting = False
 
         def spawn(coro: Coroutine[Any, Any, None], *, name: str) -> asyncio.Task[None]:
-            if sealed:
-                coro.close()  # mirrors TaskBucket.spawn: close the rejected coroutine
-                raise RuntimeError("task bucket is sealed")
+            if rejecting:
+                coro.close()  # close the rejected coroutine so it is never "never awaited"
+                raise RuntimeError("spawn rejected")
             return asyncio.create_task(coro, name=name)
 
         async def invoke_queued() -> None:
@@ -349,9 +358,9 @@ class TestRunThroughGuard:
             guard, spawn, pending_done, invoke_queued=invoke_queued, hang_guard_timeout=HANG_GUARD_TIMEOUT_SECONDS
         )
 
-        # Seal, then let the running invocation finish so drain_next pops the queued factory
+        # Start rejecting, then let the running invocation finish so drain_next pops the queued factory
         # and its spawn is rejected.
-        sealed = True
+        rejecting = True
         primed.gate.set()
 
         await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
@@ -371,14 +380,62 @@ class TestRunThroughGuard:
 
         def spawn(coro: Coroutine[Any, Any, None], *, name: str) -> asyncio.Task[None]:  # noqa: ARG001
             coro.close()
-            raise RuntimeError("task bucket is sealed")
+            raise RuntimeError("spawn rejected")
 
         async def invoke() -> None:
             raise AssertionError("never reached")
 
-        with pytest.raises(RuntimeError, match="sealed"):
-            await run_through_guard(guard, spawn, pending_done, invoke, MagicMock(), "n", no_timeout)
+        with pytest.raises(RuntimeError, match="spawn rejected"):
+            await run_through_guard(
+                guard, spawn, pending_done, invoke, MagicMock(), "n", no_timeout, owner_running=lambda: True
+            )
 
+        assert len(pending_done) == 0
+
+    async def test_queued_invocation_skipped_once_owner_stopped(self) -> None:
+        """A queued invocation skipped once its owner stops returns OWNER_STOPPED, not parks."""
+        guard = ExecutionModeGuard(ExecutionMode.QUEUED)
+        spawn, tasks = make_spawn()
+        pending_done: set[asyncio.Future[None]] = set()
+        running = True
+
+        async def invoke_queued() -> None:
+            raise AssertionError("the queued invocation must not start after its owner stopped")
+
+        primed = await prime_guard(
+            guard,
+            spawn,
+            pending_done,
+            invoke_queued=invoke_queued,
+            owner_running=lambda: running,
+            hang_guard_timeout=HANG_GUARD_TIMEOUT_SECONDS,
+        )
+
+        running = False
+        primed.gate.set()
+
+        await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert primed.queued_task is not None
+        assert await asyncio.wait_for(primed.queued_task, timeout=HANG_GUARD_TIMEOUT_SECONDS) is Outcome.OWNER_STOPPED
+        assert len(tasks) == 1
+        assert len(pending_done) == 0
+        assert len(guard.pending) == 0
+
+    async def test_invocation_skipped_when_owner_stopped_before_start(self) -> None:
+        """An invocation whose owner stopped before the guard starts it returns ``Outcome.OWNER_STOPPED`` unspawned."""
+        guard = ExecutionModeGuard(ExecutionMode.RESTART)
+        spawn, tasks = make_spawn()
+        pending_done: set[asyncio.Future[None]] = set()
+
+        async def invoke() -> None:
+            raise AssertionError("never reached")
+
+        outcome = await run_through_guard(
+            guard, spawn, pending_done, invoke, MagicMock(), "n", no_timeout, owner_running=lambda: False
+        )
+
+        assert outcome is Outcome.OWNER_STOPPED
+        assert tasks == []
         assert len(pending_done) == 0
 
     async def test_drain_pending_done_resolves_queued_accepted_futures(self) -> None:
@@ -436,7 +493,9 @@ class TestSelfRelease:
             log.append("callback finished")
 
         dispatch = asyncio.create_task(
-            run_through_guard(guard, spawn, pending_done, invoke, MagicMock(), "self-release", no_timeout)
+            run_through_guard(
+                guard, spawn, pending_done, invoke, MagicMock(), "self-release", no_timeout, owner_running=lambda: True
+            )
         )
         await asyncio.wait_for(released.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         await asyncio.sleep(0)
@@ -470,7 +529,9 @@ class TestSelfRelease:
             await asyncio.Event().wait()
 
         dispatch = asyncio.create_task(
-            run_through_guard(guard, spawn, pending_done, invoke, MagicMock(), "self-release", no_timeout)
+            run_through_guard(
+                guard, spawn, pending_done, invoke, MagicMock(), "self-release", no_timeout, owner_running=lambda: True
+            )
         )
         await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         await asyncio.wait_for(release_task[0], timeout=HANG_GUARD_TIMEOUT_SECONDS)

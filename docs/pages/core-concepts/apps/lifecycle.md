@@ -35,6 +35,10 @@ Three hooks fire in order:
 
 `on_shutdown` is for releasing external resources the app allocated directly: open files, raw sockets, or third-party connections. `Bus` subscriptions, scheduled jobs, and [`task_bucket`](task-bucket.md) tasks are cleaned up automatically.
 
+Hooks run under the app's own task bucket. A task a hook starts, even with a raw `asyncio.create_task()`, belongs to the app and is cancelled when the app stops or reloads. A shutdown hook can create and await tasks.
+
+A shutdown hook that raises makes the stop `FAILED`, and the stop counts as failed in action outcomes. The app can still be restarted. Earlier versions reported such a stop as a successful one.
+
 Each hook gets [`shutdown_timeout_seconds`](../../operating/index.md#startup-and-shutdown-timeouts) before Hassette cancels it. The field sits under `[hassette.lifecycle]` in `hassette.toml` and defaults to 10 seconds. At process exit, apps stop concurrently, so one slow app never shortens another's hooks. A stop whose hook timed out is reported `FAILED` with a "timed out" reason, even when the hook ended as soon as it was cancelled. See [How shutdown is bounded](../../operating/index.md#how-shutdown-is-bounded) for the stage limits above each hook.
 
 !!! warning "Shutdown hooks must let cancellation through"

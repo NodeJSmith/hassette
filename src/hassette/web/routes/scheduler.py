@@ -9,7 +9,7 @@ from logging import getLogger
 from fastapi import APIRouter, Request
 from hassette_wire import JobSummary, JobTriggerResponse, ProblemCode
 
-from hassette.exceptions import JobRemovedError
+from hassette.exceptions import JobRemovedError, SchedulerStoppedError
 from hassette.types.types import APP_SOURCE_TIER
 from hassette.web.auth.trusted_proxies import peer_address_or_unknown
 from hassette.web.dependencies import SchedulerDep, SinceQuery, SourceTierQuery, TelemetryDep
@@ -60,7 +60,8 @@ async def trigger_job(job_id: int, scheduler_service: SchedulerDep, request: Req
     decided asynchronously by the job's existing guard and are not previewed here. Returns
     409 when the job has no live registration: never registered, or removed via
     ``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner shutdown, or
-    ``if_exists="replace"`` since the caller last saw it.
+    ``if_exists="replace"`` since the caller last saw it, or when the scheduler that owns it (the service, or
+    the job's app) has stopped.
 
     Manual submission never consumes, moves, or completes a pending automatic occurrence —
     a pending one-shot or recurring schedule still fires at its own time.
@@ -72,7 +73,8 @@ async def trigger_job(job_id: int, scheduler_service: SchedulerDep, request: Req
 
     try:
         scheduler_service.submit_job(job)
-    except JobRemovedError as exc:
+    except (JobRemovedError, SchedulerStoppedError) as exc:
+        # A stopped scheduler (the service, or the job's owning app) has no live registration to trigger.
         raise WebApiError(ProblemCode.JOB_NOT_REGISTERED, str(exc)) from exc
 
     LOGGER.info("Triggered job %s (%s) (source=%s)", job_id, job.name, peer_address_or_unknown(request))

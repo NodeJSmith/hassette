@@ -1,19 +1,19 @@
 # REVIEW.md — task_bucket/
 
-## PROTECT_TASK Context Var
-Does `make_task_factory` in `src/hassette/task_bucket/task_bucket.py` correctly
-handle the `PROTECT_TASK` context var? A task marked protected should not be
-tracked by any bucket's `cancel_all()` — does the factory skip tracking when
-`ctx.PROTECT_TASK.get()` is True and no explicit bucket is set?
+## Failure Criterion
+A bucket task's failure is reported only by the loop exception handler from
+`make_exception_handler` in `src/hassette/task_bucket/task_bucket.py`, which asyncio calls when a
+task whose exception nobody retrieved is garbage-collected. Does any change call `.exception()` or
+`.result()` on a bucket task in a done callback, keep a finished task referenced, or log a task's
+exception at the bucket? Each of those either reports a handled exception as a failure or hides an
+unhandled one from the handler. Does `owning_bucket` still read the owner `TaskBucket.add` recorded on the task before the
+context fallback? A weak mapping would be empty by the time the handler runs for a task collected through a cycle.
 
-## Sealed Bucket Coroutine Cleanup
-When `spawn()` in `src/hassette/task_bucket/task_bucket.py` is called from a
-non-loop thread and the bucket is sealed, does the rejection path close the
-coroutine? A sealed bucket that doesn't close on the cross-thread path produces a
-"coroutine was never awaited" warning.
-
-## Seal/Reopen Idempotency
-Does `seal()` / `reopen()` in `src/hassette/task_bucket/task_bucket.py` remain
-idempotent? A double-seal that logs twice or a reopen that clears state beyond
-the sealed flag would be a regression — Codex has flagged `contextlib.suppress`
-breadth in the rejection callback for this reason.
+## Late Arrivals
+Does `TaskBucket.add()` still log a WARNING for a task arriving after `mark_shutdown_stage_finished()`, and call
+`task.cancel()` on it unless it is the task factory's no-context fallback admission (`fallback=True`), so the
+body of a task its own context chose never runs? It must not raise (code that creates a task during teardown
+can't handle an exception). Cancel only where a restart can happen: nothing sweeps late tasks later, and a running
+one could overlap the owner's restart. The root bucket never restarts in-process, so a fallback arrival there only
+warns; cancelling it would hand library tasks created at exit (uvicorn, anyio, aiohttp) an unasked-for
+`CancelledError`. `reset_for_restart()` only clears the flag.

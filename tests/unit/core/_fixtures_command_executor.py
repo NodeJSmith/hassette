@@ -11,6 +11,7 @@ from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_record import ExecutionRecord
 from hassette.utils.warn_pacer import WarnPacer
 from tests.support.factories import make_execution_record
+from tests.support.helpers import make_task_bucket
 
 # Shared fixture/factory config values — named so re-tuning is a single-site edit.
 COMMAND_EXECUTOR_CAPACITY_WARN_THRESHOLD = 0.75
@@ -60,6 +61,14 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     executor.task_bucket = task_bucket
     executor._spawned_tasks = spawned_tasks  # pyright: ignore[reportAttributeAccessIssue]  # test-only handle on spawned tasks
     return executor
+
+
+async def drain_spawned_tasks() -> None:
+    """Let every other task on the loop finish, such as error handlers spawned in an owner's bucket."""
+    current = asyncio.current_task()
+    tasks = [t for t in asyncio.all_tasks() if t is not current]
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def init_executor(queue_max: int = 10) -> CommandExecutor:
@@ -135,10 +144,15 @@ def make_mock_cmd_listener(
     side_effect: Any = None,
     error_handler: Callable[..., Any] | None = None,
 ) -> MagicMock:
-    """Build a MagicMock standing in for a Listener in CommandExecutor tests."""
+    """Build a MagicMock standing in for a Listener in CommandExecutor tests.
+
+    ``listener.invoker.task_bucket`` is a ``make_task_bucket()`` that runs what it spawns: error handlers
+    spawn there, in the failed handler's owner's bucket.
+    """
     listener = MagicMock()
     listener.listener_id = 1
     listener.invoker.error_handler = error_handler
+    listener.invoker.task_bucket = make_task_bucket()
     if side_effect is None:
         listener.invoker.invoke = AsyncMock(return_value=None)
     else:
@@ -154,7 +168,11 @@ def make_execute_job_cmd(
     app_level_error_handler: Callable[..., Any] | None = None,
     job_id: int = 99,
 ) -> MagicMock:
-    """Build a MagicMock spec'd to ExecuteJob for CommandExecutor tests."""
+    """Build a MagicMock spec'd to ExecuteJob for CommandExecutor tests.
+
+    ``cmd.job._scheduler.task_bucket`` is a ``make_task_bucket()`` that runs what it spawns: error handlers
+    spawn there, in the failed job's owner's bucket.
+    """
     cmd = MagicMock(spec=ExecuteJob)
     cmd.source_tier = "app"
     cmd.job_db_id = 1
@@ -171,5 +189,6 @@ def make_execute_job_cmd(
     cmd.job.group = None
     cmd.job.args = ()
     cmd.job.kwargs = {}
+    cmd.job._scheduler.task_bucket = make_task_bucket()
     cmd.app_level_error_handler = app_level_error_handler
     return cmd

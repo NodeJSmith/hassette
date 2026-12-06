@@ -303,9 +303,9 @@ the job trigger does not drain the downstream handler tasks itself.
 
 Without the drain, the handler task may still be pending at the assertion.
 
-`drain_task_bucket()` raises `DrainTimeout` or `DrainError`, both subclasses
-of `DrainFailure` (`from hassette.testing import DrainTimeout, DrainError,
-DrainFailure`). The `simulate_*` methods raise the same exceptions; see
+`drain_task_bucket()` raises `DrainTimeout`, a subclass of `DrainFailure`
+(`from hassette.testing import DrainTimeout, DrainFailure`). The drain only
+waits: it never raises an app's failures (see [Failures at Exit](#failures-at-exit)). The `simulate_*` methods raise the same exceptions; see
 [Timeouts](#timeouts). When debounced handlers are involved, pass a
 `timeout=` larger than the debounce window.
 
@@ -324,12 +324,38 @@ bucket are quiescent.
 | Exception | Meaning |
 |---|---|
 | `DrainTimeout` | Handlers did not finish within the deadline |
-| `DrainError` | One or more handlers raised an exception |
-| `DrainFailure` | Base class; catches both of the above |
+| `DrainFailure` | Base class for drain failures |
 
 When tasks include debounce handlers, the `timeout=` value should exceed the
 debounce window. [Concurrency](concurrency.md) covers task chain draining in
 detail.
+
+## Failures at Exit
+
+The harness collects every failure the app's code causes, from startup until the app has stopped. That covers handlers, jobs, lifecycle hooks, error handlers, and tasks whose exception nobody retrieved, including tasks that fail during the app's stop. Failures from framework services are logged, never raised.
+
+When the `async with` block exits cleanly, the harness raises the first collected failure as is and attaches each other failure to it as a note. A failure that isn't an `Exception`, such as the one `pytest.fail()` raises, is raised in preference. If the block body itself raised, that exception propagates, with the collected failures attached as notes.
+
+```python
+--8<-- "pages/testing/snippets/testing_failures_at_exit.py"
+```
+
+!!! warning "A task you still hold isn't raised at exit"
+    A failed task that your app or test still references, such as `self._task = asyncio.create_task(...)`, isn't raised at exit. Python reports a task's exception only when the last reference to the task goes away. The harness keeps the app alive while it reads the failures, and the app keeps your task alive, so the task is never garbage-collected before the check. The same goes for a failed task caught in a reference cycle (for example, one whose exception's traceback holds a local variable that refers back to the task): only Python's cyclic garbage collector frees it, and the harness doesn't force a collection at exit, so avoid keeping a reference to the task in its own coroutine's locals. `asyncio.wait()` doesn't retrieve the exception either. `await` the task, or collect it with `asyncio.gather(..., return_exceptions=True)` and assert on the result. Either way the failure counts as handled, so the harness doesn't also raise it. [Task Failures](../core-concepts/apps/task-bucket.md#task-failures) has the rules for which failures count.
+
+`simulate_*` calls don't raise a handler's failure. The failure surfaces when the block exits, so assertions after a `simulate_*` call still run.
+
+### Testing an expected failure
+
+To test a failure path on purpose, wrap the whole `async with` block in `pytest.raises`, as in the example above. `pytest.raises` matches only the first failure, and any later one is only a note on it, so a test that must not tolerate a second, unexpected failure checks `harness.app_failures()` after the block. It returns the collected app failures in arrival order and can still be read after the harness has exited:
+
+```python
+--8<-- "pages/testing/snippets/testing_expected_failure.py"
+```
+
+### Migrating from earlier versions
+
+`DrainError` is gone. A drain no longer raises a handler's failure: the harness raises it when the block exits. `DrainTimeout` and `DrainFailure` are unchanged. A custom harness that used `install_exception_recorder()` sets `Hassette.failure_sink` instead (see [Writing a sink](../core-concepts/apps/task-bucket.md#writing-a-sink)).
 
 ## Asserting API Calls
 
@@ -479,8 +505,10 @@ When `on_initialize()` raises, the harness startup times out with a plain
 `TimeoutError`. This is distinct from `DrainTimeout`, which surfaces only from
 `simulate_*` methods and `drain_task_bucket()`.
 
-The original exception is not attached to the `TimeoutError`. It appears in
-the log output, where pytest's `caplog` fixture captures it:
+The original exception is not the `TimeoutError`'s cause, but a note names it
+(`Also failed in the app under test: RuntimeError: ...`), so it shows in the
+traceback and in `exc_info.value.__notes__`. It also appears in the log
+output, where pytest's `caplog` fixture captures it:
 
 ```python
 --8<-- "pages/testing/snippets/testing_startup_failure.py"

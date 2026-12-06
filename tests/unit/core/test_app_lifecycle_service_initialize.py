@@ -7,8 +7,9 @@ walk-away and registration-removal tests live in test_app_lifecycle_service_inst
 
 import asyncio
 import logging
+import traceback
 import typing
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
@@ -282,13 +283,10 @@ class TestInitializeInstances:
         mock_app_instance: AsyncMock,
         mock_manifest: MagicMock,
     ) -> None:
-        """Logged traceback includes the app's own deep frame, not just outer call-site frames.
+        """The reported failure carries the app's own deep frame, not just outer call-site frames.
 
-        ``get_short_traceback`` treats a positive limit as "closest to the call site" and a
-        negative limit as "closest to the raise" (stdlib ``traceback.format_exc`` semantics).
-        Init failures are logged with a limit sized for a nested on_initialize() call chain
-        specifically so the app author's own raising line is visible, not just framework
-        frames near ``anyio.fail_after`` — so the traceback limit must be negative.
+        The failure channel logs the exception with its full traceback, so the app author's own raising line
+        is visible, not just framework frames near ``anyio.fail_after``.
         """
 
         async def level_5():
@@ -309,13 +307,12 @@ class TestInitializeInstances:
         mock_app_instance.initialize.side_effect = level_1
         instances: dict[str, App] = {"test_instance": mock_app_instance}
 
-        with patch.object(lifecycle_service, "logger") as mock_logger:
-            await lifecycle_service.initialize_instances(
-                "test_app", instances, mock_manifest, outcomes=AnyNameOutcomes()
-            )
+        await lifecycle_service.initialize_instances("test_app", instances, mock_manifest, outcomes=AnyNameOutcomes())
 
-        traceback_arg = mock_logger.error.call_args[0][-1]
-        assert "level_5" in traceback_arg
+        report = cast("MagicMock", lifecycle_service.hassette.report_failure)
+        [(owner, exc)] = [call.args for call in report.call_args_list]
+        assert owner is mock_app_instance
+        assert "level_5" in [frame.name for frame in traceback.extract_tb(exc.__traceback__)]
 
     async def test_continues_after_failure(
         self, lifecycle_service: AppLifecycleService, mock_manifest: MagicMock, mock_registry: MagicMock

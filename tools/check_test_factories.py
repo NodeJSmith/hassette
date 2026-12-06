@@ -100,6 +100,7 @@ SHARED_FACTORIES = {
     "make_execution_detail_response": "tests.support.web_telemetry_helpers",
     "make_api_write": "tests.support.web_telemetry_helpers",
     "make_task_bucket": "tests.support.helpers",
+    "make_stopped_task_bucket": "tests.support.helpers",
     "make_delivery": "tests.support.helpers",
     "async_noop": "tests.support.helpers",
     "noop": "tests.support.helpers",

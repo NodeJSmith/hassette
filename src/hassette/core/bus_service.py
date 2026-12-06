@@ -14,6 +14,7 @@ from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.error_context import BusErrorContext
 from hassette.bus.listeners import MATCHED, Listener, Subscription
 from hassette.bus.router import Router
+from hassette.core.command_executor import spawn_error_handler
 from hassette.core.database_service import DatabaseService
 from hassette.core.dispatch_tracker import DISPATCH_IDLE_DEFAULT_TIMEOUT, DispatchTracker
 from hassette.core.duration_hold_adapters import (
@@ -33,6 +34,7 @@ from hassette.events import AnyEvent, HassPayload, RawStateChangeEvent
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.schemas.live_counts import LiveCounts
+from hassette.task_bucket.task_bucket import bucket_owner
 from hassette.utils.exception_utils import exception_message
 from hassette.utils.func_utils import describe_predicate
 from hassette.utils.hass_utils import split_entity_id, valid_entity_id
@@ -434,7 +436,6 @@ class BusService(Service):
                     result = listener.evaluate(event)
                 except Exception as exc:
                     rejected.add(listener.listener_id)
-                    self.logger.exception("Predicate raised for %s; skipping this listener", listener)
                     self.record_predicate_failure_safely(
                         listener, route, event, exc, predicate_start, is_synthetic=False
                     )
@@ -551,15 +552,22 @@ class BusService(Service):
         *,
         is_synthetic: bool,
     ) -> None:
-        """Call ``_record_predicate_failure``, logging (not raising) if recording itself fails.
+        """Call ``_record_predicate_failure``, then report the raising predicate with the listener's owner.
 
-        Shared by main dispatch and the duration-hold paths so a broken recorder can never
-        crash a dispatch loop or a spawned timer task.
+        Shared by main dispatch and the duration-hold paths. The routing note is added after recording, so
+        the telemetry row's message is the predicate's own. A failure of the recording itself is reported
+        with this service as owner, never raised, so a broken recorder can never crash a dispatch loop or a
+        spawned timer task.
         """
         try:
             self._record_predicate_failure(listener, topic, event, exc, start_ts, is_synthetic=is_synthetic)
-        except Exception:
-            self.logger.exception("Failed to record predicate failure for %s", listener)
+        except Exception as record_exc:
+            self.hassette.report_failure(self, record_exc)
+        self.hassette.report_failure(
+            bucket_owner(listener.invoker.task_bucket),
+            exc,
+            note=f"raised by the predicate of {listener!r}; the listener was skipped",
+        )
 
     def _record_predicate_failure(
         self,
@@ -620,9 +628,8 @@ class BusService(Service):
                 listener_name=repr(listener),
                 event=event,
             )
-            self.task_bucket.spawn(
-                self._executor.invoke_error_handler(error_handler, ctx),
-                name="bus:predicate_error_handler",
+            spawn_error_handler(
+                self._executor, error_handler, ctx, listener.invoker.task_bucket, name="bus:predicate_error_handler"
             )
 
     async def _dispatch(self, delivery: Delivery) -> None:
@@ -719,7 +726,7 @@ class BusService(Service):
                     try:
                         await self.dispatch(str(event.topic), event)
                     except Exception as exc:
-                        self.logger.exception("Error processing event: %s", exc)
+                        self.hassette.report_failure(self, exc)
                     finally:
                         if owns_count:
                             self.dispatch_tracker.inbound_finished()

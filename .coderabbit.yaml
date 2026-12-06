@@ -63,7 +63,9 @@ reviews:
         passed") rather than dispatch state ("it has been popped and
         dispatched"). Treat these as major even when the window is short.
         Predicates and filters that decide what matches, and registration
-        decisions such as an `if_exists` skip, are out of scope.
+        decisions such as an `if_exists` skip, are out of scope, as is work
+        discarded because its owner stopped (owner shutdown) or because its
+        listener or job was removed.
 
         Interleaving across awaits. Outside `testing/` and `cli/`, bus
         handlers, scheduler callbacks and service loops run concurrently on

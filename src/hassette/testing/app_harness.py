@@ -16,6 +16,7 @@ Typical usage::
 See design/specs/025-end-user-test-utils/design.md for architecture details.
 """
 
+import contextlib
 import inspect
 import re
 import shutil
@@ -37,6 +38,8 @@ from hassette.app.app_config import AppConfig
 from hassette.app.utils import get_app_config_class
 from hassette.bus import Bus
 from hassette.config.classes import AppManifest
+from hassette.core.failure_report import describe_exception
+from hassette.resources.base import Resource
 from hassette.resources.lifecycle import start
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
@@ -216,6 +219,13 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             harness.api_recorder  # RecordingApi — records calls your app makes
             harness.states   # StateManager
 
+    Failures: the harness collects every failure the app's code causes for its whole life (a handler, job,
+    lifecycle hook or error handler that raised, a task whose exception nobody retrieved) and, when the
+    ``async with`` block exits cleanly, raises the first one. Each other failure is attached to it as a note.
+    A failure that isn't an ``Exception`` (``pytest.fail()``'s) is raised in preference. When the block itself
+    raised, its exception propagates with each collected failure attached as a note. Framework services'
+    failures are logged, never raised.
+
     Note:
         Holds no shared mutable state. Each harness synthesizes its own manifest
         and passes it to the app constructor, so concurrent harnesses for the same
@@ -253,6 +263,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self._exit_stack: AsyncExitStack | None = None
         self._harness: HassetteHarness | None = None
         self._app: AppType | None = None
+        self._failures: list[tuple[Resource, BaseException]] = []
 
         # Time control (set by freeze_time)
         self._test_clock = None
@@ -264,15 +275,27 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         """Set up the full harness with LIFO teardown via AsyncExitStack."""
         exit_stack = AsyncExitStack()
         self._exit_stack = exit_stack
+        self._failures = []
 
         try:
             await self._setup(exit_stack)
-        except BaseException:
-            await exit_stack.aclose()
-            self._exit_stack = None
+        except BaseException as exc:
+            try:
+                await exit_stack.aclose()
+            finally:
+                self._exit_stack = None
+                attach_failure_notes(exc, self.app_failures())
             raise
 
         return self
+
+    def _collect_failure(self, owner: Resource, exc: BaseException) -> None:
+        """``Hassette.failure_sink``: keep every reported failure; the exit read filters them."""
+        self._failures.append((owner, exc))
+
+    def app_failures(self) -> list[BaseException]:
+        """The collected failures owned by the app under test (an ``App`` ancestor), in arrival order."""
+        return [exc for owner, exc in self._failures if has_app_ancestor(owner)]
 
     async def _setup(self, exit_stack: AsyncExitStack) -> None:
         """Execute all setup steps, registering teardown callbacks as we go."""
@@ -299,6 +322,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             .with_integration()
         )
         self._harness = harness
+        harness.hassette.failure_sink = self._collect_failure
 
         # stop() is registered before start() so a start that fails
         # partway (e.g. a readiness timeout) still restores the task factory, timezone and
@@ -382,10 +406,26 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             LOGGER.warning("Failed to clean up tmpdir %s: %s", data_dir, exc)
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
-        """Delegate teardown to the AsyncExitStack (LIFO order)."""
-        if self._exit_stack is not None:
+        """Tear down (LIFO), then raise the app's collected failures; see the class docstring."""
+        if self._exit_stack is None:
+            return
+        try:
             await self._exit_stack.__aexit__(exc_type, exc, tb)
+        except BaseException as teardown_exc:
+            attach_failure_notes(teardown_exc, self.app_failures())
+            raise
+        finally:
             self._exit_stack = None
+
+        failures = self.app_failures()
+        if exc is not None:
+            attach_failure_notes(exc, failures)
+            return
+        if not failures:
+            return
+        primary = next((f for f in failures if not isinstance(f, Exception)), failures[0])
+        attach_failure_notes(primary, [f for f in failures if f is not primary])
+        raise primary
 
     @property
     def app(self) -> AppType:
@@ -517,3 +557,24 @@ async def seed_store(db_path: Path, default_ttl: int | None, values: Mapping[str
             await store.set(key, value)
     finally:
         await store.close()
+
+
+def has_app_ancestor(resource: Resource) -> bool:
+    """Whether ``resource`` is an ``App`` or sits under one, walking owners up to the first ``App``."""
+    current: Resource | None = resource
+    while current is not None:
+        if isinstance(current, App):
+            return True
+        parent = current.parent
+        # Hassette is its own parent; stop there rather than loop.
+        current = parent if parent is not current else None
+    return False
+
+
+def attach_failure_notes(exc: BaseException, failures: list[BaseException]) -> None:
+    """Add a note to ``exc`` naming each other collected failure, so none is hidden behind it."""
+    for failure in failures:
+        if failure is not exc:
+            # A frozen or slotted exception can't take a note; the failure still raises without it.
+            with contextlib.suppress(Exception):
+                exc.add_note(f"Also failed in the app under test: {describe_exception(failure)}")

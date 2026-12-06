@@ -1,6 +1,7 @@
 """Integration tests for CommandExecutor error handler invocation paths."""
 
 import asyncio
+from unittest.mock import MagicMock
 
 import pytest
 from hassette_wire import ExecutionStatus
@@ -18,9 +19,22 @@ from .conftest import invoke_cmd, make_mock_job, pop_execution_record
 WAIT_TIMEOUT = 2.0
 
 
+def owned_listener(executor: CommandExecutor) -> MagicMock:
+    """A mock listener whose invoker bucket is ``executor``'s real one, so the error handler it spawns runs.
+
+    Its identity fields are strings: the executor binds them into structlog's context, which copies them, and a
+    mock there would drag the real bucket into the copy.
+    """
+    listener = make_mock_listener()
+    listener.identity.app_key = listener.app_key
+    listener.identity.instance_name = "test_instance"
+    listener.invoker.task_bucket = executor.task_bucket
+    return listener
+
+
 async def test_error_handler_runs_after_framework_log(executor: CommandExecutor) -> None:
     """Error handler is invoked after framework logging — not instead of it."""
-    listener = make_mock_listener()
+    listener = owned_listener(executor)
     listener.invoke.side_effect = ValueError("handler error")
     listener.invoker.invoke.side_effect = ValueError("handler error")
 
@@ -55,7 +69,7 @@ async def test_error_handler_runs_after_framework_log(executor: CommandExecutor)
 
 async def test_sync_error_handler_wraps_in_thread(executor: CommandExecutor) -> None:
     """A sync error handler is wrapped via make_async_adapter and runs without error."""
-    listener = make_mock_listener()
+    listener = owned_listener(executor)
     listener.invoke.side_effect = RuntimeError("sync handler test")
     listener.invoker.invoke.side_effect = RuntimeError("sync handler test")
 
@@ -81,7 +95,7 @@ async def test_sync_error_handler_wraps_in_thread(executor: CommandExecutor) -> 
 
 async def test_double_failure_logged_and_counted(executor: CommandExecutor) -> None:
     """When both the listener and its error handler raise, _error_handler_failures is incremented."""
-    listener = make_mock_listener()
+    listener = owned_listener(executor)
     listener.invoke.side_effect = ValueError("original error")
     listener.invoker.invoke.side_effect = ValueError("original error")
 
@@ -103,7 +117,7 @@ async def test_double_failure_logged_and_counted(executor: CommandExecutor) -> N
 
 async def test_cancelled_error_not_routed_to_handler(executor: CommandExecutor) -> None:
     """CancelledError is re-raised and never routed to the user error handler."""
-    listener = make_mock_listener()
+    listener = owned_listener(executor)
     listener.invoke.side_effect = asyncio.CancelledError()
     listener.invoker.invoke.side_effect = asyncio.CancelledError()
 
@@ -123,7 +137,7 @@ async def test_cancelled_error_not_routed_to_handler(executor: CommandExecutor) 
 
 async def test_timeout_error_routed_to_handler(executor: CommandExecutor) -> None:
     """TimeoutError is captured and routed to the user error handler."""
-    listener = make_mock_listener()
+    listener = owned_listener(executor)
 
     async def slow_handler(_event) -> None:
         await asyncio.sleep(10)
@@ -155,12 +169,14 @@ async def test_timeout_error_routed_to_handler(executor: CommandExecutor) -> Non
     assert record.status is ExecutionStatus.TIMED_OUT
 
 
-async def test_error_handler_timeout_logs_warning(executor: CommandExecutor) -> None:
-    """Error handler that sleeps > timeout logs WARNING and increments counter."""
+async def test_error_handler_timeout_counted(executor: CommandExecutor) -> None:
+    """An error handler that sleeps past its timeout is counted as an error-handler failure."""
     # Set a short timeout for testing
     executor.hassette.config.lifecycle.error_handler_timeout_seconds = 0.1
 
     job = make_mock_job()
+    job.instance_name = "test_instance"  # a string: a mock in structlog's copied context would drag the bucket along
+    job._scheduler.task_bucket = executor.task_bucket
     job_ran = asyncio.Event()
 
     async def slow_error_handler(_ctx: SchedulerErrorContext) -> None:

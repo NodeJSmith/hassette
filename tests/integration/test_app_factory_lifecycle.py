@@ -2,6 +2,7 @@
 
 import contextvars
 import logging
+import traceback
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
@@ -406,11 +407,9 @@ class TestAppLifecycleServiceIntegration:
 
         Regression test for #1826: the same exception used to be logged as three stacked
         ERROR tracebacks -- ``run_hooks()``'s ``handle_failed()`` call, the initialization
-        coordinator's exception observer, and ``AppLifecycleService.initialize_instances()``'s
-        own catch -- even though only the outermost, decision-owning layer for apps
-        (``AppLifecycleService``) needs to surface at ERROR. The lower two are demoted to
-        DEBUG rather than removed, so the traceback stays available for anyone with DEBUG
-        logging enabled.
+        coordinator's exception reporter, and ``AppLifecycleService.initialize_instances()``'s
+        own catch. The failure channel now reports each exception object once, so the first
+        layer to report it logs the one ERROR and the outer layers add nothing.
         """
         instances = create_app(app_factory, app_registry, failing_manifest)
 
@@ -442,22 +441,13 @@ class TestAppLifecycleServiceIntegration:
             f"expected exactly one ERROR record for the init failure, got {len(error_records)}: "
             f"{[record.getMessage() for record in error_records]}"
         )
-        surviving_message = error_records[0].getMessage()
-        assert "Intentional init failure" in surviving_message
-        # AppLifecycleService embeds the traceback as text (get_short_traceback()) rather than
-        # structured exc_info, but it must still carry enough of the stack to show the failing
+        surviving_record = error_records[0]
+        assert "Intentional init failure" in surviving_record.getMessage()
+        # The failure channel logs the traceback as structured exc_info; it must carry the failing
         # app's own file:line, not just framework frames.
-        assert "Traceback (most recent call last)" in surviving_message
-        assert "failing_init_app.py" in surviving_message
-
-        # The demoted lower-layer logs should still exist at DEBUG, not be silently dropped.
-        debug_messages = [record.getMessage() for record in init_records if record.levelno == logging.DEBUG]
-        assert any("failed" in message and "RuntimeError" in message for message in debug_messages), (
-            "run_hooks()'s handle_failed() log should be demoted to DEBUG, not removed entirely"
-        )
-        assert any("unhandled exception" in message for message in debug_messages), (
-            "the initialization coordinator's exception observer should be demoted to DEBUG, not removed entirely"
-        )
+        assert surviving_record.exc_info is not None
+        formatted_traceback = "".join(traceback.format_exception(*surviving_record.exc_info))
+        assert "failing_init_app.py" in formatted_traceback
 
     async def test_lifecycle_continues_after_failed_instance(
         self,

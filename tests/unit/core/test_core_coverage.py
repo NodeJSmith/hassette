@@ -356,15 +356,18 @@ class TestShutdownChildren:
         stub_shutdown(file_watcher, hang)
         hassette._shutdown_deadline = deadline_in(0.3)
 
-        with patch.object(hassette.logger, "error") as log_error:
+        with patch.object(hassette, "report_failure", wraps=hassette.report_failure) as report:
             result = await hassette._shutdown_children()
 
         assert result.result is ShutdownResult.INCOMPLETE
         force_terminal_mock(file_watcher).assert_called_once()
-        stage_errors = [call.args for call in log_error.call_args_list if "gave up" in call.args[0]]
+        stage_errors = [call.args for call in report.call_args_list if "gave up" in str(call.args[1])]
         assert len(stage_errors) == 1
-        assert stage_errors[0][1] == "stop"
-        assert file_watcher.class_name in stage_errors[0][-1]
+        owner, exc = stage_errors[0]
+        assert owner is hassette
+        assert isinstance(exc, TimeoutError)
+        assert "Shutdown stop stage" in str(exc)
+        assert file_watcher.class_name in str(exc)
 
     async def test_foundation_stage_runs_after_stop_stage_expiry(self, wired_hassette: Hassette) -> None:
         """A stop stage that times out still leaves the foundation stage to run: the session is finalized,

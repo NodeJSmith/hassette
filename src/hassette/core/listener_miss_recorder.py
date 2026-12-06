@@ -24,10 +24,12 @@ from functools import partial
 
 from hassette.const.misc import SECONDS_PER_HOUR
 from hassette.core.execution_record_builder import summarize_trigger
+from hassette.core.failure_report import report_when_done
 from hassette.core.pipeline_counters import PipelineCounter
 from hassette.core.telemetry.helpers import LISTENER_MISS_NO_FILTER
 from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.event_handling.predicates import summarize_top_level
+from hassette.task_bucket.task_bucket import bucket_owner
 from hassette.types.types import APP_SOURCE_TIER
 from hassette.utils.warn_pacer import WarnPacer
 
@@ -99,9 +101,14 @@ class ListenerMissRecorder:
         """The flush loop, the only flusher while it runs; ``stop`` ends it and awaits its last flush."""
 
     def start(self, task_bucket: "TaskBucket") -> None:
-        """Spawn the flush loop on ``task_bucket``."""
+        """Spawn the flush loop on ``task_bucket``.
+
+        The loop's failure is reported as soon as it ends: this recorder keeps a reference to the task, so the
+        loop exception handler, which reports only when a task is collected, would not see it until then.
+        """
         self.flush_stop = asyncio.Event()
         self.flush_task = task_bucket.spawn(self.run_flush_loop(self.flush_stop), name="bus:listener_miss_flush")
+        report_when_done(self.flush_task, bucket_owner(task_bucket))
 
     async def stop(self) -> None:
         """Stop the flush loop and await its last flush, or flush directly when no loop is running.

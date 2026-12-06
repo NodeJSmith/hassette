@@ -103,7 +103,7 @@ A job can remove itself from inside its own handler. The `Job` reference is stor
 | Exception | When |
 |---|---|
 | `JobRemovedError` | The job's registration has been removed. |
-| `TaskBucketSealedError` | The scheduler service was force-terminated and accepts no more work. This happens only during framework teardown. |
+| [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] | The scheduler has stopped and accepts no more work: the framework is shutting down, or the job's app is stopping or reloading. |
 | `RuntimeError` | The job has no owning scheduler service. Jobs returned by `schedule()` or `register()` always have one. |
 
 The [Run Now button](../../web-ui/debug-handler.md) in the monitoring UI, and the REST API it calls, use the same submission path — see [Scheduler Overview](index.md#register-a-job-with-no-automatic-schedule) for registering a manual-only job.
@@ -143,7 +143,7 @@ On exception, Hassette logs the error, records it for telemetry, and keeps the j
 
 ### App-level handler
 
-`scheduler.on_error(handler)` registers a fallback handler for all jobs on this scheduler that lack a per-registration handler. The handler resolves at dispatch time, not at registration time. A later `on_error()` call replaces the earlier handler; the scheduler holds one app-level handler at a time.
+`scheduler.on_error(handler)` registers a fallback handler for all jobs on this scheduler that lack a per-registration handler. Error handlers run in the failed job's owner bucket, so the scheduler's shutdown cancels them and their failures name the app. The handler resolves at dispatch time, not at registration time. A later `on_error()` call replaces the earlier handler; the scheduler holds one app-level handler at a time.
 
 !!! warning "Registration order matters"
     `on_error()` must run before any job is registered in `on_initialize()`. For example, if you call `run_in(handler, delay=1)` before `on_error()`, and the job fires within that 1-second window while `on_initialize()` is still running, no error handler is registered for that execution.
@@ -162,7 +162,8 @@ The `on_error=` parameter on any scheduling method takes precedence over the app
 
 Both levels accept sync or async callables.
 
-Error handlers run as fire-and-forget tasks. Handlers that start near app shutdown may be cancelled before they complete. Error handlers are not a reliable delivery channel during system teardown.
+!!! warning "An error handler may not run during shutdown"
+    If a job fails while the app is stopping, its error handler is cancelled with the app. If the owner has already stopped, the error handler is skipped (a `DEBUG` line records it). The failure itself is still logged at `ERROR` either way, and the test harness raises it [at exit](../../testing/harness.md#failures-at-exit). Do shutdown-time cleanup or alerting in `on_shutdown`, not in an error handler.
 
 ### Fields in the error handler
 
@@ -222,7 +223,7 @@ Jitter is useful when several apps schedule work at the same wall-clock time and
     ### Job not running?
 
     - **Wrong schedule.** A wrong time string or interval is the most common cause. `run_daily(at="07:00")` fires at 7 AM. `run_once(at="07:00")` fires at 7 AM today, or tomorrow if 7 AM has already passed.
-    - **Unhandled exception.** When a job raises, the scheduler catches it, logs at `ERROR`, and keeps the job on schedule. The job is not removed. Look for `ERROR hassette.CommandExecutor` lines followed by a traceback.
+    - **Unhandled exception.** When a job raises, the scheduler catches it, logs at `ERROR`, and keeps the job on schedule. The job is not removed. Look for an `ERROR` line from the app's scheduler logger (`hassette.apps.<instance_name>.Scheduler`) whose traceback carries an `in job '<name>'` note.
     - **Lost reference.** Losing the `Job` variable does not stop the job. The scheduler holds a strong reference. Losing the reference only prevents manual removal.
     - **Job is `completed`.** A finite trigger (`run_in`, `run_once`, or a custom trigger whose `next_run_time()` returned `None`) has fired its last occurrence. The job stays live and submit-capable — check `job.schedule_status` or the monitoring UI rather than assuming a missing next run means the job vanished.
 

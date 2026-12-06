@@ -5,6 +5,7 @@ from hassette_wire import LogLevel
 
 from hassette.core.api_resource import ApiResource
 from hassette.core.bus_service import BusService
+from hassette.core.failure_report import report_when_done
 from hassette.core.integration_service import IntegrationService
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy import StateProxy
@@ -90,6 +91,8 @@ class AppBootstrapCoordinator(Resource):
             self._await_initial_state_capability(),
             name="app_bootstrap_coordinator:await_release",
         )
+        # Held until on_shutdown drains it, which would absorb a failure; without this, apps silently never start.
+        report_when_done(self._bootstrap_task, self)
 
     async def _await_initial_state_capability(self) -> None:
         try:

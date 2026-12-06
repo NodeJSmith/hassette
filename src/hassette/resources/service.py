@@ -201,17 +201,15 @@ class Service(Resource):
                 with suppress(Exception):
                     await handle_stop(self)
                 return
+            exc.add_note("serve() raised ClosedResourceError outside shutdown")
             self.hassette.report_service_failure(self, exc)
-            self.lifecycle_logger.error("Serve() task raised ClosedResourceError outside shutdown")
             with suppress(Exception):
                 await handle_failed(self, exc)
         except FatalError as exc:
             self.hassette.report_service_failure(self, exc)
-            self.lifecycle_logger.error("Serve() task failed with fatal error: %s %s", type(exc).__name__, exc)
             await handle_crash(self, exc)
         except Exception as exc:
             self.hassette.report_service_failure(self, exc)
-            self.lifecycle_logger.error("Serve() task failed: %s %s", type(exc).__name__, exc)
             await handle_failed(self, exc)
         else:
             # A required service can't stop silently: returning unasked is a failure (spec 134 D8). An

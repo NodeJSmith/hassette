@@ -152,7 +152,7 @@ class LoggingService(Resource):
         self.logger.debug("LoggingService shutting down — subsequent log records will be console-only")
 
         # Stop QueueListener via asyncio.to_thread() to avoid blocking the event loop. asyncio.timeout, not
-        # wait_for: this runs after the TaskBucket seal (see .claude/rules/resource-lifecycle.md)
+        # wait_for: this runs after the root's task-cancel stage (see .claude/rules/resource-lifecycle.md)
         if self._queue_listener is not None:
             try:
                 async with asyncio.timeout(_QUEUE_LISTENER_STOP_TIMEOUT_SECONDS):

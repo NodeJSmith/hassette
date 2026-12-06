@@ -8,6 +8,7 @@ from hassette.bus.delivery import Delivery
 from hassette.bus.listeners import MATCHED, EntityWatch, Listener, Subscription
 from hassette.bus.router import Router
 from hassette.events.base import AnyEvent
+from hassette.task_bucket.task_bucket import bucket_owner
 from hassette.types import Topic
 
 if TYPE_CHECKING:
@@ -110,7 +111,6 @@ class DurationHoldManager:
         try:
             return predicate(event)
         except Exception as exc:
-            self.logger.exception("Predicate raised for %s; treating as non-match", listener)
             self.record_predicate_failure(listener, listener.topic, event, exc, predicate_start)
             return None
 
@@ -121,11 +121,12 @@ class DurationHoldManager:
         by the injected ``make_synthetic_event`` factory if the entity is in
         the cache.
 
-        Error contract: any exception → log at WARNING; immediate fire becomes a no-op.
+        Error contract: any exception is reported through the failure channel at ERROR, owned by the bucket's
+        owner; immediate fire becomes a no-op.
         ``state_reader`` handles state-read errors; the outer try/except catches
         everything else (synthetic event build, timer setup, dispatch). A raising
         predicate is additionally recorded via ``record_predicate_failure`` (error
-        ``ExecutionRecord`` + error-handler routing); other failures are log-only, since
+        ``ExecutionRecord`` + error-handler routing); other failures are reported only, since
         they are not predicate failures and a synthetic-event build failure leaves no
         event to hand an error handler.
         """
@@ -162,12 +163,10 @@ class DurationHoldManager:
 
             await self.dispatch_and_release_once(delivery)
         except Exception as exc:
-            self.logger.warning(
-                "immediate_fire: unexpected error for entity %s, immediate fire will not occur. owner=%s topic=%s",
-                entity_id,
-                listener.identity.owner_id,
-                listener.topic,
-                exc_info=exc,
+            self.task_bucket.hassette.report_failure(
+                bucket_owner(self.task_bucket),
+                exc,
+                note=f"immediate fire for {entity_id} did not occur (owner={listener.identity.owner_id})",
             )
 
     async def dispatch_and_release_once(self, delivery: Delivery) -> None:

@@ -1,5 +1,4 @@
 import asyncio
-import contextlib
 import functools
 import threading
 import typing
@@ -12,7 +11,6 @@ from hassette_wire import LogLevel
 
 from hassette import context as ctx
 from hassette.const.misc import NOT_PROVIDED, FalseySentinel
-from hassette.exceptions import TaskBucketSealedError
 from hassette.resources.base import Resource, register_task_bucket_factory
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.shutdown_deadline import elapsed_since
@@ -25,21 +23,23 @@ if typing.TYPE_CHECKING:
     from hassette.core.sync_executor import SyncExecutor
 
 _CROSS_THREAD_SPAWN_TIMEOUT_SECONDS = 10.0
+# Attribute on a task naming the bucket that admitted it; set by TaskBucket.add, read by owning_bucket.
+_OWNER_ATTR = "_hassette_bucket"
 
 T = TypeVar("T")
 P = ParamSpec("P")
 R = TypeVar("R")
 
-ExceptionRecorderT = Callable[[asyncio.Task[Any], BaseException], None]
-"""Callback signature for recording task exceptions during drain.
-
-Called by ``TaskBucket._done`` when a tracked task completes with a
-non-cancellation exception. See :meth:`TaskBucket.install_exception_recorder`.
-"""
-
 
 class TaskBucket(Resource):
-    """Track and clean up a set of tasks for a service/app."""
+    """Track and clean up a set of tasks for a service/app.
+
+    A bucket never raises for a task, but once its owner's shutdown stage has finished it cancels each arriving
+    task its own context chose before it runs (see :meth:`add`); owners that must not start work once stopped can check
+    ``shutdown_stage_finished`` first. A failure of one of its tasks is reported (``Hassette.report_failure``,
+    with the bucket's owner) only when nobody retrieved the exception, by the loop exception handler from
+    ``make_exception_handler``; awaiting a task, or ``gather(..., return_exceptions=True)``, handles it.
+    """
 
     is_task_bucket = True
 
@@ -47,14 +47,16 @@ class TaskBucket(Resource):
 
     _sync_executor: "SyncExecutor"
 
-    _exception_recorders: "list[ExceptionRecorderT]"
-    """List of recorders called for each non-CancelledError task exception."""
-
     _slots: "asyncio.Semaphore | None"
     """Concurrency gate for ``spawn()``-ed work, or ``None`` when unbounded (the default)."""
 
-    _sealed: bool
-    """Whether the bucket is currently rejecting new owner work."""
+    _shutdown_stage_finished: bool
+    """Whether the owner's task-cancel shutdown stage has finished (or the owner was force-terminated).
+
+    Set by ``mark_shutdown_stage_finished()``, cleared by ``reset_for_restart()``. A task arriving while it is
+    set is logged with a WARNING and, when its own context chose this bucket, cancelled before it runs (see
+    ``add``). Owners that must not start work once stopped check it.
+    """
 
     def __init__(
         self,
@@ -85,9 +87,8 @@ class TaskBucket(Resource):
         super().__init__(hassette, parent=parent)
         self._slots = asyncio.Semaphore(max_tasks) if max_tasks is not None else None
         self._tasks = set()
-        self._exception_recorders = []
         self._sync_executor = sync_executor
-        self._sealed = False
+        self._shutdown_stage_finished = False
         mark_ready(self, reason="TaskBucket initialized")
 
     @property
@@ -105,34 +106,22 @@ class TaskBucket(Resource):
         return True
 
     @property
-    def is_sealed(self) -> bool:
-        """Whether the bucket is currently rejecting new owner work."""
-        return self._sealed
+    def shutdown_stage_finished(self) -> bool:
+        """Whether the owner's task-cancel shutdown stage has finished, so the owner counts as stopped."""
+        return self._shutdown_stage_finished
 
-    def seal(self) -> None:
-        """Stop accepting new owner work via ``spawn()`` or the task factory.
+    def mark_shutdown_stage_finished(self) -> None:
+        """Record that the owner's task-cancel stage has finished; later arrivals follow ``add``. Idempotent."""
+        self._shutdown_stage_finished = True
 
-        Idempotent — calling this on an already-sealed bucket is a no-op. Existing
-        tracked tasks are unaffected; sealing only governs admission of new work.
+    def reset_for_restart(self) -> None:
+        """Clear the stage-finished flag so the bucket admits work again.
+
+        Called when the owner's next initialization attempt is accepted. Nothing is cancelled here: a task that
+        arrived after the owner stopped was cancelled before it ran, and a task that refused to die already made
+        the shutdown outcome restart-unsafe, so the attempt is never accepted while one is still running.
         """
-        if self._sealed:
-            return
-        self._sealed = True
-        self.logger.debug("Sealed bucket %s; rejecting new owner work", self.unique_name)
-
-    def reopen(self) -> None:
-        """Resume accepting new owner work.
-
-        Intended to be called only from an accepted new lifecycle initialization
-        attempt after a clean, restart-safe teardown. Idempotent.
-        """
-        if not self._sealed:
-            return
-        self._sealed = False
-        self.logger.debug("Reopened bucket %s; accepting new owner work", self.unique_name)
-
-    def _sealed_rejection(self, name: str) -> TaskBucketSealedError:
-        return TaskBucketSealedError(f"TaskBucket({self.unique_name}) is sealed and rejected new work: {name}")
+        self._shutdown_stage_finished = False
 
     def pending_task_names(self) -> tuple[str, ...]:
         """Return a deterministic, synchronous snapshot of names for tasks still pending.
@@ -143,97 +132,49 @@ class TaskBucket(Resource):
         """
         return tuple(sorted(t.get_name() for t in self.pending_tasks()))
 
-    def add(self, task: asyncio.Task[Any]) -> None:
-        """Add a task to the bucket and attach exception logging.
+    def add(self, task: asyncio.Task[Any], *, fallback: bool = False) -> None:
+        """Track ``task`` until it finishes.
 
-        If the bucket is sealed, the task is cancelled and its eventual exception
-        (including ``CancelledError``) is consumed via a done callback so rejection
-        cannot produce an unobserved-task-exception warning. Raises
-        ``TaskBucketSealedError`` identifying the bucket in that case; the task is
-        never tracked.
+        A task arriving after the owner's shutdown stage finished means some callback outlived its stopped
+        owner. It is tracked and logged with a WARNING. When this bucket was chosen by the task's own context
+        (``spawn()``, or ``CURRENT_BUCKET`` naming it) the task is also cancelled before its first step, so its
+        body never runs and nothing is left running to overlap a restart (the task factory doesn't start tasks
+        eagerly). A task that is already running when added gets a cancellation request.
+
+        ``fallback=True`` marks a task no bucket claimed: the task factory admitted it to the root bucket only
+        because ``CURRENT_BUCKET`` was unset. It still warns when late but is not cancelled. Restart safety
+        matters only for buckets that restart, and the root never restarts in-process (one ``Hassette`` per
+        process), while library tasks created at exit (uvicorn, anyio, aiohttp, or a ``create_task`` inside
+        ``wait_for_ready`` during a late app init) would otherwise get a ``CancelledError`` nobody asked for.
+
+        Failures aren't observed here; see the class docstring. Admission also records this bucket as the task's
+        owner (``owning_bucket`` reads it), so a late arrival still names its bucket. A task added to a second
+        bucket belongs to the last one.
         """
-        if self._sealed:
-            task.cancel()
-
-            def _consume_rejected(done_task: asyncio.Task[Any]) -> None:
-                with contextlib.suppress(asyncio.CancelledError):
-                    done_task.exception()
-
-            task.add_done_callback(_consume_rejected)
-            raise self._sealed_rejection(task.get_name())
-
+        setattr(task, _OWNER_ATTR, self)
+        if self._shutdown_stage_finished:
+            if fallback:
+                self.logger.warning(
+                    "[%s] task %s arrived after its owner stopped; no bucket claimed it, so it is left running",
+                    self.unique_name,
+                    task.get_name(),
+                )
+            else:
+                self.logger.warning(
+                    "[%s] task %s arrived after its owner stopped; cancelled before it runs",
+                    self.unique_name,
+                    task.get_name(),
+                )
+                task.cancel()
         self._tasks.add(task)
-
-        def _done(done_task: asyncio.Task[Any]) -> None:
-            try:
-                exc = done_task.exception()
-            except asyncio.CancelledError:  # noqa: ASYNC103 — cancelled task is expected, not an error
-                return  # noqa: ASYNC104
-            if exc:
-                self.logger.error("[%s] task %s crashed", self.unique_name, done_task.get_name(), exc_info=exc)
-                for recorder in list(self._exception_recorders):
-                    try:
-                        recorder(done_task, exc)
-                    except Exception:
-                        self.logger.exception(
-                            "[%s] exception recorder failed for task %s",
-                            self.unique_name,
-                            done_task.get_name(),
-                        )
-
-        task.add_done_callback(lambda done_task: self._tasks.discard(done_task))
-        task.add_done_callback(_done)
-
-    def install_exception_recorder(self, recorder: "ExceptionRecorderT") -> None:
-        """Install a callback that is called for each non-CancelledError task exception.
-
-        Called from the task's done callback, after the error is logged.
-        The recorder receives the completed task and the exception.
-
-        Intended for test infrastructure (e.g., AppTestHarness drain) that needs to
-        collect task exceptions regardless of whether the task completed during a
-        ``asyncio.wait`` call or between iterations.
-
-        Multiple recorders may be installed; all are called in installation order
-        (FIFO) when an exception occurs.
-
-        Args:
-            recorder: Callable ``(task, exc) -> None`` invoked on each non-cancellation
-                exception.
-        """
-        self._exception_recorders.append(recorder)
-
-    def uninstall_exception_recorder(self, recorder: "ExceptionRecorderT") -> None:
-        """Remove a previously installed exception recorder.
-
-        Safe to call even if the recorder was never installed — it is a no-op in
-        that case. Removes the first occurrence; assumes each installed recorder
-        is a distinct callable.
-
-        Args:
-            recorder: The recorder callable to remove.
-        """
-        with contextlib.suppress(ValueError):
-            self._exception_recorders.remove(recorder)
+        task.add_done_callback(self._tasks.discard)
 
     def spawn(self, coro: CoroLikeT[T], *, name: str | None = None) -> asyncio.Task[T]:
-        """Create and track a new task.
-
-        Raises ``TaskBucketSealedError`` (a ``RuntimeError`` subclass) without creating a
-        task if the bucket is sealed. The unsubmitted coroutine is closed first (when it
-        supports ``close()``) so a rejection never produces a "coroutine was never
-        awaited" warning. The sealed check is re-applied on the loop thread for
-        cross-thread spawns, so a caller cannot pre-check ``is_sealed`` and assume the
-        spawn will be admitted — catch ``TaskBucketSealedError`` instead.
-        """
+        """Create and track a new task in this bucket, from the loop thread or any other thread."""
         # Assign once to a fixed-type local: a nested closure below captures the enclosing
         # scope's *declared* parameter type, not a narrowed one, so re-narrowing `name` after
         # this point would leave the closure seeing `str | None` again.
         task_name: str = name if name is not None else (getattr(coro, "__qualname__", None) or repr(coro))
-
-        if self._sealed:
-            _close_rejected_coro(coro)
-            raise self._sealed_rejection(task_name)
 
         self.logger.debug("Spawning task %s in bucket %s", task_name, self.unique_name)
         current_thread = threading.get_ident()
@@ -251,10 +192,6 @@ class TaskBucket(Resource):
         task_future: Future[asyncio.Task[T]] = Future()
 
         def _create() -> None:
-            if self._sealed:
-                _close_rejected_coro(coro)
-                task_future.set_exception(self._sealed_rejection(task_name))
-                return
             try:
                 task_future.set_result(self._create_spawned_task(coro, task_name))
             except Exception as exc:
@@ -341,13 +278,7 @@ class TaskBucket(Resource):
 
         @functools.wraps(cast("Callable[..., object]", fn))
         async def _sync_fn(*args: P.args, **kwargs: P.kwargs) -> R:
-            try:
-                return await self.run_in_thread(cast("Callable[P, R]", fn), *args, **kwargs)
-            except TimeoutError:
-                raise
-            except Exception:
-                self.logger.exception("Error in sync function '%s'", getattr(fn, "__name__", repr(fn)))
-                raise
+            return await self.run_in_thread(cast("Callable[P, R]", fn), *args, **kwargs)
 
         return _sync_fn
 
@@ -388,12 +319,6 @@ class TaskBucket(Resource):
         try:
             fut = asyncio.run_coroutine_threadsafe(fn, self.hassette.loop)
             return fut.result(timeout=timeout_seconds)
-        except CfTimeoutError:
-            self.logger.exception("Sync function '%s' timed out", label)
-            raise
-        except Exception:
-            self.logger.exception("Failed to run sync function '%s'", label)
-            raise
         finally:
             if fut is not None and not fut.done():
                 fut.cancel()
@@ -478,13 +403,6 @@ class TaskBucket(Resource):
             elapsed_since(cancel_start),
         )
 
-        for t in done:
-            if t.cancelled():
-                continue
-            exc = t.exception()
-            if exc:
-                self.logger.warning("[%s] task %s errored during shutdown: %r", self.unique_name, t.get_name(), exc)
-
         for t in pending:
             self.logger.warning(
                 "[%s] task %s refused to die within %.2fs", self.unique_name, t.get_name(), effective_timeout
@@ -522,8 +440,8 @@ def make_task_factory(
 
     Returns:
         A factory for ``loop.set_task_factory()`` that adds each task to the current
-        context's bucket, or to ``global_bucket`` when no bucket is active and the task
-        is not protected.
+        context's bucket, or to ``global_bucket`` (as a fallback admission, see ``TaskBucket.add``) when no
+        bucket is active. Only the former cancels a late arrival.
     """
 
     def factory(loop: asyncio.AbstractEventLoop, coro: CoroLikeT, **kwargs: Any) -> asyncio.Task[Any]:
@@ -546,28 +464,73 @@ def make_task_factory(
             name = getattr(coro, "__name__", type(coro).__name__)
             t.set_name(name)
 
-        # compare using `is not None` to avoid `__len__` being called to determine truthiness
+        # `is not None`, not truthiness: a bucket's truthiness must not call `__len__`
         current_bucket = ctx.CURRENT_BUCKET.get()
         if current_bucket is not None:
-            # An explicit bucket claimed this task (e.g. TaskBucket.spawn()'s
-            # `with ctx.use_task_bucket(self):`) -- it is owned/controlled by that bucket by
-            # definition, so PROTECT_TASK does not apply here. Skipping tracking for an
-            # explicitly-claimed task would make it invisible to its own owner's
-            # pending_tasks()/cancel_all(), not just to unrelated buckets elsewhere.
             current_bucket.add(t)
-            return t
-
-        if ctx.PROTECT_TASK.get():
-            # No explicit bucket claimed this task, so it would otherwise fall through to the
-            # global fallback bucket below -- a bucket it doesn't own or control. Skip tracking
-            # entirely so no cancel_all() anywhere can ever cancel it as a side effect. See
-            # hassette.context.PROTECT_TASK.
-            return t
-
-        global_bucket.add(t)
+        else:
+            global_bucket.add(t, fallback=True)
         return t
 
     return factory
+
+
+def bucket_owner(bucket: TaskBucket) -> Resource:
+    """The resource that owns ``bucket``: its parent, or its ``Hassette`` for a bucket with none."""
+    return bucket.parent if bucket.parent is not None else bucket.hassette
+
+
+def owning_bucket(task: asyncio.Task[Any], global_bucket: TaskBucket) -> TaskBucket:
+    """The bucket that owns ``task``: the one that admitted it, else the one current in its context.
+
+    ``TaskBucket.add`` records the owner as an attribute on the task. It is an attribute, not a weak mapping,
+    because the handler can run for a task collected through a reference cycle, when a weak entry is already
+    gone. Only a task no bucket admitted falls back to the bucket in its own context, then to ``global_bucket``.
+    An explicit ``create_task(context=...)`` makes the context disagree with the admitting bucket, which is why
+    admission decides.
+    """
+    admitted = getattr(task, _OWNER_ATTR, None)
+    if admitted is not None:
+        return admitted
+    bucket = task.get_context().get(ctx.CURRENT_BUCKET)
+    return bucket if bucket is not None else global_bucket
+
+
+def make_exception_handler(
+    global_bucket: TaskBucket,
+    previous: "Callable[[asyncio.AbstractEventLoop, dict[str, Any]], object] | None",
+) -> "Callable[[asyncio.AbstractEventLoop, dict[str, Any]], None]":
+    """Build a loop exception handler that reports unretrieved task failures through the failure channel.
+
+    asyncio calls a loop's exception handler for a task whose exception nobody retrieved, when the task is
+    garbage-collected (0-2 loop turns after it ends, unless something still references it). That is the
+    only failure criterion for bucket tasks: an exception an awaiter retrieved was handled.
+
+    Args:
+        global_bucket: The bucket the paired task factory falls back to; it owns tasks no bucket admitted and
+            whose context names none.
+        previous: The handler this one replaces, or ``None`` for asyncio's default.
+
+    Returns:
+        A handler for ``loop.set_exception_handler()``. A context whose ``future`` is a task with an
+        ``exception`` is reported with the owning bucket's owner; every other context goes to ``previous``,
+        or to ``loop.default_exception_handler`` when there was none.
+    """
+
+    def handler(loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
+        task = context.get("future")
+        exc = context.get("exception")
+        if isinstance(task, asyncio.Task) and isinstance(exc, BaseException):
+            bucket = owning_bucket(task, global_bucket)
+            note = f"task {task.get_name()!r} in {bucket.unique_name} ended with an exception nobody retrieved"
+            bucket.hassette.report_failure(bucket_owner(bucket), exc, note=note)
+            return
+        if previous is not None:
+            previous(loop, context)
+        else:
+            loop.default_exception_handler(context)
+
+    return handler
 
 
 def _create_task_bucket(hassette: "Hassette", owner: "Resource") -> "TaskBucket":

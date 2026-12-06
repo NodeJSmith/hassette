@@ -10,8 +10,8 @@ from whenever import ZonedDateTime
 
 import hassette.utils.date_utils as date_utils
 from hassette.commands import ExecuteJob
+from hassette.core.command_executor import spawn_error_handler
 from hassette.core.execution_record import ExecutionRecord
-from hassette.exceptions import TaskBucketSealedError
 from hassette.execution_mode import (
     describe_stall_threshold,
     resolve_effective_timeout,
@@ -21,6 +21,7 @@ from hassette.execution_mode import (
 from hassette.scheduler.classes import Job
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.scheduler.triggers import _WaitingSentinel
+from hassette.task_bucket.task_bucket import bucket_owner
 from hassette.utils.exception_utils import exception_message
 
 if typing.TYPE_CHECKING:
@@ -181,14 +182,12 @@ class SchedulerDispatchMixin:
                     job._pending_entity_time_transition = None
                 else:
                     next_run = job.trigger.next_run_time(job.next_run, date_utils.now())
-            except Exception:
-                self.logger.exception(
-                    "dispatch_and_log: trigger raised for db_id=%s callable=%s trigger=%r — "
-                    "running current fire then completing job",
-                    job.db_id,
-                    getattr(job.job, "__qualname__", str(job.job)),
-                    job.trigger,
+            except Exception as exc:
+                note = (
+                    f"raised by trigger {job.trigger!r} of job {job.name!r} (db_id={job.db_id}); "
+                    "this fire runs, then the job completes"
                 )
+                self.hassette.report_failure(bucket_owner(self.job_bucket(job)), exc, note=note)
                 job.transition_to(ScheduleStatus.COMPLETED, reason=ScheduleStatusReason.TRIGGER_ERROR)
                 await self.persist_schedule_status(job)
             else:
@@ -271,8 +270,16 @@ class SchedulerDispatchMixin:
                 kwargs = job.predicate_invoker.invoke({Job: job}) if job.predicate_invoker else {}
                 should_run = job.predicate(**kwargs)
             except Exception as exc:
-                self.logger.exception("Predicate raised for job %s — recording failure; the job does not run", job)
-                self._record_predicate_failure(job, exc, predicate_start)
+                # Recorded before the note is added, so the telemetry row's message is the predicate's own.
+                try:
+                    self._record_predicate_failure(job, exc, predicate_start)
+                except Exception as record_exc:
+                    self.hassette.report_failure(bucket_owner(self.task_bucket), record_exc)
+                self.hassette.report_failure(
+                    bucket_owner(self.job_bucket(job)),
+                    exc,
+                    note=f"raised by the predicate of job {job.name!r}; the job did not run",
+                )
                 return
 
             if not should_run:
@@ -364,10 +371,13 @@ class SchedulerDispatchMixin:
                 args=job.args,
                 kwargs=dict(job.kwargs),
             )
-            self.task_bucket.spawn(
-                self._executor.invoke_error_handler(error_handler, ctx),
-                name="scheduler:predicate_error_handler",
+            spawn_error_handler(
+                self._executor, error_handler, ctx, self.job_bucket(job), name="scheduler:predicate_error_handler"
             )
+
+    def job_bucket(self, job: "Job") -> "TaskBucket":
+        """The bucket ``job`` runs in: its owning ``Scheduler``'s, or this service's for a job with none."""
+        return job._scheduler.task_bucket if job._scheduler is not None else self.task_bucket
 
     async def run_job_with_guard(
         self, job: "Job", trigger_mode: str | None = None, fire_at: ZonedDateTime | None = None
@@ -376,8 +386,9 @@ class SchedulerDispatchMixin:
 
         Every invocation runs in the owning ``Scheduler``'s task bucket, as bus invocations run in
         their ``Bus``'s: the owner's teardown cancels it and reports it as pending if it won't end,
-        even when the owner's job-removal hook was cut short. An owner whose bucket is already sealed
-        is stopping, so the invocation is skipped.
+        even when the owner's job-removal hook was cut short. Once the owner's task-cancel stage has
+        finished (``TaskBucket.shutdown_stage_finished``), the owner has stopped and the invocation is
+        skipped, both when it arrives and, for a guarded mode, again whenever the guard is about to start it.
 
         - ``parallel``: runs ``run_job`` as a task and waits for it — concurrency comes from
           ``serve()`` spawning a fresh dispatch task per due-pop. No stall watch, no guard state. A
@@ -397,27 +408,30 @@ class SchedulerDispatchMixin:
         if job.mode is ExecutionMode.PARALLEL and job._scheduler is None:
             await self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at)
             return
-        bucket = job._scheduler.task_bucket if job._scheduler is not None else self.task_bucket
-        try:
-            if job.mode is ExecutionMode.PARALLEL:
-                await run_parallel(
-                    spawn=lambda coro, *, name: bucket.spawn(coro, name=name),
-                    invoke=lambda: self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at),
-                    spawn_name=f"scheduler:parallel_invocation:{job.name}",
-                )
-            else:
-                await run_through_guard(
-                    guard=job.guard,
-                    spawn=lambda coro, *, name: bucket.spawn(coro, name=name),
-                    pending_done=job.pending_done,
-                    invoke=lambda: self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at),
-                    warn=lambda secs, timeout: self.warn_stalled_job(job, secs, timeout),
-                    spawn_name="scheduler:mode_invocation",
-                    resolve_timeout=lambda: self.effective_job_timeout(job),
-                )
-        except TaskBucketSealedError:
+        bucket = self.job_bucket(job)
+        if bucket.shutdown_stage_finished:
+            # A manual submission was explicitly requested, so its drop is surfaced; automatic due-job
+            # skips stay quiet (spec 170 D10).
             level = logging.WARNING if trigger_mode == "manual" else logging.DEBUG
-            self.logger.log(level, "Owner of job %s is shutting down, so the invocation didn't run", job)
+            self.logger.log(level, "Owner of job %s has stopped, so the invocation didn't run", job)
+            return
+        if job.mode is ExecutionMode.PARALLEL:
+            await run_parallel(
+                spawn=lambda coro, *, name: bucket.spawn(coro, name=name),
+                invoke=lambda: self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at),
+                spawn_name=f"scheduler:parallel_invocation:{job.name}",
+            )
+        else:
+            await run_through_guard(
+                guard=job.guard,
+                spawn=lambda coro, *, name: bucket.spawn(coro, name=name),
+                pending_done=job.pending_done,
+                invoke=lambda: self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at),
+                warn=lambda secs, timeout: self.warn_stalled_job(job, secs, timeout),
+                spawn_name="scheduler:mode_invocation",
+                resolve_timeout=lambda: self.effective_job_timeout(job),
+                owner_running=lambda: not bucket.shutdown_stage_finished,
+            )
 
     def effective_job_timeout(self, job: "Job") -> float | None:
         """Return the timeout enforced for one invocation of ``job``, or ``None`` if it has none."""

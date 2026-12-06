@@ -65,28 +65,44 @@ HOOK_APPS = [RegistersInBeforeInitialize, RegistersInOnInitialize, RegistersInAf
 
 @pytest.mark.parametrize("app_cls", HOOK_APPS)
 async def test_bus_on_error_from_init_hook_fires(app_cls: type[ErrorHandlerApp]) -> None:
-    """A bus.on_error handler registered in an init hook receives a listener's exception."""
-    async with AppTestHarness(app_cls, config=HOOK_APP_CONFIG) as harness:
-        await harness.set_state("light.kitchen", "off")
+    """A bus.on_error handler registered in an init hook receives a listener's exception.
 
-        await harness.simulate_state_change("light.kitchen", old_value="off", new_value="on")
+    The handler's failure still fails the harness at exit; the error handler runs alongside it.
+    """
 
-        await wait_for(lambda: len(harness.app.bus_errors) == 1, desc="bus on_error handler fired")
-        assert str(harness.app.bus_errors[0].exception) == "handler failed"
+    async def run() -> None:
+        async with AppTestHarness(app_cls, config=HOOK_APP_CONFIG) as harness:
+            await harness.set_state("light.kitchen", "off")
+
+            await harness.simulate_state_change("light.kitchen", old_value="off", new_value="on")
+
+            await wait_for(lambda: len(harness.app.bus_errors) == 1, desc="bus on_error handler fired")
+            assert str(harness.app.bus_errors[0].exception) == "handler failed"
+
+    with pytest.raises(RuntimeError, match="handler failed"):
+        await run()
 
 
 @pytest.mark.parametrize("app_cls", HOOK_APPS)
 async def test_scheduler_on_error_from_init_hook_fires(app_cls: type[ErrorHandlerApp]) -> None:
-    """A scheduler.on_error handler registered in an init hook receives a job's exception."""
-    async with AppTestHarness(app_cls, config=HOOK_APP_CONFIG) as harness:
-        job = await get_job_by_name(harness, "failing_job")
-        assert job.next_run is not None
-        harness.freeze_time(job.next_run.add(seconds=1))
+    """A scheduler.on_error handler registered in an init hook receives a job's exception.
 
-        await harness.trigger_due_jobs()
+    The job's failure still fails the harness at exit; the error handler runs alongside it.
+    """
 
-        await wait_for(lambda: len(harness.app.scheduler_errors) == 1, desc="scheduler on_error handler fired")
-        assert str(harness.app.scheduler_errors[0].exception) == "job failed"
+    async def run() -> None:
+        async with AppTestHarness(app_cls, config=HOOK_APP_CONFIG) as harness:
+            job = await get_job_by_name(harness, "failing_job")
+            assert job.next_run is not None
+            harness.freeze_time(job.next_run.add(seconds=1))
+
+            await harness.trigger_due_jobs()
+
+            await wait_for(lambda: len(harness.app.scheduler_errors) == 1, desc="scheduler on_error handler fired")
+            assert str(harness.app.scheduler_errors[0].exception) == "job failed"
+
+    with pytest.raises(RuntimeError, match="job failed"):
+        await run()
 
 
 @pytest.mark.parametrize("app_cls", HOOK_APPS)

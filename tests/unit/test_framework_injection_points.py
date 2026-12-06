@@ -27,11 +27,9 @@ from hassette.context import (
 )
 from hassette.context import set_global_hassette
 from hassette.core.state_proxy import StateProxy
-from hassette.core.sync_executor import SyncExecutor
 from hassette.events import HassContextDict, HassStateDict
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
-from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.testing import AppConfigurationError, HassetteHarness, make_test_config
 from hassette.testing._harness_support import Timeouts
 from hassette.testing.app_harness import HERMETIC_CONFIG_CACHE, make_hermetic_config
@@ -425,118 +423,6 @@ class TestHermeticConfigClosure:
 
         assert r1.instance_name == "first"
         assert r2.instance_name == "second"
-
-
-def make_task_bucket() -> TaskBucket:  # factory-local: real TaskBucket, not the MagicMock in helpers.py
-    """Build a real TaskBucket on a mock Hassette; these tests never call run_in_thread."""
-    return TaskBucket(make_mock_hassette(), sync_executor=Mock(spec=SyncExecutor))
-
-
-class TestTaskBucketExceptionRecorderList:
-    """TaskBucket supports multiple concurrent exception recorders."""
-
-    def test_install_single_recorder(self) -> None:
-        """Installing one recorder results in it being in the list."""
-        bucket = make_task_bucket()
-        recorder = Mock()
-
-        bucket.install_exception_recorder(recorder)
-
-        assert recorder in bucket._exception_recorders
-
-    def test_install_multiple_recorders(self) -> None:
-        """Multiple recorders can be installed; all appear in the list."""
-        bucket = make_task_bucket()
-        r1 = Mock()
-        r2 = Mock()
-
-        bucket.install_exception_recorder(r1)
-        bucket.install_exception_recorder(r2)
-
-        assert r1 in bucket._exception_recorders
-        assert r2 in bucket._exception_recorders
-
-    def test_uninstall_removes_recorder(self) -> None:
-        """uninstall_exception_recorder removes the specified recorder."""
-        bucket = make_task_bucket()
-        r1 = Mock()
-
-        bucket.install_exception_recorder(r1)
-        bucket.uninstall_exception_recorder(r1)
-
-        assert r1 not in bucket._exception_recorders
-
-    def test_uninstall_missing_recorder_noop(self) -> None:
-        """Uninstalling a recorder that was never installed is a no-op, not an error."""
-        bucket = make_task_bucket()
-        r1 = Mock()  # never installed
-
-        # Should not raise
-        bucket.uninstall_exception_recorder(r1)
-
-        assert bucket._exception_recorders == []
-
-    def test_multiple_exception_recorders_independent_removal(self) -> None:
-        """Recorders can be removed independently in any order."""
-        bucket = make_task_bucket()
-        r1 = Mock()
-        r2 = Mock()
-
-        bucket.install_exception_recorder(r1)
-        bucket.install_exception_recorder(r2)
-
-        bucket.uninstall_exception_recorder(r2)
-        assert r2 not in bucket._exception_recorders
-        assert r1 in bucket._exception_recorders
-
-        # Then uninstall r1
-        bucket.uninstall_exception_recorder(r1)
-        assert bucket._exception_recorders == []
-
-    def test_uninstall_idempotent_after_already_uninstalled(self) -> None:
-        """Calling uninstall twice for the same recorder is idempotent."""
-        bucket = make_task_bucket()
-        r1 = Mock()
-
-        bucket.install_exception_recorder(r1)
-        bucket.uninstall_exception_recorder(r1)
-        # Second uninstall must not raise
-        bucket.uninstall_exception_recorder(r1)
-
-        assert bucket._exception_recorders == []
-
-    async def test_all_recorders_called_on_task_exception(self) -> None:
-        """All installed recorders are called when a task raises an exception."""
-        calls_r1: list[tuple] = []
-        calls_r2: list[tuple] = []
-
-        def r1(task, exc):
-            calls_r1.append((task, exc))
-
-        def r2(task, exc):
-            calls_r2.append((task, exc))
-
-        bucket = make_task_bucket()
-        bucket.install_exception_recorder(r1)
-        bucket.install_exception_recorder(r2)
-
-        err = ValueError("boom")
-
-        async def _boom():
-            raise err
-
-        task = asyncio.create_task(_boom())
-        bucket.add(task)
-
-        with contextlib.suppress(TimeoutError, ValueError, asyncio.CancelledError):
-            await asyncio.wait_for(asyncio.shield(task), timeout=1.0)
-
-        await asyncio.sleep(0)  # let done callbacks fire
-
-        assert len(calls_r1) == 1, "r1 must be called once"
-        assert len(calls_r2) == 1, "r2 must be called once"
-        assert calls_r1[0][1] is err
-        assert calls_r2[0][1] is err
 
 
 class TestNowImportInvariant:

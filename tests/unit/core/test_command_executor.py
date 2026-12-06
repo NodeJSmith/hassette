@@ -30,7 +30,7 @@ def make_cmd_execute_job(source_tier: str, trigger_mode: str | None = None) -> M
 async def run_execute(source_tier: SourceTier, exc: BaseException) -> ExecutionResult:
     """Run CommandExecutor._execute() against a handler that raises ``exc``, for the
     source_tier branching tests below — every occurrence shared the same executor/cmd/
-    log_error/execution_id setup, differing only in source_tier and the raised exception.
+    execution_id setup, differing only in source_tier and the raised exception.
     """
     executor = make_executor()
     cmd = make_invoke_handler_cmd(source_tier=source_tier)
@@ -38,10 +38,7 @@ async def run_execute(source_tier: SourceTier, exc: BaseException) -> ExecutionR
     async def fn() -> None:
         raise exc
 
-    def log_error(result: ExecutionResult) -> None:
-        pass
-
-    return await executor._execute(fn, cmd, log_error, "test-execution-id")
+    return await executor._execute(fn, cmd, "test-execution-id")
 
 
 class TestCommandExecutorSourceTierBranching:
@@ -88,11 +85,8 @@ class TestCommandExecutorSourceTierBranching:
         async def fn() -> None:
             pass
 
-        def log_error(result: ExecutionResult) -> None:
-            pass
-
         with pytest.raises(AssertionError, match="Unexpected source_tier"):
-            await executor._execute(fn, cmd, log_error, "test-execution-id")
+            await executor._execute(fn, cmd, "test-execution-id")
 
     async def test_app_tier_unknown_exception_preserves_traceback(self) -> None:
         """App-tier unknown exceptions (not DependencyError/HassetteError) still get tracebacks."""

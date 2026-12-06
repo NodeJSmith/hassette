@@ -8,7 +8,7 @@ import asyncio
 import logging
 import sqlite3
 from collections.abc import Callable, Coroutine
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -18,7 +18,7 @@ from hassette.core.listener_miss_recorder import ListenerMissRecorder
 from hassette.core.pipeline_counters import PipelineCounter
 from hassette.event_handling import predicates as P
 from hassette.testing import create_state_change_event
-from tests.support.helpers import create_listener
+from tests.support.helpers import create_listener, make_task_bucket
 from tests.support.mock_hassette import make_mock_hassette
 
 ENTITY_ID = "light.porch"
@@ -158,6 +158,28 @@ class TestFlushLoop:
         assert not loop.done()
         stop.set()
         await asyncio.wait_for(loop, timeout=1)
+
+    async def test_a_crashed_flush_loop_is_reported_while_the_recorder_still_holds_it(
+        self, hassette: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The recorder keeps ``flush_task``, so it reports the loop's failure itself (spec 170 D4)."""
+        crash = RuntimeError("flush loop bug")
+
+        async def crashing_loop(_stop: asyncio.Event) -> None:
+            raise crash
+
+        recorder = ListenerMissRecorder(hassette)
+        monkeypatch.setattr(recorder, "run_flush_loop", crashing_loop)
+        bucket = make_task_bucket()
+
+        recorder.start(bucket)
+        assert recorder.flush_task is not None
+        await asyncio.wait([recorder.flush_task])
+        await asyncio.sleep(0)  # the done callback runs on the next loop turn
+
+        cast("MagicMock", bucket.parent.hassette.report_failure).assert_called_once_with(
+            bucket.parent, crash, note=None
+        )
 
     async def test_stop_flushes_what_is_pending_and_returns(self, hassette: MagicMock) -> None:
         """A stop wakes the loop mid-interval; its last flush writes everything recorded before the stop."""

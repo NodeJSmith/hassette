@@ -23,7 +23,7 @@ from hassette.resources.shutdown_deadline import deadline_in, elapsed_since, tig
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome, merge_outcomes
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
-from hassette.task_bucket import TaskBucket, make_task_factory
+from hassette.task_bucket import TaskBucket, make_exception_handler, make_task_factory
 from hassette.utils.service_utils import (
     WaveOutcome,
     WaveResult,
@@ -47,6 +47,7 @@ from .bus_service import BusService
 from .command_executor import CommandExecutor
 from .database_service import DatabaseService
 from .event_stream_service import EventStreamService
+from .failure_report import FailureSinkT, deliver_failure
 from .file_watcher import FileWatcherService
 from .hassette_accessors import HassetteAccessorsMixin, service_not_wired_error
 from .integration_service import IntegrationService
@@ -127,8 +128,12 @@ class Hassette(HassetteAccessorsMixin, Resource):
         # The loop's task factory prior to run_forever() installing Hassette's own -- restored
         # in _shutdown_body()'s finally block so an embedded caller whose event loop outlives
         # this Hassette instance doesn't keep routing every later create_task() through a
-        # closure over self.task_bucket after that bucket has been permanently sealed.
+        # closure over self.task_bucket after this instance has stopped. The exception handler is restored with it.
         self._previous_task_factory: Callable[..., Any] | None = None
+        self._previous_exception_handler: Callable[..., Any] | None = None
+
+        self.failure_sink: FailureSinkT | None = None
+        """Receives each failure ``report_failure()`` reports, once. One slot: a test harness sets itself here."""
 
         # Service slot declarations — populated by wire_services()
         self._sync_executor_service: SyncExecutorService | None = None
@@ -334,6 +339,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
         # create_task() through a closure over this instance's own task_bucket.
         self._previous_task_factory = self.loop.get_task_factory()
         self.loop.set_task_factory(make_task_factory(self.task_bucket))
+        self._previous_exception_handler = self.loop.get_exception_handler()
+        self.loop.set_exception_handler(make_exception_handler(self.task_bucket, self._previous_exception_handler))
 
         # Install Tier 1 loop-responsiveness watchdog after the loop thread id is captured.
         # Gated on watchdog_enabled (default True); the executor provides marker attribution.
@@ -473,7 +480,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
             self._raise_if_fatal_shutdown()
             return False
 
-        # The attempt's own exception observer already logged a FAILED wave's traceback at ERROR; the
+        # The attempt's own exception reporter already reported a FAILED wave's traceback at ERROR; the
         # reason carries each cause so the exit message and session record name it too.
         reason = describe_wave_failure(result, timeout)
         self.logger.error("%s, shutting down\n%s", reason, describe_wave_members(result.resources))
@@ -512,6 +519,15 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """
         if self._fatal_shutdown_reason is None:
             self._fatal_shutdown_reason = reason
+
+    def report_failure(self, owner: Resource, exc: BaseException, *, note: str | None = None) -> None:
+        """Report a failure of work ``owner`` owns: one ERROR with traceback, then ``failure_sink``.
+
+        Every site that absorbs a failure reports it here instead of logging it, passing its context as
+        ``note``. Never raises and never awaits; reporting the same exception object again is dropped (logged at
+        DEBUG), note included.
+        """
+        deliver_failure(self, owner, exc, note=note)
 
     def report_service_failure(self, service: "Service", exc: BaseException) -> None:
         """Route a post-handoff service failure, never awaiting (spec 134 D8); the seam harnesses replace."""
@@ -630,12 +646,15 @@ class Hassette(HassetteAccessorsMixin, Resource):
 
         unfinished = [child for child in stage_children if not child.shutdown_completed]
         detail = f" during the {current_step()}" if current_step is not None else ""
-        self.logger.error(
-            "Shutdown %s stage gave up after %.2fs%s; force-terminating: %s",
-            stage,
-            elapsed_since(stage_start),
-            detail,
-            ", ".join(f"{child.class_name} ({child.status.value})" for child in unfinished) or "nothing left",
+        names = ", ".join(f"{child.class_name} ({child.status.value})" for child in unfinished) or "nothing left"
+        # Nothing raised here: the stage task is still running. A constructed TimeoutError carries the walk-away
+        # through the failure channel like any other failure, so the harness sink sees it too.
+        self.report_failure(
+            self,
+            TimeoutError(
+                f"Shutdown {stage} stage gave up after {elapsed_since(stage_start):.2f}s{detail}; "
+                f"force-terminating: {names}"
+            ),
         )
         outcomes: list[ShutdownOutcome] = []
         for child in unfinished:
@@ -707,9 +726,10 @@ class Hassette(HassetteAccessorsMixin, Resource):
             # Restore whatever task factory (if any) was installed before run_forever() set
             # its own -- an event loop that outlives this shutdown (an embedded caller, or a
             # test suite reusing the loop across cases) must not keep routing create_task()
-            # through a closure over self.task_bucket, which is now permanently sealed.
+            # through a closure over self.task_bucket, whose owner has now stopped.
             if self._loop is not None:
                 self._loop.set_task_factory(self._previous_task_factory)
+                self._loop.set_exception_handler(self._previous_exception_handler)
 
             # Fallback for a shutdown body that raised before its own handle_stop(): otherwise the root is
             # already STOPPED and handle_stop() is a no-op. The event_streams_closed check only skips a

@@ -10,11 +10,12 @@ Tests cover:
 - get_live_job() finds a job in the live registry by db_id, or raises ValueError when absent
 - submit_job() spawns a manual invocation for a live registered job across all execution modes
 - submit_job() raises JobRemovedError for an unregistered or stale-handle job
-- submit_job() propagates TaskBucketSealedError when the service's bucket is sealed
+- submit_job() raises SchedulerStoppedError once the service has stopped
 - submit_job() bypasses the job's predicate and does not mutate its automatic schedule
 """
 
 import asyncio
+import logging
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -23,8 +24,8 @@ from hassette_wire import ExecutionMode
 
 import hassette.utils.date_utils as date_utils
 from hassette.commands import ExecuteJob
-from hassette.exceptions import JobRemovedError, TaskBucketSealedError
-from tests.support.helpers import make_rejecting_task_bucket
+from hassette.exceptions import JobRemovedError, SchedulerStoppedError
+from tests.support.helpers import make_stopped_task_bucket
 from tests.support.web_job_helpers import make_real_job
 
 from .conftest import make_scheduler_service
@@ -94,6 +95,39 @@ class TestRunJobWithGuardTriggerMode:
         await svc.run_job_with_guard(job)
 
         svc.run_job.assert_called_once_with(job, trigger_mode=None, fire_at=None)
+
+    @pytest.mark.parametrize("mode", [ExecutionMode.PARALLEL, ExecutionMode.SINGLE])
+    async def test_skipped_once_the_owner_stopped(self, mode: ExecutionMode) -> None:
+        """Once the owning Scheduler's task-cancel stage has finished, the job doesn't run (spec 170 D10)."""
+        svc = _make_trigger_service()
+        job = make_real_job(mode=mode)
+        scheduler = MagicMock()
+        scheduler.task_bucket = make_stopped_task_bucket()
+        job._scheduler = scheduler
+        svc.run_job = AsyncMock()
+
+        await svc.run_job_with_guard(job)
+
+        svc.run_job.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("trigger_mode", "level"), [("manual", logging.WARNING), (None, logging.DEBUG)], ids=["manual", "automatic"]
+    )
+    async def test_owner_stopped_skip_log_level(self, trigger_mode: str | None, level: int) -> None:
+        """A manual submission dropped for a stopped owner logs a WARNING; an automatic due-job skip stays DEBUG."""
+        svc = _make_trigger_service()
+        job = make_real_job(mode=ExecutionMode.SINGLE)
+        scheduler = MagicMock()
+        scheduler.task_bucket = make_stopped_task_bucket()
+        job._scheduler = scheduler
+        svc.run_job = AsyncMock()
+        svc.logger = MagicMock()
+
+        await svc.run_job_with_guard(job, trigger_mode=trigger_mode)
+
+        svc.run_job.assert_not_called()
+        svc.logger.log.assert_called_once()
+        assert svc.logger.log.call_args.args[0] == level
 
     @pytest.mark.parametrize("mode", [ExecutionMode.PARALLEL, ExecutionMode.SINGLE])
     async def test_threads_fire_at(self, mode: ExecutionMode) -> None:
@@ -204,21 +238,30 @@ class TestSubmitJob:
 
         cast("MagicMock", svc._executor).execute.assert_not_called()
 
-    async def test_submit_job_propagates_sealed_bucket_rejection(self) -> None:
-        """A sealed bucket rejects the manual invocation, and submit_job() lets that surface.
-
-        Submission is new work rather than cleanup, so a rejected one must not be silently
-        dropped as if it had been accepted (#2250).
-        """
+    async def test_submit_job_raises_once_the_scheduler_stopped(self) -> None:
+        """Submission is new work, so a rejected one must not look accepted (#2250, spec 170 D10)."""
         svc = _make_trigger_service()
         job = make_real_job(db_id=7)
         svc._jobs_by_id[7] = job
-        svc.task_bucket = make_rejecting_task_bucket()
+        svc.task_bucket = make_stopped_task_bucket()
 
-        with pytest.raises(TaskBucketSealedError):
+        with pytest.raises(SchedulerStoppedError):
             svc.submit_job(job)
 
-        svc.task_bucket.spawn.assert_called_once()
+        svc.task_bucket.spawn.assert_not_called()
+        cast("MagicMock", svc._executor).execute.assert_not_called()
+
+    async def test_submit_job_raises_once_the_jobs_owning_scheduler_stopped(self) -> None:
+        """An app's Scheduler stops with the app while the service lives on; its jobs must not be submitted."""
+        svc = _make_trigger_service()
+        job = make_real_job(db_id=7)
+        svc._jobs_by_id[7] = job
+        job._scheduler = MagicMock()
+        job._scheduler.task_bucket = make_stopped_task_bucket()
+
+        with pytest.raises(SchedulerStoppedError):
+            svc.submit_job(job)
+
         cast("MagicMock", svc._executor).execute.assert_not_called()
 
     async def test_submit_job_bypasses_predicate(self) -> None:

@@ -51,7 +51,6 @@ class IntegrationSimulationMixin:
         Raises:
             IntegrationCommandRejectedError: The app instance isn't running (it hasn't started or has stopped), or
                 it declared no button with this key. ``reason`` says which.
-            DrainError: The handler raised.
             DrainTimeout: The drain did not finish within ``timeout``.
         """
         event = self.command_event(key, IntegrationPlatform.BUTTON, None)
@@ -77,7 +76,6 @@ class IntegrationSimulationMixin:
         Raises:
             IntegrationCommandRejectedError: The app instance isn't running (it hasn't started or has stopped), or
                 it declared no switch with this key. ``reason`` says which.
-            DrainError: The handler raised.
             DrainTimeout: The drain did not finish within ``timeout``.
         """
         event = self.command_event(key, IntegrationPlatform.SWITCH, on)

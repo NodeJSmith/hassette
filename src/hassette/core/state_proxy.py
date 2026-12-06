@@ -7,6 +7,7 @@ from fair_async_rlock import FairAsyncRLock
 from hassette_wire import LogLevel
 
 from hassette.core.api_resource import ApiResource
+from hassette.core.failure_report import report_when_done
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy_sync import (
     ActiveSynchronization,
@@ -168,6 +169,8 @@ class StateProxy(Resource):
         await self._install_poll_job()
         mark_ready(self, reason="StateProxy initialized")
         self._bootstrap_task = self.task_bucket.spawn(self._bootstrap_initial_sync(), name="state_proxy:bootstrap")
+        # Held until on_shutdown drains it, which would absorb a failure (the initial sync's, re-raised).
+        report_when_done(self._bootstrap_task, self)
 
     async def start_event_intake(self) -> None:
         """Start applying state-changed events to the cache and register websocket connect/disconnect observers.

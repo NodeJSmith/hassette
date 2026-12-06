@@ -59,7 +59,7 @@ class ProblemCode(StrEnum):
     """401: the request carried no valid credential."""
 
     JOB_NOT_REGISTERED = "job_not_registered"
-    """409: the scheduled job has no live registration."""
+    """409: the scheduled job has no live registration, or the scheduler that owns it has stopped."""
 
     INSTANCE_NOT_RUNNING = "instance_not_running"
     """409: the app instance exists but isn't running, so it takes no commands. Clears only once it starts: a

@@ -19,7 +19,7 @@ from hassette.bus.invoker import HandlerInvoker
 from hassette.bus.listeners import Listener, ListenerOptions
 from hassette.types import BusErrorHandlerType, HandlerType
 from tests.support.factories import make_mock_executor
-from tests.support.helpers import create_listener, make_delivery, make_task_bucket
+from tests.support.helpers import create_listener, make_delivery, make_stopped_task_bucket, make_task_bucket
 
 
 async def simple_handler() -> None:
@@ -176,6 +176,18 @@ class TestHandlerInvokerDispatch:
         executor = make_mock_executor()
         await dispatch_once(listener, executor)
         executor.execute.assert_not_awaited()
+
+    @pytest.mark.parametrize("mode", list(ExecutionMode))
+    async def test_dispatch_skipped_once_the_owner_stopped(self, mode: ExecutionMode) -> None:
+        """Once the owner's task-cancel stage has finished, no mode runs the invocation (spec 170 D10)."""
+        bucket = make_stopped_task_bucket()
+        listener = create_listener(mode=mode, task_bucket=bucket)
+        executor = make_mock_executor()
+
+        await dispatch_once(listener, executor)
+
+        executor.execute.assert_not_awaited()
+        bucket.spawn.assert_not_called()
 
 
 class TestHandlerInvokerInvoke:

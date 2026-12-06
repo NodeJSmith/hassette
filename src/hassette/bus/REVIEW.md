@@ -14,12 +14,13 @@ by `was_present` to avoid double-writes. Does a concurrent once-fire during
 shutdown still produce exactly one `removed_at`/`retired_at` write per listener,
 or can the timing window allow both paths to write?
 
-## Guard Release on Sealed Bucket
+## Guard Release After the Owner Stopped
 `Listener.cancel()` spawns `release_guard()` via `task_bucket.spawn()` in
-`src/hassette/bus/listeners.py`. The sealed-bucket path during force-terminal
-teardown intentionally leaves the guard unreleased (documented as an accepted
-gap). Does any change make the sealed path reachable *outside* force-terminal
-teardown, or regress the normal unsealed drain of the dispatch tasks `DispatchTracker` counts?
+`src/hassette/bus/listeners.py`, unless the owner's bucket reports
+`shutdown_stage_finished`, when the release is skipped (the stage already cancelled the
+guard's work). Does any change skip the release while the owner is still running (for
+example by checking `shutdown_event`, which is set before the owner's shutdown hooks), or
+regress the drain of the dispatch tasks `DispatchTracker` counts?
 
 ## Backpressure vs Execution Mode Telemetry
 `backpressure` gates at the dispatch semaphore in

@@ -76,8 +76,9 @@ def assert_error_recorded_and_routed(svc: BusService, listener: Listener) -> Non
     assert record.trigger_new_value == "on"
 
     executor_mock(svc).invoke_error_handler.assert_awaited_once()
-    handler, ctx = executor_mock(svc).invoke_error_handler.await_args[0]
+    handler, ctx, owner = executor_mock(svc).invoke_error_handler.await_args[0]
     assert handler is on_error
+    assert owner is listener.invoker.task_bucket.parent
     assert isinstance(ctx, BusErrorContext)
     assert isinstance(ctx.exception, ValueError)
     assert ctx.topic == TOPIC

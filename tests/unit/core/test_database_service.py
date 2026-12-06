@@ -13,12 +13,12 @@ from hassette_wire import ResourceStatus
 
 # Underscore-prefixed names below are intentional test-only reaches into module internals.
 from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import WriteQueueItem, log_worker_exit, run_write_queue_worker
+from hassette.core.database_write_queue import WriteQueueItem, report_worker_exit, run_write_queue_worker
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.testing import wait_for
 from tests.support.helpers import async_noop
-from tests.support.task_buckets import sealed_fallback_task_factory
+from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE, stopped_fallback_task_factory
 from tests.unit.core._fixtures_database_service import initialized_service_with_worker, join_write_queue, service
 
 __all__ = ["initialized_service_with_worker", "service"]  # re-exposed as fixtures
@@ -159,15 +159,13 @@ async def test_force_terminal_drains_write_queue(
         service.enqueue(sentinel_coro())
 
 
-async def test_log_worker_exit_logs_unhandled_worker_crash(service: DatabaseService) -> None:
-    """Regression: a crashed ``write_queue.worker`` must be logged.
+async def test_report_worker_exit_reports_unhandled_worker_crash(service: DatabaseService) -> None:
+    """Regression: a crashed ``write_queue.worker`` must be reported.
 
-    ``write_queue.worker`` bypasses TaskBucket entirely (see ``on_initialize()``), so
-    ``TaskBucket.add()``'s own done callback -- the only other place a worker crash gets logged
-    and forwarded to the installed exception recorders -- never runs for it. Without
-    ``log_worker_exit()`` wired as its own done callback, a crash would be completely silent:
-    every later ``submit()`` would sit out its full queue timeout awaiting a future no worker
-    will ever resolve, with no signal anywhere pointing at why.
+    ``write_queue.worker`` bypasses TaskBucket entirely (see ``on_initialize()``) and the write queue holds
+    it, so the loop exception handler never sees its failure. Without ``report_worker_exit()`` wired as its
+    own done callback, a crash would be silent: every later ``submit()`` would sit out its full queue
+    timeout awaiting a future no worker will ever resolve.
     """
 
     async def _boom() -> None:
@@ -177,19 +175,20 @@ async def test_log_worker_exit_logs_unhandled_worker_crash(service: DatabaseServ
     with contextlib.suppress(RuntimeError):
         await asyncio.wait([task])
 
-    with patch.object(service, "logger") as mock_logger:
-        log_worker_exit(service.write_queue, task)
+    with patch.object(service.hassette, "report_failure") as report:
+        report_worker_exit(service.write_queue, task)
 
-    mock_logger.error.assert_called_once()
-    _args, kwargs = mock_logger.error.call_args
-    assert isinstance(kwargs.get("exc_info"), RuntimeError)
+    report.assert_called_once()
+    (owner, exc), kwargs = report.call_args
+    assert owner is service
+    assert isinstance(exc, RuntimeError)
+    assert "DB write worker" in kwargs["note"]
 
 
-async def test_log_worker_exit_ignores_cancelled_worker(service: DatabaseService) -> None:
+async def test_report_worker_exit_ignores_cancelled_worker(service: DatabaseService) -> None:
     """A cancelled ``write_queue.worker`` (the expected outcome of ``_force_terminal()`` or a clean
-    ``on_shutdown()``) must not be logged as a crash -- ``task.exception()`` raises
-    ``CancelledError`` for a cancelled task, which is not the unhandled-exception case this
-    callback exists to surface.
+    ``on_shutdown()``) is not a crash: ``task.exception()`` raises ``CancelledError`` for a cancelled
+    task, which is not the unhandled-exception case this callback exists to surface.
     """
 
     async def _hang() -> None:
@@ -200,10 +199,10 @@ async def test_log_worker_exit_ignores_cancelled_worker(service: DatabaseService
     with contextlib.suppress(asyncio.CancelledError):
         await task
 
-    with patch.object(service, "logger") as mock_logger:
-        log_worker_exit(service.write_queue, task)
+    with patch.object(service.hassette, "report_failure") as report:
+        report_worker_exit(service.write_queue, task)
 
-    mock_logger.error.assert_not_called()
+    report.assert_not_called()
 
 
 async def test_submit_returns_coroutine_result(
@@ -218,17 +217,18 @@ async def test_submit_returns_coroutine_result(
     assert result == 42
 
 
-async def test_submit_works_when_the_loops_fallback_bucket_is_sealed(
-    initialized_service_with_worker: DatabaseService,
+async def test_submit_creates_no_task_in_the_stopped_fallback_bucket(
+    initialized_service_with_worker: DatabaseService, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """submit() still enqueues at exit, after the root's TaskBucket (the loop's fallback) is sealed."""
+    """submit() at exit, once the root's TaskBucket (the loop's fallback) has stopped, puts no task there."""
 
     async def coro() -> int:
         return 42
 
-    with sealed_fallback_task_factory():
+    with stopped_fallback_task_factory():
         result = await initialized_service_with_worker.submit(coro())
     assert result == 42
+    assert LATE_ARRIVAL_MESSAGE not in caplog.text
 
 
 async def test_submit_propagates_coroutine_exception(

@@ -3,17 +3,17 @@
 Covers:
 - Depth-1, depth-2, depth-3 task chains
 - Perpetually-spawning handler timeout
-- Handler exception surfacing via DrainError
-- Multiple handler exceptions aggregation
+- Spawned-task exceptions raised when the harness block exits (the drain only waits)
+- Multiple spawned-task exceptions: the first raised, the rest as notes
 - Timeout message includes pending task names
 - Timeout message has debounce hint when applicable
-- DrainError message formatting (single and multiple exceptions)
 - Public accessors only (no private attribute access in drain source)
 """
 
 import asyncio
 import inspect
 import math
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -21,7 +21,9 @@ import pytest
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.events import RawStateChangeEvent
-from hassette.testing import AppTestHarness, DrainError, DrainTimeout
+from hassette.testing import AppTestHarness, DrainTimeout
+
+FAILING_TASK_NAME = "fail_and_hang:fails"
 
 
 class DrainTestConfig(AppConfig):
@@ -169,9 +171,8 @@ async def test_drain_timeout_message_includes_pending_task_names() -> None:
         assert "my_handler" in msg or "pending task names" in msg
 
 
-# Note: Direct handler exceptions are swallowed by CommandExecutor._execute
-# (which records the error to telemetry without re-raising). DrainError surfaces
-# exceptions from *secondary tasks* that handlers spawn via task_bucket.spawn().
+# A secondary task's failure doesn't interrupt the drain: the harness collects it and raises it when the
+# ``async with`` block exits (spec 170 D8, D12).
 
 
 class SingleExceptionApp(App[DrainTestConfig]):
@@ -193,23 +194,12 @@ class SingleExceptionApp(App[DrainTestConfig]):
         raise ValueError("boom")
 
 
-async def test_drain_surfaces_handler_exception_as_drainerror() -> None:
-    """Spawned task exception is surfaced as DrainError, not silently masked.
-
-    When a handler spawns a secondary task via task_bucket.spawn() and that task
-    raises, the iterative drain collects the exception and raises DrainError so
-    test authors see the real cause instead of a misleading AssertionError later.
-    """
-    async with AppTestHarness(SingleExceptionApp, config={"instance_name": "single_exception_app"}) as harness:
-        with pytest.raises(DrainError) as exc_info:
-            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
-        err = exc_info.value
-        assert len(err.task_exceptions) >= 1
-        # Find the ValueError
-        exc_types = [type(exc) for _, exc in err.task_exceptions]
-        assert ValueError in exc_types
-        val_err = next(exc for _, exc in err.task_exceptions if isinstance(exc, ValueError))
-        assert str(val_err) == "boom"
+async def test_spawned_task_exception_is_raised_when_the_block_exits() -> None:
+    """A task a handler spawned that raises doesn't fail the drain; the block's exit raises it as is."""
+    reached: list[str] = []
+    with pytest.raises(ValueError, match="boom"):
+        await simulate_then_exit(SingleExceptionApp, "single_exception_app", reached)
+    assert reached == ["simulated"], "simulate_state_change raised the failure instead of the block's exit"
 
 
 class TwoSpawnedExceptionApp(App[DrainTestConfig]):
@@ -233,16 +223,16 @@ class TwoSpawnedExceptionApp(App[DrainTestConfig]):
         raise RuntimeError("error_two")
 
 
-async def test_drain_surfaces_multiple_handler_exceptions() -> None:
-    """DrainError aggregates all spawned task exceptions, not just the first."""
-    async with AppTestHarness(TwoSpawnedExceptionApp, config={"instance_name": "two_spawned_exception_app"}) as harness:
-        with pytest.raises(DrainError) as exc_info:
-            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
-        err = exc_info.value
-        assert len(err.task_exceptions) >= 2
-        exc_types = {type(exc) for _, exc in err.task_exceptions}
-        assert ValueError in exc_types
-        assert RuntimeError in exc_types
+async def test_multiple_spawned_task_exceptions_raise_the_first_with_the_rest_as_notes() -> None:
+    """Every collected failure is visible: one is raised, the other is attached to it as a note."""
+    reached: list[str] = []
+    with pytest.raises((ValueError, RuntimeError)) as exc_info:
+        await simulate_then_exit(TwoSpawnedExceptionApp, "two_spawned_exception_app", reached)
+    assert reached == ["simulated"], "simulate_state_change raised the failure instead of the block's exit"
+
+    raised = exc_info.value
+    other = "RuntimeError: error_two" if isinstance(raised, ValueError) else "ValueError: error_one"
+    assert any(other in note for note in getattr(raised, "__notes__", []))
 
 
 # NOTE: Bus debounce tasks are tracked in App.bus.task_bucket (not App.task_bucket),
@@ -307,35 +297,6 @@ async def test_simulation_rejects_invalid_timeout_before_dispatch() -> None:
             send_event.assert_not_awaited()
 
 
-def test_drain_error_message_single_exception() -> None:
-    """DrainError message for a single exception includes count, name, type, and message."""
-    err = DrainError([("my_task", ValueError("x"))])
-    msg = str(err)
-    assert "1 handler task exception" in msg
-    assert "my_task" in msg
-    assert "ValueError" in msg
-    assert "x" in msg
-    # Should NOT have "more" in a single-exception message
-    assert "more" not in msg
-
-
-def test_drain_error_message_multiple_exceptions() -> None:
-    """DrainError message for two exceptions includes plural count and 'more' hint."""
-    err = DrainError(
-        [
-            ("task_a", ValueError("first")),
-            ("task_b", RuntimeError("second")),
-        ]
-    )
-    msg = str(err)
-    assert "2 handler task exceptions" in msg
-    assert "1 more" in msg
-    assert "see .task_exceptions" in msg
-    # First exception details should be present
-    assert "task_a" in msg
-    assert "ValueError" in msg
-
-
 def test_drain_uses_public_accessors_not_private_attributes() -> None:
     """Drain implementation uses only public accessors, not private fields.
 
@@ -351,3 +312,57 @@ def test_drain_uses_public_accessors_not_private_attributes() -> None:
     assert "task_bucket._tasks" not in source, (
         "drain_task_bucket must not access app.task_bucket._tasks directly; use app.task_bucket.pending_tasks()"
     )
+
+
+class FailingAndHangingTasksApp(App[DrainTestConfig]):
+    """Handler that spawns one task that fails while the drain waits and one that outlives the drain."""
+
+    release: asyncio.Event
+    snapshot_taken: asyncio.Event
+
+    async def on_initialize(self) -> None:
+        self.release = asyncio.Event()
+        self.snapshot_taken = asyncio.Event()
+        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="fail_and_hang")
+
+    async def on_change(self, event: RawStateChangeEvent) -> None:
+        self.task_bucket.spawn(self.fail(), name=FAILING_TASK_NAME)
+        self.task_bucket.spawn(self.release.wait(), name="fail_and_hang:hangs")
+
+    async def fail(self) -> None:
+        await self.snapshot_taken.wait()  # fail only once the drain holds a snapshot with this task in it
+        raise ValueError("task boom")
+
+
+async def drain_to_a_timeout_then_exit() -> None:
+    async with AppTestHarness(FailingAndHangingTasksApp, config={"instance_name": "fail_and_hang"}) as harness:
+        app = harness.app
+        real_pending_tasks = app.task_bucket.pending_tasks
+
+        def pending_tasks_signalling_snapshot() -> list[asyncio.Task[object]]:
+            tasks = real_pending_tasks()
+            if any(t.get_name() == FAILING_TASK_NAME for t in tasks):
+                app.snapshot_taken.set()
+            return tasks
+
+        with (
+            patch.object(app.task_bucket, "pending_tasks", new=pending_tasks_signalling_snapshot),
+            pytest.raises(DrainTimeout) as exc_info,
+        ):
+            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on", timeout=0.2)
+        kept = exc_info.value  # held through harness exit, as a test's own variable would be
+        harness.app.release.set()
+        assert kept is not None
+
+
+async def test_a_failed_task_is_still_raised_at_exit_after_the_drain_times_out() -> None:
+    """The drain's frame doesn't keep a failed task alive, so a kept DrainTimeout doesn't hide the failure."""
+    with pytest.raises(ValueError, match="task boom"):
+        await drain_to_a_timeout_then_exit()
+
+
+async def simulate_then_exit(app_cls: type[App[Any]], instance_name: str, reached: list[str]) -> None:
+    """Simulate one state change inside a harness, recording that the simulate call returned before the exit."""
+    async with AppTestHarness(app_cls, config={"instance_name": instance_name}) as harness:
+        await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        reached.append("simulated")

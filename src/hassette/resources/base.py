@@ -384,11 +384,11 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
     def _force_terminal(self) -> None:
         """Recursively force this resource and all descendants to the STOPPED terminal state.
 
-        Before cancelling anything, seals the TaskBucket and stores an ``INCOMPLETE`` shutdown outcome
-        carrying its pending task names, so restart is refused even if a caller inspects the outcome
-        mid-teardown; an outcome that was already recorded is left unchanged. Either way, the method
-        always recurses into children, because a resource with a recorded outcome can still have
-        unresponsive descendants whose tasks must be cancelled.
+        Before cancelling anything, marks the TaskBucket's shutdown stage finished and stores an
+        ``INCOMPLETE`` shutdown outcome carrying its pending task names, so restart is refused even if a
+        caller inspects the outcome mid-teardown; an outcome that was already recorded is left unchanged.
+        Either way, the method always recurses into children, because a resource with a recorded outcome
+        can still have unresponsive descendants whose tasks must be cancelled.
 
         Note: this does NOT call on_shutdown() hooks, so bus subscriptions and scheduler
         jobs owned by force-terminated resources are not cleaned up. This is intentional —
@@ -397,7 +397,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         gap because force-terminal is nearly always followed by process exit.
         """
         if self._shutdown_outcome is None:
-            self.task_bucket.seal()
+            self.task_bucket.mark_shutdown_stage_finished()
             self._shutdown_outcome = incomplete_outcome(
                 f"{self.unique_name} was force-terminated", self.task_bucket.pending_task_names()
             )
@@ -434,18 +434,17 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         return await shutdown_batch(self, children, deadline=self._shutdown_deadline)
 
     async def _run_task_bucket_shutdown_stage(self) -> ShutdownOutcome:
-        """Seal the TaskBucket, cancel tracked work, and name the tasks still pending.
+        """Cancel tracked work until the TaskBucket is empty, then name the tasks still pending.
 
-        First-class shutdown stage: sealing, cancellation, and the final synchronous pending-name
-        snapshot all happen here, before subclass ``cleanup()`` runs (design: "Sealing,
-        cancellation, and final TaskBucket inspection form a first-class shutdown stage before
-        subclass cleanup"). Kept separate from ``cleanup()`` so an enclosing whole-body timeout or
-        force-terminal call can still inspect the sealed bucket directly (see
-        ``_force_terminal()``) even if this stage itself is interrupted before returning.
+        First-class shutdown stage, before subclass ``cleanup()``: work created while it runs (a cancelled
+        task's ``finally``, a hook's late callback) is swept by cancelling again, until nothing is left, a task
+        refuses to die, or the bound runs out. Then the bucket is marked stage-finished
+        (``TaskBucket.mark_shutdown_stage_finished``), which is what "the owner has stopped" means to the
+        bus and scheduler. Kept separate from ``cleanup()`` so an enclosing force-terminal call can still
+        inspect the bucket directly (see ``_force_terminal()``) even if this stage is interrupted.
 
         Bounded by ``task_cancellation_timeout_seconds`` clamped to the attempt's shutdown deadline.
         """
-        self.task_bucket.seal()
         cancel_budget = clamp_to_shutdown_deadline(
             self, self.hassette.config.lifecycle.task_cancellation_timeout_seconds
         )
@@ -454,8 +453,14 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
             self.unique_name,
             cancel_budget,
         )
-        cancel_start = asyncio.get_running_loop().time()
-        await self.task_bucket.cancel_all(timeout=cancel_budget)
+        loop = asyncio.get_running_loop()
+        cancel_start = loop.time()
+        stop_at = cancel_start + cancel_budget
+        while True:
+            refused = await self.task_bucket.cancel_all(timeout=max(0.0, stop_at - loop.time()))
+            if refused or not self.task_bucket.cancellable_tasks() or loop.time() >= stop_at:
+                break
+        self.task_bucket.mark_shutdown_stage_finished()
         self.lifecycle_logger.debug(
             "%s: task-bucket cancel stage completed in %.2fs",
             self.unique_name,
@@ -484,13 +489,13 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         try:
             async with asyncio.timeout(cleanup_timeout):
                 await self.cleanup()
-        except TimeoutError:
-            self.lifecycle_logger.warning("cleanup() timed out after %.2fs for %s", cleanup_timeout, self.unique_name)
+        except TimeoutError as exc:
             reason = f"{self.unique_name}: cleanup() timed out after {cleanup_timeout:.2f}s"
+            self.hassette.report_failure(self, exc, note=reason)
             # FAILED, not TIMED_OUT: an app stop reads TIMED_OUT as "a shutdown hook timed out" and fails the stop.
             outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
         except Exception as exc:
-            self.lifecycle_logger.exception("Error during cleanup: %s %s", type(exc).__name__, exc)
+            self.hassette.report_failure(self, exc)
             reason = f"{self.unique_name}: cleanup() raised {type(exc).__name__}"
             outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
         self.lifecycle_logger.debug(
@@ -512,7 +517,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
             try:
                 await self._on_children_stopped()
             except Exception as exc:
-                self.lifecycle_logger.exception("Error during _on_children_stopped: %s %s", type(exc).__name__, exc)
+                self.hassette.report_failure(self, exc)
                 reason = f"{self.unique_name}: _on_children_stopped() raised {type(exc).__name__}"
                 outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
 
@@ -520,7 +525,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         try:
             await handle_stop(self)
         except Exception as exc:
-            self.lifecycle_logger.exception("Error during stopping %s %s", type(exc).__name__, exc)
+            self.hassette.report_failure(self, exc)
 
         return merge_outcomes(*outcomes)
 
@@ -683,8 +688,8 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         """Cleanup resources owned by the instance.
 
         Called during shutdown, after the shutdown coordinator has already cancelled and observed
-        any active initialization task, and after ``_run_task_bucket_shutdown_stage()`` has sealed
-        and cancelled the TaskBucket's tracked work. Subclass overrides use this for resources they
+        any active initialization task, and after ``_run_task_bucket_shutdown_stage()`` has cancelled
+        the TaskBucket's tracked work. Subclass overrides use this for resources they
         own directly (caches, connections, etc.); the base implementation owns nothing.
         """
         self.lifecycle_logger.debug("Cleaned up resources")

@@ -70,10 +70,12 @@ The authoritative registry is `SHARED_FACTORIES` in `tools/check_test_factories.
 `tests/support/task_buckets.py` — TaskBucket arrangements:
 
 - `make_closing_task_bucket()` — task_bucket stub whose `spawn()` closes coroutines instead of scheduling them (contrast `make_task_bucket()` in `helpers.py`, which spawns real tasks)
+- `stopped_fallback_task_factory(bucket=None)` — context manager installing a bucket whose task-cancel stage has finished as the loop's task-factory fallback (Hassette's arrangement during exit); yields the bucket
+- `LATE_ARRIVAL_MESSAGE` — text of `TaskBucket.add()`'s WARNING for a task that lands in a bucket whose owner has stopped
 
 `tests/support/helpers.py` — misc test helpers:
 
-- `create_listener(**kw)`, `make_task_bucket()`
+- `create_listener(**kw)`, `make_task_bucket()`, `make_stopped_task_bucket()` (a `make_task_bucket()` whose owner has stopped)
 - `make_delivery(listener=None, event=None, *, is_synthetic=False)` — real `Delivery` of an event to a listener on its own topic
 - `emit_change_and_wait_for_app_status(hassette, changed_paths, *app_keys, status=RUNNING, timeout=...)` —
   the hot-reload arrange-and-await sequence: wire status listeners, emit a synthetic file-change event,

@@ -424,7 +424,7 @@ class TelemetryRepository:
         blocking events are normally rare, so the overhead of one INSERT per event is
         acceptable. A DB write failure (disk full, lock contention) is logged here with
         app attribution and the row is dropped, rather than propagating as an
-        unattributed "Unhandled error in enqueued DB write" from the write worker.
+        unattributed failure report from the write worker.
 
         Args:
             event: The ``BlockingEvent`` record to persist.

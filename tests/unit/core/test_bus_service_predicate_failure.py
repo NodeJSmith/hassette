@@ -122,7 +122,9 @@ class TestRecordPredicateFailure:
 
         bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
 
-        cast("MagicMock", bs.task_bucket).spawn.assert_called_once()
+        # Spawned in the listener's owner's bucket, not the service's (spec 170 D2).
+        cast("MagicMock", listener.invoker.task_bucket).spawn.assert_called_once()
+        cast("MagicMock", bs.task_bucket).spawn.assert_not_called()
 
     def test_invokes_app_level_error_handler_as_fallback(self) -> None:
         bs, _executor = make_bus_service()
@@ -135,7 +137,9 @@ class TestRecordPredicateFailure:
 
         bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
 
-        cast("MagicMock", bs.task_bucket).spawn.assert_called_once()
+        # Spawned in the listener's owner's bucket, not the service's (spec 170 D2).
+        cast("MagicMock", listener.invoker.task_bucket).spawn.assert_called_once()
+        cast("MagicMock", bs.task_bucket).spawn.assert_not_called()
 
     def test_no_error_handler_skips_spawn(self) -> None:
         bs, _executor = make_bus_service()
@@ -144,6 +148,7 @@ class TestRecordPredicateFailure:
 
         bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
 
+        cast("MagicMock", listener.invoker.task_bucket).spawn.assert_not_called()
         cast("MagicMock", bs.task_bucket).spawn.assert_not_called()
 
 

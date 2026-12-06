@@ -190,10 +190,23 @@ async def test_handle_failed_on_stopped_resource_is_noop():
     resource = ConcreteResource(hassette)
     resource._status = ResourceStatus.STOPPED
 
-    # Must not raise and must not move off the terminal state.
+    # Must not raise, must not move off the terminal state, and must not report.
     await handle_failed(resource, RuntimeError("cannot schedule new futures after shutdown"))
 
     assert resource.status == ResourceStatus.STOPPED
+    hassette.report_failure.assert_not_called()
+
+
+async def test_handle_failed_never_reports_a_cancellation_on_a_stopped_resource():
+    """``report_if_terminal`` reports a late failure, but a cancellation is never a failure."""
+    hassette = make_mock_hassette(sealed=False)
+    resource = ConcreteResource(hassette)
+    resource._status = ResourceStatus.STOPPED
+
+    await handle_failed(resource, asyncio.CancelledError(), report_if_terminal=True)
+
+    assert resource.status == ResourceStatus.STOPPED
+    hassette.report_failure.assert_not_called()
 
 
 async def test_handle_failed_idempotent_when_already_failed():
