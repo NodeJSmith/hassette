@@ -93,6 +93,25 @@ class FailingHookAppRoleResource(FailingHookResource):
     role = ResourceRole.APP
 
 
+class HookAbort(BaseException):
+    """A non-``Exception`` failure that isn't cancellation, like pytest's ``Failed``."""
+
+
+class AbortingHookResource(ConcreteResource):
+    async def on_initialize(self) -> None:
+        raise HookAbort("hook abort")
+
+
+class AbortingHookService(Service):
+    required = False
+
+    async def on_initialize(self) -> None:
+        raise HookAbort("hook abort")
+
+    async def serve(self) -> None:
+        await asyncio.Event().wait()
+
+
 class MissingDependencyResource(ConcreteResource):
     depends_on: ClassVar[list[type[Resource]]] = [ShutdownCounter]
 
@@ -193,6 +212,28 @@ async def test_hook_failure_through_start(hassette, sink, logs) -> None:
 
     await assert_reported_once(logs, sink, resource, "hook boom")
     assert resource.status == ResourceStatus.FAILED
+
+
+@pytest.mark.parametrize("cls", [AbortingHookResource, AbortingHookService], ids=["resource", "service"])
+async def test_base_exception_hook_failure_through_start(hassette, sink, logs, cls) -> None:
+    """A hook's non-``Exception`` failure is reported even when nothing awaits the attempt."""
+    resource = cls(hassette)
+
+    start(resource)
+    await wait_for(lambda: resource._pending_start_task is None, desc="start joiner settled")
+
+    exc = await assert_reported_once(logs, sink, resource, "hook abort")
+    assert isinstance(exc, HookAbort)
+
+
+@pytest.mark.parametrize("cls", [AbortingHookResource, AbortingHookService], ids=["resource", "service"])
+async def test_base_exception_hook_failure_through_initialize_propagates_unwrapped(hassette, sink, logs, cls) -> None:
+    resource = cls(hassette)
+
+    with pytest.raises(HookAbort):
+        await resource.initialize()
+
+    await assert_reported_once(logs, sink, resource, "hook abort")
 
 
 async def test_hook_failure_of_an_app_role_resource_through_start(hassette, sink, logs) -> None:
