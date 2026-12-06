@@ -7,7 +7,6 @@ walk-away and registration-removal tests live in test_app_lifecycle_service_inst
 
 import asyncio
 import logging
-import traceback
 import typing
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -277,42 +276,50 @@ class TestInitializeInstances:
         app1.initialize.assert_awaited_once()
         assert failure_writes(mock_registry) == []
 
-    async def test_exception_traceback_shows_app_frame_not_just_call_site(
+    @pytest.mark.parametrize(
+        "error", [TimeoutError("hook timed out"), ValueError("Init failed")], ids=["timeout", "raise"]
+    )
+    async def test_a_failure_initialize_raised_is_not_reported_again(
         self,
         lifecycle_service: AppLifecycleService,
         mock_app_instance: AsyncMock,
         mock_manifest: MagicMock,
+        error: Exception,
     ) -> None:
-        """The reported failure carries the app's own deep frame, not just outer call-site frames.
+        """The attempt reported what ``initialize()`` raised, including a hook's own ``TimeoutError`` (spec 171 D5)."""
+        mock_app_instance.initialize.side_effect = error
+        instances: dict[str, App] = {"test_instance": mock_app_instance}
 
-        The failure channel logs the exception with its full traceback, so the app author's own raising line
-        is visible, not just framework frames near ``anyio.fail_after``.
-        """
+        await lifecycle_service.initialize_instances("test_app", instances, mock_manifest, outcomes=AnyNameOutcomes())
 
-        async def level_5():
-            raise ValueError("app bug at level 5")
+        cast("MagicMock", lifecycle_service.hassette.report_failure).assert_not_called()
+        mock_app_instance.shutdown.assert_awaited_once()
 
-        async def level_4():
-            await level_5()
+    async def test_the_startup_timeout_firing_is_reported_once_with_its_note(
+        self,
+        lifecycle_service: AppLifecycleService,
+        mock_app_instance: AsyncMock,
+        mock_manifest: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Only the timeout this site's own scope caused is its failure to report (spec 171 D5)."""
+        monkeypatch.setattr(AppLifecycleService, "startup_timeout", property(lambda _self: 0.01))
 
-        async def level_3():
-            await level_4()
+        async def hang() -> None:
+            await asyncio.Event().wait()
 
-        async def level_2():
-            await level_3()
-
-        async def level_1():
-            await level_2()
-
-        mock_app_instance.initialize.side_effect = level_1
+        mock_app_instance.initialize.side_effect = hang
         instances: dict[str, App] = {"test_instance": mock_app_instance}
 
         await lifecycle_service.initialize_instances("test_app", instances, mock_manifest, outcomes=AnyNameOutcomes())
 
         report = cast("MagicMock", lifecycle_service.hassette.report_failure)
-        [(owner, exc)] = [call.args for call in report.call_args_list]
+        [reported] = report.call_args_list
+        owner, exc = reported.args
         assert owner is mock_app_instance
-        assert "level_5" in [frame.name for frame in traceback.extract_tb(exc.__traceback__)]
+        assert isinstance(exc, TimeoutError)
+        assert reported.kwargs["note"] == "app 'test_instance' (TestApp) timed out while starting"
+        mock_app_instance.shutdown.assert_awaited_once()
 
     async def test_continues_after_failure(
         self, lifecycle_service: AppLifecycleService, mock_manifest: MagicMock, mock_registry: MagicMock

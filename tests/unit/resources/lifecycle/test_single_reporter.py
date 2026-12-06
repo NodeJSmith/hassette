@@ -1,0 +1,415 @@
+"""Each lifecycle failure path has exactly one reporter (spec 171 D7).
+
+The failure channel logs every call and de-duplicates nothing, so each test drives one path and pins
+exactly one ERROR record (across every logger, including asyncio's "exception was never retrieved") and
+one failure-sink entry. A path with two reporters fails here as a duplicate; one with none fails as zero.
+"""
+
+import asyncio
+import gc
+import logging
+import threading
+from collections.abc import Iterator
+from typing import Any, ClassVar
+from unittest.mock import AsyncMock
+
+import pytest
+from hassette_wire import ResourceStatus
+
+from hassette.core.service_failure import route_service_failure
+from hassette.exceptions import LifecycleReentryError, RestartRefusedError
+from hassette.resources import lifecycle
+from hassette.resources.base import Resource
+from hassette.resources.lifecycle import start
+from hassette.resources.service import Service
+from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome
+from hassette.testing import wait_for
+from hassette.types.enums import ResourceRole
+from tests.unit.resources.conftest import ConcreteResource, build_hassette
+
+from .conftest import ShutdownCounter, SimpleService
+
+Report = tuple[Resource, BaseException]
+
+
+@pytest.fixture
+async def hassette() -> AsyncMock:
+    """Built inside the running loop, so cross-thread ``start()`` can re-dispatch onto it."""
+    return build_hassette()
+
+
+@pytest.fixture
+def sink(hassette: AsyncMock) -> list[Report]:
+    reports: list[Report] = []
+    hassette.failure_sink = lambda owner, exc: reports.append((owner, exc))
+    return reports
+
+
+@pytest.fixture
+def logs(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFixture]:
+    """Every record at DEBUG and above; read ``.records`` at assertion time (pytest swaps the list per phase)."""
+    with caplog.at_level(logging.DEBUG):
+        yield caplog
+
+
+async def settle_and_collect() -> None:
+    """Let done-callbacks run, then collect garbage so an unretrieved task exception would log now.
+
+    Three turns cover the deepest chain here: a task ends, its done-callbacks run, and a joiner shielding it
+    ends and runs its own.
+    """
+    for _ in range(3):
+        await asyncio.sleep(0)
+    gc.collect()
+    await asyncio.sleep(0)
+
+
+def errors(logs: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in logs.records if record.levelno >= logging.ERROR]
+
+
+async def assert_reported_once(
+    logs: pytest.LogCaptureFixture, sink: list[Report], owner: Resource, message: str
+) -> BaseException:
+    await settle_and_collect()
+    found = errors(logs)
+    assert len(found) == 1, [f"{r.name}: {r.getMessage()}" for r in found]
+    assert message in found[0].getMessage()
+    assert found[0].exc_info is not None, "the one ERROR carries the traceback"
+    assert len(sink) == 1, sink
+    reported_owner, exc = sink[0]
+    assert reported_owner is owner
+    return exc
+
+
+class FailingHookResource(ConcreteResource):
+    async def on_initialize(self) -> None:
+        raise RuntimeError("hook boom")
+
+
+class FailingHookAppRoleResource(FailingHookResource):
+    role = ResourceRole.APP
+
+
+class MissingDependencyResource(ConcreteResource):
+    depends_on: ClassVar[list[type[Resource]]] = [ShutdownCounter]
+
+
+class FailingHookService(Service):
+    required = False
+
+    async def on_initialize(self) -> None:
+        raise RuntimeError("hook boom")
+
+    async def serve(self) -> None:
+        await asyncio.Event().wait()
+
+
+class FailingServeService(Service):
+    required = False
+
+    async def serve(self) -> None:
+        raise RuntimeError("serve boom")
+
+
+class ReenteringInitResource(ConcreteResource):
+    async def on_initialize(self) -> None:
+        await self.initialize()
+
+
+class ReenteringShutdownResource(ConcreteResource):
+    async def on_shutdown(self) -> None:
+        await self.shutdown()
+
+
+class RaisingBodyResource(ConcreteResource):
+    async def _shutdown_body(self) -> ShutdownOutcome:
+        raise RuntimeError("body boom")
+
+
+class LateFailingBodyResource(ConcreteResource):
+    """A shutdown body that ignores its cancellation and raises after its coordinator walked away."""
+
+    release: asyncio.Event
+    entered: asyncio.Event
+
+    async def _shutdown_body(self) -> ShutdownOutcome:
+        while not self.release.is_set():
+            try:
+                self.entered.set()
+                await self.release.wait()
+            except asyncio.CancelledError:  # noqa: ASYNC103 — ignoring cancellation is what this body tests
+                continue  # noqa: ASYNC104
+        raise RuntimeError("late body boom")
+
+
+def send_event_failing_on(call_number: int) -> Any:
+    """A ``send_event`` side effect that raises on the ``call_number``-th send (1-based) only."""
+    calls = 0
+
+    async def send(_event: Any) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == call_number:
+            raise RuntimeError("send boom")
+
+    return send
+
+
+@pytest.mark.parametrize("cls", [FailingHookResource, FailingHookService], ids=["resource", "service"])
+async def test_hook_failure_through_initialize(hassette, sink, logs, cls) -> None:
+    resource = cls(hassette)
+
+    with pytest.raises(RuntimeError, match="hook boom"):
+        await resource.initialize()
+
+    await assert_reported_once(logs, sink, resource, "hook boom")
+    assert resource.status == ResourceStatus.FAILED
+
+
+async def test_hook_failure_through_start(hassette, sink, logs) -> None:
+    resource = FailingHookResource(hassette)
+
+    start(resource)
+    await wait_for(lambda: resource._pending_start_task is None, desc="start joiner settled")
+
+    await assert_reported_once(logs, sink, resource, "hook boom")
+    assert resource.status == ResourceStatus.FAILED
+
+
+async def test_hook_failure_of_an_app_role_resource_through_start(hassette, sink, logs) -> None:
+    """``start(app)`` outside ``initialize_instances()`` (as ``AppTestHarness`` does) reports the failure once."""
+    resource = FailingHookAppRoleResource(hassette)
+
+    start(resource)
+    await wait_for(lambda: resource._pending_start_task is None, desc="start joiner settled")
+
+    await assert_reported_once(logs, sink, resource, "hook boom")
+
+
+async def test_a_failing_failed_event_send_leaves_the_original_reported(hassette, sink, logs) -> None:
+    """The catch reports before transitioning, so a FAILED send that raises can't lose the original report.
+
+    The send error replaces the original on its way out of ``initialize()`` and isn't reported (spec 171 D1).
+    """
+    resource = MissingDependencyResource(hassette)
+    # Send 1 is STARTING; send 2 is FAILED.
+    hassette.send_event.side_effect = send_event_failing_on(2)
+
+    with pytest.raises(RuntimeError, match="send boom"):
+        await resource.initialize()
+
+    exc = await assert_reported_once(logs, sink, resource, "no matching child")
+    assert "no matching child" in str(exc)
+    assert resource.status == ResourceStatus.FAILED
+
+
+async def test_dependency_wait_failure(hassette, sink, logs) -> None:
+    resource = MissingDependencyResource(hassette)
+
+    with pytest.raises(RuntimeError, match="no matching child"):
+        await resource.initialize()
+
+    await assert_reported_once(logs, sink, resource, "no matching child")
+    assert resource.status == ResourceStatus.FAILED
+
+
+async def test_child_init_failure_is_reported_by_the_child_and_named_by_the_parent(hassette, sink, logs) -> None:
+    parent = ConcreteResource(hassette)
+    child = parent.add_child(FailingHookResource)
+
+    with pytest.raises(RuntimeError, match="hook boom"):
+        await parent.initialize()
+
+    await assert_reported_once(logs, sink, child, "hook boom")
+    warnings = [r for r in logs.records if r.levelno == logging.WARNING and r.name == parent.lifecycle_logger.name]
+    assert len(warnings) == 1, [r.getMessage() for r in warnings]
+    assert child.unique_name in warnings[0].getMessage()
+    assert warnings[0].exc_info is None, "the parent doesn't repeat the child's traceback"
+    assert parent.status == ResourceStatus.FAILED
+    assert child.status == ResourceStatus.FAILED
+
+
+async def test_post_loop_handle_running_failure(hassette, sink, logs) -> None:
+    resource = ConcreteResource(hassette)
+    # Send 1 is STARTING; send 2 is RUNNING.
+    hassette.send_event.side_effect = send_event_failing_on(2)
+
+    with pytest.raises(RuntimeError, match="send boom"):
+        await resource.initialize()
+
+    await assert_reported_once(logs, sink, resource, "send boom")
+    assert resource.status == ResourceStatus.FAILED
+
+
+async def test_post_loop_serve_spawn_failure(hassette, sink, logs, monkeypatch: pytest.MonkeyPatch) -> None:
+    service = SimpleService(hassette)
+
+    def refuse_spawn(coro: Any, **_kwargs: Any) -> None:
+        coro.close()
+        raise RuntimeError("spawn boom")
+
+    monkeypatch.setattr(service.task_bucket, "spawn", refuse_spawn)
+
+    with pytest.raises(RuntimeError, match="spawn boom"):
+        await service.initialize()
+
+    await assert_reported_once(logs, sink, service, "spawn boom")
+    assert service.status == ResourceStatus.FAILED
+
+
+async def test_serve_failure(hassette, sink, logs) -> None:
+    hassette.fatal_shutdown_reason = None
+    hassette.report_service_failure = lambda service, exc: route_service_failure(hassette, service, exc)
+    service = FailingServeService(hassette)
+
+    await service.initialize()
+    await wait_for(lambda: service.status == ResourceStatus.FAILED, desc="serve failure recorded")
+
+    await assert_reported_once(logs, sink, service, "serve boom")
+
+
+async def test_shutdown_body_failure(hassette, sink, logs) -> None:
+    resource = RaisingBodyResource(hassette)
+    await resource.initialize()
+
+    outcome = await resource.shutdown()
+
+    assert outcome.result is ShutdownResult.INCOMPLETE
+    await assert_reported_once(logs, sink, resource, "body boom")
+
+
+async def test_shutdown_body_failure_of_a_child(hassette, sink, logs) -> None:
+    """The parent's ``shutdown_batch()`` receives the child's outcome and doesn't report anything itself."""
+    parent = ConcreteResource(hassette)
+    child = parent.add_child(RaisingBodyResource)
+    await parent.initialize()
+
+    await parent.shutdown()
+
+    await assert_reported_once(logs, sink, child, "body boom")
+
+
+def raise_from_request_shutdown(*_args: Any, **_kwargs: Any) -> None:
+    raise RuntimeError("coordinator boom")
+
+
+async def test_shutdown_coordinator_failure(hassette, sink, logs, monkeypatch: pytest.MonkeyPatch) -> None:
+    resource = ConcreteResource(hassette)
+    await resource.initialize()
+    monkeypatch.setattr(lifecycle, "request_shutdown", raise_from_request_shutdown)
+
+    with pytest.raises(RuntimeError, match="coordinator boom"):
+        await resource.shutdown()
+
+    await assert_reported_once(logs, sink, resource, "coordinator boom")
+    assert resource.shutdown_outcome is not None
+    assert resource.shutdown_outcome.result is ShutdownResult.INCOMPLETE
+
+
+async def test_shutdown_coordinator_failure_of_a_child(hassette, sink, logs, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A child's ``shutdown()`` that raises is reported by the child's coordinator, not by the parent's batch."""
+    parent = ConcreteResource(hassette)
+    child = parent.add_child(ConcreteResource)
+    await parent.initialize()
+    original = lifecycle.request_shutdown
+
+    def fail_for_child(resource: Any, *args: Any, **kwargs: Any) -> None:
+        if resource is child:
+            raise RuntimeError("coordinator boom")
+        original(resource, *args, **kwargs)
+
+    monkeypatch.setattr(lifecycle, "request_shutdown", fail_for_child)
+
+    outcome = await parent.shutdown()
+
+    assert outcome.result is ShutdownResult.INCOMPLETE
+    await assert_reported_once(logs, sink, child, "coordinator boom")
+
+
+async def test_body_failure_after_walk_away(hassette, sink, logs) -> None:
+    resource = LateFailingBodyResource(hassette)
+    resource.release, resource.entered = asyncio.Event(), asyncio.Event()
+    await resource.initialize()
+    shutdown = asyncio.create_task(resource.shutdown())
+    await resource.entered.wait()
+
+    resource._force_terminal()
+    outcome = await shutdown
+    assert outcome.result is ShutdownResult.INCOMPLETE
+    await settle_and_collect()
+    assert errors(logs) == [], "nothing has failed yet: the body is still running"
+
+    body_task = resource._shutdown_body_task
+    assert body_task is not None
+    resource.release.set()
+    await asyncio.wait([body_task])
+
+    await assert_reported_once(logs, sink, resource, "late body boom")
+
+
+async def test_restart_refusal_from_start(hassette, sink, logs) -> None:
+    resource = ConcreteResource(hassette)
+    resource._shutdown_outcome = incomplete_outcome("left running")
+
+    with pytest.raises(RestartRefusedError):
+        start(resource)
+
+    await assert_reported_once(logs, sink, resource, "RestartRefusedError")
+
+
+async def test_restart_refusal_from_initialize(hassette, sink, logs) -> None:
+    resource = ConcreteResource(hassette)
+    resource._shutdown_outcome = incomplete_outcome("left running")
+
+    with pytest.raises(RestartRefusedError):
+        await resource.initialize()
+
+    await assert_reported_once(logs, sink, resource, "RestartRefusedError")
+
+
+def call_start_from_worker_thread(resource: Resource) -> None:
+    thread = threading.Thread(target=start, args=(resource,))
+    thread.start()
+    thread.join(timeout=5.0)
+    assert not thread.is_alive()
+
+
+async def test_cross_thread_start_refusal(hassette, sink, logs) -> None:
+    resource = ConcreteResource(hassette)
+    resource._shutdown_outcome = incomplete_outcome("left running")
+
+    call_start_from_worker_thread(resource)
+    await wait_for(lambda: bool(sink), desc="refusal reported on the loop thread")
+
+    await assert_reported_once(logs, sink, resource, "RestartRefusedError")
+
+
+async def test_cross_thread_start_init_failure(hassette, sink, logs) -> None:
+    resource = FailingHookResource(hassette)
+
+    call_start_from_worker_thread(resource)
+    await wait_for(lambda: resource.status == ResourceStatus.FAILED, desc="attempt failed")
+    await wait_for(lambda: resource._pending_start_task is None, desc="start joiner settled")
+
+    await assert_reported_once(logs, sink, resource, "hook boom")
+
+
+async def test_init_hook_reentering_its_own_front_door(hassette, sink, logs) -> None:
+    resource = ReenteringInitResource(hassette)
+
+    with pytest.raises(LifecycleReentryError):
+        await resource.initialize()
+
+    await assert_reported_once(logs, sink, resource, "LifecycleReentryError")
+    assert resource.status == ResourceStatus.FAILED
+
+
+async def test_shutdown_hook_reentering_its_own_front_door(hassette, sink, logs) -> None:
+    resource = ReenteringShutdownResource(hassette)
+    await resource.initialize()
+
+    outcome = await resource.shutdown()
+
+    assert outcome.result is ShutdownResult.FAILED
+    await assert_reported_once(logs, sink, resource, "LifecycleReentryError")

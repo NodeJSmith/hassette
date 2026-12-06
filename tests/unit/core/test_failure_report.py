@@ -1,4 +1,4 @@
-"""The failure channel: one ERROR per exception object per Hassette, handed to the sink once, never raising (D5)."""
+"""The failure channel: one ERROR and one sink call per report, never raising (spec 170 D5, spec 171)."""
 
 import asyncio
 import logging
@@ -18,7 +18,7 @@ class UnprintableError(Exception):
 
 
 class UnmarkableError(Exception):
-    """Refuses new attributes, as a frozen or slotted exception does."""
+    """Refuses new attributes (``add_note()`` among them), as a frozen or slotted exception does."""
 
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError(name)
@@ -55,40 +55,16 @@ async def test_one_error_with_traceback_through_the_owners_logger(caplog: pytest
     assert record.exc_info[1] is exc
 
 
-async def test_a_second_report_of_the_same_exception_is_debug_and_skips_the_sink(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+async def test_every_report_logs_and_reaches_the_sink(caplog: pytest.LogCaptureFixture) -> None:
+    """Nothing de-duplicates: one failure path has one reporter, so a second call is a second report."""
     owner, sink = make_owner_with_sink()
-    exc = RuntimeError("once")
+    exc = RuntimeError("twice")
 
     with caplog.at_level(logging.DEBUG):
         deliver_failure(owner.hassette, owner, exc)
         deliver_failure(owner.hassette, owner, exc)
 
-    assert [r.levelno for r in owner_records(caplog, owner)] == [logging.ERROR, logging.DEBUG]
-    sink.assert_called_once_with(owner, exc)
-
-
-async def test_the_same_exception_is_reported_once_to_each_hassette() -> None:
-    """A reused exception object (a shared test fixture) reaches every harness's sink, not only the first."""
-    first, second = make_owner(), make_owner()
-    first.hassette.failure_sink, second.hassette.failure_sink = Mock(), Mock()
-    exc = RuntimeError("shared")
-
-    deliver_failure(first.hassette, first, exc)
-    deliver_failure(second.hassette, second, exc)
-    deliver_failure(second.hassette, second, exc)
-
-    first.hassette.failure_sink.assert_called_once_with(first, exc)
-    second.hassette.failure_sink.assert_called_once_with(second, exc)
-
-
-async def test_distinct_exceptions_are_each_reported() -> None:
-    owner, sink = make_owner_with_sink()
-
-    deliver_failure(owner.hassette, owner, RuntimeError("a"))
-    deliver_failure(owner.hassette, owner, RuntimeError("a"))
-
+    assert [r.levelno for r in owner_records(caplog, owner)] == [logging.ERROR, logging.ERROR]
     assert sink.call_count == 2
 
 
@@ -123,17 +99,7 @@ async def test_the_note_is_added_by_the_report_that_logs() -> None:
     assert exc.__notes__ == ["in handler kitchen"]
 
 
-async def test_a_duplicate_report_drops_its_note() -> None:
-    owner = make_owner()
-    exc = RuntimeError("boom")
-
-    deliver_failure(owner.hassette, owner, exc, note="first site")
-    deliver_failure(owner.hassette, owner, exc, note="second site")
-
-    assert exc.__notes__ == ["first site"]
-
-
-async def test_an_exception_that_cant_be_marked_is_still_reported() -> None:
+async def test_an_exception_that_refuses_its_note_is_still_reported() -> None:
     owner, sink = make_owner_with_sink()
     exc = UnmarkableError("frozen")
 

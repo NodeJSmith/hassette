@@ -50,7 +50,9 @@ class TestGenericExceptionContinueOnErrorFalse:
             await run_hooks(resource, [boom, never_runs], continue_on_error=False)
 
         assert calls == ["boom"], "the loop must stop after the raising hook"
-        assert resource.status == ResourceStatus.FAILED
+        # The init body's catch reports and marks FAILED (fail_attempt()), not run_hooks().
+        assert resource.status == ResourceStatus.STARTING
+        cast("MagicMock", resource.hassette.report_failure).assert_not_called()
 
     async def test_returns_empty_tuple_when_every_hook_succeeds(self) -> None:
         resource = await make_starting_resource()

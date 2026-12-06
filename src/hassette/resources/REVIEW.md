@@ -21,14 +21,15 @@ Does a new merge site pass the outcome whose reason should win first (a stored
 outcome before later evidence, children in shutdown order), and does every
 producer of a non-`DONE` result give it a reason naming the resource and step?
 
-## Terminal-State Guard Completeness
-`handle_failed()` in `src/hassette/resources/lifecycle.py` returns without changing
-status when the resource's status is already in `TERMINAL_STATUSES` from
-`src/hassette/types/enums.py` (just `STOPPED`), reporting the failure only when the
-caller passes `report_if_terminal=True` (as `run_hooks()` does). Can a status write reach a service
-before `handle_failed()` records FAILED (for example a `handle_stop()` from a path
-that doesn't check `ended_unrequested()`), so the guard swallows the failure and the
-service ends STOPPED instead of FAILED?
+## One Reporter per Failure Path
+`deliver_failure()` in `src/hassette/core/failure_report.py` logs every call; nothing
+de-duplicates, and its module docstring states the rule that keeps each failure at one
+report. Does a changed catch report an exception it received from another lifecycle
+operation (a child's `initialize()`, a `shutdown()` call, the task `start()` returns),
+which that operation already reported? Does a catch now cover both the resource's own
+steps and such a call, so one of them is either reported twice or not at all? Does a
+new `raise` in a lifecycle front door report before raising, and does a new
+`handle_failed()`/`handle_crash()` caller report first (they only transition status)?
 
 ## Implicit Task Creation After the Root's Task-Cancel Stage
 At exit the root's task-cancel stage has finished and its TaskBucket is the loop's

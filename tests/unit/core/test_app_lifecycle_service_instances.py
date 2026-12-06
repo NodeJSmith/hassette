@@ -12,7 +12,7 @@ registration removal, walk-away cleanup, and instance/all-app shutdown outcomes.
 
 import asyncio
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
@@ -131,6 +131,27 @@ class TestShutdownInstance:
         assert failed.exception == "Shutdown failed"
         assert failed.exception_type == "RuntimeError"
         assert failed.needs_restart is not None
+        # The instance's own shutdown coordinator reported it (spec 171 D6).
+        mock_hassette.report_failure.assert_not_called()
+
+    async def test_a_failure_of_its_own_walk_away_is_reported(
+        self, lifecycle_service: AppLifecycleService, mock_app_instance: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Its own steps keep their reporter: the walk-away isn't another lifecycle operation (spec 171 D6, D7)."""
+
+        async def hang() -> ShutdownOutcome:
+            await asyncio.Event().wait()
+            return ShutdownOutcome()
+
+        error = RuntimeError("walk-away boom")
+        mock_app_instance.shutdown.side_effect = hang
+        monkeypatch.setattr(AppLifecycleService, "entry_deadline_seconds", property(lambda _self: 0.0))
+        monkeypatch.setattr(lifecycle_service, "walk_away_from_instance", AsyncMock(side_effect=error))
+
+        assert await lifecycle_service.shutdown_instance(mock_app_instance, outcomes=AnyNameOutcomes()) is None
+
+        report = cast("MagicMock", lifecycle_service.hassette.report_failure)
+        report.assert_called_once_with(mock_app_instance, error)
 
     async def test_writes_the_outcome_status_only_after_the_teardown(
         self, lifecycle_service: AppLifecycleService, mock_app_instance: AsyncMock, mock_registry: MagicMock

@@ -13,13 +13,14 @@ from hassette.resources.lifecycle import (
     coordinate_initialize,
     coordinate_shutdown,
     create_service_status_event,
-    handle_failed,
+    fail_attempt,
     handle_running,
     handle_starting,
     handle_stop,
     mark_not_ready,
 )
 from hassette.resources.operations import (
+    initialize_children,
     ordered_children_for_shutdown,
     run_hooks,
     shutdown_batch,
@@ -431,7 +432,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         if not children:
             return ShutdownOutcome()
 
-        return await shutdown_batch(self, children, deadline=self._shutdown_deadline)
+        return await shutdown_batch(children, deadline=self._shutdown_deadline)
 
     async def _run_task_bucket_shutdown_stage(self) -> ShutdownOutcome:
         """Cancel tracked work until the TaskBucket is empty, then name the tasks still pending.
@@ -562,29 +563,32 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
     async def _initialize_body(self) -> None:
         """Class-specific initialization work, run exactly once per coordinated attempt.
 
-        NOTE: keep child propagation in sync with Service._initialize_body().
-        NOTE: _auto_wait_dependencies() runs before hooks — keep in sync with Service.
+        Its own steps sit in two catches that report a failure once and mark the resource FAILED
+        (``fail_attempt()``); the child step between them sits outside both, since a failed child has
+        already reported (``initialize_children()``). Keep this shape in sync with
+        ``Service._initialize_body()``, including ``_auto_wait_dependencies()`` running before the hooks.
         """
         self.lifecycle_logger.debug("Initializing %s: %s", self.role, self.unique_name)
-        await handle_starting(self)
-
         # Only Exception: a CancelledError here comes from cancel() or shutdown(), which own that
-        # outcome, so the attempt is intentionally not marked FAILED or logged as a failure.
+        # outcome, so it is not reported as a failure.
         try:
+            await handle_starting(self)
             await self._auto_wait_dependencies()
+            if self.hassette.shutdown_event.is_set():
+                mark_not_ready(self, "shutdown requested during dependency wait")
+                return
+            await run_hooks(
+                self, [self._framework_before_hooks, self.before_initialize, self.on_initialize, self.after_initialize]
+            )
         except Exception as exc:
-            await handle_failed(self, exc)
+            await fail_attempt(self, exc)
             raise
-        if self.hassette.shutdown_event.is_set():
-            mark_not_ready(self, "shutdown requested during dependency wait")
-            return
-        await run_hooks(
-            self, [self._framework_before_hooks, self.before_initialize, self.on_initialize, self.after_initialize]
-        )
-        for child in self.children:
-            if child.status not in (ResourceStatus.STARTING, ResourceStatus.RUNNING):
-                await child.initialize()
-        await handle_running(self)
+        await initialize_children(self)
+        try:
+            await handle_running(self)
+        except Exception as exc:
+            await fail_attempt(self, exc)
+            raise
 
     async def _framework_before_hooks(self) -> None:
         """Framework-owned setup that runs before ``before_initialize()``.

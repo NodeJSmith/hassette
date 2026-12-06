@@ -197,15 +197,27 @@ async def test_handle_failed_on_stopped_resource_is_noop():
     hassette.report_failure.assert_not_called()
 
 
-async def test_handle_failed_never_reports_a_cancellation_on_a_stopped_resource():
-    """``report_if_terminal`` reports a late failure, but a cancellation is never a failure."""
+@pytest.mark.parametrize("exc", [RuntimeError("boom"), asyncio.CancelledError()], ids=["failure", "cancellation"])
+async def test_handle_failed_only_transitions_and_never_reports(exc: BaseException):
+    """The caller that absorbs a failure reports it; the transition never does (spec 171 D2)."""
     hassette = make_mock_hassette(sealed=False)
     resource = ConcreteResource(hassette)
-    resource._status = ResourceStatus.STOPPED
+    resource._status = ResourceStatus.RUNNING
 
-    await handle_failed(resource, asyncio.CancelledError(), report_if_terminal=True)
+    await handle_failed(resource, exc)
 
-    assert resource.status == ResourceStatus.STOPPED
+    assert resource.status == ResourceStatus.FAILED
+    hassette.report_failure.assert_not_called()
+
+
+async def test_handle_crash_only_transitions_and_never_reports():
+    hassette = make_mock_hassette(sealed=False)
+    resource = ConcreteResource(hassette)
+    resource._status = ResourceStatus.RUNNING
+
+    await handle_crash(resource, RuntimeError("fatal"))
+
+    assert resource.status == ResourceStatus.CRASHED
     hassette.report_failure.assert_not_called()
 
 

@@ -9,6 +9,8 @@ import asyncio
 import typing
 from contextlib import suppress
 
+from hassette_wire import ResourceStatus
+
 from hassette.context import use_task_bucket
 from hassette.resources.lifecycle import create_lifecycle_task, handle_failed, start
 from hassette.resources.shutdown_deadline import format_bound, shutdown_hook_bound, tighten_shutdown_deadline
@@ -64,6 +66,29 @@ async def start_children_and_wait(resource: "Resource", timeout: float | None = 
     raise TimeoutError(f"Children of {resource.class_name} did not become ready: {reason}")
 
 
+async def initialize_children(resource: "Resource") -> None:
+    """Initialize each child that isn't already STARTING or RUNNING, in order; the init body's child step.
+
+    Shared by ``Resource._initialize_body()`` and ``Service._initialize_body()``. A child that fails has
+    already reported its own failure, so the parent doesn't report it again: it logs one WARNING naming the
+    child, without the traceback, transitions to FAILED, and re-raises the child's exception.
+    """
+    for child in resource.children:
+        if child.status in (ResourceStatus.STARTING, ResourceStatus.RUNNING):
+            continue
+        try:
+            await child.initialize()
+        except Exception as exc:
+            resource.lifecycle_logger.warning(
+                "%s failed to initialize: its child %s failed (%s)",
+                resource.unique_name,
+                child.unique_name,
+                type(exc).__name__,
+            )
+            await handle_failed(resource, exc)
+            raise
+
+
 class ShutdownHookTimedOutError(TimeoutError):
     """A shutdown hook outlived its bound and was cancelled.
 
@@ -88,8 +113,9 @@ async def run_hooks(
     Args:
         resource: The resource the hooks belong to.
         hooks: List of async callables to execute in order.
-        continue_on_error: If False (initialize), re-raise on Exception.
-            If True (shutdown), log and continue to next hook.
+        continue_on_error: If False (initialize), re-raise the first Exception without reporting it or
+            changing status: the catch around the init attempt's own steps reports it (``fail_attempt()``).
+            If True (shutdown), report each failure, mark the resource FAILED, and continue to the next hook.
         shutdown_bound: If True, run each hook inline under a cancel-and-wait bound of
             ``shutdown_hook_bound(resource)``: the per-hook ``shutdown_timeout_seconds`` clamped to
             what is left of the operation's deadline. A hook that outlives it is cancelled and
@@ -121,10 +147,13 @@ async def run_hooks(
                 await handle_failed(resource, exc)
             raise
         except Exception as exc:
-            with suppress(Exception):
-                await handle_failed(resource, exc, report_if_terminal=True)
             if not continue_on_error:
                 raise
+            # Reported here, not by handle_failed(): a Service runs its last shutdown hooks after its serve
+            # wrapper set STOPPED, and handle_failed() leaves a terminal status alone.
+            resource.hassette.report_failure(resource, exc)
+            with suppress(Exception):
+                await handle_failed(resource, exc)
             handled.append(exc)
     return tuple(handled)
 
@@ -179,7 +208,7 @@ def ordered_children_for_shutdown(resource: "Resource") -> "list[Resource]":
     return list(reversed(resource.children))
 
 
-async def shutdown_batch(resource: "Resource", batch: "list[Resource]", *, deadline: float | None) -> ShutdownOutcome:
+async def shutdown_batch(batch: "list[Resource]", *, deadline: float | None) -> ShutdownOutcome:
     """Shut down one batch of children concurrently and merge their outcomes.
 
     Shared by ``Resource._shutdown_children()`` (one batch: all children) and the root's exit stages
@@ -189,9 +218,10 @@ async def shutdown_batch(resource: "Resource", batch: "list[Resource]", *, deadl
     normally the caller's own shutdown deadline), and only the operation's owner walks away when that
     deadline passes.
 
-    - A child whose ``shutdown()`` call itself raises makes the batch ``INCOMPLETE``. The coordinator stores
-      an outcome on the child before re-raising (see ``coordinate_shutdown()``'s ``except Exception`` branch
-      in ``lifecycle.py``), so that outcome is merged first and its reason, naming the step, wins.
+    - A child whose ``shutdown()`` call itself raises makes the batch ``INCOMPLETE``. The child's shutdown
+      coordinator already reported the exception, so it isn't reported here. The coordinator stores an outcome
+      on the child before re-raising (see ``_run_shutdown_coordinator()``'s ``except Exception`` branch in
+      ``lifecycle.py``), so that outcome is merged first and its reason, naming the step, wins.
     - A child that returns merges its own outcome in; one that is restart-unsafe makes the batch unsafe
       through the merge, with no outcome of its own.
 
@@ -211,8 +241,6 @@ async def shutdown_batch(resource: "Resource", batch: "list[Resource]", *, deadl
     outcomes: list[ShutdownOutcome] = []
     for child, result in zip(batch, results, strict=True):
         if isinstance(result, BaseException):
-            if isinstance(result, Exception):
-                resource.hassette.report_failure(child, result)
             if (stored := child.shutdown_outcome) is not None:
                 outcomes.append(stored)
             outcomes.append(incomplete_outcome(f"{child.unique_name}'s shutdown raised {type(result).__name__}"))

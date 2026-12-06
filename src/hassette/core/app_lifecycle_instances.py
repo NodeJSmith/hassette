@@ -108,7 +108,8 @@ class AppInstanceLifecycleMixin:
         """Initialize one instance, recording its outcome; on failure or timeout, shut it down as a failed init.
 
         STARTING is written and sent before the startup timeout opens, so a slow event send never counts
-        against the app's startup budget. The ``try`` covers only the initialization itself. The RUNNING
+        against the app's startup budget. The ``try`` covers only the initialization itself, whose failures the
+        attempt already reported; this site reports only the timeout its own scope caused. The RUNNING
         write follows it, and a failure to send its event is a telemetry failure, not an app failure: it is
         logged and the app keeps running.
 
@@ -124,17 +125,20 @@ class AppInstanceLifecycleMixin:
         if not self.admits_init(inst, class_name, STARTING, outcomes=outcomes):
             return
         try:
-            with anyio.fail_after(self.startup_timeout):
+            with anyio.fail_after(self.startup_timeout) as startup_scope:
                 await inst.initialize()
-                mark_ready(inst, reason="initialized")
         except Exception as exc:
-            timed_out = isinstance(exc, TimeoutError)
-            note = f"app '{inst.instance_name}' ({class_name}) timed out while starting" if timed_out else None
-            # Usually already reported by the failed hook; reporting again is a no-op then, note included.
-            self.hassette.report_failure(inst, exc, note=note)
+            # Only the deadline firing is this site's own failure. The scope sets cancelled_caught only when it
+            # absorbed the cancellation its own deadline caused; a hook's own TimeoutError, or anything else
+            # initialize() raised, leaves it False and was reported inside the attempt.
+            if startup_scope.cancelled_caught:
+                self.hassette.report_failure(
+                    inst, exc, note=f"app '{inst.instance_name}' ({class_name}) timed out while starting"
+                )
             skip_own_shutdown_hooks(inst)
             await self.shutdown_instance(inst, cause=exc, outcomes=outcomes)
             return
+        mark_ready(inst, reason="initialized")
 
         # Process exit or a stop may have reached this instance while it initialized; such an instance gets no
         # commit. No await between this check and the commit's synchronous snapshot.
@@ -309,12 +313,20 @@ class AppInstanceLifecycleMixin:
                 timeout = max(0.0, stop_deadline - asyncio.get_running_loop().time())
                 done, _pending = await asyncio.wait([task], timeout=timeout)
                 force_terminated = task not in done
-                outcome = await self.walk_away_from_instance(inst, task) if force_terminated else task.result()
+                if force_terminated:
+                    outcome = await self.walk_away_from_instance(inst, task)
             except Exception as exc:
+                # This site's own steps (deadline arithmetic, the walk-away): their failure is ours to report.
                 self.hassette.report_failure(inst, exc)
-                failure = cause or exc
-                await self.settle_raised_shutdown(inst, failure, outcomes=outcomes)
+                await self.settle_raised_shutdown(inst, cause or exc, outcomes=outcomes)
                 return None
+            if not force_terminated:
+                try:
+                    outcome = task.result()
+                except Exception as exc:
+                    # Not reported: the instance's shutdown coordinator task already reported what shutdown() raised.
+                    await self.settle_raised_shutdown(inst, cause or exc, outcomes=outcomes)
+                    return None
 
             friendly_time = precisedelta(timer() - start_time, minimum_unit="milliseconds")
 
@@ -396,8 +408,8 @@ class AppInstanceLifecycleMixin:
     ) -> None:
         """Settle a failed init's outcome: the failure entry, and a needs-restart flag if work may still run.
 
-        The FAILED write replaces the instance's STARTING entry. The init failure itself was already logged at
-        ERROR by its caller; a needs-restart flag gets its own ERROR.
+        The FAILED write replaces the instance's STARTING entry. The init failure itself was already reported at
+        ERROR (by the attempt, or by the startup timeout); a needs-restart flag gets its own ERROR.
         """
         if outcome.is_restart_safe:
             await self.set_app_status(inst.app_key, inst.instance_name, FAILED, error=cause)
