@@ -68,26 +68,26 @@ If a slow root stage is seen, find the child creating context-less tasks and giv
 Acceptance criteria:
 - A clean exit's root task-cancel stage finishes well within its bound.
 
-## KI-004: `gc.collect()` on every harness exit is unmeasured
+## KI-004: A failed task held in a reference cycle isn't raised at harness exit
 
 Status: open
 Recorded: 2026-12-05 (sketch-stucture-gaps)
-Source: ship-challenge
+Source: CI failure (3.12 `test_app_harness_concurrency.py` timeouts)
 Reason not fixed now: accepted-limitation
 Affected files:
 - src/hassette/testing/_harness.py
 
 Issue:
-`collect_unretrieved_task_failures` runs a full `gc.collect()` in every `HassetteHarness.stop`, a per-test cost that grows with the process heap.
+The harness reads failures after two loop turns, without collecting garbage, so a failed task that only the cyclic garbage collector can free is reported later (logged, or attributed to a later harness) rather than raised at its own harness's exit. This replaces an earlier entry about the cost of the per-exit `gc.collect()`, which was removed: it blocked the loop long enough on a large heap to starve other harnesses sharing it (design.md addendum, 2026-12-05).
 
 Why deferred:
-It costs time but not correctness, and nothing indicates the cost is material for hassette's users.
+Peers accept the same gap (Home Assistant's `hass` fixture and anyio's test runner rely on refcounting), and forcing a collection inside the running loop is what broke concurrent harnesses.
 
 Recommended follow-up:
-If a user reports slow harness exits on a large suite, measure the collection's cost and consider a generation-limited collection.
+If users report a missed cycle-held failure, consider an opt-in, session- or module-scoped collection outside the loop (HA's per-module `gc.collect(); gc.freeze()`), not one per harness exit.
 
 Acceptance criteria:
-- Harness exit time measured on a large-heap suite, with the collection's share known.
+- A cycle-held failed task is surfaced by an opt-in mechanism without blocking a running loop per harness exit.
 
 ## KI-005: A lifecycle task's unretrieved failure is attributed to its creator's bucket
 

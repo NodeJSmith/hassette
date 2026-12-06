@@ -1,6 +1,5 @@
 import asyncio
 import contextlib
-import gc
 import itertools
 import logging
 import threading
@@ -685,12 +684,14 @@ def make_stub_executor(dispatch: Callable[[Any], Awaitable[None]], *, register_m
 
 
 async def collect_unretrieved_task_failures() -> None:
-    """Let finished tasks' callbacks run, then collect garbage, so unretrieved task failures reach the loop handler.
+    """Let finished tasks' done-callbacks run, so unretrieved task failures reach the loop handler.
 
     A task's failure is reported when it is garbage-collected (``make_exception_handler``); a task that ended in
-    the last loop turn or two is still held by its pending done-callbacks, and one in a reference cycle waits for
-    a collection. A failed task something still references is not reported (a known limitation).
+    the last loop turn or two is still held by its pending done-callbacks. A failed task something still
+    references, or one held in a reference cycle, is not reported (a known limitation). No ``gc.collect()``
+    runs here: a full collection blocks the loop for time proportional to the whole process heap, which starves
+    other harnesses sharing the loop, and no peer harness (HA's ``hass`` fixture, anyio's test runner) collects
+    per test either.
     """
     for _ in range(2):  # the 0-2 loop turns a finished task waits on its done-callbacks
         await asyncio.sleep(0)
-    gc.collect()

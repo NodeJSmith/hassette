@@ -166,7 +166,7 @@ class FailsDuringStopApp(App[FailureConfig]):
 
 
 async def test_an_app_task_failing_during_the_apps_stop_is_raised_on_exit() -> None:
-    """Failures arriving during teardown are still read: the stop collects garbage before the exit read (D8)."""
+    """Failures arriving during teardown are still read: the harness yields two loop turns before the exit read (D8)."""
     with pytest.raises(RuntimeError, match="stop boom"):
         async with AppTestHarness(FailsDuringStopApp, config={"instance_name": "fails_during_stop"}):
             pass
