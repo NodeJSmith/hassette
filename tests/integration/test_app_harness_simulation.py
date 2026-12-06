@@ -77,6 +77,22 @@ async def test_freeze_time_idempotent():
         assert result == expected
 
 
+async def test_a_job_due_only_on_the_wall_clock_does_not_run_during_teardown():
+    """Teardown keeps the clock frozen until the app has stopped, so releasing it can't make a job due (#4677)."""
+    ran: list[str] = []
+
+    class PendingJobApp(App[AppConfig]):
+        async def verify(self) -> None:
+            ran.append("verify")
+
+    async with AppTestHarness(PendingJobApp, config={"instance_name": "pending_job"}) as harness:
+        harness.freeze_time(Instant.from_utc(2026, 1, 1, 12, 0))
+        # Due 90 s after the frozen time, which is long past on the wall clock.
+        await harness.app.scheduler.run_in(harness.app.verify, 90, name="verify")
+
+    assert ran == []
+
+
 async def test_advance_time_without_freeze_raises():
     """advance_time raises RuntimeError if freeze_time has not been called."""
     async with AppTestHarness(SimTestApp, config={"instance_name": "sim_test_app"}) as harness:
