@@ -2,6 +2,7 @@
 
 import contextvars
 import logging
+import sys
 import traceback
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
@@ -505,6 +506,92 @@ class TestAppLifecycleServiceIntegration:
         await app_lifecycle.shutdown_all()
 
         assert len(app_registry.all_apps()) == 0
+
+
+def collect_reports(
+    hassette_harness: "HassetteHarness", monkeypatch: pytest.MonkeyPatch, inst: "App[AppConfig]"
+) -> list[BaseException]:
+    """Route ``inst``'s failure-sink entries into the returned list; the shared harness's other apps are ignored."""
+    reports: list[BaseException] = []
+
+    def sink(owner: object, exc: BaseException) -> None:
+        if owner is inst:
+            reports.append(exc)
+
+    monkeypatch.setattr(hassette_harness.hassette, "failure_sink", sink)
+    return reports
+
+
+def reported_errors(
+    caplog: pytest.LogCaptureFixture, lifecycle: AppLifecycleService, inst: "App[AppConfig]"
+) -> list[logging.LogRecord]:
+    """``inst``'s and the lifecycle service's ERROR records that carry a traceback, i.e. failure reports.
+
+    An ERROR without a traceback (``settle_failed_stop``'s outcome summary) is a record, not a report.
+    """
+    loggers = {lifecycle.logger.name, inst.logger.name, inst.lifecycle_logger.name}
+    return [r for r in caplog.records if r.name in loggers and r.levelno >= logging.ERROR and r.exc_info is not None]
+
+
+class TestAppLayerReportsOnceThroughTheRealChannel:
+    """The app-layer failure paths each report exactly once through the real failure channel (spec 171 D5, D7)."""
+
+    async def test_the_startup_timeout_is_reported_once_with_its_note(
+        self,
+        hassette_with_app_handler: "HassetteHarness",
+        app_factory: AppFactory,
+        app_lifecycle: AppLifecycleService,
+        app_registry: AppRegistry,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        """The deadline firing on the real shielded ``initialize()`` is this site's one report; the cancelled
+        attempt adds nothing.
+        """
+        monkeypatch.setattr(AppLifecycleService, "startup_timeout", property(lambda _self: 0.2))
+        manifest = make_test_app_manifest("gated_timeout", "gated_init_app.py", "GatedInitApp")
+        instances = create_app(app_factory, app_registry, manifest)
+        inst = instances["gated_timeout"]
+        # GatedInitApp blocks in on_initialize until its module-level GATE is set, which is what makes the
+        # startup deadline fire. The factory loads the module under its own name, so reset that copy: a GATE
+        # left set by an earlier test would let on_initialize finish before the deadline.
+        sys.modules[type(inst).__module__].reset()
+        reports = collect_reports(hassette_with_app_handler, monkeypatch, inst)
+
+        with caplog.at_level(logging.DEBUG, logger="hassette"):
+            await app_lifecycle.initialize_instances(manifest.app_key, instances, manifest, outcomes=AnyNameOutcomes())
+
+        errors = reported_errors(caplog, app_lifecycle, inst)
+        assert len(errors) == 1, [r.getMessage() for r in errors]
+        assert len(reports) == 1, reports
+        assert isinstance(reports[0], TimeoutError)
+        assert "app 'gated_timeout' (GatedInitApp) timed out while starting" in getattr(reports[0], "__notes__", [])
+        assert inst.status == ResourceStatus.STOPPED
+
+    @pytest.mark.usefixtures("running_multi_instance")
+    async def test_a_shutdown_hook_failure_through_shutdown_instance_is_reported_once(
+        self,
+        hassette_with_app_handler: "HassetteHarness",
+        app_lifecycle: AppLifecycleService,
+        app_registry: AppRegistry,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        inst = get_app(app_registry, "multi_instance")
+        reports = collect_reports(hassette_with_app_handler, monkeypatch, inst)
+
+        async def raise_on_shutdown() -> None:
+            raise RuntimeError("app shutdown boom")
+
+        monkeypatch.setattr(inst, "on_shutdown", raise_on_shutdown)
+
+        with caplog.at_level(logging.DEBUG, logger="hassette"):
+            await app_lifecycle.shutdown_instance(inst, outcomes=AnyNameOutcomes())
+
+        errors = reported_errors(caplog, app_lifecycle, inst)
+        assert len(errors) == 1, [r.getMessage() for r in errors]
+        assert "app shutdown boom" in errors[0].getMessage()
+        assert [str(exc) for exc in reports] == ["app shutdown boom"]
 
 
 class TestFailedInitShutdown:

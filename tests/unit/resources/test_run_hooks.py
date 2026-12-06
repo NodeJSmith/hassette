@@ -154,23 +154,10 @@ class TestCancelledErrorAlwaysPropagates:
         assert resource.status == ResourceStatus.FAILED
 
 
-class UnmarkableHookError(Exception):
-    """An exception that can't take the reported marker, so every report of it logs again.
-
-    It still takes the attributes Python sets itself (``__traceback__`` from ``contextlib``), so the hook's own
-    exception reaches ``run_hooks`` rather than an ``AttributeError`` raised while unwinding.
-    """
-
-    def __setattr__(self, name: str, value: object) -> None:
-        if name.startswith("__hassette"):
-            raise AttributeError(f"{type(self).__name__} rejects {name}")
-        super().__setattr__(name, value)
-
-
 class TestHookFailureReportedOnce:
-    async def test_unmarkable_exception_on_non_terminal_resource_is_reported_once(self) -> None:
+    async def test_hook_failure_on_non_terminal_resource_is_reported_once(self) -> None:
         resource = await make_starting_resource()
-        raised = UnmarkableHookError("unmarkable")
+        raised = RuntimeError("hook boom")
 
         async def boom() -> None:
             raise raised
@@ -184,7 +171,7 @@ class TestHookFailureReportedOnce:
         resource = await make_starting_resource()
         resource._status = ResourceStatus.STOPPED
 
-        raised = UnmarkableHookError("unmarkable")
+        raised = RuntimeError("hook boom")
 
         async def boom() -> None:
             raise raised

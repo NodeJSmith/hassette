@@ -17,7 +17,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.core.service_failure import route_service_failure
-from hassette.exceptions import LifecycleReentryError, RestartRefusedError
+from hassette.exceptions import FatalError, LifecycleReentryError, RestartRefusedError
 from hassette.resources import lifecycle
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import start
@@ -122,6 +122,18 @@ class ReenteringShutdownResource(ConcreteResource):
         await self.shutdown()
 
 
+class RaisingShutdownHookResource(ConcreteResource):
+    async def on_shutdown(self) -> None:
+        raise RuntimeError("shutdown hook boom")
+
+
+class RaisingShutdownHookService(SimpleService):
+    required = False
+
+    async def on_shutdown(self) -> None:
+        raise RuntimeError("shutdown hook boom")
+
+
 class RaisingBodyResource(ConcreteResource):
     async def _shutdown_body(self) -> ShutdownOutcome:
         raise RuntimeError("body boom")
@@ -143,14 +155,12 @@ class LateFailingBodyResource(ConcreteResource):
         raise RuntimeError("late body boom")
 
 
-def send_event_failing_on(call_number: int) -> Any:
-    """A ``send_event`` side effect that raises on the ``call_number``-th send (1-based) only."""
-    calls = 0
+def send_event_failing_for(resource: Resource, status: ResourceStatus) -> Any:
+    """A ``send_event`` side effect that raises only on ``resource``'s ``status`` event (matched by class name)."""
 
-    async def send(_event: Any) -> None:
-        nonlocal calls
-        calls += 1
-        if calls == call_number:
+    async def send(event: Any) -> None:
+        data = event.payload.data
+        if data.resource_name == resource.class_name and data.status == status:
             raise RuntimeError("send boom")
 
     return send
@@ -187,21 +197,44 @@ async def test_hook_failure_of_an_app_role_resource_through_start(hassette, sink
     await assert_reported_once(logs, sink, resource, "hook boom")
 
 
-async def test_a_failing_failed_event_send_leaves_the_original_reported(hassette, sink, logs) -> None:
-    """The catch reports before transitioning, so a FAILED send that raises can't lose the original report.
+async def assert_reported_separately(
+    logs: pytest.LogCaptureFixture, sink: list[Report], expected: list[tuple[Resource, str]]
+) -> None:
+    """Each expected ``(owner, message)`` failure has one ERROR with its traceback and one sink entry, in order."""
+    await settle_and_collect()
+    found = errors(logs)
+    assert len(found) == len(expected), [f"{r.name}: {r.getMessage()}" for r in found]
+    assert len(sink) == len(expected), sink
+    for record, (reported_owner, exc), (owner, message) in zip(found, sink, expected, strict=True):
+        assert message in record.getMessage()
+        assert record.exc_info is not None, "each ERROR carries its traceback"
+        assert reported_owner is owner
+        assert message in str(exc)
 
-    The send error replaces the original on its way out of ``initialize()`` and isn't reported (spec 171 D1).
-    """
+
+async def test_a_failing_failed_event_send_is_reported_on_its_own(hassette, sink, logs) -> None:
+    """A FAILED send that raises gets its own report, and the original still leaves ``initialize()``."""
     resource = MissingDependencyResource(hassette)
-    # Send 1 is STARTING; send 2 is FAILED.
-    hassette.send_event.side_effect = send_event_failing_on(2)
+    hassette.send_event.side_effect = send_event_failing_for(resource, ResourceStatus.FAILED)
 
-    with pytest.raises(RuntimeError, match="send boom"):
+    with pytest.raises(RuntimeError, match="no matching child"):
         await resource.initialize()
 
-    exc = await assert_reported_once(logs, sink, resource, "no matching child")
-    assert "no matching child" in str(exc)
+    await assert_reported_separately(logs, sink, [(resource, "no matching child"), (resource, "send boom")])
     assert resource.status == ResourceStatus.FAILED
+
+
+async def test_a_failing_failed_event_send_in_the_child_loop_is_reported_on_its_own(hassette, sink, logs) -> None:
+    """The parent's FAILED send raising after a child failure is reported, and the child's exception propagates."""
+    parent = ConcreteResource(hassette)
+    child = parent.add_child(FailingHookResource)
+    hassette.send_event.side_effect = send_event_failing_for(parent, ResourceStatus.FAILED)
+
+    with pytest.raises(RuntimeError, match="hook boom"):
+        await parent.initialize()
+
+    await assert_reported_separately(logs, sink, [(child, "hook boom"), (parent, "send boom")])
+    assert parent.status == ResourceStatus.FAILED
 
 
 async def test_dependency_wait_failure(hassette, sink, logs) -> None:
@@ -232,8 +265,7 @@ async def test_child_init_failure_is_reported_by_the_child_and_named_by_the_pare
 
 async def test_post_loop_handle_running_failure(hassette, sink, logs) -> None:
     resource = ConcreteResource(hassette)
-    # Send 1 is STARTING; send 2 is RUNNING.
-    hassette.send_event.side_effect = send_event_failing_on(2)
+    hassette.send_event.side_effect = send_event_failing_for(resource, ResourceStatus.RUNNING)
 
     with pytest.raises(RuntimeError, match="send boom"):
         await resource.initialize()
@@ -269,6 +301,25 @@ async def test_serve_failure(hassette, sink, logs) -> None:
     await assert_reported_once(logs, sink, service, "serve boom")
 
 
+class FatalServeService(Service):
+    required = False
+
+    async def serve(self) -> None:
+        raise FatalError("fatal boom")
+
+
+async def test_a_failing_crashed_event_send_is_reported_on_its_own(hassette, sink, logs) -> None:
+    """``handle_crash()``'s CRASHED send raising is reported separately from the fatal serve failure."""
+    hassette.report_service_failure = lambda service, exc: hassette.report_failure(service, exc)
+    service = FatalServeService(hassette)
+    hassette.send_event.side_effect = send_event_failing_for(service, ResourceStatus.CRASHED)
+
+    await service.initialize()
+    await wait_for(lambda: service.status == ResourceStatus.CRASHED, desc="crash recorded")
+
+    await assert_reported_separately(logs, sink, [(service, "fatal boom"), (service, "send boom")])
+
+
 async def test_shutdown_body_failure(hassette, sink, logs) -> None:
     resource = RaisingBodyResource(hassette)
     await resource.initialize()
@@ -277,6 +328,28 @@ async def test_shutdown_body_failure(hassette, sink, logs) -> None:
 
     assert outcome.result is ShutdownResult.INCOMPLETE
     await assert_reported_once(logs, sink, resource, "body boom")
+
+
+async def test_shutdown_hook_failure(hassette, sink, logs) -> None:
+    resource = RaisingShutdownHookResource(hassette)
+    await resource.initialize()
+
+    await resource.shutdown()
+
+    await assert_reported_once(logs, sink, resource, "shutdown hook boom")
+    assert resource.status == ResourceStatus.STOPPED
+
+
+async def test_shutdown_hook_failure_of_a_service_after_its_serve_wrapper_stopped(hassette, sink, logs) -> None:
+    """A Service's last shutdown hooks run after its serve wrapper set STOPPED; ``run_hooks`` still reports."""
+    service = RaisingShutdownHookService(hassette)
+    await service.initialize()
+    await wait_for(lambda: service.status == ResourceStatus.RUNNING, desc="service running")
+
+    await service.shutdown()
+
+    await assert_reported_once(logs, sink, service, "shutdown hook boom")
+    assert service.status == ResourceStatus.STOPPED
 
 
 async def test_shutdown_body_failure_of_a_child(hassette, sink, logs) -> None:

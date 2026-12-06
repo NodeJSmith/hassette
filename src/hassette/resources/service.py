@@ -182,9 +182,10 @@ class Service(Resource):
         before the status handlers await their telemetry sends: a stalled event channel must not
         delay the report that decides whether the process exits (spec 134 D8).
 
-        The status handlers are suppressed where their send can't be trusted to work: on cancellation,
-        so the cancellation is always re-raised, and on a closed stream, since the send would fail on
-        that same stream. Elsewhere a failing send surfaces on the serve task like any other error.
+        ``handle_failed()``/``handle_crash()`` report a failing status send as its own failure and never raise
+        it, so it can't replace the serve failure. ``handle_stop()`` is suppressed where its send can't be
+        trusted to work: on cancellation, so the cancellation is always re-raised, and on a closed stream,
+        since the send would fail on that same stream.
         """
         try:
             await handle_running(self)
@@ -193,8 +194,7 @@ class Service(Resource):
             if self.required and not self.stop_requested():
                 exc = ServeEndedError(f"{self.class_name}.serve() was cancelled without a shutdown request")
                 self.hassette.report_service_failure(self, exc)
-                with suppress(Exception):
-                    await handle_failed(self, exc)
+                await handle_failed(self, exc)
             else:
                 with suppress(Exception):
                     await handle_stop(self)
@@ -206,8 +206,7 @@ class Service(Resource):
                 return
             exc.add_note("serve() raised ClosedResourceError outside shutdown")
             self.hassette.report_service_failure(self, exc)
-            with suppress(Exception):
-                await handle_failed(self, exc)
+            await handle_failed(self, exc)
         except FatalError as exc:
             self.hassette.report_service_failure(self, exc)
             await handle_crash(self, exc)

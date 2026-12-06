@@ -7,7 +7,6 @@ of ``resource.start_children_and_wait()``.
 
 import asyncio
 import typing
-from contextlib import suppress
 
 from hassette_wire import ResourceStatus
 
@@ -143,8 +142,7 @@ async def run_hooks(
                 else:
                     await method()
         except asyncio.CancelledError as exc:
-            with suppress(Exception):
-                await handle_failed(resource, exc)
+            await handle_failed(resource, exc)
             raise
         except Exception as exc:
             if not continue_on_error:
@@ -152,8 +150,7 @@ async def run_hooks(
             # Reported here, not by handle_failed(): a Service runs its last shutdown hooks after its serve
             # wrapper set STOPPED, and handle_failed() leaves a terminal status alone.
             resource.hassette.report_failure(resource, exc)
-            with suppress(Exception):
-                await handle_failed(resource, exc)
+            await handle_failed(resource, exc)
             handled.append(exc)
     return tuple(handled)
 

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from hassette_wire import ResourceStatus
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
@@ -19,7 +20,7 @@ from hassette.bus.error_context import BusErrorContext
 from hassette.events import RawStateChangeEvent
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
-from hassette.testing import AppTestHarness
+from hassette.testing import AppTestHarness, wait_for
 
 
 class FailureConfig(AppConfig):
@@ -263,6 +264,35 @@ async def test_a_services_shutdown_hook_failure_is_reported_once_even_though_the
         await run_the_service_app_recording_reports(reports)
 
     assert [type(owner).__name__ for owner, _ in reports] == ["ShutdownRaisingService"]
+
+
+class ServeRaisingService(Service):
+    required = False
+
+    async def serve(self) -> None:
+        raise RuntimeError("serve boom")
+
+
+class OwnsServeRaisingServiceApp(App[FailureConfig]):
+    async def on_initialize(self) -> None:
+        self.add_child(ServeRaisingService)
+
+
+async def run_the_serve_failing_app(failures: list[BaseException]) -> None:
+    """Fill ``failures`` with the harness's collected app failures before its exit re-raises the first one."""
+    async with AppTestHarness(OwnsServeRaisingServiceApp, config={"instance_name": "owns_serve"}) as harness:
+        service = next(c for c in harness.app.children if isinstance(c, ServeRaisingService))
+        await wait_for(lambda: service.status == ResourceStatus.FAILED, desc="the service's serve() to fail")
+        failures.extend(harness.app_failures())
+
+
+async def test_a_services_serve_failure_is_reported_once_and_raised_on_exit() -> None:
+    """The harness replaces service-failure routing, but the failure is still reported (spec 171 D7)."""
+    failures: list[BaseException] = []
+    with pytest.raises(RuntimeError, match="serve boom"):
+        await run_the_serve_failing_app(failures)
+
+    assert [str(exc) for exc in failures] == ["serve boom"]
 
 
 async def simulate_then_exit(app_cls: type[App[Any]], instance_name: str, reached: list[str]) -> None:

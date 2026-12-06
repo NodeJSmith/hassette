@@ -288,7 +288,9 @@ async def handle_stop(resource: LifecycleMixin) -> None:
 
 
 async def handle_failed(resource: LifecycleMixin, exception: BaseException) -> None:
-    """Transition the resource to FAILED and emit a status event. Never reports the failure.
+    """Transition the resource to FAILED and emit a status event. Never reports the failure, and never raises.
+
+    A status send that raises is a failure of its own: ``send_failure_status()`` reports it and returns.
 
     The caller that absorbs the failure reports it first, through ``Hassette.report_failure``: one reporter per
     failure, and a status transition isn't one. A cancellation is logged at WARNING (whoever cancelled owns that
@@ -319,8 +321,7 @@ async def handle_failed(resource: LifecycleMixin, exception: BaseException) -> N
         return
     resource.status = ResourceStatus.FAILED
     mark_not_ready(resource, "Failed")
-    event = create_service_status_event(resource, ResourceStatus.FAILED, exception)
-    await resource.hassette.send_event(event)
+    await send_failure_status(resource, ResourceStatus.FAILED, exception)
 
 
 async def handle_running(resource: LifecycleMixin) -> None:
@@ -355,9 +356,10 @@ async def handle_starting(resource: LifecycleMixin) -> None:
 
 
 async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
-    """Transition the resource to CRASHED and emit a status event. Never reports the failure.
+    """Transition the resource to CRASHED and emit a status event. Never reports the failure, and never raises.
 
-    The caller reports the crash first, as with ``handle_failed()``.
+    The caller reports the crash first, as with ``handle_failed()``. A status send that raises is reported by
+    ``send_failure_status()`` as a failure of its own.
 
     Args:
         resource: The resource that crashed.
@@ -369,8 +371,21 @@ async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
 
     resource.status = ResourceStatus.CRASHED
     mark_not_ready(resource, "Crashed")
-    event = create_service_status_event(resource, ResourceStatus.CRASHED, exception)
-    await resource.hassette.send_event(event)
+    await send_failure_status(resource, ResourceStatus.CRASHED, exception)
+
+
+async def send_failure_status(resource: LifecycleMixin, status: ResourceStatus, exception: BaseException) -> None:
+    """Emit the FAILED or CRASHED status event; a send that raises is reported as a failure of its own.
+
+    The failure being recorded was already reported by the caller, which re-raises it or carries on. Letting the
+    send error escape would replace that failure on the way out with one nobody reports, so it is absorbed and
+    reported here instead. Cancellation is not an ``Exception`` and still propagates.
+    """
+    event = create_service_status_event(resource, status, exception)
+    try:
+        await resource.hassette.send_event(event)
+    except Exception as send_exc:
+        resource.hassette.report_failure(resource, send_exc, note=f"sending its {status} status event raised")
 
 
 # dup-ignore-end
@@ -381,7 +396,6 @@ async def fail_attempt(resource: LifecycleMixin, exception: Exception) -> None:
 
     The one reporter of an init attempt's failure: ``_initialize_body()`` calls it from the catch around the
     resource's own steps (not around its children's ``initialize()`` calls, which report their own failures).
-    If the FAILED event's send raises, the failure is already reported and the send error propagates.
     """
     resource.hassette.report_failure(resource, exception)
     await handle_failed(resource, exception)

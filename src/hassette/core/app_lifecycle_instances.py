@@ -138,6 +138,8 @@ class AppInstanceLifecycleMixin:
             skip_own_shutdown_hooks(inst)
             await self.shutdown_instance(inst, cause=exc, outcomes=outcomes)
             return
+        # Outside the try: the catch above covers only initialize() and its deadline. mark_ready only logs,
+        # sets fields and sets an asyncio.Event, so it needs no catch of its own.
         mark_ready(inst, reason="initialized")
 
         # Process exit or a stop may have reached this instance while it initialized; such an instance gets no
