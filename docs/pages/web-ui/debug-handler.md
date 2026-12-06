@@ -32,7 +32,7 @@ Find your handler by searching the name box or filtering by app with the **App**
 
 - **Runs**: total invocations in the current time window. Zero means the handler has never fired, or the time window is too narrow.
 - **Failed**: count of invocations that raised an unhandled exception. Shown in red when non-zero.
-- **Error rate**: failed divided by runs, as a percentage.
+- **err %**: failed divided by runs, as a percentage.
 
 Rows with any failure are highlighted in red. Click the handler name to go straight to the handler detail in the app's Handlers tab.
 
