@@ -571,8 +571,10 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         before the hooks.
         """
         self.lifecycle_logger.debug("Initializing %s: %s", self.role, self.unique_name)
-        # Only Exception: a CancelledError here comes from cancel() or shutdown(), which own that
-        # outcome, so it is not reported as a failure.
+        # A CancelledError comes from cancel() or shutdown(), which own that outcome, and a GeneratorExit
+        # from the coroutine being closed; neither is reported. Any other BaseException (KeyboardInterrupt,
+        # pytest's Failed) is reported and re-raised unwrapped: nothing else reports it when no caller
+        # awaits the attempt.
         try:
             await handle_starting(self)
             await self._auto_wait_dependencies()
@@ -586,6 +588,11 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
             await handle_running(self)
         except Exception as exc:
             raise await fail_attempt(self, exc)  # noqa: B904 — fail_attempt() chains it to exc
+        except (asyncio.CancelledError, GeneratorExit):
+            raise
+        except BaseException as exc:
+            self.hassette.report_failure(self, exc)
+            raise
 
     async def _framework_before_hooks(self) -> None:
         """Framework-owned setup that runs before ``before_initialize()``.

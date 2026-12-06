@@ -120,8 +120,10 @@ class Service(Resource):
         ``ResourceFailedError``.
         """
         self.lifecycle_logger.debug("Initializing %s: %s", self.role, self.unique_name)
-        # Only Exception: a CancelledError here comes from cancel() or shutdown(), which own that
-        # outcome, so it is not reported as a failure.
+        # A CancelledError comes from cancel() or shutdown(), which own that outcome, and a GeneratorExit
+        # from the coroutine being closed; neither is reported. Any other BaseException (KeyboardInterrupt,
+        # pytest's Failed) is reported and re-raised unwrapped: nothing else reports it when no caller
+        # awaits the attempt.
         try:
             await handle_starting(self)
             await self._auto_wait_dependencies()
@@ -135,6 +137,11 @@ class Service(Resource):
             self._serve_task = self.task_bucket.spawn(self._serve_wrapper(), name=f"service:serve:{self.class_name}")
         except Exception as exc:
             raise await fail_attempt(self, exc)  # noqa: B904 — fail_attempt() chains it to exc
+        except (asyncio.CancelledError, GeneratorExit):
+            raise
+        except BaseException as exc:
+            self.hassette.report_failure(self, exc)
+            raise
 
     async def _shutdown_body(self) -> ShutdownOutcome:
         """NOTE: keep hook ordering in sync with Resource._shutdown_body()."""

@@ -422,8 +422,9 @@ def refuse_restart(resource: LifecycleMixin, outcome: ShutdownOutcome) -> Resour
 def mark_exception_retrieved(task: asyncio.Task[Any]) -> None:
     """Done-callback that marks ``task``'s exception retrieved without reporting it.
 
-    For a lifecycle task that raises only ``ResourceFailedError`` (the init attempt, a ``start()`` joiner, the
-    shutdown coordinator), whose failure was reported where it was raised. Lifecycle tasks bypass TaskBucket
+    For a lifecycle task whose failure was reported where it was raised (the init attempt, a ``start()`` joiner,
+    the shutdown coordinator): a ``ResourceFailedError``, or a non-``Exception`` failure ``_initialize_body()``
+    reported before re-raising it. Lifecycle tasks bypass TaskBucket
     ownership, so an unretrieved exception would otherwise reach asyncio's "exception was never retrieved" log when
     the task is collected. It doesn't hand the exception to the channel: the callback runs whether or not a caller
     awaited the task, and an awaiter that absorbs the exception already hands it there.
