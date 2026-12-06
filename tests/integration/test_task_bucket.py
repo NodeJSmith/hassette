@@ -115,6 +115,18 @@ async def test_factory_tracks_rogue_create_task(bucket: TaskBucket):
     assert rogue_task_handle.cancelled(), "task should be cancelled after cancel_all"
 
 
+async def test_post_to_loop_passes_keyword_arguments_to_callable(bucket: TaskBucket) -> None:
+    """post_to_loop forwards keyword arguments to the callable instead of to call_soon_threadsafe."""
+    received: asyncio.Future[tuple[int, str]] = asyncio.get_running_loop().create_future()
+
+    def record(x: int, *, context: str) -> None:
+        received.set_result((x, context))
+
+    await asyncio.to_thread(bucket.post_to_loop, record, 1, context="mine")
+
+    assert await asyncio.wait_for(received, timeout=1) == (1, "mine")
+
+
 async def test_protect_task_does_not_hide_explicit_spawn_from_its_own_bucket(bucket: TaskBucket):
     """PROTECT_TASK must not blind a bucket to work explicitly spawned on it.
 
