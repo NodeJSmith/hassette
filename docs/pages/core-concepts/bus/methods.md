@@ -377,7 +377,7 @@ All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [share
 | `execution_id` | `str \| None` | UUIDv7 identifying the execution that failed, or `None`. |
 
 !!! warning "An error handler may not run during shutdown"
-    If a handler fails while the app is stopping, its error handler is cancelled with the app. If the owner has already stopped, the error handler is skipped (a `DEBUG` line records it). The failure itself is still logged at `ERROR` either way, and the test harness raises it [at exit](../../testing/harness.md#failures-at-exit). Do shutdown-time cleanup or alerting in `on_shutdown`, not in an error handler.
+    If a handler fails while the app is stopping, its error handler can be cancelled or skipped, though the failure is still logged. [Error handlers during shutdown](../apps/task-bucket.md#error-handlers-during-shutdown) covers when each happens and where to put shutdown-time alerting instead.
 
 ## Timeout Configuration
 
