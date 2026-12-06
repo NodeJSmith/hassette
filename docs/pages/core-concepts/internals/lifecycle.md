@@ -244,8 +244,10 @@ WARNING names the failed resource and the original's type, for example
 reasons and handler execution records describe `original`, not the wrapper. Error handlers receive the
 wrapper itself and read `exc.original` for the root.
 
-Hassette raises `ResourceFailedError` itself. App code that raises one gets the same one-line WARNING,
-with no traceback and no `failure_sink` call, so raise the underlying exception instead.
+!!! warning "A `ResourceFailedError` raised by app code is never reported in full"
+    Only Hassette raises `ResourceFailedError`, after it has already reported the failure. One raised by app
+    code gets the same one-line WARNING, with no traceback and no `failure_sink` call, so the test harness never
+    sees it. App code raises the underlying exception, which is reported with its traceback.
 
 ## Next Steps
 
