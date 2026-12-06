@@ -13,6 +13,7 @@ Covers:
 import asyncio
 import inspect
 import math
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -195,9 +196,10 @@ class SingleExceptionApp(App[DrainTestConfig]):
 
 async def test_spawned_task_exception_is_raised_when_the_block_exits() -> None:
     """A task a handler spawned that raises doesn't fail the drain; the block's exit raises it as is."""
+    reached: list[str] = []
     with pytest.raises(ValueError, match="boom"):
-        async with AppTestHarness(SingleExceptionApp, config={"instance_name": "single_exception_app"}) as harness:
-            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        await simulate_then_exit(SingleExceptionApp, "single_exception_app", reached)
+    assert reached == ["simulated"], "simulate_state_change raised the failure instead of the block's exit"
 
 
 class TwoSpawnedExceptionApp(App[DrainTestConfig]):
@@ -223,11 +225,10 @@ class TwoSpawnedExceptionApp(App[DrainTestConfig]):
 
 async def test_multiple_spawned_task_exceptions_raise_the_first_with_the_rest_as_notes() -> None:
     """Every collected failure is visible: one is raised, the other is attached to it as a note."""
+    reached: list[str] = []
     with pytest.raises((ValueError, RuntimeError)) as exc_info:
-        async with AppTestHarness(
-            TwoSpawnedExceptionApp, config={"instance_name": "two_spawned_exception_app"}
-        ) as harness:
-            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        await simulate_then_exit(TwoSpawnedExceptionApp, "two_spawned_exception_app", reached)
+    assert reached == ["simulated"], "simulate_state_change raised the failure instead of the block's exit"
 
     raised = exc_info.value
     other = "RuntimeError: error_two" if isinstance(raised, ValueError) else "ValueError: error_one"
@@ -358,3 +359,10 @@ async def test_a_failed_task_is_still_raised_at_exit_after_the_drain_times_out()
     """The drain's frame doesn't keep a failed task alive, so a kept DrainTimeout doesn't hide the failure."""
     with pytest.raises(ValueError, match="task boom"):
         await drain_to_a_timeout_then_exit()
+
+
+async def simulate_then_exit(app_cls: type[App[Any]], instance_name: str, reached: list[str]) -> None:
+    """Simulate one state change inside a harness, recording that the simulate call returned before the exit."""
+    async with AppTestHarness(app_cls, config={"instance_name": instance_name}) as harness:
+        await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        reached.append("simulated")

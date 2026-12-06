@@ -9,6 +9,7 @@ failures name the app.
 import asyncio
 import contextvars
 from dataclasses import dataclass
+from typing import Any
 
 import pytest
 
@@ -34,9 +35,10 @@ class RaisingHandlerApp(App[FailureConfig]):
 
 
 async def test_a_handler_failure_is_raised_when_the_block_exits() -> None:
+    reached: list[str] = []
     with pytest.raises(ValueError, match="handler boom"):
-        async with AppTestHarness(RaisingHandlerApp, config={"instance_name": "raising_handler"}) as harness:
-            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        await simulate_then_exit(RaisingHandlerApp, "raising_handler", reached)
+    assert reached == ["simulated"], "simulate_state_change raised the failure instead of the block's exit"
 
 
 async def run_a_failing_handler_then_raise_in_the_body() -> None:
@@ -64,9 +66,10 @@ class BrokenErrorHandlerApp(App[FailureConfig]):
 
 
 async def test_an_error_handler_failure_is_attributed_to_the_app() -> None:
+    reached: list[str] = []
     with pytest.raises(ValueError, match="handler boom") as exc_info:
-        async with AppTestHarness(BrokenErrorHandlerApp, config={"instance_name": "broken_error_handler"}) as harness:
-            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        await simulate_then_exit(BrokenErrorHandlerApp, "broken_error_handler", reached)
+    assert reached == ["simulated"], "simulate_state_change raised the failure instead of the block's exit"
 
     assert any("RuntimeError: error handler boom" in note for note in exc_info.value.__notes__)
 
@@ -202,9 +205,10 @@ class FailingHandlerApp(App[FailureConfig]):
 @pytest.mark.parametrize("mode", ["single", "restart", "queued", "parallel"])
 async def test_pytest_fail_in_a_handler_fails_the_test_in_every_execution_mode(mode: str) -> None:
     app_cls = type("FailingHandlerAppInMode", (FailingHandlerApp,), {"mode": mode})
+    reached: list[str] = []
     with pytest.raises(pytest.fail.Exception, match="handler said fail"):
-        async with AppTestHarness(app_cls, config={"instance_name": f"failing_{mode}"}) as harness:
-            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        await simulate_then_exit(app_cls, f"failing_{mode}", reached)
+    assert reached == ["simulated"], "simulate_state_change raised the failure instead of the block's exit"
 
 
 @dataclass(frozen=True)
@@ -259,3 +263,10 @@ async def test_a_services_shutdown_hook_failure_is_reported_once_even_though_the
         await run_the_service_app_recording_reports(reports)
 
     assert [type(owner).__name__ for owner, _ in reports] == ["ShutdownRaisingService"]
+
+
+async def simulate_then_exit(app_cls: type[App[Any]], instance_name: str, reached: list[str]) -> None:
+    """Simulate one state change inside a harness, recording that the simulate call returned before the exit."""
+    async with AppTestHarness(app_cls, config={"instance_name": instance_name}) as harness:
+        await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        reached.append("simulated")
