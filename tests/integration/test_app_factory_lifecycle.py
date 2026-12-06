@@ -2,9 +2,7 @@
 
 import contextvars
 import logging
-import sys
 import traceback
-from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,11 +14,17 @@ from hassette.core.app_lifecycle_common import AppAdmissionMode
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.core.app_registry import AppRegistry
 from hassette.exceptions import AppPrecheckFailedError, InvalidInheritanceError
-from hassette.resources import lifecycle as lifecycle_module
-from hassette.schemas.app_snapshots import AppInstanceInfo
 from hassette.utils import app_utils
+from tests.integration.app_factory_lifecycle_helpers import (
+    bring_up_app,
+    clear_cache,  # noqa: F401  # pyright: ignore[reportUnusedImport] -- autouse fixture, applied by importing it
+    create_app,
+    create_instances,
+    get_app,
+    get_failed_by_key,
+    remove_app,
+)
 from tests.support.app_manifests import make_test_app_manifest
-from tests.support.app_staging_helpers import clear_app_modules
 from tests.support.outcomes import AnyNameOutcomes
 
 if TYPE_CHECKING:
@@ -28,125 +32,6 @@ if TYPE_CHECKING:
     from hassette.app.app import App
     from hassette.app.app_config import AppConfig
     from hassette.testing import HassetteHarness
-
-
-def get_app(registry: AppRegistry, key: str, instance_name: str | None = None) -> "App[AppConfig]":
-    """The named running instance of ``key``, or its first running one."""
-    app = registry.get(key, instance_name)
-    assert app is not None, f"expected app {key!r}[{instance_name}] to be registered"
-    return app
-
-
-def get_failed_by_key(registry: AppRegistry, app_key: str) -> list[AppInstanceInfo]:
-    """Get failed app instances for a specific app_key."""
-    snapshot = registry.get_snapshot()
-    return [info for info in snapshot.instances if info.error is not None and info.app_key == app_key]
-
-
-@pytest.fixture
-def app_registry() -> AppRegistry:
-    """Create a fresh AppRegistry instance."""
-    return AppRegistry()
-
-
-@pytest.fixture
-def app_factory(hassette_with_app_handler: "HassetteHarness", app_registry: AppRegistry) -> AppFactory:
-    """Create an AppFactory with real Hassette instance."""
-    return AppFactory(hassette_with_app_handler.hassette, app_registry)
-
-
-@pytest.fixture
-async def app_lifecycle(
-    hassette_with_app_handler: "HassetteHarness", app_registry: AppRegistry
-) -> AsyncIterator[AppLifecycleService]:
-    """Create an AppLifecycleService with real Hassette instance."""
-    lifecycle = AppLifecycleService(hassette_with_app_handler.hassette, parent=None, registry=app_registry)
-    yield lifecycle
-    await lifecycle.shutdown_all()
-
-
-def create_app(
-    app_factory: AppFactory, app_registry: AppRegistry, manifest: AppManifest
-) -> dict[str, "App[AppConfig]"]:
-    """Register ``manifest``, create its instances, and return the running ones."""
-    app_registry.set_manifests({manifest.app_key: manifest})
-    create_instances(app_factory, app_registry, manifest)
-    return app_registry.get_live_apps(manifest.app_key)
-
-
-def create_instances(
-    app_factory: AppFactory, app_registry: AppRegistry, manifest: AppManifest, *, force_reload: bool = False
-) -> None:
-    """Create ``manifest``'s instances and write each result to the registry, as the lifecycle does.
-
-    A sync twin of ``AppStartStopMixin._record_created`` that writes straight to the registry and sends no
-    events, so these factory tests need no running lifecycle. Keep the result-to-status mapping in step with it.
-    """
-    results = app_factory.create_instances(
-        manifest.app_key, manifest, force_reload=force_reload, outcomes=AnyNameOutcomes()
-    )
-    for name, result in results.items():
-        if isinstance(result, Exception):
-            app_registry.set_status(manifest.app_key, name, ResourceStatus.FAILED, error=result)
-        else:
-            app_registry.set_status(manifest.app_key, name, ResourceStatus.NOT_STARTED, app=result)
-
-
-def remove_app(app_registry: AppRegistry, app_key: str) -> None:
-    """Drop every entry of ``app_key`` from the registry, keeping the class cache."""
-    for name in app_registry.get_instances(app_key):
-        app_registry.set_status(app_key, name, ResourceStatus.STOPPED)
-
-
-async def bring_up_app(
-    app_factory: AppFactory, app_lifecycle: AppLifecycleService, app_registry: AppRegistry, manifest: AppManifest
-) -> dict[str, "App[AppConfig]"]:
-    """Create ``manifest``'s instances and initialize them, returning the created instances."""
-    instances = create_app(app_factory, app_registry, manifest)
-    await app_lifecycle.initialize_instances(manifest.app_key, instances, manifest, outcomes=AnyNameOutcomes())
-    return instances
-
-
-@pytest.fixture
-def failing_manifest() -> AppManifest:
-    """Manifest for the app whose ``on_initialize()`` always raises."""
-    return make_test_app_manifest("failing", "failing_init_app.py", "FailingInitApp")
-
-
-@pytest.fixture
-def multi_instance_manifest() -> AppManifest:
-    """Single-instance manifest for ``MultiInstanceApp``."""
-    return make_test_app_manifest("multi_instance", "multi_instance_app.py", "MultiInstanceApp")
-
-
-@pytest.fixture
-async def running_multi_instance(
-    app_factory: AppFactory,
-    app_lifecycle: AppLifecycleService,
-    app_registry: AppRegistry,
-    multi_instance_manifest: AppManifest,
-) -> dict[str, "App[AppConfig]"]:
-    """``MultiInstanceApp`` created and initialized; returns its instances."""
-    return await bring_up_app(app_factory, app_lifecycle, app_registry, multi_instance_manifest)
-
-
-@pytest.fixture
-async def initialized_failing(
-    app_factory: AppFactory,
-    app_lifecycle: AppLifecycleService,
-    app_registry: AppRegistry,
-    failing_manifest: AppManifest,
-) -> dict[str, "App[AppConfig]"]:
-    """``FailingInitApp`` created and put through its (failing) initialization; returns its instances."""
-    return await bring_up_app(app_factory, app_lifecycle, app_registry, failing_manifest)
-
-
-@pytest.fixture(autouse=True)
-def clear_cache():
-    """Clear the class cache before each test."""
-    clear_app_modules()
-    yield
-    clear_app_modules()
 
 
 class TestAppFactoryIntegration:
@@ -507,185 +392,6 @@ class TestAppLifecycleServiceIntegration:
         await app_lifecycle.shutdown_all()
 
         assert len(app_registry.all_apps()) == 0
-
-
-def collect_reports(
-    hassette_harness: "HassetteHarness", monkeypatch: pytest.MonkeyPatch, inst: "App[AppConfig]"
-) -> list[BaseException]:
-    """Route ``inst``'s failure-sink entries into the returned list; the shared harness's other apps are ignored."""
-    reports: list[BaseException] = []
-
-    def sink(owner: object, exc: BaseException) -> None:
-        if owner is inst:
-            reports.append(exc)
-
-    monkeypatch.setattr(hassette_harness.hassette, "failure_sink", sink)
-    return reports
-
-
-def reported_errors(
-    caplog: pytest.LogCaptureFixture, lifecycle: AppLifecycleService, inst: "App[AppConfig]"
-) -> list[logging.LogRecord]:
-    """``inst``'s and the lifecycle service's ERROR records."""
-    loggers = {lifecycle.logger.name, inst.logger.name, inst.lifecycle_logger.name}
-    return [r for r in caplog.records if r.name in loggers and r.levelno >= logging.ERROR]
-
-
-class TestAppLayerReportsOnceThroughTheRealChannel:
-    """The app-layer failure paths each report exactly once through the real failure channel (spec 171 D5, D7)."""
-
-    async def test_the_startup_timeout_is_reported_once_with_its_note(
-        self,
-        hassette_with_app_handler: "HassetteHarness",
-        app_factory: AppFactory,
-        app_lifecycle: AppLifecycleService,
-        app_registry: AppRegistry,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-    ):
-        """The deadline firing on the real shielded ``initialize()`` is this site's one report; the cancelled
-        attempt adds nothing.
-        """
-        monkeypatch.setattr(AppLifecycleService, "startup_timeout", property(lambda _self: 0.2))
-        manifest = make_test_app_manifest("gated_timeout", "gated_init_app.py", "GatedInitApp")
-        instances = create_app(app_factory, app_registry, manifest)
-        inst = instances["gated_timeout"]
-        # GatedInitApp blocks in on_initialize until its module-level GATE is set, which is what makes the
-        # startup deadline fire. The factory loads the module under its own name, so reset that copy: a GATE
-        # left set by an earlier test would let on_initialize finish before the deadline.
-        sys.modules[type(inst).__module__].reset()
-        reports = collect_reports(hassette_with_app_handler, monkeypatch, inst)
-
-        with caplog.at_level(logging.DEBUG, logger="hassette"):
-            await app_lifecycle.initialize_instances(manifest.app_key, instances, manifest, outcomes=AnyNameOutcomes())
-
-        errors = reported_errors(caplog, app_lifecycle, inst)
-        assert len(errors) == 1, [r.getMessage() for r in errors]
-        assert len(reports) == 1, reports
-        assert isinstance(reports[0], TimeoutError)
-        assert "app 'gated_timeout' (GatedInitApp) timed out while starting" in getattr(reports[0], "__notes__", [])
-        assert inst.status == ResourceStatus.STOPPED
-
-    @pytest.mark.parametrize(
-        "error", [RuntimeError("init boom"), TimeoutError("hook timed out")], ids=["raise", "own-timeout"]
-    )
-    async def test_an_init_hook_failure_is_reported_once_and_the_app_layer_adds_a_warning(
-        self,
-        hassette_with_app_handler: "HassetteHarness",
-        app_factory: AppFactory,
-        app_lifecycle: AppLifecycleService,
-        app_registry: AppRegistry,
-        failing_manifest: AppManifest,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-        error: Exception,
-    ):
-        """The attempt reports the hook's failure; the app layer hands the ``ResourceFailedError`` it receives to
-        the channel, which logs one WARNING. A hook's own ``TimeoutError`` is not the startup deadline.
-        """
-        instances = create_app(app_factory, app_registry, failing_manifest)
-        inst = instances["failing"]
-
-        async def fail() -> None:
-            raise error
-
-        monkeypatch.setattr(inst, "on_initialize", fail)
-        reports = collect_reports(hassette_with_app_handler, monkeypatch, inst)
-
-        with caplog.at_level(logging.DEBUG, logger="hassette"):
-            await app_lifecycle.initialize_instances(
-                failing_manifest.app_key, instances, failing_manifest, outcomes=AnyNameOutcomes()
-            )
-
-        errors = reported_errors(caplog, app_lifecycle, inst)
-        assert len(errors) == 1, [r.getMessage() for r in errors]
-        assert reports == [error]
-        warnings = [
-            r
-            for r in caplog.records
-            if r.name == inst.lifecycle_logger.name
-            and r.levelno == logging.WARNING
-            and "failed to initialize" in r.getMessage()
-        ]
-        assert [r.getMessage() for r in warnings] == [
-            f"{inst.unique_name} failed: {inst.unique_name} failed to initialize ({type(error).__name__})"
-        ]
-
-    @pytest.mark.usefixtures("running_multi_instance")
-    async def test_a_shutdown_hook_failure_through_shutdown_instance_is_reported_once(
-        self,
-        hassette_with_app_handler: "HassetteHarness",
-        app_lifecycle: AppLifecycleService,
-        app_registry: AppRegistry,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-    ):
-        inst = get_app(app_registry, "multi_instance")
-        reports = collect_reports(hassette_with_app_handler, monkeypatch, inst)
-
-        async def raise_on_shutdown() -> None:
-            raise RuntimeError("app shutdown boom")
-
-        monkeypatch.setattr(inst, "on_shutdown", raise_on_shutdown)
-
-        with caplog.at_level(logging.DEBUG, logger="hassette"):
-            await app_lifecycle.shutdown_instance(inst, outcomes=AnyNameOutcomes())
-
-        errors = reported_errors(caplog, app_lifecycle, inst)
-        assert len(errors) == 1, [r.getMessage() for r in errors]
-        assert "app shutdown boom" in errors[0].getMessage()
-        assert errors[0].exc_info is not None
-        # The stop's outcome summary repeats an already-reported failure, so it is a WARNING, not a second ERROR.
-        summaries = [
-            r for r in caplog.records if r.name == app_lifecycle.logger.name and "Stop of app" in r.getMessage()
-        ]
-        assert [r.levelno for r in summaries] == [logging.WARNING]
-        assert [str(exc) for exc in reports] == ["app shutdown boom"]
-
-    @pytest.mark.usefixtures("running_multi_instance")
-    async def test_a_raising_shutdown_coordinator_is_reported_once_and_the_app_layer_adds_a_warning(
-        self,
-        hassette_with_app_handler: "HassetteHarness",
-        app_lifecycle: AppLifecycleService,
-        app_registry: AppRegistry,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-    ):
-        """The coordinator reports its own failure and ``shutdown()`` raises ``ResourceFailedError``;
-        ``shutdown_instance()`` hands that to the channel, which logs one WARNING.
-        """
-        inst = get_app(app_registry, "multi_instance")
-        reports = collect_reports(hassette_with_app_handler, monkeypatch, inst)
-        error = RuntimeError("coordinator boom")
-        real_request_shutdown = lifecycle_module.request_shutdown
-
-        def request_shutdown(resource: object, reason: str) -> None:
-            if resource is inst:
-                raise error
-            real_request_shutdown(resource, reason)  # pyright: ignore[reportArgumentType]
-
-        monkeypatch.setattr(lifecycle_module, "request_shutdown", request_shutdown)
-
-        try:
-            with caplog.at_level(logging.DEBUG, logger="hassette"):
-                await app_lifecycle.shutdown_instance(inst, outcomes=AnyNameOutcomes())
-        finally:
-            # The coordinator failed before the shutdown body ran, so nothing closed the app's store.
-            await inst.store.close()
-
-        errors = [r for r in reported_errors(caplog, app_lifecycle, inst) if "coordinator boom" in r.getMessage()]
-        assert len(errors) == 1, [r.getMessage() for r in errors]
-        assert reports == [error]
-        warnings = [
-            r
-            for r in caplog.records
-            if r.name == inst.lifecycle_logger.name
-            and r.levelno == logging.WARNING
-            and "failed to shutdown" in r.getMessage()
-        ]
-        assert [r.getMessage() for r in warnings] == [
-            f"{inst.unique_name} failed: {inst.unique_name} failed to shutdown (RuntimeError)"
-        ]
 
 
 class TestFailedInitShutdown:
