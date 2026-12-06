@@ -20,6 +20,15 @@ from hassette.core.execution_record import ExecutionRecord
 from hassette.core.sync_executor import SyncExecutor
 from hassette.state_manager import StateManager
 from hassette.testing import make_sensor_state_dict
+from tests.integration.app_factory_lifecycle_helpers import (
+    app_factory,
+    app_lifecycle,
+    app_registry,
+    failing_manifest,
+    initialized_failing,
+    multi_instance_manifest,
+    running_multi_instance,
+)
 from tests.support.harness import send_and_wait
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
@@ -29,6 +38,17 @@ from tests.support.helpers import (
 )
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.task_buckets import LoopHooks
+
+# App factory/lifecycle fixtures shared by several modules: re-exported so pytest discovers them by name.
+__all__ = [
+    "app_factory",
+    "app_lifecycle",
+    "app_registry",
+    "failing_manifest",
+    "initialized_failing",
+    "multi_instance_manifest",
+    "running_multi_instance",
+]
 
 if TYPE_CHECKING:
     from hassette.testing import HassetteHarness

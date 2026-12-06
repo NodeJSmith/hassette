@@ -27,7 +27,7 @@ async def make_parent_with_exploding_child(
     ``child_broken.shutdown`` is replaced with a coroutine that raises ``RuntimeError(message)``.
     When ``stored_outcome`` is given, it is written to the child's ``_shutdown_outcome`` before
     raising -- mirroring how ``_run_shutdown_coordinator()``'s ``except Exception`` branch stores
-    an outcome on the child before re-raising.
+    an outcome on the child before raising ``ResourceFailedError``.
     """
     parent = SimpleParent(make_mock_hassette(sealed=False))
     child_ok = parent.add_child(ShutdownCounter)
@@ -80,8 +80,9 @@ async def test_shutdown_children_records_child_shutdown_failed_and_continues_sib
 async def test_shutdown_children_merges_child_outcome_when_shutdown_raises():
     """When a child's ``shutdown()`` call raises from *outside* its own ``_shutdown_body()`` --
     e.g. the coordinator itself failing (see ``_run_shutdown_coordinator()``'s ``except Exception``
-    branch in ``lifecycle.py``, which stores an outcome on the child before re-raising) -- the parent
-    merges that stored outcome first, so its reason naming the step wins over the generic "shutdown raised".
+    branch in ``lifecycle.py``, which stores an outcome on the child before raising ``ResourceFailedError``)
+    -- the parent merges that stored outcome first, so its reason naming the step wins over the generic
+    "shutdown raised".
     """
     stored = incomplete_outcome("child's shutdown coordinator raised RuntimeError")
     parent, child_ok, _child_broken = await make_parent_with_exploding_child("coordinator boom", stored_outcome=stored)

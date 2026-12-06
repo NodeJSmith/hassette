@@ -8,10 +8,12 @@ failures name the app.
 
 import asyncio
 import contextvars
+import logging
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from hassette_wire import ResourceStatus
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
@@ -19,7 +21,8 @@ from hassette.bus.error_context import BusErrorContext
 from hassette.events import RawStateChangeEvent
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
-from hassette.testing import AppTestHarness
+from hassette.testing import AppTestHarness, wait_for
+from tests.support.scheduler_dispatch_helpers import freeze_and_dispatch, get_job_by_name
 
 
 class FailureConfig(AppConfig):
@@ -265,8 +268,110 @@ async def test_a_services_shutdown_hook_failure_is_reported_once_even_though_the
     assert [type(owner).__name__ for owner, _ in reports] == ["ShutdownRaisingService"]
 
 
+class ServeRaisingService(Service):
+    required = False
+
+    async def serve(self) -> None:
+        raise RuntimeError("serve boom")
+
+
+class OwnsServeRaisingServiceApp(App[FailureConfig]):
+    async def on_initialize(self) -> None:
+        self.add_child(ServeRaisingService)
+
+
+async def run_the_serve_failing_app(failures: list[BaseException]) -> None:
+    """Fill ``failures`` with the harness's collected app failures before its exit re-raises the first one."""
+    async with AppTestHarness(OwnsServeRaisingServiceApp, config={"instance_name": "owns_serve"}) as harness:
+        service = next(c for c in harness.app.children if isinstance(c, ServeRaisingService))
+        await wait_for(lambda: service.status == ResourceStatus.FAILED, desc="the service's serve() to fail")
+        failures.extend(harness.app_failures())
+
+
+async def test_a_services_serve_failure_is_reported_once_and_raised_on_exit() -> None:
+    """The harness replaces service-failure routing, but the failure is still reported (spec 171 D7)."""
+    failures: list[BaseException] = []
+    with pytest.raises(RuntimeError, match="serve boom"):
+        await run_the_serve_failing_app(failures)
+
+    assert [str(exc) for exc in failures] == ["serve boom"]
+
+
 async def simulate_then_exit(app_cls: type[App[Any]], instance_name: str, reached: list[str]) -> None:
     """Simulate one state change inside a harness, recording that the simulate call returned before the exit."""
     async with AppTestHarness(app_cls, config={"instance_name": instance_name}) as harness:
         await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
         reached.append("simulated")
+
+
+class BrokenResource(Resource):
+    """An app-owned resource outside the app's children, whose initialization fails."""
+
+    async def on_initialize(self) -> None:
+        raise ValueError("broken resource")
+
+
+class AwaitsBrokenFrontDoorApp(App[FailureConfig]):
+    """A handler and a job that each await a failing resource's ``initialize()`` (spec 172 D3)."""
+
+    broken: BrokenResource
+
+    async def on_initialize(self) -> None:
+        self.broken = BrokenResource(self.hassette, parent=self)
+        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="awaits_broken")
+        await self.scheduler.run_in(self.awaits_broken, 60, name="awaits_broken_job")
+
+    async def on_change(self, event: RawStateChangeEvent) -> None:
+        await self.broken.initialize()
+
+    async def awaits_broken(self) -> None:
+        await self.broken.initialize()
+
+
+async def run_and_count_reports(
+    trigger: str, reports: list[tuple[Resource, BaseException]], sunk: list[tuple[Resource, BaseException]]
+) -> None:
+    async with AppTestHarness(AwaitsBrokenFrontDoorApp, config={"instance_name": "awaits_broken"}) as harness:
+        hassette = harness.require_harness().hassette
+        real_report = hassette.report_failure
+        real_sink = hassette.failure_sink
+        assert real_sink is not None
+
+        def spy(owner: Resource, exc: BaseException, note: str | None = None) -> None:
+            reports.append((owner, exc))
+            real_report(owner, exc, note=note)
+
+        def sink_spy(owner: Resource, exc: BaseException) -> None:
+            sunk.append((owner, exc))
+            real_sink(owner, exc)
+
+        hassette.report_failure = spy
+        hassette.failure_sink = sink_spy
+        if trigger == "handler":
+            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        else:
+            await freeze_and_dispatch(harness, await get_job_by_name(harness, "awaits_broken_job"))
+            await wait_for(lambda: len(reports) >= 2, desc="the job's failure to be absorbed")
+
+
+@pytest.mark.parametrize("trigger", ["handler", "job"])
+async def test_a_callback_awaiting_a_failed_front_door_reports_the_root_once(
+    trigger: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The resource reports its own failure; the callback's absorption is a WARNING with no sink entry."""
+    reports: list[tuple[Resource, BaseException]] = []
+    sunk: list[tuple[Resource, BaseException]] = []
+    with pytest.raises(ValueError, match="broken resource"):
+        await run_and_count_reports(trigger, reports, sunk)
+
+    assert [(type(owner).__name__, type(exc).__name__) for owner, exc in reports] == [
+        ("BrokenResource", "ValueError"),
+        ("Bus" if trigger == "handler" else "Scheduler", "ResourceFailedError"),
+    ]
+    # Only the root reaches the sink; the callback's absorbed wrapper doesn't.
+    assert [(type(owner).__name__, type(exc).__name__) for owner, exc in sunk] == [("BrokenResource", "ValueError")]
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR and "broken resource" in r.getMessage()]
+    assert len(errors) == 1, [r.getMessage() for r in errors]
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "failed to initialize" in r.getMessage()]
+    assert len(warnings) == 1, [r.getMessage() for r in warnings]
+    assert warnings[0].exc_info is None

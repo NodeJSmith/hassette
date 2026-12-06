@@ -94,7 +94,9 @@ A task's failure counts only if nobody retrieved its exception. Awaiting the tas
 
 A task you hold a reference to is reported only once the reference goes away, so await or observe any task you keep.
 
-Every absorbed failure is logged once, as an `ERROR` with traceback on the owning app's logger. Hassette routes it through `Hassette.report_failure(owner, exc)`, which logs it and then passes it to `Hassette.failure_sink`. Most reporting sites attach their context (which callback failed, what happens next) to the exception as a note. The sink is a single slot, and the [test harness](../../testing/harness.md#failures-at-exit) sets itself there to collect failures.
+Every absorbed failure is logged once, as an `ERROR` with traceback on the owning app's logger. Hassette routes it through `Hassette.report_failure(owner, exc)`, which logs it and then passes it to `Hassette.failure_sink`. Most reporting sites attach their context (which callback failed, what happens next) to the exception as a note. `report_failure()` doesn't de-duplicate: every call logs, and every call reaches the sink unless it was handed a `ResourceFailedError` (see below). So in custom `Resource` or `Service` code, report a failure only at the site that catches it and doesn't re-raise it. The sink is a single slot, and the [test harness](../../testing/harness.md#failures-at-exit) sets itself there to collect failures.
+
+A [`ResourceFailedError`][hassette.exceptions.ResourceFailedError] is the exception: a task that awaited another resource's `initialize()` ends with one when that initialization fails. That failure was already logged and collected where it happened, so `report_failure()` logs one `WARNING` naming the failed resource instead, with the site's context appended. It logs no traceback, adds no note to the exception, and makes no sink entry. See [Lifecycle failures](../internals/lifecycle.md#lifecycle-failures).
 
 ### Writing a sink
 

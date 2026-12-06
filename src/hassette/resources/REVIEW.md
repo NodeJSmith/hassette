@@ -21,14 +21,18 @@ Does a new merge site pass the outcome whose reason should win first (a stored
 outcome before later evidence, children in shutdown order), and does every
 producer of a non-`DONE` result give it a reason naming the resource and step?
 
-## Terminal-State Guard Completeness
-`handle_failed()` in `src/hassette/resources/lifecycle.py` returns without changing
-status when the resource's status is already in `TERMINAL_STATUSES` from
-`src/hassette/types/enums.py` (just `STOPPED`), reporting the failure only when the
-caller passes `report_if_terminal=True` (as `run_hooks()` does). Can a status write reach a service
-before `handle_failed()` records FAILED (for example a `handle_stop()` from a path
-that doesn't check `ended_unrequested()`), so the guard swallows the failure and the
-service ends STOPPED instead of FAILED?
+## One Report per Failure
+`deliver_failure()` in `src/hassette/core/failure_report.py` logs every call and
+de-duplicates by type only: a `ResourceFailedError` was reported where it was raised and
+gets one WARNING. Its module docstring states the rule. Does a new lifecycle operation
+that fails report the failure and then raise `ResourceFailedError` chained from it, in
+the same place (as `fail_attempt()`, `refuse_restart()` and the shutdown coordinator
+do), rather than re-raising the original for a later catch to trust by position? Does a
+changed catch around a resource's own work report it exactly once? Does a new record or
+reason site that names an exception's type or message go through `unwrap_failure()` (or
+a helper that calls it), so a wrapped failure records its root? Does a new
+`handle_failed()`/`handle_crash()` caller report first (they transition status, and
+report only a failure building or sending their own status event)?
 
 ## Implicit Task Creation After the Root's Task-Cancel Stage
 At exit the root's task-cancel stage has finished and its TaskBucket is the loop's

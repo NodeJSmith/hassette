@@ -144,9 +144,9 @@ name each one.
 An exception raised outside the shutdown body itself — while observing a pending initializer or
 requesting shutdown, for example — also makes the outcome `INCOMPLETE`. The shutdown coordinator (the
 single shared task that runs one shutdown attempt for the resource) stores that outcome on
-`shutdown_outcome` before re-raising, so `await resource.shutdown()` raises in this case instead of
-returning an outcome. `shutdown_outcome` holds the same restart-unsafe outcome a normal completion would
-have returned.
+`shutdown_outcome` and reports the failure, then `await resource.shutdown()` raises
+[`ResourceFailedError`](#lifecycle-failures) instead of returning an outcome. `shutdown_outcome` holds the
+same restart-unsafe outcome a normal completion would have returned.
 
 ### Inspecting an outcome
 
@@ -195,8 +195,10 @@ work starts. The check runs after the [re-entry check](#lifecycle-re-entry). `st
 once no initialization or pending start is already in flight; otherwise it returns the
 in-flight task. `initialize()` checks it after any in-progress shutdown finishes. An outcome with
 `is_restart_safe` `True` authorizes exactly one new attempt and is then cleared. An outcome with `is_restart_safe`
-`False` raises [`RestartRefusedError`][hassette.exceptions.RestartRefusedError], which carries the resource's name
-and the full outcome as `outcome`, and no initialization work starts. There is no in-process way to clear a
+`False` is refused, and no initialization work starts. The refusal is logged once at ERROR as a
+[`RestartRefusedError`][hassette.exceptions.RestartRefusedError], which carries the resource's name and the full
+outcome as `outcome`. `start()` or `initialize()` then raises [`ResourceFailedError`](#lifecycle-failures) with that
+`RestartRefusedError` as its `original`, so `exc.original.outcome` reads the stored outcome. There is no in-process way to clear a
 restart-unsafe outcome on the same object, not even a test-reset helper.
 Once shutdown fails to prove safety, that object is done recovering on its own.
 
@@ -215,6 +217,37 @@ those calls would try to join or cancel. Every lifecycle front door checks for t
 anything else and raises [`LifecycleReentryError`][hassette.exceptions.LifecycleReentryError] immediately. A
 hook that cannot continue should raise or return; it cannot recursively drive its own owner's
 lifecycle.
+
+## Lifecycle failures
+
+A lifecycle front door whose operation fails raises
+[`ResourceFailedError`][hassette.exceptions.ResourceFailedError]. The front doors are
+`await resource.initialize()`, `await resource.shutdown()`, the task `start()` returns, and `start()` itself
+when it refuses a restart. A `shutdown()` whose hooks fail still returns its outcome; it raises only when the
+coordinator itself fails. A re-entrant call raises `LifecycleReentryError` instead (see
+[Lifecycle re-entry](#lifecycle-re-entry)). The failure is already reported by the time it is raised: one ERROR with the traceback on the
+resource's lifecycle logger, then one call to `Hassette.failure_sink`, where the
+[test harness](../../testing/harness.md#failures-at-exit) collects failures. The exception carries three attributes:
+
+- `resource_name` — the resource whose operation failed.
+- `operation` — `"initialize"` or `"shutdown"`.
+- `original` — the exception that actually failed, such as the `ValueError` a hook raised.
+
+A failure can pass through several resources. A parent whose child fails, or a hook that awaits another
+resource's `initialize()`, raises its own `ResourceFailedError` chained from the one it received. The
+traceback shows every hop, and `original` still names the root exception.
+
+Any site that receives a `ResourceFailedError` and reports it, such as a parent's initialization, a
+TaskBucket task nobody awaited, or a bus handler, logs one WARNING instead of a second traceback. The
+WARNING names the failed resource and the original's type, for example
+`MyApp failed: GarageDoor failed to initialize (RuntimeError)`. Status events, app statuses, outcome
+reasons and handler execution records describe `original`, not the wrapper. Error handlers receive the
+wrapper itself and read `exc.original` for the root.
+
+!!! warning "A `ResourceFailedError` raised by app code is never reported in full"
+    Only Hassette raises `ResourceFailedError`, after it has already reported the failure. One raised by app
+    code gets the same one-line WARNING, with no traceback and no `failure_sink` call, so the test harness never
+    sees it. App code raises the underlying exception, which is reported with its traceback.
 
 ## Next Steps
 

@@ -18,6 +18,7 @@ from hassette.core.database_service import DatabaseService
 from hassette.core.pipeline_counters import PipelineCounter
 from hassette.core.session_manager import SessionManager
 from hassette.core.telemetry.lifecycle_rows import (
+    AppDetails,
     ConnectionDetails,
     LifecycleChange,
     app_change,
@@ -25,6 +26,7 @@ from hassette.core.telemetry.lifecycle_rows import (
     record_block_change,
     record_connection_change,
 )
+from hassette.exceptions import ResourceFailedError
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types.enums import BlockReason, ConnectionState
 
@@ -213,3 +215,13 @@ class TestDrops:
 def test_app_change_reads_previous_from_the_change() -> None:
     entry = app_change(change(previous=ResourceStatus.NOT_STARTED, status=ResourceStatus.STARTING))
     assert (entry.from_status, entry.to_status) == (ResourceStatus.NOT_STARTED, ResourceStatus.STARTING)
+
+
+def test_app_change_names_a_wrapped_failures_root_type() -> None:
+    """A failed app init's error is the front door's ``ResourceFailedError``; the row records the root's type."""
+    error = ResourceFailedError("my_app.MyApp", "initialize", ValueError("bad config"))
+
+    entry = app_change(change(status=ResourceStatus.FAILED, error=error))
+
+    assert isinstance(entry.details, AppDetails)
+    assert entry.details.exception_type == "ValueError"

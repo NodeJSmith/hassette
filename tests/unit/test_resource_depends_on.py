@@ -1,12 +1,13 @@
 """Unit tests for Resource.depends_on and _auto_wait_dependencies()."""
 
 from typing import ClassVar
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+from hassette_wire import ResourceStatus
 
+from hassette.exceptions import ResourceFailedError
 from hassette.resources.base import Resource
-from hassette.resources.lifecycle import handle_failed as real_handle_failed
 from hassette.resources.service import Service
 from tests.support.factories import wire_dependent_resource
 from tests.support.mock_hassette import make_mock_hassette
@@ -161,27 +162,16 @@ async def test_depends_on_shutdown_marks_not_ready() -> None:
     assert not resource.is_ready()
 
 
-async def test_depends_on_timeout_calls_handle_failed() -> None:
-    """handle_failed is called before RuntimeError from _auto_wait_dependencies propagates."""
+async def test_depends_on_timeout_reports_once_and_fails_the_resource() -> None:
+    """A dependency-wait timeout is reported once and leaves the resource FAILED before it propagates."""
     hassette = build_hassette(wait_for_ready_return=False, shutdown_set=False)
     resource, _ = wire_dependent_resource(hassette, _ResourceWithDepA, _SimpleDepA)
 
-    handle_failed_calls: list[Exception] = []
-
-    async def _record_handle_failed(res, exc: Exception) -> None:
-        handle_failed_calls.append(exc)
-        await real_handle_failed(res, exc)
-
-    # handle_failed() is a module-level function (hassette.resources.lifecycle), not a
-    # method — patch it at the call site (base.py) rather than reassigning an instance
-    # attribute, since initialize() calls the free function directly.
-    with (
-        patch("hassette.resources.base.handle_failed", side_effect=_record_handle_failed),
-        pytest.raises(RuntimeError, match="timed out"),
-    ):
+    with pytest.raises(ResourceFailedError, match="timed out") as raised:
         await resource.initialize()
 
-    assert len(handle_failed_calls) == 1
+    assert resource.status == ResourceStatus.FAILED
+    hassette.report_failure.assert_called_once_with(resource, raised.value.original)
 
 
 async def test_skip_dependency_check_bypasses() -> None:

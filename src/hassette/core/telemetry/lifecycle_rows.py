@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict
 
 from hassette.core.pipeline_counters import PipelineCounter
 from hassette.types.enums import BlockReason, ConnectionState
+from hassette.utils.exception_utils import failure_type_name
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -125,7 +126,7 @@ def app_change(change: "StatusChange") -> LifecycleChange:
     """Build an app row's change from a ``StatusChange``."""
     flag = change.needs_restart
     details = AppDetails(
-        exception_type=type(change.error).__name__ if change.error is not None else None,
+        exception_type=failure_type_name(change.error) if change.error is not None else None,
         needs_restart_reason=flag.reason if flag is not None else None,
         pending_tasks=flag.pending_tasks if flag is not None else None,
     )

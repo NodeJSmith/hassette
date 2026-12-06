@@ -22,8 +22,8 @@ class HarnessHassette(Hassette):
     - should_skip_dependency_check: prevents startup from blocking on unmet deps.
     - wait_for_ready: returns True immediately so services do not deadlock during
       harness-controlled startup.
-    - report_service_failure: a no-op, so a required service failing in a shared harness
-      never latches a fatal reason or requests shutdown for the tests that follow.
+    - report_service_failure: reports the failure without routing it, so a required service failing in a
+      shared harness never latches a fatal reason or requests shutdown for the tests that follow.
     """
 
     def should_skip_dependency_check(self) -> bool:
@@ -49,7 +49,12 @@ class HarnessHassette(Hassette):
         return True
 
     def report_service_failure(self, service: Service, exc: BaseException) -> None:
-        """Ignore the report: the service's own status (FAILED or CRASHED) still records the failure."""
+        """Report the failure without routing it: no fatal latch, no shutdown request.
+
+        The serve wrapper's report reaches the log and ``failure_sink`` only through here, so this must still
+        report; only the routing is skipped.
+        """
+        self.report_failure(service, exc)
 
 
 class HarnessStateProxy(StateProxy):

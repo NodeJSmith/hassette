@@ -514,6 +514,16 @@ output, where pytest's `caplog` fixture captures it:
 --8<-- "pages/testing/snippets/testing_startup_failure.py"
 ```
 
+A framework service whose initialization fails while the harness starts its
+components raises [`ResourceFailedError`][hassette.exceptions.ResourceFailedError]
+from harness entry, naming the failed service. Its `original` is the exception the
+service raised.
+
+A required service whose `serve()` fails before the service is ready never becomes
+ready, so harness entry times out with a plain `TimeoutError` after
+`WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`). The `TimeoutError`
+doesn't carry the cause: look in the log for the service's `serve()` failure.
+
 ## Harness Constructor and Properties
 
 ### Constructor

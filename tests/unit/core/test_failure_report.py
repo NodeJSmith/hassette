@@ -1,4 +1,4 @@
-"""The failure channel: one ERROR per exception object per Hassette, handed to the sink once, never raising (D5)."""
+"""The failure channel: one ERROR and one sink call per report, never raising (spec 170 D5, spec 171)."""
 
 import asyncio
 import logging
@@ -7,18 +7,15 @@ from unittest.mock import Mock
 import pytest
 
 from hassette.core.failure_report import deliver_failure, describe_exception, report_when_done
+from hassette.exceptions import ResourceFailedError
 from hassette.resources.base import Resource
+from tests.support.helpers import UnprintableError
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource
 
 
-class UnprintableError(Exception):
-    def __str__(self) -> str:
-        raise ValueError("cannot render")
-
-
 class UnmarkableError(Exception):
-    """Refuses new attributes, as a frozen or slotted exception does."""
+    """Refuses new attributes (``add_note()`` among them), as a frozen or slotted exception does."""
 
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError(name)
@@ -55,40 +52,16 @@ async def test_one_error_with_traceback_through_the_owners_logger(caplog: pytest
     assert record.exc_info[1] is exc
 
 
-async def test_a_second_report_of_the_same_exception_is_debug_and_skips_the_sink(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+async def test_every_report_logs_and_reaches_the_sink(caplog: pytest.LogCaptureFixture) -> None:
+    """Nothing de-duplicates: one failure path has one reporter, so a second call is a second report."""
     owner, sink = make_owner_with_sink()
-    exc = RuntimeError("once")
+    exc = RuntimeError("twice")
 
     with caplog.at_level(logging.DEBUG):
         deliver_failure(owner.hassette, owner, exc)
         deliver_failure(owner.hassette, owner, exc)
 
-    assert [r.levelno for r in owner_records(caplog, owner)] == [logging.ERROR, logging.DEBUG]
-    sink.assert_called_once_with(owner, exc)
-
-
-async def test_the_same_exception_is_reported_once_to_each_hassette() -> None:
-    """A reused exception object (a shared test fixture) reaches every harness's sink, not only the first."""
-    first, second = make_owner(), make_owner()
-    first.hassette.failure_sink, second.hassette.failure_sink = Mock(), Mock()
-    exc = RuntimeError("shared")
-
-    deliver_failure(first.hassette, first, exc)
-    deliver_failure(second.hassette, second, exc)
-    deliver_failure(second.hassette, second, exc)
-
-    first.hassette.failure_sink.assert_called_once_with(first, exc)
-    second.hassette.failure_sink.assert_called_once_with(second, exc)
-
-
-async def test_distinct_exceptions_are_each_reported() -> None:
-    owner, sink = make_owner_with_sink()
-
-    deliver_failure(owner.hassette, owner, RuntimeError("a"))
-    deliver_failure(owner.hassette, owner, RuntimeError("a"))
-
+    assert [r.levelno for r in owner_records(caplog, owner)] == [logging.ERROR, logging.ERROR]
     assert sink.call_count == 2
 
 
@@ -123,17 +96,7 @@ async def test_the_note_is_added_by_the_report_that_logs() -> None:
     assert exc.__notes__ == ["in handler kitchen"]
 
 
-async def test_a_duplicate_report_drops_its_note() -> None:
-    owner = make_owner()
-    exc = RuntimeError("boom")
-
-    deliver_failure(owner.hassette, owner, exc, note="first site")
-    deliver_failure(owner.hassette, owner, exc, note="second site")
-
-    assert exc.__notes__ == ["first site"]
-
-
-async def test_an_exception_that_cant_be_marked_is_still_reported() -> None:
+async def test_an_exception_that_refuses_its_note_is_still_reported() -> None:
     owner, sink = make_owner_with_sink()
     exc = UnmarkableError("frozen")
 
@@ -148,6 +111,7 @@ async def test_an_exception_that_cant_be_marked_is_still_reported() -> None:
         (RuntimeError("boom"), "RuntimeError: boom"),
         (RuntimeError(), "RuntimeError"),
         (UnprintableError(), "UnprintableError: <str() failed>"),
+        (ResourceFailedError("my.App", "initialize", ValueError("bad config")), "ValueError: bad config"),
     ],
 )
 def test_describe_exception(exc: BaseException, expected: str) -> None:
@@ -173,3 +137,23 @@ async def test_report_when_done_reports_a_failure_but_not_cancellation_or_succes
     await asyncio.sleep(0)
 
     report.assert_called_once_with(owner, crash, note=None)
+
+
+async def test_an_already_reported_failure_logs_one_warning_with_the_sites_note(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A ``ResourceFailedError`` gets one WARNING naming the failed resource and the note (spec 172 D3)."""
+    owner, sink = make_owner_with_sink()
+    exc = ResourceFailedError("garage.Door", "initialize", RuntimeError("relay stuck"))
+
+    with caplog.at_level(logging.DEBUG):
+        deliver_failure(owner.hassette, owner, exc, note="the service stays down")
+
+    [record] = owner_records(caplog, owner)
+    assert record.levelno == logging.WARNING
+    message = record.getMessage()
+    assert "garage.Door failed to initialize (RuntimeError)" in message
+    assert message.endswith("; the service stays down")
+    assert record.exc_info is None
+    sink.assert_not_called()
+    assert not getattr(exc, "__notes__", None), "the shared instance other awaiters hold isn't mutated"

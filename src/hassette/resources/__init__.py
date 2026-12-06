@@ -4,8 +4,6 @@ from hassette.resources.base import register_task_bucket_factory
 from hassette.resources.lifecycle import (
     cancel,
     create_service_status_event,
-    handle_crash,
-    handle_failed,
     handle_running,
     handle_starting,
     handle_stop,
@@ -26,8 +24,6 @@ __all__ = [
     "ShutdownResult",
     "cancel",
     "create_service_status_event",
-    "handle_crash",
-    "handle_failed",
     "handle_running",
     "handle_starting",
     "handle_stop",

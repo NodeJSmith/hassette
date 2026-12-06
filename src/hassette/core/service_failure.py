@@ -10,6 +10,7 @@ from hassette_wire import ResourceStatus
 from hassette.events import HassetteServiceEvent
 from hassette.exceptions import ServeEndedError
 from hassette.resources.lifecycle import request_shutdown
+from hassette.utils.exception_utils import failure_type_name
 
 if typing.TYPE_CHECKING:
     from hassette.core.core import Hassette
@@ -20,8 +21,10 @@ def route_service_failure(hassette: "Hassette", service: "Service", exc: BaseExc
     """Route a reported failure: a required service's ends the process, an optional one's is reported once.
 
     A report arriving once shutdown was requested, or once a fatal reason is latched, is reported and not
-    escalated, so a clean stop still exits 0. A failed optional service is left dead in place. The failure's
-    one ERROR goes through ``Hassette.report_failure``, after any escalation, with the routing decision as a note.
+    escalated, so a clean stop still exits 0. A failed optional service is left dead in place. The failure goes
+    through ``Hassette.report_failure``, after any escalation, with the routing decision as a note: one ERROR, or
+    one WARNING carrying that note when ``serve()`` awaited a front door that failed (a ``ResourceFailedError``,
+    whose ERROR the resource it started in already logged).
     """
     if hassette.shutdown_event.is_set() or hassette.fatal_shutdown_reason is not None:
         hassette.report_failure(
@@ -54,7 +57,7 @@ def escalate_service_failure(hassette: "Hassette", service: "Service", exc: Base
     if isinstance(exc, ServeEndedError):
         reason = f"{service.role} '{service.class_name}' serve() ended without shutdown"
     else:
-        reason = f"{service.role} '{service.class_name}' crashed: {type(exc).__name__}"
+        reason = f"{service.role} '{service.class_name}' crashed: {failure_type_name(exc)}"
     hassette.record_fatal_reason(reason)
     request_shutdown(hassette, reason)
     hassette.report_failure(service, exc, note=f"{reason}; shutting down Hassette")

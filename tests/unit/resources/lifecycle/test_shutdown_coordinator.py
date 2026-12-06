@@ -6,7 +6,7 @@ import contextlib
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.exceptions import LifecycleReentryError, RestartRefusedError
+from hassette.exceptions import LifecycleReentryError, ResourceFailedError, RestartRefusedError
 from hassette.resources import lifecycle
 from hassette.resources.base import Resource
 from hassette.resources.shutdown_deadline import deadline_in
@@ -282,7 +282,7 @@ async def test_coordinator_failure_records_coordinator_failed_and_blocks_restart
     # before it ever creates the shutdown body task.
     monkeypatch.setattr(lifecycle, "request_shutdown", raise_boom)
 
-    with pytest.raises(RuntimeError, match="boom"):
+    with pytest.raises(ResourceFailedError, match="boom"):
         await resource.shutdown()
 
     outcome = resource._shutdown_outcome
@@ -290,8 +290,10 @@ async def test_coordinator_failure_records_coordinator_failed_and_blocks_restart
     assert outcome.result is ShutdownResult.INCOMPLETE
     assert outcome.is_restart_safe is False
 
-    with pytest.raises(RestartRefusedError):
+    with pytest.raises(ResourceFailedError) as refused:
         await resource.initialize()
+
+    assert isinstance(refused.value.original, RestartRefusedError)
 
 
 async def test_coordinator_failure_merges_with_preexisting_force_terminal_evidence(monkeypatch):
@@ -311,7 +313,7 @@ async def test_coordinator_failure_merges_with_preexisting_force_terminal_eviden
 
     monkeypatch.setattr(lifecycle, "request_shutdown", raise_boom)
 
-    with pytest.raises(RuntimeError, match="boom"):
+    with pytest.raises(ResourceFailedError, match="boom"):
         await resource.shutdown()
 
     outcome = resource._shutdown_outcome

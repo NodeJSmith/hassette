@@ -7,8 +7,16 @@ from unittest.mock import patch
 import pytest
 from hassette_wire import ExecutionStatus
 
-from hassette.exceptions import DependencyError, DependencyInjectionError, HassetteError
+from hassette.exceptions import DependencyError, DependencyInjectionError, HassetteError, ResourceFailedError
 from hassette.utils.execution import MAX_TRACEBACK_SIZE, ExecutionResult, track_execution
+
+
+async def fail_like_a_front_door(root: Exception) -> None:
+    """Raise ``root``'s already-reported wrapper, as an awaited ``initialize()`` does when it fails."""
+    try:
+        raise root
+    except Exception as exc:
+        raise ResourceFailedError("my.App", "initialize", exc) from exc
 
 
 class TestExecutionResult:
@@ -144,6 +152,26 @@ class TestTrackExecution:
         assert result.status is ExecutionStatus.ERROR
         assert result.error_traceback is not None
         assert "RuntimeError" in result.error_traceback
+
+    async def test_awaited_front_door_failure_is_recorded_by_its_root(self) -> None:
+        """A handler that awaited a failed front door records the root, traceback kept despite known_errors (D4)."""
+        with pytest.raises(ResourceFailedError):
+            async with track_execution(known_errors=(HassetteError,)) as result:
+                await fail_like_a_front_door(ValueError("bad config"))
+
+        assert result.error_type == "ValueError"
+        assert result.error_message == "bad config"
+        assert result.error_traceback is not None
+        assert "ValueError: bad config" in result.error_traceback
+        assert isinstance(result.exc, ResourceFailedError), "error handlers still receive the wrapper"
+
+    async def test_awaited_front_door_dependency_failure_is_a_di_failure(self) -> None:
+        with pytest.raises(ResourceFailedError):
+            async with track_execution(known_errors=(DependencyError,)) as result:
+                raise ResourceFailedError("my.App", "initialize", DependencyError("missing dep"))
+
+        assert result.is_di_failure is True
+        assert result.error_traceback is None
 
 
 class TestExecutionResultExc:

@@ -3,7 +3,7 @@
 import asyncio
 import typing
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
-from logging import Logger
+from logging import ERROR, WARNING, Logger
 from timeit import default_timer as timer
 
 import anyio
@@ -108,7 +108,8 @@ class AppInstanceLifecycleMixin:
         """Initialize one instance, recording its outcome; on failure or timeout, shut it down as a failed init.
 
         STARTING is written and sent before the startup timeout opens, so a slow event send never counts
-        against the app's startup budget. The ``try`` covers only the initialization itself. The RUNNING
+        against the app's startup budget. The ``try`` covers only the initialization itself; its catch hands every
+        failure to the channel, which logs an already-reported ``ResourceFailedError`` as one WARNING. The RUNNING
         write follows it, and a failure to send its event is a telemetry failure, not an app failure: it is
         logged and the app keeps running.
 
@@ -124,17 +125,24 @@ class AppInstanceLifecycleMixin:
         if not self.admits_init(inst, class_name, STARTING, outcomes=outcomes):
             return
         try:
-            with anyio.fail_after(self.startup_timeout):
+            with anyio.fail_after(self.startup_timeout) as startup_scope:
                 await inst.initialize()
-                mark_ready(inst, reason="initialized")
         except Exception as exc:
-            timed_out = isinstance(exc, TimeoutError)
-            note = f"app '{inst.instance_name}' ({class_name}) timed out while starting" if timed_out else None
-            # Usually already reported by the failed hook; reporting again is a no-op then, note included.
+            # This site absorbs the failure, so it hands it to the channel. A failure initialize() raised is a
+            # ResourceFailedError the attempt already reported, which the channel logs as one WARNING. The scope
+            # sets cancelled_caught only when its own deadline fired, which is this site's own failure.
+            note = (
+                f"app '{inst.instance_name}' ({class_name}) timed out while starting"
+                if startup_scope.cancelled_caught
+                else None
+            )
             self.hassette.report_failure(inst, exc, note=note)
             skip_own_shutdown_hooks(inst)
             await self.shutdown_instance(inst, cause=exc, outcomes=outcomes)
             return
+        # Outside the try: the catch above covers only initialize() and its deadline. mark_ready only logs,
+        # sets fields and sets an asyncio.Event, so it needs no catch of its own.
+        mark_ready(inst, reason="initialized")
 
         # Process exit or a stop may have reached this instance while it initialized; such an instance gets no
         # commit. No await between this check and the commit's synchronous snapshot.
@@ -309,12 +317,22 @@ class AppInstanceLifecycleMixin:
                 timeout = max(0.0, stop_deadline - asyncio.get_running_loop().time())
                 done, _pending = await asyncio.wait([task], timeout=timeout)
                 force_terminated = task not in done
-                outcome = await self.walk_away_from_instance(inst, task) if force_terminated else task.result()
+                if force_terminated:
+                    outcome = await self.walk_away_from_instance(inst, task)
             except Exception as exc:
+                # This site's own steps (deadline arithmetic, the walk-away): their failure is ours to report.
                 self.hassette.report_failure(inst, exc)
-                failure = cause or exc
-                await self.settle_raised_shutdown(inst, failure, outcomes=outcomes)
+                await self.settle_raised_shutdown(inst, cause or exc, outcomes=outcomes)
                 return None
+            if not force_terminated:
+                try:
+                    outcome = task.result()
+                except Exception as exc:
+                    # shutdown() raises the ResourceFailedError its coordinator already reported; the channel logs
+                    # it as one WARNING.
+                    self.hassette.report_failure(inst, exc)
+                    await self.settle_raised_shutdown(inst, cause or exc, outcomes=outcomes)
+                    return None
 
             friendly_time = precisedelta(timer() - start_time, minimum_unit="milliseconds")
 
@@ -366,7 +384,7 @@ class AppInstanceLifecycleMixin:
     ) -> None:
         """Settle a teardown that raised: FAILED with ``failure``, flagged unless its stored outcome is safe.
 
-        The coordinator stores an ``INCOMPLETE`` outcome before re-raising, so this is normally a
+        The coordinator stores an ``INCOMPLETE`` outcome before raising ``ResourceFailedError``, so this is normally a
         needs-restart outcome too; with no outcome at all, nothing proves the instance's work ended.
         """
         name = inst.instance_name
@@ -396,8 +414,9 @@ class AppInstanceLifecycleMixin:
     ) -> None:
         """Settle a failed init's outcome: the failure entry, and a needs-restart flag if work may still run.
 
-        The FAILED write replaces the instance's STARTING entry. The init failure itself was already logged at
-        ERROR by its caller; a needs-restart flag gets its own ERROR.
+        The FAILED write replaces the instance's STARTING entry. The init failure itself was already reported at
+        ERROR (by the attempt, or by the startup timeout; an attempt's ``ResourceFailedError`` adds one WARNING at
+        ``initialize_instance()``'s catch); a needs-restart flag gets its own ERROR.
         """
         if outcome.is_restart_safe:
             await self.set_app_status(inst.app_key, inst.instance_name, FAILED, error=cause)
@@ -428,7 +447,7 @@ class AppInstanceLifecycleMixin:
         friendly_time: str,
         outcomes: ActionOutcomes,
     ) -> None:
-        """Settle a stop that failed, timed out or left work running: one ERROR, a FAILED write, maybe a flag.
+        """Settle a stop that failed, timed out or left work running: one log line, a FAILED write, maybe a flag.
 
         Called for a stop whose hook or ``cleanup()`` failed, that timed out, or that left work running; a
         clean stop is STOPPED and never reaches here. A restart-safe stop (nothing still pending) can be
@@ -438,15 +457,19 @@ class AppInstanceLifecycleMixin:
         if outcome.is_restart_safe:
             exc: Exception
             if timed_out:
+                # Nothing else reports a stop that timed out, so this line is its ERROR.
                 exc = TimeoutError(f"stop of app '{name}' timed out after {friendly_time}")
                 detail = f"timed out after {friendly_time}"
+                level = ERROR
             else:
                 # The caller routes a restart-safe stop here only when it timed out or its result is FAILED, so this
                 # is a hook or cleanup() that raised. That failure was reported where it happened, with its
-                # traceback; this exception is only the registry's error record, never raised or reported.
+                # traceback; this exception is only the registry's error record, never raised or reported, and the
+                # line below is a summary of it, so it stays below ERROR.
                 exc = RuntimeError(f"stop of app '{name}' failed: {outcome.reason}")
                 detail = f"failed ({outcome.reason})"
-            self.logger.error("Stop of app '%s' (%s) %s; nothing still pending", name, inst.class_name, detail)
+                level = WARNING
+            self.logger.log(level, "Stop of app '%s' (%s) %s; nothing still pending", name, inst.class_name, detail)
             await self.set_app_status(inst.app_key, name, FAILED, error=exc)
             outcomes.failed(name, str(exc))
             return
@@ -515,8 +538,11 @@ class AppInstanceLifecycleMixin:
         owner (bounded by ``WALK_AWAY_CLEANUP_TIMEOUT_SECONDS``). Returns the outcome force-termination
         left, which is ``INCOMPLETE``.
         """
-        inst._force_terminal()
-        task.cancel()
+        try:
+            inst._force_terminal()
+        finally:
+            # Even when force-termination raises, the stop this site walked away from must not keep running.
+            task.cancel()
         try:
             with anyio.fail_after(WALK_AWAY_CLEANUP_TIMEOUT_SECONDS):
                 await self.remove_instance_registrations(inst)

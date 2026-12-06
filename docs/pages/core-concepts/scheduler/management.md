@@ -169,7 +169,7 @@ Both levels accept sync or async callables.
 
 | Field | Type | Description |
 |---|---|---|
-| `exception` | `BaseException` | The raised exception. |
+| `exception` | `BaseException` | The raised exception. A job that awaited another resource's `initialize()` or `shutdown()` and failed with it gets a [`ResourceFailedError`][hassette.exceptions.ResourceFailedError]; its `original` is the exception that actually failed. |
 | `traceback` | `str` | Full formatted traceback string. |
 | `job_name` | `str` | Human-readable job name. |
 | `job_group` | `str \| None` | Group name if the job was registered with `group=`. |

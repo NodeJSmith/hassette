@@ -47,7 +47,7 @@ from .bus_service import BusService
 from .command_executor import CommandExecutor
 from .database_service import DatabaseService
 from .event_stream_service import EventStreamService
-from .failure_report import FailureSinkT, deliver_failure
+from .failure_report import FailureSinkT, deliver_failure, describe_exception
 from .file_watcher import FileWatcherService
 from .hassette_accessors import HassetteAccessorsMixin, service_not_wired_error
 from .integration_service import IntegrationService
@@ -133,7 +133,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         self._previous_exception_handler: Callable[..., Any] | None = None
 
         self.failure_sink: FailureSinkT | None = None
-        """Receives each failure ``report_failure()`` reports, once. One slot: a test harness sets itself here."""
+        """Receives each failure ``report_failure()`` reports. One slot: a test harness sets itself here."""
 
         # Service slot declarations — populated by wire_services()
         self._sync_executor_service: SyncExecutorService | None = None
@@ -461,9 +461,11 @@ class Hassette(HassetteAccessorsMixin, Resource):
         for member in wave:
             try:
                 attempts[member] = start(member)
-            except Exception:
-                self.logger.exception("Failed to start %s", member.class_name)
-                await self._fail_startup(f"startup failure: could not start: {member.class_name}")
+            except Exception as exc:
+                # A restart refusal, the one exception start() raises by design, was reported before it was raised.
+                await self._fail_startup(
+                    f"startup failure: could not start: {member.class_name} ({describe_exception(exc)})"
+                )
                 return False
 
         result = await self._wait_for_wave(attempts, timeout)
@@ -524,8 +526,9 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """Report a failure of work ``owner`` owns: one ERROR with traceback, then ``failure_sink``.
 
         Every site that absorbs a failure reports it here instead of logging it, passing its context as
-        ``note``. Never raises and never awaits; reporting the same exception object again is dropped (logged at
-        DEBUG), note included.
+        ``note``. Never raises and never awaits. A ``ResourceFailedError`` was already reported where it was raised,
+        so it gets one WARNING and no sink call; anything else is a new report (rule in
+        ``hassette.core.failure_report``).
         """
         deliver_failure(self, owner, exc, note=note)
 
@@ -586,7 +589,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
                 names = ", ".join(c.class_name for c in wave)
                 self.logger.debug("Shutting down wave: [%s]", names)
                 wave_start = asyncio.get_running_loop().time()
-                outcomes.append(await shutdown_batch(self, wave, deadline=self._shutdown_deadline))
+                outcomes.append(await shutdown_batch(wave, deadline=self._shutdown_deadline))
                 self.logger.debug("Shutdown wave [%s] completed in %.2fs", names, elapsed_since(wave_start))
             return merge_outcomes(*outcomes)
 
@@ -609,7 +612,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
             outcomes: list[ShutdownOutcome] = []
             for service in services:
                 step = f"{service.class_name} shutdown"
-                outcomes.append(await shutdown_batch(self, [service], deadline=deadline))
+                outcomes.append(await shutdown_batch([service], deadline=deadline))
             return merge_outcomes(*outcomes)
 
         outcome = await self._run_stage(

@@ -12,7 +12,7 @@ from typing import ClassVar
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.exceptions import RestartRefusedError
+from hassette.exceptions import ResourceFailedError, RestartRefusedError
 from hassette.resources.lifecycle import start
 from hassette.resources.service import Service
 from tests.support.mock_hassette import make_mock_hassette
@@ -131,10 +131,12 @@ class TestReinitializeRefusedAfterChildWorkLeftRunning:
         parent = await self._make_unsafe_parent()
         stored_outcome = parent.shutdown_outcome
 
-        with pytest.raises(RestartRefusedError) as exc_info:
+        with pytest.raises(ResourceFailedError) as exc_info:
             start(parent)
 
-        assert exc_info.value.outcome is stored_outcome
+        refusal = exc_info.value.original
+        assert isinstance(refusal, RestartRefusedError)
+        assert refusal.outcome is stored_outcome
         assert parent.shutdown_outcome is stored_outcome
         assert parent.status == ResourceStatus.STOPPED
 
@@ -142,9 +144,11 @@ class TestReinitializeRefusedAfterChildWorkLeftRunning:
         parent = await self._make_unsafe_parent()
         stored_outcome = parent.shutdown_outcome
 
-        with pytest.raises(RestartRefusedError) as exc_info:
+        with pytest.raises(ResourceFailedError) as exc_info:
             await parent.initialize()
 
-        assert exc_info.value.outcome is stored_outcome
+        refusal = exc_info.value.original
+        assert isinstance(refusal, RestartRefusedError)
+        assert refusal.outcome is stored_outcome
         assert parent.shutdown_outcome is stored_outcome
         assert parent.status == ResourceStatus.STOPPED

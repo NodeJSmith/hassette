@@ -4,11 +4,11 @@ from contextlib import suppress
 from typing import Any, ClassVar
 
 from anyio import ClosedResourceError
-from hassette_wire import ResourceStatus
 
 from hassette.exceptions import FatalError, ServeEndedError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import (
+    fail_attempt,
     handle_crash,
     handle_failed,
     handle_running,
@@ -16,7 +16,7 @@ from hassette.resources.lifecycle import (
     handle_stop,
     mark_not_ready,
 )
-from hassette.resources.operations import run_hooks, shutdown_hook_outcome
+from hassette.resources.operations import initialize_children, run_hooks, shutdown_hook_outcome
 from hassette.resources.shutdown_deadline import format_bound, shutdown_hook_bound
 from hassette.resources.shutdown_outcome import ShutdownOutcome, merge_outcomes
 from hassette.types.enums import ResourceRole
@@ -115,28 +115,33 @@ class Service(Resource):
         failure never does.  Children and after_initialize() must not wait on this
         Service's serve() or readiness — serve() cannot start until they return.
 
-        Keep child propagation in sync with Resource._initialize_body().
-        NOTE: _auto_wait_dependencies() runs before hooks — keep in sync with Resource.
+        Keep the catch shape in sync with Resource._initialize_body(): one catch spans the whole
+        attempt, and ``fail_attempt()`` reports, marks the Service FAILED and raises
+        ``ResourceFailedError``.
         """
         self.lifecycle_logger.debug("Initializing %s: %s", self.role, self.unique_name)
-        await handle_starting(self)
-        # Only Exception: a CancelledError here comes from cancel() or shutdown(), which own that
-        # outcome, so the attempt is intentionally not marked FAILED or logged as a failure.
+        # A CancelledError comes from cancel() or shutdown(), which own that outcome, and a GeneratorExit
+        # from the coroutine being closed; neither is reported. Any other BaseException (KeyboardInterrupt,
+        # pytest's Failed) is reported and re-raised unwrapped: nothing else reports it when no caller
+        # awaits the attempt.
         try:
+            await handle_starting(self)
             await self._auto_wait_dependencies()
+            if self.hassette.shutdown_event.is_set():
+                mark_not_ready(self, "shutdown requested during dependency wait")
+                return
+            await run_hooks(
+                self, [self._framework_before_hooks, self.before_initialize, self.on_initialize, self.after_initialize]
+            )
+            await initialize_children(self)
+            self._serve_task = self.task_bucket.spawn(self._serve_wrapper(), name=f"service:serve:{self.class_name}")
         except Exception as exc:
-            await handle_failed(self, exc)
+            raise await fail_attempt(self, exc)  # noqa: B904 — fail_attempt() chains it to exc
+        except (asyncio.CancelledError, GeneratorExit):
             raise
-        if self.hassette.shutdown_event.is_set():
-            mark_not_ready(self, "shutdown requested during dependency wait")
-            return
-        await run_hooks(
-            self, [self._framework_before_hooks, self.before_initialize, self.on_initialize, self.after_initialize]
-        )
-        for child in self.children:
-            if child.status not in (ResourceStatus.STARTING, ResourceStatus.RUNNING):
-                await child.initialize()
-        self._serve_task = self.task_bucket.spawn(self._serve_wrapper(), name=f"service:serve:{self.class_name}")
+        except BaseException as exc:
+            self.hassette.report_failure(self, exc)
+            raise
 
     async def _shutdown_body(self) -> ShutdownOutcome:
         """NOTE: keep hook ordering in sync with Resource._shutdown_body()."""
@@ -179,9 +184,10 @@ class Service(Resource):
         before the status handlers await their telemetry sends: a stalled event channel must not
         delay the report that decides whether the process exits (spec 134 D8).
 
-        The status handlers are suppressed where their send can't be trusted to work: on cancellation,
-        so the cancellation is always re-raised, and on a closed stream, since the send would fail on
-        that same stream. Elsewhere a failing send surfaces on the serve task like any other error.
+        ``handle_failed()``/``handle_crash()`` report a status event that fails to build or send as its own
+        failure and never raise it, so it can't replace the serve failure. ``handle_stop()`` is suppressed where
+        its send can't be trusted to work: on cancellation, so the cancellation is always re-raised, and on a
+        closed stream, since the send would fail on that same stream.
         """
         try:
             await handle_running(self)
@@ -190,8 +196,7 @@ class Service(Resource):
             if self.required and not self.stop_requested():
                 exc = ServeEndedError(f"{self.class_name}.serve() was cancelled without a shutdown request")
                 self.hassette.report_service_failure(self, exc)
-                with suppress(Exception):
-                    await handle_failed(self, exc)
+                await handle_failed(self, exc)
             else:
                 with suppress(Exception):
                     await handle_stop(self)
@@ -203,8 +208,7 @@ class Service(Resource):
                 return
             exc.add_note("serve() raised ClosedResourceError outside shutdown")
             self.hassette.report_service_failure(self, exc)
-            with suppress(Exception):
-                await handle_failed(self, exc)
+            await handle_failed(self, exc)
         except FatalError as exc:
             self.hassette.report_service_failure(self, exc)
             await handle_crash(self, exc)

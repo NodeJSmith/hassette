@@ -120,6 +120,13 @@ class FakeStateReader:
                 yield eid, state
 
 
+class UnprintableError(Exception):
+    """An exception whose ``__str__`` raises, for paths that must record a failure without rendering it."""
+
+    def __str__(self) -> str:
+        raise ValueError("cannot render")
+
+
 def noop() -> None:
     """Sync no-op — default handler for create_listener() and scheduler job tests."""
 

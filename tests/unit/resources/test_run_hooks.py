@@ -13,11 +13,13 @@ and shutdown() (continue_on_error=True). Verifies:
 
 import asyncio
 from typing import TYPE_CHECKING, cast
+from unittest.mock import patch
 
 import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.resources.operations import run_hooks
+from tests.support.helpers import UnprintableError
 from tests.support.mock_hassette import make_mock_hassette
 
 from .conftest import ConcreteResource
@@ -50,7 +52,9 @@ class TestGenericExceptionContinueOnErrorFalse:
             await run_hooks(resource, [boom, never_runs], continue_on_error=False)
 
         assert calls == ["boom"], "the loop must stop after the raising hook"
-        assert resource.status == ResourceStatus.FAILED
+        # The init body's catch reports and marks FAILED (fail_attempt()), not run_hooks().
+        assert resource.status == ResourceStatus.STARTING
+        cast("MagicMock", resource.hassette.report_failure).assert_not_called()
 
     async def test_returns_empty_tuple_when_every_hook_succeeds(self) -> None:
         resource = await make_starting_resource()
@@ -152,23 +156,10 @@ class TestCancelledErrorAlwaysPropagates:
         assert resource.status == ResourceStatus.FAILED
 
 
-class UnmarkableHookError(Exception):
-    """An exception that can't take the reported marker, so every report of it logs again.
-
-    It still takes the attributes Python sets itself (``__traceback__`` from ``contextlib``), so the hook's own
-    exception reaches ``run_hooks`` rather than an ``AttributeError`` raised while unwinding.
-    """
-
-    def __setattr__(self, name: str, value: object) -> None:
-        if name.startswith("__hassette"):
-            raise AttributeError(f"{type(self).__name__} rejects {name}")
-        super().__setattr__(name, value)
-
-
 class TestHookFailureReportedOnce:
-    async def test_unmarkable_exception_on_non_terminal_resource_is_reported_once(self) -> None:
+    async def test_hook_failure_on_non_terminal_resource_is_reported_once(self) -> None:
         resource = await make_starting_resource()
-        raised = UnmarkableHookError("unmarkable")
+        raised = RuntimeError("hook boom")
 
         async def boom() -> None:
             raise raised
@@ -182,7 +173,7 @@ class TestHookFailureReportedOnce:
         resource = await make_starting_resource()
         resource._status = ResourceStatus.STOPPED
 
-        raised = UnmarkableHookError("unmarkable")
+        raised = RuntimeError("hook boom")
 
         async def boom() -> None:
             raise raised
@@ -190,3 +181,44 @@ class TestHookFailureReportedOnce:
         await run_hooks(resource, [boom], continue_on_error=True)
 
         cast("MagicMock", resource.hassette.report_failure).assert_called_once_with(resource, raised)
+
+
+class TestFailureStatusCannotInterruptHooks:
+    async def test_unprintable_hook_failure_does_not_stop_the_loop(self) -> None:
+        resource = await make_starting_resource()
+        calls: list[str] = []
+        raised = UnprintableError()
+
+        async def boom() -> None:
+            raise raised
+
+        async def after() -> None:
+            calls.append("after")
+
+        handled = await run_hooks(resource, [boom, after], continue_on_error=True)
+
+        assert calls == ["after"]
+        assert handled == (raised,)
+        assert resource.status == ResourceStatus.FAILED
+        cast("MagicMock", resource.hassette.report_failure).assert_called_once_with(resource, raised)
+
+    async def test_failure_building_the_status_event_is_reported_and_the_loop_continues(self) -> None:
+        resource = await make_starting_resource()
+        calls: list[str] = []
+        raised = RuntimeError("hook boom")
+        build_error = RuntimeError("cannot build event")
+
+        async def boom() -> None:
+            raise raised
+
+        async def after() -> None:
+            calls.append("after")
+
+        with patch("hassette.resources.lifecycle.create_service_status_event", side_effect=build_error):
+            handled = await run_hooks(resource, [boom, after], continue_on_error=True)
+
+        assert calls == ["after"]
+        assert handled == (raised,)
+        report = cast("MagicMock", resource.hassette.report_failure)
+        assert report.call_args_list[0].args == (resource, raised)
+        assert report.call_args_list[1].args == (resource, build_error)

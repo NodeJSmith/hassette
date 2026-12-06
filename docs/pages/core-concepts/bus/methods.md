@@ -369,7 +369,7 @@ All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [share
 
 | Field | Type | Description |
 |---|---|---|
-| `exception` | `BaseException` | The raised exception, with `__traceback__` chain intact. |
+| `exception` | `BaseException` | The raised exception, with `__traceback__` chain intact. A handler that awaited another resource's `initialize()` or `shutdown()` and failed with it gets a [`ResourceFailedError`][hassette.exceptions.ResourceFailedError]; its `original` is the exception that actually failed. |
 | `traceback` | `str` | Full formatted traceback string. Always non-empty. |
 | `topic` | `str` | The event topic the listener was registered on. |
 | `listener_name` | `str` | Human-readable listener identity string. |
