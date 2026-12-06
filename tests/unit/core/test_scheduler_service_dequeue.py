@@ -97,7 +97,7 @@ class TestScheduledJobQueueAddRejectsMissingFireAt:
         with pytest.raises(ValueError, match="fire_at"):
             await svc._job_queue.add(job)
 
-        assert svc._job_queue._queue.is_empty()
+        assert svc._job_queue._queue.peek() is None
 
 
 class TestDequeueJobRemovesFromHeap:

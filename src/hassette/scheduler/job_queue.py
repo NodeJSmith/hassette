@@ -16,9 +16,9 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.scheduler.classes import Job
 
-__all__ = ["HeapQueue", "_ScheduledJobQueue"]
-
 T = TypeVar("T")
+
+__all__ = ["HeapQueue", "_ScheduledJobQueue"]
 
 
 class _ScheduledJobQueue(Resource):
@@ -152,28 +152,21 @@ class HeapQueue(Generic[T]):
         """Iterate over all items in the queue (unordered)."""
         return iter(self._queue)
 
-    def __len__(self) -> int:
-        return len(self._queue)
-
-    def push(self, job: T) -> None:
-        """Push a job onto the queue."""
-        heapq.heappush(self._queue, job)  # pyright: ignore[reportArgumentType]
+    def push(self, item: T) -> None:
+        """Push an item onto the queue."""
+        heapq.heappush(self._queue, item)  # pyright: ignore[reportArgumentType]
 
     def pop(self) -> T:
-        """Pop the next job from the queue."""
+        """Pop the next item from the queue."""
         return heapq.heappop(self._queue)  # pyright: ignore[reportArgumentType]
 
     def peek(self) -> T | None:
-        """Peek at the next job without removing it.
+        """Peek at the next item without removing it.
 
         Returns:
-            T | None: The next job in the queue, or None if the queue is empty
+            T | None: The next item in the queue, or None if the queue is empty
         """
         return self._queue[0] if self._queue else None
-
-    def is_empty(self) -> bool:
-        """Check if the queue is empty."""
-        return not self._queue
 
     def remove_item(self, item: T) -> bool:
         """Remove a specific item from the queue if present, by identity.
