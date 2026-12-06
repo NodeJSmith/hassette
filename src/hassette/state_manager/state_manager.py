@@ -463,7 +463,8 @@ class StateManager(Resource):
             entity_id: Full entity ID (e.g., "light.bedroom" or "test.test_entity")
 
         Returns:
-            Typed state object (domain-specific or BaseState), or None if not found.
+            Typed state object (domain-specific or BaseState), or None if the entity is not found
+            or its state could not be converted (the failure is logged at ERROR).
 
         Examples:
             ```python
@@ -483,7 +484,7 @@ class StateManager(Resource):
         try:
             return self.hassette.state_registry.try_convert_state(state_dict, entity_id)
         except Exception as exc:
-            LOGGER.error(
+            self.logger.error(
                 "Failed to convert state for entity '%s': %s",
                 entity_id,
                 exc,
@@ -541,7 +542,8 @@ class StateManager(Resource):
             entity_id: Full entity id, e.g. "person.jessica" or "device_tracker.phone".
 
         Returns:
-            True if the entity exists and its state is home, False otherwise.
+            True if the entity exists and its state is home. False if the entity is missing, not
+            home, or its state could not be converted.
 
         Examples:
             ```python
