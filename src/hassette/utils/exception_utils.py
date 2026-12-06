@@ -7,14 +7,23 @@ def get_traceback_string(exception: BaseException) -> str:
     return "".join(traceback.format_exception(type(exception), exception, exception.__traceback__))
 
 
+def safe_str(exception: BaseException) -> str:
+    """Return ``str(exception)``, or ``"<str() failed>"`` when its ``__str__`` raises."""
+    try:
+        return str(exception)
+    except Exception:
+        return "<str() failed>"
+
+
 def exception_message(exception: BaseException) -> str:
     """Return ``str(exception)`` followed by each of its ``__notes__`` on its own line.
 
     ``str()`` leaves out notes added with ``add_note()``, which is where context such as a store key lives (the
     store's typed reads add one). Use this wherever an exception becomes a recorded message. Empty parts are
-    skipped, so an exception with no message and no notes still returns ``""`` for callers' fallbacks.
+    skipped, so an exception with no message and no notes still returns ``""`` for callers' fallbacks. A
+    ``__str__`` that raises becomes ``safe_str()``'s placeholder, so recording a failure can't fail on its message.
     """
-    parts = [str(exception), *(str(note) for note in getattr(exception, "__notes__", ()))]
+    parts = [safe_str(exception), *(str(note) for note in getattr(exception, "__notes__", ()))]
     return "\n".join(part for part in parts if part)
 
 

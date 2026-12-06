@@ -290,7 +290,8 @@ async def handle_stop(resource: LifecycleMixin) -> None:
 async def handle_failed(resource: LifecycleMixin, exception: BaseException) -> None:
     """Transition the resource to FAILED and emit a status event. Never reports the failure, and never raises.
 
-    A status send that raises is a failure of its own: ``send_failure_status()`` reports it and returns.
+    A status event that fails to build or send is a failure of its own: ``send_failure_status()`` reports it and
+    returns.
 
     The caller that absorbs the failure reports it first, through ``Hassette.report_failure``: one reporter per
     failure, and a status transition isn't one. A cancellation is logged at WARNING (whoever cancelled owns that
@@ -358,8 +359,8 @@ async def handle_starting(resource: LifecycleMixin) -> None:
 async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
     """Transition the resource to CRASHED and emit a status event. Never reports the failure, and never raises.
 
-    The caller reports the crash first, as with ``handle_failed()``. A status send that raises is reported by
-    ``send_failure_status()`` as a failure of its own.
+    The caller reports the crash first, as with ``handle_failed()``. A status event that fails to build or send is
+    reported by ``send_failure_status()`` as a failure of its own.
 
     Args:
         resource: The resource that crashed.
@@ -378,17 +379,17 @@ async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
 
 
 async def send_failure_status(resource: LifecycleMixin, status: ResourceStatus, exception: BaseException) -> None:
-    """Emit the FAILED or CRASHED status event; a send that raises is reported as a failure of its own.
+    """Emit the FAILED or CRASHED status event; an error building or sending it is reported as a failure of its own.
 
     The failure being recorded was already reported by the caller, which re-raises it or carries on. Letting the
-    send error escape would replace that failure on the way out with one nobody reports, so it is absorbed and
+    status error escape would replace that failure on the way out with one nobody reports, so it is absorbed and
     reported here instead. Cancellation is not an ``Exception`` and still propagates.
     """
-    event = create_service_status_event(resource, status, exception)
     try:
+        event = create_service_status_event(resource, status, exception)
         await resource.hassette.send_event(event)
-    except Exception as send_exc:
-        resource.hassette.report_failure(resource, send_exc, note=f"sending its {status} status event raised")
+    except Exception as status_exc:
+        resource.hassette.report_failure(resource, status_exc, note=f"emitting its {status} status event raised")
 
 
 async def fail_attempt(resource: LifecycleMixin, exception: Exception) -> None:

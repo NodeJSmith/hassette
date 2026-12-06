@@ -8,13 +8,9 @@ import pytest
 
 from hassette.core.failure_report import deliver_failure, describe_exception, report_when_done
 from hassette.resources.base import Resource
+from tests.support.helpers import UnprintableError
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource
-
-
-class UnprintableError(Exception):
-    def __str__(self) -> str:
-        raise ValueError("cannot render")
 
 
 class UnmarkableError(Exception):

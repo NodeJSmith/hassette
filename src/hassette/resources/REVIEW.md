@@ -30,7 +30,7 @@ which that operation already reported? Does a catch now cover both the resource'
 steps and such a call, so one of them is either reported twice or not at all? Does a
 new `raise` in a lifecycle front door report before raising, and does a new
 `handle_failed()`/`handle_crash()` caller report first (they transition status, and report only a
-failure of their own status send)?
+failure building or sending their own status event)?
 
 ## Implicit Task Creation After the Root's Task-Cancel Stage
 At exit the root's task-cancel stage has finished and its TaskBucket is the loop's

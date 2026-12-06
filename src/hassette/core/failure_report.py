@@ -24,6 +24,8 @@ import logging
 import typing
 from collections.abc import Callable
 
+from hassette.utils.exception_utils import safe_str
+
 if typing.TYPE_CHECKING:
     import asyncio
 
@@ -60,11 +62,11 @@ def deliver_failure(hassette: "Hassette", owner: "Resource", exc: BaseException,
 
 
 def describe_exception(exc: BaseException) -> str:
-    """``"<Type>: <message>"`` for ``exc``, or just the type name when its ``__str__`` is empty or raises."""
-    try:
-        text = str(exc)
-    except Exception:
-        text = "<str() failed>"
+    """``"<Type>: <message>"`` for ``exc``, or just the type name when its ``__str__`` is empty.
+
+    A ``__str__`` that raises gives ``safe_str()``'s placeholder as the message.
+    """
+    text = safe_str(exc)
     return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
 

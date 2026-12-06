@@ -6,6 +6,7 @@ from hassette.core.app_lifecycle_common import failure_reason
 from hassette.events.hassette import extract_exception_fields
 from hassette.utils.exception_utils import exception_message
 from hassette.utils.service_utils import describe_error
+from tests.support.helpers import UnprintableError
 
 
 def test_exception_message_without_notes_is_str() -> None:
@@ -45,3 +46,10 @@ def test_recorded_messages_include_exception_notes(to_message: Callable[[BaseExc
     assert message is not None
     assert "boom" in message
     assert "reading store key 'k'" in message
+
+
+def test_exception_message_survives_an_unprintable_exception() -> None:
+    exc = UnprintableError()
+    exc.add_note("while reading 'k'")
+
+    assert exception_message(exc) == "<str() failed>\nwhile reading 'k'"

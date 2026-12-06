@@ -182,10 +182,10 @@ class Service(Resource):
         before the status handlers await their telemetry sends: a stalled event channel must not
         delay the report that decides whether the process exits (spec 134 D8).
 
-        ``handle_failed()``/``handle_crash()`` report a failing status send as its own failure and never raise
-        it, so it can't replace the serve failure. ``handle_stop()`` is suppressed where its send can't be
-        trusted to work: on cancellation, so the cancellation is always re-raised, and on a closed stream,
-        since the send would fail on that same stream.
+        ``handle_failed()``/``handle_crash()`` report a status event that fails to build or send as its own
+        failure and never raise it, so it can't replace the serve failure. ``handle_stop()`` is suppressed where
+        its send can't be trusted to work: on cancellation, so the cancellation is always re-raised, and on a
+        closed stream, since the send would fail on that same stream.
         """
         try:
             await handle_running(self)
