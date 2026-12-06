@@ -374,6 +374,9 @@ async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
     await send_failure_status(resource, ResourceStatus.CRASHED, exception)
 
 
+# dup-ignore-end
+
+
 async def send_failure_status(resource: LifecycleMixin, status: ResourceStatus, exception: BaseException) -> None:
     """Emit the FAILED or CRASHED status event; a send that raises is reported as a failure of its own.
 
@@ -386,9 +389,6 @@ async def send_failure_status(resource: LifecycleMixin, status: ResourceStatus, 
         await resource.hassette.send_event(event)
     except Exception as send_exc:
         resource.hassette.report_failure(resource, send_exc, note=f"sending its {status} status event raised")
-
-
-# dup-ignore-end
 
 
 async def fail_attempt(resource: LifecycleMixin, exception: Exception) -> None:
