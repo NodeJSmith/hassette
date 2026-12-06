@@ -12,7 +12,6 @@ and shutdown() (continue_on_error=True). Verifies:
 """
 
 import asyncio
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -153,32 +152,41 @@ class TestCancelledErrorAlwaysPropagates:
         assert resource.status == ResourceStatus.FAILED
 
 
-@dataclass(frozen=True)
-class FrozenHookError(Exception):
-    """An exception that can't take the reported marker, so every report of it logs again."""
+class UnmarkableHookError(Exception):
+    """An exception that can't take the reported marker, so every report of it logs again.
 
-    message: str
+    It still takes the attributes Python sets itself (``__traceback__`` from ``contextlib``), so the hook's own
+    exception reaches ``run_hooks`` rather than an ``AttributeError`` raised while unwinding.
+    """
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if name.startswith("__hassette"):
+            raise AttributeError(f"{type(self).__name__} rejects {name}")
+        super().__setattr__(name, value)
 
 
 class TestHookFailureReportedOnce:
-    async def test_frozen_exception_on_non_terminal_resource_is_reported_once(self) -> None:
+    async def test_unmarkable_exception_on_non_terminal_resource_is_reported_once(self) -> None:
         resource = await make_starting_resource()
+        raised = UnmarkableHookError("unmarkable")
 
         async def boom() -> None:
-            raise FrozenHookError("frozen")
+            raise raised
 
         handled = await run_hooks(resource, [boom], continue_on_error=True)
 
-        assert len(handled) == 1
-        assert cast("MagicMock", resource.hassette.report_failure).call_count == 1
+        assert handled == (raised,)
+        cast("MagicMock", resource.hassette.report_failure).assert_called_once_with(resource, raised)
 
     async def test_failure_on_terminal_resource_is_still_reported(self) -> None:
         resource = await make_starting_resource()
         resource._status = ResourceStatus.STOPPED
 
+        raised = UnmarkableHookError("unmarkable")
+
         async def boom() -> None:
-            raise FrozenHookError("frozen")
+            raise raised
 
         await run_hooks(resource, [boom], continue_on_error=True)
 
-        assert cast("MagicMock", resource.hassette.report_failure).call_count == 1
+        cast("MagicMock", resource.hassette.report_failure).assert_called_once_with(resource, raised)
