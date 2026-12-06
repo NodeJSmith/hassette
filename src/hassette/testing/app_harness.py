@@ -268,7 +268,6 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         # Time control (set by freeze_time)
         self._test_clock = None
         self._time_patcher: list[object] | None = None
-        self._time_patcher_registered: bool = False
         self._freeze_time_lock_held: bool = False
 
     async def __aenter__(self) -> "AppTestHarness[AppType]":
@@ -328,6 +327,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         # partway (e.g. a readiness timeout) still restores the task factory, timezone and
         # watchdog it already changed — stop() tolerates a partially started harness.
         exit_stack.push_async_callback(harness.stop)
+        # A frozen clock stays frozen until the app has shut down (unwind order: app shutdown, clock release,
+        # harness.stop), so a job can't come due mid-teardown (#4677). A no-op if freeze_time() never ran.
+        exit_stack.callback(self._release_freeze_time)
         await harness.start()
 
         # Set the global hassette ContextVar with context.use() so cleanup is always
@@ -393,6 +395,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             await app.shutdown()
         except Exception:
             LOGGER.warning("AppTestHarness: app.shutdown() raised during teardown", exc_info=True)
+        # Backstop for a shutdown that never reached App._shutdown_children() (e.g. its coordinator failed
+        # first); after a normal shutdown the store is already closed and this is a no-op.
         try:
             await app.store.close()
         except Exception:

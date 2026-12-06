@@ -63,7 +63,8 @@ async def test_store_stays_open_until_the_apps_children_have_stopped():
         app = harness.app
         scheduler_on_shutdown = app.scheduler.on_shutdown
 
-        # Stands in for a job that is still running when the app's Scheduler shuts down.
+        # The Scheduler's on_shutdown runs while the app's children stop, after the app's cleanup(). Reading the
+        # store there stands in for a job still running at that point: a store closed too early makes it raise.
         async def reads_store_while_scheduler_stops() -> None:
             reads.append(await app.store.get("key"))
             await scheduler_on_shutdown()

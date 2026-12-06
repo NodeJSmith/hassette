@@ -55,6 +55,15 @@ class SimTestApp(App[SimConfig]):
         self.service_calls.append(("cover", "open_cover", {"entity_id": "cover.blinds"}))
 
 
+def make_time_control_host() -> tuple[TimeControlMixin, AsyncExitStack]:
+    """A standalone TimeControlMixin host whose exit stack releases the clock, as AppTestHarness._setup does."""
+    control = TimeControlMixin()
+    exit_stack = AsyncExitStack()
+    exit_stack.callback(control._release_freeze_time)
+    control._exit_stack = exit_stack
+    return control, exit_stack
+
+
 async def test_freeze_time_patches_now():
     """freeze_time patches hassette's now() to return the frozen time."""
     frozen = Instant.from_utc(2026, 4, 7, 6, 0)
@@ -179,9 +188,7 @@ async def test_freeze_time_cleans_up_started_patchers_when_start_raises(monkeypa
     failing_patcher.start.side_effect = start_error
     monkeypatch.setattr(time_control, "patch", Mock(side_effect=[started_patcher, failing_patcher]))
 
-    control = TimeControlMixin()
-    exit_stack = AsyncExitStack()
-    control._exit_stack = exit_stack
+    control, exit_stack = make_time_control_host()
     monkeypatch.setattr(control, "_NOW_PATCH_TARGETS", ("first.target", "second.target"))
 
     try:
@@ -204,12 +211,9 @@ async def test_freeze_time_cleans_up_started_patchers_when_start_raises(monkeypa
 async def test_failed_freeze_cleanup_cannot_release_another_owner(monkeypatch: pytest.MonkeyPatch):
     """A stale exit callback cannot unlock a later harness's active patch."""
     frozen = Instant.from_utc(2026, 4, 7, 6, 0)
-    first = TimeControlMixin()
-    second = TimeControlMixin()
-    third = TimeControlMixin()
-    first._exit_stack = AsyncExitStack()
-    second._exit_stack = AsyncExitStack()
-    third._exit_stack = AsyncExitStack()
+    first, first_stack = make_time_control_host()
+    second, second_stack = make_time_control_host()
+    third, third_stack = make_time_control_host()
     monkeypatch.setattr(first, "_NOW_PATCH_TARGETS", ("hassette.utils.date_utils.missing_now",))
 
     try:
@@ -217,14 +221,14 @@ async def test_failed_freeze_cleanup_cannot_release_another_owner(monkeypatch: p
             first.freeze_time(frozen)
 
         second.freeze_time(frozen)
-        await first._exit_stack.aclose()
+        await first_stack.aclose()
 
         with pytest.raises(RuntimeError, match="freeze_time is already held"):
             third.freeze_time(frozen)
     finally:
-        await third._exit_stack.aclose()
-        await second._exit_stack.aclose()
-        await first._exit_stack.aclose()
+        await third_stack.aclose()
+        await second_stack.aclose()
+        await first_stack.aclose()
 
 
 async def test_trigger_due_jobs_fires_scheduled():

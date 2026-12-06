@@ -1,3 +1,4 @@
+import asyncio
 from logging import Logger, getLogger
 from typing import TYPE_CHECKING, ClassVar, Generic, cast, final
 
@@ -11,6 +12,8 @@ from hassette.conversion import StateRegistry, TypeRegistry
 from hassette.integration import Integration
 from hassette.logging_ import LogIdentity, set_logger_identity
 from hassette.resources.base import FinalMeta, Resource
+from hassette.resources.shutdown_deadline import CLEANUP_SECONDS, clamp_to_shutdown_deadline
+from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, merge_outcomes
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
@@ -18,6 +21,7 @@ from hassette.store.paths import store_path
 from hassette.types import AppConfigT
 from hassette.types.enums import ResourceRole
 from hassette.utils import date_utils
+from hassette.utils.exception_utils import failure_type_name
 
 from .app_config import AppConfig
 from .utils import get_app_config_class
@@ -315,27 +319,53 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
 
     @final
     async def cleanup(self) -> None:
-        """Cleanup resources owned by the instance.
+        """Run ``Resource.cleanup()``. Final because it runs before the app's children stop.
 
-        This method is called during shutdown to close the store.
-        Child cleanup (Bus, Scheduler, etc.) is handled by _finalize_shutdown() propagation,
-        not by this method.
-
-        Deliberately does not catch a ``self.store.close()`` failure -- letting it propagate
-        is what lets ``_run_post_hook_shutdown_stage()``'s existing catch-all record a ``FAILED``
-        shutdown outcome (it already logs the exception there). Swallowing it here would leave the
-        outcome ``DONE`` although the store never confirmed it closed.
+        An app override here would run while jobs and listeners may still be running, which is why the store
+        closes in ``_shutdown_children()`` instead. Apps put their own teardown in ``on_shutdown()``.
         """
         await super().cleanup()
-        await self.store.close()
+
+    @final
+    async def _shutdown_children(self) -> ShutdownOutcome:
+        """Shut down the children (Scheduler, Bus, ...), then close the store.
+
+        The store is the one thing a job or listener may still be using while the children stop, so this is
+        the only place it closes during shutdown (``_force_terminal()`` covers the walk-away path). The close
+        is graceful when the children's outcome is restart-safe. Otherwise their work may still hold the
+        connections, so they are force-closed without waiting. A graceful close that raises or overruns its
+        ``CLEANUP_SECONDS`` bound is reported and makes the outcome ``FAILED``.
+        """
+        try:
+            outcome = await super()._shutdown_children()
+        except BaseException:
+            self.store.force_close()
+            raise
+        if not outcome.is_restart_safe:
+            self.store.force_close()
+            return outcome
+
+        close_timeout = clamp_to_shutdown_deadline(self, CLEANUP_SECONDS)
+        try:
+            async with asyncio.timeout(close_timeout):
+                await self.store.close()
+        except TimeoutError as exc:
+            reason = f"{self.unique_name}: store close timed out after {close_timeout:.2f}s"
+            self.hassette.report_failure(self, exc, note=reason)
+            return merge_outcomes(outcome, ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
+        except Exception as exc:
+            self.hassette.report_failure(self, exc)
+            reason = f"{self.unique_name}: store close raised {failure_type_name(exc)}"
+            return merge_outcomes(outcome, ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
+        return outcome
 
     def _force_terminal(self) -> None:
         """Override to also stop the store's aiosqlite connections synchronously.
 
-        ``_force_terminal()`` intentionally skips ``cleanup()`` (see
-        ``Resource._force_terminal()``'s docstring) because production assumes force-terminal is
-        nearly always followed by process exit. That assumption does not hold in a long-lived
-        process -- notably the test suite -- where a leaked ``aiosqlite.Connection`` instead sits
+        ``_force_terminal()`` intentionally skips the graceful shutdown stages, including the store close
+        in ``_shutdown_children()`` (see ``Resource._force_terminal()``'s docstring), because production
+        assumes force-terminal is nearly always followed by process exit. That assumption does not hold in a
+        long-lived process -- notably the test suite -- where a leaked ``aiosqlite.Connection`` instead sits
         open until the garbage collector eventually reclaims it, firing an unraisable-exception
         warning attributed to whichever test happens to be running at that moment.
         """

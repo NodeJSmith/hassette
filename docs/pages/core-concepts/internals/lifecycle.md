@@ -113,7 +113,7 @@ Every completed `shutdown()` call returns a [`ShutdownOutcome`][hassette.resourc
 An outcome is an immutable summary of how the attempt ended. It carries three fields:
 
 - `result`, a [`ShutdownResult`][hassette.resources.shutdown_outcome.ShutdownResult]: `DONE`, `FAILED` (a hook
-  raised, or `cleanup()` raised or overran its bound), `TIMED_OUT` (a hook was cut off at its bound), or
+  raised, or `cleanup()` or an app's store close raised or overran its bound), `TIMED_OUT` (a hook was cut off at its bound), or
   `INCOMPLETE` (work may still run).
 - `still_running`, the names of tasks still pending when the attempt ended.
 - `reason`, one line naming the resource and step behind the result, such as
