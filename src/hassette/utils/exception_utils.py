@@ -21,8 +21,8 @@ def unwrap_failure(exception: BaseException) -> BaseException:
     """Return the root exception of an already-reported lifecycle failure, or ``exception`` itself.
 
     A lifecycle front door raises ``ResourceFailedError`` wrapping the exception that actually failed. Records
-    (status events, outcome and startup reasons, execution rows) describe that root exception, as they did before
-    the wrapper existed, so every helper that turns an exception into a record or a string calls this first.
+    (status events, outcome and startup reasons, execution rows) describe that root exception, so every helper that
+    turns an exception into a record or a string calls this first.
     """
     return exception.original if isinstance(exception, ResourceFailedError) else exception
 

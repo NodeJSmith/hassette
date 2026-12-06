@@ -58,8 +58,8 @@ class ResourceFailedError(HassetteError):
 
     The failure was logged with its traceback and handed to the failure sink before this was raised, so a site
     that receives one doesn't report it as a new failure: the failure channel logs one WARNING naming the
-    resource instead. The framework raises this type; user code that
-    raises it itself gets the same one-line WARNING, with no traceback.
+    resource instead. The framework raises this type; user code that raises it itself gets the same one-line
+    WARNING, with no traceback.
 
     A failure can pass through several resources (a hook awaits another resource's ``initialize()``). Each hop
     raises a new ``ResourceFailedError`` for the exception it received. The constructor chains to that exception

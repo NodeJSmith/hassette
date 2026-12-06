@@ -180,7 +180,7 @@ class AppRegistry:
         if to is ResourceStatus.STOPPED:
             self._remove(app_key, instance_name)
         elif to is ResourceStatus.FAILED and error is not None:  # the guard above makes error set for FAILED
-            # A front door's ResourceFailedError records its root's traceback, as before the wrapper existed.
+            # A front door's ResourceFailedError records its root's traceback.
             root = unwrap_failure(error)
             self._instances[app_key][instance_name] = InstanceEntry(
                 app=None,

@@ -380,10 +380,7 @@ def describe_children(resource: "Resource") -> str:
 
 
 def describe_error(error: BaseException | None) -> str:
-    """Return ``Type: message`` for a failed attempt's exception, or ``cancelled`` for a cancelled one.
-
-    An already-reported lifecycle failure is described by its root exception (``unwrap_failure()``).
-    """
+    """Return ``Type: message`` for a failed attempt's exception, or ``cancelled`` for a cancelled one."""
     if error is None:
         return "cancelled"
     message = exception_message(error)

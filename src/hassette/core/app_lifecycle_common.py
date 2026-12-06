@@ -183,8 +183,5 @@ def log_refusals(logger: Logger, app_key: str, outcomes: Iterable[InstanceOutcom
 
 
 def failure_reason(exc: BaseException) -> str:
-    """An exception's message for an outcome's ``reason``, or its type name when it has none.
-
-    An already-reported lifecycle failure is described by its root exception (``unwrap_failure()``).
-    """
+    """An exception's message for an outcome's ``reason``, or its type name when it has none."""
     return exception_message(exc) or failure_type_name(exc)

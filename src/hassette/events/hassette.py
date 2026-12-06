@@ -16,10 +16,7 @@ if TYPE_CHECKING:
 def extract_exception_fields(
     exception: BaseException | None,
 ) -> tuple[str | None, str | None, str | None]:
-    """Extract (message, type_name, traceback) from an exception, or (None, None, None).
-
-    An already-reported lifecycle failure is described by its root exception (``unwrap_failure()``).
-    """
+    """Extract (message, type_name, traceback) from an exception's root (``unwrap_failure()``), or three Nones."""
     if exception is None:
         return None, None, None
     exception = unwrap_failure(exception)
