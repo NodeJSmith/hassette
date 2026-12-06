@@ -109,6 +109,10 @@ Tasks that exit within that window are gone. Tasks that don't are logged and the
 !!! warning "A task that arrives after the bucket's cancel stage is cancelled before it runs"
     Once shutdown has finished cancelling the bucket's tasks, a task that arrives, such as one started by a bus or scheduler callback that was still running, is logged at `WARNING` and cancelled before it runs. (This covers tasks your app's own code starts; they carry the app's bucket. A task created with no bucket in context during process exit is only warned about.) To do work at stop, `await` it in `on_shutdown`. In a callback that can outlive the app, check `self.task_bucket.shutdown_stage_finished` and skip the work when it is true.
 
+### Error handlers during shutdown
+
+An error handler can miss a failure that happens during shutdown. If a handler or job fails while the app is stopping, its error handler is cancelled with the app. If the owning `Bus` or `Scheduler` has already stopped, Hassette skips the error handler and records it in a `DEBUG` line. The failure itself is still logged at `ERROR` either way, and the test harness raises it [at exit](../../testing/harness.md#failures-at-exit). Shutdown-time cleanup and alerting belong in `on_shutdown`, not in an error handler.
+
 ## Migrating from Earlier Versions
 
 | Earlier versions | Now |
