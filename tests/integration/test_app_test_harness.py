@@ -12,7 +12,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette import D, context
-from hassette.app.app import App
+from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
 from hassette.events import CallServiceEvent, RawStateChangeEvent
 from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent
@@ -157,6 +157,18 @@ async def test_initialize_failure_raises_original_promptly():
     assert any("InitFailsApp" in n and "init_fails" in n for n in notes), notes
 
 
+async def test_appsync_initialize_failure_raises_original():
+    """An ``AppSync`` app's ``on_initialize_sync`` failure surfaces the same way, through the sync hook's thread."""
+
+    class FailingSyncApp(AppSync[SensorConfig]):
+        def on_initialize_sync(self) -> None:
+            raise InitFailureError("sync registration failed")
+
+    with pytest.raises(InitFailureError, match="sync registration failed"):
+        async with AppTestHarness(FailingSyncApp, config={"instance_name": "failing_sync_app"}):
+            pass
+
+
 async def test_initialize_hang_still_times_out(monkeypatch: pytest.MonkeyPatch):
     """An ``on_initialize`` that never returns still ends in the readiness ``TimeoutError``."""
     harness_start = HassetteHarness.start
@@ -184,13 +196,42 @@ async def test_teardown_failure_does_not_mask_startup_failure(monkeypatch: pytes
         raise OSError("teardown broke")
 
     monkeypatch.setattr(AppTestHarness, "_safe_app_shutdown", staticmethod(failing_shutdown))
+    before = context.HASSETTE_INSTANCE.get(None)
 
     with pytest.raises(InitFailureError) as exc_info:
         async with AppTestHarness(InitFailsApp, config={"instance_name": "init_fails"}):
             pass
 
     assert any("OSError: teardown broke" in n for n in exc_info.value.__notes__), exc_info.value.__notes__
-    assert context.HASSETTE_INSTANCE.get(None) is None
+    assert context.HASSETTE_INSTANCE.get(None) is before
+
+
+async def test_teardown_failure_does_not_mask_test_body_failure(monkeypatch: pytest.MonkeyPatch):
+    """The same holds at exit: a failing test body stays the failure, with the teardown failure as a note."""
+
+    async def failing_shutdown(_app: App) -> None:
+        raise OSError("teardown broke")
+
+    monkeypatch.setattr(AppTestHarness, "_safe_app_shutdown", staticmethod(failing_shutdown))
+
+    with pytest.raises(AssertionError, match="body failed") as exc_info:
+        async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}):
+            raise AssertionError("body failed")
+
+    assert any("OSError: teardown broke" in n for n in exc_info.value.__notes__), exc_info.value.__notes__
+
+
+async def test_teardown_failure_raises_after_clean_body(monkeypatch: pytest.MonkeyPatch):
+    """With nothing else failing, a teardown failure raises as itself."""
+
+    async def failing_shutdown(_app: App) -> None:
+        raise OSError("teardown broke")
+
+    monkeypatch.setattr(AppTestHarness, "_safe_app_shutdown", staticmethod(failing_shutdown))
+
+    with pytest.raises(OSError, match="teardown broke"):
+        async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}):
+            pass
 
 
 async def test_sequential_tests_dont_collide():

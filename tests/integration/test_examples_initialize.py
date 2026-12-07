@@ -13,7 +13,7 @@ from types import ModuleType
 
 import pytest
 
-from hassette import App, AppSync
+from hassette import App
 from hassette.testing import AppTestHarness
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "examples"
@@ -41,44 +41,6 @@ def app_classes_in(module: ModuleType) -> list[type[App]]:
     ]
 
 
-def capturing_initialize_errors(app_cls: type[App], errors: list[BaseException]) -> type[App]:
-    """Subclass ``app_cls`` so an exception raised by ``on_initialize`` is recorded before it propagates.
-
-    The harness reports an initialization failure only as a timeout waiting for RUNNING; the recorded
-    exception is what names the registration that failed. ``AppSync`` marks ``on_initialize`` final, so
-    for those apps the sync hook it delegates to is wrapped instead. Delete this wrapper once the harness
-    surfaces the original startup exception itself (#1328).
-    """
-    if issubclass(app_cls, AppSync):
-
-        class CapturingSync(app_cls):  # pyright: ignore[reportGeneralTypeIssues, reportUntypedBaseClass]
-            def on_initialize_sync(self) -> None:
-                try:
-                    super().on_initialize_sync()
-                except Exception as exc:
-                    errors.append(exc)
-                    raise
-
-        capturing: type[App] = CapturingSync
-    else:
-
-        class Capturing(app_cls):  # pyright: ignore[reportGeneralTypeIssues, reportUntypedBaseClass]
-            async def on_initialize(self) -> None:
-                try:
-                    await super().on_initialize()
-                except Exception as exc:
-                    errors.append(exc)
-                    raise
-
-        capturing = Capturing
-
-    capturing.__name__ = app_cls.__name__
-    capturing.__qualname__ = app_cls.__qualname__
-    # Resource.__init_subclass__ already set class_name from the wrapper's own name.
-    capturing.class_name = app_cls.class_name
-    return capturing
-
-
 def test_examples_discovered() -> None:
     assert EXAMPLE_FILES, f"no example apps found in {EXAMPLES_DIR}"
 
@@ -90,31 +52,6 @@ async def test_example_app_initializes(example_path: Path, monkeypatch: pytest.M
     assert app_classes, f"examples/{example_path.name} defines no App subclass"
 
     for app_cls in app_classes:
-        errors: list[BaseException] = []
-        try:
-            async with AppTestHarness(
-                capturing_initialize_errors(app_cls, errors), config={"instance_name": "example"}
-            ):
-                pass
-        except Exception as exc:
-            cause = errors[0] if errors else exc
-            raise AssertionError(
-                f"examples/{example_path.name}: {app_cls.__name__} failed to initialize: "
-                f"{type(cause).__name__}: {cause}"
-            ) from cause
-
-
-class FailingSyncApp(AppSync):
-    def on_initialize_sync(self) -> None:
-        raise RuntimeError("sync registration failed")
-
-
-async def test_capture_wraps_appsync_sync_hook() -> None:
-    """``AppSync.on_initialize`` is final, so the capture wraps ``on_initialize_sync`` and still records its error."""
-    errors: list[BaseException] = []
-    with pytest.raises(Exception):  # noqa: B017, PT011 - the harness surfaces this as a RUNNING timeout
-        async with AppTestHarness(
-            capturing_initialize_errors(FailingSyncApp, errors), config={"instance_name": "failing_sync_app"}
-        ):
+        # A failing on_initialize raises from harness entry as itself, with a note naming the app.
+        async with AppTestHarness(app_cls, config={"instance_name": "example"}):
             pass
-    assert [str(error) for error in errors] == ["sync registration failed"]

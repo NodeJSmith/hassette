@@ -334,7 +334,7 @@ detail.
 
 The harness collects every failure the app's code causes, from startup until the app has stopped. That covers handlers, jobs, lifecycle hooks, error handlers, and tasks whose exception nobody retrieved, including tasks that fail during the app's stop. Failures from framework services are logged, never raised.
 
-When the `async with` block exits cleanly, the harness raises the first collected failure as is and attaches each other failure to it as a note. A failure that isn't an `Exception`, such as the one `pytest.fail()` raises, is raised in preference. If the block body itself raised, that exception propagates, with the collected failures attached as notes.
+When the `async with` block exits cleanly, the harness raises the first collected failure as is and attaches each other failure to it as a note. A failure that isn't an `Exception`, such as the one `pytest.fail()` raises, is raised in preference. If the block body itself raised, that exception propagates, with the collected failures attached as notes. If the block body (or startup) raised and harness teardown also fails, the teardown failure becomes one more note on your exception rather than replacing it. After a clean exit, a teardown failure raises as itself, with the app's collected failures attached as notes.
 
 ```python
 --8<-- "pages/testing/snippets/testing_failures_at_exit.py"
@@ -501,14 +501,16 @@ raises `AppConfigurationError` the same way:
 
 ## Testing Startup Failures
 
-When `on_initialize()` raises, the harness startup times out with a plain
-`TimeoutError`. This is distinct from `DrainTimeout`, which surfaces only from
-`simulate_*` methods and `drain_task_bucket()`.
+When `on_initialize()` raises, entering the harness raises that same exception
+right away, so `pytest.raises` matches the type your app raised. A note on the
+exception names the app (`AppTestHarness: GarageDoor (app_key='garage_door', ...)
+failed during startup`), and pytest prints it under the traceback. The harness
+still tears down before the exception reaches your test.
 
-The original exception is not the `TimeoutError`'s cause, but a note names it
-(`Also failed in the app under test: RuntimeError: ...`), so it shows in the
-traceback and in `exc_info.value.__notes__`. It also appears in the log
-output, where pytest's `caplog` fixture captures it:
+An `on_initialize()` that never returns ends in a plain `TimeoutError` after
+`WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`). This is distinct
+from `DrainTimeout`, which surfaces only from `simulate_*` methods and
+`drain_task_bucket()`.
 
 ```python
 --8<-- "pages/testing/snippets/testing_startup_failure.py"
@@ -517,7 +519,8 @@ output, where pytest's `caplog` fixture captures it:
 A framework service whose initialization fails while the harness starts its
 components raises [`ResourceFailedError`][hassette.exceptions.ResourceFailedError]
 from harness entry, naming the failed service. Its `original` is the exception the
-service raised.
+service raised. The wrapper names which framework service failed; your app's own
+failure needs no wrapper, so it raises as itself.
 
 A required service whose `serve()` fails before the service is ready never becomes
 ready, so harness entry times out with a plain `TimeoutError` after
