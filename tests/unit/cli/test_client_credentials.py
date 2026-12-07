@@ -17,7 +17,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 import hassette.cli as cli_pkg
 from hassette.cli.client import HassetteCLIClient
-from hassette.cli.client_errors import CLI_AUTH_DOCS_URL
+from hassette.cli.client_errors import CLI_AUTH_DOCS_URL, SERVER_TOKEN_LOCATION
 from hassette.cli.commands.status import cmd_status
 from hassette.cli.target import CLI_AUTH_TOKEN_ENV, CREDENTIAL_SOURCES
 from hassette.config.config import HassetteConfig
@@ -82,40 +82,25 @@ def run_status_json(config: HassetteConfig, **client_kwargs: Any) -> tuple[Any, 
 class TestCredentialAttachment:
     """The CLI resolves a web API bearer token and attaches it to outgoing requests."""
 
-    # (config token, token file contents, expected Authorization header)
-    #
-    # The blank/empty rows are the load-bearing ones: an empty-string config token (e.g. an unset
-    # env var interpolated by docker-compose as ``HASSETTE__WEB_API__AUTH_TOKEN=""``) and a
-    # whitespace-only one must both be treated as unset, mirroring ``resolve_auth_token()``'s
-    # server-side handling — suppressed *and* falling through to the token file, so the CLI can't
-    # resolve a different credential than the service actually validates against.
-    #
-    # The neither-source-set case (no config token, no token file) is deliberately not a row here:
-    # ``test_missing_token_never_calls_generating_resolver`` below already pins it, asserting the
-    # same header absence plus the stronger invariant that the CLI never mints a token of its own.
+    # The server's own token settings are present in every row and never attached (#4681): only
+    # ``cli.auth_token`` decides the header. The blank/empty rows pin that an empty-string token
+    # (e.g. an unset env var interpolated by docker-compose as ``HASSETTE__CLI__AUTH_TOKEN=""``)
+    # and a whitespace-only one are both treated as unset.
     @pytest.mark.parametrize(
-        ("config_token", "token_file", "expected_header"),
+        ("cli_token", "expected_header"),
         [
-            pytest.param("config-token", None, "Bearer config-token", id="config-token"),
-            pytest.param(None, "file-token", "Bearer file-token", id="token-file-fallback"),
-            pytest.param("config-token", "file-token", "Bearer config-token", id="config-token-beats-file"),
-            pytest.param(None, "", None, id="empty-token-file"),
-            pytest.param("", None, None, id="empty-config-token"),
-            pytest.param("  ", "file-token", "Bearer file-token", id="blank-config-token-falls-back-to-file"),
+            pytest.param("cli-token", "Bearer cli-token", id="cli-token"),
+            pytest.param(None, None, id="server-tokens-only"),
+            pytest.param("", None, id="empty-cli-token"),
+            pytest.param("  ", None, id="blank-cli-token"),
         ],
     )
-    def test_resolved_credential_attaches_expected_header(
-        self,
-        tmp_path: Path,
-        config_token: str | None,
-        token_file: str | None,
-        expected_header: str | None,
+    def test_only_cli_credentials_are_attached(
+        self, tmp_path: Path, cli_token: str | None, expected_header: str | None
     ) -> None:
-        if token_file is not None:
-            (tmp_path / TOKEN_FILENAME).write_text(token_file, encoding="utf-8")
-
-        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path, web_api_auth_token=config_token))
-        client, captured_headers = factory.build_capturing_headers()
+        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
+        config = make_cli_config(data_dir=tmp_path, cli_auth_token=cli_token, web_api_auth_token="server-token")
+        client, captured_headers = CLIClientFactory(config).build_capturing_headers()
         client.get(HEALTH_ENDPOINT, dict)
         assert captured_headers[0].get("authorization") == expected_header
 
@@ -126,15 +111,14 @@ class TestCredentialAttachment:
     ) -> None:
         """The token arrives via pydantic-settings, not a hand-rolled os.environ read.
 
-        Setting only the env var (no explicit ``web_api`` override) and confirming the
-        header is attached proves ``config.web_api.auth_token`` was actually populated by
+        Setting only the env var (no explicit ``cli`` override) and confirming the
+        header is attached proves ``config.cli.auth_token`` was actually populated by
         HassetteConfig's normal settings resolution. This means, unlike its sibling tests, it
         can't use the hermetic ``make_cli_config`` factory — see "Credential tests: prefer the
         hermetic factory" in .claude/rules/tests-unit-cli.md for why every ambient ``HASSETTE__*``
         var is cleared below, not just the credential-precedence ones: an ambient
-        ``HASSETTE__CLI__SERVER_URL`` or ``HASSETTE__WEB_API__HOST`` pointed at a non-loopback
-        target would make ``resolve_cli_auth_token()`` skip the server-scoped
-        ``web_api.auth_token`` source entirely, failing this test for an unrelated reason.
+        ``HASSETTE__CLI__TOKEN_FILE`` outranks ``cli.auth_token`` and would fail this test for an
+        unrelated reason.
 
         Clearing env vars isn't enough on its own — a developer's repo-root ``.env`` or
         ``hassette.toml`` could set the same problematic keys and survive the clear. This
@@ -144,7 +128,7 @@ class TestCredentialAttachment:
         for key in list(os.environ):
             if key.upper().startswith("HASSETTE__"):
                 monkeypatch.delenv(key, raising=False)
-        monkeypatch.setenv("HASSETTE__WEB_API__AUTH_TOKEN", "env-token")
+        monkeypatch.setenv(CLI_AUTH_TOKEN_ENV, "env-token")
 
         class EnvOnlyConfig(HassetteConfig):
             model_config = HassetteConfig.model_config.copy() | {"toml_file": None, "env_file": None}
@@ -163,8 +147,8 @@ class TestCredentialAttachment:
                 return (init_settings, env_settings, file_secret_settings)
 
         config = EnvOnlyConfig(token=None, data_dir=tmp_path)
-        assert config.web_api.auth_token is not None
-        assert config.web_api.auth_token.get_secret_value() == "env-token"
+        assert config.cli.auth_token is not None
+        assert config.cli.auth_token.get_secret_value() == "env-token"
 
         factory = CLIClientFactory(config)
         client, captured_headers = factory.build_capturing_headers()
@@ -190,26 +174,26 @@ class TestCredentialAttachment:
         client = factory.build(transport)
         code, stderr = get_expecting_exit(client)
         assert code == 1
-        assert "has hassette been started" in unwrapped(stderr)
+        assert "no credential was attached" in unwrapped(stderr)
 
     def test_resolved_token_401_omits_missing_token_hint(self, tmp_path: Path) -> None:
         """A wrong-but-present token is diagnosed as rejected, not as missing."""
-        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path, web_api_auth_token="wrong-token"))
+        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path, cli_auth_token="wrong-token"))
         transport = make_transport(401, {"detail": "Invalid token"})
         client = factory.build(transport)
         _code, stderr = get_expecting_exit(client)
-        assert "has hassette been started" not in unwrapped(stderr)
+        assert "no credential was attached" not in unwrapped(stderr)
 
     def test_empty_string_config_token_401_gives_clear_hint(self, tmp_path: Path) -> None:
         """An empty-string config token must not attach a header and must not resolve as
         "present" — a resulting 401 should get the missing-token hint, not be treated as a
         plain server error from a real-but-wrong credential.
         """
-        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path, web_api_auth_token=""))
+        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path, cli_auth_token=""))
         transport = make_transport(401, {"detail": "Unauthorized"})
         client = factory.build(transport)
         _code, stderr = get_expecting_exit(client)
-        assert "has hassette been started" in unwrapped(stderr)
+        assert "no credential was attached" in unwrapped(stderr)
 
 
 # No literal --token CLI argument for the web API credential
@@ -286,14 +270,12 @@ class TestNonLoopback401Message:
         assert CLI_AUTH_TOKEN_ENV in message
         assert "trusted_proxies" in message
         assert "on the remote instance" in message
-        assert "has hassette been started" not in message
 
-    def test_401_with_resolved_credential_omits_the_suppressed_credential_hint(self, tmp_path: Path) -> None:
+    def test_401_with_resolved_credential_omits_the_trusted_proxies_remedy(self, tmp_path: Path) -> None:
         """A wrong-but-present credential for a remote target is diagnosed as rejected.
 
-        It gets neither the suppressed-credential remedy (nothing was suppressed — a CLI-scoped
-        source resolved) nor the ``trusted_proxies`` one, which only applies when no credential
-        is available at all. It does get the proxy caveat: a forward-auth gateway in front of a
+        It doesn't get the ``trusted_proxies`` remedy, which only applies when no credential is
+        available at all. It does get the proxy caveat: a forward-auth gateway in front of a
         remote target can answer 401 itself, so the rejection cannot be pinned on Hassette.
         """
         config = make_cli_config(data_dir=tmp_path, cli_server_url=REMOTE_SERVER_URL, cli_auth_token="wrong-token")
@@ -322,19 +304,19 @@ class TestNonLoopback401Message:
 
 
 class TestAuthFailureNamesCredentialSource:
-    def test_401_names_the_local_token_file_that_was_attached(
+    def test_401_names_the_token_file_that_was_attached(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The local instance rejected its own ``.web_api_token``, which means the file is stale.
+        """A rejected ``cli.token_file`` is stale or belongs to another instance.
 
         Without naming the file, the 401 is indistinguishable from any other bad-token rejection.
         """
         token_path = tmp_path / TOKEN_FILENAME
         token_path.write_text("local-token", encoding="utf-8")
-        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path))
+        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path, cli_token_file=token_path))
         client = factory.build(make_transport(401, {"detail": "Not authenticated"}), json_mode=True)
         detail = get_json_error(client, capsys, expect_code=1)["detail"]
-        assert "web_api.token_file" in detail
+        assert "cli.token_file" in detail
         assert str(token_path) in detail
         assert "--token-file" in detail
         assert CLI_AUTH_TOKEN_ENV in detail
@@ -354,35 +336,30 @@ class TestAuthFailureNamesCredentialSource:
         client = factory.build(make_transport(401, {"detail": "Not authenticated"}), json_mode=True)
         detail = get_json_error(client, capsys, expect_code=1)["detail"]
         assert "no credential was attached" in detail
-        # every loopback-applicable source is named, so the message can't be read as
-        # "the token file is missing" while a configured web_api.auth_token sits unmentioned.
         # Derived from CREDENTIAL_SOURCES rather than spelled out, so adding or renaming a
         # source fails here instead of silently leaving the message listing a stale chain.
         for source in CREDENTIAL_SOURCES:
             assert source.name in detail
-        assert "--token-file" in detail
-        assert CLI_AUTH_TOKEN_ENV in detail
+        assert SERVER_TOKEN_LOCATION in detail
         assert CLI_AUTH_DOCS_URL in detail
 
-    def test_401_on_another_loopback_port_says_the_local_token_was_withheld(
+    def test_401_with_a_stale_server_token_file_says_nothing_was_attached(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A second instance on this machine: a valid local token file was deliberately not sent.
+        """A Docker container on ``web_api.port`` while this machine's data dir has an old token.
 
-        The chain-came-up-empty message would send the operator to check a file that is fine.
+        The file is not the container's, so it is neither sent nor named as the credential sent.
         """
-        (tmp_path / TOKEN_FILENAME).write_text("local-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, port=8126, cli_server_url="http://127.0.0.1:18126")
+        (tmp_path / TOKEN_FILENAME).write_text("stale-token", encoding="utf-8")
+        config = make_cli_config(data_dir=tmp_path, port=8126)
         client, captured_headers = CLIClientFactory(config).build_capturing_headers(
             401, {"detail": "Not authenticated"}, json_mode=True
         )
         detail = get_json_error(client, capsys, expect_code=1)["detail"]
         assert captured_headers[0].get("authorization") is None
-        assert "nothing in the credential chain resolved" not in detail
-        assert "web_api.port" in detail
-        assert "web_api.token_file" in detail
-        assert "--token-file" in detail
-        assert CLI_AUTH_DOCS_URL in detail
+        assert "no credential was attached" in detail
+        assert str(tmp_path) not in detail
+        assert SERVER_TOKEN_LOCATION in detail
 
     def test_401_with_unusable_configured_token_file_does_not_claim_nothing_is_configured(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -400,19 +377,18 @@ class TestAuthFailureNamesCredentialSource:
         client = factory.build(make_transport(401, {"detail": "Not authenticated"}), json_mode=True)
         detail = get_json_error(client, capsys, expect_code=1)["detail"]
         assert "no cli.* credential is configured" not in detail
-        assert "nothing in the credential chain resolved" in detail
+        assert "resolved to a usable value" in detail
         assert "readable" in detail
 
     def test_human_mode_401_carries_the_hint_too(self, tmp_path: Path) -> None:
         """The hint is not a ``--json``-only affordance — stderr gets it as well."""
-        (tmp_path / TOKEN_FILENAME).write_text("local-token", encoding="utf-8")
-        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path))
+        factory = CLIClientFactory(make_cli_config(data_dir=tmp_path, cli_auth_token="wrong-token"))
         client = factory.build(make_transport(401, {"detail": "Not authenticated"}))
         code, stderr = get_expecting_exit(client)
         message = unwrapped(stderr)
         assert code == 1
         assert "the credential sent came from" in message
-        assert "this machine's instance" in message
+        assert "cli.auth_token" in message
 
     def test_401_survives_rich_markup_in_the_credential_source_path(self, tmp_path: Path) -> None:
         """A credential path containing Rich markup must not turn a 401 into a MarkupError.

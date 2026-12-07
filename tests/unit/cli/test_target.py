@@ -19,7 +19,6 @@ from hassette.cli.exceptions import (
 )
 from hassette.cli.target import (
     AUTHORIZATION_CONFLICT_MESSAGE,
-    CREDENTIAL_SOURCES,
     ResolvedCredential,
     resolve_cli_auth_token,
     resolve_server_target,
@@ -31,6 +30,15 @@ from tests.unit.cli.conftest import REMOTE_SERVER_URL, REMOTE_SERVER_URL_BARE, m
 USERINFO_SERVER_URL = "https://alice:secret@example.com"
 PASSWORD_ONLY_USERINFO_SERVER_URL = "https://:hunter2@example.com"
 USERNAME_ONLY_USERINFO_SERVER_URL = "https://alice@example.com"
+
+SERVER_TOKEN_TARGETS = [
+    None,
+    "http://127.0.0.1:8126",
+    "http://localhost:8126",
+    "http://127.0.0.1:18126",
+    REMOTE_SERVER_URL_BARE,
+]
+"""Derived zero-config target, the local port explicitly, another loopback port, and a remote host."""
 
 # Target resolution precedence
 
@@ -188,7 +196,6 @@ class TestCredentialPrecedence:
             data_dir=tmp_path,
             cli_token_file=tmp_path / "config-token-file",
             cli_auth_token="config-auth-token",
-            web_api_auth_token="web-api-token",
         )
         (tmp_path / "config-token-file").write_text("config-file-token", encoding="utf-8")
         target = resolve_server_target(config)
@@ -203,145 +210,74 @@ class TestCredentialPrecedence:
         result = resolve_attached_credential(config)
         assert result.token == "config-file-token"
 
-    def test_cli_auth_token_overrides_web_api_auth_token(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path, cli_auth_token="cli-token", web_api_auth_token="web-api-token")
-        result = resolve_attached_credential(config)
-        assert result.token == "cli-token"
-
-    def test_web_api_auth_token_overrides_data_dir_token_file(self, tmp_path: Path) -> None:
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, web_api_auth_token="web-api-token")
-        result = resolve_attached_credential(config)
-        assert result.token == "web-api-token"
-
-    def test_data_dir_token_file_is_last_resort(self, tmp_path: Path) -> None:
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path)
-        result = resolve_attached_credential(config)
-        assert result.token == "file-token"
-
     def test_no_source_returns_none(self, tmp_path: Path) -> None:
         config = make_cli_config(data_dir=tmp_path)
         target = resolve_server_target(config)
         result = resolve_cli_auth_token(config, target)
         assert result is None
 
-    def test_blank_cli_auth_token_falls_through(self, tmp_path: Path) -> None:
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
+    def test_blank_cli_auth_token_is_no_credential(self, tmp_path: Path) -> None:
         config = make_cli_config(data_dir=tmp_path, cli_auth_token="   ")
-        result = resolve_attached_credential(config)
-        assert result.token == "file-token"
-
-
-# Credential scope gate (server-scoped sources reach only the local instance's port)
-
-
-class TestCredentialScopeGate:
-    def test_web_api_auth_token_suppressed_for_non_loopback_target(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path, web_api_auth_token="web-api-token")
-        target = resolve_server_target(config, server_url_flag=REMOTE_SERVER_URL_BARE)
-        result = resolve_cli_auth_token(config, target)
-        assert result is None
-
-    def test_data_dir_token_file_suppressed_for_non_loopback_target(self, tmp_path: Path) -> None:
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path)
-        target = resolve_server_target(config, server_url_flag=REMOTE_SERVER_URL_BARE)
-        result = resolve_cli_auth_token(config, target)
-        assert result is None
-
-    def test_cli_auth_token_sent_to_non_loopback_target(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path, cli_auth_token="cli-token")
-        target = resolve_server_target(config, server_url_flag=REMOTE_SERVER_URL_BARE)
-        result = resolve_cli_auth_token(config, target)
-        assert result is not None
-        assert result.token == "cli-token"
-
-    def test_derived_lan_host_suppresses_server_scoped_sources(self, tmp_path: Path) -> None:
-        """web_api.host set to a LAN address with no cli.server_url: the derived target is
-        non-loopback, so the token file is suppressed. Deliberate behavior change from today.
-        """
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, host="192.168.1.5", port=8126)
         target = resolve_server_target(config)
-        assert target.is_loopback is False
-        result = resolve_cli_auth_token(config, target)
-        assert result is None
+        assert resolve_cli_auth_token(config, target) is None
 
+
+# The server's own token settings are never sent (#4681)
+
+
+class TestServerCredentialsNeverSent:
     @pytest.mark.parametrize(
-        "server_url",
-        ["http://127.0.0.1:18126", "http://localhost:18126", "http://[::1]:18126", "http://127.0.0.1"],
-        ids=["ipv4", "localhost", "ipv6", "implicit-default-port"],
+        "server_url", SERVER_TOKEN_TARGETS, ids=["derived", "ipv4-local-port", "localhost", "other-port", "remote"]
     )
-    def test_server_scoped_sources_withheld_from_another_loopback_port(self, tmp_path: Path, server_url: str) -> None:
-        """Loopback alone doesn't identify the instance that wrote the local token file."""
+    def test_web_api_auth_token_and_data_dir_token_file_are_not_read(
+        self, tmp_path: Path, server_url: str | None
+    ) -> None:
+        """A container publishing ``web_api.port`` on localhost has its own data dir and env."""
         (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
         config = make_cli_config(data_dir=tmp_path, port=8126, web_api_auth_token="web-api-token")
         target = resolve_server_target(config, server_url_flag=server_url)
-        assert target.is_loopback is True
         assert resolve_cli_auth_token(config, target) is None
-
-    def test_data_dir_token_file_withheld_from_another_loopback_port(self, tmp_path: Path) -> None:
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, port=8126)
-        target = resolve_server_target(config, server_url_flag="http://127.0.0.1:18126")
-        assert resolve_cli_auth_token(config, target) is None
-
-    @pytest.mark.parametrize(
-        ("server_url", "port"),
-        [
-            ("http://127.0.0.1:8126", 8126),
-            ("http://localhost:8126", 8126),
-            ("http://[::1]:8126", 8126),
-            ("http://127.0.0.1:8126/hassette", 8126),
-            ("http://127.0.0.1", 80),
-            ("https://localhost", 443),
-        ],
-        ids=["ipv4", "localhost", "ipv6", "path-prefix", "implicit-http-port", "implicit-https-port"],
-    )
-    def test_server_scoped_sources_sent_to_the_local_port(self, tmp_path: Path, server_url: str, port: int) -> None:
-        config = make_cli_config(data_dir=tmp_path, port=port, web_api_auth_token="web-api-token")
-        target = resolve_server_target(config, server_url_flag=server_url)
-        result = resolve_cli_auth_token(config, target)
-        assert result is not None
-        assert result.token == "web-api-token"
 
     @pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0", "::", "localhost"])
-    def test_zero_config_target_gets_the_data_dir_token_file(self, tmp_path: Path, host: str) -> None:
-        """The derived target takes its port from ``web_api.port``, so it always matches."""
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, host=host, port=9000)
+    def test_configured_web_api_token_file_is_not_read(self, tmp_path: Path, host: str) -> None:
+        token_path = tmp_path / "elsewhere" / "token"
+        token_path.parent.mkdir()
+        token_path.write_text("configured-file-token", encoding="utf-8")
+        config = make_cli_config(data_dir=tmp_path, host=host, web_api_token_file=token_path)
+        assert resolve_cli_auth_token(config, resolve_server_target(config)) is None
+
+    def test_cli_token_file_reads_the_servers_token_file_when_pointed_at_it(self, tmp_path: Path) -> None:
+        """The documented local setup: ``cli.token_file`` names ``<data_dir>/.web_api_token``."""
+        token_path = tmp_path / TOKEN_FILENAME
+        token_path.write_text("file-token", encoding="utf-8")
+        config = make_cli_config(data_dir=tmp_path, cli_token_file=token_path)
         result = resolve_attached_credential(config)
         assert result.token == "file-token"
 
-    def test_explicit_sources_apply_to_another_loopback_port(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "server_url", SERVER_TOKEN_TARGETS, ids=["derived", "ipv4-local-port", "localhost", "other-port", "remote"]
+    )
+    def test_cli_sources_apply_to_any_target(self, tmp_path: Path, server_url: str | None) -> None:
         flag_file = tmp_path / "flag-token"
         flag_file.write_text("flag-token", encoding="utf-8")
         config_file = tmp_path / "config-token-file"
         config_file.write_text("config-file-token", encoding="utf-8")
-        other_port = "http://127.0.0.1:18126"
 
-        config = make_cli_config(data_dir=tmp_path, web_api_auth_token="web-api-token")
-        target = resolve_server_target(config, server_url_flag=other_port)
+        config = make_cli_config(data_dir=tmp_path)
+        target = resolve_server_target(config, server_url_flag=server_url)
         flag_result = resolve_cli_auth_token(config, target, token_file_flag=flag_file)
         assert flag_result is not None
         assert flag_result.token == "flag-token"
 
         config = make_cli_config(data_dir=tmp_path, cli_token_file=config_file)
-        file_result = resolve_cli_auth_token(config, resolve_server_target(config, server_url_flag=other_port))
+        file_result = resolve_cli_auth_token(config, resolve_server_target(config, server_url_flag=server_url))
         assert file_result is not None
         assert file_result.token == "config-file-token"
 
         config = make_cli_config(data_dir=tmp_path, cli_auth_token="cli-token")
-        field_result = resolve_cli_auth_token(config, resolve_server_target(config, server_url_flag=other_port))
+        field_result = resolve_cli_auth_token(config, resolve_server_target(config, server_url_flag=server_url))
         assert field_result is not None
         assert field_result.token == "cli-token"
-
-    def test_all_credential_sources_declare_a_scope(self) -> None:
-        """A source added later cannot omit the classification the gate relies on."""
-        assert len(CREDENTIAL_SOURCES) > 0
-        for source in CREDENTIAL_SOURCES:
-            assert source.scope in ("cli", "server")
 
 
 # Resolved credentials name their source
@@ -374,32 +310,6 @@ class TestResolvedCredentialSource:
         assert "cli.auth_token" in result.source
         assert "HASSETTE__CLI__AUTH_TOKEN" in result.source
 
-    def test_web_api_auth_token_source_marks_it_as_local(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path, web_api_auth_token="web-api-token")
-        result = resolve_attached_credential(config)
-        assert "web_api.auth_token" in result.source
-        assert "this machine's instance" in result.source
-
-    def test_web_api_token_file_names_the_concrete_path(self, tmp_path: Path) -> None:
-        """A stale token file reads like a plain bad token unless the 401 names the file."""
-        token_path = tmp_path / TOKEN_FILENAME
-        token_path.write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path)
-        result = resolve_attached_credential(config)
-        assert "web_api.token_file" in result.source
-        assert str(token_path) in result.source
-
-    def test_configured_web_api_token_file_is_read_instead_of_data_dir(self, tmp_path: Path) -> None:
-        """The CLI reads the same file the server writes when ``web_api.token_file`` moves it."""
-        (tmp_path / TOKEN_FILENAME).write_text("data-dir-token", encoding="utf-8")
-        token_path = tmp_path / "elsewhere" / "token"
-        token_path.parent.mkdir()
-        token_path.write_text("configured-file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, web_api_token_file=token_path)
-        result = resolve_attached_credential(config)
-        assert result.token == "configured-file-token"
-        assert str(token_path) in result.source
-
 
 # --token-file vs cli.token_file failure modes — edge cases
 
@@ -413,11 +323,10 @@ class TestTokenFileFailureModes:
             resolve_cli_auth_token(config, target, token_file_flag=missing)
 
     def test_missing_cli_token_file_falls_through(self, tmp_path: Path) -> None:
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
         missing = tmp_path / "does-not-exist"
-        config = make_cli_config(data_dir=tmp_path, cli_token_file=missing)
+        config = make_cli_config(data_dir=tmp_path, cli_token_file=missing, cli_auth_token="cli-token")
         result = resolve_attached_credential(config)
-        assert result.token == "file-token"
+        assert result.token == "cli-token"
 
     def test_empty_token_file_flag_treated_as_no_credential(self, tmp_path: Path) -> None:
         empty_file = tmp_path / "empty-token"
@@ -446,19 +355,12 @@ class TestCredentialHeaderSafety:
         with pytest.raises(CredentialResolutionError, match=r"cli\.auth_token"):
             resolve_cli_auth_token(config, target)
 
-    def test_non_ascii_data_dir_token_file_raises_naming_path(self, tmp_path: Path) -> None:
-        (tmp_path / TOKEN_FILENAME).write_text("tökén", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path)
-        target = resolve_server_target(config)
-        with pytest.raises(CredentialResolutionError, match=TOKEN_FILENAME.replace(".", r"\.")):
-            resolve_cli_auth_token(config, target)
-
 
 # Server URL userinfo vs bearer token
 
 
 class TestUserinfoTokenConflict:
-    """Token-only behavior is pinned by ``TestCredentialScopeGate.test_cli_auth_token_sent_to_non_loopback_target``."""
+    """Token-only behavior is pinned by ``TestServerCredentialsNeverSent.test_cli_sources_apply_to_any_target``."""
 
     @pytest.mark.parametrize(
         "server_url",

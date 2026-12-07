@@ -3,13 +3,11 @@
 ## Configuration
 
 !!! warning "Upgrading from a previous version"
-    Three behaviors changed with this release, and all fail at runtime rather than at parse time — a script relying on any of them keeps running, but its behavior changes underneath it:
+    The CLI no longer reads `web_api.auth_token` or `web_api.token_file` for any target, including the instance on this machine. Those settings describe a server, and the CLI can't tell whether that server is the one answering. A Docker container publishing `web_api.port` on localhost keeps its own token in its own data directory.
 
-    - **`HASSETTE__WEB_API__HOST=<non-loopback-host> hassette status`** no longer sends `<data_dir>/.web_api_token`. That recipe pointed the CLI at a remote host while reading the *local* instance's token file. Replace it with `--server-url` plus `--token-file`, `cli.token_file`, or `HASSETTE__CLI__AUTH_TOKEN`.
-    - **`HASSETTE__WEB_API__AUTH_TOKEN`** no longer reaches a remote target. Set `HASSETTE__CLI__AUTH_TOKEN` instead.
-    - **A second instance on the same machine** no longer receives `web_api.auth_token` or `web_api.token_file`. Those sources now require a loopback target whose port equals `web_api.port`. Use `--token-file`, `cli.token_file`, or `HASSETTE__CLI__AUTH_TOKEN` for that instance.
+    Set `cli.token_file` to the server's token file once: `<data_dir>/.web_api_token`, or `web_api.token_file` if set. `HASSETTE__CLI__AUTH_TOKEN` works too.
 
-    A script relying on any of them now either starts failing with a 401, or — against a target with `auth_enabled = false` or a matching `trusted_proxies` entry — keeps succeeding without ever sending a credential.
+    A script that relied on the old fallback now fails with a 401. Against a target with `auth_enabled = false` or a matching `trusted_proxies` entry, it keeps succeeding without sending a credential.
 
 ### Discovery Order
 
@@ -44,7 +42,7 @@ An explicit `server_url` must include a scheme (`http://` or `https://`). It mus
 
     A remote instance that trusts the proxy in front of it needs no token. Its `trusted_proxies` entry skips the credential check (see [Web UI](../web-ui/index.md#enabling-and-accessing)).
 
-    `web_api.host` and `web_api.port` still supply a target when no `server_url` is set: `HASSETTE__WEB_API__HOST=192.0.2.1 hassette status` connects to `192.0.2.1`. That target receives no server-scoped credential (`web_api.auth_token`, `web_api.token_file`), so it needs a `cli.*` credential like any other remote target. Use `--server-url` for remote instances; `web_api.*` describes where the local server binds.
+    `web_api.host` and `web_api.port` still supply a target when no `server_url` is set: `HASSETTE__WEB_API__HOST=192.0.2.1 hassette status` connects to `192.0.2.1`. That target needs a `cli.*` credential like any other. Use `--server-url` for remote instances; `web_api.*` describes where the local server binds.
 
 ### Token
 
@@ -52,19 +50,25 @@ The access token (`HASSETTE__TOKEN`) is the long-lived HA token that `hassette r
 
 ### Web API Token
 
-The server's web API requires authentication for every request except three: the two health probes (`GET /api/health/live`, `GET /api/health/ready`) and `POST /api/auth/session` (see [Web UI](../web-ui/index.md)). The CLI attaches its credential automatically as `Authorization: Bearer <token>`, resolved from up to five sources. Which sources apply depends on the resolved target:
+The server's web API requires authentication for every request except three: the two health probes (`GET /api/health/live`, `GET /api/health/ready`) and `POST /api/auth/session` (see [Web UI](../web-ui/index.md)). The CLI attaches its credential as `Authorization: Bearer <token>`, resolved from three sources, highest precedence first:
 
-| Source | Scope | Applies to |
-|---|---|---|
-| `--token-file` | CLI | any target |
-| `cli.token_file` | CLI | any target |
-| `cli.auth_token` / `HASSETTE__CLI__AUTH_TOKEN` | CLI | any target |
-| `web_api.auth_token` / `HASSETTE__WEB_API__AUTH_TOKEN` | server | loopback target on `web_api.port` |
-| `web_api.token_file` (default `<data_dir>/.web_api_token`) | server | loopback target on `web_api.port` |
+1. `--token-file`
+2. `cli.token_file`
+3. `cli.auth_token` / `HASSETTE__CLI__AUTH_TOKEN`
 
-Precedence runs top to bottom: `--token-file` wins over `cli.token_file`, which wins over `cli.auth_token`, and so on.
+Each applies to any target, local or remote.
 
-`web_api.*` settings describe what the local instance accepts, not what a remote one does. `web_api.auth_token` is the value the running server checks incoming requests against; `web_api.token_file` is the file that server reads its token from, and writes on first start if it's missing or empty (`<data_dir>/.web_api_token` unless configured). Neither is meaningful for a different instance, so the CLI attaches them only when the resolved target is loopback (any `127.0.0.0/8` address, `::1`, `localhost`, or an IPv4-mapped form such as `::ffff:127.0.0.1`) and its port equals `web_api.port`. For any other target it skips both and falls back to a `cli.*` source. That includes a second instance on the same machine, which shares the host but listens on its own port. Against a non-loopback target with no `cli.*` credential configured, the CLI still sends the request rather than failing before the network call — a `trusted_proxies` deployment needs no bearer token at all, and a genuinely missing credential surfaces as a 401 naming the remedy (see [Common Errors](#common-errors)).
+The server keeps its own token in `web_api.token_file`, which defaults to `<data_dir>/.web_api_token`. The server reads that file on start, and writes it first if it's missing or empty. `web_api.auth_token` overrides the file. The CLI reads neither setting. They describe whichever server reads this machine's config, not necessarily the server answering the target. A Docker container publishing `web_api.port` on localhost has its own data directory and environment.
+
+To query the instance on this machine, point `cli.token_file` at its token file once:
+
+```toml
+--8<-- "pages/getting-started/snippets/cli_token_file_linux.toml"
+```
+
+That path is the Linux default. The [Quickstart](../getting-started/index.md#5-run-hassette) lists the macOS and Windows paths.
+
+With no `cli.*` credential, the CLI still sends the request rather than failing before the network call. A `trusted_proxies` deployment needs no bearer token at all. A genuinely missing credential surfaces as a 401 naming the remedy (see [Common Errors](#common-errors)).
 
 A `server_url` with `user:password@` userinfo conflicts with a resolved credential. The CLI sends userinfo as Basic authentication, and a request carries only one `Authorization` header. When both are present, the CLI exits with a usage error before sending anything (see [Common Errors](#common-errors)). Remove the userinfo from `server_url`, or remove the token setting.
 
@@ -225,60 +229,37 @@ The instance name is required and unique for every configured instance, and must
 
 **Authentication failure (401):**
 
-Every 401 names the credential the CLI actually sent — or says that none was attached — and the remedies that apply. Which of the four variants appears depends on what resolved.
+Every 401 names the credential the CLI actually sent, or says that none was attached, and the remedies that apply.
 
 A credential resolved and was rejected:
 
 ```text
-Error 401: Not authenticated (the credential sent came from web_api.token_file
-(/data/.web_api_token — this machine's instance), and it was rejected. Point the CLI at
+Error 401: Not authenticated (the credential sent came from cli.token_file
+(/home/me/.config/hassette/remote-token), and it was rejected. Point the CLI at
 the target's own credential with --token-file, cli.token_file, or
 HASSETTE__CLI__AUTH_TOKEN. See
 https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#web-api-token)
 ```
 
-The named source is the diagnosis. `web_api.token_file` and `web_api.auth_token` belong to *this machine's* instance, and they reach only a loopback target on `web_api.port`. When the source named is one of those, the instance answering that port doesn't accept the value. Its configured token and the CLI's copy disagree, or another process holds the port. Against a remote target this variant adds one caveat: a forward-auth proxy in front of the target can answer 401 itself, so the rejection is not necessarily Hassette's.
+The named source is the diagnosis: that file or value doesn't match the target's token. The target may have regenerated its token, or the credential belongs to another instance. Against a remote target this variant adds one caveat. A forward-auth proxy in front of the target can answer 401 itself, so the rejection is not necessarily Hassette's.
 
-Nothing resolved against the local instance:
+No credential resolved:
 
 ```text
-Error 401: Not authenticated (no credential was attached — nothing in the credential chain
-resolved to a usable value (--token-file, cli.token_file, cli.auth_token,
-web_api.auth_token, web_api.token_file). If one of those is configured, check that
-the file exists, is readable, and is not empty; otherwise, has hassette been started?
-Attach one with --token-file, cli.token_file, or HASSETTE__CLI__AUTH_TOKEN. See
+Error 401: Not authenticated (no credential was attached — none of the CLI's
+credential sources (--token-file, cli.token_file, cli.auth_token) resolved to a
+usable value. If one of those is configured, check that the file exists, is
+readable, and is not empty. The server keeps its token in <data_dir>/.web_api_token
+on the server's host (or web_api.token_file, if set); point cli.token_file at that
+file, or put its contents in HASSETTE__CLI__AUTH_TOKEN. See
 https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#web-api-token)
 ```
 
-Usually the server has not started yet — it writes its token file (`<data_dir>/.web_api_token` by default) on first start. A running server paired with this message means the CLI resolved a different `data_dir` or `web_api.token_file` than the server uses, which an explicit credential settles.
+The message names the whole chain rather than asserting which entries are unset. A `cli.token_file` that is missing, unreadable, or empty falls through silently, exactly like one that was never configured. Check the file before concluding the setting is absent.
 
-The message names the whole chain rather than asserting which entries are unset, because it cannot tell the difference: a `cli.token_file` or `web_api.token_file` that is missing, unreadable, or empty falls through to the next source silently, exactly like one that was never configured. Check the file before concluding the setting is absent.
+`<data_dir>` here is the server's, not the CLI's. A Docker container keeps its token in its own data volume (`/data/.web_api_token`), so copy the value out of the container onto the CLI's machine.
 
-Nothing resolved against another port on this machine:
-
-```text
-Error 401: Not authenticated (no credential was attached — server-scoped sources
-(web_api.auth_token, web_api.token_file) describe this machine's instance and are sent
-only to a loopback target on web_api.port, which this target's port does not match.
-Attach one with --token-file, cli.token_file, or HASSETTE__CLI__AUTH_TOKEN. See
-https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#web-api-token)
-```
-
-The target is a different instance from the one `web_api.port` describes, so the CLI withheld the local credential. Pass that instance's own token with `--token-file`, `cli.token_file`, or `HASSETTE__CLI__AUTH_TOKEN`. A port-mapped container is the same case when its published port differs from `web_api.port`.
-
-Nothing resolved against a remote target:
-
-```text
-Error 401: Not authenticated (no credential was attached to this remote request —
-server-scoped sources (web_api.auth_token, web_api.token_file) describe this
-machine's instance and are never sent to a remote target. Attach one locally with
---token-file, cli.token_file, or HASSETTE__CLI__AUTH_TOKEN — or, if this target sits
-behind a forward-auth proxy, configure trusted_proxies on the remote instance, which
-requires access to that host and a restart. See
-https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#web-api-token)
-```
-
-The resolved target is non-loopback and no `cli.*` credential was found, so `web_api.auth_token` and `web_api.token_file` were withheld — see [Web API Token](#web-api-token). Fix it locally with `--token-file`, `cli.token_file`, or `HASSETTE__CLI__AUTH_TOKEN`. Fixing it remotely means adding the proxy's address or CIDR — the peer address Hassette actually observes, not the CLI's own host — to `trusted_proxies` on the target instance (see [Letting CLI Traffic Through a Reverse Proxy](#letting-cli-traffic-through-a-reverse-proxy)). Keep that entry narrow: a broad range can let unintended peers on the same network skip the bearer-token check too.
+Against a remote target, this variant adds a second remedy: configure `trusted_proxies` on the remote instance. That entry is the proxy's address or CIDR, the peer address Hassette actually observes, not the CLI's own host (see [Letting CLI Traffic Through a Reverse Proxy](#letting-cli-traffic-through-a-reverse-proxy)). Keep it narrow: a broad range lets unintended peers on the same network skip the bearer-token check too.
 
 **Userinfo and token both configured:**
 
