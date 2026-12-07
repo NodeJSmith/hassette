@@ -19,6 +19,8 @@ from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent
 from hassette.models import states
 from hassette.schemas import NeedsRestartInfo
 from hassette.testing import AppConfigurationError, AppTestHarness, RecordingApi, wait_for
+from hassette.testing._harness import HassetteHarness
+from hassette.testing._harness_support import Timeouts
 from hassette.utils import date_utils
 
 if TYPE_CHECKING:
@@ -123,17 +125,72 @@ async def test_cleanup_on_aenter_failure():
         async def on_initialize(self) -> None:
             raise RuntimeError("Intentional failure during on_initialize")
 
-    # The RuntimeError is re-raised from on_initialize; the TimeoutError is the
-    # harness startup timeout from wait_for() in harness.py — NOT a drain timeout.
-    # Harness startup still uses a bare TimeoutError, so DrainTimeout is not the
-    # right exception to expect here.
-    with pytest.raises((RuntimeError, TimeoutError)):
+    with pytest.raises(RuntimeError, match="Intentional failure"):
         async with AppTestHarness(BrokenApp, config={"instance_name": "broken_app"}):
             pass  # Should not reach here
 
     # ContextVar should be reset to its pre-test state
     after = context.HASSETTE_INSTANCE.get(None)
     assert after is before, f"ContextVar leaked: before={before!r}, after={after!r}"
+
+
+class InitFailureError(Exception):
+    pass
+
+
+class InitFailsApp(App[SensorConfig]):
+    async def on_initialize(self) -> None:
+        raise InitFailureError("cover.garage_door is not configured")
+
+
+async def test_initialize_failure_raises_original_promptly():
+    """An ``on_initialize`` exception is raised from harness entry as itself, well before the readiness timeout."""
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    with pytest.raises(InitFailureError, match=r"cover\.garage_door") as exc_info:
+        async with AppTestHarness(InitFailsApp, config={"instance_name": "init_fails"}):
+            pass
+    elapsed = loop.time() - started
+
+    assert elapsed < Timeouts.WAIT_FOR_READY / 2, f"startup failure took {elapsed:.2f}s"
+    notes = exc_info.value.__notes__
+    assert any("InitFailsApp" in n and "init_fails" in n for n in notes), notes
+
+
+async def test_initialize_hang_still_times_out(monkeypatch: pytest.MonkeyPatch):
+    """An ``on_initialize`` that never returns still ends in the readiness ``TimeoutError``."""
+    harness_start = HassetteHarness.start
+
+    async def start_then_shorten_app_timeout(self: HassetteHarness) -> None:
+        # Shorten only the app's readiness wait; the harness's own services keep the full timeout.
+        await harness_start(self)
+        monkeypatch.setattr(Timeouts, "WAIT_FOR_READY", 0.2)
+
+    monkeypatch.setattr(HassetteHarness, "start", start_then_shorten_app_timeout)
+
+    class HangsApp(App[SensorConfig]):
+        async def on_initialize(self) -> None:
+            await asyncio.Event().wait()
+
+    with pytest.raises(TimeoutError, match="HangsApp"):
+        async with AppTestHarness(HangsApp, config={"instance_name": "hangs"}):
+            pass
+
+
+async def test_teardown_failure_does_not_mask_startup_failure(monkeypatch: pytest.MonkeyPatch):
+    """A teardown step that raises after a failed startup becomes a note on the startup failure, not its replacement."""
+
+    async def failing_shutdown(_app: App) -> None:
+        raise OSError("teardown broke")
+
+    monkeypatch.setattr(AppTestHarness, "_safe_app_shutdown", staticmethod(failing_shutdown))
+
+    with pytest.raises(InitFailureError) as exc_info:
+        async with AppTestHarness(InitFailsApp, config={"instance_name": "init_fails"}):
+            pass
+
+    assert any("OSError: teardown broke" in n for n in exc_info.value.__notes__), exc_info.value.__notes__
+    assert context.HASSETTE_INSTANCE.get(None) is None
 
 
 async def test_sequential_tests_dont_collide():
