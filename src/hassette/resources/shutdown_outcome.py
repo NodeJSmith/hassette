@@ -32,7 +32,7 @@ class ShutdownResult(IntEnum):
     """Every step ended normally. Tasks may still be named in ``still_running``."""
 
     FAILED = 1
-    """A shutdown hook raised, or ``cleanup()`` raised or was cut off at its bound, and has ended."""
+    """A shutdown hook raised, or ``cleanup()`` or an app's store close raised or overran its bound, and has ended."""
 
     TIMED_OUT = 2
     """A shutdown hook was cut off at its bound, and has ended."""

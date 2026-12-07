@@ -367,10 +367,10 @@ class AsyncStore:
     async def close(self) -> None:
         """Close both ``aiosqlite`` connections, attempting each even if the other fails.
 
-        Logs and propagates the first close failure rather than swallowing it: ``App.cleanup()`` relies on
-        that to distinguish a clean close from one that left a connection or background thread in
-        an unknown state, so ``_run_post_hook_shutdown_stage()`` records a ``FAILED`` shutdown
-        outcome instead of ``DONE`` for a store that never confirmed it closed. See
+        Logs and propagates the first close failure rather than swallowing it: ``App._shutdown_children()``
+        relies on that to distinguish a clean close from one that left a connection or background thread in
+        an unknown state, and records a ``FAILED`` shutdown outcome instead of ``DONE`` for a store that never
+        confirmed it closed. See
         ``close_connection_pair()`` for the close and cancellation mechanics.
         """
         await close_connection_pair(self, self.CONN_ATTRS, logger)
@@ -378,7 +378,8 @@ class AsyncStore:
     def force_close(self) -> None:
         """Synchronously stop both connections' background threads without the async close protocol.
 
-        Used by ``App._force_terminal()``, which cannot ``await`` anything. See
+        Used by ``App._force_terminal()``, which cannot ``await`` anything, and by ``App._shutdown_children()``
+        when a child's work may still be using the store. See
         ``stop_connection_sync()`` for why this is safe to call from a force-terminal path.
         """
         for attr in self.CONN_ATTRS:

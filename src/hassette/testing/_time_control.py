@@ -84,7 +84,9 @@ class TimeControlMixin:
     """Mixin providing time control helpers for ``AppTestHarness``.
 
     Depends on the host providing ``_harness``, ``_exit_stack``, and ``require_harness``
-    — declared as class-level annotations below, satisfied by ``AppTestHarness``.
+    — declared as class-level annotations below, satisfied by ``AppTestHarness``. The host must also
+    register ``_release_freeze_time`` on its exit stack, ordered to unwind after the app's shutdown
+    (``AppTestHarness._setup`` does), or a frozen clock and the process-global lock outlive it.
     """
 
     # Provided by AppTestHarness; declared here for type narrowing within the mixin.
@@ -102,10 +104,9 @@ class TimeControlMixin:
     def __init__(self) -> None:
         # Time control state (set by freeze_time). AppTestHarness.__init__ sets these
         # directly without calling super().__init__() — this __init__ exists only as a
-        # safety net if TimeControlMixin is ever used standalone.
+        # safety net if TimeControlMixin is ever used standalone (the host still registers the release).
         self._test_clock: _TestClock | None = None
         self._time_patcher: list[object] | None = None
-        self._time_patcher_registered: bool = False
         self._freeze_time_lock_held: bool = False
 
     def _stop_time_patchers(self) -> None:
@@ -119,7 +120,10 @@ class TimeControlMixin:
             self._time_patcher = None
 
     def _release_freeze_time(self) -> None:
-        """Stop time patchers and release the process-global freeze_time lock."""
+        """Stop time patchers and release the process-global freeze_time lock.
+
+        See the class docstring for who registers it. A no-op when nothing is frozen.
+        """
         self._stop_time_patchers()
         if self._freeze_time_lock_held:
             FREEZE_TIME_LOCK.release()
@@ -131,7 +135,7 @@ class TimeControlMixin:
         Patches ``hassette.utils.date_utils.now`` to return the frozen time.
         Idempotent — calling again replaces the frozen time (stops old patchers first).
 
-        The patchers are automatically stopped when the harness exits via the exit stack.
+        The patchers are stopped when the harness exits, after the app has shut down.
         A process-global lock prevents concurrent harnesses from silently corrupting
         each other's frozen clock. If another harness already holds the lock, a
         ``RuntimeError`` is raised immediately.
@@ -159,13 +163,6 @@ class TimeControlMixin:
                     "time-controlling tests must be isolated (e.g., separate xdist workers)."
                 )
             self._freeze_time_lock_held = True
-
-        # Register teardown BEFORE starting patchers — if p.start() raises, the
-        # lock is still released on exit. Only register once; subsequent freeze_time
-        # calls reuse this callback.
-        if not self._time_patcher_registered:
-            self._exit_stack.callback(self._release_freeze_time)
-            self._time_patcher_registered = True
 
         # Stop existing patchers if active (idempotent re-freeze)
         self._stop_time_patchers()

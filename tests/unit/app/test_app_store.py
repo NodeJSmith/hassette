@@ -3,19 +3,24 @@
 Verifies:
 - store_key defaults to `{app_key}/{instance_name}` and can be overridden via AppManifest.store_key
 - different instance names produce different store directories/db paths
-- App.cleanup() closes the store, and propagates a close() exception rather than swallowing it
+- the store closes after the app's children stop (not in cleanup()), bounded, with a close failure making the
+  outcome FAILED; it is force-closed instead when a child's work may still be running
 - the framework-owned _framework_before_hooks() step initializes the store for App and AppSync
 - default_store_ttl resolution chain: class attribute -> HassetteConfig.default_store_ttl -> None
 """
 
+import asyncio
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+import hassette.app.app as app_module
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
 from hassette.config.classes import AppManifest
+from hassette.resources.base import Resource
+from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
 from hassette.store import AsyncStore
 from tests.support.factories import make_app, make_sync_executor
 from tests.support.fixtures import TEST_SYNC_EXECUTOR_SHUTDOWN_TIMEOUT_SECONDS
@@ -83,27 +88,82 @@ class TestInstanceScopedStoreDirectories:
         assert app1.store.db_path == tmp_path / "kitchen_lights" / "garage" / "store" / "store.db"
 
 
-class TestCleanupClosesStore:
-    async def test_cleanup_closes_store(self, tmp_path: Path) -> None:
+class TestStoreClosesAfterChildren:
+    @pytest.fixture
+    def app(self, tmp_path: Path) -> App:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
         app = make_app(hassette=hassette)
         app.store.close = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
+        app.store.force_close = Mock()  # pyright: ignore[reportAttributeAccessIssue]
+        return app
 
+    async def test_cleanup_leaves_the_store_open(self, app: App) -> None:
+        """cleanup() runs before the children stop, so it must not close a store their work may still use."""
         await app.cleanup()
 
+        app.store.close.assert_not_awaited()  # pyright: ignore[reportAttributeAccessIssue]
+
+    async def test_restart_safe_children_close_the_store_gracefully(
+        self, app: App, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        children_outcome = ShutdownOutcome()
+        monkeypatch.setattr(Resource, "_shutdown_children", AsyncMock(return_value=children_outcome))
+
+        assert await app._shutdown_children() is children_outcome
         app.store.close.assert_awaited_once()  # pyright: ignore[reportAttributeAccessIssue]
+        app.store.force_close.assert_not_called()  # pyright: ignore[reportAttributeAccessIssue]
 
-    async def test_cleanup_propagates_store_close_exception(self, tmp_path: Path) -> None:
-        """cleanup() must not swallow a store close failure -- the shutdown coordinator's
-        catch-all (_run_post_hook_shutdown_stage()) needs it to record a FAILED outcome rather
-        than a clean teardown for a store that never confirmed it closed.
-        """
-        hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
-        app = make_app(hassette=hassette)
-        app.store.close = AsyncMock(side_effect=RuntimeError("store close boom"))  # pyright: ignore[reportAttributeAccessIssue]
+    async def test_children_with_work_still_running_force_close_the_store(
+        self, app: App, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        children_outcome = ShutdownOutcome(still_running=("job",))
+        monkeypatch.setattr(Resource, "_shutdown_children", AsyncMock(return_value=children_outcome))
 
-        with pytest.raises(RuntimeError, match="store close boom"):
-            await app.cleanup()
+        assert await app._shutdown_children() is children_outcome
+        app.store.force_close.assert_called_once_with()  # pyright: ignore[reportAttributeAccessIssue]
+        app.store.close.assert_not_awaited()  # pyright: ignore[reportAttributeAccessIssue]
+
+    async def test_a_raising_child_shutdown_force_closes_the_store(
+        self, app: App, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(Resource, "_shutdown_children", AsyncMock(side_effect=asyncio.CancelledError))
+
+        with pytest.raises(asyncio.CancelledError):
+            await app._shutdown_children()
+        app.store.force_close.assert_called_once_with()  # pyright: ignore[reportAttributeAccessIssue]
+
+    async def test_a_store_close_failure_is_reported_and_fails_the_outcome(
+        self, app: App, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(Resource, "_shutdown_children", AsyncMock(return_value=ShutdownOutcome()))
+        close_error = RuntimeError("store close boom")
+        app.store.close = AsyncMock(side_effect=close_error)  # pyright: ignore[reportAttributeAccessIssue]
+        report = Mock()
+        monkeypatch.setattr(app.hassette, "report_failure", report)
+
+        outcome = await app._shutdown_children()
+
+        assert outcome.result is ShutdownResult.FAILED
+        assert outcome.is_restart_safe
+        report.assert_called_once_with(app, close_error)
+
+    async def test_a_store_close_overrunning_its_bound_fails_the_outcome(
+        self, app: App, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(Resource, "_shutdown_children", AsyncMock(return_value=ShutdownOutcome()))
+        monkeypatch.setattr(app_module, "CLEANUP_SECONDS", 0.01)
+
+        async def hangs() -> None:
+            await asyncio.Event().wait()
+
+        app.store.close = hangs  # pyright: ignore[reportAttributeAccessIssue]
+        monkeypatch.setattr(app.hassette, "report_failure", Mock())
+
+        outcome = await app._shutdown_children()
+
+        assert outcome.result is ShutdownResult.FAILED
+        assert outcome.reason is not None
+        assert "store close timed out" in outcome.reason
 
 
 class TestAppSyncStoreInitialization:

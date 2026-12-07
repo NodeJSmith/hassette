@@ -53,3 +53,22 @@ async def test_store_seed_rejects_an_unserializable_value():
     with pytest.raises(TypeError, match="'bad'"):
         async with AppTestHarness(QuietApp, config={"instance_name": "quiet"}, store={"bad": Plain()}):
             pass
+
+
+async def test_store_stays_open_until_the_apps_children_have_stopped():
+    """The store closes after the Scheduler and Bus stop, so work still running while they stop can use it (#4677)."""
+    reads: list[object] = []
+
+    async with AppTestHarness(QuietApp, config={"instance_name": "quiet"}, store={"key": "value"}) as harness:
+        app = harness.app
+        scheduler_on_shutdown = app.scheduler.on_shutdown
+
+        # The Scheduler's on_shutdown runs while the app's children stop, after the app's cleanup(). Reading the
+        # store there stands in for a job still running at that point: a store closed too early makes it raise.
+        async def reads_store_while_scheduler_stops() -> None:
+            reads.append(await app.store.get("key"))
+            await scheduler_on_shutdown()
+
+        app.scheduler.on_shutdown = reads_store_while_scheduler_stops
+
+    assert reads == ["value"]
