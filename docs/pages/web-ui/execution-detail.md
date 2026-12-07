@@ -22,7 +22,7 @@ A trigger section appears for executions that carry trigger data. It shows the t
 
 ## Error or Outcome
 
-Failed executions show the full Python traceback in a dedicated viewer. Failures with no captured traceback, such as dependency-injection errors, show the error type and message instead. Timed-out and cancelled executions show a single duration line ("exceeded 5s budget", "cancelled after 2s") and no traceback. The framework doesn't capture a traceback for these outcomes. Successful executions show a single line: a green status shape and the elapsed duration.
+Failed executions show the full Python traceback in a dedicated viewer. Failures with no captured traceback, such as dependency-injection errors, show the error type and message instead. Timed-out and cancelled executions show a single duration line ("exceeded 5.0s budget", "cancelled after 2.0s") and no traceback. The framework doesn't capture a traceback for these outcomes. Successful executions show a single line: a green status shape and the elapsed duration.
 
 Skipped executions get their own label instead of a duration — a scheduled job whose `where=` predicate returned `False` never ran, so there's no elapsed time to show.
 
