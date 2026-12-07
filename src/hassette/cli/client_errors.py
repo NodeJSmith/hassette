@@ -17,11 +17,11 @@ from rich.markup import escape
 import hassette.cli.output as cli_output
 from hassette.cli.target import (
     CLI_AUTH_TOKEN_ENV,
-    SERVER_SCOPE_QUALIFIER,
     SOURCE_CLI_TOKEN_FILE,
     SOURCE_TOKEN_FILE_FLAG,
     credential_source_names,
 )
+from hassette.web.auth.tokens import TOKEN_FILENAME
 
 EXIT_FAILURE = 1
 """Exit code for an HTTP error, a malformed response, or a usage error."""
@@ -40,6 +40,12 @@ CLI_AUTH_REMEDIES = f"{SOURCE_TOKEN_FILE_FLAG}, {SOURCE_CLI_TOKEN_FILE}, or {CLI
 Built from the same identifiers the resolvers use so a renamed setting cannot leave this
 remedy naming a knob that no longer exists."""
 
+SERVER_TOKEN_LOCATION = f"<data_dir>/{TOKEN_FILENAME} on the server's host (or web_api.token_file, if set)"
+"""Where a server keeps the token it generated, as a template rather than a resolved path.
+
+The CLI never reads that file itself, because this machine's ``data_dir`` need not be the
+target server's (a Docker container has its own), so resolving it here would name the wrong file."""
+
 
 @dataclass(frozen=True)
 class ErrorContext:
@@ -51,8 +57,6 @@ class ErrorContext:
         display_url: The target URL as shown to the operator.
         is_loopback: The target is on this machine; suppresses the ``Target:`` line and selects
             the 401 wording.
-        is_local_instance: ``is_loopback``, and the target's port is also ``web_api.port``, so
-            server-scoped credential sources applied to it.
         insecure_from_config: TLS verification is off because of ``cli.verify_ssl`` in config,
             not an explicit flag on this invocation — a silent, durable opt-out worth warning about.
         credential_source_label: Where the attached credential came from, or ``None`` when no
@@ -63,7 +67,6 @@ class ErrorContext:
     debug_mode: bool
     display_url: str
     is_loopback: bool
-    is_local_instance: bool
     insecure_from_config: bool
     credential_source_label: str | None
 
@@ -78,18 +81,15 @@ class ErrorContext:
     def auth_failure_hint(self) -> str:
         """Explain a 401 in terms of the credential this invocation actually sent.
 
-        A 401 with no context leaves three different failures looking identical: no credential
-        exists, a credential exists but belongs to a *different* instance, or the target is
-        simply not running yet. Naming the resolved source separates them.
+        A 401 with no context leaves two different failures looking identical: no credential
+        was attached, or one was attached but belongs to a *different* instance. Naming the
+        resolved source separates them.
 
-        Four branches, in the order they are tested:
+        Two branches, in the order they are tested:
 
         - a credential resolved: names the source and says it was rejected
-        - none resolved, local instance: lists the chain that came up empty, then asks whether
-          hassette has been started
-        - none resolved, another loopback port: explains why server-scoped sources were withheld
-        - none resolved, remote: explains why server-scoped sources were withheld, and adds the
-          remote-side ``trusted_proxies`` remedy
+        - none resolved: lists the chain that came up empty and says where the server keeps its
+          token; a remote target also gets the remote-side ``trusted_proxies`` remedy
 
         Returns:
             The parenthetical appended to the server's own 401 detail.
@@ -115,38 +115,27 @@ class ErrorContext:
                 )
             sentences.append(f"See {CLI_AUTH_DOCS_URL}")
             return " ".join(sentences)
-        if self.is_local_instance:
-            # Nothing resolved — distinguish this from "token was wrong" so the operator isn't
-            # left guessing why an unauthenticated request failed. Phrased as an outcome rather
-            # than a claim about configuration: a configured cli.token_file that is missing,
-            # unreadable, or empty falls through to the next source silently, so "unset" and
-            # "configured but unusable" are indistinguishable from here.
-            return (
-                "no credential was attached — nothing in the credential chain resolved to a usable "
-                f"value ({credential_source_names()}). If one of those is configured, check that the "
-                "file exists, is readable, and is not empty; otherwise, has hassette been started? "
-                f"Attach one with {CLI_AUTH_REMEDIES}. See {CLI_AUTH_DOCS_URL}"
+        # Nothing resolved — distinguish this from "token was wrong" so the operator isn't left
+        # guessing why an unauthenticated request failed. Phrased as an outcome rather than a
+        # claim about configuration: a configured cli.token_file that is missing, unreadable, or
+        # empty falls through to the next source silently, so "unset" and "configured but
+        # unusable" are indistinguishable from here.
+        sentences = [
+            f"no credential was attached — none of the CLI's credential sources ({credential_source_names()}) "
+            "resolved to a usable value. If one of those is configured, check that the file exists, "
+            "is readable, and is not empty.",
+            f"The server keeps its token in {SERVER_TOKEN_LOCATION}; point {SOURCE_CLI_TOKEN_FILE} at that "
+            f"file, or put its contents in {CLI_AUTH_TOKEN_ENV}.",
+            "A server with web_api.auth_token set never writes that file; put the configured value in "
+            f"{CLI_AUTH_TOKEN_ENV} instead.",
+        ]
+        if not self.is_loopback:
+            sentences.append(
+                "If this target sits behind a forward-auth proxy, configuring trusted_proxies on the "
+                "remote instance also works, which requires access to that host and a restart."
             )
-        if self.is_loopback:
-            # The local token file may be perfectly valid, so advice to check it would mislead:
-            # the resolver withheld it because it belongs to a different port.
-            return (
-                "no credential was attached — server-scoped sources "
-                f"({credential_source_names(scope='server')}) describe {SERVER_SCOPE_QUALIFIER} and "
-                "are sent only to a loopback target on web_api.port, which this target's port does "
-                f"not match. Attach one with {CLI_AUTH_REMEDIES}. See {CLI_AUTH_DOCS_URL}"
-            )
-        # A server-scoped credential source was suppressed for this remote target —
-        # separate the remedies by where they apply, since one is local (attach a
-        # credential) and the other is remote (reconfigure the instance being queried).
-        return (
-            "no credential was attached to this remote request — server-scoped sources "
-            f"({credential_source_names(scope='server')}) describe {SERVER_SCOPE_QUALIFIER} "
-            f"and are never sent to a remote target. Attach one locally with {CLI_AUTH_REMEDIES} — or, "
-            "if this target sits behind a forward-auth proxy, configure trusted_proxies on the "
-            "remote instance, which requires access to that host and a restart. "
-            f"See {CLI_AUTH_DOCS_URL}"
-        )
+        sentences.append(f"See {CLI_AUTH_DOCS_URL}")
+        return " ".join(sentences)
 
     def handle_http_error(self, response: httpx.Response) -> NoReturn:
         """Print HTTP error and exit with code 1."""

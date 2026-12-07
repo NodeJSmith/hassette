@@ -28,7 +28,8 @@ from pydantic import SecretStr
 
 from hassette.cli.client import HassetteCLIClient
 from hassette.config.config import HassetteConfig
-from hassette.config.models import AppsConfig, LifecycleConfig, WebApiConfig
+from hassette.config.models import AppsConfig, CliConfig, LifecycleConfig, WebApiConfig
+from hassette.web.auth.tokens import TOKEN_FILENAME
 
 from .conftest import (
     HA_TOKEN,
@@ -62,13 +63,16 @@ def _web_config_with_bus_app(ha_url: str, tmp_path: Path) -> tuple[SystemTestCon
     light.kitchen_lights — gives us an app with real listeners for filter tests.
     """
     port = free_port()
+    data_dir = tmp_path / "data"
 
     config = SystemTestConfig(
         base_url=ha_url,
         token=SecretStr(HA_TOKEN),
-        data_dir=tmp_path / "data",
+        data_dir=data_dir,
         apps=AppsConfig.model_validate({"directory": SYSTEM_APPS_DIR, **app_entries(SYSTEM_APPS_DIR)}),
         web_api=WebApiConfig(run=True, port=port),
+        # The server generates this token on start; the CLI reads it only through a cli.* source.
+        cli=CliConfig(token_file=data_dir / TOKEN_FILENAME),
         lifecycle=LifecycleConfig(startup_timeout_seconds=HASSETTE_STARTUP_TIMEOUT_SECONDS),
     )
     return config, f"http://127.0.0.1:{port}"

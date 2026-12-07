@@ -64,7 +64,31 @@ Hassette logs each startup step. Two lines matter:
 --8<-- "pages/getting-started/snippets/run_output.txt"
 ```
 
-The `Connected to Home Assistant` line confirms your URL and token work. The `Hello from Hassette!` line comes from your `on_initialize` method. If you change the `greeting` field in `MyAppConfig` and restart, you see your new text. Open a second terminal to check on the running instance:
+The `Connected to Home Assistant` line confirms your URL and token work. The `Hello from Hassette!` line comes from your `on_initialize` method. If you change the `greeting` field in `MyAppConfig` and restart, you see your new text.
+
+The `hassette` query commands talk to Hassette's own web API, not Home Assistant. That API has a token of its own, and `HASSETTE__TOKEN` is not it. On first start, Hassette wrote that token to `<data_dir>/.web_api_token`. `<data_dir>` is the directory where Hassette keeps its own files, such as its database. Tell the CLI where to find the token by adding a `[hassette.cli]` section to `hassette.toml`:
+
+=== "Linux"
+
+    ```toml
+    --8<-- "pages/getting-started/snippets/cli_token_file_linux.toml"
+    ```
+
+=== "macOS"
+
+    ```toml
+    --8<-- "pages/getting-started/snippets/cli_token_file_macos.toml"
+    ```
+
+=== "Windows"
+
+    ```toml
+    --8<-- "pages/getting-started/snippets/cli_token_file_windows.toml"
+    ```
+
+On Linux, if a `/data` directory exists and you haven't set `data_dir`, Hassette writes the token to `/data/.web_api_token`, so use that path. If you changed `data_dir` or set `web_api.token_file`, point `token_file` at that file instead. If you set `web_api.auth_token`, Hassette writes no file: put the same value in `auth_token` under `[hassette.cli]` instead. The CLI never looks for the server's token on its own. It can't tell whether the server answering is the one that wrote the file.
+
+Open a second terminal in `my-hassette/` to check on the running instance:
 
 ```bash
 hassette status
@@ -96,7 +120,7 @@ hassette app
 
 `websocket_connected: true` confirms the Home Assistant connection. `my_app` shows `running`. `Invocations/1h` counts how many times your app's handlers have fired in the last hour. Zero is normal — the app logs a greeting at startup but does not react to anything in Home Assistant yet. The next guide covers that.
 
-Those commands query Hassette's own web API, not Home Assistant. That API has a credential of its own, and `HASSETTE__TOKEN` is not it. On first start, Hassette wrote a separate token to `<data_dir>/.web_api_token` (or to `web_api.token_file`, if you set it). `<data_dir>` is the directory where Hassette keeps its own files, such as its database. The CLI finds that file and uses it automatically, which is why the commands above needed no setup. Point the CLI at a *different* instance — a remote host, or a second instance on this machine — and it needs that instance's token instead. See [CLI Configuration: Web API Token](../cli/configuration.md#web-api-token) for how to supply one. An `Error 401` names the credential the CLI sent and what to do about it.
+To query a *different* instance — a remote host, a Docker container, or a second instance on this machine — point the CLI at that instance's token instead. See [CLI Configuration: Web API Token](../cli/configuration.md#web-api-token) for how to supply one. An `Error 401` names the credential the CLI sent and what to do about it.
 
 ## 6. Open the dashboard
 

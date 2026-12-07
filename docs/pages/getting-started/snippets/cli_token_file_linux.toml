@@ -1,0 +1,2 @@
+[hassette.cli]
+token_file = "~/.local/share/hassette/v0/.web_api_token"
