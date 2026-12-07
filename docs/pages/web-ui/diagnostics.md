@@ -36,7 +36,8 @@ Service states update live over the WebSocket connection. When the connection dr
 ## Boot issues
 
 The boot issues panel appears only when startup produced warnings or errors. Errors come
-from apps that failed to import or failed config validation. Warnings flag an app excluded by
+from apps with a failed instance, whether it failed to import, failed config validation, or
+raised during startup. Warnings flag an app excluded by
 `hassette run --app`, or autostart apps still waiting on Home Assistant. Issues sort errors-first,
 each with a label and detail text. A clean startup renders no panel; the stats strip's
 zero is the confirmation.
