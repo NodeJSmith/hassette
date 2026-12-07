@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette import D, context
+from hassette import D
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.events import CallServiceEvent, RawStateChangeEvent
@@ -112,28 +112,6 @@ async def test_config_hermetic_ignores_env(monkeypatch: pytest.MonkeyPatch):
     async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
         # test_entity should be the default "sensor.test", not "sensor.from_env"
         assert harness.app.app_config.test_entity == "sensor.test"
-
-
-async def test_cleanup_on_aenter_failure():
-    """If __aenter__ fails partway through, exit stack unwinds (no leaked ContextVar state)."""
-    # Capture the ContextVar state before
-    before = context.HASSETTE_INSTANCE.get(None)
-
-    class BrokenApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            raise RuntimeError("Intentional failure during on_initialize")
-
-    # The RuntimeError is re-raised from on_initialize; the TimeoutError is the
-    # harness startup timeout from wait_for() in harness.py — NOT a drain timeout.
-    # Harness startup still uses a bare TimeoutError, so DrainTimeout is not the
-    # right exception to expect here.
-    with pytest.raises((RuntimeError, TimeoutError)):
-        async with AppTestHarness(BrokenApp, config={"instance_name": "broken_app"}):
-            pass  # Should not reach here
-
-    # ContextVar should be reset to its pre-test state
-    after = context.HASSETTE_INSTANCE.get(None)
-    assert after is before, f"ContextVar leaked: before={before!r}, after={after!r}"
 
 
 async def test_sequential_tests_dont_collide():

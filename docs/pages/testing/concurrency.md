@@ -14,7 +14,7 @@ Two isolation mechanisms protect test state. Each targets a different scope.
 --8<-- "pages/testing/snippets/testing_drain_exceptions.py"
 ```
 
-Harness startup timeouts raise `TimeoutError`, not a `DrainFailure` subclass. A startup timeout fires when `on_initialize()` exceeds its deadline. [Test Harness Reference](harness.md) covers startup lifecycle.
+Harness startup timeouts raise `TimeoutError`, not a `DrainFailure` subclass. A startup timeout fires when `on_initialize()` doesn't finish by its deadline; an `on_initialize()` that raises surfaces its own exception instead. [Test Harness Reference](harness.md) covers startup lifecycle.
 
 ## Same-Class Concurrency (Always Applies)
 

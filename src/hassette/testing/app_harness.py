@@ -16,6 +16,7 @@ Typical usage::
 See design/specs/025-end-user-test-utils/design.md for architecture details.
 """
 
+import asyncio
 import contextlib
 import inspect
 import re
@@ -28,7 +29,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 import pydantic
-from hassette_wire import ResourceStatus
 from pydantic import BaseModel
 from pydantic_settings.sources import InitSettingsSource
 
@@ -39,6 +39,7 @@ from hassette.app.utils import get_app_config_class
 from hassette.bus import Bus
 from hassette.config.classes import AppManifest
 from hassette.core.failure_report import describe_exception
+from hassette.exceptions import ResourceFailedError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import start
 from hassette.scheduler import Scheduler
@@ -46,7 +47,7 @@ from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing._factories import make_state_dict
 from hassette.testing._harness import HassetteHarness
-from hassette.testing._harness_support import Timeouts, wait_for
+from hassette.testing._harness_support import Timeouts
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import SimulationMixin
 from hassette.testing._time_control import TimeControlMixin
@@ -223,8 +224,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     lifecycle hook or error handler that raised, a task whose exception nobody retrieved) and, when the
     ``async with`` block exits cleanly, raises the first one. Each other failure is attached to it as a note.
     A failure that isn't an ``Exception`` (``pytest.fail()``'s) is raised in preference. When the block itself
-    raised, its exception propagates with each collected failure attached as a note. Framework services'
-    failures are logged, never raised.
+    raised, its exception propagates with each collected failure attached as a note. A teardown failure is
+    attached the same way to a startup or block failure that's already propagating; otherwise it raises as
+    itself. Framework services' failures are logged, never raised.
 
     Note:
         Holds no shared mutable state. Each harness synthesizes its own manifest
@@ -279,11 +281,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         try:
             await self._setup(exit_stack)
         except BaseException as exc:
-            try:
-                await exit_stack.aclose()
-            finally:
-                self._exit_stack = None
-                attach_failure_notes(exc, self.app_failures())
+            await self._unwind(exc)
             raise
 
         return self
@@ -372,13 +370,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         # Wrapped to prevent shutdown exceptions from masking the original test failure.
         exit_stack.push_async_callback(self._safe_app_shutdown, app)
 
-        # Start the app lifecycle
-        start(app)
-        await wait_for(
-            lambda: app.status == ResourceStatus.RUNNING,
-            desc=f"{app.class_name} RUNNING",
-            timeout=Timeouts.WAIT_FOR_READY,
-        )
+        await start_app(app)
         # The lifecycle commits an instance's declared entities once initialize() has finished (so after the app
         # resource reaches RUNNING, as here) and before the registry's RUNNING write, which the harness doesn't have.
         # The harness starts the app directly, so it commits here.
@@ -413,23 +405,41 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         """Tear down (LIFO), then raise the app's collected failures; see the class docstring."""
         if self._exit_stack is None:
             return
-        try:
-            await self._exit_stack.__aexit__(exc_type, exc, tb)
-        except BaseException as teardown_exc:
-            attach_failure_notes(teardown_exc, self.app_failures())
-            raise
-        finally:
-            self._exit_stack = None
-
-        failures = self.app_failures()
+        await self._unwind(exc)
         if exc is not None:
-            attach_failure_notes(exc, failures)
             return
+        failures = self.app_failures()
         if not failures:
             return
         primary = next((f for f in failures if not isinstance(f, Exception)), failures[0])
         attach_failure_notes(primary, [f for f in failures if f is not primary])
         raise primary
+
+    async def _unwind(self, exc: BaseException | None) -> None:
+        """Close the exit stack (LIFO teardown), then attach the app's collected failures as notes.
+
+        ``exc`` is the startup or test-body failure already propagating, if any. It stays the failure the test
+        sees: a teardown ``Exception`` becomes a note on it instead of replacing it. A teardown cancellation or
+        interrupt still propagates. With no ``exc``, a teardown failure raises as itself.
+        """
+        exit_stack, self._exit_stack = self._exit_stack, None
+        if exit_stack is None:
+            return
+        try:
+            if exc is None:
+                await exit_stack.aclose()
+            else:
+                await exit_stack.__aexit__(type(exc), exc, exc.__traceback__)
+        except Exception as teardown_exc:
+            if exc is None:
+                attach_failure_notes(teardown_exc, self.app_failures())
+                raise
+            add_note(exc, f"AppTestHarness teardown also failed: {describe_exception(teardown_exc)}")
+        except BaseException as teardown_exc:
+            attach_failure_notes(teardown_exc, self.app_failures())
+            raise
+        if exc is not None:
+            attach_failure_notes(exc, self.app_failures())
 
     @property
     def app(self) -> AppType:
@@ -575,10 +585,48 @@ def has_app_ancestor(resource: Resource) -> bool:
     return False
 
 
+async def start_app(app: App) -> None:
+    """Start ``app`` and wait for its initialization attempt to finish.
+
+    Waits on the attempt's own task rather than polling for RUNNING, so a failed ``on_initialize`` raises at once.
+
+    Raises:
+        BaseException: The exception the app's initialization raised (``ResourceFailedError.original``), with a
+            note naming the app. Raised as itself so ``pytest.raises(TheAppsError)`` matches.
+        TimeoutError: The attempt didn't finish within ``Timeouts.WAIT_FOR_READY``. It keeps running; harness
+            teardown shuts the app down.
+    """
+    attempt = start(app)
+    if attempt is None:
+        # start() returns None only when called off the loop thread, where it redispatches and can't be joined.
+        raise RuntimeError("AppTestHarness must start the app on the event loop thread")
+    try:
+        # Shielded: a timeout ends the wait, not the attempt, which teardown's shutdown then handles.
+        await asyncio.wait_for(asyncio.shield(attempt), timeout=Timeouts.WAIT_FOR_READY)
+        return
+    except TimeoutError:
+        raise TimeoutError(
+            f"Timed out waiting for {app.class_name} to finish initializing after {Timeouts.WAIT_FOR_READY}s"
+        ) from None
+    except ResourceFailedError as exc:
+        failure = exc.original
+    # Raised outside the except block so the app's exception keeps its own __cause__/__context__.
+    add_note(
+        failure,
+        f"AppTestHarness: {app.class_name} (app_key={app.app_key!r}, instance={app.instance_name!r})"
+        " failed during startup",
+    )
+    raise failure
+
+
+def add_note(exc: BaseException, note: str) -> None:
+    """``exc.add_note(note)``, skipped for an exception that can't take one (frozen or slotted)."""
+    with contextlib.suppress(Exception):
+        exc.add_note(note)
+
+
 def attach_failure_notes(exc: BaseException, failures: list[BaseException]) -> None:
     """Add a note to ``exc`` naming each other collected failure, so none is hidden behind it."""
     for failure in failures:
         if failure is not exc:
-            # A frozen or slotted exception can't take a note; the failure still raises without it.
-            with contextlib.suppress(Exception):
-                exc.add_note(f"Also failed in the app under test: {describe_exception(failure)}")
+            add_note(exc, f"Also failed in the app under test: {describe_exception(failure)}")
