@@ -1,8 +1,12 @@
 """Interruptible thread-pool executor primitive.
 
-Ported from Home Assistant's ``homeassistant.util.thread`` and
-``homeassistant.util.executor``, with one adaptation: the shutdown join/interrupt
-budget is a ``timeout: float`` parameter rather than a hard-coded module constant.
+Ported from Home Assistant's ``homeassistant.util.thread`` and ``homeassistant.util.executor``, with three
+adaptations:
+
+- The shutdown join/interrupt budget is a ``timeout: float`` parameter on ``shutdown()`` and
+  ``join_threads_or_timeout()``, instead of HA's module constant ``EXECUTOR_SHUTDOWN_TIMEOUT``.
+- ``InterruptibleThreadPoolExecutor.surviving_threads()`` reports the worker threads still alive.
+- ``log_thread_running_at_shutdown`` logs a thread with no Python frame without a stack.
 
 This module has **no Hassette imports** — it is a standalone primitive that can be
 unit-tested in complete isolation from the rest of the framework.
@@ -28,13 +32,14 @@ _JOIN_ATTEMPTS = 10
 # Maximum number of attempts on which straggler stacks are logged (to avoid log spam).
 _MAX_LOG_ATTEMPTS = 2
 
-DEFAULT_SHUTDOWN_TIMEOUT_SECONDS = 10.0  # HA's EXECUTOR_SHUTDOWN_TIMEOUT
+# HA's EXECUTOR_SHUTDOWN_TIMEOUT.
+DEFAULT_SHUTDOWN_TIMEOUT_SECONDS = 10.0
 
 
 def async_raise(tid: int, exctype: type[BaseException]) -> None:
     """Raise an exception asynchronously in the thread with id *tid*.
 
-    Ported verbatim from ``homeassistant.util.thread.async_raise``.
+    Ported from ``homeassistant.util.thread.async_raise``.
 
     Args:
         tid: The native integer thread id (``thread.ident``).
@@ -121,16 +126,10 @@ def join_or_interrupt_threads(threads: set[Thread], timeout: float, log: bool) -
 class InterruptibleThreadPoolExecutor(ThreadPoolExecutor):
     """A ``ThreadPoolExecutor`` that will not deadlock on shutdown.
 
-    Ported from ``homeassistant.util.executor.InterruptibleThreadPoolExecutor``. The only deviation from a verbatim
-    port is that the join/interrupt budget is a ``timeout: float`` parameter on
-    ``shutdown()`` and ``join_threads_or_timeout()``, instead of the HA module constant
-    ``EXECUTOR_SHUTDOWN_TIMEOUT``.
-
-    At shutdown, worker threads still alive after a join budget receive
-    ``async_raise(thread.ident, SystemExit)`` on a best-effort basis. Threads blocked
-    in a C call (``time.sleep``, ``socket.recv``) cannot be interrupted until they
-    return to the Python interpreter; they are logged and abandoned when the budget
-    expires. This is the accepted behaviour, matching HA.
+    At shutdown, worker threads still alive after a join budget receive ``async_raise(thread.ident, SystemExit)``
+    on a best-effort basis. Threads blocked in a C call (``time.sleep``, ``socket.recv``) cannot be interrupted
+    until they return to the Python interpreter; they are logged and abandoned when the budget expires. This is
+    the accepted behaviour, matching HA.
     """
 
     def shutdown(
@@ -149,12 +148,11 @@ class InterruptibleThreadPoolExecutor(ThreadPoolExecutor):
         Args:
             *args: Accepted for signature compatibility with ``ThreadPoolExecutor.shutdown`` and ignored:
                 this override always uses ``wait=False, cancel_futures=True``.
-            join_threads_or_timeout: When ``True`` (default), attempt to join live
-                worker threads and interrupt stragglers within *timeout* seconds.
+            join_threads_or_timeout: When ``True`` (default), attempt to join live worker threads and interrupt
+                stragglers within *timeout* seconds.
             timeout: Total seconds budgeted for the join/interrupt loop. Defaults to
-                ``DEFAULT_SHUTDOWN_TIMEOUT_SECONDS`` (HA's ``EXECUTOR_SHUTDOWN_TIMEOUT``). The caller should pass
-                its cap clamped to what is left of its shutdown deadline, so the loop
-                never overruns that deadline.
+                ``DEFAULT_SHUTDOWN_TIMEOUT_SECONDS`` (HA's ``EXECUTOR_SHUTDOWN_TIMEOUT``). The caller should pass its
+                cap clamped to what is left of its shutdown deadline, so the loop never overruns that deadline.
             **kwargs: Accepted for signature compatibility with ``ThreadPoolExecutor.shutdown`` and ignored:
                 this override always uses ``wait=False, cancel_futures=True``.
         """
@@ -180,13 +178,10 @@ class InterruptibleThreadPoolExecutor(ThreadPoolExecutor):
         """
         remaining_threads = set(self._threads)  # pyright: ignore[reportAttributeAccessIssue]
         start_time = time.monotonic()
-        timeout_remaining: float = timeout
+        remaining_timeout: float = timeout
         attempt = 0
 
-        while True:
-            if not remaining_threads:
-                return
-
+        while remaining_threads:
             attempt += 1
 
             # Each round gets remaining_budget / _JOIN_ATTEMPTS, so later rounds get
@@ -194,10 +189,10 @@ class InterruptibleThreadPoolExecutor(ThreadPoolExecutor):
             # are the most effective; later rounds are a best-effort tail.
             remaining_threads -= join_or_interrupt_threads(
                 remaining_threads,
-                timeout_remaining / _JOIN_ATTEMPTS,
+                remaining_timeout / _JOIN_ATTEMPTS,
                 attempt <= _MAX_LOG_ATTEMPTS,
             )
 
-            timeout_remaining = timeout - (time.monotonic() - start_time)
-            if timeout_remaining <= 0:
+            remaining_timeout = timeout - (time.monotonic() - start_time)
+            if remaining_timeout <= 0:
                 return
