@@ -664,7 +664,8 @@ class CliConfig(ExcludeExtrasMixin, BaseModel):
     """Path to a file containing the bearer credential for the target Hassette instance (absolute, or
     relative to the config file that sets it). Applies to any target. To query the instance on
     this machine, point it at that server's ``web_api.token_file`` (default
-    ``<data_dir>/.web_api_token``); the CLI never reads that setting itself."""
+    ``<data_dir>/.web_api_token``); the CLI never reads that setting itself. A server with
+    ``web_api.auth_token`` set never writes that file, so put that value in ``auth_token`` instead."""
 
     auth_token: SecretStr | None = Field(default=None, json_schema_extra={"ui": {"label": "Auth Token"}})
     """Bearer credential for the target Hassette instance.

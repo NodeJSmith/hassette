@@ -86,7 +86,7 @@ The `hassette` query commands talk to Hassette's own web API, not Home Assistant
     --8<-- "pages/getting-started/snippets/cli_token_file_windows.toml"
     ```
 
-If you changed `data_dir` or set `web_api.token_file`, point `token_file` at that file instead. The CLI never looks for the server's token on its own. It can't tell whether the server answering is the one that wrote the file.
+On Linux, if a `/data` directory exists and you haven't set `data_dir`, Hassette writes the token to `/data/.web_api_token`, so use that path. If you changed `data_dir` or set `web_api.token_file`, point `token_file` at that file instead. If you set `web_api.auth_token`, Hassette writes no file: put the same value in `auth_token` under `[hassette.cli]` instead. The CLI never looks for the server's token on its own. It can't tell whether the server answering is the one that wrote the file.
 
 Open a second terminal in `my-hassette/` to check on the running instance:
 

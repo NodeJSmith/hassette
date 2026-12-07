@@ -340,7 +340,7 @@
             }
           ],
           "default": null,
-          "description": "Path to a file containing the bearer credential for the target Hassette instance (absolute, or\nrelative to the config file that sets it). Applies to any target. To query the instance on\nthis machine, point it at that server's ``web_api.token_file`` (default\n``<data_dir>/.web_api_token``); the CLI never reads that setting itself.",
+          "description": "Path to a file containing the bearer credential for the target Hassette instance (absolute, or\nrelative to the config file that sets it). Applies to any target. To query the instance on\nthis machine, point it at that server's ``web_api.token_file`` (default\n``<data_dir>/.web_api_token``); the CLI never reads that setting itself. A server with\n``web_api.auth_token`` set never writes that file, so put that value in ``auth_token`` instead.",
           "title": "Token File",
           "ui": {
             "label": "Token File"

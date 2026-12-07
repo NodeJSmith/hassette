@@ -126,6 +126,8 @@ class ErrorContext:
             "is readable, and is not empty.",
             f"The server keeps its token in {SERVER_TOKEN_LOCATION}; point {SOURCE_CLI_TOKEN_FILE} at that "
             f"file, or put its contents in {CLI_AUTH_TOKEN_ENV}.",
+            "A server with web_api.auth_token set never writes that file; put the configured value in "
+            f"{CLI_AUTH_TOKEN_ENV} instead.",
         ]
         if not self.is_loopback:
             sentences.append(

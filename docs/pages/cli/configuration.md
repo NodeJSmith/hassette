@@ -7,6 +7,8 @@
 
     Set `cli.token_file` to the server's token file once: `<data_dir>/.web_api_token`, or `web_api.token_file` if set. `HASSETTE__CLI__AUTH_TOKEN` works too.
 
+    A server with `web_api.auth_token` set never writes a token file. For that server, set `cli.auth_token` or `HASSETTE__CLI__AUTH_TOKEN` to the same value.
+
     A script that relied on the old fallback now fails with a 401. Against a target with `auth_enabled = false` or a matching `trusted_proxies` entry, it keeps succeeding without sending a credential.
 
 ### Discovery Order
@@ -60,7 +62,7 @@ Each applies to any target, local or remote.
 
 The server keeps its own token in `web_api.token_file`, which defaults to `<data_dir>/.web_api_token`. The server reads that file on start, and writes it first if it's missing or empty. `web_api.auth_token` overrides the file. The CLI reads neither setting. They describe whichever server reads this machine's config, not necessarily the server answering the target. A Docker container publishing `web_api.port` on localhost has its own data directory and environment.
 
-To query the instance on this machine, point `cli.token_file` at its token file once:
+To query the instance on this machine, point `cli.token_file` at its token file once. If that instance sets `web_api.auth_token`, it never writes the file: set `cli.auth_token` or `HASSETTE__CLI__AUTH_TOKEN` to the same value instead.
 
 ```toml
 --8<-- "pages/getting-started/snippets/cli_token_file_linux.toml"
@@ -251,7 +253,9 @@ credential sources (--token-file, cli.token_file, cli.auth_token) resolved to a
 usable value. If one of those is configured, check that the file exists, is
 readable, and is not empty. The server keeps its token in <data_dir>/.web_api_token
 on the server's host (or web_api.token_file, if set); point cli.token_file at that
-file, or put its contents in HASSETTE__CLI__AUTH_TOKEN. See
+file, or put its contents in HASSETTE__CLI__AUTH_TOKEN. A server with
+web_api.auth_token set never writes that file; put the configured value in
+HASSETTE__CLI__AUTH_TOKEN instead. See
 https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#web-api-token)
 ```
 
