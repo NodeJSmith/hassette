@@ -57,7 +57,7 @@ from hassette.config.sources import (
     anchor_paths,
 )
 from hassette.exceptions import ConfigError
-from hassette.schemas.app_config_shape import configured_instance_names, normalize_app_config
+from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.types.enums import ForgottenAwaitBehavior
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX, AppDict, is_framework_key
 from hassette.utils.app_utils import clean_app
@@ -617,7 +617,7 @@ def check_unique_instance_names(manifests: Mapping[str, AppManifest]) -> None:
     holders: dict[str, list[str]] = {}
     for app_key, manifest in manifests.items():
         for idx, item in enumerate(normalize_app_config(manifest.app_config)):
-            holders.setdefault(item["instance_name"], []).append(f"app {app_key!r} instance {idx}")
+            holders.setdefault(item[INSTANCE_NAME_KEY], []).append(f"app {app_key!r} instance {idx}")
 
     duplicates = {name: where for name, where in holders.items() if len(where) > 1}
     if duplicates:
