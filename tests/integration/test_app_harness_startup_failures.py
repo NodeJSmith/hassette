@@ -1,0 +1,139 @@
+"""``AppTestHarness`` startup and teardown failures: what entering or exiting the harness raises (#1328)."""
+
+import asyncio
+
+import pytest
+
+from hassette import context
+from hassette.app.app import App, AppSync
+from hassette.app.app_config import AppConfig
+from hassette.testing import AppTestHarness
+from hassette.testing._harness import HassetteHarness
+from hassette.testing._harness_support import Timeouts
+
+
+class SensorConfig(AppConfig):
+    test_entity: str = "sensor.test"
+
+
+class SensorApp(App[SensorConfig]):
+    async def on_initialize(self) -> None:
+        pass
+
+
+async def test_cleanup_on_aenter_failure():
+    """If __aenter__ fails partway through, exit stack unwinds (no leaked ContextVar state)."""
+    # Capture the ContextVar state before
+    before = context.HASSETTE_INSTANCE.get(None)
+
+    class BrokenApp(App[SensorConfig]):
+        async def on_initialize(self) -> None:
+            raise RuntimeError("Intentional failure during on_initialize")
+
+    with pytest.raises(RuntimeError, match="Intentional failure"):
+        async with AppTestHarness(BrokenApp, config={"instance_name": "broken_app"}):
+            pass  # Should not reach here
+
+    # ContextVar should be reset to its pre-test state
+    after = context.HASSETTE_INSTANCE.get(None)
+    assert after is before, f"ContextVar leaked: before={before!r}, after={after!r}"
+
+
+class InitFailureError(Exception):
+    pass
+
+
+class InitFailsApp(App[SensorConfig]):
+    async def on_initialize(self) -> None:
+        raise InitFailureError("cover.garage_door is not configured")
+
+
+async def test_initialize_failure_raises_original_promptly():
+    """An ``on_initialize`` exception is raised from harness entry as itself, well before the readiness timeout."""
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    with pytest.raises(InitFailureError, match=r"cover\.garage_door") as exc_info:
+        async with AppTestHarness(InitFailsApp, config={"instance_name": "init_fails"}):
+            pass
+    elapsed = loop.time() - started
+
+    assert elapsed < Timeouts.WAIT_FOR_READY / 2, f"startup failure took {elapsed:.2f}s"
+    notes = exc_info.value.__notes__
+    assert any("InitFailsApp" in n and "init_fails" in n for n in notes), notes
+
+
+async def test_appsync_initialize_failure_raises_original():
+    """An ``AppSync`` app's ``on_initialize_sync`` failure surfaces the same way, through the sync hook's thread."""
+
+    class FailingSyncApp(AppSync[SensorConfig]):
+        def on_initialize_sync(self) -> None:
+            raise InitFailureError("sync registration failed")
+
+    with pytest.raises(InitFailureError, match="sync registration failed"):
+        async with AppTestHarness(FailingSyncApp, config={"instance_name": "failing_sync_app"}):
+            pass
+
+
+async def test_initialize_hang_still_times_out(monkeypatch: pytest.MonkeyPatch):
+    """An ``on_initialize`` that never returns still ends in the readiness ``TimeoutError``."""
+    harness_start = HassetteHarness.start
+
+    async def start_then_shorten_app_timeout(self: HassetteHarness) -> None:
+        # Shorten only the app's readiness wait; the harness's own services keep the full timeout.
+        await harness_start(self)
+        monkeypatch.setattr(Timeouts, "WAIT_FOR_READY", 0.2)
+
+    monkeypatch.setattr(HassetteHarness, "start", start_then_shorten_app_timeout)
+
+    class HangsApp(App[SensorConfig]):
+        async def on_initialize(self) -> None:
+            await asyncio.Event().wait()
+
+    with pytest.raises(TimeoutError, match="HangsApp"):
+        async with AppTestHarness(HangsApp, config={"instance_name": "hangs"}):
+            pass
+
+
+async def test_teardown_failure_does_not_mask_startup_failure(monkeypatch: pytest.MonkeyPatch):
+    """A teardown step that raises after a failed startup becomes a note on the startup failure, not its replacement."""
+
+    async def failing_shutdown(_app: App) -> None:
+        raise OSError("teardown broke")
+
+    monkeypatch.setattr(AppTestHarness, "_safe_app_shutdown", staticmethod(failing_shutdown))
+    before = context.HASSETTE_INSTANCE.get(None)
+
+    with pytest.raises(InitFailureError) as exc_info:
+        async with AppTestHarness(InitFailsApp, config={"instance_name": "init_fails"}):
+            pass
+
+    assert any("OSError: teardown broke" in n for n in exc_info.value.__notes__), exc_info.value.__notes__
+    assert context.HASSETTE_INSTANCE.get(None) is before
+
+
+async def test_teardown_failure_does_not_mask_test_body_failure(monkeypatch: pytest.MonkeyPatch):
+    """The same holds at exit: a failing test body stays the failure, with the teardown failure as a note."""
+
+    async def failing_shutdown(_app: App) -> None:
+        raise OSError("teardown broke")
+
+    monkeypatch.setattr(AppTestHarness, "_safe_app_shutdown", staticmethod(failing_shutdown))
+
+    with pytest.raises(AssertionError, match="body failed") as exc_info:
+        async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}):
+            raise AssertionError("body failed")
+
+    assert any("OSError: teardown broke" in n for n in exc_info.value.__notes__), exc_info.value.__notes__
+
+
+async def test_teardown_failure_raises_after_clean_body(monkeypatch: pytest.MonkeyPatch):
+    """With nothing else failing, a teardown failure raises as itself."""
+
+    async def failing_shutdown(_app: App) -> None:
+        raise OSError("teardown broke")
+
+    monkeypatch.setattr(AppTestHarness, "_safe_app_shutdown", staticmethod(failing_shutdown))
+
+    with pytest.raises(OSError, match="teardown broke"):
+        async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}):
+            pass
