@@ -334,7 +334,7 @@ detail.
 
 The harness collects every failure the app's code causes, from startup until the app has stopped. That covers handlers, jobs, lifecycle hooks, error handlers, and tasks whose exception nobody retrieved, including tasks that fail during the app's stop. Failures from framework services are logged, never raised.
 
-When the `async with` block exits cleanly, the harness raises the first collected failure as is and attaches each other failure to it as a note. A failure that isn't an `Exception`, such as the one `pytest.fail()` raises, is raised in preference. If the block body itself raised, that exception propagates, with the collected failures attached as notes. If the block body (or startup) raised and harness teardown also fails, the teardown failure becomes one more note on your exception rather than replacing it. After a clean exit, a teardown failure raises as itself, with the app's collected failures attached as notes.
+When the `async with` block exits cleanly, the harness raises the first collected failure as is and attaches each other failure to it as a note. A failure that isn't an `Exception`, such as the one `pytest.fail()` raises, is raised in preference. If the block body itself raised, that exception propagates, with the collected failures attached as notes. If the block body (or startup) raised and a harness teardown step also raises an `Exception`, that failure becomes one more note on your exception rather than replacing it. A cancellation or interrupt during teardown (`asyncio.CancelledError`, `KeyboardInterrupt`) propagates instead. After a clean exit, a teardown failure raises as itself, with the app's collected failures attached as notes.
 
 ```python
 --8<-- "pages/testing/snippets/testing_failures_at_exit.py"
