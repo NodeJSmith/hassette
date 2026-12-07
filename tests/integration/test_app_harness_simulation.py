@@ -88,17 +88,24 @@ async def test_freeze_time_idempotent():
 
 async def test_a_job_due_only_on_the_wall_clock_does_not_run_during_teardown():
     """Teardown keeps the clock frozen until the app has stopped, so releasing it can't make a job due (#4677)."""
+    frozen = Instant.from_utc(2026, 1, 1, 12, 0)
     ran: list[str] = []
+    now_during_shutdown: list[ZonedDateTime] = []
 
     class PendingJobApp(App[AppConfig]):
+        async def on_shutdown(self) -> None:
+            now_during_shutdown.append(date_utils.now())
+
         async def verify(self) -> None:
             ran.append("verify")
 
     async with AppTestHarness(PendingJobApp, config={"instance_name": "pending_job"}) as harness:
-        harness.freeze_time(Instant.from_utc(2026, 1, 1, 12, 0))
+        harness.freeze_time(frozen)
         # Due 90 s after the frozen time, which is long past on the wall clock.
         await harness.app.scheduler.run_in(harness.app.verify, 90, name="verify")
 
+    # The direct check: whether the job runs also depends on when the scheduler notices the clock moved.
+    assert now_during_shutdown == [frozen.to_tz(SYSTEM_TZ)]
     assert ran == []
 
 
