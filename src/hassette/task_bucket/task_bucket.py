@@ -22,9 +22,12 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.core.sync_executor import SyncExecutor
 
+# How long a non-loop thread waits in spawn() for the loop to hand back the created task.
 _CROSS_THREAD_SPAWN_TIMEOUT_SECONDS = 10.0
 # Attribute on a task naming the bucket that admitted it; set by TaskBucket.add, read by owning_bucket.
 _OWNER_ATTR = "_hassette_bucket"
+# asyncio's default task-name prefix; the task factory replaces such names with the coroutine's name.
+_ASYNCIO_DEFAULT_TASK_NAME_PREFIX = "Task-"
 
 T = TypeVar("T")
 P = ParamSpec("P")
@@ -43,11 +46,11 @@ class TaskBucket(Resource):
 
     is_task_bucket = True
 
-    _tasks: "set[asyncio.Task[Any]]"
+    _tasks: set[asyncio.Task[Any]]
 
     _sync_executor: "SyncExecutor"
 
-    _slots: "asyncio.Semaphore | None"
+    _slots: asyncio.Semaphore | None
     """Concurrency gate for ``spawn()``-ed work, or ``None`` when unbounded (the default)."""
 
     _shutdown_stage_finished: bool
@@ -101,10 +104,6 @@ class TaskBucket(Resource):
         """Return the log level from the config."""
         return self.hassette.config.logging.task_bucket
 
-    def __bool__(self) -> bool:
-        # truthiness should not trigger __len__
-        return True
-
     @property
     def shutdown_stage_finished(self) -> bool:
         """Whether the owner's task-cancel shutdown stage has finished, so the owner counts as stopped."""
@@ -153,18 +152,11 @@ class TaskBucket(Resource):
         """
         setattr(task, _OWNER_ATTR, self)
         if self._shutdown_stage_finished:
-            if fallback:
-                self.logger.warning(
-                    "[%s] task %s arrived after its owner stopped; no bucket claimed it, so it is left running",
-                    self.unique_name,
-                    task.get_name(),
-                )
-            else:
-                self.logger.warning(
-                    "[%s] task %s arrived after its owner stopped; cancelled before it runs",
-                    self.unique_name,
-                    task.get_name(),
-                )
+            outcome = "no bucket claimed it, so it is left running" if fallback else "cancelled before it runs"
+            self.logger.warning(
+                "[%s] task %s arrived after its owner stopped; %s", self.unique_name, task.get_name(), outcome
+            )
+            if not fallback:
                 task.cancel()
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -229,15 +221,15 @@ class TaskBucket(Resource):
             with ctx.use_task_bucket(self):
                 task = asyncio.create_task(_run_when_slot_free(self._slots, coro), name=name)
         except BaseException:
-            _close_rejected_coro(coro)
+            _close_coro(coro)
             raise
         # A task cancelled before its first step, or while waiting for a slot, never starts
         # `coro`; closing it once the task is done avoids a "never awaited" warning. Closing a
         # coroutine that already ran to completion is a no-op.
-        task.add_done_callback(lambda _: _close_rejected_coro(coro))
+        task.add_done_callback(lambda _: _close_coro(coro))
         return task
 
-    def run_in_thread(self, fn: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> "asyncio.Future[R]":
+    def run_in_thread(self, fn: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> asyncio.Future[R]:
         """Run a synchronous function on the dedicated sync-handler executor.
 
         Delegates to :meth:`SyncExecutor.submit`, which handles context
@@ -410,6 +402,10 @@ class TaskBucket(Resource):
 
         return tuple(sorted(t.get_name() for t in pending))
 
+    def __bool__(self) -> bool:
+        # Always truthy: "if bucket:" means "a bucket exists", never "it has tasks" (make_task_factory relies on this).
+        return True
+
     def __len__(self) -> int:
         return len(self._tasks)
 
@@ -423,7 +419,7 @@ async def _run_when_slot_free(slots: asyncio.Semaphore, coro: CoroLikeT[T]) -> T
         slots.release()
 
 
-def _close_rejected_coro(coro: CoroLikeT[Any]) -> None:
+def _close_coro(coro: CoroLikeT[Any]) -> None:
     """Close ``coro`` if it supports ``close()``, so it never warns that it was never awaited."""
     close = getattr(coro, "close", None)
     if callable(close):
@@ -432,7 +428,7 @@ def _close_rejected_coro(coro: CoroLikeT[Any]) -> None:
 
 def make_task_factory(
     global_bucket: TaskBucket,
-) -> Callable[[asyncio.AbstractEventLoop, CoroLikeT], asyncio.Future[Any]]:
+) -> Callable[..., asyncio.Task[Any]]:
     """Build an event-loop task factory that tracks every new task in a task bucket.
 
     Args:
@@ -451,26 +447,26 @@ def make_task_factory(
         to the task factory. We pop ``name`` and apply it after construction so the
         auto-naming fallback still works for callers that don't pass one.
         """
-        # Pass loop=loop explicitly: this factory can run from foreign-thread contexts (e.g. anyio's
-        # to_thread.run_sync) where there is no running loop to infer.
         explicit_name = kwargs.pop("name", None)
         # kwargs is whatever asyncio's event loop decides to pass a task factory -- a stdlib
         # calling convention this code doesn't control (see docstring above).
-        t: asyncio.Task[Any] = asyncio.Task(coro, loop=loop, **kwargs)  # kwargs-forward-ok: see comment above
+        # Pass loop=loop explicitly: this factory can run from foreign-thread contexts (e.g. anyio's
+        # to_thread.run_sync) where there is no running loop to infer.
+        task: asyncio.Task[Any] = asyncio.Task(coro, loop=loop, **kwargs)  # kwargs-forward-ok: see comment above
         if explicit_name is not None:
-            t.set_name(explicit_name)
-        elif not t.get_name() or t.get_name().startswith("Task-"):
+            task.set_name(explicit_name)
+        elif not task.get_name() or task.get_name().startswith(_ASYNCIO_DEFAULT_TASK_NAME_PREFIX):
             # getattr fallback avoids AttributeError on some coroutines/generators
             name = getattr(coro, "__name__", type(coro).__name__)
-            t.set_name(name)
+            task.set_name(name)
 
         # `is not None`, not truthiness: a bucket's truthiness must not call `__len__`
         current_bucket = ctx.CURRENT_BUCKET.get()
         if current_bucket is not None:
-            current_bucket.add(t)
+            current_bucket.add(task)
         else:
-            global_bucket.add(t, fallback=True)
-        return t
+            global_bucket.add(task, fallback=True)
+        return task
 
     return factory
 
@@ -498,8 +494,8 @@ def owning_bucket(task: asyncio.Task[Any], global_bucket: TaskBucket) -> TaskBuc
 
 def make_exception_handler(
     global_bucket: TaskBucket,
-    previous: "Callable[[asyncio.AbstractEventLoop, dict[str, Any]], object] | None",
-) -> "Callable[[asyncio.AbstractEventLoop, dict[str, Any]], None]":
+    previous: Callable[[asyncio.AbstractEventLoop, dict[str, Any]], object] | None,
+) -> Callable[[asyncio.AbstractEventLoop, dict[str, Any]], None]:
     """Build a loop exception handler that reports unretrieved task failures through the failure channel.
 
     asyncio calls a loop's exception handler for a task whose exception nobody retrieved, when the task is
@@ -533,8 +529,10 @@ def make_exception_handler(
     return handler
 
 
-def _create_task_bucket(hassette: "Hassette", owner: "Resource") -> "TaskBucket":
+def _create_task_bucket(hassette: "Hassette", owner: Resource) -> TaskBucket:
     return TaskBucket(hassette, parent=owner, sync_executor=hassette.sync_executor)
 
 
+# Import-time registration: Resource.__init__ builds its default bucket through this factory, so it can avoid importing
+# TaskBucket (see register_task_bucket_factory).
 register_task_bucket_factory(_create_task_bucket)
