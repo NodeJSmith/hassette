@@ -23,8 +23,10 @@ import pytest
 import hassette.utils.date_utils as date_utils
 from hassette import context
 from hassette.app import App
+from hassette.core.bus_service import BusService
 from hassette.testing import AppTestHarness, HassetteHarness, make_test_config
 from hassette.testing._harness_support import Timeouts
+from hassette.testing.build_harness import build_harness
 from tests.support.task_buckets import LoopHooks
 
 # Long enough for real children to start on a slow CI runner, short enough to keep the test quick.
@@ -138,3 +140,49 @@ async def test_overlapping_harnesses_leave_the_live_ones_loop_hooks_in_place(tmp
         # second.stop() puts back the stopped first harness's hooks; overlapping (non-nested) harnesses
         # aren't supported, so put the loop's own hooks back.
         before.restore(loop)
+
+
+async def test_startup_failure_survives_a_teardown_failure(tmp_path: Path) -> None:
+    """A teardown failure after a failed start is a note on the startup failure, not a replacement for it (#4692)."""
+    before = _global_state()
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path)).with_bus()
+    real_shutdown = BusService.shutdown
+
+    async def fail_before_children_start(*_args: object, **_kwargs: object) -> None:
+        raise TimeoutError("children never became ready")
+
+    async def shutdown_then_fail(self: BusService) -> None:
+        await real_shutdown(self)
+        raise RuntimeError("bus shutdown blew up")
+
+    with (
+        patch("hassette.testing._harness.start_children_and_wait", fail_before_children_start),
+        patch.object(BusService, "shutdown", shutdown_then_fail),
+        pytest.raises(TimeoutError, match="never became ready") as exc_info,
+    ):
+        async with harness:
+            pytest.fail("harness should not have started")
+
+    notes = getattr(exc_info.value, "__notes__", [])
+    assert any("teardown also failed" in note and "bus shutdown blew up" in note for note in notes)
+    assert _global_state() == before
+
+
+async def test_build_harness_reloads_config_when_stop_fails(tmp_path: Path) -> None:
+    """``build_harness`` still reloads the config when ``stop()`` raises its teardown group (#4692)."""
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+    real_stop = harness.stop
+
+    async def stop_then_fail() -> None:
+        await real_stop()
+        raise ExceptionGroup("errors during harness teardown", [RuntimeError("teardown blew up")])
+
+    with (
+        patch.object(harness, "stop", stop_then_fail),
+        patch.object(type(harness.config), "reload", autospec=True) as reload,
+        pytest.raises(ExceptionGroup, match="errors during harness teardown"),
+    ):
+        async with build_harness(harness):
+            pass
+
+    reload.assert_called_once_with(harness.config)
