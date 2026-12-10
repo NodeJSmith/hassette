@@ -4,7 +4,9 @@
 
 ## Spawning Background Tasks
 
-`self.task_bucket.spawn(coro, *, name=None)` creates a tracked background task from a coroutine — an `async def` method *called with parentheses* but not awaited. `self.poll_sensor()` creates the coroutine; `spawn` schedules it to run. The task bucket owns the task's lifecycle. The returned `asyncio.Task` can be stored for inspection or cancellation; most apps ignore it.
+`self.task_bucket.spawn(coro, *, name=None)` creates a tracked background task from a coroutine — an `async def` method *called with parentheses* but not awaited. `self.poll_sensor()` creates the coroutine; `spawn` schedules it to run. The task bucket owns the task's lifecycle.
+
+`spawn()` is a plain method, not a coroutine, so it isn't awaited. It returns the `asyncio.Task` straight away, and the caller keeps running. Awaiting the returned task waits for the work to finish, so `await self.task_bucket.spawn(...)` blocks the caller like a direct call. The task can be stored for inspection or cancellation; most apps ignore it.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/apps_task_bucket.py:spawn"
@@ -88,9 +90,11 @@ The call runs on Hassette's dedicated sync-handler thread pool, not Python's def
 
 Lifecycle hooks (`on_initialize`, `on_shutdown`, and the rest) run under the app's own task bucket. A task started in a hook belongs to the app, including one created with a plain `asyncio.create_task()`, so the bucket tracks it and cancels it when the app stops or reloads. Error handlers registered with `on_error` run in the owner bucket of the handler or job that failed (the app's `Bus` or `Scheduler`), so they are cancelled with the app and their failures name it.
 
+A task created after the owner bucket finished its shutdown cancel stage never runs. Shutdown logs it and cancels it, as the late-task warning in [Shutdown](#shutdown) describes.
+
 ## Task Failures
 
-A task's failure counts only if nobody retrieved its exception. Awaiting the task, or collecting it with `asyncio.gather(..., return_exceptions=True)`, handles the failure. An exception nobody retrieved is reported when the task is garbage-collected, normally within a loop turn or two of the task ending.
+A task's failure counts only if nobody retrieved its exception. Awaiting the task, or collecting it with `asyncio.gather(..., return_exceptions=True)`, handles the failure. An exception nobody retrieved is reported when the task is garbage-collected. In CPython that typically happens soon after the task ends, but it isn't guaranteed. A task caught in a reference cycle is reported only when the cycle collector runs.
 
 A task you hold a reference to is reported only once the reference goes away, so await or observe any task you keep.
 
@@ -101,6 +105,14 @@ A [`ResourceFailedError`][hassette.exceptions.ResourceFailedError] is the except
 ### Writing a sink
 
 A custom test harness can collect failures by setting `Hassette.failure_sink` to a function that takes the owning resource and the exception. Hassette calls it synchronously, sometimes from inside garbage collection, so it must not block or await: append to a list and inspect it later. It receives each failure once, after the failure was logged and its note attached. An exception the sink raises is logged and swallowed, so a sink can't fail a test by raising. Collect the failure and raise it from your own teardown instead.
+
+This context manager installs a collecting sink, restores the previous sink on exit, and then raises the first collected failure:
+
+```python
+--8<-- "pages/core-concepts/apps/snippets/apps_task_bucket_failure_sink.py:failure_sink"
+```
+
+The sink keeps the owning resource next to each exception, so a harness can filter failures by owner before raising.
 
 ## Shutdown
 
