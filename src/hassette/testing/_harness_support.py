@@ -91,6 +91,12 @@ def collect_shutdown_errors(
         errors.append(exc)
 
 
+def add_note(exc: BaseException, note: str) -> None:
+    """``exc.add_note(note)``, skipped for an exception that can't take one (frozen or slotted)."""
+    with contextlib.suppress(Exception):
+        exc.add_note(note)
+
+
 async def harness_dispatch(
     invoke_fn: Callable[[], Awaitable[None]],
     error_handler: Callable[..., Any] | None,

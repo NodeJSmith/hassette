@@ -29,5 +29,7 @@ async def build_harness(harness: HassetteHarness) -> "AsyncIterator[HassetteHarn
         await harness.start()
         yield harness
     finally:
-        await harness.stop()
-        harness.config.reload()
+        try:
+            await harness.stop()
+        finally:
+            harness.config.reload()

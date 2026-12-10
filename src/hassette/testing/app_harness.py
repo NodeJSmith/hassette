@@ -17,7 +17,6 @@ See design/specs/025-end-user-test-utils/design.md for architecture details.
 """
 
 import asyncio
-import contextlib
 import inspect
 import re
 import shutil
@@ -47,7 +46,7 @@ from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing._factories import make_state_dict
 from hassette.testing._harness import HassetteHarness
-from hassette.testing._harness_support import Timeouts
+from hassette.testing._harness_support import Timeouts, add_note
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import SimulationMixin
 from hassette.testing._time_control import TimeControlMixin
@@ -617,12 +616,6 @@ async def start_app(app: App) -> None:
         " failed during startup",
     )
     raise failure
-
-
-def add_note(exc: BaseException, note: str) -> None:
-    """``exc.add_note(note)``, skipped for an exception that can't take one (frozen or slotted)."""
-    with contextlib.suppress(Exception):
-        exc.add_note(note)
 
 
 def attach_failure_notes(exc: BaseException, failures: list[BaseException]) -> None:

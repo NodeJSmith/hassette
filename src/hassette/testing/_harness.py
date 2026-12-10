@@ -27,6 +27,7 @@ from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
 from hassette.core.app_handler import AppHandler
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor, job_owner_bucket
+from hassette.core.failure_report import describe_exception
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.loop_watchdog import LoopWatchdog
 from hassette.core.scheduler_service import SchedulerService
@@ -47,6 +48,7 @@ from hassette.testing._harness_resources import (
 )
 from hassette.testing._harness_support import (
     Timeouts,
+    add_note,
     collect_shutdown_errors,
     harness_dispatch,
 )
@@ -326,10 +328,16 @@ class HassetteHarness:
     async def __aenter__(self) -> "HassetteHarness":
         # Python skips __aexit__ when __aenter__ raises, so undo a partial start here —
         # otherwise HASSETTE_INSTANCE, the timezone and the task factory leak to later tests.
+        # The startup failure stays the one raised: a teardown failure becomes a note on it.
         try:
             await self.start()
-        except BaseException:
-            await self.stop()
+        except BaseException as exc:
+            try:
+                await self.stop()
+            except Exception as teardown_exc:
+                failures = teardown_exc.exceptions if isinstance(teardown_exc, ExceptionGroup) else (teardown_exc,)
+                for failure in failures:
+                    add_note(exc, f"HassetteHarness teardown also failed: {describe_exception(failure)}")
             raise
 
         assert self.hassette._loop is not None, "Event loop is not running"
