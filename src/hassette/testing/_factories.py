@@ -4,9 +4,10 @@ Contains the eight public factory functions exposed via ``hassette.testing.__all
 (``create_state_change_event``, ``create_call_service_event``, ``make_state_dict``,
 ``make_light_state_dict``, ``make_sensor_state_dict``, ``make_switch_state_dict``,
 ``make_typed_state``, ``make_full_state_change_event``) plus the private helpers they
-depend on (``create_hass_event``, ``split_state_kwargs``, ``STATE_DICT_KEYS``), and the
-non-exported ``create_component_loaded_event`` / ``create_service_registered_event`` /
-``create_hassette_message_event`` builders used by the harness ``simulate_*`` helpers.
+depend on (``create_hass_event``, ``new_context``, ``split_state_kwargs``, ``domain_state_dict``,
+``STATE_DICT_KEYS``), and the non-exported ``create_component_loaded_event`` /
+``create_service_registered_event`` / ``create_hassette_message_event`` builders used by the
+harness ``simulate_*`` helpers.
 """
 
 from collections.abc import Mapping
@@ -26,9 +27,14 @@ from hassette.events import (
 from hassette.types import StateT
 
 if TYPE_CHECKING:
-    from hassette.events import HassEventEnvelopeDict, HassStateDict
+    from hassette.events import HassContextDict, HassEventEnvelopeDict, HassStateDict
 
 STATE_DICT_KEYS = frozenset({"last_changed", "last_updated", "last_reported", "context"})
+
+
+def new_context() -> "HassContextDict":
+    """Return a fresh Home Assistant context dict with a random id and no parent or user."""
+    return {"id": str(uuid4()), "parent_id": None, "user_id": None}
 
 
 def create_hass_event(event_type: str, data: dict[str, Any]) -> Any:
@@ -49,7 +55,7 @@ def create_hass_event(event_type: str, data: dict[str, Any]) -> Any:
             "data": data,
             "origin": "LOCAL",
             "time_fired": date_utils.now().format_iso(),
-            "context": {"id": str(uuid4()), "parent_id": None, "user_id": None},
+            "context": new_context(),
         },
     }
     return create_event_from_hass(envelope)
@@ -70,12 +76,7 @@ def create_state_change_event(
     """
     old_state = make_state_dict(entity_id, str(old_value), attributes=old_attrs) if old_value is not None else None
     new_state = make_state_dict(entity_id, str(new_value), attributes=new_attrs) if new_value is not None else None
-    event = create_hass_event(
-        "state_changed",
-        {"entity_id": entity_id, "old_state": old_state, "new_state": new_state},
-    )
-    assert isinstance(event, RawStateChangeEvent)
-    return event
+    return make_full_state_change_event(entity_id, old_state, new_state)
 
 
 def create_call_service_event(
@@ -172,7 +173,7 @@ def make_state_dict(
         "attributes": attributes or {},
         "last_changed": last_changed or now,
         "last_updated": last_updated or now,
-        "context": context or {"id": str(uuid4()), "parent_id": None, "user_id": None},
+        "context": context or new_context(),
     }
     if last_reported is not None:
         result["last_reported"] = last_reported
@@ -183,6 +184,18 @@ def split_state_kwargs(kwargs: dict[str, Any]) -> tuple[dict[str, Any], dict[str
     state_kwargs = {k: v for k, v in kwargs.items() if k in STATE_DICT_KEYS}
     extra_attrs = {k: v for k, v in kwargs.items() if k not in STATE_DICT_KEYS}
     return state_kwargs, extra_attrs
+
+
+def domain_state_dict(entity_id: str, state: str, attributes: dict[str, Any], kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Build a state dict for the ``make_*_state_dict`` domain factories.
+
+    Seeds ``friendly_name`` from the entity id, then merges the domain's own attributes and the
+    non-state-dict entries of ``kwargs`` (later keys win). State-dict keys in ``kwargs``
+    (``STATE_DICT_KEYS``) are passed through to ``make_state_dict``.
+    """
+    state_kwargs, extra_attrs = split_state_kwargs(kwargs)
+    merged = {"friendly_name": entity_id.split(".")[-1].replace("_", " ").title(), **attributes, **extra_attrs}
+    return make_state_dict(entity_id, state, attributes=merged, **state_kwargs)
 
 
 def make_light_state_dict(
@@ -204,16 +217,13 @@ def make_light_state_dict(
     Returns:
         Dictionary matching Home Assistant light state format
     """
-    attributes: dict[str, Any] = {"friendly_name": entity_id.split(".")[-1].replace("_", " ").title()}
+    attributes: dict[str, Any] = {}
     if brightness is not None:
         attributes["brightness"] = brightness
     if color_temp is not None:
         attributes["color_temp"] = color_temp
 
-    state_kwargs, extra_attrs = split_state_kwargs(kwargs)
-    attributes.update(extra_attrs)
-
-    return make_state_dict(entity_id, state, attributes=attributes, **state_kwargs)
+    return domain_state_dict(entity_id, state, attributes, kwargs)
 
 
 def make_sensor_state_dict(
@@ -235,16 +245,13 @@ def make_sensor_state_dict(
     Returns:
         Dictionary matching Home Assistant sensor state format
     """
-    attributes = {"friendly_name": entity_id.split(".")[-1].replace("_", " ").title()}
+    attributes: dict[str, Any] = {}
     if unit_of_measurement is not None:
         attributes["unit_of_measurement"] = unit_of_measurement
     if device_class is not None:
         attributes["device_class"] = device_class
 
-    state_kwargs, extra_attrs = split_state_kwargs(kwargs)
-    attributes.update(extra_attrs)
-
-    return make_state_dict(entity_id, state, attributes=attributes, **state_kwargs)
+    return domain_state_dict(entity_id, state, attributes, kwargs)
 
 
 def make_switch_state_dict(entity_id: str = "switch.outlet", state: str = "on", **kwargs: Any) -> dict[str, Any]:
@@ -258,12 +265,7 @@ def make_switch_state_dict(entity_id: str = "switch.outlet", state: str = "on", 
     Returns:
         Dictionary matching Home Assistant switch state format
     """
-    attributes = {"friendly_name": entity_id.split(".")[-1].replace("_", " ").title()}
-
-    state_kwargs, extra_attrs = split_state_kwargs(kwargs)
-    attributes.update(extra_attrs)
-
-    return make_state_dict(entity_id, state, attributes=attributes, **state_kwargs)
+    return domain_state_dict(entity_id, state, {}, kwargs)
 
 
 def make_typed_state(state_class: type[StateT], state_dict: "dict[str, Any]") -> StateT:
