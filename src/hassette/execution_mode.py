@@ -26,7 +26,7 @@ from typing import Final
 
 from hassette_wire import ExecutionMode, SourceTier
 
-from hassette.types.enums import Outcome
+from hassette.types.enums import GuardOutcome
 
 LOGGER = getLogger(__name__)
 
@@ -114,7 +114,7 @@ class InvocationSkipped(Exception):  # noqa: N818 - a control signal, not an err
     """Raised by a guard factory that declines to start its invocation because its owner has stopped.
 
     ``ExecutionModeGuard.drain_next`` drops the factory quietly and moves on to the next; ``run_through_guard``
-    turns it into ``Outcome.OWNER_STOPPED``. The factory resolves its own completion bridge before raising.
+    turns it into ``GuardOutcome.OWNER_STOPPED``. The factory resolves its own completion bridge before raising.
     """
 
 
@@ -147,7 +147,7 @@ class ExecutionModeGuard:
         self.suppressed = 0
         self.dropped = 0
 
-    async def run(self, run_and_track: RunAndTrack) -> Outcome:
+    async def run(self, run_and_track: RunAndTrack) -> GuardOutcome:
         """Apply the listener's mode to one trigger.
 
         ``run_and_track`` spawns a fresh handler-invocation task and returns it. For
@@ -159,7 +159,7 @@ class ExecutionModeGuard:
         """
         if self._mode is ExecutionMode.PARALLEL:
             run_and_track()  # fire-and-forget: caller's task_bucket tracks it; parallel does not await
-            return Outcome.RAN
+            return GuardOutcome.RAN
 
         async with self._lock:
             if self._mode is ExecutionMode.SINGLE:
@@ -168,24 +168,24 @@ class ExecutionModeGuard:
                 return await self.run_restart(run_and_track)
             return self.run_queued(run_and_track)
 
-    def run_single(self, run_and_track: RunAndTrack) -> Outcome:
+    def run_single(self, run_and_track: RunAndTrack) -> GuardOutcome:
         """Start the handler unless the previous invocation is still running.
 
         Returns:
-            ``Outcome.RAN`` when started, ``Outcome.SUPPRESSED`` when the listener is busy.
+            ``GuardOutcome.RAN`` when started, ``GuardOutcome.SUPPRESSED`` when the listener is busy.
         """
         if self.is_running():
             self.suppressed += 1
             LOGGER.debug("single-mode listener busy; suppressing re-fire (suppressed=%d)", self.suppressed)
-            return Outcome.SUPPRESSED
+            return GuardOutcome.SUPPRESSED
         self.current_task = run_and_track()
-        return Outcome.RAN
+        return GuardOutcome.RAN
 
-    async def run_restart(self, run_and_track: RunAndTrack) -> Outcome:
+    async def run_restart(self, run_and_track: RunAndTrack) -> GuardOutcome:
         """Cancel any running invocation, wait for it to settle, then start a fresh one.
 
         Returns:
-            ``Outcome.RAN``; restart mode always runs the newest trigger.
+            ``GuardOutcome.RAN``; restart mode always runs the newest trigger.
         """
         task = self.current_task
         if task is not None and not task.done():
@@ -195,24 +195,24 @@ class ExecutionModeGuard:
             # third trigger interleaves the cancel-and-replace.
             await asyncio.gather(task, return_exceptions=True)
         self.current_task = run_and_track()
-        return Outcome.RAN
+        return GuardOutcome.RAN
 
-    def run_queued(self, run_and_track: RunAndTrack) -> Outcome:
+    def run_queued(self, run_and_track: RunAndTrack) -> GuardOutcome:
         """Start the handler if idle, otherwise queue it behind the running invocation up to the cap.
 
         Returns:
-            ``Outcome.RAN`` when started, ``Outcome.QUEUED_ACCEPTED`` when queued, or
-            ``Outcome.DROPPED`` when the queue is full and the newest trigger is discarded.
+            ``GuardOutcome.RAN`` when started, ``GuardOutcome.QUEUED_ACCEPTED`` when queued, or
+            ``GuardOutcome.DROPPED`` when the queue is full and the newest trigger is discarded.
         """
         if self.is_running():
             if len(self.pending) >= self._cap:
                 self.dropped += 1
                 LOGGER.debug("queued listener at cap=%d; dropping newest trigger (dropped=%d)", self._cap, self.dropped)
-                return Outcome.DROPPED
+                return GuardOutcome.DROPPED
             self.pending.append(run_and_track)
-            return Outcome.QUEUED_ACCEPTED
+            return GuardOutcome.QUEUED_ACCEPTED
         self.start_queued(run_and_track)
-        return Outcome.RAN
+        return GuardOutcome.RAN
 
     def start_queued(self, run_and_track: RunAndTrack) -> None:
         """Spawn a queued invocation and arrange to drain the next factory when it completes."""
@@ -318,10 +318,10 @@ async def run_through_guard(
     resolve_timeout: Callable[[], float | None],
     *,
     owner_running: Callable[[], bool],
-) -> Outcome:
+) -> GuardOutcome:
     """Route one non-parallel invocation through ``guard``, bridging completion via a future.
 
-    Returns the guard's ``Outcome``, once the invocation has ended or been dropped, so a caller can tell a
+    Returns the guard's ``GuardOutcome``, once the invocation has ended or been dropped, so a caller can tell a
     ``SUPPRESSED`` or ``DROPPED`` trigger from one that ran.
 
     PRECONDITION: the caller must route ``parallel`` through ``run_parallel`` — this function is
@@ -336,7 +336,7 @@ async def run_through_guard(
     ``owner_running`` is checked each time the guard is about to start the invocation, not only when the
     trigger arrives: a ``queued`` invocation can wait behind a running one past its owner's stop, and a
     ``restart`` waits for the previous invocation to unwind. Once it returns False the invocation doesn't
-    start, its completion bridge resolves, and the call returns ``Outcome.OWNER_STOPPED``; a queued invocation
+    start, its completion bridge resolves, and the call returns ``GuardOutcome.OWNER_STOPPED``; a queued invocation
     skipped this way is dropped from the queue as the guard drains it, and its original call (which
     first saw ``QUEUED_ACCEPTED``) returns ``OWNER_STOPPED`` once the skip happens. A queued invocation that
     runs keeps ``QUEUED_ACCEPTED``.
@@ -393,12 +393,12 @@ async def run_through_guard(
     try:
         outcome = await guard.run(run_and_track)
     except InvocationSkipped:
-        return Outcome.OWNER_STOPPED
-    if outcome in (Outcome.SUPPRESSED, Outcome.DROPPED):
+        return GuardOutcome.OWNER_STOPPED
+    if outcome in (GuardOutcome.SUPPRESSED, GuardOutcome.DROPPED):
         resolve_done()
         return outcome
     await done
-    return Outcome.OWNER_STOPPED if skipped else outcome
+    return GuardOutcome.OWNER_STOPPED if skipped else outcome
 
 
 async def run_parallel(
