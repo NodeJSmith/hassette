@@ -211,8 +211,7 @@ class SchedulerServiceProtocol(Protocol):
 
     Describes the surface Scheduler calls on its scheduler_service: the
     ``task_bucket`` attribute plus its async/sync methods. SchedulerService
-    satisfies this protocol structurally — no changes to the concrete class
-    are required.
+    satisfies this protocol structurally.
     """
 
     task_bucket: "TaskBucket"
@@ -278,8 +277,7 @@ class StateReader(Protocol):
     """Read-only protocol for the state-proxy surface consumed by StateManager and DomainStates.
 
     Describes the two members state-manager consumers call on the state proxy.
-    StateProxy satisfies this protocol structurally — no changes to the
-    concrete class are required.
+    StateProxy satisfies this protocol structurally.
     """
 
     def get_state(self, entity_id: str) -> "HassStateDict | None":
