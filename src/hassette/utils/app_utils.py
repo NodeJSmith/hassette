@@ -538,7 +538,9 @@ def load_module_record(app_dir: Path, module_path: Path, pkg_name: str, *, force
         if force_reload:
             # a failure before the eviction (an unreadable or deleted file) must not leave the old module to be
             # adopted; a deleted file fails before its name resolves, so fall back to the previous record's name
-            known_name = mod_name if mod_name is not None else (previous.name if previous is not None else None)
+            known_name = mod_name
+            if known_name is None and previous is not None:
+                known_name = previous.name
             clear_app_module(module_path, known_name)
         APP_MODULES[module_path] = AppModuleRecord(name=mod_name, module=None, import_failure=exc)
         raise

@@ -11,7 +11,7 @@ import aiosqlite
 
 from hassette.exceptions.storage import StoreKind, StoreRefusedError
 
-logger = logging.getLogger(__name__)
+LOGGER = logging.getLogger(__name__)
 
 SQLITE_BUSY_TIMEOUT_MS = 5000
 """SQLite busy_timeout (ms) for every hassette connection: the telemetry database, the app stores, and
@@ -96,7 +96,7 @@ async def execute_pragma_waiting(conn: aiosqlite.Connection, pragma: str) -> Non
         except sqlite3.OperationalError as exc:
             if not is_busy(exc) or asyncio.get_running_loop().time() >= deadline:
                 raise
-            logger.debug("%s hit a busy database, retrying", pragma)
+            LOGGER.debug("%s hit a busy database, retrying", pragma)
             await asyncio.sleep(BUSY_RETRY_INTERVAL_SECONDS)
         else:
             return

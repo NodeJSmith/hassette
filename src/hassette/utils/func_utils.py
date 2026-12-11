@@ -115,7 +115,7 @@ def callable_stable_name(fn: Any) -> str:
     return "<callable>"
 
 
-def describe_predicate(predicate: Any) -> str:
+def describe_predicate(predicate: Callable[..., Any]) -> str:
     """Return the telemetry ``predicate_description`` for a ``where=`` predicate.
 
     Composed predicate objects (those exposing ``summarize()``, e.g. ``AllOf`` or
@@ -125,7 +125,7 @@ def describe_predicate(predicate: Any) -> str:
     both unstable across restarts and noise to anyone reading the API, CLI, or UI.
 
     Args:
-        predicate: The predicate object or callable to describe.
+        predicate: The predicate to describe.
 
     Returns:
         A description suitable for persisting and serializing.
@@ -134,10 +134,7 @@ def describe_predicate(predicate: Any) -> str:
     # so the summarize() check has to come first or they would collapse to a qualified name.
     if hasattr(predicate, "summarize"):
         return repr(predicate)
-    if callable(predicate):
-        return callable_stable_name(predicate)
-    # Defensive default — both call sites guard against a None/absent predicate.
-    return repr(predicate)
+    return callable_stable_name(predicate)
 
 
 def callable_short_name(fn: Any, num_parts: int = 1) -> str:
@@ -161,7 +158,4 @@ def callable_short_name(fn: Any, num_parts: int = 1) -> str:
     full_name = callable_name(fn)
     if num_parts <= 0:
         return full_name
-    parts = full_name.split(".")
-    if len(parts) >= num_parts:
-        return ".".join(parts[-num_parts:])
-    return full_name
+    return ".".join(full_name.split(".")[-num_parts:])

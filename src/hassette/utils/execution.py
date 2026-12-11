@@ -125,7 +125,6 @@ async def track_execution(
         # The row describes what actually failed: an awaited front door's ResourceFailedError records its root.
         recorded = unwrap_failure(exc)
         result.error_type = type(recorded).__name__
-        # The raw exception, not `recorded`: only this context manager's own deadline is a timeout.
         if isinstance(exc, TimeoutError) and deadline.expired():
             # Only the framework's own deadline counts as a timeout; a TimeoutError raised by the
             # body (wait_for, HTTP clients) falls through to the error path below.
