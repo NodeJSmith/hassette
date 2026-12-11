@@ -19,11 +19,8 @@ if TYPE_CHECKING:
 async def build_harness(harness: HassetteHarness) -> "AsyncIterator[HassetteHarness]":
     """Start and stop a HassetteHarness, reloading config on exit.
 
-    Safe to use directly inside a test body (see e.g. ``tests/integration/test_apps_env.py``)
-    because ``__aexit__`` then runs inline in the test's own already-running Task rather than
-    being resumed later by pytest-asyncio. It is NOT safe to drive a ``yield``-based *fixture*
-    from this context manager -- see ``tests/support/harness.py`` and
-    ``tests/integration/conftest.py::hassette_instance`` for why.
+    Safe to use directly inside a test body, but not to drive a ``yield``-based *fixture*:
+    pytest-asyncio resumes fixture teardown in a different Task than the one that entered it.
     """
     try:
         await harness.start()

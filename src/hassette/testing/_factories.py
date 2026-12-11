@@ -3,9 +3,9 @@
 Contains the eight public factory functions exposed via ``hassette.testing.__all__``
 (``create_state_change_event``, ``create_call_service_event``, ``make_state_dict``,
 ``make_light_state_dict``, ``make_sensor_state_dict``, ``make_switch_state_dict``,
-``make_typed_state``, ``make_full_state_change_event``) plus the private helpers they
+``make_typed_state``, ``make_full_state_change_event``) plus the non-exported helpers they
 depend on (``create_hass_event``, ``new_context``, ``split_state_kwargs``, ``domain_state_dict``,
-``STATE_DICT_KEYS``), and the non-exported ``create_component_loaded_event`` /
+``STATE_DICT_KEYS``), and the ``create_component_loaded_event`` /
 ``create_service_registered_event`` / ``create_hassette_message_event`` builders used by the
 harness ``simulate_*`` helpers.
 """
