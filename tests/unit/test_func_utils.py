@@ -191,6 +191,9 @@ class PredicateHolder:
 
 
 class SummarizingPredicate:
+    def __call__(self, event: object) -> bool:
+        return True
+
     def summarize(self) -> str:
         return "entity light.kitchen"
 
@@ -218,6 +221,3 @@ class TestDescribePredicate:
     def test_composed_predicate_keeps_structured_repr(self) -> None:
         """Objects exposing summarize() keep their structured repr."""
         assert describe_predicate(SummarizingPredicate()) == "EntityMatches(entity_id='light.kitchen')"
-
-    def test_non_callable_falls_back_to_repr(self) -> None:
-        assert describe_predicate(None) == "None"

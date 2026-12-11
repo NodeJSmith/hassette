@@ -158,12 +158,9 @@ def topological_levels(types: "list[type[Resource]]") -> "list[list[type[Resourc
     level_of: dict[type, int] = {}
     for t in sorted_types:
         deps_in_set = resolve_deps(t, type_set, sorted_types)
-        if not deps_in_set:
-            level_of[t] = 0
-        else:
-            level_of[t] = max(level_of[d] for d in deps_in_set) + 1
+        level_of[t] = max((level_of[d] for d in deps_in_set), default=-1) + 1
 
-    max_level = max(level_of.values()) if level_of else 0
+    max_level = max(level_of.values())
     levels: list[list[type]] = [[] for _ in range(max_level + 1)]
     for t in sorted_types:
         levels[level_of[t]].append(t)
