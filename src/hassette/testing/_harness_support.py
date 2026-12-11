@@ -5,13 +5,10 @@ import contextlib
 import inspect
 import typing
 from collections.abc import Awaitable, Callable, Generator
-from logging import getLogger
 from typing import Any, Protocol
 
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 from hassette.utils.func_utils import is_async_callable
-
-LOGGER = getLogger(__name__)
 
 
 class ReportFailureFn(Protocol):

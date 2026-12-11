@@ -55,7 +55,6 @@ from hassette.testing._harness_support import (
 from hassette.testing._reset import (
     reset_app_handler,
     reset_integration,
-    reset_scheduler,
     reset_state_proxy,
 )
 from hassette.testing._server import SimpleTestServer
@@ -237,7 +236,7 @@ class HassetteHarness:
         if self.has_component("bus"):
             self.bus.remove_all_listeners()
         if self.has_component("scheduler"):
-            await reset_scheduler(self.scheduler)
+            await self.scheduler.remove_all_jobs()
         if self.api_mock is not None:
             self.api_mock.reset()
 
@@ -407,11 +406,7 @@ class HassetteHarness:
         executor has a live current_execution attribute (i.e., it is a real CommandExecutor).
         """
         executor = getattr(self.hassette, "_command_executor", None)
-        if not (
-            executor is not None
-            and isinstance(executor, CommandExecutor)
-            and self.hassette.config.blocking_io.watchdog_enabled
-        ):
+        if not (isinstance(executor, CommandExecutor) and self.hassette.config.blocking_io.watchdog_enabled):
             return
 
         self.hassette._loop_watchdog = LoopWatchdog(
