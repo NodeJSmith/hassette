@@ -101,7 +101,6 @@ def test_no_port_added_if_not_provided(input_url: str, expected_port: int | None
     [
         ("http://test.local", "ws", "http"),
         ("https://test.local", "wss", "https"),
-        ("ftp://test.local", "ws", "ftp"),  # Non-standard scheme
     ],
 )
 def test_scheme_conversion_parametrized(input_url: str, expected_ws_scheme: str, expected_rest_scheme: str):
@@ -146,9 +145,14 @@ def test_double_colon_outside_host_is_accepted():
 
 
 @pytest.mark.parametrize(("func"), [build_ws_url, build_rest_url])
-def test_no_scheme_raises_exception(func):
-    """Test that an exception is raised for URLs without schemes."""
-    config = make_config("example.com")
+@pytest.mark.parametrize(
+    "input_url",
+    ["example.com", "homeassistant.local:8123", "wss://ha.example.com", "ws://ha:8123", "ftp://ha:8123"],
+    ids=["no-scheme", "host-port-no-scheme", "wss", "ws", "ftp"],
+)
+def test_missing_or_non_http_scheme_raises_exception(func, input_url: str):
+    """A base_url without an http or https scheme is rejected instead of building a plaintext WebSocket URL."""
+    config = make_config(input_url)
 
     with pytest.raises(SchemeRequiredInBaseUrlError):
         func(config)

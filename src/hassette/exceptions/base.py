@@ -72,7 +72,7 @@ class IPV6NotSupportedError(FatalError):
 
 
 class SchemeRequiredInBaseUrlError(FatalError):
-    """Raised when ``base_url`` has no ``http://`` or ``https://`` scheme."""
+    """Raised when ``base_url``'s scheme is missing, or is not ``http://`` or ``https://``."""
 
     suggestion = "Prefix `base_url` with 'http://' or 'https://'."
 
