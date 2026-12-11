@@ -70,7 +70,7 @@ class TestRemoveInstanceRegistrations:
 
         Also asserts the removal callback registered by Scheduler.__init__ is
         deregistered afterward — a walked-away instance's Scheduler is discarded for
-        good (unlike hassette.testing._reset.reset_scheduler, which reuses its instance), so it
+        good (unlike HassetteHarness.reset, which reuses its instance), so it
         must explicitly deregister rather than leak the stale callback.
         """
         hassette = make_mock_hassette(sealed=False)

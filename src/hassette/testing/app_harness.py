@@ -12,8 +12,6 @@ Typical usage::
             "binary_sensor.test", old_value="off", new_value="on"
         )
         harness.api_recorder.assert_called("turn_on", entity_id="light.kitchen")
-
-See design/specs/025-end-user-test-utils/design.md for architecture details.
 """
 
 import asyncio
@@ -359,7 +357,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         if self._store_seed:
             await seed_store(app.store.db_path, app.store.default_ttl, self._store_seed)
 
-        # Add app as child of hassette mock
+        # Attach the app as a child of the harness Hassette
         harness.hassette.children.append(app)
         app.parent = harness.hassette  # pyright: ignore[reportAttributeAccessIssue]
 

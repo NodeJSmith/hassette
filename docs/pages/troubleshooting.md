@@ -285,9 +285,9 @@ For container startup failures, dependency installation, health check failures, 
 
 **`InvalidAuthError`** Extends `HassetteError`. Home Assistant rejected the token. Hassette handles it internally on the WebSocket connection and never raises it into app code. Hassette retries 3 times, 60 seconds apart. Then it stays up and stops connecting. Generate a new long-lived access token, update `HASSETTE__TOKEN`, and restart.
 
-**`BaseUrlRequiredError`** `base_url` is empty or has no hostname. A host and port with no scheme, such as `homeassistant.local:8123`, also raises it. Set the full URL, for example `http://homeassistant.local:8123`.
+**`BaseUrlRequiredError`** `base_url` is empty or has no hostname. Set the full URL, for example `http://homeassistant.local:8123`.
 
-**`SchemeRequiredInBaseUrlError`** `base_url` is set but has no scheme. Use `http://` or `https://`.
+**`SchemeRequiredInBaseUrlError`** `base_url` has no scheme, or a scheme other than `http://` or `https://`. A host and port with no scheme, such as `homeassistant.local:8123`, raises it. So does a WebSocket URL like `wss://ha.example.com`. Use `http://` or `https://`, and Hassette derives the WebSocket URL from it.
 
 **`IPV6NotSupportedError`** `base_url` contains an IPv6 address, which Hassette does not support. Use a hostname or IPv4 address instead.
 

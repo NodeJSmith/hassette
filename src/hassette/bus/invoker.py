@@ -18,7 +18,7 @@ from hassette.execution_mode import (
     run_parallel,
     run_through_guard,
 )
-from hassette.types.enums import Outcome
+from hassette.types.enums import GuardOutcome
 from hassette.utils.func_utils import callable_name, callable_short_name
 from hassette.utils.type_utils import get_typed_signature
 
@@ -248,9 +248,9 @@ class HandlerInvoker:
             owner_running=lambda: not self.task_bucket.shutdown_stage_finished,
         )
         # OWNER_STOPPED records nothing, like the owner-stopped check above.
-        if outcome is Outcome.SUPPRESSED:
+        if outcome is GuardOutcome.SUPPRESSED:
             delivery.drop("busy")
-        elif outcome is Outcome.DROPPED:
+        elif outcome is GuardOutcome.DROPPED:
             delivery.drop("queue_full")
 
     def effective_timeout(self, config_resolver: Callable[[], float | None]) -> float | None:

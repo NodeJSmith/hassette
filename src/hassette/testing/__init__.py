@@ -6,7 +6,8 @@ own Hassette automations.
 
 Private (`_`-prefixed) modules in this package (``_harness``, ``_simulation``,
 ``_time_control``, ``_sync_facade``, ``_reset``, ``_server``, ``_ws_mocks``,
-``_factories``, ``_harness_graph``, ``_harness_resources``, ``_harness_support``)
+``_factories``, ``_harness_graph``, ``_harness_resources``, ``_harness_support``,
+``_integration_simulation``)
 are implementation details that Tier 1 symbols transitively depend on. They
 ship in the wheel because the public API needs them at runtime, but they are
 not part of the supported surface and may change without notice.

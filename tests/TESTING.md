@@ -133,7 +133,7 @@ excluded — they are recreated fresh for each test, so no cleanup is needed.
 | `integration`  | Committed entities/owners cleared, entity revision zeroed via `reset_integration()`; runs before `app_handler` so re-bootstrapped apps commit onto a clean service |
 | `state_proxy`  | Full shutdown/initialize cycle via `reset_state_proxy()`  |
 | `bus`          | All listeners removed via `remove_all_listeners()`        |
-| `scheduler`    | All jobs removed via `reset_scheduler()`                  |
+| `scheduler`    | All jobs removed via `remove_all_jobs()`                  |
 | `api_mock`     | Expectations cleared via `SimpleTestServer.reset()`       |
 
 Bus and Scheduler are siblings of StateProxy — not children of it. Resetting

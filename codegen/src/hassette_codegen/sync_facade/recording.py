@@ -186,20 +186,26 @@ def _module_level_assigned_names(module: ast.Module) -> set[str]:
     return names
 
 
-def _extract_supported_helper_domains(module: ast.Module) -> set[str]:
-    """Extract domain strings from the SUPPORTED_HELPER_DOMAINS frozenset literal in recording_api.py."""
+def _extract_helper_domains(module: ast.Module) -> set[str]:
+    """Extract the domain strings from the ``UPDATE_DISPATCH`` dict literal in helpers.py.
+
+    ``DOMAIN_DISPATCH`` (and ``RecordingApi``'s ``SUPPORTED_HELPER_DOMAINS``) derive from it at
+    runtime, so its ``(domain, Record)`` value tuples are the source text that lists the domains.
+    """
     for node in module.body:
         if (
             isinstance(node, ast.AnnAssign)
             and isinstance(node.target, ast.Name)
-            and node.target.id == "SUPPORTED_HELPER_DOMAINS"
+            and node.target.id == "UPDATE_DISPATCH"
+            and isinstance(node.value, ast.Dict)
         ):
-            if isinstance(node.value, ast.Call) and isinstance(node.value.args[0], ast.Set):
-                return {
-                    elt.value
-                    for elt in node.value.args[0].elts
-                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
-                }
+            return {
+                value.elts[0].value
+                for value in node.value.values
+                if isinstance(value, ast.Tuple)
+                and isinstance(value.elts[0], ast.Constant)
+                and isinstance(value.elts[0].value, str)
+            }
     return set()
 
 
@@ -465,8 +471,8 @@ def generate_sync_recording(api_path: Path, recording_api_path: Path) -> str:
     # HelperClient's public methods (create/update/delete/list) record ApiCalls with
     # domain-specific names (e.g. "create_input_boolean") constructed at runtime.  The
     # codegen discovers the facade method names ("create") but RECORDED_API_METHODS must
-    # contain the actual ApiCall.method values.  Expand from SUPPORTED_HELPER_DOMAINS.
-    helper_domains = _extract_supported_helper_domains(recording_module)
+    # contain the actual ApiCall.method values.  Expand from helpers.py's UPDATE_DISPATCH.
+    helper_domains = _extract_helper_domains(safe_parse(helpers_source, str(helpers_path)))
     domain_specific_names = {f"{op}_{domain}" for op in ("create", "update", "delete") for domain in helper_domains}
     # Replace the generic facade names with domain-specific ones
     recorded_api_methods -= {"create", "update", "delete", "list"}

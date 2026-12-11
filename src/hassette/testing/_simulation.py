@@ -1,7 +1,7 @@
 """SimulationMixin — event simulation helpers for AppTestHarness.
 
-Contains all ``simulate_*`` methods and the ``drain_task_bucket``
-machinery extracted from ``app_harness.py``.
+The ``AppTestHarness`` mixin providing all ``simulate_*`` methods and the
+``drain_task_bucket`` machinery.
 """
 
 import asyncio

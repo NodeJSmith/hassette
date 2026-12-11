@@ -5,7 +5,7 @@ import asyncio
 from hassette_wire import ExecutionMode
 
 from hassette.execution_mode import DEFAULT_QUEUE_DEPTH, ExecutionModeGuard
-from hassette.types.enums import Outcome
+from hassette.types.enums import GuardOutcome
 
 
 class Tracker:
@@ -63,10 +63,10 @@ class TestSingleMode:
 
         first = await guard.run(tracker.make_run_and_track())
         await settle()
-        assert first is Outcome.RAN
+        assert first is GuardOutcome.RAN
 
         second = await guard.run(tracker.make_run_and_track())
-        assert second is Outcome.SUPPRESSED
+        assert second is GuardOutcome.SUPPRESSED
         assert guard.suppressed == 1
 
         gate.set()
@@ -89,7 +89,7 @@ class TestSingleMode:
         tracker2 = Tracker(gate2)
         outcome = await guard.run(tracker2.make_run_and_track())
         await settle()
-        assert outcome is Outcome.RAN
+        assert outcome is GuardOutcome.RAN
         assert tracker2.completed == 1
         assert guard.suppressed == 0
 
@@ -189,9 +189,9 @@ class TestQueuedMode:
         b = await guard.run(tracker.make_run_and_track(label=2))  # queued (2/2 — at cap)
         c = await guard.run(tracker.make_run_and_track(label=3))  # dropped (newest)
 
-        assert a is Outcome.QUEUED_ACCEPTED
-        assert b is Outcome.QUEUED_ACCEPTED
-        assert c is Outcome.DROPPED
+        assert a is GuardOutcome.QUEUED_ACCEPTED
+        assert b is GuardOutcome.QUEUED_ACCEPTED
+        assert c is GuardOutcome.DROPPED
         assert guard.dropped == 1
 
         gate.set()
@@ -231,7 +231,7 @@ class TestParallelMode:
 
         for _ in range(4):
             outcome = await guard.run(tracker.make_run_and_track())
-            assert outcome is Outcome.RAN
+            assert outcome is GuardOutcome.RAN
         await settle()
 
         assert tracker.max_concurrent == 4

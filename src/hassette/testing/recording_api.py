@@ -48,23 +48,7 @@ if TYPE_CHECKING:
     from hassette.core.state_proxy import StateProxy
     from hassette.events import HassStateDict
 
-SUPPORTED_HELPER_DOMAINS: frozenset[str] = frozenset(
-    {
-        "input_boolean",
-        "input_number",
-        "input_text",
-        "input_select",
-        "input_datetime",
-        "input_button",
-        "counter",
-        "timer",
-    }
-)
-
-if frozenset(DOMAIN_DISPATCH) != SUPPORTED_HELPER_DOMAINS:
-    raise ValueError(
-        "SUPPORTED_HELPER_DOMAINS must enumerate the same helper domains as HelperClient's DOMAIN_DISPATCH"
-    )
+SUPPORTED_HELPER_DOMAINS: frozenset[str] = frozenset(DOMAIN_DISPATCH)
 
 # Record types with nested mutable fields (e.g. InputSelectRecord's options list), deep-copied
 # on store/return to prevent aliasing between stored and returned records. The only
@@ -118,7 +102,7 @@ def slugify_helper_name(name: str | None) -> str:
     This is harness-only logic. Production ``Api.create_*`` methods do NOT
     call this; they let HA slugify server-side.
     """
-    if name == "" or name is None:
+    if not name:
         return ""
     slug = _py_slugify(name, separator="_")
     return "unknown" if slug == "" else slug
