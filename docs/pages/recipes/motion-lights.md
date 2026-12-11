@@ -58,7 +58,11 @@ hassette listener --app motion_lights
 
 The `on_motion` row (target `binary_sensor.hallway_motion`) shows a `Total` count that rises each time the sensor changes state.
 
-To verify the off timer, set `off_delay_seconds = 30` in the app's config while testing. After motion clears, list the app's scheduled jobs:
+To verify the off timer, shorten the delay while testing. Change the app's `config` line in `hassette.toml` to `config = { instance_name = "motion_lights", off_delay_seconds = 30 }`.
+
+Restart Hassette so the new delay takes effect. With [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) on, Hassette reloads the app when you save `hassette.toml` instead. [App Configuration](../core-concepts/apps/configuration.md) explains when live config reload runs.
+
+After motion clears, list the app's scheduled jobs:
 
 ```
 hassette job --app motion_lights
