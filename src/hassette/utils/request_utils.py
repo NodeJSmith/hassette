@@ -2,14 +2,14 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
-import orjson
+import meteorjson
 from pydantic import SecretStr
 from whenever import Date, Instant, PlainDateTime, ZonedDateTime
 
 
-def orjson_dump(data: Any) -> str:
-    """Serialize data to a JSON string with orjson, stringifying values it cannot encode natively."""
-    return orjson.dumps(data, default=str).decode("utf-8")
+def json_dump(data: Any) -> str:
+    """Serialize data to a JSON string with meteorjson, stringifying values it cannot encode natively."""
+    return meteorjson.dumps(data, default=str).decode("utf-8")
 
 
 def unwrap_secrets(value: Any) -> Any:

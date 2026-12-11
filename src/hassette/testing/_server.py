@@ -6,7 +6,7 @@ from typing import Any
 from aiohttp import web
 from whenever import PlainDateTime
 
-from hassette.utils.request_utils import orjson_dump
+from hassette.utils.request_utils import json_dump
 
 UNEXPECTED_REQUEST_STATUS = 599
 
@@ -77,7 +77,7 @@ class SimpleTestServer:
         exp = bucket.popleft()
         if exp.json is None:
             return web.Response(status=exp.status)
-        return web.json_response(exp.json, status=exp.status, dumps=orjson_dump)
+        return web.json_response(exp.json, status=exp.status, dumps=json_dump)
 
     def leftovers(self) -> list[tuple[Key, int]]:
         return [(k, len(v)) for k, v in self._expectations.items() if v]
