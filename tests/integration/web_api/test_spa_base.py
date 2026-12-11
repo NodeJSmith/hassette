@@ -110,6 +110,21 @@ async def test_unprobeable_path_serves_shell_not_500(make_client, path: str) -> 
     assert BASE_MARKER in resp.text
 
 
+async def test_is_file_oserror_serves_shell_not_500(make_client, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Reaches the OSError guard on every Python version, not only where is_file() raises ENAMETOOLONG.
+    real_is_file = Path.is_file
+
+    def raising_is_file(self: Path) -> bool:
+        if self.name == "unprobeable":
+            raise OSError("simulated filesystem error")
+        return real_is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", raising_is_file)
+    resp = await make_client().get("/unprobeable")
+    assert resp.status_code == 200
+    assert BASE_MARKER in resp.text
+
+
 async def test_static_file_still_served_under_prefix(make_client) -> None:
     resp = await make_client().get("/assets/index-abc123.js", headers={INGRESS_PATH_HEADER: INGRESS})
     assert resp.status_code == 200
