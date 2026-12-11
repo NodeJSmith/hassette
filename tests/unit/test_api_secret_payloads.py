@@ -6,7 +6,7 @@ Home Assistant gets the plaintext; the caller's payload, the ``call_service`` DE
 
 import logging
 
-import orjson
+import meteorjson
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -55,7 +55,7 @@ async def test_call_service_sends_plaintext_and_logs_masked(caplog: pytest.LogCa
     payload = awaited_kwargs(api.ws_send_json)
     assert payload["service_data"] == {"code": CODE, "extra": {"pins": [CODE]}}
     assert payload["target"] == {"entity_id": "lock.front"}
-    orjson.dumps(payload)  # serializable as sent
+    meteorjson.dumps(payload)  # serializable as sent
     assert CODE not in caplog.text
     assert "Adding extra data to service call" in caplog.text
 
@@ -94,7 +94,7 @@ async def test_rest_request_sends_plaintext_and_logs_masked(caplog: pytest.LogCa
         finally:
             await resource.on_shutdown()
 
-    assert [orjson.loads(b) for b in bodies] == [{"state": "on", "attributes": {"code": CODE}}]
+    assert [meteorjson.loads(b) for b in bodies] == [{"state": "on", "attributes": {"code": CODE}}]
     assert "Making POST request" in caplog.text
     assert CODE not in caplog.text
 

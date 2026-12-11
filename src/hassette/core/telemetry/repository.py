@@ -7,7 +7,7 @@ from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
 import aiosqlite
-import orjson
+import meteorjson
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
 
 from hassette.config.classes import AppManifest
@@ -485,7 +485,7 @@ class TelemetryRepository:
                 "execution_id": row.execution_id,
                 "kind": row.kind,
                 "operation": row.operation,
-                "target": None if row.target is None else orjson.dumps(row.target).decode(),
+                "target": None if row.target is None else meteorjson.dumps(row.target).decode(),
                 "data": row.data,
                 "sent_ts": row.sent_ts,
             },
