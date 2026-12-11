@@ -1,7 +1,7 @@
 """TimeControlMixin — time control helpers for AppTestHarness.
 
-Contains ``freeze_time``, ``advance_time``, ``trigger_due_jobs``, ``_TestClock``,
-and supporting helpers extracted from ``app_harness.py``.
+The ``AppTestHarness`` mixin providing ``freeze_time``, ``advance_time``,
+``trigger_due_jobs``, ``_TestClock``, and supporting helpers.
 """
 
 import contextlib
