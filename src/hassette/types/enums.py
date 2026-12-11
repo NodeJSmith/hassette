@@ -79,7 +79,7 @@ class BlockingIOBehavior(StrEnum):
       ``ERROR`` cannot retroactively interrupt a Tier 1 stall — it only records and warns."""
 
 
-class Outcome(StrEnum):
+class GuardOutcome(StrEnum):
     """The result of handing a trigger to an ``ExecutionModeGuard`` through ``run_through_guard``."""
 
     RAN = auto()

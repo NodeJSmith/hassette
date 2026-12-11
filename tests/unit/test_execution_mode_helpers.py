@@ -24,7 +24,7 @@ from hassette.execution_mode import (
     run_with_stall_watch,
     stall_threshold,
 )
-from hassette.types.enums import Outcome
+from hassette.types.enums import GuardOutcome
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, prime_guard
 
 SHORT_STALL_THRESHOLD_SECONDS = 0.05
@@ -416,13 +416,15 @@ class TestRunThroughGuard:
 
         await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert primed.queued_task is not None
-        assert await asyncio.wait_for(primed.queued_task, timeout=HANG_GUARD_TIMEOUT_SECONDS) is Outcome.OWNER_STOPPED
+        assert (
+            await asyncio.wait_for(primed.queued_task, timeout=HANG_GUARD_TIMEOUT_SECONDS) is GuardOutcome.OWNER_STOPPED
+        )
         assert len(tasks) == 1
         assert len(pending_done) == 0
         assert len(guard.pending) == 0
 
     async def test_invocation_skipped_when_owner_stopped_before_start(self) -> None:
-        """An invocation whose owner stopped before the guard starts it returns ``Outcome.OWNER_STOPPED`` unspawned."""
+        """The guard returns ``GuardOutcome.OWNER_STOPPED`` unspawned when the owner stopped before it starts."""
         guard = ExecutionModeGuard(ExecutionMode.RESTART)
         spawn, tasks = make_spawn()
         pending_done: set[asyncio.Future[None]] = set()
@@ -434,7 +436,7 @@ class TestRunThroughGuard:
             guard, spawn, pending_done, invoke, MagicMock(), "n", no_timeout, owner_running=lambda: False
         )
 
-        assert outcome is Outcome.OWNER_STOPPED
+        assert outcome is GuardOutcome.OWNER_STOPPED
         assert tasks == []
         assert len(pending_done) == 0
 
