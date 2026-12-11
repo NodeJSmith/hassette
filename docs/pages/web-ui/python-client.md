@@ -48,7 +48,7 @@ The examples further down are fragments: they run inside `main()` and use its `c
 --8<-- "pages/web-ui/snippets/python_client_timeout.py:slow"
 ```
 
-The client never follows redirects. Hassette's API doesn't redirect, so a redirect means something in front of it did. Usually that's a forward-auth proxy, such as Authelia or Authentik, sending the request to its login page. The client raises `RedirectError`, and its `location` attribute holds the login page's URL.
+The client's HTTP requests never follow redirects. Hassette's API doesn't redirect, so a redirect means something in front of it did. Usually that's a forward-auth proxy, such as Authelia or Authentik, sending the request to its login page. The client raises `RedirectError`, and its `location` attribute holds the login page's URL. The WebSocket handshake in `listen()` does follow a redirect. When the redirect doesn't end in a WebSocket, `listen()` still raises `RedirectError`, built from the first redirect's status and `location`.
 
 ## Methods
 
