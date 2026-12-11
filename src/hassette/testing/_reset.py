@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from hassette.core.integration_service import IntegrationService
     from hassette.core.state_proxy import StateProxy
     from hassette.resources.base import Resource
-    from hassette.scheduler.scheduler import Scheduler
 
 
 async def reset_state_proxy(proxy: "StateProxy", *, require_initial_state_capability: bool = True) -> None:
@@ -66,18 +65,6 @@ def reset_integration(service: "IntegrationService") -> None:
     service._entities.clear()
     service._owners.clear()
     service.entity_revision = 0
-
-
-async def reset_scheduler(scheduler: "Scheduler") -> None:
-    """Remove all jobs owned by this scheduler instance.
-
-    Jobs persist in the SchedulerService job queue and may fire during subsequent
-    tests. This clears them between tests to prevent ordering dependencies.
-
-    Args:
-        scheduler: The Scheduler instance to reset.
-    """
-    await scheduler.remove_all_jobs()
 
 
 async def reset_app_handler(app_handler: "AppHandler", original_manifests: dict[str, "AppManifest"]) -> None:
