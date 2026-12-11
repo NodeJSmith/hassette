@@ -29,7 +29,6 @@ from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor, job_owner_bucket
 from hassette.core.failure_report import describe_exception
 from hassette.core.file_watcher import FileWatcherService
-from hassette.core.loop_watchdog import LoopWatchdog
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.websocket_service import WebsocketService
@@ -348,8 +347,7 @@ class HassetteHarness:
 
     async def start(self) -> "HassetteHarness":
         self._resolve_dependencies()
-        loop, loop_thread_id = self._setup_loop_emulation()
-        self._maybe_install_loop_watchdog(loop, loop_thread_id)
+        self._setup_loop_emulation()
         await self._start_components()
         self._install_default_mocks()
 
@@ -374,7 +372,7 @@ class HassetteHarness:
         if not ready:
             raise TimeoutError("Timed out waiting for StateProxy initial state capability")
 
-    def _setup_loop_emulation(self) -> tuple[asyncio.AbstractEventLoop, int]:
+    def _setup_loop_emulation(self) -> None:
         """Emulate run_forever() on the real Hassette.
 
         Populates the backing slots that the public loop / loop_thread_id accessors read. These
@@ -397,31 +395,6 @@ class HassetteHarness:
         self._previous_exception_handler = loop.get_exception_handler()
         self._installed_exception_handler = make_exception_handler(bucket, self._previous_exception_handler)
         loop.set_exception_handler(self._installed_exception_handler)
-        return loop, loop_thread_id
-
-    def _maybe_install_loop_watchdog(self, loop: asyncio.AbstractEventLoop, loop_thread_id: int) -> None:
-        """Install Tier 1 loop-responsiveness watchdog when a real CommandExecutor is present.
-
-        The harness uses mock executors by default; the watchdog only activates when the
-        executor has a live current_execution attribute (i.e., it is a real CommandExecutor).
-        """
-        executor = getattr(self.hassette, "_command_executor", None)
-        if not (isinstance(executor, CommandExecutor) and self.hassette.config.blocking_io.watchdog_enabled):
-            return
-
-        self.hassette._loop_watchdog = LoopWatchdog(
-            self.hassette,
-            loop=loop,
-            loop_thread_id=loop_thread_id,
-            executor=executor,
-            # Mirror core.py: marshal record_blocking_event onto the loop thread so integration
-            # tests exercise the same Tier 1 persistence path as production. Without on_stall the
-            # watchdog warns but drops telemetry. Gate on is_running() like core does.
-            on_stall=lambda ev: (
-                loop.call_soon_threadsafe(executor.record_blocking_event, ev) if loop.is_running() else None
-            ),
-        )
-        self.hassette._loop_watchdog.start()
 
     async def _start_components(self) -> None:
         """Start components in dependency order via their registered starter coroutines."""
@@ -474,15 +447,7 @@ class HassetteHarness:
             raise ExceptionGroup("errors during harness teardown", shutdown_errors)
 
     async def _shut_down_children_and_streams(self, shutdown_errors: list[Exception]) -> None:
-        """Stop the watchdog, children, event streams, and exit stack, collecting errors as it goes."""
-        # Stop the loop watchdog before shutting down children — avoids spurious stall
-        # warnings during teardown and ensures no daemon thread outlives the test. A failed
-        # stop() can leave a daemon thread alive across tests, so surface it like the rest.
-        if self.hassette._loop_watchdog is not None:
-            with collect_shutdown_errors(shutdown_errors):
-                self.hassette._loop_watchdog.stop()
-            self.hassette._loop_watchdog = None
-
+        """Stop children, event streams, and exit stack, collecting errors as it goes."""
         # A bus that never entered its drain loop (startup failed first) never closes its receive
         # clone itself. Close it before teardown, as Hassette._fail_startup() does; a draining bus
         # keeps its streams open, so this is a no-op after a normal start.
