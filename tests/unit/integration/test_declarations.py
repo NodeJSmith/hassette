@@ -142,6 +142,7 @@ def test_enum_options_become_a_tuple() -> None:
         (NUMERIC, "5"),
         (NUMERIC, float("nan")),
         (NUMERIC, float("inf")),
+        pytest.param(NUMERIC, 10**5000, id="numeric-int-too-long-to-store-as-text"),
         (ENUM, "c"),
         (TIMESTAMP, "2026-01-01T00:00:00Z"),
         (DATE, Instant.now()),
