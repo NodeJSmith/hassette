@@ -303,7 +303,8 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
     if shape is SensorShape.NUMERIC:
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise ValueError(f"numeric sensor {key!r} takes an int or float, got {value!r}")
-        if not math.isfinite(value):
+        # Every int is finite, and math.isfinite raises OverflowError on an int beyond float range.
+        if isinstance(value, float) and not math.isfinite(value):
             raise ValueError(f"numeric sensor {key!r} takes a finite number, got {value!r}")
         return value
     if shape is SensorShape.ENUM:
