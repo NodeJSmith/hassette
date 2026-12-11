@@ -31,7 +31,7 @@ from hassette.exceptions import (
 from hassette.models.history import normalize_history
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
-from hassette.utils.request_utils import clean_kwargs, format_time_param, orjson_dump, unwrap_secrets
+from hassette.utils.request_utils import clean_kwargs, format_time_param, json_dump, unwrap_secrets
 from hassette.utils.url_utils import resolve_rest_path
 
 _SSL_SHUTDOWN_DELAY = 0.25
@@ -172,7 +172,7 @@ class ApiResource(Resource):
 
         params = clean_kwargs(**(params or {}))
         # HA gets SecretStr plaintext; the DEBUG line below serializes the original payload, which masks it.
-        str_data = orjson_dump(unwrap_secrets(data or {}))
+        str_data = json_dump(unwrap_secrets(data or {}))
 
         request_kwargs = {}
 
@@ -200,7 +200,7 @@ class ApiResource(Resource):
             )
             if self.logger.isEnabledFor(logging.DEBUG):
                 self.logger.debug(
-                    "Making %s request to %s with data %s", method, response.real_url, orjson_dump(data or {})
+                    "Making %s request to %s with data %s", method, response.real_url, json_dump(data or {})
                 )
             response.raise_for_status()
 
