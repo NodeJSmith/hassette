@@ -94,7 +94,9 @@ class TimeControlMixin:
     _exit_stack: AsyncExitStack | None
 
     # Provided via MRO by SimulationMixin when composed in AppTestHarness.
-    def require_harness(self) -> "HassetteHarness": ...
+    if TYPE_CHECKING:
+
+        def require_harness(self) -> "HassetteHarness": ...
 
     # Single patch target for freeze_time. All production code accesses now() via
     # the module attribute (date_utils.now()), so patching the canonical source
