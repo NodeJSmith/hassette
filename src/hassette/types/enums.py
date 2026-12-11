@@ -104,7 +104,7 @@ class Topic(StrEnum):
     # hassette events
 
     HASSETTE_EVENT_SERVICE_STATUS = "hassette.event.service_status"
-    """Service status updates"""
+    """A framework resource or service changed lifecycle status, such as starting, running, or failing"""
 
     HASSETTE_EVENT_WEBSOCKET_CONNECTED = "hassette.event.websocket_connected"
     """WebSocket connection established"""
@@ -113,13 +113,13 @@ class Topic(StrEnum):
     """WebSocket connection lost"""
 
     HASSETTE_EVENT_FILE_WATCHER = "hassette.event.file_watcher"
-    """File watcher events"""
+    """The file watcher service detected changes to watched app or config files, carrying the changed paths"""
 
     HASSETTE_EVENT_APP_LOAD_COMPLETED = "hassette.event.app_load_completed"
-    """Application load completion events"""
+    """The app lifecycle service finished bootstrapping apps or applying a config or file change to them"""
 
     HASSETTE_EVENT_APP_STATE_CHANGED = "hassette.event.app_state_changed"
-    """App instance state change events"""
+    """An app instance changed status, such as starting, running, stopping, or failing"""
 
     HASSETTE_EVENT_EXECUTION_COMPLETED = "hassette.event.execution_completed"
     """Handler or job execution persisted to the telemetry database"""
@@ -130,34 +130,34 @@ class Topic(StrEnum):
     # Home Assistant events
 
     HASS_EVENT_STATE_CHANGED = "hass.event.state_changed"
-    """State change events"""
+    """Home Assistant's ``state_changed`` event: an entity's state or attributes changed"""
 
     HASS_EVENT_CALL_SERVICE = "hass.event.call_service"
-    """Service call events"""
+    """Home Assistant's ``call_service`` event: a service action was called"""
 
     HASS_EVENT_COMPONENT_LOADED = "hass.event.component_loaded"
-    """Component loaded events"""
+    """Home Assistant's ``component_loaded`` event: an integration or platform finished loading"""
 
     HASS_EVENT_SERVICE_REGISTERED = "hass.event.service_registered"
-    """Service registered events"""
+    """Home Assistant's ``service_registered`` event: a new service action became available"""
 
     HASS_EVENT_SERVICE_REMOVED = "hass.event.service_removed"
-    """Service removed events"""
+    """Home Assistant's ``service_removed`` event: a service action was unregistered"""
 
     HASS_EVENT_LOGBOOK_ENTRY = "hass.event.logbook_entry"
-    """Logbook entry events"""
+    """Home Assistant's ``logbook_entry`` event: an entry was written to the logbook"""
 
     HASS_EVENT_USER_ADDED = "hass.event.user_added"
-    """User added events"""
+    """Home Assistant's ``user_added`` event: a Home Assistant user account was created"""
 
     HASS_EVENT_USER_REMOVED = "hass.event.user_removed"
-    """User removed events"""
+    """Home Assistant's ``user_removed`` event: a Home Assistant user account was deleted"""
 
     HASS_EVENT_AUTOMATION_TRIGGERED = "hass.event.automation_triggered"
-    """Automation triggered events"""
+    """Home Assistant's ``automation_triggered`` event: a Home Assistant automation fired"""
 
     HASS_EVENT_SCRIPT_STARTED = "hass.event.script_started"
-    """Script started events"""
+    """Home Assistant's ``script_started`` event: a Home Assistant script began running"""
 
     HASS_EVENT_HASSETTE_MESSAGE = "hass.event.hassette_message"
     """Messages sent to hassette apps with the hass-hassette integration's ``hassette.send`` action"""
