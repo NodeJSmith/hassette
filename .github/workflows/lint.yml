@@ -279,7 +279,10 @@ jobs:
               run: |
                   uv export --frozen --no-hashes --no-emit-project --no-group dev --no-group test --no-group docs > requirements.txt
                   uvx pip-audit@2.10.0 -r requirements.txt \
-                    --ignore-vuln CVE-2025-69872  # diskcache — no fix available yet (#861)
+                    --ignore-vuln CVE-2025-69872 `# diskcache — no fix available yet (#861)` \
+                    --ignore-vuln PYSEC-2026-4403 `# orjson — no fix in any release through 3.13.0 (#4709)` \
+                    --ignore-vuln PYSEC-2026-4405 `# orjson — same (#4709)` \
+                    --ignore-vuln PYSEC-2026-4406 `# orjson — same (#4709)`
 
     lockfile-fresh:
         needs: changes
