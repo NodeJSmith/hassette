@@ -306,6 +306,15 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
         # Every int is finite, and math.isfinite raises OverflowError on an int beyond float range.
         if isinstance(value, float) and not math.isfinite(value):
             raise ValueError(f"numeric sensor {key!r} takes a finite number, got {value!r}")
+        if isinstance(value, int):
+            # The store writes the value as JSON text, which fails past Python's int-to-str digit limit.
+            try:
+                str(value)
+            except ValueError as exc:
+                raise ValueError(
+                    f"numeric sensor {key!r} takes an int short enough to store as text, got one of "
+                    f"{value.bit_length()} bits"
+                ) from exc
         return value
     if shape is SensorShape.ENUM:
         if value not in (declaration.options or ()):
