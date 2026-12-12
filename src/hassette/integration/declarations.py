@@ -289,13 +289,10 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
     key = declaration.key
     if declaration.platform is IntegrationPlatform.BUTTON:
         raise ValueError(f"button {key!r} has no state")
-    if declaration.platform is IntegrationPlatform.SWITCH:
+    if declaration.platform in (IntegrationPlatform.SWITCH, IntegrationPlatform.BINARY_SENSOR):
         if value is not None and not isinstance(value, bool):
-            raise ValueError(f"switch {key!r} takes a bool or None, got {value!r}")
-        return value
-    if declaration.platform is IntegrationPlatform.BINARY_SENSOR:
-        if value is not None and not isinstance(value, bool):
-            raise ValueError(f"binary sensor {key!r} takes a bool or None, got {value!r}")
+            label = str(declaration.platform).replace("_", " ")
+            raise ValueError(f"{label} {key!r} takes a bool or None, got {value!r}")
         return value
     if value is None:
         return None
@@ -307,9 +304,9 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
             raise ValueError(f"numeric sensor {key!r} takes a finite number, got {value!r}")
         return value
     if shape is SensorShape.ENUM:
-        if value not in (declaration.options or ()):
+        if not isinstance(value, str) or value not in (declaration.options or ()):
             raise ValueError(f"enum sensor {key!r} takes one of {list(declaration.options or ())}, got {value!r}")
-        return value  # pyright: ignore[reportReturnType]  # membership in the str options proves it's a str
+        return value
     if shape is SensorShape.TIMESTAMP:
         if not isinstance(value, AWARE_TYPES):
             raise ValueError(
