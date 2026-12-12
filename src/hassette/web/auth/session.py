@@ -73,8 +73,8 @@ def check_bearer_token(presented: str | None, resolved_token: str | None) -> boo
     A ``None`` ``resolved_token`` or ``presented`` value returns ``False`` directly, without
     reaching :func:`secrets.compare_digest` — that function raises ``TypeError`` on a ``None``
     argument, which would turn an intended 401 into an unhandled 500.
-    ``WebApiConfig.auth_token`` can resolve to ``None`` even while ``auth_enabled=True`` in some
-    test configurations, so this guard is on a real code path, not defensive padding.
+    ``resolved_token`` is ``None`` when the app was built without a credential
+    (``create_fastapi_app(auth_token=None)``).
 
     :func:`secrets.compare_digest` also raises ``TypeError`` when either ``str`` argument contains
     non-ASCII characters. ASGI servers decode HTTP header bytes via latin-1, so any byte >= 0x80 in

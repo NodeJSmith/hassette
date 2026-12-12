@@ -117,9 +117,7 @@ def authorize_ws(websocket: WebSocket) -> bool:
     :class:`~hassette.web.middleware.DefaultDenyMiddleware` calls for HTTP requests — and discards
     the sliding-renewal timestamp, which has no analogue for a handshake.
 
-    Includes the same ``auth_enabled`` bypass as the HTTP middleware, for the same
-    reason: ``create_hassette_stub(auth_enabled=False)`` (the default) must keep every existing WS
-    test passing unchanged.
+    With ``auth_enabled`` off, every handshake is accepted, matching the HTTP middleware.
 
     Reads the resolved credential from ``websocket.app.state.auth_token`` and the resolved
     trusted-proxy set from ``websocket.app.state.trusted_proxies`` — both set by

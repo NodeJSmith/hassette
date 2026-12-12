@@ -9,10 +9,10 @@ implements.
 
 import enum
 import html
-import logging
 import re
 from dataclasses import dataclass, field
 from http import HTTPStatus
+from logging import getLogger
 from pathlib import Path
 
 from starlette.datastructures import Headers
@@ -20,7 +20,13 @@ from starlette.responses import HTMLResponse
 
 from hassette.web.auth.trusted_proxies import TrustedProxySet, is_trusted_peer
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = getLogger(__name__)
+
+SPA_INDEX_FILE = "index.html"
+"""The SPA build's entry document, at the root of the build directory."""
+
+SPA_ASSETS_DIR = "assets"
+"""The SPA build's static-asset directory, beside :data:`SPA_INDEX_FILE`."""
 
 BASE_MARKER = '<base href="/" />'
 """The exact tag source ``frontend/index.html`` carries; the backend substitutes it per request."""
@@ -203,11 +209,11 @@ def load_spa_shell(spa_dir: Path) -> SpaShell | None:
         file can't be read, or it lacks the marker, in which case the caller mounts no SPA routes and the API
         keeps running.
     """
-    index = spa_dir / "index.html"
+    index = spa_dir / SPA_INDEX_FILE
     if not index.is_file():
         LOGGER.error("SPA build at %s has no index.html; rebuild the SPA. The web UI is not served.", spa_dir)
         return None
-    if not (spa_dir / "assets").is_dir():
+    if not (spa_dir / SPA_ASSETS_DIR).is_dir():
         LOGGER.error("SPA build at %s has no assets directory; rebuild the SPA. The web UI is not served.", spa_dir)
         return None
     try:

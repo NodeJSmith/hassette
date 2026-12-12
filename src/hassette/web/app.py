@@ -32,7 +32,7 @@ from hassette.web.routes.logs import router as logs_router
 from hassette.web.routes.scheduler import router as scheduler_router
 from hassette.web.routes.telemetry import router as telemetry_router
 from hassette.web.routes.ws import router as ws_router
-from hassette.web.spa import load_spa_shell, resolve_base
+from hassette.web.spa import SPA_ASSETS_DIR, SPA_INDEX_FILE, load_spa_shell, resolve_base
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -72,11 +72,9 @@ class SpaPathConvertor(Convertor[str]):
     regex = rf"(?!{re.escape(API_PREFIX.removeprefix('/'))}(?:/|$)).*"
 
     def convert(self, value: str) -> str:
-        """Return the matched path segment unchanged."""
         return value
 
     def to_string(self, value: str) -> str:
-        """Return ``value`` unchanged for URL building."""
         return value
 
 
@@ -152,8 +150,8 @@ def create_fastapi_app(
     # load_spa_shell and mounts no SPA routes, so a stale build costs the UI but never the API.
     shell = load_spa_shell(_SPA_DIR) if hassette.config.web_api.run_ui and _SPA_DIR.exists() else None
     if shell is not None:
-        app.mount("/assets", StaticFiles(directory=str(_SPA_DIR / "assets")), name="spa-assets")
-        index_file = (_SPA_DIR / "index.html").resolve()
+        app.mount("/assets", StaticFiles(directory=str(_SPA_DIR / SPA_ASSETS_DIR)), name="spa-assets")
+        index_file = (_SPA_DIR / SPA_INDEX_FILE).resolve()
 
         # Out of the schema: an HTML route, and the OpenAPI document must not depend on run_ui.
         @app.get(f"/{{path:{SPA_PATH_CONVERTOR}}}", include_in_schema=False)
