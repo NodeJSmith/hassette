@@ -35,7 +35,7 @@ The bus (`self.bus`) delivers Home Assistant events — including service calls 
 
 `name=` on the subscription is required — it labels the listener in logs and in `hassette listener` output. Omitting it raises `TypeError` at registration time.
 
-The handler receives a [`CallServiceEvent`][hassette.events.hass.hass.CallServiceEvent], the Python object Hassette builds from the raw service call. `event.payload.data.service_data` holds the dict the caller passed to `light.turn_on` — for example, if someone set brightness to 200, `service_data` is `{"brightness": 200, "entity_id": "light.living_room_main"}`. That dict contains whatever combination of `brightness`, `color_temp`, `transition`, and other parameters the caller included. The handler checks each key individually and forwards only the ones present. Keys absent from the original call stay out of the accent call. The accent light keeps its existing values for those attributes.
+The handler receives a [`CallServiceEvent`][hassette.events.hass.hass.CallServiceEvent], the Python object Hassette builds from the raw service call. `event.payload.data.service_data` holds the dict the caller passed to `light.turn_on` — for example, if someone set brightness to 200, `service_data` is `{"brightness": 200, "entity_id": "light.living_room_main"}`. The handler forwards only `brightness` and `color_temp`, and only when the caller included them. Every other key, such as `transition` or `rgb_color`, is ignored. Mirroring another attribute takes one more `.get()` and `if` pair in the handler. Keys absent from the forwarded call leave the accent light's existing values unchanged.
 
 `primary_light` and `accent_light` are environment-backed config fields. Changing which entities the app watches requires no code change. Set a different value in `hassette.toml` or the corresponding environment variable.
 
@@ -54,6 +54,8 @@ hassette listener --app light_group
 ```
 
 The listener named `primary_light_on` should show a non-zero invocation count after each adjustment.
+
+Both checks prove only that the handler ran. `call_service` sends the call without waiting for Home Assistant's reply, so neither check catches a rejected call or a wrong accent entity ID. Look at the accent light in the Home Assistant dashboard and confirm its brightness and color temperature match the primary. If it didn't change, check the Home Assistant logs (**Settings → System → Logs**) for a rejected `light.turn_on` call.
 
 ## Variations
 
