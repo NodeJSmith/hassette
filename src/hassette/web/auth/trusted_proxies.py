@@ -105,8 +105,9 @@ def peer_address(connection: HTTPConnection) -> str | None:
 
     Takes the ``HTTPConnection`` base rather than ``Request`` so the WebSocket handshake
     (:func:`~hassette.web.auth.authorize_ws`) reads its peer through the same function the HTTP paths use —
-    :class:`~hassette.web.middleware.DefaultDenyMiddleware` and ``POST /api/auth/session``
-    (``web/routes/auth.py``) — instead of repeating the null-safe ``client.host`` extraction.
+    :class:`~hassette.web.middleware.DefaultDenyMiddleware` and the session-cookie writer
+    (:func:`~hassette.web.auth.session.set_session_cookie`) — instead of repeating the null-safe
+    ``client.host`` extraction.
     """
     client = connection.client
     return client.host if client is not None else None

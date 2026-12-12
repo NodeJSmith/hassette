@@ -3,6 +3,7 @@
 :func:`extract_bearer_token` (parses ``Authorization: Bearer <token>``), :func:`check_bearer_token`
 (timing-safe comparison), :func:`mint_session_cookie`/
 :func:`verify_session_cookie` (stateless, HMAC-derived cookie keyed by the resolved token),
+:func:`set_session_cookie` (the one place a minted cookie is written onto a response),
 :func:`should_set_secure_cookie_flag` (reuses :func:`~hassette.web.auth.trusted_proxies.is_trusted_peer`
 to decide the cookie's ``Secure`` attribute), and :func:`should_renew_session_cookie` (the
 sliding-renewal decision). See ``design/specs/091-web-api-auth/design.md`` (Architecture → Cookie
@@ -14,9 +15,11 @@ import hmac
 import secrets
 
 from starlette.datastructures import Headers
+from starlette.requests import HTTPConnection
+from starlette.responses import Response
 from whenever import Instant
 
-from hassette.web.auth.trusted_proxies import TrustedProxySet, is_trusted_peer
+from hassette.web.auth.trusted_proxies import TrustedProxySet, is_trusted_peer, peer_address
 
 SESSION_COOKIE_NAME = "hassette_session"
 """Name of the ``HttpOnly`` session cookie minted by ``POST /api/auth/session``."""
@@ -129,6 +132,42 @@ def mint_session_cookie(resolved_token: str) -> str:
     return f"{session_id}.{issued_at}.{signature}"
 
 
+def set_session_cookie(
+    response: Response,
+    connection: HTTPConnection,
+    resolved_token: str,
+    session_ttl: int,
+    trusted: TrustedProxySet,
+) -> None:
+    """Mint a session cookie for ``resolved_token`` and write it onto ``response``.
+
+    The single writer of the session cookie: both ``POST /api/auth/session`` (issue) and the
+    default-deny middleware's sliding renewal call it, so the cookie's attributes cannot drift
+    between issue time and renewal time. The ``Secure`` flag comes from
+    :func:`should_set_secure_cookie_flag`, fed the raw peer address and ``X-Forwarded-Proto`` of
+    ``connection``.
+
+    Args:
+        response: The outgoing response to attach the ``Set-Cookie`` header to.
+        connection: The request the cookie is issued for; its peer address and
+            ``X-Forwarded-Proto`` header decide the ``Secure`` flag.
+        resolved_token: The web API's resolved credential (see :func:`mint_session_cookie`).
+        session_ttl: ``WebApiConfig.session_ttl``, in seconds, used as the cookie's ``Max-Age``.
+        trusted: The current resolved trusted-proxy set.
+    """
+    secure = should_set_secure_cookie_flag(
+        peer_address(connection), connection.headers.get("x-forwarded-proto"), trusted
+    )
+    response.set_cookie(
+        SESSION_COOKIE_NAME,
+        mint_session_cookie(resolved_token),
+        max_age=session_ttl,
+        httponly=True,
+        samesite="strict",
+        secure=secure,
+    )
+
+
 def verify_session_cookie(cookie_value: str | None, resolved_token: str | None, session_ttl: int) -> int | None:
     """Verify a session cookie minted by :func:`mint_session_cookie`.
 
@@ -222,8 +261,7 @@ def should_renew_session_cookie(issued_at: int, session_ttl: int) -> bool:
     Takes the issuance timestamp returned by a prior successful :func:`verify_session_cookie`
     call rather than re-parsing the cookie value. This keeps the decision (this function) and the
     replacement value (:func:`mint_session_cookie`) separate from each other and from writing the
-    ``Set-Cookie`` header, which is the response-handling middleware's job, not this
-    module's.
+    ``Set-Cookie`` header (:func:`set_session_cookie`, called by the response-handling middleware).
 
     In the real request flow, a cookie already past the full ``session_ttl`` is rejected by
     :func:`verify_session_cookie` before this function is ever reached — this function's own
