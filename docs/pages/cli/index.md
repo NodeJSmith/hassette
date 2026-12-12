@@ -23,7 +23,7 @@ $ hassette status
 ╰───────────────────────────────────────────────────────────╯
 ```
 
-`hassette status` shows connection state, uptime, and app count. `app_count` counts tracked app instances, not apps: one app configured with two instances counts as 2. `websocket_connected` shows whether Hassette has a live connection to Home Assistant — when `false`, no events fire. `services` lists internal services currently running. `boot_issues` lists any apps that failed to initialize; check `hassette log --app <key>` for the error. When an app instance needs a Hassette restart, a table below the panel names each one with its reason.
+`hassette status` shows connection state, uptime, and app count. `app_count` counts tracked app instances, not apps: one app configured with two instances counts as 2. `websocket_connected` shows whether Hassette has a live connection to Home Assistant — when `false`, no events fire. `services` lists internal services currently running. `boot_issues` lists apps that failed or were blocked at startup; check `hassette log --app <key>` for the error. It also warns when apps are still waiting on Home Assistant before they can start. When an app instance needs a Hassette restart, a table below the panel names each one with its reason.
 
 ```console
 $ hassette app
