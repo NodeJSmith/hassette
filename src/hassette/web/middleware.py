@@ -30,17 +30,11 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import JSONResponse, Response
 
 from hassette.web.auth import resolve_auth_outcome
-from hassette.web.auth.session import (
-    SESSION_COOKIE_NAME,
-    mint_session_cookie,
-    should_renew_session_cookie,
-    should_set_secure_cookie_flag,
-)
+from hassette.web.auth.session import set_session_cookie, should_renew_session_cookie
 from hassette.web.auth.tokens import get_auth_token
 from hassette.web.auth.trusted_proxies import (
     TrustedProxySet,
     get_trusted_proxies,
-    peer_address,
     peer_address_or_unknown,
 )
 from hassette.web.errors import problem_response
@@ -317,16 +311,5 @@ def _renew_session_cookie_if_due(
     if not should_renew_session_cookie(session_issued_at, session_ttl):
         return
     # A second, independent read of the peer address: resolve_auth_outcome consulted it to decide
-    # auth, this one decides the cookie's Secure flag. Same value, different question — see
-    # should_set_secure_cookie_flag on why the two share one signal.
-    secure = should_set_secure_cookie_flag(
-        peer_address(request), request.headers.get("x-forwarded-proto"), trusted_proxies
-    )
-    response.set_cookie(
-        SESSION_COOKIE_NAME,
-        mint_session_cookie(resolved_token),
-        max_age=session_ttl,
-        httponly=True,
-        samesite="strict",
-        secure=secure,
-    )
+    # auth, set_session_cookie reads it again to decide the cookie's Secure flag.
+    set_session_cookie(response, request, resolved_token, session_ttl, trusted_proxies)

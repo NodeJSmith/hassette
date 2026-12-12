@@ -3,13 +3,8 @@
 from fastapi import APIRouter, Request, Response
 from hassette_wire import ProblemCode, SessionRequest, SessionResponse
 
-from hassette.web.auth.session import (
-    SESSION_COOKIE_NAME,
-    check_bearer_token,
-    mint_session_cookie,
-    should_set_secure_cookie_flag,
-)
-from hassette.web.auth.trusted_proxies import get_trusted_proxies, peer_address
+from hassette.web.auth.session import check_bearer_token, set_session_cookie
+from hassette.web.auth.trusted_proxies import get_trusted_proxies
 from hassette.web.dependencies import AuthDep, HassetteDep
 from hassette.web.errors import WebApiError, problem_responses
 
@@ -35,17 +30,11 @@ async def create_session(
     if resolved_token is None or not check_bearer_token(body.token, resolved_token):
         raise WebApiError(ProblemCode.INVALID_TOKEN, "Invalid token")
 
-    trusted_proxies = get_trusted_proxies(request.app.state)
-    client_address = peer_address(request)
-    secure = should_set_secure_cookie_flag(client_address, request.headers.get("x-forwarded-proto"), trusted_proxies)
-
-    cookie_value = mint_session_cookie(resolved_token)
-    response.set_cookie(
-        SESSION_COOKIE_NAME,
-        cookie_value,
-        max_age=hassette.config.web_api.session_ttl,
-        httponly=True,
-        samesite="strict",
-        secure=secure,
+    set_session_cookie(
+        response,
+        request,
+        resolved_token,
+        hassette.config.web_api.session_ttl,
+        get_trusted_proxies(request.app.state),
     )
     return SessionResponse()
