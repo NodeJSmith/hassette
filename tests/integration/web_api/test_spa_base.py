@@ -102,9 +102,25 @@ async def test_rejected_header_gets_diagnostic_page(make_client, client_kwargs, 
     assert resp.headers["cache-control"] == "no-cache"
 
 
-@pytest.mark.parametrize("path", ["/%00", "/foo%00bar"])
-async def test_nul_in_path_serves_shell_not_500(make_client, path: str) -> None:
+# An embedded NUL, or a segment longer than NAME_MAX (is_file() raises ENAMETOOLONG on 3.12/3.13).
+@pytest.mark.parametrize("path", ["/%00", "/foo%00bar", "/" + "a" * 300])
+async def test_unprobeable_path_serves_shell_not_500(make_client, path: str) -> None:
     resp = await make_client().get(path)
+    assert resp.status_code == 200
+    assert BASE_MARKER in resp.text
+
+
+async def test_is_file_oserror_serves_shell_not_500(make_client, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Reaches the OSError guard on every Python version, not only where is_file() raises ENAMETOOLONG.
+    real_is_file = Path.is_file
+
+    def raising_is_file(self: Path) -> bool:
+        if self.name == "unprobeable":
+            raise OSError("simulated filesystem error")
+        return real_is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", raising_is_file)
+    resp = await make_client().get("/unprobeable")
     assert resp.status_code == 200
     assert BASE_MARKER in resp.text
 

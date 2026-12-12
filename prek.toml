@@ -64,7 +64,9 @@ language = "system"
 entry = "uv run pyright"
 require_serial = true
 types_or = ["python", "pyi"]
-exclude = '^(docs|scripts)/.*\.(py|rst)$'
+# design/ holds throwaway audit probes; pyrightconfig.json's `include` leaves it out, but
+# `prek run --all-files` passes filenames explicitly, which bypasses `include`.
+exclude = '^((docs|scripts)/.*\.(py|rst)|design/.*)$'
 stages = ["pre-push"]
 
 # HSL102 (file-size) is excluded here because of its known backlog. Only growth is gated,

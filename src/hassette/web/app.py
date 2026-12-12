@@ -165,9 +165,15 @@ def create_fastapi_app(
             paths get a 404. API paths never reach this route (see ``SpaPathConvertor``).
             """
             # is_file() first: it returns False for a path resolve() would raise on (an embedded NUL).
+            # It's guarded because on 3.12/3.13 it can itself raise (ENAMETOOLONG for a segment over
+            # NAME_MAX); 3.14 returns False, so treating OSError as "not a file" matches every version.
             # index.html is excluded so every response serving the shell gets its base substituted.
             raw = _SPA_DIR / path
-            if raw.is_file():
+            try:
+                is_file = raw.is_file()
+            except OSError:
+                is_file = False
+            if is_file:
                 candidate = raw.resolve()
                 if candidate != index_file and candidate.is_relative_to(_SPA_DIR.resolve()):
                     return FileResponse(str(candidate))
