@@ -48,7 +48,7 @@ WAITING = _WaitingSentinel()
 """Singleton sentinel: an :class:`EntityTime`-triggered job has no occurrence right now."""
 
 
-def parse_entity_time(value: Any) -> ZonedDateTime | None:
+def parse_entity_time(value: Any, current_time: ZonedDateTime) -> ZonedDateTime | None:
     """Parse a Home Assistant state or attribute value into a ``ZonedDateTime``.
 
     Covers the shapes Home Assistant uses for times: offset-aware ISO strings
@@ -61,6 +61,7 @@ def parse_entity_time(value: Any) -> ZonedDateTime | None:
 
     Args:
         value: The raw state or attribute value.
+        current_time: The time a time-only value resolves against (its date and timezone).
 
     Returns:
         The parsed time, or ``None`` when the value carries none — an unavailable
@@ -90,7 +91,7 @@ def parse_entity_time(value: Any) -> ZonedDateTime | None:
         LOGGER.warning("Could not parse %r as a time value", value)
         return None
 
-    return today_at(date_utils.now(), time_of_day.hour, time_of_day.minute, time_of_day.second)
+    return today_at(current_time, time_of_day.hour, time_of_day.minute, time_of_day.second)
 
 
 def today_at(now: ZonedDateTime, hour: int, minute: int, second: int = 0) -> ZonedDateTime:
@@ -224,8 +225,8 @@ class Once:
     """One-shot trigger that fires at a specific wall-clock time.
 
     Args:
-        at: Target time. Accepts a ``"HH:MM"`` string (interpreted as today's
-            wall-clock time in the configured timezone — see
+        at: Target time. Accepts a ``"HH:MM"`` string (interpreted as that wall-clock
+            time on the day the job is scheduled, in the configured timezone — see
             ``HassetteConfig.timezone``; falls back to the process timezone
             when unset) or a ``ZonedDateTime`` (absolute instant; timezone
             is explicit).
@@ -233,12 +234,15 @@ class Once:
             - ``"tomorrow"`` (default): For ``"HH:MM"`` string inputs, defers to the next day.
               No effect for ``ZonedDateTime`` inputs (the absolute instant is used as-is;
               if it is in the past, the job fires immediately).
-            - ``"error"``: Raises ``ValueError`` if the computed fire time is in the past.
-              Applies to both ``"HH:MM"`` and ``ZonedDateTime`` inputs.
+            - ``"error"``: Raises ``ValueError`` from ``schedule()`` if the computed fire time
+              is in the past. Applies to both ``"HH:MM"`` and ``ZonedDateTime`` inputs.
+
+    The fire time is resolved when the job is scheduled, not when the trigger is built, so
+    one ``Once`` can be built anywhere and shared between registrations.
 
     Example:
         Once(at="07:00")                      # fires today at 07:00 (or tomorrow if past)
-        Once(at="07:00", if_past="error")     # raises if 07:00 has already passed
+        Once(at="07:00", if_past="error")     # schedule() raises if 07:00 has already passed
     """
 
     def __init__(
@@ -247,37 +251,39 @@ class Once:
         if_past: Literal["tomorrow", "error"] = "tomorrow",
     ) -> None:
         self._if_past = if_past
-        self._at_str: str | None = None
-        now = date_utils.now()
-
+        self._at: str | ZonedDateTime = at
         if isinstance(at, str):
-            self._at_str = at
-            hour, minute = parse_hh_mm(at, "Once")
-            target = today_at(now, hour, minute)
-            if target <= now:
-                if if_past == "error":
-                    raise ValueError(f"Once(at={at!r}) constructed after the target time and if_past='error'")
-                # Defer to tomorrow
-                LOGGER.warning(
-                    "Once(at=%r) constructed after the target time — deferring to tomorrow.",
-                    at,
-                )
-                target = target.add(days=1, disambiguation="compatible")
-            self._fire_at = target
-        else:
-            if at <= now:
-                if if_past == "error":
-                    raise ValueError(f"Once(at=<ZonedDateTime {at.format_iso()!r}>) is in the past and if_past='error'")
-                LOGGER.warning(
-                    "Once received ZonedDateTime in the past; firing immediately — "
-                    "if_past='tomorrow' cannot defer an absolute instant. (at=%r)",
-                    at.format_iso(),
-                )
-            self._fire_at = at
+            parse_hh_mm(at, "Once")
 
     def first_run_time(self, current_time: ZonedDateTime) -> ZonedDateTime:
-        """Return the scheduled fire time."""
-        return self._fire_at
+        """Return the fire time, resolved against ``current_time`` (the time the job is registered).
+
+        A ``"HH:MM"`` input resolves to that time today in ``current_time``'s timezone, or tomorrow when it has
+        already passed and ``if_past="tomorrow"``.
+
+        Raises:
+            ValueError: If the fire time has already passed and ``if_past="error"``.
+        """
+        at = self._at
+        if isinstance(at, str):
+            hour, minute = parse_hh_mm(at, "Once")
+            target = today_at(current_time, hour, minute)
+            if target <= current_time:
+                if self._if_past == "error":
+                    raise ValueError(f"Once(at={at!r}) registered after the target time and if_past='error'")
+                LOGGER.warning("Once(at=%r) registered after the target time — deferring to tomorrow.", at)
+                target = target.add(days=1, disambiguation="compatible")
+            return target
+
+        if at <= current_time:
+            if self._if_past == "error":
+                raise ValueError(f"Once(at=<ZonedDateTime {at.format_iso()!r}>) is in the past and if_past='error'")
+            LOGGER.warning(
+                "Once received ZonedDateTime in the past; firing immediately — "
+                "if_past='tomorrow' cannot defer an absolute instant. (at=%r)",
+                at.format_iso(),
+            )
+        return at
 
     def next_run_time(self, previous_run: ZonedDateTime, current_time: ZonedDateTime) -> None:
         """One-shot trigger; always returns None."""
@@ -289,19 +295,15 @@ class Once:
 
     def trigger_detail(self) -> str | None:
         """Return the ``"HH:MM"`` input string, or the ISO fire time for a ``ZonedDateTime`` input."""
-        if self._at_str is not None:
-            return self._at_str
-        return self._fire_at.format_iso()
+        return self._at if isinstance(self._at, str) else self._at.format_iso()
 
     def trigger_db_type(self) -> Literal["once"]:
         """Return ``"once"``; wall-clock one-shot triggers are stored as their own type."""
         return "once"
 
     def trigger_id(self) -> str:
-        """Return ``once:<ISO fire time>``, unique to the exact instant this trigger fires."""
-        # Always include the full ISO timestamp so two Once jobs constructed on different days
-        # (both at "07:00") do not share a trigger_id and do not shadow each other in the heap.
-        return f"once:{self._fire_at.format_iso()}"
+        """Return ``once:<HH:MM>`` for a string input, or ``once:<ISO instant>`` for a ``ZonedDateTime`` input."""
+        return f"once:{self.trigger_detail()}"
 
 
 class Every:
@@ -582,7 +584,7 @@ class EntityTime:
         if self.attribute is not None:
             raw = state.get("attributes", {}).get(self.attribute)
 
-        parsed = parse_entity_time(raw)
+        parsed = parse_entity_time(raw, current_time)
         if parsed is None:
             return None
 

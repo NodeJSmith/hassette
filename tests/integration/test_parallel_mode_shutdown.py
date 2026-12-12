@@ -65,8 +65,7 @@ async def test_a_running_parallel_job_is_cancelled_when_its_app_stops() -> None:
     async with AppTestHarness(_ParallelWorkApp, config={"instance_name": "parallel_job_app"}) as harness:
         job = next(j for j in harness.app.scheduler.list_jobs() if j.name == "long")
         assert job.next_run is not None
-        harness.freeze_time(job.next_run.add(seconds=1))
-        trigger = asyncio.create_task(harness.trigger_due_jobs())
+        trigger = asyncio.create_task(harness.set_time(job.next_run.add(seconds=1)))
         await assert_stopping_the_app_cancels_the_invocation(harness.app, trigger)
 
 
@@ -102,7 +101,7 @@ async def test_a_job_slow_to_cancel_does_not_keep_other_jobs_running() -> None:
         async with AppTestHarness(_SlowCancelJobsApp, config={"instance_name": "slow_cancel_jobs_app"}) as harness:
             app = harness.app
             app.hassette.config.lifecycle.shutdown_timeout_seconds = SHUTDOWN_HOOK_TIMEOUT_SECONDS
-            # trigger_due_jobs dispatches one job at a time, so dispatch each job in its own task instead.
+            # Dispatch each job in its own task, so both are running before the app stops.
             dispatches = [
                 asyncio.create_task(harness.require_harness().scheduler_service.run_job_with_guard(job))
                 for job in app.scheduler.list_jobs()

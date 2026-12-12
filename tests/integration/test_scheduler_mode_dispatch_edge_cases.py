@@ -122,9 +122,8 @@ async def test_trigger_error_runs_current_fire_then_completes_job() -> None:
             job = await get_job_by_name(harness, "bad_trigger_job")
             assert job.next_run is not None
 
-            # Freeze past job's due time and dispatch
-            harness.freeze_time(job.next_run.add(seconds=1))
-            await scheduler_service_for(harness).dispatch_and_log(job)
+            # Move past the job's due time and dispatch it by hand
+            await (await freeze_and_dispatch(harness, job))
             await asyncio.sleep(0)
 
             # Current fire should have run
@@ -185,10 +184,8 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
         scheduler_service.enqueue_job = _racing_enqueue  # pyright: ignore[reportAttributeAccessIssue]
 
         try:
-            # Freeze time past the job's due time so dispatch proceeds normally
-            assert job.next_run is not None
-            harness.freeze_time(job.next_run.add(seconds=1))
-            await scheduler_service.dispatch_and_log(job)
+            # Move past the job's due time and dispatch it by hand
+            await (await freeze_and_dispatch(harness, job))
             await asyncio.sleep(0)
         finally:
             scheduler_service.enqueue_job = original_enqueue  # pyright: ignore[reportAttributeAccessIssue]

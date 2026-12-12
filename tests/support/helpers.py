@@ -10,7 +10,7 @@ from contextlib import AbstractContextManager, contextmanager, suppress
 from io import StringIO
 from logging import WARNING, Logger, getLogger
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING, Any, NamedTuple
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -19,10 +19,13 @@ import anyio
 import pytest
 import tomli_w
 from hassette_wire import BackpressurePolicy, ExecutionMode, ResourceStatus
+from whenever import ZonedDateTime
 
+from hassette import context
 from hassette.bus.delivery import Delivery
 from hassette.bus.invoker import HandlerInvoker
 from hassette.bus.listeners import EntityWatch, Listener, ListenerIdentity, ListenerOptions
+from hassette.clock import Clock
 from hassette.config.checks import APP_ENTRY_KEYS
 from hassette.config.classes import AppManifest
 from hassette.core.core import Hassette
@@ -762,3 +765,19 @@ def exception_classes_defined_in(package: ModuleType) -> set[type[BaseException]
             if issubclass(cls, BaseException) and cls.__module__ == module.__name__ and not name.startswith("_")
         )
     return found
+
+
+@contextmanager
+def use_instance_clock(clock: Clock) -> Iterator[None]:
+    """Put a stand-in ``Hassette`` instance whose only attribute is ``clock`` in context.
+
+    For unit tests of code that resolves the clock or timezone through ``hassette.utils.date_utils`` without a
+    harness.
+    """
+    with context.use(context.HASSETTE_INSTANCE, SimpleNamespace(clock=clock)):  # pyright: ignore[reportArgumentType]
+        yield
+
+
+def wall_now() -> ZonedDateTime:
+    """Return the current wall time in the system timezone, for tests with no ``Hassette`` instance in context."""
+    return Clock().now()

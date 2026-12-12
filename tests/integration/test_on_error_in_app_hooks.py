@@ -94,9 +94,7 @@ async def test_scheduler_on_error_from_init_hook_fires(app_cls: type[ErrorHandle
         async with AppTestHarness(app_cls, config=HOOK_APP_CONFIG) as harness:
             job = await get_job_by_name(harness, "failing_job")
             assert job.next_run is not None
-            harness.freeze_time(job.next_run.add(seconds=1))
-
-            await harness.trigger_due_jobs()
+            await harness.set_time(job.next_run.add(seconds=1))
 
             await wait_for(lambda: len(harness.app.scheduler_errors) == 1, desc="scheduler on_error handler fired")
             assert str(harness.app.scheduler_errors[0].exception) == "job failed"

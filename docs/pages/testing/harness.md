@@ -294,8 +294,8 @@ An app's [task bucket](../core-concepts/apps/task-bucket.md) is the tracker
 that owns every background task the app spawns.
 `drain_task_bucket(timeout=2.0)` waits for the bus dispatch queue and the
 app's task bucket to go quiescent without firing an event. Call it after
-[`trigger_due_jobs()`](time-control.md) when dispatched jobs emit bus events —
-the job trigger does not drain the downstream handler tasks itself.
+[`advance_time()`](time-control.md) when the jobs it fires emit bus events —
+advancing waits for the jobs, not for the handlers they trigger.
 
 ```python
 --8<-- "pages/testing/snippets/testing_drain_task_bucket.py"
@@ -554,7 +554,7 @@ doesn't carry the cause: look in the log for the service's `serve()` failure.
 
 ## Next Steps
 
-- [Time Control](time-control.md): freeze time and trigger scheduled jobs
+- [Time Control](time-control.md): choose the start time and advance the clock
 - [Concurrency & pytest-xdist](concurrency.md): parallel test execution and
   drain failure details
 - [Factories](factories.md): build custom state dicts and event objects

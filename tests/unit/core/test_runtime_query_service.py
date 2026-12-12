@@ -9,6 +9,7 @@ import pytest
 from hassette_wire import AppStatus, ExecutionCompletedData, ExecutionStatus, ResourceStatus, SystemStatusResponse
 from pydantic import TypeAdapter, ValidationError
 
+from hassette.clock import Clock
 from hassette.core.app_handler import AppHandler
 from hassette.core.app_registry import AppRegistry, StatusChange
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
@@ -21,7 +22,7 @@ from hassette.schemas import NeedsRestartInfo
 from hassette.schemas.app_snapshots import AppFullSnapshot, AppStatusSnapshot
 from hassette.schemas.ws_queue import WsClientSignal
 from hassette.types.enums import BlockReason, ResourceRole
-from hassette.utils import date_utils, get_version
+from hassette.utils import get_version
 from tests.support.app_registry_helpers import seed_failed, seed_running
 from tests.support.helpers import create_app_manifest
 from tests.support.mock_hassette import make_mock_hassette
@@ -335,7 +336,7 @@ class TestConcurrentAppHandlerTeardown:
         """The WS message carries the change's flag, with ``flagged_at`` in epoch seconds."""
         runtime.hassette.integration_service.boot_id = "boot-1"
         flag = NeedsRestartInfo(
-            reason="1 task still pending", pending_tasks=("StuckApp.poll",), flagged_at=date_utils.now()
+            reason="1 task still pending", pending_tasks=("StuckApp.poll",), flagged_at=Clock().now()
         )
 
         runtime.publish_app_status(

@@ -26,7 +26,7 @@ from hassette_wire import ScheduleStatus, ScheduleStatusReason
 from whenever import ZonedDateTime
 
 import hassette.core.scheduler_service as hassette_svc_module
-import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.core.scheduler_service import SchedulerService
 from hassette.scheduler.classes import Job
 from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
@@ -146,7 +146,7 @@ class TestRescheduleRecurring:
     async def test_reschedule_repeat_recurring(self) -> None:
         """Recurring trigger re-enqueues job with updated next_run."""
         svc = make_scheduler_service()
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
         trig = make_interval_trigger(next_returns=future_time)
         job = make_scheduled_job(trigger=trig)
         original_run = job.next_run
@@ -164,7 +164,7 @@ class TestRescheduleRecurring:
     async def test_reschedule_no_repeat_flag_consulted(self) -> None:
         """dispatch_and_log does not reference job.repeat — the field does not exist."""
         svc = make_scheduler_service()
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
 
         # dispatch must succeed without referencing job.repeat
         _trig, job = await dispatch_with_trigger(svc, next_returns=future_time)
@@ -177,7 +177,7 @@ class TestJitter:
     async def test_jitter_applied_to_sort_index_not_next_run(self) -> None:
         """After dispatch with jitter: job.next_run unchanged; sort_index timestamp > next_run timestamp."""
         svc = make_scheduler_service()
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
         trig = make_interval_trigger(next_returns=future_time)
         job = make_scheduled_job(trigger=trig, jitter=10.0)
         svc.run_job_with_guard = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
@@ -200,7 +200,7 @@ class TestJitter:
     async def test_jitter_not_applied_when_none(self) -> None:
         """No jitter: sort_index[0] == job.next_run.timestamp(unit="nanosecond")."""
         svc = make_scheduler_service()
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
 
         _trig, job = await dispatch_with_trigger(svc, next_returns=future_time, jitter=None)
 
@@ -210,7 +210,7 @@ class TestJitter:
     async def test_fire_at_defaults_to_next_run_without_jitter(self) -> None:
         """No jitter: fire_at == next_run after dispatch."""
         svc = make_scheduler_service()
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
 
         _trig, job = await dispatch_with_trigger(svc, next_returns=future_time, jitter=None)
 
@@ -219,7 +219,7 @@ class TestJitter:
     async def test_jitter_sets_fire_at_to_jittered_time(self) -> None:
         """With jitter=60, fire_at is set to next_run + offset; next_run is unchanged."""
         svc = make_scheduler_service()
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
         trig = make_interval_trigger(next_returns=future_time)
         job = make_scheduled_job(trigger=trig, jitter=60.0)
         svc.run_job_with_guard = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
@@ -247,7 +247,7 @@ class TestJitter:
         queue.logger = MagicMock()
 
         # next_run is in the past, but fire_at is in the future (jitter applied)
-        base_time = date_utils.now()
+        base_time = Clock().now()
         future_fire = base_time.add(seconds=60)
 
         job = make_scheduled_job(trigger=None, jitter=60.0)
@@ -257,7 +257,7 @@ class TestJitter:
         await queue.add(job)
 
         # Ask for due jobs at current time — job should NOT be dequeued (fire_at > now)
-        current_time = date_utils.now()
+        current_time = Clock().now()
         due_jobs, next_run_time = await queue.pop_due_and_peek_next(current_time)
 
         assert len(due_jobs) == 0, f"Job should not fire yet (fire_at={job.fire_at} > now={current_time})"
@@ -297,7 +297,7 @@ class TestRemovalCallbacks:
     async def test_removal_callback_not_called_on_reschedule(self) -> None:
         """Callback NOT called when job is successfully rescheduled."""
         svc = make_scheduler_service()
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
 
         callback = MagicMock()
         svc.register_removal_callback("owner_c", callback)
@@ -332,7 +332,7 @@ class TestEnqueueThenRegisterUsesProtocol:
         cast("MagicMock", svc._executor).register_job = _fake_register_job
 
         trigger = Every(hours=1)
-        now = date_utils.now()
+        now = Clock().now()
         job = Job(
             owner_id="test",
             next_run=now,
@@ -453,7 +453,7 @@ class TestNonFutureGuard:
         """
         svc = make_scheduler_service()
         # Trigger returns a time 5s in the past
-        past_time = date_utils.now().add(seconds=-5)
+        past_time = Clock().now().add(seconds=-5)
         _trig, job = await dispatch_with_trigger(svc, next_returns=past_time)
 
         # Job should be re-enqueued (not removed — trigger didn't return None)
@@ -462,8 +462,8 @@ class TestNonFutureGuard:
 
         # next_run should have been advanced past now
         assert job.next_run is not None
-        assert (job.next_run - date_utils.now()).total("seconds") > 0, (
-            f"Expected next_run to be future, got delta={job.next_run - date_utils.now()}"
+        assert (job.next_run - Clock().now()).total("seconds") > 0, (
+            f"Expected next_run to be future, got delta={job.next_run - Clock().now()}"
         )
         # A warning must have been logged
         cast("MagicMock", svc.logger).warning.assert_called_once()
@@ -487,7 +487,7 @@ class TestAddJobDbFailure:
         trigger = Every(hours=1)
         job = Job(
             owner_id="test",
-            next_run=date_utils.now(),
+            next_run=Clock().now(),
             job=lambda: None,
             trigger=trigger,
             app_key="my_app",
@@ -510,7 +510,7 @@ class TestBehindScheduleWarning:
 
         A jittered job fired at fire_at (dispatch time) should NOT trigger the
         warning. The same job fired well past fire_at SHOULD trigger the warning.
-        Confirmed by patching date_utils.now() to return controlled timestamps.
+        Confirmed by patching Clock().now() to return controlled timestamps.
         """
         svc = make_scheduler_service()
         # threshold is 60s (configured in make_scheduler_service via mock)
@@ -535,7 +535,7 @@ class TestBehindScheduleWarning:
         svc.task_bucket.make_async_adapter = MagicMock(return_value=AsyncMock())
 
         # Case 1: run_job called exactly at fire_at — no warning expected
-        with patch("hassette.core.scheduler_dispatch.date_utils.now", return_value=base_time):
+        with patch.object(svc.hassette.clock, "now", return_value=base_time):
             await svc.run_job(job)
 
         cast("MagicMock", svc.logger).warning.assert_not_called()
@@ -543,7 +543,7 @@ class TestBehindScheduleWarning:
         # Case 2: run_job called 90s after fire_at (> 60s threshold) — warning expected
         cast("MagicMock", svc.logger).warning.reset_mock()
         late_time = base_time.add(seconds=90)
-        with patch("hassette.core.scheduler_dispatch.date_utils.now", return_value=late_time):
+        with patch.object(svc.hassette.clock, "now", return_value=late_time):
             await svc.run_job(job)
 
         cast("MagicMock", svc.logger).warning.assert_called_once()
@@ -570,7 +570,7 @@ class TestBehindScheduleWarning:
         svc.task_bucket.make_async_adapter = MagicMock(return_value=AsyncMock())
 
         late_time = base_time.add(seconds=90)  # 90s > 60s threshold
-        with patch("hassette.core.scheduler_dispatch.date_utils.now", return_value=late_time):
+        with patch.object(svc.hassette.clock, "now", return_value=late_time):
             await svc.run_job(job, trigger_mode="manual")
 
         cast("MagicMock", svc.logger).warning.assert_not_called()
@@ -578,7 +578,7 @@ class TestBehindScheduleWarning:
         # Sanity check: the same fire_at with trigger_mode=None (automatic) DOES warn —
         # confirms the gate is on trigger_mode, not a change to the underlying calculation.
         cast("MagicMock", svc.logger).warning.reset_mock()
-        with patch("hassette.core.scheduler_dispatch.date_utils.now", return_value=late_time):
+        with patch.object(svc.hassette.clock, "now", return_value=late_time):
             await svc.run_job(job, trigger_mode=None)
 
         cast("MagicMock", svc.logger).warning.assert_called_once()
@@ -593,7 +593,7 @@ class TestPersistScheduleStatus:
 
     async def test_dispatch_scheduled_branch_persists_status_and_next_timing(self) -> None:
         svc = make_scheduler_service()
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
         _trig, job = await dispatch_with_trigger(svc, next_returns=future_time, db_id=42, jitter=30.0)
 
         assert job.next_run == future_time.round("second")
@@ -636,7 +636,7 @@ class TestPersistScheduleStatus:
     async def test_reschedule_job_scheduled_to_waiting_clears_timing(self) -> None:
         svc = make_scheduler_service()
         svc._job_queue.remove_job = AsyncMock(return_value=True)
-        job = make_scheduled_job(db_id=7, next_run=date_utils.now().add(seconds=60), jitter=5.0)
+        job = make_scheduled_job(db_id=7, next_run=Clock().now().add(seconds=60), jitter=5.0)
 
         await svc.reschedule_job(job, WAITING)
 
@@ -656,7 +656,7 @@ class TestPersistScheduleStatus:
         # WAITING status is never on the heap, so reschedule_job skips heap removal entirely.
         job = make_scheduled_job(db_id=7, schedule_status=ScheduleStatus.WAITING)
 
-        new_time = date_utils.now().add(seconds=120)
+        new_time = Clock().now().add(seconds=120)
         await svc.reschedule_job(job, new_time)
 
         assert job.next_run is not None
@@ -680,7 +680,7 @@ class TestPersistScheduleStatusFailure:
     async def test_dispatch_keeps_recurring_job_scheduled_when_persist_fails(self) -> None:
         svc = make_scheduler_service()
         cast("MagicMock", svc._executor).mark_job_status = AsyncMock(side_effect=TimeoutError("db backlog"))
-        future_time = date_utils.now().add(seconds=60)
+        future_time = Clock().now().add(seconds=60)
 
         _trig, job = await dispatch_with_trigger(svc, next_returns=future_time, db_id=42)
 
@@ -694,7 +694,7 @@ class TestPersistScheduleStatusFailure:
         svc = make_scheduler_service()
         cast("MagicMock", svc._executor).mark_job_status = AsyncMock(side_effect=TimeoutError("db backlog"))
         job = make_scheduled_job(db_id=7, schedule_status=ScheduleStatus.WAITING)
-        new_time = date_utils.now().add(seconds=120)
+        new_time = Clock().now().add(seconds=120)
 
         await svc.reschedule_job(job, new_time)
 

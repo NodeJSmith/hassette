@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from hassette_wire import ExecutionMode, JobSummary, ScheduleStatus, ScheduleStatusReason
 from whenever import SYSTEM_TZ, ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.scheduler.classes import Job
 from hassette.scheduler.triggers import After, Cron, Every, Once
 from hassette.testing.config import DEFAULT_TEST_APP_KEY, DEFAULT_TEST_INSTANCE_NAME, TEST_EPOCH_B
@@ -97,7 +97,7 @@ def make_real_job(
     """
     return Job(
         owner_id=owner_id,
-        next_run=date_utils.now(),
+        next_run=Clock().now(),
         job=lambda: None,
         name=name,
         trigger=trigger,  # pyright: ignore[reportArgumentType]

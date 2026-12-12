@@ -1,252 +1,161 @@
-"""TimeControlMixin — time control helpers for AppTestHarness.
+"""Virtual time for test harnesses: ``ManualClock`` and ``AppTestHarness``'s ``TimeControlMixin``.
 
-The ``AppTestHarness`` mixin providing ``freeze_time``, ``advance_time``,
-``trigger_due_jobs``, ``_TestClock``, and supporting helpers.
+Every harness runs its ``Hassette`` instance on a ``ManualClock`` frozen at construction. Time moves only when a
+test calls ``advance_time`` or ``set_time``, which move the clock, let the scheduler fire what came due, and wait
+until it has finished.
 """
 
-import contextlib
+import asyncio
 import math
-import threading
-from contextlib import AsyncExitStack
 from logging import getLogger
-from typing import TYPE_CHECKING, ClassVar
-from unittest.mock import patch
+from typing import TYPE_CHECKING
 
-from whenever import SYSTEM_TZ, Instant, ZonedDateTime
+from whenever import Instant, ZonedDateTime
+
+from hassette.clock import Clock
 
 if TYPE_CHECKING:
     from hassette.testing._harness import HassetteHarness
 
 LOGGER = getLogger(__name__)
 
-# Process-local lock for freeze_time within this Python interpreter. Guards
-# against overlapping freeze_time calls from multiple threads, and also from
-# multiple asyncio coroutines running in the same process/event loop thread,
-# because acquisition happens synchronously before patching time.
-#
-# Limitations: this lock does not coordinate across separate processes, is not
-# re-entrant, and is not awaitable. Callers use a non-blocking acquire in
-# synchronous code, so concurrent attempts fail immediately rather than waiting
-# for the active freeze_time scope to finish.
-FREEZE_TIME_LOCK = threading.Lock()
 
+class ManualClock(Clock):
+    """A clock whose time moves only when ``set()`` is called.
 
-class _TestClock:
-    """Mutable test clock for controlling time in tests.
+    Sleepers registered through ``sleep_until`` wake when ``set()`` moves the time to or past their deadline.
+    Time never moves backwards. Pass one to ``HassetteHarness(clock=...)`` to choose its start time.
 
-    Patches ``hassette.utils.date_utils.now`` to return a controlled time.
-    Used internally by :meth:`AppTestHarness.freeze_time`.
-
-    Not part of the public API — subject to change without notice.
+    Args:
+        start: The initial time. ``None`` uses the current wall time. A ``ZonedDateTime`` is converted to the
+            clock's timezone; it keeps naming the same instant.
+        tz: IANA timezone name. ``None`` uses the system process timezone.
     """
 
-    _current: ZonedDateTime
+    def __init__(self, start: Instant | ZonedDateTime | None = None, *, tz: str | None = None) -> None:
+        super().__init__(tz)
+        self._now = self.to_clock_tz(Instant.now() if start is None else start)
+        self._sleepers: list[tuple[ZonedDateTime | None, asyncio.Future[None]]] = []
 
-    def __init__(self, instant: Instant | ZonedDateTime) -> None:
-        """Initialize the clock at the given time.
+    def to_clock_tz(self, instant: Instant | ZonedDateTime) -> ZonedDateTime:
+        """Return ``instant`` as a ``ZonedDateTime`` in the clock's timezone."""
+        return instant.to_tz(self.tz)
 
-        Args:
-            instant: Starting time as an Instant or ZonedDateTime.
-        """
-        self._current = self._to_zoned(instant)
-
-    @staticmethod
-    def _to_zoned(instant: Instant | ZonedDateTime) -> ZonedDateTime:
-        """Convert an Instant or ZonedDateTime to system-tz ZonedDateTime."""
-        if isinstance(instant, ZonedDateTime):
-            return instant
-        return instant.to_tz(SYSTEM_TZ)
-
-    def current(self) -> ZonedDateTime:
-        """Return the current frozen time."""
-        return self._current
+    def now(self) -> ZonedDateTime:
+        """Return the clock's current time."""
+        return self._now
 
     def set(self, instant: Instant | ZonedDateTime) -> None:
-        """Set the clock to a new time.
+        """Move the clock to ``instant`` and wake every sleeper whose deadline is at or before it.
 
-        Args:
-            instant: New time as an Instant or ZonedDateTime.
+        Raises:
+            ValueError: If ``instant`` is before the clock's current time.
         """
-        self._current = self._to_zoned(instant)
+        target = self.to_clock_tz(instant)
+        if target < self._now:
+            raise ValueError(
+                f"ManualClock cannot move backwards: {target.format_iso()} is before {self._now.format_iso()}."
+            )
+        LOGGER.debug("ManualClock moving from %s to %s", self._now, target)
+        self._now = target
+        remaining: list[tuple[ZonedDateTime | None, asyncio.Future[None]]] = []
+        for deadline, waiter in self._sleepers:
+            if deadline is not None and deadline <= target:
+                if not waiter.done():
+                    waiter.set_result(None)
+            else:
+                remaining.append((deadline, waiter))
+        self._sleepers = remaining
 
-    def advance(self, *, seconds: float = 0, minutes: float = 0, hours: float = 0) -> None:
-        """Advance the clock by the given delta.
+    def next_deadline(self) -> ZonedDateTime | None:
+        """Return the earliest deadline among sleepers still waiting, or ``None`` when none has one."""
+        deadlines = [deadline for deadline, waiter in self._sleepers if deadline is not None and not waiter.done()]
+        return min(deadlines, default=None)
 
-        Args:
-            seconds: Seconds to advance.
-            minutes: Minutes to advance.
-            hours: Hours to advance.
+    async def sleep_until(self, deadline: ZonedDateTime | None) -> None:
+        """Wait until ``set()`` moves the clock to or past ``deadline``, or until cancelled when it is ``None``.
+
+        Returns at once when ``deadline`` is already due. A cancelled sleeper is dropped.
         """
-        self._current = self._current.add(seconds=seconds, minutes=minutes, hours=hours)
+        if deadline is not None and deadline <= self._now:
+            return
+        entry = (deadline, asyncio.get_running_loop().create_future())
+        self._sleepers.append(entry)
+        try:
+            await entry[1]
+        finally:
+            if entry in self._sleepers:
+                self._sleepers.remove(entry)
+
+
+def advance_seconds(seconds: float, minutes: float, hours: float) -> float:
+    """Return the total of an ``advance_time`` delta in seconds.
+
+    Raises:
+        ValueError: If any part or the total is non-finite, or the total is negative.
+    """
+    for field, value in (("seconds", seconds), ("minutes", minutes), ("hours", hours)):
+        if not math.isfinite(value):
+            raise ValueError(f"advance_time() {field} must be finite, got {value!r}.")
+    total = seconds + minutes * 60 + hours * 3600
+    if not math.isfinite(total):
+        raise ValueError(f"advance_time() total duration must be finite, got {total!r} seconds.")
+    if total < 0:
+        raise ValueError(f"advance_time() total duration must be non-negative, got {total} seconds.")
+    return total
 
 
 class TimeControlMixin:
-    """Mixin providing time control helpers for ``AppTestHarness``.
+    """Mixin providing time control for ``AppTestHarness``; it forwards to the ``HassetteHarness``.
 
-    Depends on the host providing ``_harness``, ``_exit_stack``, and ``require_harness``
-    — declared as class-level annotations below, satisfied by ``AppTestHarness``. The host must also
-    register ``_release_freeze_time`` on its exit stack, ordered to unwind after the app's shutdown
-    (``AppTestHarness._setup`` does), or a frozen clock and the process-global lock outlive it.
+    Depends on the host providing ``require_harness`` (from ``SimulationMixin``).
     """
 
-    # Provided by AppTestHarness; declared here for type narrowing within the mixin.
-    _harness: "HassetteHarness | None"
-    _exit_stack: AsyncExitStack | None
-
-    # Provided via MRO by SimulationMixin when composed in AppTestHarness.
     if TYPE_CHECKING:
 
         def require_harness(self) -> "HassetteHarness": ...
 
-    # Single patch target for freeze_time. All production code accesses now() via
-    # the module attribute (date_utils.now()), so patching the canonical source
-    # is sufficient — no per-module patch list needed.
-    _NOW_PATCH_TARGETS: ClassVar[tuple[str, ...]] = ("hassette.utils.date_utils.now",)
+    async def advance_time(self, *, seconds: float = 0, minutes: float = 0, hours: float = 0) -> int:
+        """Advance the harness clock, firing each scheduled job at its own due time on the way.
 
-    def __init__(self) -> None:
-        # Time control state (set by freeze_time). AppTestHarness.__init__ sets these
-        # directly without calling super().__init__() — this __init__ exists only as a
-        # safety net if TimeControlMixin is ever used standalone (the host still registers the release).
-        self._test_clock: _TestClock | None = None
-        self._time_patcher: list[object] | None = None
-        self._freeze_time_lock_held: bool = False
+        Steps the clock to each due time in turn and waits for the jobs due there to finish before taking the
+        next step, so a job every 60 s advanced one hour fires 60 times. ``await harness.advance_time()`` with
+        no arguments fires whatever is already due.
 
-    def _stop_time_patchers(self) -> None:
-        """Stop all active patchers; used on teardown and before a re-freeze."""
-        if self._time_patcher is not None:
-            for p in self._time_patcher:
-                try:
-                    p.stop()  # pyright: ignore[reportAttributeAccessIssue]
-                except Exception:
-                    LOGGER.warning("freeze_time: failed to stop patcher %s", p, exc_info=True)
-            self._time_patcher = None
-
-    def _release_freeze_time(self) -> None:
-        """Stop time patchers and release the process-global freeze_time lock.
-
-        See the class docstring for who registers it. A no-op when nothing is frozen.
-        """
-        self._stop_time_patchers()
-        if self._freeze_time_lock_held:
-            FREEZE_TIME_LOCK.release()
-            self._freeze_time_lock_held = False
-
-    def freeze_time(self, instant: Instant | ZonedDateTime) -> None:
-        """Freeze time at the given instant.
-
-        Patches ``hassette.utils.date_utils.now`` to return the frozen time.
-        Idempotent — calling again replaces the frozen time (stops old patchers first).
-
-        The patchers are stopped when the harness exits, after the app has shut down.
-        A process-global lock prevents concurrent harnesses from silently corrupting
-        each other's frozen clock. If another harness already holds the lock, a
-        ``RuntimeError`` is raised immediately.
-
-        Must be called inside ``async with AppTestHarness(...) as harness:`` — raises
-        RuntimeError if called before entering the context manager.
-
-        Args:
-            instant: The time to freeze at, as an Instant or ZonedDateTime.
-
-        Raises:
-            RuntimeError: If called outside the async with block, or if another
-                harness already holds the freeze_time lock.
-            AttributeError: If a configured time patch target does not exist.
-        """
-        if self._exit_stack is None:
-            raise RuntimeError("freeze_time() must be called inside 'async with AppTestHarness(...) as harness:'.")
-
-        # Acquire the process-global lock (non-blocking). Idempotent re-freeze
-        # from the same harness is allowed (we already hold the lock).
-        if not self._freeze_time_lock_held:
-            if not FREEZE_TIME_LOCK.acquire(blocking=False):
-                raise RuntimeError(
-                    "freeze_time is already held by another harness — "
-                    "time-controlling tests must be isolated (e.g., separate xdist workers)."
-                )
-            self._freeze_time_lock_held = True
-
-        # Stop existing patchers if active (idempotent re-freeze)
-        self._stop_time_patchers()
-
-        clock = _TestClock(instant)
-        self._test_clock = clock
-
-        patchers: list[object] = []
-        try:
-            for target in self._NOW_PATCH_TARGETS:
-                p = patch(target, side_effect=clock.current)
-                p.start()
-                patchers.append(p)
-        except Exception as exc:
-            for started_patcher in reversed(patchers):
-                with contextlib.suppress(Exception):
-                    started_patcher.stop()  # pyright: ignore[reportAttributeAccessIssue]
-            self._test_clock = None
-            self._time_patcher = None
-            self._release_freeze_time()
-            if isinstance(exc, AttributeError):
-                raise AttributeError(f"freeze_time() patch target {target!r} does not exist") from exc
-            raise
-
-        self._time_patcher = patchers
-
-    def advance_time(self, *, seconds: float = 0, minutes: float = 0, hours: float = 0) -> None:
-        """Advance frozen time by the given delta.
-
-        Does NOT automatically trigger scheduled jobs — call :meth:`trigger_due_jobs`
-        explicitly after advancing time.
+        Only scheduled jobs are waited for. Bus handlers a job triggers are not drained; call a
+        ``simulate_*`` method or ``drain_task_bucket`` before asserting on them. A job that waits on real
+        time (``asyncio.sleep``, ``bus.wait_for(timeout=...)``) holds the advance open that long.
 
         Args:
             seconds: Seconds to advance.
             minutes: Minutes to advance.
             hours: Hours to advance.
 
-        Raises:
-            RuntimeError: If :meth:`freeze_time` has not been called first.
-            ValueError: If any delta is non-finite or the combined delta is negative.
-        """
-        if self._test_clock is None:
-            raise RuntimeError(
-                "advance_time() requires freeze_time() to be called first. "
-                "Call harness.freeze_time(instant) before advancing time."
-            )
-
-        for field, value in (("seconds", seconds), ("minutes", minutes), ("hours", hours)):
-            if not math.isfinite(value):
-                raise ValueError(f"advance_time() {field} must be finite, got {value!r}.")
-
-        total_seconds = seconds + minutes * 60 + hours * 3600
-        if not math.isfinite(total_seconds):
-            raise ValueError(f"advance_time() total duration must be finite, got {total_seconds!r} seconds.")
-        if total_seconds < 0:
-            raise ValueError(f"advance_time() total duration must be non-negative, got {total_seconds} seconds.")
-
-        self._test_clock.advance(seconds=seconds, minutes=minutes, hours=hours)
-
-    async def trigger_due_jobs(self) -> int:
-        """Fire all jobs that are due at the current (possibly frozen) time.
-
-        Delegates to :meth:`SchedulerService.trigger_due_jobs`, which snapshots
-        due jobs and dispatches them inline. Jobs re-enqueued during
-        dispatch (repeating jobs) are not included — only the initial snapshot
-        is processed, preventing infinite loops when the clock is frozen.
-
-        Note:
-            This bypasses the scheduler's ``serve()`` loop — wakeup events and
-            shutdown guards are not exercised. For testing the scheduler's own
-            timing behavior, use the full harness with real time progression.
-
-            If scheduled jobs send events through the bus, downstream handler
-            tasks are spawned but not drained by this method. Call a
-            ``simulate_*`` method or ``drain_task_bucket`` afterward to ensure
-            handler tasks complete before asserting on side effects.
-
         Returns:
-            The number of jobs that were dispatched and completed.
+            The number of jobs fired.
 
         Raises:
             RuntimeError: If the harness is not active.
+            ValueError: If any delta is non-finite or the combined delta is negative.
         """
-        harness = self.require_harness()
-        return await harness.scheduler_service.trigger_due_jobs()
+        return await self.require_harness().advance_time(seconds=seconds, minutes=minutes, hours=hours)
+
+    async def set_time(self, instant: Instant | ZonedDateTime) -> int:
+        """Jump the harness clock to ``instant`` and fire each job that is due there once.
+
+        Unlike ``advance_time``, a repeating job fires once however many periods the jump crosses, as it
+        would after a real stall or clock jump. A ``ZonedDateTime`` is converted to the clock's timezone,
+        which comes from the harness config's ``timezone``. To start the app at a chosen time, pass
+        ``AppTestHarness(start=...)`` instead.
+
+        Args:
+            instant: The time to jump to.
+
+        Returns:
+            The number of jobs fired.
+
+        Raises:
+            RuntimeError: If the harness is not active.
+            ValueError: If ``instant`` is before the current harness time.
+        """
+        return await self.require_harness().set_time(instant)

@@ -15,9 +15,9 @@ from fair_async_rlock import FairAsyncRLock
 from pytest_benchmark.fixture import BenchmarkFixture
 from whenever import TimeDelta
 
+from hassette.clock import Clock
 from hassette.scheduler.classes import Job
 from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
-from hassette.utils import date_utils
 from tests.support.factories import make_scheduled_job
 
 QUEUE_SIZES = [100, 1_000, 10_000]
@@ -54,7 +54,7 @@ def run_async() -> Iterator[RunAsync]:
 
 def make_queue_jobs(size: int) -> list[Job]:
     """Build ``size`` SCHEDULED jobs firing one second apart, starting an hour from now."""
-    first = date_utils.now() + FIRST_FIRE_OFFSET
+    first = Clock().now() + FIRST_FIRE_OFFSET
     return [make_scheduled_job(name=f"bench_job_{i}", next_run=first.add(seconds=i)) for i in range(size)]
 
 

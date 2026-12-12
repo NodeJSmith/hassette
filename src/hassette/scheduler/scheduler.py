@@ -79,7 +79,6 @@ from typing import Any, Literal
 from hassette_wire import LogLevel, ScheduleStatus
 from whenever import ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
 from hassette.di import CallableInvoker, TypeMatcher, build_injection_plan
 from hassette.events import RawStateChangeEvent
 from hassette.exceptions import SchedulerNameRequiredError
@@ -673,7 +672,7 @@ class Scheduler(Resource):
             # read_entity_state absorbs every state-read failure and returns None.
             trigger.bind_state_reader(self.hassette.bus_service.read_entity_state)
 
-        run_at = trigger.first_run_time(date_utils.now())
+        run_at = trigger.first_run_time(self.hassette.clock.now())
 
         # EntityTime (the only trigger whose first_run_time() can return WAITING) has no
         # occurrence right now — construct the job as waiting instead of assigning a timestamp.
@@ -753,14 +752,14 @@ class Scheduler(Resource):
 
         # The listener only exists now, after add_job's database write: re-read so a change in that
         # window isn't missed until the entity next changes, which for an alarm could be a day away.
-        await self._move_entity_time_job(job, trigger.resolve(date_utils.now()))
+        await self._move_entity_time_job(job, trigger.resolve(self.hassette.clock.now()))
         return registered
 
     async def _reschedule_entity_time_job(
         self, job: "Job", trigger: EntityTime, new_state: "HassStateDict | None"
     ) -> None:
         """Move an entity-driven job to the time the entity's new state reports, replacing any pending run."""
-        next_run = trigger.resolve_from_state(new_state, date_utils.now())
+        next_run = trigger.resolve_from_state(new_state, self.hassette.clock.now())
         await self._move_entity_time_job(job, WAITING if next_run is None else next_run)
 
     async def _move_entity_time_job(self, job: "Job", next_run: "ZonedDateTime | _WaitingSentinel") -> None:

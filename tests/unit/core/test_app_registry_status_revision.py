@@ -6,10 +6,10 @@ import time
 import pytest
 from hassette_wire import AppStatus, ResourceStatus
 
+from hassette.clock import Clock
 from hassette.core.app_registry import AppRegistry, overlay_runtime_state
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types.enums import BlockReason
-from hassette.utils import date_utils
 from tests.support.app_registry_helpers import seed_failed, seed_running
 from tests.support.web_manifest_helpers import make_manifest_db_row
 
@@ -205,7 +205,7 @@ class TestDeltaAgreesWithSnapshot:
                 APP_KEY,
                 ResourceStatus.FAILED,
                 error=RuntimeError("stuck"),
-                needs_restart=NeedsRestartInfo(reason="stuck", pending_tasks=(), flagged_at=date_utils.now()),
+                needs_restart=NeedsRestartInfo(reason="stuck", pending_tasks=(), flagged_at=Clock().now()),
             ),
         )
 

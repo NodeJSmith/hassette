@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 import hassette.events.hass.hass as hass_events
-import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.events import (
     AutomationTriggeredEvent,
     ComponentLoadedEvent,
@@ -82,7 +82,7 @@ def test_context_ignores_unknown_key() -> None:
                 "event_type": "component_loaded",
                 "data": {"component": "light"},
                 "origin": "LOCAL",
-                "time_fired": date_utils.now().format_iso(),
+                "time_fired": Clock().now().format_iso(),
                 "context": {"id": context_id, "parent_id": None, "user_id": None, "added_in_future_ha": 1},
             },
         },

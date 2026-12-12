@@ -10,8 +10,8 @@ from hassette.commands import ExecuteJob
 from hassette.scheduler import Job
 from hassette.scheduler.triggers import Every
 from hassette.testing import AppTestHarness, HassetteHarness
-from hassette.utils.date_utils import now
 from tests.support.factories import make_probe_app
+from tests.support.helpers import wall_now
 
 
 async def test_run_in_passes_args_kwargs_async(hassette_with_scheduler: HassetteHarness) -> None:
@@ -177,7 +177,7 @@ async def test_jobs_execute_in_run_order(hassette_with_scheduler: HassetteHarnes
 
         return _job
 
-    reference = now()
+    reference = wall_now()
     await hassette_with_scheduler.scheduler.run_once(
         make_job("late", late_job_complete), at=reference.add(seconds=0.4), name="late_job"
     )
@@ -268,9 +268,7 @@ async def test_once_job_exhausts_after_firing() -> None:
         # Freeze time past the job's scheduled time
         job = next(j for j in jobs if j.name == "once_job")
         assert job.next_run is not None
-        harness.freeze_time(job.next_run.add(seconds=1))
-
-        count = await harness.trigger_due_jobs()
+        count = await harness.set_time(job.next_run.add(seconds=1))
         assert count == 1
         assert harness.app.fired is True
 
@@ -294,9 +292,7 @@ async def test_after_job_exhausts_after_firing() -> None:
         # Freeze time past the job's scheduled time
         job = next(j for j in jobs if j.name == "after_job")
         assert job.next_run is not None
-        harness.freeze_time(job.next_run.add(seconds=1))
-
-        count = await harness.trigger_due_jobs()
+        count = await harness.set_time(job.next_run.add(seconds=1))
         assert count == 1
         assert harness.app.fired is True
 
@@ -359,12 +355,10 @@ async def test_once_job_completes_but_remains_in_group_after_exhaustion() -> Non
         assert any(j.name == "once_in_group" for j in group_jobs)
 
         # Freeze time past the Once job's scheduled time.
-        # The recurring job may also be due (its first_run is based on now()).
+        # The recurring job may also be due (its first_run is based on wall_now()).
         once_job = next(j for j in group_jobs if j.name == "once_in_group")
         assert once_job.next_run is not None
-        harness.freeze_time(once_job.next_run.add(seconds=1))
-
-        count = await harness.trigger_due_jobs()
+        count = await harness.set_time(once_job.next_run.add(seconds=1))
         assert count >= 1, "At least the Once job should have fired"
         assert harness.app.fired is True
 

@@ -1,6 +1,6 @@
 # Time Control
 
-The time control API on [`AppTestHarness`](harness.md) freezes the harness clock and advances it manually. This makes scheduler-driven behavior deterministic in tests — without it, tests that wait on scheduled jobs depend on real wall-clock time. The examples assert with `harness.api_recorder`, the recorder that tracks every HA API call (covered in [Test Harness](harness.md)).
+Every [`AppTestHarness`](harness.md) runs the app on a virtual clock. The clock starts frozen and moves only when the test moves it, so scheduler-driven behavior is deterministic: a job due in an hour fires when the test advances an hour, not after an hour of waiting. The examples assert with `harness.api_recorder`, the recorder that tracks every HA API call (covered in [Test Harness](harness.md)).
 
 !!! note "`whenever` is installed automatically"
     Code examples on this page import from [`whenever`](https://whenever.readthedocs.io/en/latest/), Hassette's date/time library. It ships as a direct dependency of `hassette`, so no separate install is needed.
@@ -11,55 +11,66 @@ The examples on this page test `ReminderApp`, which schedules one job an hour af
 --8<-- "pages/testing/snippets/testing_reminder_app.py"
 ```
 
-The canonical sequence is: freeze, advance, trigger.
+Advancing the clock fires the jobs that come due and waits for them to finish:
 
 ```python
 --8<-- "pages/testing/snippets/testing_time_control_sequence.py"
 ```
 
-`freeze_time` pins the clock at a known point. `advance_time` moves it forward. `trigger_due_jobs` fires every job whose scheduled time is at or before the frozen clock.
+## Choosing the start time
 
-The app schedules its job in `on_initialize`, before the test can freeze the clock. That due time comes from the real clock, so the test freezes at `Instant.now()`. A fixed date in the past leaves the job far in the future, and `trigger_due_jobs()` returns `0`. Run times round to the nearest second, so the test advances one second past the hour.
-
-The three steps are separate because advancing time and dispatching jobs are distinct operations. A test that advances the clock by 30 minutes may only care about the first job. Remaining due jobs stay untriggered until an explicit `trigger_due_jobs` call. This separation gives each test precise control over which jobs fire and when.
-
-## `freeze_time(instant)`
-
-`freeze_time` patches `hassette.utils.date_utils.now` to return a fixed time. The `instant` parameter accepts an `Instant` or `ZonedDateTime` from [`whenever`](https://whenever.readthedocs.io/en/latest/).
+The clock starts at the current wall time unless the harness gets `start=`. The start time is in effect before `on_initialize` runs, so jobs the app schedules at startup are scheduled against it. `timezone=` sets the zone the app runs in (`HassetteConfig.timezone`); it defaults to the system timezone.
 
 ```python
---8<-- "pages/testing/snippets/testing_freeze_time.py"
+--8<-- "pages/testing/snippets/testing_start_time.py"
 ```
 
-Calling `freeze_time` again replaces the frozen time. The old patchers stop and new ones start. The clock unfreezes automatically when the harness `async with` block exits.
-
-!!! warning "`freeze_time` holds a process-global lock"
-    `freeze_time` acquires a process-global lock, so a second harness that freezes time while another still holds it raises `RuntimeError`. Ordinary test suites, including `pytest-xdist` runs, never hit this. See [Concurrency](concurrency.md#time-control-concurrency-freeze_time-only) for when it can happen.
+Set `timezone=` whenever a test depends on local wall-clock times, such as `run_once(at="07:00")` or `run_daily`. Those resolve in the harness timezone, not in the zone of the `start` value.
 
 ## `advance_time(*, seconds, minutes, hours)`
 
-`advance_time` moves the frozen clock forward by the given delta. The `seconds`, `minutes`, and `hours` keywords combine in a single call.
+`advance_time` moves the clock forward and returns the number of jobs it fired. The `seconds`, `minutes`, and `hours` keywords combine in a single call.
 
 ```python
 --8<-- "pages/testing/snippets/testing_advance_time.py"
 ```
 
-!!! warning "`advance_time` does not trigger jobs"
-    Advancing the clock does not dispatch any scheduled jobs. `trigger_due_jobs()` must be called explicitly afterward. Without it, jobs accumulate silently and side-effect assertions fail.
+The clock steps through each due time on the way: it moves to the next job's run time, waits until that job and anything it scheduled for the same moment have finished, then takes the next step. A job that runs every minute fires 60 times when the test advances one hour, each time at its own scheduled minute. `await harness.advance_time()` with no arguments fires whatever is already due.
 
-## `trigger_due_jobs()`
+`advance_time` waits only for scheduled jobs. If a job sends events through the bus, the handlers it triggers are spawned but not drained; `await harness.drain_task_bucket()` waits for them before assertions run — see [Test Harness](harness.md).
 
-`trigger_due_jobs` fires all jobs whose scheduled time is at or before the current frozen clock. It returns the number of jobs dispatched and completed.
+!!! warning "Real-time waits inside a job hold the advance open"
+    A job that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. Nothing times out an advance; the test runner's timeout catches a hang.
+
+## `set_time(instant)`
+
+`set_time` jumps the clock to an absolute time and fires each job that is due there once. A repeating job fires once however many periods the jump crosses, which is what happens in production after the machine sleeps or the clock jumps. The `instant` parameter accepts an `Instant` or `ZonedDateTime`; a `ZonedDateTime` is converted to the harness timezone. Moving backwards raises `ValueError`.
 
 ```python
---8<-- "pages/testing/snippets/testing_trigger_due_jobs.py"
+--8<-- "pages/testing/snippets/testing_set_time.py"
 ```
 
-`trigger_due_jobs` operates on a snapshot of due jobs taken at the moment of the call. Jobs re-enqueued during dispatch (repeating jobs) are not included in that snapshot and are not re-triggered in the same call. This prevents infinite loops when the clock is frozen.
+To test what a job does after an hour of normal running, use `advance_time`. To test how the app recovers from missed runs, use `set_time`.
 
-If dispatched jobs send events through the bus, downstream handler tasks are spawned but not drained by `trigger_due_jobs`. `await harness.drain_task_bucket()` waits for those handler tasks to complete before assertions run — see [Test Harness](harness.md) for the full method reference.
+## Migrating from `freeze_time` and `trigger_due_jobs`
+
+Earlier releases froze the clock with `freeze_time`, moved it with a synchronous `advance_time`, and fired jobs with `trigger_due_jobs`. The clock is now always frozen, and moving it fires jobs.
+
+| Before | After |
+|---|---|
+| `harness.freeze_time(t)` right after entering, to pick the start | `AppTestHarness(..., start=t)` |
+| `harness.freeze_time(t)` later in the test | `await harness.set_time(t)` |
+| `harness.advance_time(...)` then `await harness.trigger_due_jobs()` | `await harness.advance_time(...)`, which returns the count |
+| `await harness.trigger_due_jobs()` alone | `await harness.advance_time()` |
+| A test that waits in real time (`asyncio.sleep`) for a job to fire | `await harness.advance_time(...)` by the job's delay |
+
+A call to `advance_time` that is missing its `await` does nothing and only warns (`RuntimeWarning: coroutine ... was never awaited`). To find them, run `grep -rn "advance_time(" tests | grep -v await`, then run the suite once with `-W error::RuntimeWarning`.
+
+A test that passed a `ZonedDateTime` in a particular zone to `freeze_time` and relies on local times like `run_daily(at="07:00")` also needs `timezone=` set to that zone, since `start` and `set_time` keep the instant but not the zone.
+
+`set_time` fires the jobs due at the new time. Older tests that froze time and then dispatched a job by hand no longer need the manual dispatch.
 
 ## Next Steps
 
-- **[Concurrency & pytest-xdist](concurrency.md)**: time-control lock interaction with parallel test workers
+- **[Concurrency & pytest-xdist](concurrency.md)**: running harnesses concurrently and in parallel test workers
 - **[Testing index](index.md)**: harness overview and setup

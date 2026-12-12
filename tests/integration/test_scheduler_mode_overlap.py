@@ -120,8 +120,7 @@ async def test_non_overrunning_job_produces_same_fire_sequence() -> None:
         # Fire job at t=0, t=10, t=20 — all complete quickly
         t0 = job.next_run
         assert t0 is not None
-        harness.freeze_time(t0.add(seconds=1))
-        await harness.trigger_due_jobs()
+        await harness.set_time(t0.add(seconds=1))
         await asyncio.sleep(0)
 
         # Re-get job after reschedule

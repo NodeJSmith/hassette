@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 import pydantic
 from pydantic import BaseModel
 from pydantic_settings.sources import InitSettingsSource
+from whenever import Instant, ZonedDateTime
 
 from hassette import context
 from hassette.app.app import App
@@ -47,7 +48,7 @@ from hassette.testing._harness import HassetteHarness
 from hassette.testing._harness_support import Timeouts, add_note
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import SimulationMixin
-from hassette.testing._time_control import TimeControlMixin
+from hassette.testing._time_control import ManualClock, TimeControlMixin
 from hassette.testing.config import make_test_config
 from hassette.testing.recording_api import RECORD_TYPE_TO_DOMAIN, RecordingApi
 
@@ -217,6 +218,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             harness.api_recorder  # RecordingApi — records calls your app makes
             harness.states   # StateManager
 
+    Time: the app runs on a virtual clock frozen at ``start`` (default: the current wall time). It moves only
+    when the test calls ``advance_time`` or ``set_time``, which fire the scheduled jobs that come due.
+
     Failures: the harness collects every failure the app's code causes for its whole life (a handler, job,
     lifecycle hook or error handler that raised, a task whose exception nobody retrieved) and, when the
     ``async with`` block exits cleanly, raises the first one. Each other failure is attached to it as a note.
@@ -239,6 +243,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         *,
         tmp_path: Path | None = None,
         store: Mapping[str, Any] | None = None,
+        start: Instant | ZonedDateTime | None = None,
+        timezone: str | None = None,
     ) -> None:
         """Store args. No resource allocation.
 
@@ -252,22 +258,24 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 reads them. Each is written through ``set()`` with no TTL (the app's
                 ``default_store_ttl`` applies) and reads back as JSON, as in production. Read the
                 store during the test through ``harness.app.store``.
+            start: The harness clock's start time, in effect before ``on_initialize`` runs, so jobs the app
+                schedules at startup see it. Defaults to the current wall time. The clock stays frozen there
+                until the test calls ``advance_time`` or ``set_time``.
+            timezone: IANA timezone for the instance (``HassetteConfig.timezone``): the zone ``now()`` reports
+                and ``"HH:MM"`` trigger times resolve in. Defaults to the system timezone.
         """
         self._app_cls = app_cls
         self._config_dict = dict(config)
         self._tmp_path = tmp_path
         self._store_seed = dict(store or {})
+        self._start = start
+        self._timezone = timezone
 
         # Set during __aenter__
         self._exit_stack: AsyncExitStack | None = None
         self._harness: HassetteHarness | None = None
         self._app: AppType | None = None
         self._failures: list[tuple[Resource, BaseException]] = []
-
-        # Time control (set by freeze_time)
-        self._test_clock = None
-        self._time_patcher: list[object] | None = None
-        self._freeze_time_lock_held: bool = False
 
     async def __aenter__(self) -> "AppTestHarness[AppType]":
         """Set up the full harness with LIFO teardown via AsyncExitStack."""
@@ -299,7 +307,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             data_dir = Path(tempfile.mkdtemp(prefix="hassette_test_"))
             exit_stack.callback(self._cleanup_tmpdir, data_dir)
 
-        hassette_config = make_test_config(data_dir=data_dir)
+        hassette_config = make_test_config(data_dir=data_dir, timezone=self._timezone)
 
         app_config_cls = get_app_config_class(self._app_cls)
 
@@ -307,6 +315,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         harness = (
             HassetteHarness(
                 hassette_config,
+                clock=ManualClock(self._start, tz=hassette_config.timezone),
                 skip_global_set=True,
             )
             .with_bus()
@@ -318,24 +327,21 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self._harness = harness
         harness.hassette.failure_sink = self._collect_failure
 
-        # stop() is registered before start() so a start that fails
-        # partway (e.g. a readiness timeout) still restores the task factory, timezone and
-        # watchdog it already changed — stop() tolerates a partially started harness.
-        exit_stack.push_async_callback(harness.stop)
-        # A frozen clock stays frozen until the app has shut down (unwind order: app shutdown, clock release,
-        # harness.stop), so a job can't come due mid-teardown (#4677). A no-op if freeze_time() never ran.
-        exit_stack.callback(self._release_freeze_time)
-        await harness.start()
-
-        # Set the global hassette ContextVar with context.use() so cleanup is always
-        # registered unconditionally. set_global_hassette() returns None when the same
-        # instance is already set (e.g., nested harnesses), which would silently skip token
-        # cleanup and leave the next test with a stale ContextVar value. context.use()
-        # always calls var.set() and registers var.reset(token) on exit, regardless of
-        # whether the value was already present.
+        # Set the global hassette ContextVar before anything starts, so serve(), its dispatches and every
+        # timestamp parsed at startup resolve this instance's clock and timezone. Entered before stop() is
+        # registered, so the reset unwinds after stop() and teardown still resolves the instance.
+        # context.use(), not set_global_hassette(): the latter returns None when the same instance is already
+        # set (e.g., nested harnesses), which would silently skip the reset; context.use() always sets and
+        # always registers the reset.
         exit_stack.enter_context(
             context.use(context.HASSETTE_INSTANCE, cast("Hassette", harness.hassette))  # pyright: ignore[reportArgumentType]
         )
+
+        # stop() is registered before start() so a start that fails
+        # partway (e.g. a readiness timeout) still restores the task factory and
+        # watchdog it already changed — stop() tolerates a partially started harness.
+        exit_stack.push_async_callback(harness.stop)
+        await harness.start()
 
         # synthesize_manifest is a pure function of its arguments. make_hermetic_config writes
         # a shared closure cell, but writes and reads it with no await in between, so

@@ -15,10 +15,10 @@ from collections.abc import Callable
 from typing import Any, cast
 from unittest.mock import MagicMock
 
-import hassette.utils.date_utils as date_utils
 from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.listeners import EntityWatch, Listener, Subscription
 from hassette.bus.router import Router
+from hassette.clock import Clock
 from hassette.core.duration_hold_adapters import compute_elapsed, make_synthetic_state_event
 from hassette.events.hass.raw import HassStateDict
 from hassette.testing import make_state_dict
@@ -585,7 +585,7 @@ class TestComputeElapsed:
     def test_elapsed_clamped_to_duration(self) -> None:
         """compute_elapsed clamps result to [0.0, duration]."""
         # Use a last_changed far in the past (1 hour ago) with duration=60s
-        old_time = date_utils.now().subtract(hours=1)
+        old_time = Clock().now().subtract(hours=1)
         state: dict[str, Any] = {
             "entity_id": "light.kitchen",
             "state": "on",
@@ -598,7 +598,7 @@ class TestComputeElapsed:
     def test_elapsed_non_zero_for_recent_change(self) -> None:
         """compute_elapsed returns a positive value for a recent state change."""
         # last_changed 5 seconds ago
-        recent_time = date_utils.now().subtract(seconds=5)
+        recent_time = Clock().now().subtract(seconds=5)
         state: dict[str, Any] = {
             "entity_id": "light.kitchen",
             "state": "on",

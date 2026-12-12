@@ -11,9 +11,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from whenever import TimeDelta, ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.scheduler.triggers import WAITING, EntityTime, parse_entity_time
 from hassette.types import TriggerProtocol
+from tests.support.helpers import use_instance_clock
 
 from .conftest import TZ, zdt
 
@@ -48,55 +49,55 @@ def bound_trigger(
     return trigger
 
 
+NOW = zdt(2026, 7, 28, 6, 0)
+
+
 @pytest.fixture(autouse=True)
 def configured_timezone():
-    """Pin the process timezone so naive and time-only values parse deterministically."""
-    previous = date_utils._configured_tz
-    date_utils.configure(TZ)
-    yield
-    date_utils.configure(previous)
+    """Pin the instance timezone so naive and time-only values parse deterministically."""
+    with use_instance_clock(Clock(TZ)):
+        yield
 
 
 class TestParseEntityTime:
     def test_offset_aware_iso_string(self) -> None:
         """An offset-aware ISO string — what most HA sensors report — parses to that instant."""
-        assert parse_entity_time("2026-07-28T07:00:00-05:00") == zdt(2026, 7, 28, 7, 0)
+        assert parse_entity_time("2026-07-28T07:00:00-05:00", NOW) == zdt(2026, 7, 28, 7, 0)
 
     def test_naive_iso_string_uses_configured_timezone(self) -> None:
         """A naive date-time, as input_datetime stores it, is read in the configured timezone."""
-        assert parse_entity_time("2026-07-28 07:00:00") == zdt(2026, 7, 28, 7, 0)
+        assert parse_entity_time("2026-07-28 07:00:00", NOW) == zdt(2026, 7, 28, 7, 0)
 
     def test_time_only_string_resolves_against_today(self) -> None:
         """A time-only value resolves against today's date in the configured timezone."""
-        today = date_utils.now()
-        parsed = parse_entity_time("07:00:00")
+        parsed = parse_entity_time("07:00:00", NOW)
         assert parsed is not None
-        assert (parsed.year, parsed.month, parsed.day) == (today.year, today.month, today.day)
+        assert (parsed.year, parsed.month, parsed.day) == (NOW.year, NOW.month, NOW.day)
         assert (parsed.hour, parsed.minute) == (7, 0)
 
     def test_unix_timestamp(self) -> None:
         """A numeric value is a unix timestamp, as on input_datetime's `timestamp` attribute."""
         expected = zdt(2026, 7, 28, 7, 0)
-        assert parse_entity_time(expected.timestamp()) == expected
+        assert parse_entity_time(expected.timestamp(), NOW) == expected
 
     def test_zoned_datetime_passes_through(self) -> None:
         """An already-parsed ZonedDateTime is returned unchanged."""
         value = zdt(2026, 7, 28, 7, 0)
-        assert parse_entity_time(value) is value
+        assert parse_entity_time(value, NOW) is value
 
     @pytest.mark.parametrize("value", ["unknown", "unavailable", "", "   ", "none", "UNAVAILABLE"])
     def test_unusable_state_strings_return_none(self, value: str) -> None:
         """States that carry no time — unavailable, unknown, empty — resolve to None."""
-        assert parse_entity_time(value) is None
+        assert parse_entity_time(value, NOW) is None
 
     @pytest.mark.parametrize("value", [None, True, False, ["07:00"], {"at": "07:00"}])
     def test_non_time_values_return_none(self, value: Any) -> None:
         """Values that are not times (including bools, which are ints) resolve to None."""
-        assert parse_entity_time(value) is None
+        assert parse_entity_time(value, NOW) is None
 
     def test_unparsable_string_returns_none(self) -> None:
         """A string in no recognised time format resolves to None rather than raising."""
-        assert parse_entity_time("not a time at all") is None
+        assert parse_entity_time("not a time at all", NOW) is None
 
 
 class TestEntityTimeConstruction:

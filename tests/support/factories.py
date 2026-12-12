@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 from hassette_wire import ExecutionMode, ExecutionStatus, ScheduleStatus, SourceTier
 from whenever import ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
 from hassette.app.app import APP_LOGGER_PREFIX, App, AppSync
 from hassette.app.app_config import AppConfig
+from hassette.clock import Clock
 from hassette.commands import InvokeHandler
 from hassette.conversion import STATE_REGISTRY
 from hassette.core.app_change_detector import ChangeSet
@@ -247,7 +247,7 @@ def make_scheduled_job(
     ``COMPLETED``/``MANUAL`` to build a non-scheduled job without also passing ``next_run=None``.
     """
     if next_run is None and schedule_status is ScheduleStatus.SCHEDULED:
-        next_run = date_utils.now()
+        next_run = Clock().now()
     return Job(
         instance_name=DEFAULT_TEST_INSTANCE_NAME,
         owner_id=owner_id,
@@ -352,6 +352,7 @@ def make_scheduler(
 
     hassette_mock = MagicMock()
     hassette_mock.config.logging.scheduler_service = "INFO"
+    hassette_mock.clock = Clock()
     scheduler.hassette = hassette_mock
 
     return scheduler

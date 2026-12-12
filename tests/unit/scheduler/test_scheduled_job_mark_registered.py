@@ -6,9 +6,8 @@ so a double-registration anomaly is surfaced rather than silently swallowed.
 """
 
 from hassette.scheduler.classes import Job
-from hassette.utils.date_utils import now
 from tests.support.factories import make_scheduled_job
-from tests.support.helpers import noop
+from tests.support.helpers import noop, wall_now
 
 
 def test_mark_registered_sets_db_id() -> None:
@@ -31,7 +30,7 @@ def test_mark_registered_keeps_first_db_id_on_double_call() -> None:
 
 def test_mark_registered_unaffected_by_predicate() -> None:
     """A job constructed with a predicate registers normally — predicate doesn't interfere."""
-    job = Job(owner_id="test_owner", next_run=now(), job=noop, name="job", predicate=lambda: True)
+    job = Job(owner_id="test_owner", next_run=wall_now(), job=noop, name="job", predicate=lambda: True)
     assert job.db_id is None
 
     job.mark_registered(7)

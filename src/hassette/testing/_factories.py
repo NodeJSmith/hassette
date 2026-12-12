@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
 import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.conversion import STATE_REGISTRY
 from hassette.events import (
     CallServiceEvent,
@@ -24,6 +25,7 @@ from hassette.events import (
     ServiceRegisteredEvent,
     create_event_from_hass,
 )
+from hassette.exceptions import HassetteNotInitializedError
 from hassette.types import StateT
 
 if TYPE_CHECKING:
@@ -37,12 +39,26 @@ def new_context() -> "HassContextDict":
     return {"id": str(uuid4()), "parent_id": None, "user_id": None}
 
 
-def create_hass_event(event_type: str, data: dict[str, Any]) -> Any:
+def default_timestamp() -> str:
+    """Return the default ISO timestamp for a factory-built state or event.
+
+    Reads the harness clock when a ``Hassette`` instance is in context. Without one (a factory called
+    standalone) it falls back to wall time in the system timezone, read through the same ``Clock`` class
+    production uses. This is the one place that falls back; production reads of ``date_utils.now()`` raise.
+    """
+    try:
+        return date_utils.now().format_iso()
+    except HassetteNotInitializedError:
+        return Clock().now().format_iso()
+
+
+def create_hass_event(event_type: str, data: dict[str, Any], *, time_fired: str | None = None) -> Any:
     """Build a HassEventEnvelopeDict envelope and delegate to create_event_from_hass.
 
     Args:
         event_type: The HA event type string (e.g., "state_changed", "call_service").
         data: The event data dict specific to the event type.
+        time_fired: ISO timestamp for the event. Defaults to ``default_timestamp()``.
 
     Returns:
         The typed Event produced by create_event_from_hass.
@@ -54,7 +70,7 @@ def create_hass_event(event_type: str, data: dict[str, Any]) -> Any:
             "event_type": event_type,
             "data": data,
             "origin": "LOCAL",
-            "time_fired": date_utils.now().format_iso(),
+            "time_fired": time_fired or default_timestamp(),
             "context": new_context(),
         },
     }
@@ -74,9 +90,30 @@ def create_state_change_event(
     Pass ``None`` for ``old_value`` or ``new_value`` to simulate entity creation or removal
     (produces ``None`` for that state dict, not ``{"state": None, ...}``).
     """
-    old_state = make_state_dict(entity_id, str(old_value), attributes=old_attrs) if old_value is not None else None
-    new_state = make_state_dict(entity_id, str(new_value), attributes=new_attrs) if new_value is not None else None
-    return make_full_state_change_event(entity_id, old_state, new_state)
+    stamp = default_timestamp()
+    old_state = (
+        make_state_dict(
+            entity_id,
+            str(old_value),
+            attributes=old_attrs,
+            last_changed=stamp,
+            last_updated=stamp,
+        )
+        if old_value is not None
+        else None
+    )
+    new_state = (
+        make_state_dict(
+            entity_id,
+            str(new_value),
+            attributes=new_attrs,
+            last_changed=stamp,
+            last_updated=stamp,
+        )
+        if new_value is not None
+        else None
+    )
+    return make_full_state_change_event(entity_id, old_state, new_state, time_fired=stamp)
 
 
 def create_call_service_event(
@@ -166,7 +203,7 @@ def make_state_dict(
     Returns:
         Dictionary matching Home Assistant state format
     """
-    now = date_utils.now().format_iso()
+    now = default_timestamp()
     result = {
         "entity_id": entity_id,
         "state": state,
@@ -288,7 +325,11 @@ def make_typed_state(state_class: type[StateT], state_dict: "dict[str, Any]") ->
 
 
 def make_full_state_change_event(
-    entity_id: str, old_state: dict[str, Any] | None, new_state: dict[str, Any] | None
+    entity_id: str,
+    old_state: dict[str, Any] | None,
+    new_state: dict[str, Any] | None,
+    *,
+    time_fired: str | None = None,
 ) -> RawStateChangeEvent:
     """Factory for creating state change events from pre-built state dicts.
 
@@ -296,6 +337,8 @@ def make_full_state_change_event(
         entity_id: The entity ID
         old_state: Old state dictionary (None for new entity)
         new_state: New state dictionary (None for removed entity)
+        time_fired: ISO timestamp for the event. Defaults to the harness clock's now, or wall time outside a
+            harness.
 
     Returns:
         RawStateChangeEvent instance
@@ -303,6 +346,7 @@ def make_full_state_change_event(
     event = create_hass_event(
         "state_changed",
         {"entity_id": entity_id, "old_state": old_state, "new_state": new_state},
+        time_fired=time_fired,
     )
     assert isinstance(event, RawStateChangeEvent)
     return event

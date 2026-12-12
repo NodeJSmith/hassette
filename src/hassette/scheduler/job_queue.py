@@ -8,7 +8,6 @@ from fair_async_rlock import FairAsyncRLock
 from hassette_wire import LogLevel, ScheduleStatus
 from whenever import ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 
@@ -98,7 +97,7 @@ class _ScheduledJobQueue(Resource):
                     break
 
                 due_jobs.append(self._queue.pop())
-                current_time = date_utils.now()
+                current_time = self.hassette.clock.now()
 
             upcoming = self._queue.peek()
             next_run = upcoming.fire_at if upcoming else None
@@ -107,6 +106,11 @@ class _ScheduledJobQueue(Resource):
             self.logger.debug("Dequeued %d due jobs", len(due_jobs))
 
         return due_jobs, next_run
+
+    def peek_fire_time(self) -> ZonedDateTime | None:
+        """Return the earliest ``fire_at`` on the heap, or ``None`` when it is empty. Reads without the lock."""
+        upcoming = self._queue.peek()
+        return upcoming.fire_at if upcoming else None
 
     async def remove_job(self, job: "Job") -> bool:
         """Remove a specific job if it exists.

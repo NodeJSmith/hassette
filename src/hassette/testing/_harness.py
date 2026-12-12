@@ -12,13 +12,14 @@ from unittest.mock import AsyncMock, Mock
 
 from aiohttp import web
 from hassette_wire import ResourceStatus
+from whenever import Instant, ZonedDateTime
 from yarl import URL
 
-import hassette.utils.date_utils as date_utils
 from hassette import HassetteConfig, context
 from hassette.api import Api
 from hassette.bus import Bus
 from hassette.bus.error_context import BusErrorContext
+from hassette.clock import Clock
 from hassette.commands import ExecuteJob, InvokeHandler
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.conversion import STATE_REGISTRY, TYPE_REGISTRY
@@ -57,6 +58,7 @@ from hassette.testing._reset import (
     reset_state_proxy,
 )
 from hassette.testing._server import SimpleTestServer
+from hassette.testing._time_control import ManualClock, advance_seconds
 from hassette.testing._ws_mocks import configure_ready_websocket_mock
 from hassette.testing.config import TEST_TOKEN
 
@@ -77,14 +79,32 @@ class HassetteHarness:
     `bus`) without the caller having to add them explicitly.
     """
 
-    def __init__(self, config: HassetteConfig, *, unused_tcp_port: int = 0, skip_global_set: bool = False) -> None:
+    def __init__(
+        self,
+        config: HassetteConfig,
+        *,
+        clock: Clock | None = None,
+        unused_tcp_port: int = 0,
+        skip_global_set: bool = False,
+    ) -> None:
+        """Build the harness.
+
+        Args:
+            config: The Hassette config for the instance under test.
+            clock: The instance clock. Defaults to a ``ManualClock`` frozen at the current wall time, in
+                ``config.timezone``. Pass a ``ManualClock(start)`` to choose the start time, or a ``Clock`` to
+                run on wall time (``advance_time`` and ``set_time`` then raise ``TypeError``).
+            unused_tcp_port: Port for the mock HA API server.
+            skip_global_set: Don't set ``HASSETTE_INSTANCE`` here; the caller sets it before starting.
+        """
         self.config = config
         self.unused_tcp_port = unused_tcp_port
         self._components: set[str] = set()
+        self.clock = ManualClock(tz=config.timezone) if clock is None else clock
 
         # HarnessHassette.__init__ calls enable_basic_logging() which sets propagate=False and clears handlers.
         # We restore propagate=True afterwards so pytest's caplog fixture can capture hassette log records.
-        self.hassette = HarnessHassette(config=self.config)
+        self.hassette = HarnessHassette(config=self.config, clock=self.clock)
         logging.getLogger(HASSETTE_LOGGER_NAME).propagate = True
         self._exit_stack = contextlib.AsyncExitStack()  # canonical cleanup registry for background-task starters
         self.api_mock: SimpleTestServer | None = None
@@ -97,12 +117,10 @@ class HassetteHarness:
         self._installed_exception_handler: typing.Any = None
         self._hassette_ctx_token: typing.Any = None  # Token[Hassette] | None
         self._original_app_manifests: dict[str, AppManifest] | None = None
-        self._original_tz = date_utils._configured_tz
         self._require_state_capability = True
 
         if not skip_global_set:
             self._hassette_ctx_token = context.set_global_hassette(self.hassette)
-        date_utils.configure(self.config.timezone)
         self.config.set_validated_app_manifests()
 
     @property
@@ -238,6 +256,90 @@ class HassetteHarness:
             await self.scheduler.remove_all_jobs()
         if self.api_mock is not None:
             self.api_mock.reset()
+
+    def require_manual_clock(self) -> ManualClock:
+        """Return the harness clock as a ``ManualClock``.
+
+        Raises:
+            TypeError: If the harness runs on a system clock, which a test can't move.
+        """
+        if not isinstance(self.clock, ManualClock):
+            raise TypeError(
+                f"advance_time() and set_time() need a ManualClock; this harness runs on {type(self.clock).__name__}."
+            )
+        return self.clock
+
+    async def advance_time(self, *, seconds: float = 0, minutes: float = 0, hours: float = 0) -> int:
+        """Advance the clock, stepping to each scheduled due time on the way and waiting for what fires.
+
+        Each step moves the clock to the earliest of the next job fire time, the next clock sleeper's deadline
+        and the target, then waits until the scheduler has settled (see ``wait_for_scheduler_settled``).
+        A zero advance fires whatever is already due.
+
+        Returns:
+            The number of jobs fired.
+
+        Raises:
+            TypeError: If the harness runs on a system clock.
+            ValueError: If any delta is non-finite or the combined delta is negative.
+        """
+        clock = self.require_manual_clock()
+        target = clock.now().add(seconds=advance_seconds(seconds, minutes, hours))
+        fired_before = self.dispatches_started()
+        await self.wait_for_scheduler_settled()
+        while (step := self.next_wake_time()) is not None and step < target:
+            clock.set(step)
+            await self.wait_for_scheduler_settled()
+        clock.set(target)
+        await self.wait_for_scheduler_settled()
+        return self.dispatches_started() - fired_before
+
+    async def set_time(self, instant: Instant | ZonedDateTime) -> int:
+        """Jump the clock to ``instant`` and wait for the jobs due there, each firing once.
+
+        Returns:
+            The number of jobs fired.
+
+        Raises:
+            TypeError: If the harness runs on a system clock.
+            ValueError: If ``instant`` is before the clock's current time.
+        """
+        clock = self.require_manual_clock()
+        fired_before = self.dispatches_started()
+        clock.set(instant)
+        await self.wait_for_scheduler_settled()
+        return self.dispatches_started() - fired_before
+
+    async def wait_for_scheduler_settled(self) -> None:
+        """Wait until the scheduler has no runnable work at the clock's current time.
+
+        Settled means both at once: no job on the heap is due at or before now, and the scheduler's bucket has
+        no pending work besides ``serve()`` and its sleep. Re-checked after each yield, so chained work (a job
+        that schedules ``run_in(0)``, a repeating job re-enqueuing itself) is waited for too. Relies on the
+        invariant stated in ``SchedulerService.serve``. A no-op when the harness has no scheduler.
+        """
+        service = self.hassette._scheduler_service
+        if service is None:
+            return
+        while True:
+            await asyncio.sleep(0)
+            if pending := service.pending_work():
+                await asyncio.wait(pending)
+                continue
+            if not service.has_due_job(self.clock.now()):
+                return
+
+    def next_wake_time(self) -> ZonedDateTime | None:
+        """The earliest of the scheduler's next fire time and the clock's next sleeper deadline, if any."""
+        candidates = [self.require_manual_clock().next_deadline()]
+        if self.hassette._scheduler_service is not None:
+            candidates.append(self.hassette._scheduler_service.next_fire_time())
+        return min((c for c in candidates if c is not None), default=None)
+
+    def dispatches_started(self) -> int:
+        """How many scheduled-job dispatches the scheduler has started; 0 without a scheduler."""
+        service = self.hassette._scheduler_service
+        return 0 if service is None else service.dispatches_started
 
     async def seed_state(self, entity_id: str, state_dict: "HassStateDict") -> None:
         """Seed an entity's state directly into the StateProxy cache.
@@ -498,7 +600,6 @@ class HassetteHarness:
         if self._hassette_ctx_token is not None:
             with contextlib.suppress(ValueError):
                 context.HASSETTE_INSTANCE.reset(self._hassette_ctx_token)
-        date_utils.configure(self._original_tz)
 
         loop = self.hassette._loop
         if loop is not None:

@@ -1,5 +1,3 @@
-from whenever import Instant
-
 from hassette import D
 from hassette.app import App, AppConfig
 from hassette.testing import AppTestHarness
@@ -33,10 +31,7 @@ async def test_job_event_reaches_handler():
     async with AppTestHarness(
         TrashReminder, config={"instance_name": "trash_reminder"}
     ) as harness:
-        harness.freeze_time(Instant.now())
-        # Run times round to the whole second; step one second past them.
-        harness.advance_time(minutes=5, seconds=1)
-        await harness.trigger_due_jobs()
+        await harness.advance_time(minutes=5)
 
         # The job emitted the event; its handler task may still be pending.
         await harness.drain_task_bucket(timeout=2.0)
