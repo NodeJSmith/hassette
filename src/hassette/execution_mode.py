@@ -45,10 +45,10 @@ definition time and would defeat test patches."""
 STALL_TIMEOUT_FRACTION: float = 0.8
 """Fraction of an invocation's effective timeout it may hold its guard before the stall WARNING."""
 
-RunAndTrack = Callable[[], "asyncio.Task[None]"]
+RunAndTrack = Callable[[], asyncio.Task[None]]
 """A caller-supplied callable that spawns one handler invocation and returns its task."""
 
-CURRENT_INVOCATION: ContextVar["asyncio.Task[None] | None"] = ContextVar("CURRENT_INVOCATION", default=None)
+CURRENT_INVOCATION: ContextVar[asyncio.Task[None] | None] = ContextVar("CURRENT_INVOCATION", default=None)
 """The invocation task whose callback is running in the current context.
 
 Set by ``run_with_stall_watch`` inside the invocation task. Context propagates into a sync
@@ -220,7 +220,7 @@ class ExecutionModeGuard:
         self.current_task = task
         task.add_done_callback(self.drain_next)
 
-    def drain_next(self, _done: "asyncio.Task[None]") -> None:
+    def drain_next(self, done_task: asyncio.Task[None]) -> None:
         """Done-callback: start the next queued factory, one at a time, in arrival order.
 
         Runs without the lock: asyncio invokes done-callbacks on the single event-loop thread, so
@@ -228,7 +228,7 @@ class ExecutionModeGuard:
         adding a lock would deadlock (the callback fires synchronously from task completion).
         """
         # ``release()`` clears ``pending`` and detaches ``current_task``; if it ran, drain nothing.
-        if self.current_task is not _done:
+        if self.current_task is not done_task:
             return
         self.current_task = None
         # Drain in arrival order. If a factory raises synchronously, drop it and try the next so a
@@ -253,7 +253,7 @@ class ExecutionModeGuard:
         """Return True while the tracked invocation task exists and has not finished."""
         return self.current_task is not None and not self.current_task.done()
 
-    async def release(self, *, detach_self: bool = False) -> "asyncio.Task[None] | None":
+    async def release(self, *, detach_self: bool = False) -> asyncio.Task[None] | None:
         """Cancel the tracked task and drop all pending factories, retaining no references.
 
         Called when a listener is cancelled or re-registered. Pending ``queued`` factories are
@@ -310,8 +310,8 @@ async def run_with_stall_watch(
 
 async def run_through_guard(
     guard: ExecutionModeGuard,
-    spawn: Callable[..., "asyncio.Task[None]"],
-    pending_done: "set[asyncio.Future[None]]",
+    spawn: Callable[..., asyncio.Task[None]],
+    pending_done: set[asyncio.Future[None]],
     invoke: Callable[[], Awaitable[None]],
     warn: Callable[[float, float | None], None],
     spawn_name: str,
@@ -372,7 +372,7 @@ async def run_through_guard(
         if not done.done():
             done.set_result(None)
 
-    def run_and_track() -> "asyncio.Task[None]":
+    def run_and_track() -> asyncio.Task[None]:
         nonlocal skipped
         if not owner_running():
             skipped = True
@@ -402,7 +402,7 @@ async def run_through_guard(
 
 
 async def run_parallel(
-    spawn: Callable[..., "asyncio.Task[None]"], invoke: Callable[[], Awaitable[None]], spawn_name: str
+    spawn: Callable[..., asyncio.Task[None]], invoke: Callable[[], Awaitable[None]], spawn_name: str
 ) -> None:
     """Run one ``parallel`` invocation as a task from ``spawn`` and wait for it to end.
 
@@ -424,7 +424,7 @@ async def run_parallel(
 
 
 async def release_and_drain(
-    guard: ExecutionModeGuard, pending_done: "set[asyncio.Future[None]]", *, detach_self: bool = False
+    guard: ExecutionModeGuard, pending_done: set[asyncio.Future[None]], *, detach_self: bool = False
 ) -> None:
     """Release ``guard``, then resolve every completion future in ``pending_done``.
 
@@ -440,7 +440,7 @@ async def release_and_drain(
         detached.add_done_callback(lambda _t: drain_pending_done(pending_done))
 
 
-def drain_pending_done(pending_done: "set[asyncio.Future[None]]") -> None:
+def drain_pending_done(pending_done: set[asyncio.Future[None]]) -> None:
     """Resolve every unresolved completion future. Call after ``guard.release()``."""
     # Copy first: resolving discards from the set via each future's resolve_done closure,
     # so iterating the live set would mutate it mid-iteration.
