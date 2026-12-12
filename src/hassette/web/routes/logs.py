@@ -57,7 +57,7 @@ def validate_log_level(level: str | None) -> str | None:
 async def get_logs(
     telemetry: TelemetryDep,
     limit: Annotated[int, Query(ge=1, le=RECENT_LOGS_LIMIT_CAP)] = RECENT_LOGS_DEFAULT_LIMIT,
-    app_key: Annotated[str | None, Query()] = None,
+    app_key: str | None = None,
     level: Annotated[
         str | None,
         Query(
@@ -66,7 +66,7 @@ async def get_logs(
         ),
     ] = None,
     since: SinceQuery = None,
-    execution_id: Annotated[str | None, Query()] = None,
+    execution_id: str | None = None,
     author: AuthorQuery = None,
     instance_name: InstanceNameQuery = None,
 ) -> list[LogEntry]:

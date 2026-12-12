@@ -3,6 +3,7 @@
 import asyncio
 import re
 from collections.abc import Awaitable, Callable, Sequence
+from http import HTTPStatus
 from logging import getLogger
 from typing import Any, assert_never
 
@@ -103,7 +104,7 @@ ACTION_CODES = (*STOP_ACTION_CODES, ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemC
 """Codes ``_run_app_action`` raises for ``start`` and ``reload``."""
 
 
-router = APIRouter(tags=["apps"])
+router = APIRouter(prefix="/apps", tags=["apps"])
 
 
 def action_route(path: str, *codes: ProblemCode) -> Callable[[DecoratedCallable], DecoratedCallable]:
@@ -377,7 +378,7 @@ def _build_app_config_view(
 
 
 @router.get(
-    "/apps",
+    "",
     response_model=AppListResponse,
     responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
 )
@@ -402,7 +403,7 @@ async def get_apps(runtime: RuntimeDep, telemetry: TelemetryDep) -> AppListRespo
 
 
 @router.get(
-    "/apps/{app_key}",
+    "/{app_key}",
     response_model=AppSummary,
     responses=problem_responses(*APP_KEY_CODES, ProblemCode.TELEMETRY_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
 )
@@ -423,19 +424,19 @@ async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) ->
     return app_summary_from(runtime.overlay_manifest_rows([db_row])[0])
 
 
-@action_route("/apps/{app_key}/start", *ACTION_CODES)
+@action_route("/{app_key}/start", *ACTION_CODES)
 async def start_app(app_key: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Start every instance of the app, and report what the start did to each one."""
     return await _run_app_action("start", app_key, hassette, request, lambda: hassette.app_handler.start_app(app_key))
 
 
-@action_route("/apps/{app_key}/stop", *STOP_ACTION_CODES)
+@action_route("/{app_key}/stop", *STOP_ACTION_CODES)
 async def stop_app(app_key: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Stop every instance of the app, and report what the stop did to each one."""
     return await _run_app_action("stop", app_key, hassette, request, lambda: hassette.app_handler.stop_app(app_key))
 
 
-@action_route("/apps/{app_key}/reload", *ACTION_CODES)
+@action_route("/{app_key}/reload", *ACTION_CODES)
 async def reload_app(app_key: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Restart the app's instances, re-importing its module if the file changed, and report the result for each."""
     # force_reload re-imports a module whose file changed or whose last import failed, so a previously-failed
@@ -445,7 +446,7 @@ async def reload_app(app_key: str, hassette: HassetteDep, request: Request) -> A
     )
 
 
-@action_route("/apps/{app_key}/instances/{instance_name}/start", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
+@action_route("/{app_key}/instances/{instance_name}/start", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
 async def start_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Start one instance of the app by name, and report what the start did to it."""
     _require_addressable_instance(app_key, instance_name, hassette, "start")
@@ -459,7 +460,7 @@ async def start_instance(app_key: str, instance_name: str, hassette: HassetteDep
     )
 
 
-@action_route("/apps/{app_key}/instances/{instance_name}/stop", *INSTANCE_ROUTE_CODES, *STOP_ACTION_CODES)
+@action_route("/{app_key}/instances/{instance_name}/stop", *INSTANCE_ROUTE_CODES, *STOP_ACTION_CODES)
 async def stop_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Stop one instance of the app by name, and report what the stop did to it."""
     _require_addressable_instance(app_key, instance_name, hassette, "stop")
@@ -473,7 +474,7 @@ async def stop_instance(app_key: str, instance_name: str, hassette: HassetteDep,
     )
 
 
-@action_route("/apps/{app_key}/instances/{instance_name}/reload", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
+@action_route("/{app_key}/instances/{instance_name}/reload", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
 async def reload_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Restart one instance, re-importing a changed app file if no sibling instance is live, and report it."""
     _require_addressable_instance(app_key, instance_name, hassette, "reload")
@@ -489,9 +490,7 @@ async def reload_instance(app_key: str, instance_name: str, hassette: HassetteDe
     )
 
 
-@router.put(
-    "/apps/{app_key}/debug", response_model=DebugCaptureResponse, responses=problem_responses(*DEBUG_CAPTURE_CODES)
-)
+@router.put("/{app_key}/debug", response_model=DebugCaptureResponse, responses=problem_responses(*DEBUG_CAPTURE_CODES))
 async def set_app_debug_capture(
     app_key: str, body: DebugCaptureRequest, hassette: HassetteDep, request: Request
 ) -> DebugCaptureResponse:
@@ -506,7 +505,7 @@ async def set_app_debug_capture(
 
 
 @router.put(
-    "/apps/{app_key}/instances/{instance_name}/debug",
+    "/{app_key}/instances/{instance_name}/debug",
     response_model=DebugCaptureResponse,
     responses=problem_responses(*INSTANCE_DEBUG_CAPTURE_CODES),
 )
@@ -544,7 +543,7 @@ def _set_debug_capture(
 
 
 @router.get(
-    "/apps/{app_key}/config",
+    "/{app_key}/config",
     response_model=AppConfigResponse,
     responses=problem_responses(*APP_KEY_CODES, ProblemCode.APP_NOT_FOUND),
 )
@@ -577,7 +576,7 @@ async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigRespon
 
 
 @router.get(
-    "/apps/{app_key}/source",
+    "/{app_key}/source",
     response_model=AppSource,
     responses=problem_responses(
         *APP_KEY_CODES,
@@ -628,11 +627,14 @@ async def get_app_source(app_key: str, hassette: HassetteDep) -> AppSource:
 def entity_command_route(path: str) -> Callable[[DecoratedCallable], DecoratedCallable]:
     """Register a declared-entity command route: a POST answering 202 once the command is dispatched."""
     return router.post(
-        path, status_code=202, response_model=EntityCommandResponse, responses=problem_responses(*ENTITY_COMMAND_CODES)
+        path,
+        status_code=HTTPStatus.ACCEPTED,
+        response_model=EntityCommandResponse,
+        responses=problem_responses(*ENTITY_COMMAND_CODES),
     )
 
 
-@entity_command_route("/apps/{app_key}/instances/{instance_name}/buttons/{key}/press")
+@entity_command_route("/{app_key}/instances/{instance_name}/buttons/{key}/press")
 async def press_button(
     app_key: str, instance_name: str, key: str, hassette: HassetteDep, request: Request
 ) -> EntityCommandResponse:
@@ -640,7 +642,7 @@ async def press_button(
     return await send_entity_command(hassette, request, app_key, instance_name, key, IntegrationPlatform.BUTTON, None)
 
 
-@entity_command_route("/apps/{app_key}/instances/{instance_name}/switches/{key}/turn_on")
+@entity_command_route("/{app_key}/instances/{instance_name}/switches/{key}/turn_on")
 async def turn_on_switch(
     app_key: str, instance_name: str, key: str, hassette: HassetteDep, request: Request
 ) -> EntityCommandResponse:
@@ -648,7 +650,7 @@ async def turn_on_switch(
     return await send_entity_command(hassette, request, app_key, instance_name, key, IntegrationPlatform.SWITCH, True)
 
 
-@entity_command_route("/apps/{app_key}/instances/{instance_name}/switches/{key}/turn_off")
+@entity_command_route("/{app_key}/instances/{instance_name}/switches/{key}/turn_off")
 async def turn_off_switch(
     app_key: str, instance_name: str, key: str, hassette: HassetteDep, request: Request
 ) -> EntityCommandResponse:
@@ -672,6 +674,7 @@ async def send_entity_command(
     than "not running".
     """
     _validate_app_key(app_key)
+    target = f"{app_key}/{instance_name}"
     result = await hassette.integration_service.dispatch_command(app_key, instance_name, key, platform, value)
     match result:
         case CommandDispatchResult.DISPATCHED:
@@ -679,22 +682,20 @@ async def send_entity_command(
         case CommandDispatchResult.NOT_DECLARED:
             raise WebApiError(
                 ProblemCode.ENTITY_NOT_DECLARED,
-                f"App instance '{app_key}/{instance_name}' declares no {platform} {key!r}",
+                f"App instance '{target}' declares no {platform} {key!r}",
             )
         case CommandDispatchResult.NOT_RUNNING:
             not_found = command_target_not_found(app_key, instance_name, hassette)
             if not_found is not None:
                 raise not_found
-            raise WebApiError(
-                ProblemCode.INSTANCE_NOT_RUNNING, f"App instance '{app_key}/{instance_name}' isn't running"
-            )
+            raise WebApiError(ProblemCode.INSTANCE_NOT_RUNNING, f"App instance '{target}' isn't running")
         case _:
             assert_never(result)
     LOGGER.info(
         "Sent a %s command for %r of app instance %r (source=%s)",
         platform,
         key,
-        f"{app_key}/{instance_name}",
+        target,
         peer_address_or_unknown(request),
     )
     return EntityCommandResponse(app_key=app_key, instance_name=instance_name, key=key, platform=platform.value)
