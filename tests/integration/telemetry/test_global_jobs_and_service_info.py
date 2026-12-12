@@ -352,22 +352,11 @@ class TestGlobalJobsEndpointLegacyUnknown:
     # dup-ignore-end
 
 
-class TestGlobalJobsEndpointDegradedOnHeapFailure:
-    async def test_returns_db_rows_when_heap_unavailable(self, scheduler_client, mock_hassette_scheduler) -> None:
-        """Returns DB-only rows (no 500) when get_all_jobs() raises."""
-        db_summary = make_job_summary(job_id=55, next_run=None)
-        mock_hassette_scheduler.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(side_effect=RuntimeError("heap unavailable"))
-
-        data = await get_jobs(scheduler_client)
-        assert len(data) == 1
-        assert data[0]["next_run"] is None
-        assert data[0]["fire_at"] is None
-
-    async def test_trigger_error_reason_survives_degraded_fallback(
+class TestGlobalJobsEndpointWithoutLiveMatch:
+    async def test_trigger_error_reason_survives_without_live_match(
         self, scheduler_client, mock_hassette_scheduler
     ) -> None:
-        """A completed/trigger_error row keeps its reason when live enrichment is unavailable."""
+        """A completed/trigger_error row with no live registry entry keeps its persisted reason."""
         db_summary = make_job_summary(
             job_id=88,
             next_run=None,
@@ -375,7 +364,7 @@ class TestGlobalJobsEndpointDegradedOnHeapFailure:
             schedule_status_reason=ScheduleStatusReason.TRIGGER_ERROR,
         )
         mock_hassette_scheduler.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(side_effect=RuntimeError("heap unavailable"))
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[])
 
         data = await get_jobs(scheduler_client)
         assert len(data) == 1

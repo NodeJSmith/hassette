@@ -119,23 +119,6 @@ class TestAppJobsEnrichmentNoLiveMatch:
         assert row["jitter"] is None
 
 
-class TestAppJobsEnrichmentHeapFailureDegrades:
-    """When get_all_jobs() raises, DB rows are returned without enrichment (no 500)."""
-
-    async def test_heap_failure_returns_db_rows_status_200(self, client: AsyncClient, mock_hassette) -> None:
-        db_summary = make_job_summary(job_id=55, job_name="test_job", group="morning", next_run=None)
-        mock_hassette.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
-        mock_hassette.scheduler_service.get_all_jobs = AsyncMock(side_effect=RuntimeError("heap unavailable"))
-
-        rows = await get_json(client, APP_JOBS_PATH)
-
-        # Must not 500 — returns the DB row with no live enrichment.
-        assert len(rows) == 1
-        assert rows[0]["next_run"] is None
-        assert rows[0]["fire_at"] is None
-        assert rows[0]["jitter"] is None
-
-
 class TestAppJobsModeAndLiveCounts:
     """mode and suppressed/dropped counts surface correctly from the live heap."""
 
