@@ -107,6 +107,7 @@ Event factories build typed event objects for direct bus dispatch. Most tests ca
 | `new_value` | required | New state value. `None` simulates entity removal. |
 | `old_attrs` | `None` | Attributes for the old state dict. |
 | `new_attrs` | `None` | Attributes for the new state dict. |
+| `timestamp` | `None` | ISO timestamp for both states' `last_changed` and `last_updated` and the event's `time_fired`. `None` uses the harness clock's time, or wall time outside a harness. |
 
 When `old_value` or `new_value` is `None`, the corresponding state dict is `None` in the event, not `{"state": None, ...}`. This matches HA's wire format for entity creation and removal.
 
@@ -172,5 +173,5 @@ Methods not covered by the sync facade raise `NotImplementedError` rather than s
 ## Next Steps
 
 - [Testing overview](index.md): harness basics and test patterns
-- [Time Control](time-control.md): freeze and advance time for scheduler tests
-- [Concurrency & pytest-xdist](concurrency.md): concurrency locks and xdist isolation
+- [Time Control](time-control.md): advance or set the harness clock for scheduler tests
+- [Concurrency & pytest-xdist](concurrency.md): concurrent harnesses and xdist isolation

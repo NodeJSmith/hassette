@@ -137,7 +137,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
     def pending_work(self) -> list[asyncio.Task[object]]:
         """Pending tasks in this service's bucket other than ``serve()`` and its sleep.
 
-        That is dispatches, plus guard releases, removals and manual triggers spawned here.
+        That is dispatches, plus guard releases, removals and manual triggers spawned here. The sleep task is
+        excluded because the loop's task factory adds tasks made with ``asyncio.create_task`` to the bucket too.
         """
         return [
             task
@@ -197,6 +198,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         finally:
             self._sleep_task = None
 
+        # Any cancel of the sleep task alone is a wake, whoever issued it; serve() re-reads the heap either way.
         if sleep_task.cancelled():
             self.logger.debug("Scheduler woke up due to kick")
         else:

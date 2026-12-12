@@ -16,12 +16,13 @@ import warnings
 
 import pytest
 
+from hassette.clock import Clock
 from hassette.exceptions import HassetteForgottenAwaitWarning
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every
 from hassette.utils.await_guard import RegistrationHandle
-from tests.support.helpers import noop, wall_now
+from tests.support.helpers import noop
 from tests.unit.test_forgotten_await_completeness import CANONICAL_PROTECTED
 
 from .conftest import make_scheduler
@@ -30,7 +31,7 @@ from .conftest import make_scheduler
 # and test_returns_registration_handle (first three — add_job/schedule/run_in).
 _SCHEDULING_METHOD_CALLS = [
     pytest.param(
-        lambda s: s.add_job(Job(owner_id="o", next_run=wall_now(), job=noop, name="t")),
+        lambda s: s.add_job(Job(owner_id="o", next_run=Clock().now(), job=noop, name="t")),
         id="add_job",
     ),
     pytest.param(lambda s: s.schedule(noop, Every(hours=1), name="t"), id="schedule"),
@@ -97,8 +98,8 @@ def test_add_job_existing_name_no_valueerror_at_call_time() -> None:
     name must not raise at call time.
     """
     scheduler = make_scheduler()
-    job_a = Job(owner_id="test_owner", next_run=wall_now(), job=noop, name="duplicate_name")
-    job_b = Job(owner_id="test_owner", next_run=wall_now(), job=noop, name="duplicate_name")
+    job_a = Job(owner_id="test_owner", next_run=Clock().now(), job=noop, name="duplicate_name")
+    job_b = Job(owner_id="test_owner", next_run=Clock().now(), job=noop, name="duplicate_name")
 
     handle_a = scheduler.add_job(job_a)
     # Second call with same name — must NOT raise ValueError here (collision check is async).
@@ -169,7 +170,7 @@ async def test_source_location_preserved_when_already_set() -> None:
     pre_set = "custom_file.py:42"
     job = Job(
         owner_id="test_owner",
-        next_run=wall_now(),
+        next_run=Clock().now(),
         job=noop,
         name="src_preserve",
         source_location=pre_set,

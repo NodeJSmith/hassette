@@ -72,12 +72,7 @@ async def test_app_harness_restores_globals_when_start_fails(tmp_path: Path) -> 
 
 async def test_bare_harness_restores_globals_when_start_fails(tmp_path: Path) -> None:
     before = _global_state()
-    harness = (
-        HassetteHarness(make_test_config(data_dir=tmp_path))
-        .with_bus()
-        .with_scheduler()
-        .with_state_proxy()
-    )
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path)).with_bus().with_scheduler().with_state_proxy()
 
     with _ha_state_fetch_fails():
         async with harness:

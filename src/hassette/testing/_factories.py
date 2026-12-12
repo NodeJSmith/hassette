@@ -70,7 +70,7 @@ def create_hass_event(event_type: str, data: dict[str, Any], *, time_fired: str 
             "event_type": event_type,
             "data": data,
             "origin": "LOCAL",
-            "time_fired": time_fired or default_timestamp(),
+            "time_fired": default_timestamp() if time_fired is None else time_fired,
             "context": new_context(),
         },
     }
@@ -84,13 +84,23 @@ def create_state_change_event(
     new_value: Any,
     old_attrs: dict[str, Any] | None = None,
     new_attrs: dict[str, Any] | None = None,
+    timestamp: str | None = None,
 ) -> RawStateChangeEvent:
     """Create a state change event for testing.
 
     Pass ``None`` for ``old_value`` or ``new_value`` to simulate entity creation or removal
     (produces ``None`` for that state dict, not ``{"state": None, ...}``).
+
+    Args:
+        entity_id: The entity that changed.
+        old_value: Previous state value, or ``None`` for an entity that didn't exist.
+        new_value: New state value, or ``None`` for a removed entity.
+        old_attrs: Previous attributes.
+        new_attrs: New attributes.
+        timestamp: ISO timestamp used for both states' ``last_changed`` and ``last_updated`` and for the
+            event's ``time_fired``. Defaults to ``default_timestamp()``.
     """
-    stamp = default_timestamp()
+    stamp = default_timestamp() if timestamp is None else timestamp
     old_state = (
         make_state_dict(
             entity_id,

@@ -1,8 +1,9 @@
 """Virtual time for test harnesses: ``ManualClock`` and ``AppTestHarness``'s ``TimeControlMixin``.
 
-Every harness runs its ``Hassette`` instance on a ``ManualClock`` frozen at construction. Time moves only when a
-test calls ``advance_time`` or ``set_time``, which move the clock, let the scheduler fire what came due, and wait
-until it has finished.
+Harnesses run their ``Hassette`` instance on a ``ManualClock`` frozen at construction by default
+(``HassetteHarness(clock=...)`` can pass a system ``Clock`` instead). Time moves only when a test calls
+``advance_time`` or ``set_time``, which move the clock, let the scheduler fire what came due, and wait until it
+has finished.
 """
 
 import asyncio
@@ -27,14 +28,18 @@ class ManualClock(Clock):
     Time never moves backwards. Pass one to ``HassetteHarness(clock=...)`` to choose its start time.
 
     Args:
-        start: The initial time. ``None`` uses the current wall time. A ``ZonedDateTime`` is converted to the
-            clock's timezone; it keeps naming the same instant.
+        start: The initial time. ``None`` uses the current wall time, truncated to the whole second: fire times
+            are rounded to the second, so a fractional start would make ``run_in(job, 1)`` fire 1 or 2 seconds
+            later depending on when the test ran. A ``ZonedDateTime`` is converted to the clock's timezone; it
+            keeps naming the same instant.
         tz: IANA timezone name. ``None`` uses the system process timezone.
     """
 
     def __init__(self, start: Instant | ZonedDateTime | None = None, *, tz: str | None = None) -> None:
         super().__init__(tz)
-        self._now = self.to_clock_tz(Instant.now() if start is None else start)
+        self._now = self.to_clock_tz(Instant.now().round("second", mode="floor") if start is None else start)
+        # A sleeper is live until its future is done. set() drops the sleepers it wakes; a cancelled sleeper's
+        # task removes its own entry when it resumes, so until then next_deadline() skips done futures.
         self._sleepers: list[tuple[ZonedDateTime | None, asyncio.Future[None]]] = []
 
     def to_clock_tz(self, instant: Instant | ZonedDateTime) -> ZonedDateTime:

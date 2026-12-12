@@ -277,7 +277,8 @@ class HassetteHarness:
         A zero advance fires whatever is already due.
 
         Returns:
-            The number of jobs fired.
+            The number of job dispatches the scheduler started, including any the job's execution mode then
+            skipped. Manual triggers aren't counted.
 
         Raises:
             TypeError: If the harness runs on a system clock.
@@ -286,6 +287,7 @@ class HassetteHarness:
         clock = self.require_manual_clock()
         target = clock.now().add(seconds=advance_seconds(seconds, minutes, hours))
         fired_before = self.dispatches_started()
+        # Settle first so work already due at the current time runs before the next wake time is read.
         await self.wait_for_scheduler_settled()
         while (step := self.next_wake_time()) is not None and step < target:
             clock.set(step)
@@ -298,7 +300,7 @@ class HassetteHarness:
         """Jump the clock to ``instant`` and wait for the jobs due there, each firing once.
 
         Returns:
-            The number of jobs fired.
+            The number of job dispatches the scheduler started, counted as in ``advance_time``.
 
         Raises:
             TypeError: If the harness runs on a system clock.
@@ -317,11 +319,15 @@ class HassetteHarness:
         no pending work besides ``serve()`` and its sleep. Re-checked after each yield, so chained work (a job
         that schedules ``run_in(0)``, a repeating job re-enqueuing itself) is waited for too. Relies on the
         invariant stated in ``SchedulerService.serve``. A no-op when the harness has no scheduler.
+
+        There is no timeout: if ``serve()`` has died with a job still due, this never returns, and the test's own
+        timeout is what ends it.
         """
         service = self.hassette._scheduler_service
         if service is None:
             return
         while True:
+            # Yield first so a kick()'s cancellation reaches serve() and it re-reads the heap before the check.
             await asyncio.sleep(0)
             if pending := service.pending_work():
                 await asyncio.wait(pending)
@@ -330,7 +336,12 @@ class HassetteHarness:
                 return
 
     def next_wake_time(self) -> ZonedDateTime | None:
-        """The earliest of the scheduler's next fire time and the clock's next sleeper deadline, if any."""
+        """The earliest of the scheduler's next fire time and the clock's next sleeper deadline, if any.
+
+        Today the scheduler's own sleep is the clock's only sleeper, so its deadline is the heap's next fire time,
+        but the sleep may not be registered yet when a settle returns, so the heap is read too. Other sleepers on
+        the clock (timers that sleep on it) are stepped to the same way.
+        """
         candidates = [self.require_manual_clock().next_deadline()]
         if self.hassette._scheduler_service is not None:
             candidates.append(self.hassette._scheduler_service.next_fire_time())

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 ENTITY_ID = "sensor.phone_next_alarm"
+NOW = zdt(2026, 7, 28, 6, 0)
 
 
 def make_reader(states: dict[str, Any]):
@@ -47,9 +48,6 @@ def bound_trigger(
     trigger = EntityTime(ENTITY_ID, **kwargs)
     trigger.bind_state_reader(make_reader(states))
     return trigger
-
-
-NOW = zdt(2026, 7, 28, 6, 0)
 
 
 @pytest.fixture(autouse=True)

@@ -302,7 +302,11 @@ class Once:
         return "once"
 
     def trigger_id(self) -> str:
-        """Return ``once:<HH:MM>`` for a string input, or ``once:<ISO instant>`` for a ``ZonedDateTime`` input."""
+        """Return ``once:<HH:MM>`` for a string input, or ``once:<ISO instant>`` for a ``ZonedDateTime`` input.
+
+        Built from the spec, like every other trigger's id, so every ``Once("07:00")`` shares one. A re-registered
+        ``Once("07:00")`` therefore compares as unchanged while the first is still pending, as ``After`` does.
+        """
         return f"once:{self.trigger_detail()}"
 
 

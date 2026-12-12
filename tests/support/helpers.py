@@ -19,7 +19,6 @@ import anyio
 import pytest
 import tomli_w
 from hassette_wire import BackpressurePolicy, ExecutionMode, ResourceStatus
-from whenever import ZonedDateTime
 
 from hassette import context
 from hassette.bus.delivery import Delivery
@@ -776,8 +775,3 @@ def use_instance_clock(clock: Clock) -> Iterator[None]:
     """
     with context.use(context.HASSETTE_INSTANCE, SimpleNamespace(clock=clock)):  # pyright: ignore[reportArgumentType]
         yield
-
-
-def wall_now() -> ZonedDateTime:
-    """Return the current wall time in the system timezone, for tests with no ``Hassette`` instance in context."""
-    return Clock().now()

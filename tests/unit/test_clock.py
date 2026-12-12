@@ -4,7 +4,7 @@ import asyncio
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from whenever import Instant, ZonedDateTime
+from whenever import Instant, ZonedDateTime, patch_current_time
 
 from hassette.clock import MAX_SLEEP_SECONDS, Clock
 from hassette.testing import ManualClock
@@ -52,6 +52,14 @@ class TestManualClock:
         clock = ManualClock(Instant.from_utc(2026, 3, 1, 18), tz="America/Chicago")
 
         assert clock.now() == START
+
+    def test_default_start_is_wall_time_truncated_to_the_second(self) -> None:
+        wall = Instant.from_utc(2026, 3, 1, 18, 0, 5, nanosecond=700_000_000)
+
+        with patch_current_time(wall, keep_ticking=False):
+            clock = ManualClock()
+
+        assert clock.now().to_instant() == Instant.from_utc(2026, 3, 1, 18, 0, 5)
 
     def test_set_backwards_raises(self) -> None:
         clock = ManualClock(START)

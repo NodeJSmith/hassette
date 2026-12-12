@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from hassette_wire import ResourceStatus
+from whenever import ZonedDateTime
 
 from hassette import D
 from hassette.app.app import App
@@ -19,7 +20,6 @@ from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent
 from hassette.models import states
 from hassette.schemas import NeedsRestartInfo
 from hassette.testing import AppConfigurationError, AppTestHarness, RecordingApi, wait_for
-from hassette.utils import date_utils
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -164,6 +164,22 @@ async def test_simulate_state_change_triggers_handler():
         await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
 
         assert len(harness.app.handler_calls) == 1
+
+
+async def test_consecutive_simulated_changes_apply_without_advancing_time():
+    """Each simulated change to one entity replaces the last, even though the frozen clock never moved."""
+    async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
+        await harness.set_state("sensor.test", "1")
+
+        await harness.simulate_state_change("sensor.test", old_value="1", new_value="2")
+        await harness.simulate_state_change("sensor.test", old_value="2", new_value="3")
+        await harness.simulate_attribute_change("sensor.test", "unit", old_value=None, new_value="W")
+
+        state = harness.app.states.get("sensor.test")
+        assert state is not None
+        assert state.value == "3"
+        assert harness.require_harness().state_proxy.states["sensor.test"].get("attributes") == {"unit": "W"}
+        assert len(harness.app.handler_calls) == 2  # the attribute-only change doesn't match changed=True
 
 
 async def test_api_recorder_records_calls():
@@ -597,7 +613,7 @@ async def test_simulate_app_state_changed():
 async def test_simulate_app_state_changed_carries_needs_restart():
     """A simulated FAILED change delivers the needs-restart flag it was given on the event payload."""
     received: list[HassetteAppStateEvent] = []
-    flag = NeedsRestartInfo(reason="work still running", flagged_at=date_utils.now())
+    flag = NeedsRestartInfo(reason="work still running", flagged_at=ZonedDateTime(2026, 3, 1, 12, tz="UTC"))
 
     class FlaggedApp(App[SensorConfig]):
         async def on_initialize(self) -> None:

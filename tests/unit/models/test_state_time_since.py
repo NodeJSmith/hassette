@@ -1,12 +1,11 @@
 """Tests for BaseState.time_since_last_change/update/report properties."""
 
-from unittest.mock import patch
-
 import pytest
 from whenever import TimeDelta, ZonedDateTime
 
 from hassette.models.states.light import LightState
-from hassette.testing import make_light_state_dict
+from hassette.testing import ManualClock, make_light_state_dict
+from tests.support.helpers import use_instance_clock
 
 FIXED_NOW = ZonedDateTime(2026, 7, 6, 12, 0, 0, tz="UTC")
 TEN_MINUTES_AGO = FIXED_NOW.subtract(minutes=10)
@@ -14,7 +13,7 @@ TEN_MINUTES_AGO = FIXED_NOW.subtract(minutes=10)
 
 @pytest.fixture(autouse=True)
 def _freeze_now():
-    with patch("hassette.utils.date_utils.now", return_value=FIXED_NOW):
+    with use_instance_clock(ManualClock(FIXED_NOW, tz="UTC")):
         yield
 
 

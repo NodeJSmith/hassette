@@ -291,8 +291,15 @@ Re-checking until stable catches chained work: a handler's `run_in(0)`, and a re
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+- Components that hold `self.hassette` (`Scheduler`, the `SchedulerDispatch` mixin, the job queue, `App.now()`, the app-lifecycle `flagged_at` stamps) read `self.hassette.clock` directly; the `date_utils` context lookup serves only code without a reference: D1's own split, and mocks with no instance in context keep working.
+- `AppTestHarness(timezone=...)` added: D8 says tests that rely on local wall times set `timezone` in the harness config, and `AppTestHarness` had no way to set `HassetteConfig.timezone`.
+- `create_state_change_event` passes the shared stamp as `last_changed`/`last_updated` but not `last_reported`, which it never set before; passing it would add a key to every factory-built state.
+- The `dispatch_at_fire_time` test helper takes the job off the heap before moving the clock, so `serve()` doesn't fire it a second time.
+- `TestNowImportInvariant` (`tests/unit/core/test_framework_injection_points.py`) deleted: it guarded `mock.patch` of `date_utils.now`, which no longer exists.
+- `ManualClock`'s default start is wall time truncated to the whole second: fire times round to the second, so a fractional start made `run_in(job, 1)` plus `advance_time(seconds=1)` miss about half the time.
+- `simulate_state_change` (and `simulate_attribute_change` through it) stamps the new state at the clock's time, or one microsecond after the entity's stored `last_updated` when the clock hasn't passed it; `create_state_change_event` gains `timestamp=` for this. Under D6's frozen default, consecutive changes otherwise got equal stamps, and `StateProxy` (and `StateManager`'s cache) drop a state no newer than the stored one. Chosen by the user over raising on an unmoved clock and over relaxing the production checks; relaxing `last_updated` as content identity is left for its own issue. Framework tests that send events directly seed at the epoch (`tests/integration/bus/helpers.py` `seed`) or advance the clock.

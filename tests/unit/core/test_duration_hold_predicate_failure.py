@@ -26,15 +26,15 @@ if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 
+ENTITY_ID = "light.kitchen"
+TOPIC = f"hass.event.state_changed.{ENTITY_ID}"
+
+
 @pytest.fixture(autouse=True)
 def wall_clock_instance() -> Iterator[None]:
     """Duration-hold adapters read the instance clock through ``date_utils``; give them a wall-time one."""
     with use_instance_clock(Clock()):
         yield
-
-
-ENTITY_ID = "light.kitchen"
-TOPIC = f"hass.event.state_changed.{ENTITY_ID}"
 
 
 def make_service_with_state() -> BusService:

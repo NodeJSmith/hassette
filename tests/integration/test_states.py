@@ -191,6 +191,8 @@ class TestDomainStates:
             "State object ID should remain the same before state change"
         )
 
+        # Move the frozen harness clock so the new state's last_updated is newer than the stored one.
+        await hassette.advance_time(seconds=1)
         old_state_dict = deepcopy(new_state_dict)
         new_state_dict = make_state_dict("input_number.test_value", "23.0")
         event = make_full_state_change_event("input_number.test_value", old_state_dict, new_state_dict)

@@ -41,18 +41,19 @@ class Clock:
         return ZonedDateTime.now(self._tz)
 
     async def sleep_until(self, deadline: ZonedDateTime | None) -> None:
-        """Sleep until ``deadline`` has passed, or forever when it is ``None``.
+        """Sleep until ``deadline`` has passed, or until cancelled when it is ``None``.
 
-        Each loop sleep is capped at ``MAX_SLEEP_SECONDS`` and wall time is re-read after it, so a clock change
-        or a suspend can't leave the sleeper waiting on a stale delay. Cancel the awaiting task to wake early.
+        With a deadline, each loop sleep is capped at ``MAX_SLEEP_SECONDS`` and wall time is re-read after it, so a
+        clock change or a suspend can't leave the sleeper waiting on a stale delay. Cancel the awaiting task to wake
+        early.
         """
+        if deadline is None:
+            await asyncio.get_running_loop().create_future()
+            return
         while True:
-            if deadline is None:
-                delay = MAX_SLEEP_SECONDS
-            else:
-                until_due = (deadline - self.now()).total("seconds")
-                if until_due <= 0:
-                    return
-                delay = min(until_due, MAX_SLEEP_SECONDS)
+            until_due = (deadline - self.now()).total("seconds")
+            if until_due <= 0:
+                return
+            delay = min(until_due, MAX_SLEEP_SECONDS)
             LOGGER.debug("Clock sleeping for %s seconds", delay)
             await asyncio.sleep(delay)

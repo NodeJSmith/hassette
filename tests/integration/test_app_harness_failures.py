@@ -22,7 +22,7 @@ from hassette.events import RawStateChangeEvent
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
 from hassette.testing import AppTestHarness, wait_for
-from tests.support.scheduler_dispatch_helpers import freeze_and_dispatch, get_job_by_name
+from tests.support.scheduler_dispatch_helpers import dispatch_at_fire_time, get_job_by_name
 
 
 class FailureConfig(AppConfig):
@@ -350,7 +350,7 @@ async def run_and_count_reports(
         if trigger == "handler":
             await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
         else:
-            await freeze_and_dispatch(harness, await get_job_by_name(harness, "awaits_broken_job"))
+            await dispatch_at_fire_time(harness, await get_job_by_name(harness, "awaits_broken_job"))
             await wait_for(lambda: len(reports) >= 2, desc="the job's failure to be absorbed")
 
 

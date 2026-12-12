@@ -44,7 +44,9 @@ class SchedulerDispatchMixin:
         """Wake the scheduler loop so it re-checks the heap for due jobs immediately.
 
         Cancels ``serve()``'s sleep task. With no sleep task, ``serve()`` is awake and re-reads the heap before
-        it sleeps again, so there is nothing to wake (see the invariant in ``SchedulerService.serve``).
+        it sleeps again, so there is nothing to wake. That holds only while ``serve()`` never suspends between
+        popping the heap and creating its sleep task: the invariant stated in ``SchedulerService.serve``, which
+        an ``await`` added there would break, losing kicks silently.
         """
         if self._sleep_task is not None:
             self._sleep_task.cancel()

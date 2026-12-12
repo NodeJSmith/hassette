@@ -32,7 +32,7 @@ from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every as _Every
 from tests.support.factories import make_mock_parent
-from tests.support.helpers import noop, wall_now
+from tests.support.helpers import noop
 from tests.unit.conftest import make_api, own_members
 
 # Canonical protected-method list — single source of truth consumed by every guard in this file.
@@ -525,7 +525,7 @@ def test_bus_add_listener_warns_on_forgotten_await() -> None:
 def test_scheduler_add_job_warns_on_forgotten_await() -> None:
     """Dropping an un-awaited Scheduler.add_job() handle emits HassetteForgottenAwaitWarning."""
     sched = _make_scheduler()
-    job = Job(owner_id="test_app.0", next_run=wall_now(), job=noop, name="completeness_add_job")
+    job = Job(owner_id="test_app.0", next_run=Clock().now(), job=noop, name="completeness_add_job")
     with pytest.warns(HassetteForgottenAwaitWarning):
         _ = sched.add_job(job)
         del _

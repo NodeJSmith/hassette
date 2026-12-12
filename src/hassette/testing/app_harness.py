@@ -484,7 +484,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         (1970-01-01T00:00:00Z) for ``last_updated``. ``StateProxy`` only accepts a
         state-change event whose ``last_updated`` is newer than the cached one, so the
         epoch timestamp lets any later ``simulate_state_change`` for the same entity
-        replace the seeded state.
+        replace the seeded state (each simulated change then stamps itself past the
+        stored one; see ``stamp_after_stored``).
 
         Call ``set_state`` **before** ``simulate_state_change`` for the same entity.
         Seeding writes the cache directly, bypassing that newer-than check, so calling

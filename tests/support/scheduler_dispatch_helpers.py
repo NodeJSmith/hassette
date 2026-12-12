@@ -30,7 +30,7 @@ async def get_job_by_name(harness: AppTestHarness, name: str) -> Job:
     return job
 
 
-async def freeze_and_dispatch(harness: AppTestHarness, job: Job) -> asyncio.Task[None]:
+async def dispatch_at_fire_time(harness: AppTestHarness, job: Job) -> asyncio.Task[None]:
     """Take the job off the heap, move the clock just past its next run, and dispatch it as a task.
 
     Taking it off the heap first keeps ``serve()`` from also firing it when the clock moves. Nothing
@@ -51,10 +51,10 @@ async def start_overrun(
 
     ``started`` is the event the job's handler sets on entry. Returns the job, the task still
     dispatching it, and the next occurrence. The test then does its own setup before firing that
-    occurrence with ``freeze_and_dispatch()``.
+    occurrence with ``dispatch_at_fire_time()``.
     """
     job = await get_job_by_name(harness, name)
-    dispatch = await freeze_and_dispatch(harness, job)
+    dispatch = await dispatch_at_fire_time(harness, job)
     await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     await asyncio.sleep(0)
     return job, dispatch, await get_job_by_name(harness, name)

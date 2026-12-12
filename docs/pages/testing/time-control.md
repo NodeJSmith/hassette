@@ -37,7 +37,7 @@ Set `timezone=` whenever a test depends on local wall-clock times, such as `run_
 
 The clock steps through each due time on the way: it moves to the next job's run time, waits until that job and anything it scheduled for the same moment have finished, then takes the next step. A job that runs every minute fires 60 times when the test advances one hour, each time at its own scheduled minute. `await harness.advance_time()` with no arguments fires whatever is already due.
 
-`advance_time` waits only for scheduled jobs. If a job sends events through the bus, the handlers it triggers are spawned but not drained; `await harness.drain_task_bucket()` waits for them before assertions run — see [Test Harness](harness.md).
+`advance_time` waits only for scheduled jobs. If a job sends events through the bus, the handlers it triggers are spawned but not drained. `await harness.drain_task_bucket()` waits for them before assertions run (see [Test Harness](harness.md)).
 
 !!! warning "Real-time waits inside a job hold the advance open"
     A job that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. Nothing times out an advance; the test runner's timeout catches a hang.
@@ -51,6 +51,10 @@ The clock steps through each due time on the way: it moves to the next job's run
 ```
 
 To test what a job does after an hour of normal running, use `advance_time`. To test how the app recovers from missed runs, use `set_time`.
+
+## Simulated state changes
+
+`simulate_state_change` and `simulate_attribute_change` stamp the new state's `last_updated` with the clock's time. Repeated changes to one entity need no `advance_time` between them. When the clock hasn't moved past the entity's last stamp, the new state gets a stamp one microsecond later. Hassette treats a state no newer than the stored one as already seen, so each change needs a newer stamp to replace the last.
 
 ## Migrating from `freeze_time` and `trigger_due_jobs`
 

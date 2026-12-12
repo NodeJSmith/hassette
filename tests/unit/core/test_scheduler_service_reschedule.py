@@ -15,7 +15,6 @@ Tests cover:
 - _enqueue_then_register: uses trigger protocol methods; no isinstance dispatch
 """
 
-import asyncio
 import inspect
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -359,7 +358,7 @@ class TestEnqueueThenRegisterUsesProtocol:
         svc._removal_callbacks = {}
         svc._jobs_by_id = {}
         svc.logger = MagicMock()
-        svc._wakeup_event = asyncio.Event()
+        svc._sleep_task = None
 
         svc._job_queue = MagicMock()
         svc._job_queue.add = AsyncMock(return_value=None)

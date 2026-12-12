@@ -1,6 +1,6 @@
 # Concurrency & pytest-xdist
 
-Two isolation mechanisms protect test state. Each targets a different scope.
+Each harness keeps its own state: its own app manifest and its own virtual clock. This page covers how drain failures surface, why harnesses don't interfere with each other, and how tests run in parallel under `pytest-xdist`.
 
 ## DrainFailure Exception Hierarchy
 

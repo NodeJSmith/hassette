@@ -21,7 +21,7 @@ from hassette.app.app_config import AppConfig
 from hassette.testing import AppTestHarness
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.scheduler_dispatch_helpers import (
-    freeze_and_dispatch,
+    dispatch_at_fire_time,
     get_job_by_name,
     scheduler_service_for,
     start_overrun,
@@ -83,7 +83,7 @@ async def test_dispatch_time_reschedule_next_occurrence_before_run_completes() -
         job = await get_job_by_name(harness, "overrun_job")
 
         # Start dispatch without waiting for completion — job will block on gate
-        dispatch_task = await freeze_and_dispatch(harness, job)
+        dispatch_task = await dispatch_at_fire_time(harness, job)
 
         # Wait until the job has started
         await asyncio.wait_for(app.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
@@ -156,7 +156,7 @@ async def test_single_mode_suppresses_overrun() -> None:
         app.started.clear()
 
         # Dispatch the second (overrunning) occurrence — guard should suppress
-        dispatch2 = await freeze_and_dispatch(harness, next_job)
+        dispatch2 = await dispatch_at_fire_time(harness, next_job)
         await dispatch2
 
         # Guard should have suppressed the second invocation
@@ -191,14 +191,14 @@ async def test_parallel_mode_runs_invocations_concurrently() -> None:
         job = await get_job_by_name(harness, "parallel_job")
 
         # Dispatch first fire (blocks on gate) — via create_task to allow concurrent
-        dispatch1 = await freeze_and_dispatch(harness, job)
+        dispatch1 = await dispatch_at_fire_time(harness, job)
         await asyncio.sleep(0)
 
         # Job should now be running (concurrently); get next occurrence
         next_job = await get_job_by_name(harness, "parallel_job")
 
         # Dispatch second (overrunning) occurrence — should run concurrently (not suppress)
-        dispatch2 = await freeze_and_dispatch(harness, next_job)
+        dispatch2 = await dispatch_at_fire_time(harness, next_job)
         await asyncio.sleep(0)
 
         # Allow both to start
@@ -244,7 +244,7 @@ async def test_queued_mode_serializes_overrun() -> None:
 
         # Dispatch second — should be queued (QUEUED_ACCEPTED), not suppressed
         # Not awaited to completion: that would block waiting for bridge resolution on QUEUED_ACCEPTED
-        dispatch2 = await freeze_and_dispatch(harness, next_job)
+        dispatch2 = await dispatch_at_fire_time(harness, next_job)
         await asyncio.sleep(0)
 
         # Guard should have accepted the queued invocation
@@ -289,7 +289,7 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
 
         # Dispatch second — queued mode accepts it (QUEUED_ACCEPTED).
         # dispatch2 now parks on ``await done`` waiting for the queued factory to drain.
-        dispatch2 = await freeze_and_dispatch(harness, next_job)
+        dispatch2 = await dispatch_at_fire_time(harness, next_job)
         await asyncio.sleep(0)  # let dispatch2 park on await done
 
         # Remove the job while dispatch2 is parked on QUEUED_ACCEPTED.
@@ -360,7 +360,7 @@ async def test_restart_mode_cancels_and_starts_fresh() -> None:
 
         # Dispatch second — restart should cancel first
         first_started.clear()
-        dispatch2 = await freeze_and_dispatch(harness, next_job)
+        dispatch2 = await dispatch_at_fire_time(harness, next_job)
 
         # Let restart logic run
         await asyncio.sleep(0.1)
