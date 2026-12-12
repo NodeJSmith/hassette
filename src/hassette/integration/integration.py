@@ -125,6 +125,11 @@ class Integration(Resource):
         """Whether this resource has shut down or its commit failed, so it must not own the instance's set."""
         return self._phase is Phase.CLOSED
 
+    def _raise_if_closed(self, key: str) -> None:
+        """Raise ``IntegrationHandleClosedError`` for entity ``key`` when this resource is closed."""
+        if self._closed:
+            raise IntegrationHandleClosedError(self.instance_name, key)
+
     @property
     def _service(self) -> "IntegrationService":
         """The core service holding every instance's committed declarations and state."""
@@ -487,8 +492,7 @@ class Integration(Resource):
         Raises:
             IntegrationHandleClosedError: The instance's commit failed, or this resource has shut down.
         """
-        if self._phase is Phase.CLOSED:
-            raise IntegrationHandleClosedError(self.instance_name, declaration.key)
+        self._raise_if_closed(declaration.key)
         committed = self._service.committed(self.instance_key, declaration)
         if self._phase is Phase.COMMITTED:
             state = committed.state if committed is not None else default_state(declaration)
@@ -505,8 +509,7 @@ class Integration(Resource):
             IntegrationHandleClosedError: The instance has stopped or its commit failed.
         """
         # Checked before validating too, so a stopped handle reports that it is closed rather than a bad value.
-        if self._phase is Phase.CLOSED:
-            raise IntegrationHandleClosedError(self.instance_name, declaration.key)
+        self._raise_if_closed(declaration.key)
         state = EntityState(
             value=check_value(declaration, value), attributes=check_attributes(declaration.key, attributes)
         )
@@ -524,8 +527,7 @@ class Integration(Resource):
         Raises:
             IntegrationHandleClosedError: The instance has stopped or its commit failed.
         """
-        if self._phase is Phase.CLOSED:
-            raise IntegrationHandleClosedError(self.instance_name, declaration.key)
+        self._raise_if_closed(declaration.key)
         if self._phase is Phase.DECLARING:
             self._pending[declaration.key] = state
             return
@@ -533,8 +535,7 @@ class Integration(Resource):
             # Waiting, not awaiting the task: its failure belongs to the caller of ``_commit_declarations``, and
             # cancelling this caller must not cancel the commit.
             await asyncio.wait({self._commit_task})
-            if self._closed:
-                raise IntegrationHandleClosedError(self.instance_name, declaration.key)
+            self._raise_if_closed(declaration.key)
         await self._service.set_state(self, declaration, state)
 
     async def _commit_declarations(self) -> "CommitCounts | None":
@@ -555,9 +556,9 @@ class Integration(Resource):
         Raises:
             Exception: The commit failed; the instance's last committed set is unchanged.
         """
-        declarations = list(self._declarations.values())
         if self._closed:
             return None
+        declarations = list(self._declarations.values())
         if not declarations and not self._service.entities(*self.instance_key):
             self._phase = Phase.COMMITTED
             self._pending.clear()
