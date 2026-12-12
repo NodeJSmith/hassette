@@ -1,6 +1,6 @@
 """App-declared Home Assistant entities: ``self.integration`` and the handles it returns (spec 157)."""
 
-from .declarations import CommandDispatchResult, IntegrationPlatform
+from .declarations import CommandDispatchResult, Declaration, EntityState, EntityValue, IntegrationPlatform
 from .errors import (
     IntegrationCommandRejectedError,
     IntegrationDeclarationClosedError,
@@ -12,6 +12,9 @@ from .sync import IntegrationSyncFacade
 
 __all__ = [
     "CommandDispatchResult",
+    "Declaration",
+    "EntityState",
+    "EntityValue",
     "Integration",
     "IntegrationBinarySensor",
     "IntegrationButton",
