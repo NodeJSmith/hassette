@@ -1,7 +1,7 @@
 """A harness whose startup fails partway must restore the process-global state it already changed (#4259).
 
-``HassetteHarness.start()`` swaps the loop's task factory, configures the ``date_utils`` timezone and
-(for a bare harness) sets ``HASSETTE_INSTANCE`` before it waits for readiness. When that wait fails,
+``HassetteHarness.start()`` swaps the loop's task factory and (for a bare harness) sets
+``HASSETTE_INSTANCE`` before it waits for readiness. When that wait fails,
 both ``AppTestHarness`` and a bare ``async with HassetteHarness(...)`` must still undo it, or the leak
 breaks later tests on the same worker.
 
@@ -20,7 +20,6 @@ from unittest.mock import patch
 
 import pytest
 
-import hassette.utils.date_utils as date_utils
 from hassette import context
 from hassette.app import App
 from hassette.core.bus_service import BusService
@@ -54,10 +53,9 @@ def _ha_state_fetch_fails() -> Iterator[None]:
         yield
 
 
-def _global_state() -> tuple[object, object, object]:
+def _global_state() -> tuple[object, object]:
     return (
         asyncio.get_running_loop().get_task_factory(),
-        date_utils._configured_tz,
         context.HASSETTE_INSTANCE.get(None),
     )
 
@@ -75,7 +73,7 @@ async def test_app_harness_restores_globals_when_start_fails(tmp_path: Path) -> 
 async def test_bare_harness_restores_globals_when_start_fails(tmp_path: Path) -> None:
     before = _global_state()
     harness = (
-        HassetteHarness(make_test_config(data_dir=tmp_path, timezone="Pacific/Chatham"))
+        HassetteHarness(make_test_config(data_dir=tmp_path))
         .with_bus()
         .with_scheduler()
         .with_state_proxy()

@@ -411,11 +411,11 @@ class TestConvenienceWrappers:
         # Fix "now" to a known future time so "00:00" is in the past
         fake_now = ZonedDateTime(2025, 8, 18, 8, 0, 0, tz="America/Chicago")
         scheduler = make_scheduler()
-        with patch.object(scheduler.hassette.clock, "now", return_value=fake_now):
-            with pytest.raises(ValueError, match="registered after the target time"):
-                await scheduler.run_once(
-                    noop, at="00:00", if_past="error", name="run_once_if_past_error_raises_run_once"
-                )
+        with (
+            patch.object(scheduler.hassette.clock, "now", return_value=fake_now),
+            pytest.raises(ValueError, match="registered after the target time"),
+        ):
+            await scheduler.run_once(noop, at="00:00", if_past="error", name="run_once_if_past_error_raises_run_once")
 
     async def test_run_daily_group_forwarded(self) -> None:
         """run_daily with group= adds job to _jobs_by_group."""

@@ -26,6 +26,7 @@ from _pytest.mark import ParameterSet
 from hassette.api.api import Api
 from hassette.bus.bus import Bus
 from hassette.bus.listeners import Listener
+from hassette.clock import Clock
 from hassette.exceptions import HassetteForgottenAwaitWarning
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
@@ -429,6 +430,7 @@ def _make_scheduler() -> Scheduler:
     """Minimal Scheduler with mocked scheduler_service.add_job."""
     hassette_mock = MagicMock()
     hassette_mock.config.logging.scheduler_service = "INFO"
+    hassette_mock.clock = Clock()
     sched = Scheduler.__new__(Scheduler)
     sched.hassette = hassette_mock
     sched._jobs_by_name = {}

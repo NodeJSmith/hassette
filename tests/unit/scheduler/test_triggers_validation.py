@@ -120,7 +120,7 @@ class TestOnceValidation:
         """if_past='error' with a future ZonedDateTime does not raise (only past times raise)."""
         future = zdt(2025, 8, 18, 10, 0, 0)
         trigger = Once(at=future, if_past="error")
-        assert trigger.first_run_time(future) == future
+        assert trigger.first_run_time(zdt(2025, 8, 18, 6, 0, 0)) == future
 
     def test_metadata_methods_for_string_input(self) -> None:
         """trigger_detail() returns the original 'HH:MM' string when constructed from a string."""
