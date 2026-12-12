@@ -70,23 +70,9 @@ def enrich_jobs_with_live(
 async def enrich_jobs_with_live_data(
     db_jobs: list[JobSummary],
     scheduler_service: "SchedulerService",
-    context: str = "enrichment",
 ) -> list[JobSummary]:
-    """Enrich DB job rows with live registry data, falling back to DB rows on snapshot failure.
-
-    ``context`` labels the warning log so a failed snapshot can be traced to its call site
-    (e.g. ``"global enrichment"`` vs ``"enrichment"``).
-
-    On failure, persisted ``schedule_status``/``schedule_status_reason`` remain available
-    (sourced from the DB row) but timing is explicitly unavailable and therefore null —
-    ``get_all_jobs()`` returns a list copy with no lock held during enrichment.
-    """
-    try:
-        live_jobs = await scheduler_service.get_all_jobs()
-    except (OSError, RuntimeError, ValueError):
-        LOGGER.warning("Failed to fetch live scheduler jobs for %s; returning DB rows only", context, exc_info=True)
-        return db_jobs
-    return enrich_jobs_with_live(db_jobs, live_jobs)
+    """Enrich DB job rows with a snapshot of the scheduler's live registry."""
+    return enrich_jobs_with_live(db_jobs, await scheduler_service.get_all_jobs())
 
 
 async def listener_summaries(

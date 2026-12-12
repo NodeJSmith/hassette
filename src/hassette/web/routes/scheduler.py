@@ -39,7 +39,7 @@ async def all_jobs(
     The registry snapshot is taken once — not per app — to avoid fan-out overhead.
     """
     db_jobs = list(await telemetry.get_job_summary(since=since, source_tier=source_tier))
-    return await enrich_jobs_with_live_data(db_jobs, scheduler_service, context="global enrichment")
+    return await enrich_jobs_with_live_data(db_jobs, scheduler_service)
 
 
 @router.post(

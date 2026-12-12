@@ -38,21 +38,6 @@ class TestEnrichJobsWithLiveData:
         assert result[0].schedule_status_reason is None
         scheduler_service.get_all_jobs.assert_awaited_once()
 
-    @pytest.mark.parametrize(
-        "exc",
-        [OSError("disk error"), RuntimeError("registry unavailable"), ValueError("closed")],
-    )
-    async def test_fallback_on_snapshot_failure(self, exc: Exception) -> None:
-        """When get_all_jobs() raises a snapshot error, unenriched DB rows are returned."""
-        db_summary = make_job_summary(job_id=2, job_name="my_job", handler_method="MyApp.on_run")
-
-        scheduler_service = MagicMock()
-        scheduler_service.get_all_jobs = AsyncMock(side_effect=exc)
-
-        result = await enrich_jobs_with_live_data([db_summary], scheduler_service)
-
-        assert result == [db_summary]
-
 
 class TestEnrichJobsWithLive:
     """Unit tests for enrich_jobs_with_live — called directly, not through the async wrapper."""
