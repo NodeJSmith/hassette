@@ -65,7 +65,7 @@ async def _send_413(scope: Scope, receive: Receive, send: Send, max_bytes: int) 
 
 
 class RequestBodySizeLimitMiddleware:
-    """Reject any HTTP request whose body exceeds ``max_bytes`` with a 413.
+    """Reject any HTTP request whose body exceeds :data:`MAX_REQUEST_BODY_BYTES` with a 413.
 
     Registered outside :class:`~hassette.web.middleware.DefaultDenyMiddleware` (see
     ``web/app.py``) so an oversized body is refused before the auth decision runs, on every
@@ -75,9 +75,8 @@ class RequestBodySizeLimitMiddleware:
     through. WebSocket frame limits are the transport's concern, not this middleware's.
     """
 
-    def __init__(self, app: ASGIApp, max_bytes: int = MAX_REQUEST_BODY_BYTES) -> None:
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
-        self.max_bytes = max_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Answer an oversized HTTP request with a 413, else forward it with its body replayed.
@@ -94,7 +93,7 @@ class RequestBodySizeLimitMiddleware:
 
         headers = Headers(scope=scope)
         declared = _declared_content_length(headers)
-        if declared is not None and declared > self.max_bytes:
+        if declared is not None and declared > MAX_REQUEST_BODY_BYTES:
             # Reject on the declaration alone: no body bytes need to be read at all, so an
             # honest client that announces an oversized payload costs nothing.
             LOGGER.warning(
@@ -102,31 +101,30 @@ class RequestBodySizeLimitMiddleware:
                 scope.get("method", "?"),
                 scope.get("path", "?"),
                 declared,
-                self.max_bytes,
+                MAX_REQUEST_BODY_BYTES,
             )
-            await _send_413(scope, receive, send, self.max_bytes)
+            await _send_413(scope, receive, send, MAX_REQUEST_BODY_BYTES)
             return
 
         buffered, oversized = await self._buffer_body(receive, scope)
         if oversized:
-            await _send_413(scope, receive, send, self.max_bytes)
+            await _send_413(scope, receive, send, MAX_REQUEST_BODY_BYTES)
             return
 
         await self.app(scope, _replay_receive(buffered, receive), send)
 
     async def _buffer_body(self, receive: Receive, scope: Scope) -> tuple[list[Message], bool]:
-        """Drain the request body into memory, stopping early once it exceeds ``max_bytes``.
+        """Drain the request body into memory, stopping early once it exceeds :data:`MAX_REQUEST_BODY_BYTES`.
 
         Deciding pass/reject here — before ``self.app`` (``DefaultDenyMiddleware`` and, beneath
         it, FastAPI's routing) ever runs — is what makes the 413 reachable for a streamed body
         with no ``Content-Length``. The decision cannot be signalled by raising from a wrapped
         ``receive``: FastAPI's body parsing converts any exception raised there into its own
         generic ``400 {"detail": "There was an error parsing the body"}``, losing both the 413 and
-        the ``X-Max-Body-Bytes`` header. So the pass/reject decision is made here, before
-        ``self.app`` runs, where nothing downstream can intercept it.
+        the ``X-Max-Body-Bytes`` header.
 
         Returns the buffered ASGI messages read so far, and whether the body exceeded
-        ``max_bytes`` (``True`` means the caller must answer 413 and must not invoke
+        :data:`MAX_REQUEST_BODY_BYTES` (``True`` means the caller must answer 413 and must not invoke
         ``self.app`` — the buffered messages are partial and not meant to be replayed).
         """
         buffered: list[Message] = []
@@ -140,12 +138,12 @@ class RequestBodySizeLimitMiddleware:
                 return buffered, False
 
             received += len(message.get("body", b""))
-            if received > self.max_bytes:
+            if received > MAX_REQUEST_BODY_BYTES:
                 LOGGER.warning(
                     "Rejecting %s %s: body exceeded the %d-byte ceiling after %d bytes",
                     scope.get("method", "?"),
                     scope.get("path", "?"),
-                    self.max_bytes,
+                    MAX_REQUEST_BODY_BYTES,
                     received,
                 )
                 return buffered, True

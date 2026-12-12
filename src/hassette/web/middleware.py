@@ -22,6 +22,7 @@ import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from logging import getLogger
 
 from hassette_wire import ProblemCode
@@ -66,8 +67,7 @@ EXEMPT_ROUTES = frozenset(
 )
 """The only three routes that bypass the trusted-peer/bearer/cookie checks entirely.
 
-Deliberately excludes ``/api/docs`` and ``/api/openapi.json`` — see design.md Edge Cases, closing
-the previously-unauthenticated API-schema fingerprinting surface.
+Deliberately excludes ``/api/docs`` and ``/api/openapi.json``, so the API schema is not readable without auth.
 """
 
 FAILED_AUTH_THRESHOLD = 10
@@ -248,9 +248,7 @@ class DefaultDenyMiddleware(BaseHTTPMiddleware):
         hassette = request.app.state.hassette
         web_api_config = hassette.config.web_api
 
-        # Auth disabled: let everything through unconditionally, no side effects at all. This is
-        # what keeps create_hassette_stub(auth_enabled=False) (the default) passing the existing
-        # integration/e2e suites unchanged.
+        # Auth disabled: every request passes through with no side effects (no failure counting, no cookie renewal).
         if not web_api_config.auth_enabled:
             return await call_next(request)
 
@@ -294,7 +292,7 @@ class DefaultDenyMiddleware(BaseHTTPMiddleware):
         path records directly) — a route the middleware let through can still have its own handler
         issue a 401.
         """
-        if response.status_code == 401:
+        if response.status_code == HTTPStatus.UNAUTHORIZED:
             failed_auth_tracker(request).record(peer_address_or_unknown(request))
         return response
 

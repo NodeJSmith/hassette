@@ -235,6 +235,7 @@ def _materialize(obj: Any, seen: frozenset[int] | None = None) -> Any:
 
 
 def _mask_leaf(value: Any) -> Any:
+    """Mask every string in ``value``, recursing into dicts and lists."""
     if isinstance(value, dict):
         return {k: _mask_leaf(v) for k, v in value.items()}
     if isinstance(value, list):
