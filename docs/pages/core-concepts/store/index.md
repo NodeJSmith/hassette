@@ -14,7 +14,7 @@ Every data method on `self.store` is `async` and must be awaited:
 --8<-- "pages/core-concepts/store/snippets/store_basic_usage.py"
 ```
 
-`get` returns `None` when a key is missing, or the value passed as `default` when one is given. `type=ZonedDateTime` reads the stored datetime back as a `ZonedDateTime`. `set` stores a value indefinitely unless a `ttl` is given or a default TTL is configured (see [TTL and Expiration](#ttl-and-expiration) below). `delete` removes a key; deleting a missing key is a no-op.
+`get` returns `None` when a key is missing, or the value passed as `default` when one is given. `set` stores a value indefinitely unless a `ttl` is given or a default TTL is configured (see [TTL and Expiration](#ttl-and-expiration) below). `delete` removes a key; deleting a missing key is a no-op.
 
 ## Instance-Scoped Directories
 
@@ -133,13 +133,9 @@ A few types change shape on the way through JSON:
 
 ### How Reads Are Typed
 
-A read with `type=T` is typed as `T`. `get` without a default reads as `T | None`, and `get` with a default reads as `T` or the default's type. `get_or_set` with `type=T` reads as `T`, and its creator is expected to return `T`.
+A type checker reads `type=T` as `T`, or as `T | None` from `get` without a default. Forms that aren't a class, such as `Instant | None`, `Literal["on", "off"]` or `Annotated[...]`, validate the same way but read as `Any`, so the receiving variable needs an annotation.
 
-`type=` also takes forms that aren't a class, such as `Instant | None`, `Literal["on", "off"]` or `Annotated[...]`. Pydantic validates them the same way, but the read is typed as `Any`, so annotate the variable that receives it. `type=None` is a typed read too: it returns a stored `None` and raises for anything else.
-
-Without `type=`, a `str`, `int`, `float` or `bool` `default` types the read as that type: `await self.store.get("count", default=0)` reads as `int`. A `StrEnum` or `IntEnum` default narrows too, to the enum, but the read returns the plain value, and `type=` with the enum class rebuilds the member. Every other untyped read is typed as pydantic's `JsonValue`, including a read with no default and one whose default is a list or dict. A type checker then flags container reads until they pass `type=`, or casts them when they hold only plain JSON. `get_or_set` follows the same rule for its creator's return type.
-
-On an untyped read, the type checker takes the default's type on trust. A stored value is returned as stored even when a default is passed. A key that can hold another type needs `type=`, which checks the stored value at runtime.
+An untyped read is typed as pydantic's `JsonValue`, so a type checker flags container reads until they pass `type=`. A `str`, `int`, `float` or `bool` default narrows the read to that type: `await self.store.get("count", default=0)` reads as `int`. The checker takes that default's type on trust, so a key that can hold another type needs `type=`, which checks the stored value at runtime.
 
 ## Testing Apps That Use the Store
 
