@@ -90,12 +90,9 @@ argument, or ``trusted_proxies=()`` in config) — ``is_trusted_peer`` against t
 
 
 def get_trusted_proxies(state: State) -> TrustedProxySet:
-    """Resolve the trusted-proxy set off ASGI app state, defaulting to :data:`EMPTY_TRUSTED_PROXY_SET`.
+    """Return the resolved trusted-proxy set stored on ASGI app state, defaulting to :data:`EMPTY_TRUSTED_PROXY_SET`.
 
-    Shared by :class:`~hassette.web.middleware.DefaultDenyMiddleware`, :func:`~hassette.web.auth.authorize_ws`, and
-    ``POST /api/auth/session`` (``web/routes/auth.py``) — all three need the same
-    lookup-with-fallback for ``app.state.trusted_proxies``, set by
-    :func:`hassette.web.app.create_fastapi_app`.
+    ``app.state.trusted_proxies`` is set by :func:`hassette.web.app.create_fastapi_app`.
     """
     return getattr(state, "trusted_proxies", None) or EMPTY_TRUSTED_PROXY_SET
 
@@ -103,11 +100,7 @@ def get_trusted_proxies(state: State) -> TrustedProxySet:
 def peer_address(connection: HTTPConnection) -> str | None:
     """Raw ASGI peer address for ``connection``, or ``None`` if the transport reports no client.
 
-    Takes the ``HTTPConnection`` base rather than ``Request`` so the WebSocket handshake
-    (:func:`~hassette.web.auth.authorize_ws`) reads its peer through the same function the HTTP paths use —
-    :class:`~hassette.web.middleware.DefaultDenyMiddleware` and the session-cookie writer
-    (:func:`~hassette.web.auth.session.set_session_cookie`) — instead of repeating the null-safe
-    ``client.host`` extraction.
+    Takes ``HTTPConnection`` so HTTP requests and WebSocket handshakes read the peer the same way.
     """
     client = connection.client
     return client.host if client is not None else None
@@ -116,11 +109,7 @@ def peer_address(connection: HTTPConnection) -> str | None:
 def peer_address_or_unknown(connection: HTTPConnection) -> str:
     """:func:`peer_address`, falling back to the literal ``"unknown"`` when the transport reports no client.
 
-    Shared by every route handler that logs a source IP alongside a mutation action
-    (``web/routes/apps.py``, ``web/routes/logs.py``, ``web/routes/scheduler.py``) and by the
-    failed-auth source key of the default-deny middleware and the ``/ws`` handshake — all of these
-    want the same null-safe fallback rather than repeating ``peer_address(connection) or "unknown"``
-    at each call site.
+    For logging a source IP, where a missing peer still needs a printable value.
     """
     return peer_address(connection) or "unknown"
 

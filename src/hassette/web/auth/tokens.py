@@ -179,8 +179,7 @@ def _write_token_atomic(token_path: Path, token: str) -> None:
 def get_auth_token(state: State) -> str | None:
     """Return the resolved web API credential off ASGI app state, or ``None`` if unset.
 
-    Shared by :class:`~hassette.web.middleware.DefaultDenyMiddleware`, :func:`~hassette.web.auth.authorize_ws`, and
-    ``AuthDep`` (``web/dependencies.py``). ``app.state.auth_token`` is set by
-    :func:`hassette.web.app.create_fastapi_app`; an app built without one degrades to ``None`` rather than raising.
+    ``app.state.auth_token`` is set by :func:`hassette.web.app.create_fastapi_app`; an app built without one
+    degrades to ``None`` rather than raising.
     """
     return getattr(state, "auth_token", None)

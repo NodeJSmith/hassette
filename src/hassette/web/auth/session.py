@@ -1,13 +1,6 @@
-"""Bearer-token/session-cookie authentication primitives for the web API.
+"""Bearer-header parsing and comparison, plus stateless session-cookie minting, verification and renewal.
 
-:func:`extract_bearer_token` (parses ``Authorization: Bearer <token>``), :func:`check_bearer_token`
-(timing-safe comparison), :func:`mint_session_cookie`/
-:func:`verify_session_cookie` (stateless, HMAC-derived cookie keyed by the resolved token),
-:func:`set_session_cookie` (the one place a minted cookie is written onto a response),
-:func:`should_set_secure_cookie_flag` (reuses :func:`~hassette.web.auth.trusted_proxies.is_trusted_peer`
-to decide the cookie's ``Secure`` attribute), and :func:`should_renew_session_cookie` (the
-sliding-renewal decision). See ``design/specs/091-web-api-auth/design.md`` (Architecture → Cookie
-``Secure`` flag) for the full mechanism this implements.
+See ``design/specs/091-web-api-auth/design.md`` (Architecture → Cookie ``Secure`` flag) for the full mechanism.
 """
 
 import hashlib
@@ -46,9 +39,8 @@ def _current_timestamp() -> int:
 def extract_bearer_token(headers: Headers) -> str | None:
     """Parse an ``Authorization: Bearer <token>`` header out of ``headers``.
 
-    Called by :func:`~hassette.web.auth.resolve_auth_outcome`, which serves both the HTTP middleware
-    and the WebSocket handshake; ``Request.headers`` and ``WebSocket.headers`` are the same Starlette
-    :class:`~starlette.datastructures.Headers` type.
+    Takes Starlette :class:`~starlette.datastructures.Headers`, the type of both ``Request.headers``
+    and ``WebSocket.headers``.
 
     Args:
         headers: The incoming request's or WebSocket's headers.
