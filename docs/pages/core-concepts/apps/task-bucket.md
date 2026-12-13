@@ -88,7 +88,7 @@ The call runs on Hassette's dedicated sync-handler thread pool, not Python's def
 
 ## Task Ownership
 
-Lifecycle hooks (`on_initialize`, `on_shutdown`, and the rest) run under the app's own task bucket. A task started in a hook belongs to the app, including one created with a plain `asyncio.create_task()`, so the bucket tracks it and cancels it when the app stops or reloads. Error handlers registered with `on_error` run in the owner bucket of the handler or job that failed (the app's `Bus` or `Scheduler`), so they are cancelled with the app and their failures name it.
+Lifecycle hooks (`on_initialize`, `on_shutdown`, and the rest) run under the app's own task bucket. A task started in a hook belongs to the app, including one created with a plain `asyncio.create_task()`, so the bucket tracks it and cancels it when the app stops or reloads. An error handler is a callback that runs when a bus handler or scheduled job raises. `bus.on_error()`, `scheduler.on_error()`, and the `on_error=` parameter register one ([bus](../bus/methods.md#error-handling), [scheduler](../scheduler/management.md#handle-errors)). Error handlers run in the owner bucket of the handler or job that failed (the app's `Bus` or `Scheduler`), so they are cancelled with the app and their failures name it.
 
 A task created after the owner bucket finished its shutdown cancel stage never runs. Shutdown logs it and cancels it, as the late-task warning in [Shutdown](#shutdown) describes.
 
@@ -106,7 +106,7 @@ A [`ResourceFailedError`][hassette.exceptions.ResourceFailedError] is the except
 
 A custom test harness can collect failures by setting `Hassette.failure_sink` to a function that takes the owning resource and the exception. Hassette calls it synchronously, sometimes from inside garbage collection, so it must not block or await: append to a list and inspect it later. It receives each failure once, after the failure was logged and its note attached. An exception the sink raises is logged and swallowed, so a sink can't fail a test by raising. Collect the failure and raise it from your own teardown instead.
 
-This context manager installs a collecting sink, restores the previous sink on exit, and then raises the first collected failure:
+This context manager installs a collecting sink, restores the previous sink on exit, and then raises the first collected failure. `Failure` pairs the owning resource with its exception. Every `Resource`, an `App` included, holds the running `Hassette` instance as `.hassette`. `run_app` passes `app.hassette` to the context manager:
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/apps_task_bucket_failure_sink.py:failure_sink"
