@@ -1,6 +1,6 @@
 """Command dataclasses for the command executor.
 
-This module is a dependency-free leaf (stdlib + ``hassette.types``) so that
+This module is a dependency-free leaf (stdlib + ``hassette_wire`` + ``hassette.types``) so that
 neither ``bus/`` nor ``scheduler/`` has to import ``core/`` at runtime to get
 these types.  ``Listener``, ``Job``, and ``Event`` are used only as
 field type annotations and are therefore imported under ``TYPE_CHECKING`` only —
