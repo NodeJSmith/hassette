@@ -50,7 +50,7 @@ peers at their pinned SHAs; writes `results.json` and the stripped text).
 | Prose shared with another page (8-word shingles) | 1.8% | 2.2% | 0.7% | 1.4% | 2.9% | 4.9% |
 
 \* pyscript documents a Python dialect in one 19k-word page; its ratio and section numbers aren't comparable.
-† `FILLER_PHRASES` in `measure.py`, excluding "for example", "e.g." and "i.e.".
+† `FILLER_PHRASES` in `measure.py`, minus `EXAMPLE_MARKERS` ("for example", "e.g.", "i.e.").
 
 Median page words by type (pages in brackets):
 

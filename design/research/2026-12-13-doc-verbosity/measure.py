@@ -66,6 +66,8 @@ FILLER_PHRASES = [
     "e.g.",
     "i.e.",
 ]
+# Counted per phrase, but left out of the filler rate: they introduce examples rather than pad.
+EXAMPLE_MARKERS = {"for example", "e.g.", "i.e."}
 FILLER_RES = {p: re.compile(rf"(?<![\w']){re.escape(p)}(?![\w'])", re.IGNORECASE) for p in FILLER_PHRASES}
 WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9'\u2019_.-]*")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])[\"')\]]*\s+(?=[A-Z\"'(\[]|CODE)")
@@ -644,7 +646,9 @@ def summarize(
         "sentence_mean": round(statistics.mean(sentences), 1) if sentences else 0,
         "sentence_median": median(sentences),
         "sentences_over_30_pct": round(100 * sum(n > 30 for n in sentences) / len(sentences), 1) if sentences else 0,
-        "filler_per_1k": round(1000 * sum(filler.values()) / prose, 2) if prose else 0,
+        "filler_per_1k": (
+            round(1000 * sum(n for k, n in filler.items() if k not in EXAMPLE_MARKERS) / prose, 2) if prose else 0
+        ),
         "filler": dict(filler.most_common()),
         "shared_shingle_pct": round(100 * shared_sh / total_sh, 1) if total_sh else 0,
         "source_lines": src_lines,
