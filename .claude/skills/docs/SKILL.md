@@ -146,7 +146,7 @@ For batches of 3+ pages in the same section, dispatch writer subagents in parall
 
 ### Review
 
-Send each written page to an **Opus** reviewer subagent using the reviewer prompt from `references/writing-prompt-template.md`. Fill `{{page_type_checklist}}` with the matching page-type checklist from the same file.
+Send each written page to an **Opus** reviewer subagent using the reviewer prompt from `references/writing-prompt-template.md`. Fill `{{page_type_checklist}}` with the matching page-type checklist from the same file, and `{{reader_questions}}` with the page outline's **Reader questions** block.
 
 **Fix loop:**
 1. Apply MUST FIX items. Re-review if any were found.
