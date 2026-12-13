@@ -140,7 +140,10 @@ class RawStateChangePayload:
     """The previous state of the entity before it changed. Omitted if the state is set for the first time."""
 
     new_state: HassStateDict | None
-    """The new state of the entity. Omitted if the state has been removed."""
+    """The new state of the entity. Omitted if the state has been removed.
+
+    Shared with the state cache and every other handler for this event, so treat it as read-only.
+    """
 
     @property
     def state_value_has_changed(self) -> bool:
@@ -199,7 +202,11 @@ class TypedStateChangePayload(Generic[StateT]):
 
 
 class RawStateChangeEvent(Event[HassPayload[RawStateChangePayload]]):
-    """Event representing a state change in Home Assistant, with raw state data."""
+    """Event representing a state change in Home Assistant, with raw state data.
+
+    ``payload.data.new_state`` is the same dict object the state cache stores, and every handler for the event
+    receives it. Don't mutate it (or ``old_state``): copy it first if you need a changed version.
+    """
 
 
 class TypedStateChangeEvent(Event[HassPayload[TypedStateChangePayload[StateT]]]):

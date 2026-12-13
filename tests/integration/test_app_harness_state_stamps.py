@@ -1,7 +1,6 @@
-"""AppTestHarness state stamping: simulated changes carry a newer ``last_updated`` in Home Assistant's UTC format.
+"""AppTestHarness state stamping: seeded and simulated states carry the harness clock's time in HA's UTC format.
 
-``StateProxy`` treats ``last_updated`` as the identity of a state's content and compares the stamps as strings, so
-each simulated change needs a newer stamp, and every stamp must share HA's UTC offset to sort correctly.
+No part of the state cache compares ``last_updated``, so repeated changes apply whatever their stamps.
 """
 
 from typing import Any
@@ -43,12 +42,8 @@ async def test_consecutive_simulated_changes_apply_without_advancing_time():
         assert len(harness.app.handler_calls) == 2  # the attribute-only change doesn't match changed=True
 
 
-async def test_simulated_changes_across_a_backward_dst_change_still_apply():
-    """Stamps are UTC, as Home Assistant sends them, so string order matches time order across a fall-back.
-
-    ``StateProxy`` compares ``last_updated`` as strings. In America/New_York the clocks go back at 06:00 UTC on
-    2026-11-01, so a local-offset stamp of ``01:00:01-05:00`` would sort before the earlier ``01:59:59-04:00``.
-    """
+async def test_simulated_change_stamps_stay_utc_across_a_backward_dst_change():
+    """Stamps are UTC, as Home Assistant sends them, whatever the clock's zone, including across a fall-back."""
     before_fall_back = Instant.from_utc(2026, 11, 1, 5, 59, 59)
     async with AppTestHarness(
         StampApp, config={"instance_name": "sensor_app"}, start=before_fall_back, timezone="America/New_York"
@@ -64,12 +59,8 @@ async def test_simulated_changes_across_a_backward_dst_change_still_apply():
         assert last_updated.endswith("+00:00")
 
 
-async def test_simulate_event_sends_hand_built_events_unchanged_so_equal_stamps_collide():
-    """simulate_event doesn't restamp events: a second same-stamp event for one entity is dropped as already seen.
-
-    Pins the documented limitation (time-control.md, "Simulated state changes") until state identity stops
-    keying on ``last_updated``.
-    """
+async def test_simulate_event_applies_hand_built_events_with_equal_stamps():
+    """simulate_event doesn't restamp events, and a second same-stamp event for one entity still applies."""
     async with AppTestHarness(StampApp, config={"instance_name": "sensor_app"}) as harness:
         await harness.set_state("sensor.test", "1")
         first = create_state_change_event(entity_id="sensor.test", old_value="1", new_value="2")
@@ -83,4 +74,33 @@ async def test_simulate_event_sends_hand_built_events_unchanged_so_equal_stamps_
 
         state = harness.app.states.get("sensor.test")
         assert state is not None
-        assert state.value == "2"
+        assert state.value == "3"
+
+
+async def test_second_set_state_for_one_entity_reads_its_new_value():
+    """Two seeds at one frozen time share a stamp; the typed read still returns the second, not a stale model (#1517).
+
+    The second seed changes only an attribute, so a cache keyed on stamp plus state value would still read stale.
+    """
+    async with AppTestHarness(StampApp, config={"instance_name": "sensor_app"}) as harness:
+        await harness.set_state("sensor.test", "1", unit_of_measurement="W")
+        first = harness.app.states.sensor.get("sensor.test")
+        assert first is not None
+        assert first.attributes.unit_of_measurement == "W"
+
+        await harness.set_state("sensor.test", "1", unit_of_measurement="kW")
+
+        second = harness.app.states.sensor.get("sensor.test")
+        assert second is not None
+        assert second.attributes.unit_of_measurement == "kW"
+
+
+async def test_set_state_stamps_the_harness_clock_time():
+    """A seeded state looks like one Home Assistant sent at the harness clock's time, not at the epoch."""
+    start = Instant.from_utc(2026, 3, 1, 12, 0, 0)
+    async with AppTestHarness(StampApp, config={"instance_name": "sensor_app"}, start=start) as harness:
+        await harness.set_state("sensor.test", "1")
+
+        stored = harness.require_harness().state_proxy.states["sensor.test"]
+        assert stored.get("last_updated") == "2026-03-01T12:00:00.000000+00:00"
+        assert stored.get("last_changed") == "2026-03-01T12:00:00.000000+00:00"

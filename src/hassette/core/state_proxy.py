@@ -243,7 +243,8 @@ class StateProxy(Resource):
             entity_id: The entity ID to look up (e.g., "light.kitchen").
 
         Returns:
-            The raw state dict if found, None otherwise.
+            The raw state dict if found, None otherwise. The dict is the cache's own object, not a
+            copy, and other readers share it: don't mutate it.
 
         Raises:
             ResourceNotReadyError: If the cache freshness is UNAVAILABLE (no synchronization has
@@ -268,7 +269,8 @@ class StateProxy(Resource):
             domain: The domain to filter by (e.g., "light").
 
         Returns:
-            A dictionary of entity_id to state for the specified domain.
+            A dictionary of entity_id to state for the specified domain. The dictionary is new, but
+            its state dicts are the cache's own objects (see ``get_state``): don't mutate them.
 
         Raises:
             ResourceNotReadyError: If the cache freshness is UNAVAILABLE (see ``get_state``).
@@ -314,9 +316,17 @@ class StateProxy(Resource):
 
         Rejects events whose websocket generation does not match the current (or, while
         disconnected, last-maintained) generation, so a stale event from a superseded connection
-        cannot corrupt the cache. Accepted removals and updates are also appended to the
-        in-flight synchronization journal, if one is active, so a concurrent full
-        synchronization can replay them over its baseline fetch.
+        cannot corrupt the cache. Every other event applies: ``last_updated`` is not compared,
+        since one connection delivers events in order. One accepted transient: an event still
+        queued on the bus when a synchronization commits applies after it and can briefly step the
+        entity back, until the next queued event for it lands. Accepted removals and updates are also
+        appended to the in-flight synchronization journal, if one is active, so a concurrent full
+        synchronization can replay them over its fetch (see ``_build_candidate_states`` for why
+        the fetch plus the journal is complete).
+
+        The stored dict is the event's own ``new_state``, never copied or edited afterwards.
+        ``DomainStates`` relies on that: it reuses a converted model while the stored dict is the
+        same object.
         """
         if not self.accepting_state_changes:
             return
@@ -351,10 +361,6 @@ class StateProxy(Resource):
                     return
                 self.logger.debug("Ignoring removal of unknown entity %s", entity_id)
                 self._append_journal_operation(entity_id, None, event_generation)
-                return
-
-            if self._is_older_or_equal_state(self.states.get(entity_id), new_state_dict):
-                self.logger.debug("Ignoring out-of-date state update for %s", entity_id)
                 return
 
             self.states[entity_id] = new_state_dict
@@ -540,11 +546,11 @@ class StateProxy(Resource):
         generation: int,
         status: StateSynchronizationStatus,
     ) -> None:
-        """Run one full synchronization pass: fetch, merge, and commit, or handle failure.
+        """Run one full synchronization pass: fetch and commit, or handle failure.
 
-        Fetches every entity's current state, merges it against the pre-fetch baseline plus any
-        journaled state-changed events observed during the fetch (see ``_build_candidate_states``
-        and ``_commit_candidate_states``), and commits the result. On failure, logs (a full
+        Fetches every entity's current state, replays the state-changed events journaled since
+        the synchronization began on top of it (see ``_build_candidate_states`` and
+        ``_commit_candidate_states``), and commits the result. On failure, logs (a full
         traceback for the first failure per generation, a downgraded one-line warning for
         repeats) and defers to ``handle_synchronization_failure`` for freshness/retry handling.
         Always detaches itself as the active synchronization in the ``finally`` block, regardless
@@ -553,10 +559,10 @@ class StateProxy(Resource):
         current_task = asyncio.current_task()
         if current_task is None:
             raise RuntimeError("StateProxy synchronization must run inside an asyncio task")
-        baseline_states = await self._begin_synchronization(request_id=request_id, generation=generation, status=status)
+        await self._begin_synchronization(request_id=request_id, generation=generation, status=status)
         try:
             raw_states = await self.hassette.api.get_states_raw()
-            candidate_states = self._build_candidate_states(raw_states, baseline_states)
+            candidate_states = self._build_candidate_states(raw_states)
             await self._commit_candidate_states(
                 request_id=request_id,
                 generation=generation,
@@ -581,40 +587,30 @@ class StateProxy(Resource):
         request_id: int,
         generation: int,
         status: StateSynchronizationStatus,
-    ) -> dict[str, "HassStateDict"]:
+    ) -> None:
         async with self.lock:
-            baseline_states = dict(self.states)
             self._active_sync = ActiveSynchronization(
                 request_id=request_id,
                 generation=generation,
                 status=status,
                 journal=[],
             )
-        return baseline_states
 
-    def _build_candidate_states(
-        self,
-        raw_states: list["HassStateDict"],
-        baseline_states: dict[str, "HassStateDict"],
-    ) -> dict[str, "HassStateDict"]:
-        """Merge a fresh bulk fetch with the pre-fetch baseline, keeping whichever side is newer.
+    def _build_candidate_states(self, raw_states: list["HassStateDict"]) -> dict[str, "HassStateDict"]:
+        """Index a fresh bulk fetch by entity id; the fetched state is the candidate for every entity.
 
-        For each fetched entity, keeps the baseline (pre-fetch) state instead of the freshly
-        fetched one if the baseline is at least as new (``_is_older_or_equal_state``) — this
-        preserves updates that arrived via live events between the baseline snapshot and the
-        bulk fetch completing. The journal of events observed *during* the fetch is applied on
-        top of this result separately, in ``_commit_candidate_states``.
+        Home Assistant writes its state machine before firing ``state_changed``, so the fetch holds
+        every Home Assistant change the cache held when the synchronization began. An entry written
+        straight into the cache (as the test harness's ``seed_state`` does) is replaced by the fetch.
+        Events observed after that are in the journal, which ``_commit_candidate_states`` replays on
+        top of this result.
         """
         candidate_states: dict[str, HassStateDict] = {}
         for state in raw_states:
             entity_id = state.get("entity_id")
             if not entity_id:
                 continue
-            baseline_state = baseline_states.get(entity_id)
-            if baseline_state is not None and self._is_older_or_equal_state(baseline_state, state):
-                candidate_states[entity_id] = baseline_state
-            else:
-                candidate_states[entity_id] = state
+            candidate_states[entity_id] = state
         return candidate_states
 
     async def _commit_candidate_states(
@@ -625,7 +621,7 @@ class StateProxy(Resource):
         status: StateSynchronizationStatus,
         candidate_states: dict[str, "HassStateDict"],
     ) -> bool:
-        """Commit a synchronization's merged states as the new cache, if still valid to do so.
+        """Commit a synchronization's fetched states, journal replayed on top, as the new cache if still valid.
 
         Abandons the commit (returns False, leaves the cache untouched) if this synchronization
         is no longer the active one for its request_id/generation, or if ``generation`` is no
@@ -697,19 +693,6 @@ class StateProxy(Resource):
                 self._sync_task = None
                 self._sync_generation = None
                 self._synchronization_status = StateSynchronizationStatus.IDLE
-
-    @staticmethod
-    def _is_older_or_equal_state(
-        current_state: "HassStateDict | None",
-        new_state_dict: "HassStateDict",
-    ) -> bool:
-        if current_state is None:
-            return False
-        curr_last_updated = current_state.get("last_updated")
-        new_last_updated = new_state_dict.get("last_updated")
-        if curr_last_updated is None or new_last_updated is None:
-            return False
-        return new_last_updated <= curr_last_updated
 
 
 async def wait_for_sync_task(task: asyncio.Task[None]) -> bool:

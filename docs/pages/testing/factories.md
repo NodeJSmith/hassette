@@ -23,8 +23,8 @@ State factories build raw HA-format state dicts. The harness calls them internal
 | `entity_id` | required | Entity ID, e.g. `"sensor.temperature"`. |
 | `state` | required | State string, e.g. `"on"`, `"25.5"`. |
 | `attributes` | `None` | Attributes dict. Defaults to `{}`. |
-| `last_changed` | `None` | ISO timestamp string. Defaults to now. Use Home Assistant's format (see the warning under [`create_state_change_event`](#create_state_change_event)). |
-| `last_updated` | `None` | ISO timestamp string. Defaults to now. Use Home Assistant's format (see the warning under [`create_state_change_event`](#create_state_change_event)). |
+| `last_changed` | `None` | ISO timestamp string. Defaults to now. |
+| `last_updated` | `None` | ISO timestamp string. Defaults to now. |
 | `context` | `None` | Context dict. Defaults to a generated UUID context. |
 
 ### `make_light_state_dict`
@@ -108,10 +108,6 @@ Event factories build typed event objects for direct bus dispatch. Most tests ca
 | `old_attrs` | `None` | Attributes for the old state dict. |
 | `new_attrs` | `None` | Attributes for the new state dict. |
 | `timestamp` | `None` | ISO timestamp for both states' `last_changed` and `last_updated` and the event's `time_fired`. `None` uses the harness clock's time, or wall time outside a harness. |
-
-!!! warning "Write timestamps in Home Assistant's format"
-
-    Factory defaults use Home Assistant's format: UTC with six-digit microseconds, such as `2026-11-01T05:00:01.000000+00:00`. Hassette compares these stamps as text, so a valid ISO timestamp with another offset or precision can sort out of order and leave the cached state unchanged. Write any `timestamp=`, `last_changed=`, or `last_updated=` you pass in that format.
 
 When `old_value` or `new_value` is `None`, the corresponding state dict is `None` in the event, not `{"state": None, ...}`. This matches HA's wire format for entity creation and removal.
 

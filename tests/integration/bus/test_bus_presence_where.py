@@ -1,7 +1,4 @@
-"""Presence helpers used as a bus ``where=`` filter, as documented on the bus filtering page.
-
-Each case builds a fresh harness: a second ``set_state`` for the same entity reads stale until #1517 is fixed.
-"""
+"""Presence helpers used as a bus ``where=`` filter, as documented on the bus filtering page."""
 
 import pytest
 

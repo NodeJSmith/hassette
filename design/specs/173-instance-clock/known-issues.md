@@ -90,7 +90,7 @@ Acceptance criteria:
 
 ## KI-005: `simulate_event` drops a second same-stamp event for one entity
 
-Status: filed (#4765)
+Status: resolved — fixed by #4765 (design/specs/174-content-state-identity)
 Recorded: 2026-12-12 (4735)
 Source: ship-challenge
 Reason not fixed now: needs-decision
@@ -100,7 +100,7 @@ Affected files:
 - src/hassette/state_manager/state_manager.py
 
 Issue:
-Under the frozen default clock, two events for one entity built with `create_state_change_event` carry the same `last_updated`. `simulate_event` sends them unchanged, and `StateProxy` drops the second as already seen. Documented in time-control.md and pinned by `test_simulate_event_sends_hand_built_events_unchanged_so_equal_stamps_collide`.
+Under the frozen default clock, two events for one entity built with `create_state_change_event` carry the same `last_updated`. `simulate_event` sends them unchanged, and `StateProxy` drops the second as already seen. Documented in time-control.md and pinned by `test_simulate_event_sends_hand_built_events_unchanged_so_equal_stamps_collide` (now inverted as `test_simulate_event_applies_hand_built_events_with_equal_stamps`).
 
 Why deferred:
 The cause is hassette treating `last_updated` as the identity of a state's content, which peers don't do (AppDaemon and NetDaemon overwrite on every event; HA core compares state and attributes). The user chose to change that in its own issue rather than here, and rejected rewriting caller-built events in the harness.

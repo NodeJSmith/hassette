@@ -218,7 +218,11 @@ Second, a background bootstrap task runs a synchronization pass if the WebSocket
 
 ### Type Conversion and Model Caching
 
-[`DomainStates`][hassette.state_manager.state_manager.DomainStates] wraps a `StateProxy` and a model class. On each entity access, `DomainStates._validate_or_return_from_cache()` compares the raw state's `last_updated` timestamp with the cached `CacheValue`. If it matches, the previously validated Pydantic model is returned without re-running validation. Otherwise the deep-frozen raw state is compared, and the cached model is still reused if the content is unchanged. Only changed content triggers a full validation pass and replaces the cached entry. The `context_id` is not used: Home Assistant attaches one context to every state with the same cause, so several different states can share it.
+[`DomainStates`][hassette.state_manager.state_manager.DomainStates] wraps a `StateProxy` and a model class. On each entity access, `DomainStates._validate_or_return_from_cache()` checks whether the raw state dict is the same object it last converted for that entity. `StateProxy` stores a new dict for every event, fetch, and seed (the harness copies a seeded dict). It never edits a stored dict, so the same object means the same content, and the cached Pydantic model is returned without re-running validation.
+
+A different dict is compared by value with the one the cache holds. Equal content reuses the cached model, and the cache entry then tracks the new dict, so the next read is an identity hit again. Only changed content triggers a full validation pass and replaces the cached entry. Neither `last_updated` nor `context_id` decides this: two seeded states can share a timestamp, and Home Assistant attaches one context to every state with the same cause.
+
+Every full synchronization, including the periodic poll (`state_proxy_poll_interval_seconds`), replaces every stored dict. The first read of each entity after a poll, in each app's view, therefore pays a dict comparison rather than an identity check. An entity whose `last_reported` moved since the last read (a sensor that re-reported an unchanged value) converts again, because its `last_reported` really did change.
 
 `StateManager.__getattr__` caches `DomainStates` instances by model class in `_domain_states_cache`. Accessing `self.states.light` multiple times returns the same `DomainStates` object.
 

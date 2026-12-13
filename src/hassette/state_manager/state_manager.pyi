@@ -16,8 +16,6 @@ import typing
 from collections.abc import Callable, Iterator, Mapping
 from typing import Generic, NamedTuple
 
-from frozendict import frozendict
-
 from hassette.conversion import StateKey
 from hassette.models import states
 from hassette.resources.base import Resource
@@ -28,8 +26,7 @@ if typing.TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 class CacheValue(Generic[StateT], NamedTuple):
-    last_updated: str | None
-    frozen_state: frozendict
+    source: HassStateDict
     model: StateT
 
 class DomainStates(Mapping[str, StateT]):

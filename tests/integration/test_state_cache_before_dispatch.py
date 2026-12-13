@@ -28,8 +28,6 @@ def light_at(second: int) -> dict[str, Any]:
     """A light state that toggles on/off and whose ``last_updated`` grows with ``second``.
 
     The entity and wildcard probes use ``on_state_change``, which skips attribute-only changes, so the state toggles.
-    StateProxy only accepts a strictly newer ``last_updated``, so the timestamp grows. The stamps are fixed-width ISO
-    strings, so comparing them as strings orders them by time.
     """
     stamp = f"2026-12-02T12:00:{second:02d}+00:00"
     return make_light_state_dict(
