@@ -54,4 +54,4 @@ A change does NOT require docs/frontend updates when:
 - It only modifies CI/CD configuration
 - The affected code has no corresponding docs page or UI view (e.g., internal framework plumbing that users never interact with directly)
 
-When in doubt, include it. The cost of shipping unnecessary docs is near zero; the cost of shipping a feature without docs is a confused user and a follow-up PR.
+When in doubt whether a user-facing change needs docs, write them: shipping a feature without docs leaves a confused user and a follow-up PR. This governs whether a change gets docs, not how much any page says. Every section still has to answer a reader question (`doc-rules.md`).

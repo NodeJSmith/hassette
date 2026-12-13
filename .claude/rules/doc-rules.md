@@ -11,6 +11,14 @@ How to write Hassette documentation. `design-completeness.md` governs WHEN docs 
 
 `design-completeness.md` lists the triggers for when documentation is required. That list is the minimum. Also document: exception types a user might catch, configuration options they might set, and behavioral patterns that would surprise them if undocumented. When a trigger fires, follow the rules below.
 
+## Every Section Answers a Reader Question
+
+Every section answers a question a reader of that page brings. A section that answers none is cut, not kept for completeness.
+
+## Audience: User Docs vs Contributor Material
+
+The test for a page is the reader's job: would an app author need this to build, run, or debug an app? If not, it explains hassette's internal machinery for people working on hassette itself and does not belong in the user docs nav. There is no published contributor docs site; that material lives in `design/` (see `design/README.md`), in the path-scoped subsystem rules under `.claude/rules/`, or in `CONTRIBUTING.md` for process. Detail that users need to look up goes in docstrings and the generated API reference instead.
+
 ## Voice
 
 > **Voice direction lives in `voice-guide.md`.** The rules below remain for reference but voice-guide.md takes precedence for tone and sentence-level style.

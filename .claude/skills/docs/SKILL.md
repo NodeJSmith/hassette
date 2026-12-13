@@ -66,6 +66,8 @@ If the args are ambiguous (e.g., "outline and then write"), default to full pipe
 - Nav placement in `mkdocs.yml`
 - Whether existing pages need updates alongside new ones
 
+Drop any page whose reader isn't an app author building, running, or debugging an app (see the Audience section of `.claude/rules/doc-rules.md`). List each dropped page and where its material goes in the confirmation, so a page `design-completeness.md` requires can't vanish silently.
+
 Present the page list via AskUserQuestion for confirmation before proceeding, regardless of page count.
 
 ## Phase 2: Outline
@@ -74,11 +76,11 @@ For each page, produce a JTBD outline before writing. The outline prevents the c
 
 ### Per-page outline process
 
-Answer these five questions (from the Diataxis + JTBD framework):
+Answer these five questions (from the Diataxis + JTBD framework). Draw the answers from the reader, not the source code. The code shows what the system does, not what anyone asks about it.
 
 1. **Page type:** concept / recipe / getting-started / reference / troubleshooting / migration / operating / web-ui / cli
 2. **Reader's job:** one sentence. What is the reader trying to do when they land here?
-3. **What the reader needs:** list only what is required to complete that job. Nothing else.
+3. **What the reader needs:** first list the questions readers bring to this page, drawn from the reader's job, the personas (new user, operator, debugging) and real issues and discussions. Then list only what is required to answer them and complete the job. Nothing else. A topic that answers none of those questions is cut or moved to a better home: the generated API reference or the destinations named in the Audience section of `.claude/rules/doc-rules.md`.
 4. **Complexity ordering:** simplest case first, advanced in collapsible sections or linked pages.
 5. **Anti-mirror check:** would a user organize this page this way, or only someone who has read the source?
 
@@ -89,11 +91,16 @@ Answer these five questions (from the Diataxis + JTBD framework):
 
 **Page type:** <type>
 **Reader's job:** <one sentence>
+**Reader questions:**
+- Q1: <question a reader brings to this page>
+- Q2: <...>
 
 ## H2: <section heading>
+**Answers:** Q1 (outline-only note, not copied into the page)
 <1-2 sentence description of content>
 
 ## H2: <section heading>
+**Answers:** <Q numbers>
 <1-2 sentence description>
 
 ## Snippet inventory
@@ -104,6 +111,8 @@ Answer these five questions (from the Diataxis + JTBD framework):
 - Linked from: <pages that link here>
 ```
 
+A question no section answers is a gap.
+
 For rewrites, note what changes from the existing page and why.
 
 ### Knowledge inventory (rewrites of operational pages only)
@@ -112,7 +121,7 @@ When rewriting troubleshooting, operating, or migration pages, extract every log
 
 ### Present outlines for approval
 
-Show outlines to the user. For 1-2 pages, present inline. For 3+, summarize with one-line descriptions and offer to show any outline in detail.
+Show outlines to the user, including each page's Reader questions: they are the only human check that the questions came from readers, not from the code. For 1-2 pages, present inline. For 3+, summarize with a one-line description and the question list per page, and offer to show any outline in detail.
 
 If in **outline only** mode, stop here.
 
@@ -137,10 +146,10 @@ For batches of 3+ pages in the same section, dispatch writer subagents in parall
 
 ### Review
 
-Send each written page to an **Opus** reviewer subagent using the reviewer prompt from `references/writing-prompt-template.md`. Fill `{{page_type_checklist}}` with the matching page-type checklist from the same file.
+Send each written page to an **Opus** reviewer subagent using the reviewer prompt from `references/writing-prompt-template.md`. Fill `{{page_type_checklist}}` with the matching page-type checklist from the same file, and `{{reader_questions}}` with the page outline's **Reader questions** block.
 
 **Fix loop:**
-1. Apply MUST FIX items. Re-review if any were found.
+1. Apply MUST FIX items. Re-review if any were found. When a flagged section maps to a reader question in the approved outline, the writer drifted: rewrite it to answer that question rather than cutting it.
 2. Apply SHOULD FIX items where they improve the page.
 3. Note CONSIDER items but don't act unless clearly better.
 4. Max 2 review iterations per page.

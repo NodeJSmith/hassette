@@ -18,6 +18,7 @@ The orchestrating agent fills `{{variables}}` from each page's outline entry and
 - `{{cross_links}}` -- the cross-link list from the outline
 - `{{technical_facts}}` -- relevant technical details from the codebase
 - `{{page_path}}` -- path to the written page (reviewer prompt only)
+- `{{reader_questions}}` -- the outline's reader questions (reviewer prompt only); when reviewing with no outline, leave empty
 - `{{page_type_checklist}}` -- the matching block from "Page-Type Checklists" below (reviewer prompt only)
 
 ## Writer Prompt
@@ -36,6 +37,9 @@ Write the page to {{output_dir}}/{{filename}} and all snippet files to
 Follow this outline exactly:
 
 {{outline}}
+
+The `**Answers:**` lines and the Reader questions are notes for you: don't
+copy them into the page or turn the questions into an FAQ section.
 
 ## Snippet files to create
 
@@ -205,6 +209,11 @@ for Home Assistant automations. The page is a {{page_type}} page
 ("{{page_title}}"). Find voice violations, technical inaccuracies, and suggest
 concrete improvements.
 
+Reader questions for this page: {{reader_questions}}
+If none are given, derive them from the page's job and the personas (new user,
+operator, debugging) before you read the page, so the questions don't mirror
+its sections.
+
 Read the page at {{page_path}}.
 
 ## Voice Audit Checklist (apply every item)
@@ -219,6 +228,15 @@ Read the page at {{page_path}}.
 6. Module aliases (`D`, `states`, `self.bus`, etc.) linked on first use.
 
 {{page_type_checklist}}
+
+### Section necessity
+Flag as MUST FIX:
+- A section that serves none of the reader questions above, when you also
+  can't name another question an app author would bring while building,
+  running, or debugging an app that it answers. Report the question set you checked against and why the section
+  serves none.
+- A section that restates another section on the same page: a reader who has
+  read the other section learns nothing new from this one.
 
 ### Symbol accuracy
 For every method, parameter, or class the page references, verify it exists
