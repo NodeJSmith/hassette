@@ -6,6 +6,8 @@ Hassette manages app initialization and shutdown. The app declares what to do at
 
 Hassette transitions the app through `STARTING` to `RUNNING` at startup. All core services (API, `Bus`, `Scheduler`, and the internal SQLite [telemetry database](../database-telemetry.md)) are ready before any hook runs.
 
+At startup, apps wait for Home Assistant. Hassette initializes no app until the connection is up. The state cache must also hold a full snapshot, so `self.states` is populated when `on_initialize` runs. A later disconnect doesn't stop or re-initialize a running app. Its handlers stay registered. `self.states` serves the last-known values until the connection returns ([What apps see during reconnection](../../operating/index.md#what-apps-see-during-reconnection)).
+
 Three hooks fire in order:
 
 1. `before_initialize`
@@ -19,6 +21,8 @@ Three hooks fire in order:
 `on_initialize` is where most apps do their setup. `self.bus.on_state_change` registers a handler that fires on entity state changes. `self.scheduler.run_in` schedules a one-shot job after a fixed delay. Both calls are `async` and must be awaited. By the time `on_initialize` runs, the bus, scheduler, API, and database are all ready.
 
 `before_initialize` and `after_initialize` exist for setup that must happen strictly before or after the main registration. Most apps only need `on_initialize`.
+
+`on_initialize` has [`app_startup_timeout_seconds`](../../operating/index.md#startup-and-shutdown-timeouts) to finish, 20 seconds by default, under `[hassette.lifecycle]`. An app that fetches external data at startup may need a larger value.
 
 !!! note
     The base `before_initialize`, `on_initialize`, and `after_initialize` are empty, so overrides need no `super()` call. Hassette initializes `self.store` itself before `before_initialize` runs.
@@ -42,14 +46,14 @@ A shutdown hook that raises makes the stop `FAILED`, and the stop counts as fail
 Each hook gets [`shutdown_timeout_seconds`](../../operating/index.md#startup-and-shutdown-timeouts) before Hassette cancels it. The field sits under `[hassette.lifecycle]` in `hassette.toml` and defaults to 10 seconds. At process exit, apps stop concurrently, so one slow app never shortens another's hooks. A stop whose hook timed out is reported `FAILED` with a "timed out" reason, even when the hook ended as soon as it was cancelled. See [How shutdown is bounded](../../operating/index.md#how-shutdown-is-bounded) for the stage limits above each hook.
 
 !!! warning "Shutdown hooks must let cancellation through"
-    Hassette stops a timed-out hook by cancelling it, so a shutdown hook must let `asyncio.CancelledError` propagate and clean up promptly once cancelled. A hook that catches and swallows the cancellation keeps its app stopping until its stage's deadline, then Hassette force-terminates the app. A hook that blocks the event loop, such as a synchronous network call or `time.sleep()`, stops every deadline from firing until it returns. Use `await` for I/O in async hooks, and put blocking calls in an `AppSync` `_sync` hook, which runs in a worker thread.
+    Hassette stops a timed-out hook by cancelling it. A shutdown hook must let `asyncio.CancelledError` propagate and clean up promptly once cancelled. A hook that swallows the cancellation keeps its app stopping until its stage's deadline. Hassette then stops waiting and marks the app failed. It also flags the app as [needing a restart](../../operating/index.md#instances-that-need-a-restart), since the hook may still be running. A hook that blocks the event loop stops every deadline from firing until it returns. A synchronous network call or `time.sleep()` blocks it. Use `await` for I/O in async hooks. Put blocking calls in an `AppSync` `_sync` hook, which runs in a worker thread.
 
 ## Automatic Cleanup
 
 After the shutdown hooks complete, Hassette cancels all bus subscriptions created via `self.bus`, all scheduled jobs created via `self.scheduler`, and all background tasks tracked by `self.task_bucket`. Manual unsubscription or job cancellation in `on_shutdown` is unnecessary.
 
 !!! warning
-    `initialize`, `shutdown`, and `cleanup` are marked `@final` — attempting to override any of them raises [`CannotOverrideFinalError`][hassette.exceptions.CannotOverrideFinalError] at class load time. The `before_*`, `on_*`, and `after_*` hooks are the extension points.
+    `initialize()` and `shutdown()` are the framework methods that run the hooks above in order, and `cleanup()` performs the automatic cleanup. An app never calls them on itself. All three are marked `@final`, and overriding any of them raises [`CannotOverrideFinalError`][hassette.exceptions.CannotOverrideFinalError] at class load time. The `before_*`, `on_*`, and `after_*` hooks are the extension points.
 
 ## If `on_initialize` Fails
 
@@ -67,6 +71,12 @@ The same applies to `after_initialize`: if it raises, the app is marked failed a
 
 !!! warning "Let the cancellation through"
     An `on_initialize` that catches `asyncio.CancelledError` without re-raising it, or a background task that ignores its cancellation, keeps running after Hassette gave up on it. Python can't stop a coroutine that refuses to be cancelled. Hassette then reports the instance as failed and [needing a restart](../../operating/index.md#instances-that-need-a-restart), and only restarting Hassette stops that work.
+
+## When a Lifecycle Call Fails
+
+Most apps never see this exception. It applies to an app that adds its own [`Resource`][hassette.resources.base.Resource] children with `self.add_child()`, such as a custom `Service`. [Internals](../../internals/index.md#required-and-optional-services) shows one. Awaiting another resource's `initialize()` raises [`ResourceFailedError`][hassette.exceptions.ResourceFailedError] when that initialization fails. A task that waits on a child resource the app added is one example. `shutdown()` raises it only when Hassette's own shutdown step fails. Failing shutdown hooks don't raise. Hassette has already logged the failure with its traceback by then. The exception carries `resource_name`, `operation` (`"initialize"` or `"shutdown"`), and `original`. `original` is the exception that actually failed. A failure that passes through several resources chains one `ResourceFailedError` per hop. `original` still names the root cause.
+
+Wherever Hassette catches a `ResourceFailedError`, it logs one WARNING naming the failed resource. It doesn't log a second traceback. App code raises the underlying exception, not a `ResourceFailedError` of its own. One raised by app code is logged only as that one-line WARNING.
 
 ## Synchronous Lifecycle
 

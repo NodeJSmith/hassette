@@ -345,7 +345,9 @@ Both methods accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [s
 --8<-- "pages/core-concepts/bus/snippets/methods/on_service_events.py:service"
 ```
 
-All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`). [Service supervision](../internals/lifecycle.md) explains when each status fires.
+All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`).
+
+A service reports `FAILED` when its startup, a shutdown hook, or its `serve()` loop fails. It reports `CRASHED` when a [`FatalError`][hassette.exceptions.FatalError] escapes `serve()`. When a required service's `serve()` loop fails, Hassette also publishes a `CRASHED` event for it, because the failure ends the process. That event is best-effort: shutdown has already begun, so a handler may not get to run. [Service States](../../internals/index.md#service-states) has the full state diagram.
 
 ## Error Handling
 

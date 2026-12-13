@@ -85,10 +85,6 @@ nav:
       - Blocking-Call Detection: pages/core-concepts/blocking-io-detection.md
       - Configuration:
           - Overview: pages/core-concepts/configuration/index.md
-      - System Internals:
-          - Architecture & Data Flow: pages/core-concepts/internals/index.md
-          - Per-Service Internals: pages/core-concepts/internals/service-details.md
-          - Resource Lifecycle & Supervision: pages/core-concepts/internals/lifecycle.md
   - Web UI:
       - Overview: pages/web-ui/index.md
       - Debug a Failing Handler: pages/web-ui/debug-handler.md
@@ -135,6 +131,7 @@ nav:
       - Testing: pages/migration/testing.md
       - Checklist: pages/migration/checklist.md
   - Troubleshooting: pages/troubleshooting.md
+  - Internals: pages/internals/index.md
   - How Hassette Is Built: pages/how-hassette-is-built.md
   - Changelog: CHANGELOG.md  # symlinked from repo root
   - API Reference: reference/
