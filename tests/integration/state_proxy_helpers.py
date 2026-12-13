@@ -1,14 +1,36 @@
-"""Shared helpers for StateProxy integration tests (test_state_proxy.py)."""
+"""Shared helpers for StateProxy integration tests (test_state_proxy*.py)."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 from hassette.core.state_proxy import StateProxy
 from hassette.events import HassStateDict, RawStateChangeEvent
 from hassette.events.metadata import stamp_websocket_generation
+from hassette.resources.lifecycle import mark_ready
 from hassette.testing import make_light_state_dict
+from hassette.testing._harness_resources import HarnessStateProxy
+from tests.support.mock_hassette import make_mock_hassette
+from tests.support.web_mocks import configure_ready_websocket_mock
+
+
+def build_state_proxy(*, poll: bool = False) -> StateProxy:
+    """Build a StateProxy on a mock hassette; ``poll=False`` uses the harness's no-poll subclass."""
+    hassette = make_mock_hassette(
+        sealed=False,
+        logging={"state_proxy": "DEBUG", "task_bucket": "DEBUG", "bus_service": "DEBUG"},
+    )
+    hassette.send_event = AsyncMock()
+    hassette.api = Mock()
+    hassette.api.get_states_raw = AsyncMock(return_value=[])
+    hassette._websocket_service = Mock()
+    hassette.websocket_service = hassette._websocket_service
+    configure_ready_websocket_mock(hassette.websocket_service, generation=1)
+    proxy_cls = StateProxy if poll else HarnessStateProxy
+    proxy = proxy_cls(hassette, parent=hassette)
+    mark_ready(proxy.scheduler, reason="test scheduler ready")
+    return proxy
 
 
 def api_mock(proxy: StateProxy) -> Mock:

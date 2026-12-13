@@ -9,18 +9,15 @@ from hassette.core import state_proxy_sync
 from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness, StateSynchronizationStatus
 from hassette.exceptions import ResourceNotReadyError
-from hassette.resources.lifecycle import mark_ready
 from hassette.testing import HassetteHarness, build_harness, make_full_state_change_event, make_light_state_dict
-from hassette.testing._harness_resources import HarnessStateProxy
 from tests.integration.state_proxy_helpers import (
     api_mock,
+    build_state_proxy,
     cached_light_state,
     gated_get_states_raw_factory,
     with_websocket_generation,
     ws_mock,
 )
-from tests.support.mock_hassette import make_mock_hassette
-from tests.support.web_mocks import configure_ready_websocket_mock
 
 # Generous bound for deterministic gate/task waits below — long enough to absorb slow CI,
 # short enough to fail fast on a genuine hang instead of stalling the suite.
@@ -30,24 +27,6 @@ SYNC_WAIT_TIMEOUT = 1.0
 # Long enough to rule out a race with the awaited coroutine; short because a correct assertion
 # never needs to wait it out.
 NO_SIGNAL_TIMEOUT = 0.05
-
-
-def build_state_proxy(*, poll: bool = False) -> StateProxy:
-    """Build a StateProxy on a mock hassette; ``poll=False`` uses the harness's no-poll subclass."""
-    hassette = make_mock_hassette(
-        sealed=False,
-        logging={"state_proxy": "DEBUG", "task_bucket": "DEBUG", "bus_service": "DEBUG"},
-    )
-    hassette.send_event = AsyncMock()
-    hassette.api = Mock()
-    hassette.api.get_states_raw = AsyncMock(return_value=[])
-    hassette._websocket_service = Mock()
-    hassette.websocket_service = hassette._websocket_service
-    configure_ready_websocket_mock(hassette.websocket_service, generation=1)
-    proxy_cls = StateProxy if poll else HarnessStateProxy
-    proxy = proxy_cls(hassette, parent=hassette)
-    mark_ready(proxy.scheduler, reason="test scheduler ready")
-    return proxy
 
 
 async def finish_bootstrap(proxy: StateProxy) -> None:
@@ -421,41 +400,6 @@ async def test_pre_sync_state_event_does_not_overwrite_reconnect_snapshot(state_
     assert state_proxy.states["light.kitchen"]["state"] == "on"
     assert state_proxy.cache_freshness == StateCacheFreshness.FRESH
     assert state_proxy.maintained_generation == 2
-
-
-async def test_fetched_state_replaces_cached_state_whatever_its_stamp(state_proxy: StateProxy) -> None:
-    """A full re-fetch wins over the cached state, even when the cached ``last_updated`` is later."""
-    state_proxy.states = {
-        "light.kitchen": cached_light_state("light.kitchen", "off", last_updated="2024-01-01T00:00:05+00:00")
-    }
-    state_proxy.hassette.api.get_states_raw = AsyncMock(
-        return_value=[make_light_state_dict("light.kitchen", "on", last_updated="2024-01-01T00:00:01+00:00")]
-    )
-
-    await state_proxy.load_cache()
-
-    assert state_proxy.states["light.kitchen"]["state"] == "on"
-
-
-@pytest.mark.parametrize(
-    "new_stamp",
-    [
-        pytest.param("2024-01-01T00:00:05+00:00", id="equal_stamp"),
-        pytest.param("2024-01-01T00:00:01+00:00", id="older_stamp"),
-    ],
-)
-async def test_live_event_applies_whatever_its_stamp(state_proxy: StateProxy, new_stamp: str) -> None:
-    """``last_updated`` doesn't gate the live path: the cache holds the last event received."""
-    cached = cached_light_state("light.kitchen", "off", last_updated="2024-01-01T00:00:05+00:00")
-    state_proxy.states = {"light.kitchen": cached}
-
-    await state_proxy.apply_state_change(
-        make_full_state_change_event(
-            "light.kitchen", dict(cached), make_light_state_dict("light.kitchen", "on", last_updated=new_stamp)
-        )
-    )
-
-    assert state_proxy.states["light.kitchen"]["state"] == "on"
 
 
 async def test_disconnect_preserves_stale_reads_and_reconnect_failure_keeps_accepting_events(
