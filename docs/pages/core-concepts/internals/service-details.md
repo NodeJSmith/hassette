@@ -128,13 +128,13 @@ flowchart TD
 
 `SchedulerService.serve()` loops indefinitely. Each iteration:
 
-1. Calls `_ScheduledJobQueue.pop_due_and_peek_next(now)`: pops all jobs whose dispatch time (`fire_at`) is at or before `now` and returns the next scheduled time. `now` comes from the instance's clock, `Hassette.clock`.
+1. Calls `_ScheduledJobQueue.pop_due_and_peek_next(now)`: pops all jobs whose dispatch time (`fire_at`) is at or before `now`. It returns the next scheduled time. `now` comes from the instance's clock, `Hassette.clock`.
 2. Spawns a `TaskBucket` task for each due job via [`CommandExecutor`][hassette.core.command_executor.CommandExecutor].
 3. Sleeps on the clock until the next job's `fire_at` time, through `Clock.sleep_until()` (`src/hassette/clock.py`).
 
-The production clock sleeps in steps of at most `MAX_SLEEP_SECONDS` and re-reads wall time after each one, so a system clock change or a suspend delays a job by at most one step. When no jobs are queued, the loop sleeps until it is woken. The `kick()` method cancels the sleep immediately. It fires whenever a job is enqueued or a queued job is removed, so the loop sees schedule changes without waiting out the previous sleep.
+The production clock sleeps in steps of at most `MAX_SLEEP_SECONDS`. It re-reads wall time after each step. A system clock change or a suspend therefore delays a job by at most one step. When no jobs are queued, the loop sleeps until it is woken. The `kick()` method cancels the sleep immediately. It fires whenever a job is enqueued or a queued job is removed. The loop then sees schedule changes without waiting out the previous sleep.
 
-`serve()` is the only code that pops the heap. In tests, the harness's manual clock wakes the same sleep when a test moves time, so jobs fire through the production loop (see [Time control](../../testing/time-control.md)).
+`serve()` is the only code that pops the heap. In tests, the harness's manual clock wakes the same sleep when a test moves time. Jobs therefore fire through the production loop (see [Time control](../../testing/time-control.md)).
 
 ### Trigger-to-Job Translation
 

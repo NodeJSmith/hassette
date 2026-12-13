@@ -1,6 +1,6 @@
 # Concurrency & pytest-xdist
 
-Each harness keeps its own state: its own app manifest and its own virtual clock. This page covers how drain failures surface, why harnesses don't interfere with each other, and how tests run in parallel under `pytest-xdist`.
+Each harness keeps its own state: its own app manifest and its own virtual clock. This page covers how drain failures surface. It explains why harnesses don't interfere with each other. It also shows how tests run in parallel under `pytest-xdist`.
 
 ## DrainFailure Exception Hierarchy
 
