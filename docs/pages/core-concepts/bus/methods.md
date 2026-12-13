@@ -345,7 +345,7 @@ Both methods accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [s
 --8<-- "pages/core-concepts/bus/snippets/methods/on_service_events.py:service"
 ```
 
-All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`). [Service supervision](../internals/lifecycle.md) explains when each status fires.
+All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`). [Service States](../../internals/index.md#service-states) explains when each status fires.
 
 ## Error Handling
 

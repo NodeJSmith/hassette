@@ -48,7 +48,6 @@ flowchart TD
 - [States](states/index.md): state models, domain access, type conversion.
 - [Configuration](configuration/index.md): Hassette and app configuration.
 - [Web UI](../web-ui/index.md): browser-based monitoring and management.
-- [System Internals](internals/lifecycle.md): service lifecycle, startup sequence, and the internal tree of resources that backs the per-app handles.
 - [API Reference](../../reference/index.md): auto-generated reference for all public modules.
 
 ??? note "Advanced Topics"

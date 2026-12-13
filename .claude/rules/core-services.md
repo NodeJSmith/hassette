@@ -1,0 +1,47 @@
+---
+paths:
+  - "src/hassette/core/scheduler_*.py"
+  - "src/hassette/core/state_proxy*.py"
+  - "src/hassette/state_manager/**"
+  - "src/hassette/core/database_*.py"
+  - "src/hassette/core/migration_runner.py"
+  - "src/hassette/core/integration_store.py"
+  - "src/hassette/core/runtime_query_service.py"
+  - "src/hassette/core/web_api_service.py"
+  - "src/hassette/clock.py"
+  - "src/hassette/scheduler/job_queue.py"
+  - "src/hassette/core/retention_targets.py"
+  - "src/hassette/core/integration_service.py"
+  - "src/hassette/core/app_lifecycle_instances.py"
+  - "src/hassette/web/routes/ws.py"
+---
+
+# Core Services — Internals
+
+Invariants of the shared services behind the per-app handles. Startup order and readiness are in `core-startup.md`; lifecycle mechanics are in `resource-lifecycle.md`. The published overview is `docs/pages/internals/index.md`.
+
+## Scheduler
+
+- `SchedulerService.serve()` is the only code that pops the heap (`pop_due_and_peek_next`). The test harness's manual clock wakes the same sleep, so jobs fire through the production loop. Don't add a second dispatch path for tests.
+- The loop sleeps on `Clock.sleep_until()`, which steps at most `MAX_SLEEP_SECONDS` (`clock.py`) and re-reads wall time after each step, so a clock change or suspend delays a job by one step at most. `kick()` (`scheduler_dispatch.py`) cancels the sleep on every enqueue or removal.
+- No catch-up: a job whose time passed while the loop was blocked fires once, and recurring triggers compute their next run from now. Jobs aren't rehydrated after a restart.
+- `_jobs_by_id` is the authority for whether a job exists. Only jobs with a concrete next occurrence (`SCHEDULED`) sit in the heap; `waiting`, `completed` and `manual` jobs live only in the registry and stay listable, removable and submittable.
+
+## State cache
+
+- `StateProxy` holds no bus subscription. `BusService.dispatch()` awaits `StateProxy.apply_state_change()` for each `state_changed` event before it starts any listener, which is what guarantees a handler sees its own event's state or newer. A raise there is logged and the event is still dispatched.
+- A synchronization pass builds a candidate dict from `get_states_raw()`, applies the events journaled during the fetch on top, then swaps it in whole, so fetched data never overwrites a newer event. A disconnect cancels the pass and marks the cache stale (unavailable if the first full snapshot never landed); event intake and the WebSocket observers stay registered across it.
+- `StateProxy` never edits a stored state dict; every event, fetch and harness seed stores a new one. `DomainStates._validate_or_return_from_cache()` relies on that: same object means same content, and a different object is compared by value before revalidating. Don't key the model cache on `last_updated` or `context_id` (seeds can share a timestamp; HA reuses one context per cause).
+
+## Database
+
+- Each SQLite file has exactly one writer: a `WriteQueue` drained by one worker. `hassette.db` belongs to `DatabaseService`; `hassette-state.db` has its own queue in `IntegrationService`'s store, so a stall on one never blocks the other. `hassette.db`'s reads go through a separate `query_only` connection.
+- `hassette.db` is telemetry and may be recreated. Its migrations (`migration_runner.py`) run one numbered `.sql` file per `BEGIN IMMEDIATE` transaction, with `PRAGMA user_version = N` as its last statement, so a crash resumes at the failed file. A fresh database sets `auto_vacuum` on its own connection first, because the pragma can't change inside a transaction. `DatabaseService.handle_schema_version()` decides what an older, unversioned or newer on-disk version does; a newer one raises `SchemaVersionError`, which fails startup.
+- `hassette-state.db` is owned state and is never deleted, moved or recreated. It keeps its own schema; a newer or unreadable file raises `StoreRefusedError` and fails only the affected instances (`integration_store.py` module docstring). Don't carry `hassette.db`'s recreate behavior over to it.
+- Retention and the size failsafe are table-driven by `_RETENTION_TABLES` (`retention_targets.py`). The startup catch-up is time-bounded and commits per batch, so a cut-off pass resumes in `serve()`.
+
+## Web layer
+
+- `RuntimeQueryService` sends every WebSocket message through one synchronous `put_to_clients()`. Each client has a bounded queue (`WS_CLIENT_QUEUE_MAX`); a full queue or a send that stalls unregisters the client and closes its socket, and the client refetches on reconnect. Never block a broadcast on a slow client.
+- App status and declared-entity state skip the bus: their writers call `publish_app_status()` / `publish_entity_state()` directly so clients receive them in write order.
+- `WebApiService` runs uvicorn with `lifespan="off"` and shields `server.shutdown()` on cancellation. With `web_api.run` false, `serve()` waits on `shutdown_event` without binding a port, so services that depend on it still start.

@@ -17,7 +17,15 @@ Every section answers a question a reader of that page brings. A section that an
 
 ## Audience: User Docs vs Contributor Material
 
-The test for a page is the reader's job: would an app author need this to build, run, or debug an app? If not, it explains hassette's internal machinery for people working on hassette itself and does not belong in the user docs nav. There is no published contributor docs site; that material lives in `design/` (see `design/README.md`), in the path-scoped subsystem rules under `.claude/rules/`, or in `CONTRIBUTING.md` for process. Detail that users need to look up goes in docstrings and the generated API reference instead.
+The test for a page is the reader's job: would an app author need this to build, run, or debug an app? If not, it explains hassette's internal machinery for people working on hassette itself and does not belong among the user docs. Detail that users need to look up goes in docstrings and the generated API reference instead.
+
+Contributor material has three homes:
+
+- **`docs/pages/internals/index.md`**: one published overview of how the system fits together (event pipeline, service startup order, required vs optional services, service states, how apps attach). It sits in the nav after Troubleshooting, outside the user sections, opens with a contributor banner, and stays under about 2,000 words of prose. Add to it only what explains the system's shape. A mechanism's details go in the next home.
+- **Path-scoped rules under `.claude/rules/`**: subsystem invariants and mechanisms, loaded automatically when someone edits that code.
+- **`design/`** for design records (see `design/README.md`) and **`CONTRIBUTING.md`** for process.
+
+A user page may link to Internals as background for a mechanism, but it still states on the page itself whatever behavior an app author or operator relies on.
 
 ## Voice
 
