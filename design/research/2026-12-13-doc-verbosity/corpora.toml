@@ -1,0 +1,152 @@
+# Corpora for measure.py. Rules come from the per-corpus surveys in surveys/.
+#
+# Paths:   `docs_root` and `source_root` are relative to the corpus checkout (`repo`), or to the hassette
+#          repo root when `repo` is absent. Peers are cloned by measure.py at the pinned `sha`.
+# Globs:   `include`/`exclude` are fnmatch-style globs relative to docs_root (`**` crosses directories).
+# Types:   `[corpus.types]` maps a page type to regexes over the docs_root-relative path; the first type whose
+#          pattern matches wins, in the order listed. A page matching none is reported as unmapped.
+# Shared:  every corpus excludes changelogs, translations, blogs, orphan pages, versioned copies, link-only
+#          indexes, sponsor/community pages, and docs about developing the project itself. Generated API
+#          reference is never counted as prose (docstring words are reported separately).
+
+[[corpus]]
+name = "hassette"
+docs_root = "docs"
+include = ["index.md", "pages/**/*.md"]
+exclude = ["pages/**/snippets/**"]
+source_root = "."
+source_include = ["src/hassette/**/*.py", "wire/src/**/*.py", "client/src/**/*.py"]
+source_exclude = ["src/hassette/models/states/**", "src/hassette/models/entities/**"]
+# Docstring overlap: hand-written reference pages vs the generated reference's docstrings.
+overlap_pages = '^pages/(cli/commands|core-concepts/.*/methods|core-concepts/bus/predicate-reference|core-concepts/scheduler/triggers|testing/(harness|factories)|web-ui/(api-errors|python-client|health-endpoints))\.md$'
+[corpus.types]
+internals = ['^pages/core-concepts/internals/']
+meta = ['^index\.md$', '^pages/(core-concepts|recipes|cli|migration)/index\.md$']
+tutorial = ['^pages/getting-started/(index|first-automation)\.md$', '^pages/testing/index\.md$']
+howto = [
+  '^pages/recipes/', '^pages/migration/', '^pages/cli/workflows\.md$', '^pages/testing/(concurrency|time-control)\.md$',
+  '^pages/web-ui/(debug-handler|logs|manage-apps|inspect-config-code|diagnostics|execution-detail)\.md$',
+]
+reference = [
+  '^pages/cli/(commands|configuration)\.md$', '/methods\.md$', '^pages/core-concepts/bus/predicate-reference\.md$',
+  '^pages/core-concepts/scheduler/triggers\.md$', '^pages/testing/(harness|factories)\.md$',
+  '^pages/web-ui/(api-errors|python-client|health-endpoints)\.md$',
+]
+operational = [
+  '^pages/getting-started/(addon|docker)/', '^pages/getting-started/(ha_token|home-assistant-integration)\.md$', '^pages/operating/', '^pages/troubleshooting\.md$',
+  '^pages/core-concepts/configuration/', '^pages/core-concepts/apps/configuration\.md$',
+]
+concept = ['^pages/core-concepts/', '^pages/how-hassette-is-built\.md$', '^pages/getting-started/is-hassette-right-for-you\.md$', '^pages/web-ui/index\.md$']
+
+[[corpus]]
+name = "appdaemon"
+repo = "appdaemon"
+url = "https://github.com/AppDaemon/appdaemon"
+sha = "49c7027b3870de4d3a8c514e05a8cff815426d8d"
+docs_root = "docs"
+include = ["*.rst", "*.md", "internals/**/*.md", "internals/**/*.rst"]
+exclude = ["HISTORY.md", "AD_INDEX.rst", "COMMUNITY_TUTORIALS.rst", "DEV.rst", "TESTING.rst"]
+source_root = "."
+source_include = ["appdaemon/**/*.py"]
+source_exclude = ["appdaemon/plugins/dummy/**"]
+[corpus.types]
+internals = ['^internals/']
+meta = ['^index\.rst$']
+tutorial = ['_TUTORIAL\.rst$']
+howto = ['^WIDGETDEV\.rst$']
+concept = ['^APPGUIDE\.rst$']
+reference = ['_API_REFERENCE\.rst$', '^DASHBOARD_CREATION\.rst$', '^REST_STREAM_API\.rst$']
+operational = ['^(INSTALL|CONFIGURE|DASHBOARD_INSTALL|UPGRADE_FROM_.*)\.rst$', '^ADDON\.md$']
+
+[[corpus]]
+name = "pyscript"
+repo = "pyscript"
+url = "https://github.com/custom-components/pyscript"
+sha = "5deb2f37b6307cc1d7716b3cdddeb6478890d40c"
+docs_root = "docs"
+include = ["*.rst"]
+exclude = ["contributing.rst", "useful_links.rst", "new_features.rst"]
+source_root = "."
+source_include = ["custom_components/pyscript/**/*.py"]
+source_exclude = ["custom_components/pyscript/stubs/**"]
+# Documents a Python dialect, not a framework API: its words-per-source-line ratio is not comparable.
+ratio_comparable = false
+[corpus.types]
+meta = ['^index\.rst$']
+tutorial = ['^tutorial\.rst$']
+concept = ['^overview\.rst$']
+reference = ['^reference\.rst$']
+operational = ['^(installation|configuration)\.rst$']
+
+[[corpus]]
+name = "netdaemon"
+repo = "netdaemon-docs"
+url = "https://github.com/net-daemon/docs"
+sha = "b8eb15f4d7779cfdb61173b00b1b985c73af8c5a"
+docs_root = "docs"
+include = ["**/*.md", "**/*.mdx"]
+exclude = ["get_started.md", "community/**", "developer/index.md", "developer/unit_test.md", "developer/vs.md", "developer/vscode.md"]
+source_repo = "netdaemon"
+source_url = "https://github.com/net-daemon/netdaemon"
+source_sha = "1a84450ecfb334222e0e048231870ba9e539d3ed"
+source_root = "."
+source_include = ["src/**/*.cs"]
+source_exclude = ["**/*[Tt]est*/**", "**/*[Bb]enchmark*/**", "**/obj/**", "**/bin/**", "**/*.g.cs", "src/debug/**"]
+[corpus.types]
+internals = ['^developer/architecture\.md$']
+meta = ['^user/index\.md$', '^user/whats_new\.md$', '^user/hass_model/hass_model\.md$']
+tutorial = ['^user/started/(example|get_started)\.md$', '^user/tutorials/']
+reference = ['^user/extensions/(mqttEntityManager|scheduling)\.md$', 'hass_model_integration_servicecallback\.md$']
+concept = ['^user/app_model/app_model\.md$', '^user/advanced/(application_lifecycle|async_features|client|dev_workflow)\.md$', 'hass_model_codegen\.md$']
+operational = ['^user/started/', '^user/app_model/moving_from_v3\.md$', '^user/troubleshooting/', '^user/support_policy\.md$']
+howto = ['^user/hass_model/', '^user/app_model/', '^user/extensions/', '^user/advanced/']
+
+[[corpus]]
+name = "nodered"
+repo = "nodered-docs"
+url = "https://github.com/node-red/node-red.github.io"
+sha = "6e22a07a7121c227cc6fc027894ade8bf7804ae5"
+docs_root = "docs"
+include = ["**/*.md"]
+exclude = ["api/modules/**", "developing/**"]
+indented_code = true
+source_repo = "nodered"
+source_url = "https://github.com/node-red/node-red"
+source_sha = "192187747d34042c9405b30bf093bca0c03706f1"
+source_root = "packages/node_modules"
+source_include = [
+  "@node-red/runtime/lib/**/*.js", "@node-red/registry/lib/**/*.js", "@node-red/util/lib/**/*.js",
+  "@node-red/editor-api/lib/**/*.js", "node-red/**/*.js", "@node-red/nodes/core/**/*.js",
+]
+source_exclude = ["**/node_modules/**/node_modules/**", "**/locales/**", "**/test/**"]
+# Variant denominator: the hand-written editor client, which the user-guide editor pages document.
+source_variant_include = ["@node-red/editor-client/src/js/**/*.js", "@node-red/editor-client/src/sass/**/*.scss"]
+[corpus.types]
+reference = ['^api/(?!index\.md$)', '^user-guide/editor/', '^user-guide/(writing-functions|environment-variables)\.md$', '^creating-nodes/(?!index\.md$)']
+meta = ['(^|/)index\.md$']
+tutorial = ['^tutorials/']
+concept = ['^user-guide/(concepts|messages|context|nodes|handling-errors)\.md$', '^telemetry/']
+howto = ['^faq/', '^developing-flows/', '^creating-nodes/(first-node|examples)\.md$']
+operational = ['^getting-started/', '^user-guide/runtime/', '^user-guide/projects/', '^user-guide/node-red-admin\.md$']
+
+[[corpus]]
+name = "fastapi"
+repo = "fastapi"
+url = "https://github.com/fastapi/fastapi"
+sha = "a11076c7e22a1d756f3641e7e4a8d8b4b886b229"
+docs_root = "docs/en/docs"
+include = ["**/*.md"]
+exclude = [
+  "release-notes.md", "_llm-test.md", "agent-banner.md", "translation-banner.md", "reference/**",
+  "fastapi-people.md", "management.md", "external-links.md", "newsletter.md", "contributing.md",
+  "translations.md", "help-fastapi.md",
+]
+source_root = "."
+source_include = ["fastapi/**/*.py"]
+source_exclude = []
+[corpus.types]
+meta = ['(^|/)index\.md$', '^project-generation\.md$']
+tutorial = ['^tutorial/']
+howto = ['^advanced/', '^how-to/']
+operational = ['^deployment/', '^(fastapi-cli|editor-support|ai-development|virtual-environments|environment-variables)\.md$']
+concept = ['^(python-types|async|features|alternatives|history-design-future|benchmarks)\.md$']
