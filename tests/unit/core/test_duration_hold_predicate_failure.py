@@ -5,7 +5,6 @@ Covers ``DurationHoldManager.hold_matches`` (reached via the duration-fire reche
 """
 
 import asyncio
-from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -14,12 +13,11 @@ from hassette_wire import ExecutionStatus
 
 from hassette.bus.error_context import BusErrorContext
 from hassette.bus.listeners import Listener
-from hassette.clock import Clock
 from hassette.core.bus_service import BusService
 from hassette.core.execution_record import SYNTHETIC_ORIGIN
 from hassette.testing import make_state_dict
 from tests.support.factories import make_mock_event
-from tests.support.helpers import create_listener, make_delivery, use_instance_clock
+from tests.support.helpers import create_listener, make_delivery
 from tests.unit.core._fixtures_bus_scheduler import make_bus_service
 
 if TYPE_CHECKING:
@@ -30,11 +28,7 @@ ENTITY_ID = "light.kitchen"
 TOPIC = f"hass.event.state_changed.{ENTITY_ID}"
 
 
-@pytest.fixture(autouse=True)
-def wall_clock_instance() -> Iterator[None]:
-    """Duration-hold adapters read the instance clock through ``date_utils``; give them a wall-time one."""
-    with use_instance_clock(Clock()):
-        yield
+pytestmark = pytest.mark.usefixtures("wall_clock_instance")
 
 
 def make_service_with_state() -> BusService:

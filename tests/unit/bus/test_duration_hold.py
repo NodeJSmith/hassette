@@ -11,7 +11,7 @@ Tests cover:
 """
 
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any, cast
 from unittest.mock import MagicMock
 
@@ -25,14 +25,9 @@ from hassette.core.duration_hold_adapters import compute_elapsed, make_synthetic
 from hassette.events.hass.raw import HassStateDict
 from hassette.testing import make_state_dict
 from tests.support.factories import make_mock_event, make_mock_executor
-from tests.support.helpers import create_listener, make_delivery, make_task_bucket, use_instance_clock
+from tests.support.helpers import create_listener, make_delivery, make_task_bucket
 
-
-@pytest.fixture(autouse=True)
-def wall_clock_instance() -> Iterator[None]:
-    """Duration-hold adapters read the instance clock through ``date_utils``; give them a wall-time one."""
-    with use_instance_clock(Clock()):
-        yield
+pytestmark = pytest.mark.usefixtures("wall_clock_instance")
 
 
 def make_config_resolver(value: float | None = 30.0) -> Callable[[], float | None]:

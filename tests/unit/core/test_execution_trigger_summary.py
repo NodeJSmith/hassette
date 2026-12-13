@@ -2,12 +2,10 @@
 
 import dataclasses
 import logging
-from collections.abc import Iterator
 
 import pytest
 from hassette_wire import ExecutionStatus, ExecutionTrigger
 
-from hassette.clock import Clock
 from hassette.core.duration_hold_adapters import make_synthetic_state_event
 from hassette.core.execution_record import SYNTHETIC_ORIGIN, ExecutionRecord
 from hassette.core.execution_record_builder import (
@@ -24,14 +22,9 @@ from hassette.testing import create_call_service_event, create_state_change_even
 from hassette.types.enums import Topic
 from hassette.utils.execution import ExecutionResult
 from tests.support.factories import make_execution_record, make_hassette_event, make_invoke_handler_cmd
-from tests.support.helpers import create_attr_change_event, create_listener, use_instance_clock
+from tests.support.helpers import create_attr_change_event, create_listener
 
-
-@pytest.fixture(autouse=True)
-def wall_clock_instance() -> Iterator[None]:
-    """Duration-hold adapters read the instance clock through ``date_utils``; give them a wall-time one."""
-    with use_instance_clock(Clock()):
-        yield
+pytestmark = pytest.mark.usefixtures("wall_clock_instance")
 
 
 def state_listener():
