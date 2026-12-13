@@ -2,6 +2,7 @@
 
 import asyncio
 
+import pytest
 from hassette_wire import ExecutionMode
 
 from hassette.execution_mode import DEFAULT_QUEUE_DEPTH, ExecutionModeGuard
@@ -223,23 +224,15 @@ class TestQueuedMode:
 
 
 class TestParallelMode:
-    async def test_concurrent_invocations(self) -> None:
-        """Parallel mode runs M triggers concurrently (pass-through)."""
-        gate = asyncio.Event()
-        tracker = Tracker(gate)
+    async def test_run_rejects_parallel_guard(self) -> None:
+        """run() raises for a parallel guard instead of spawning an untracked task."""
         guard = ExecutionModeGuard(ExecutionMode.PARALLEL)
 
-        for _ in range(4):
-            outcome = await guard.run(tracker.make_run_and_track())
-            assert outcome is GuardOutcome.RAN
-        await settle()
+        def must_not_spawn() -> asyncio.Task:
+            pytest.fail("run() invoked the task factory for a parallel guard")
 
-        assert tracker.max_concurrent == 4
-        assert tracker.running == 4
-
-        gate.set()
-        await settle()
-        assert tracker.completed == 4
+        with pytest.raises(RuntimeError, match="run_parallel"):
+            await guard.run(must_not_spawn)
 
 
 class TestRelease:

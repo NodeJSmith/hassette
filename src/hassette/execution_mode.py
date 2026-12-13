@@ -125,12 +125,10 @@ class ExecutionModeGuard:
     ``single``/``restart``/``queued`` and serializes its critical section with an internal lock
     so concurrently-spawned dispatch tasks cannot interleave a ``restart`` cancel-and-replace.
 
-    ``parallel`` is a fire-and-forget pass-through: ``run()`` calls ``run_and_track()`` and
-    discards the returned task. The spawned task is owned and tracked by the caller's own task
-    machinery (its ``task_bucket``) — the guard neither retains nor awaits it, holds no
-    tracking state, and takes no lock. A caller that needs to await the handler must not route a
-    parallel invocation through ``run()``; ``HandlerInvoker`` and ``SchedulerService`` use
-    ``run_parallel()`` instead and never reach this branch.
+    A ``parallel`` listener still gets a guard, because ``release()`` and the counters are
+    mode-agnostic, but its invocations go through ``run_parallel()`` and never reach ``run()``:
+    ``HandlerInvoker`` and ``SchedulerService`` branch to it first. ``run()`` raises
+    ``RuntimeError`` for a parallel guard.
     """
 
     __slots__ = ("_cap", "_lock", "_mode", "current_task", "dropped", "pending", "suppressed")
@@ -152,14 +150,14 @@ class ExecutionModeGuard:
 
         ``run_and_track`` spawns a fresh handler-invocation task and returns it. For
         ``single``/``restart``/``queued`` the guard decides whether and when to call this
-        callable and retains the returned task as its cancellable handle. For ``parallel`` the
-        guard calls it once and discards the returned task — the task is owned and tracked by the
-        caller's task machinery, not by the guard. A caller needing to await the handler must not
-        route a parallel listener here.
+        callable and retains the returned task as its cancellable handle.
+
+        Raises:
+            RuntimeError: The guard is in ``parallel`` mode. Parallel invocations go through
+                ``run_parallel()``, not this method.
         """
         if self._mode is ExecutionMode.PARALLEL:
-            run_and_track()  # fire-and-forget: caller's task_bucket tracks it; parallel does not await
-            return GuardOutcome.RAN
+            raise RuntimeError("parallel invocations go through run_parallel(), not ExecutionModeGuard.run()")
 
         async with self._lock:
             if self._mode is ExecutionMode.SINGLE:
@@ -325,8 +323,7 @@ async def run_through_guard(
     ``SUPPRESSED`` or ``DROPPED`` trigger from one that ran.
 
     PRECONDITION: the caller must route ``parallel`` through ``run_parallel`` — this function is
-    the single/restart/queued path only. There is no guard-rail; passing a parallel guard here
-    would use the future bridge, which parallel never needs.
+    the single/restart/queued path only.
 
     The parameters fall into three groups: the overlap state (``guard``, ``pending_done``), the
     invocation (``invoke``, ``warn``, ``resolve_timeout``), and the task machinery (``spawn``,
