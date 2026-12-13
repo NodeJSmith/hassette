@@ -40,7 +40,7 @@ async def dispatch_at_fire_time(harness: AppTestHarness, job: Job) -> asyncio.Ta
     assert job.next_run is not None, f"Job {job.name!r} has no next run to dispatch"
     service = scheduler_service_for(harness)
     await service._job_queue.remove_job(job)
-    harness.require_harness().require_manual_clock().set(job.next_run.add(seconds=1))
+    harness.require_harness()._require_manual_clock().set(job.next_run.add(seconds=1))
     return asyncio.create_task(service.dispatch_and_log(job))
 
 

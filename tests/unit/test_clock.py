@@ -1,13 +1,16 @@
 """Tests for the instance clock (``Clock``) and the test clock (``ManualClock``)."""
 
 import asyncio
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fair_async_rlock import FairAsyncRLock
 from whenever import Instant, ZonedDateTime, patch_current_time
 
 from hassette.clock import MAX_SLEEP_SECONDS, Clock
+from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
 from hassette.testing import ManualClock
+from tests.support.factories import make_scheduled_job
 from tests.unit.core._fixtures_bus_scheduler import make_scheduler_service
 
 START = ZonedDateTime(2026, 3, 1, 12, 0, tz="America/Chicago")
@@ -111,3 +114,41 @@ async def test_kick_cancels_the_scheduler_sleep() -> None:
 
     await asyncio.wait_for(sleep_task, timeout=1)
     assert svc._sleep_task is None
+
+
+class TestKickWindowNeverSuspends:
+    """Pins the invariant ``kick()`` relies on (see ``SchedulerService.serve``).
+
+    ``kick()`` is a no-op while ``serve()`` has no sleep task, so nothing between popping the heap and registering
+    the sleep task may suspend: a kick landing in such a gap would be lost. A later kick usually heals a lost one,
+    which is why these step the coroutines by hand instead of racing a registration against ``serve()``.
+    """
+
+    async def test_popping_due_jobs_completes_without_suspending(self) -> None:
+        queue = _ScheduledJobQueue.__new__(_ScheduledJobQueue)
+        queue._lock = FairAsyncRLock()
+        queue._queue = HeapQueue()
+        queue.logger = MagicMock()
+        queue.hassette = MagicMock()
+        queue.hassette.clock = ManualClock(START)
+        job = make_scheduled_job(trigger=None)
+        job.set_next_run(START)
+        await queue.add(job)
+
+        pop = queue.pop_due_and_peek_next(START)
+        with pytest.raises(StopIteration) as finished:
+            pop.send(None)
+
+        assert finished.value.value == ([job], None)
+
+    async def test_sleep_registers_its_task_before_first_suspending(self) -> None:
+        svc = make_scheduler_service()
+
+        sleep = svc.sleep(None)
+        sleep.send(None)
+
+        assert svc._sleep_task is not None
+        sleep_task = svc._sleep_task
+        sleep.close()
+        sleep_task.cancel()
+        await asyncio.wait([sleep_task])

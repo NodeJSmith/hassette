@@ -19,7 +19,7 @@ from hassette.events import CallServiceEvent, RawStateChangeEvent
 from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent
 from hassette.models import states
 from hassette.schemas import NeedsRestartInfo
-from hassette.testing import AppConfigurationError, AppTestHarness, RecordingApi, wait_for
+from hassette.testing import AppConfigurationError, AppTestHarness, RecordingApi, create_state_change_event, wait_for
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -180,6 +180,28 @@ async def test_consecutive_simulated_changes_apply_without_advancing_time():
         assert state.value == "3"
         assert harness.require_harness().state_proxy.states["sensor.test"].get("attributes") == {"unit": "W"}
         assert len(harness.app.handler_calls) == 2  # the attribute-only change doesn't match changed=True
+
+
+async def test_simulate_event_sends_hand_built_events_unchanged_so_equal_stamps_collide():
+    """simulate_event doesn't restamp events: a second same-stamp event for one entity is dropped as already seen.
+
+    Pins the documented limitation (time-control.md, "Simulated state changes") until state identity stops
+    keying on ``last_updated``.
+    """
+    async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
+        await harness.set_state("sensor.test", "1")
+        first = create_state_change_event(entity_id="sensor.test", old_value="1", new_value="2")
+        second = create_state_change_event(entity_id="sensor.test", old_value="2", new_value="3")
+        assert first.payload.data.new_state is not None
+        assert second.payload.data.new_state is not None
+        assert first.payload.data.new_state.get("last_updated") == second.payload.data.new_state.get("last_updated")
+
+        await harness.simulate_event(first)
+        await harness.simulate_event(second)
+
+        state = harness.app.states.get("sensor.test")
+        assert state is not None
+        assert state.value == "2"
 
 
 async def test_api_recorder_records_calls():

@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from hassette.clock import Clock
 
 
-def current_clock() -> "Clock | None":
+def _current_clock() -> "Clock | None":
     """Return the clock of the ``Hassette`` instance in context, or ``None`` when there is none."""
     instance = HASSETTE_INSTANCE.get(None)
     return None if instance is None else instance.clock
@@ -22,7 +22,7 @@ def active_tz() -> "str | SYSTEM_TZ":  # pyright: ignore[reportInvalidTypeForm]
 
     Parsing a state model needs only a timezone, so it works without an instance.
     """
-    clock = current_clock()
+    clock = _current_clock()
     return SYSTEM_TZ if clock is None else clock.tz
 
 
@@ -58,7 +58,7 @@ def now() -> ZonedDateTime:
         HassetteNotInitializedError: If no ``Hassette`` instance is in context. Nothing supported reads the
             current time outside one, so this is a wiring bug rather than something to fall back from.
     """
-    clock = current_clock()
+    clock = _current_clock()
     if clock is None:
         raise HassetteNotInitializedError("date_utils.now() needs a Hassette instance in context to read its clock.")
     return clock.now()

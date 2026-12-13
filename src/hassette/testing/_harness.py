@@ -257,7 +257,7 @@ class HassetteHarness:
         if self.api_mock is not None:
             self.api_mock.reset()
 
-    def require_manual_clock(self) -> ManualClock:
+    def _require_manual_clock(self) -> ManualClock:
         """Return the harness clock as a ``ManualClock``.
 
         Raises:
@@ -284,17 +284,17 @@ class HassetteHarness:
             TypeError: If the harness runs on a system clock.
             ValueError: If any delta is non-finite or the combined delta is negative.
         """
-        clock = self.require_manual_clock()
+        clock = self._require_manual_clock()
         target = clock.now().add(seconds=advance_seconds(seconds, minutes, hours))
-        fired_before = self.dispatches_started()
+        fired_before = self._dispatches_started()
         # Settle first so work already due at the current time runs before the next wake time is read.
         await self.wait_for_scheduler_settled()
-        while (step := self.next_wake_time()) is not None and step < target:
+        while (step := self._next_wake_time()) is not None and step < target:
             clock.set(step)
             await self.wait_for_scheduler_settled()
         clock.set(target)
         await self.wait_for_scheduler_settled()
-        return self.dispatches_started() - fired_before
+        return self._dispatches_started() - fired_before
 
     async def set_time(self, instant: Instant | ZonedDateTime) -> int:
         """Jump the clock to ``instant`` and wait for the jobs due there, each firing once.
@@ -306,11 +306,11 @@ class HassetteHarness:
             TypeError: If the harness runs on a system clock.
             ValueError: If ``instant`` is before the clock's current time.
         """
-        clock = self.require_manual_clock()
-        fired_before = self.dispatches_started()
+        clock = self._require_manual_clock()
+        fired_before = self._dispatches_started()
         clock.set(instant)
         await self.wait_for_scheduler_settled()
-        return self.dispatches_started() - fired_before
+        return self._dispatches_started() - fired_before
 
     async def wait_for_scheduler_settled(self) -> None:
         """Wait until the scheduler has no runnable work at the clock's current time.
@@ -335,19 +335,19 @@ class HassetteHarness:
             if not service.has_due_job(self.clock.now()):
                 return
 
-    def next_wake_time(self) -> ZonedDateTime | None:
+    def _next_wake_time(self) -> ZonedDateTime | None:
         """The earliest of the scheduler's next fire time and the clock's next sleeper deadline, if any.
 
         Today the scheduler's own sleep is the clock's only sleeper, so its deadline is the heap's next fire time,
         but the sleep may not be registered yet when a settle returns, so the heap is read too. Other sleepers on
         the clock (timers that sleep on it) are stepped to the same way.
         """
-        candidates = [self.require_manual_clock().next_deadline()]
+        candidates = [self._require_manual_clock().next_deadline()]
         if self.hassette._scheduler_service is not None:
             candidates.append(self.hassette._scheduler_service.next_fire_time())
         return min((c for c in candidates if c is not None), default=None)
 
-    def dispatches_started(self) -> int:
+    def _dispatches_started(self) -> int:
         """How many scheduled-job dispatches the scheduler has started; 0 without a scheduler."""
         service = self.hassette._scheduler_service
         return 0 if service is None else service.dispatches_started

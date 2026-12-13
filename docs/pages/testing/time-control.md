@@ -25,11 +25,13 @@ The clock starts at the current wall time unless the harness gets `start=`. The 
 --8<-- "pages/testing/snippets/testing_start_time.py"
 ```
 
+Fire times round to the whole second, so use whole-second `start` values and advances when a test counts on exact delays: `run_in(job, 1)` from a start at `x.6` seconds fires at `x+2`, past a one-second advance.
+
 Set `timezone=` whenever a test depends on local wall-clock times, such as `run_once(at="07:00")` or `run_daily`. Those resolve in the harness timezone, not in the zone of the `start` value.
 
 ## `advance_time(*, seconds, minutes, hours)`
 
-`advance_time` moves the clock forward and returns the number of jobs it fired. The `seconds`, `minutes`, and `hours` keywords combine in a single call.
+`advance_time` moves the clock forward and returns the number of job runs the scheduler started, including runs a job's execution mode then skipped. The `seconds`, `minutes`, and `hours` keywords combine in a single call.
 
 ```python
 --8<-- "pages/testing/snippets/testing_advance_time.py"
@@ -41,6 +43,8 @@ The clock steps through each due time on the way: it moves to the next job's run
 
 !!! warning "Real-time waits inside a job hold the advance open"
     A job that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. Nothing times out an advance; the test runner's timeout catches a hang.
+
+    A job that waits on something the test only supplies after the advance, such as a `bus.wait_for(...)` with no timeout that a later `simulate_*` call would satisfy, never finishes, so the advance never returns. Give such waits a timeout, or supply the event before advancing.
 
 ## `set_time(instant)`
 
@@ -55,6 +59,8 @@ To test what a job does after an hour of normal running, use `advance_time`. To 
 ## Simulated state changes
 
 `simulate_state_change` and `simulate_attribute_change` stamp the new state's `last_updated` with the clock's time. Repeated changes to one entity need no `advance_time` between them. When the clock hasn't moved past the entity's last stamp, the new state gets a stamp one microsecond later. Hassette treats a state no newer than the stored one as already seen, so each change needs a newer stamp to replace the last.
+
+`simulate_event` sends an event exactly as built, without that adjustment. Two events for one entity built with `create_state_change_event` at the same clock time carry the same `last_updated`, and the second is dropped. Send repeated changes with `simulate_state_change`, pass each event its own `timestamp=`, or advance the clock between them.
 
 ## Migrating from `freeze_time` and `trigger_due_jobs`
 
@@ -71,6 +77,8 @@ Earlier releases froze the clock with `freeze_time`, moved it with a synchronous
 A call to `advance_time` that is missing its `await` does nothing and only warns (`RuntimeWarning: coroutine ... was never awaited`). To find them, run `grep -rn "advance_time(" tests | grep -v await`, then run the suite once with `-W error::RuntimeWarning`.
 
 A test that passed a `ZonedDateTime` in a particular zone to `freeze_time` and relies on local times like `run_daily(at="07:00")` also needs `timezone=` set to that zone, since `start` and `set_time` keep the instant but not the zone.
+
+Reading `time_since_last_change`, `time_since_last_update` or `time_since_last_report` on a state built outside a harness (for example with `make_typed_state`) now raises `HassetteNotInitializedError`. Run such tests inside an `AppTestHarness`, or compute the difference from a fixed time.
 
 `set_time` fires the jobs due at the new time. Older tests that froze time and then dispatched a job by hand no longer need the manual dispatch.
 
