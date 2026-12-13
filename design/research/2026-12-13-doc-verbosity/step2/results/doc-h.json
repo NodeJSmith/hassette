@@ -14,8 +14,10 @@
    ],
    "broke": [],
    "survived": [
-    "q1",
     "q6"
+   ],
+   "full_page_unanswered": [
+    "q1"
    ]
   },
   {
@@ -30,8 +32,10 @@
     "q8"
    ],
    "survived": [
-    "q2",
     "q6"
+   ],
+   "full_page_unanswered": [
+    "q2"
    ]
   },
   {
@@ -46,8 +50,10 @@
     "q8"
    ],
    "survived": [
-    "q7",
     "q9"
+   ],
+   "full_page_unanswered": [
+    "q7"
    ]
   },
   {
@@ -60,7 +66,8 @@
    "broke": [
     "q11"
    ],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q10"
    ]
   },
@@ -76,8 +83,10 @@
     "q4"
    ],
    "survived": [
-    "q5",
     "q8"
+   ],
+   "full_page_unanswered": [
+    "q5"
    ]
   },
   {
@@ -89,7 +98,8 @@
    "broke": [],
    "survived": [
     "q9"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "Restart refusal",
@@ -98,7 +108,8 @@
     "q12"
    ],
    "broke": [],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q12"
    ]
   }

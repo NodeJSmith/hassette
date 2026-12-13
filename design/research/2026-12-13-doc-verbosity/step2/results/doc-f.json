@@ -1,11 +1,10 @@
 {
  "slug": "doc-f",
  "questions": 11,
- "full_score": 8.5,
- "budget_score": 8.0,
+ "full_score": 9.0,
+ "budget_score": 8.5,
  "budget_lost": [
-  "q6",
-  "q10"
+  "q6"
  ],
  "sections": [
   {
@@ -18,13 +17,14 @@
     "q11"
    ],
    "broke": [
+    "q1",
     "q2"
    ],
    "survived": [
-    "q1",
     "q9",
     "q11"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "The Warning",
@@ -36,13 +36,13 @@
     "q8"
    ],
    "broke": [
+    "q1",
     "q6",
     "q7",
     "q8"
    ],
-   "survived": [
-    "q1"
-   ]
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Finding Blocking Calls",
@@ -55,7 +55,8 @@
     "q6",
     "q10"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Fixing a Detected Call",
@@ -66,7 +67,8 @@
    "broke": [
     "q3"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Suppressing Detection for a Specific App",
@@ -77,7 +79,8 @@
    "broke": [
     "q4"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Synchronous Handlers Are Never Flagged",
@@ -88,7 +91,8 @@
    "broke": [],
    "survived": [
     "q9"
-   ]
+   ],
+   "full_page_unanswered": []
   }
  ],
  "never_relied_on": [

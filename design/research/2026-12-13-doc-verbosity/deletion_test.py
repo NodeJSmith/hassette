@@ -185,14 +185,17 @@ def cmd_score(a: argparse.Namespace) -> None:
     }
     for ab in plan["ablations"]:
         cond = ab["job"].removeprefix(f"{a.slug}-")
-        broke = [q for q in ab["questions"] if SCORE.get(per_q[q].get(cond), 0) < SCORE.get(full[q], 0)]
+        # Only an answer the full page got (at least partly) right can show whether the section was needed.
+        tested = [q for q in ab["questions"] if q in answerable]
+        broke = [q for q in tested if SCORE.get(per_q[q].get(cond), 0) < SCORE[full[q]]]
         result["sections"].append(
             {
                 "section": ab["section"],
                 "words": ab["words"],
                 "relied_on_by": ab["questions"],
                 "broke": broke,
-                "survived": [q for q in ab["questions"] if q not in broke],
+                "survived": [q for q in tested if q not in broke],
+                "full_page_unanswered": [q for q in ab["questions"] if q not in answerable],
             }
         )
     relied_titles = {ab["section"] for ab in plan["ablations"]}

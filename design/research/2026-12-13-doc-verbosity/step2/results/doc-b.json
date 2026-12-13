@@ -15,7 +15,8 @@
    "broke": [
     "q3"
    ],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q11"
    ]
   },
@@ -28,7 +29,8 @@
    "broke": [],
    "survived": [
     "q1"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "Saving context data to the file-system",
@@ -43,7 +45,8 @@
     "q4",
     "q5"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Using multiple context stores",
@@ -54,7 +57,9 @@
    ],
    "broke": [],
    "survived": [
-    "q1",
+    "q1"
+   ],
+   "full_page_unanswered": [
     "q9"
    ]
   },
@@ -65,7 +70,8 @@
     "q2"
    ],
    "broke": [],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q2"
    ]
   },
@@ -76,7 +82,8 @@
     "q2"
    ],
    "broke": [],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q2"
    ]
   }

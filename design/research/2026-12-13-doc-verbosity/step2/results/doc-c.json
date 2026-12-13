@@ -30,7 +30,8 @@
     "q2",
     "q8",
     "q9"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "How Retention Works",
@@ -45,7 +46,9 @@
     "q2"
    ],
    "survived": [
-    "q5",
+    "q5"
+   ],
+   "full_page_unanswered": [
     "q10",
     "q12"
    ]
@@ -59,7 +62,8 @@
    "broke": [],
    "survived": [
     "q9"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "Recovery",
@@ -68,7 +72,8 @@
     "q6"
    ],
    "broke": [],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q6"
    ]
   }

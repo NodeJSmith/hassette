@@ -14,7 +14,8 @@
    "broke": [
     "q2"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Shared Parameters",
@@ -30,7 +31,9 @@
     "q7"
    ],
    "survived": [
-    "q6",
+    "q6"
+   ],
+   "full_page_unanswered": [
     "q10"
    ]
   },
@@ -50,7 +53,8 @@
    ],
    "survived": [
     "q12"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "`on_attribute_change(entity_id, attr)`",
@@ -65,7 +69,8 @@
     "q3",
     "q8",
     "q12"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "`wait_for(topic)`",
@@ -81,7 +86,8 @@
    ],
    "survived": [
     "q6"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "`name=` requirement",
@@ -95,7 +101,8 @@
    ],
    "survived": [
     "q1"
-   ]
+   ],
+   "full_page_unanswered": []
   }
  ],
  "never_relied_on": [

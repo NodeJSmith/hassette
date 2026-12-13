@@ -19,7 +19,8 @@
    ],
    "survived": [
     "q7"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "How fast Hassette reconnects",
@@ -31,7 +32,8 @@
    "broke": [
     "q7"
    ],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q4"
    ]
   },
@@ -44,7 +46,8 @@
    "broke": [
     "q8"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Waiting for Home Assistant to finish starting",
@@ -58,7 +61,8 @@
    ],
    "survived": [
     "q9"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "What apps see during reconnection",
@@ -76,7 +80,8 @@
    "survived": [
     "q9",
     "q10"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "Startup and Shutdown Timeouts",
@@ -90,7 +95,8 @@
    ],
    "survived": [
     "q5"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "How shutdown is bounded",
@@ -103,7 +109,8 @@
     "q5",
     "q6"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Instances that need a restart",
@@ -112,7 +119,8 @@
     "q2"
    ],
    "broke": [],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q2"
    ]
   }

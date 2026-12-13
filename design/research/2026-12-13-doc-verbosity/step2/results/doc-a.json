@@ -16,7 +16,8 @@
    "survived": [
     "q2",
     "q12"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "Instance-Scoped Directories",
@@ -31,7 +32,8 @@
     "q5",
     "q6"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "TTL and Expiration",
@@ -45,7 +47,8 @@
    ],
    "survived": [
     "q9"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "Synchronous Access",
@@ -56,7 +59,8 @@
    "broke": [
     "q2"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "What Can Be Stored",
@@ -73,7 +77,8 @@
     "q9",
     "q11"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Unreadable Values",
@@ -84,7 +89,8 @@
    "broke": [
     "q8"
    ],
-   "survived": []
+   "survived": [],
+   "full_page_unanswered": []
   },
   {
    "section": "Damaged or Newer Store Files",
@@ -98,7 +104,8 @@
    ],
    "survived": [
     "q12"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "See Also",
@@ -109,7 +116,8 @@
    "broke": [],
    "survived": [
     "q3"
-   ]
+   ],
+   "full_page_unanswered": []
   }
  ],
  "never_relied_on": [

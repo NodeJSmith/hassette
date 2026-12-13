@@ -16,7 +16,8 @@
    "broke": [],
    "survived": [
     "q7"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "Path operation functions { #path-operation-functions }",
@@ -32,8 +33,10 @@
     "q9"
    ],
    "survived": [
-    "q4",
     "q10"
+   ],
+   "full_page_unanswered": [
+    "q4"
    ]
   },
   {
@@ -47,7 +50,8 @@
    "survived": [
     "q2",
     "q10"
-   ]
+   ],
+   "full_page_unanswered": []
   },
   {
    "section": "Sub-dependencies { #sub-dependencies }",
@@ -58,7 +62,8 @@
    "broke": [],
    "survived": [
     "q12"
-   ]
+   ],
+   "full_page_unanswered": []
   }
  ],
  "never_relied_on": [
