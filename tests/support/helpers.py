@@ -748,13 +748,15 @@ async def prime_guard(
 
 
 def exception_classes_defined_in(package: ModuleType) -> set[type[BaseException]]:
-    """Every public exception or warning class defined in *package*'s submodules, re-exported or not.
+    """Every public exception or warning class defined in *package*'s public submodules, re-exported or not.
 
     Walks the submodules rather than the package namespace, so a class someone forgot to import into
-    ``__init__.py`` still shows up.
+    ``__init__.py`` still shows up. Private (``_``-prefixed) submodules hold internal machinery, not public classes.
     """
     found: set[type[BaseException]] = set()
     for info in pkgutil.iter_modules(package.__path__):
+        if info.name.startswith("_"):
+            continue
         module = importlib.import_module(f"{package.__name__}.{info.name}")
         found.update(
             cls

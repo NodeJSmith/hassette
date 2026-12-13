@@ -3,7 +3,7 @@
 Those errors cover configuration, app class definitions, framework initialization and value conversion.
 """
 
-from hassette.exception_base import ReconstructibleError
+from hassette.exceptions._reconstructible import ReconstructibleError
 
 
 class HassetteForgottenAwaitWarning(RuntimeWarning):
