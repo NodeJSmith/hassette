@@ -51,7 +51,7 @@ def bound_trigger(
 
 
 @pytest.fixture(autouse=True)
-def configured_timezone():
+def pinned_instance_clock():
     """Pin the instance timezone so naive and time-only values parse deterministically."""
     with use_instance_clock(Clock(TZ)):
         yield

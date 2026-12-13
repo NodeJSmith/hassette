@@ -338,9 +338,8 @@ class HassetteHarness:
     def _next_wake_time(self) -> ZonedDateTime | None:
         """The earliest of the scheduler's next fire time and the clock's next sleeper deadline, if any.
 
-        Today the scheduler's own sleep is the clock's only sleeper, so its deadline is the heap's next fire time,
-        but the sleep may not be registered yet when a settle returns, so the heap is read too. Other sleepers on
-        the clock (timers that sleep on it) are stepped to the same way.
+        The heap is read as well as the clock's sleepers because the scheduler's own sleep may not be registered
+        yet when a settle returns. Any sleeper on the clock is stepped to the same way.
         """
         candidates = [self._require_manual_clock().next_deadline()]
         if self.hassette._scheduler_service is not None:

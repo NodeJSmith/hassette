@@ -267,7 +267,6 @@ async def test_once_job_exhausts_after_firing() -> None:
         jobs = scheduler.list_jobs()
         assert any(j.name == "once_job" for j in jobs), "once_job should be registered"
 
-        # Set the time past the job's scheduled time
         job = next(j for j in jobs if j.name == "once_job")
         assert job.next_run is not None
         count = await harness.set_time(job.next_run.add(seconds=1))
@@ -291,7 +290,6 @@ async def test_after_job_exhausts_after_firing() -> None:
         jobs = scheduler.list_jobs()
         assert any(j.name == "after_job" for j in jobs), "after_job should be registered"
 
-        # Set the time past the job's scheduled time
         job = next(j for j in jobs if j.name == "after_job")
         assert job.next_run is not None
         count = await harness.set_time(job.next_run.add(seconds=1))

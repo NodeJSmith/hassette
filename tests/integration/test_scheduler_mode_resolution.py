@@ -58,7 +58,6 @@ async def test_run_in_with_mode_fires_exactly_once() -> None:
         job = next(j for j in jobs if j.name == "oneshot_mode_job")
         assert job.mode is ExecutionMode.PARALLEL, f"Expected PARALLEL, got {job.mode}"
 
-        # Set the time past the job's due time
         count = await harness.set_time(job.next_run.add(seconds=1))
         assert count == 1, f"Expected exactly 1 job dispatched, got {count}"
         assert harness.app.fired_count == 1, f"Expected fired_count=1, got {harness.app.fired_count}"

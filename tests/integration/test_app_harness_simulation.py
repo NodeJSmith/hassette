@@ -87,7 +87,7 @@ async def test_set_time_fires_a_due_job_and_returns_the_count():
 
 
 async def test_set_time_jump_fires_a_repeating_job_once():
-    """A jump past many periods fires each due job once, as production does after a stall (D5)."""
+    """A jump past many periods fires each due job once, as production does after a stall."""
     async with AppTestHarness(EveryMinuteApp, config={"instance_name": "tick"}, start=START) as harness:
         count = await harness.set_time(START.add(hours=1))
 
@@ -96,7 +96,7 @@ async def test_set_time_jump_fires_a_repeating_job_once():
 
 
 async def test_advance_time_steps_through_each_due_time():
-    """Advancing one hour over a 60 s job fires it 60 times (D5)."""
+    """Advancing one hour over a 60 s job fires it 60 times: advance_time stops at each due time."""
     async with AppTestHarness(EveryMinuteApp, config={"instance_name": "tick"}, start=START) as harness:
         count = await harness.advance_time(hours=1)
 
@@ -140,10 +140,9 @@ async def test_advance_waits_for_chained_work_due_now():
 
 
 async def test_firing_count_is_consistent_when_another_job_registers():
-    """Regression for the seam audit's scheduler race: serve() is the only consumer of the heap.
+    """serve() is the only consumer of the heap, so the count includes a job it fires after a kick.
 
-    Registering a second job kicks serve(); before, serve() could take the due job and the test-only
-    consumer then reported 0 (design/audits/2026-12-11-testing-milestone-seams/probes/scheduler_serve_race.py).
+    Registering a second job kicks serve(); the due job it then fires must still be counted.
     """
     async with AppTestHarness(DueInAMinuteApp, config={"instance_name": "probe"}, start=START) as harness:
         await harness.app.scheduler.run_in(harness.app.task, 3600, name="other")
@@ -212,7 +211,7 @@ async def test_now_raises_after_the_harness_exits():
 
 
 async def test_once_resolves_against_the_registration_time():
-    """A Once built outside any instance resolves its day when the job is scheduled (D9)."""
+    """A Once built outside any instance resolves its day when the job is scheduled, not when built."""
     trigger = Once(at="05:00")
     async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START, timezone=CHICAGO) as harness:
         job = await harness.app.scheduler.schedule(harness.app.daily_task, trigger, name="once")

@@ -122,7 +122,6 @@ async def test_trigger_error_runs_current_fire_then_completes_job() -> None:
             job = await get_job_by_name(harness, "bad_trigger_job")
             assert job.next_run is not None
 
-            # Move past the job's due time and dispatch it by hand
             await (await dispatch_at_fire_time(harness, job))
             await asyncio.sleep(0)
 
@@ -184,7 +183,6 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
         scheduler_service.enqueue_job = _racing_enqueue  # pyright: ignore[reportAttributeAccessIssue]
 
         try:
-            # Move past the job's due time and dispatch it by hand
             await (await dispatch_at_fire_time(harness, job))
             await asyncio.sleep(0)
         finally:
