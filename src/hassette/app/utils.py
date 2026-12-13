@@ -12,8 +12,8 @@ if typing.TYPE_CHECKING:
 def get_app_config_class(cls: type["App"]) -> type[AppConfig]:
     """Get the AppConfig type from an App subclass.
 
-    This function retrieves the AppConfig type from the class's __orig_bases__ attribute.
-    If no type is found, it returns the default class type of AppConfig.
+    This function walks the MRO and inspects each class's own `__orig_bases__`, returning the config class of
+    the nearest parametrised `App[...]` base. If no type is found, it returns the default class type of AppConfig.
 
     Args:
         cls: The subclass of App to inspect.
@@ -22,20 +22,23 @@ def get_app_config_class(cls: type["App"]) -> type[AppConfig]:
         The subclass of AppConfig for this app.
 
     Note:
-        `App.__init_subclass__` stores the result on `app_config_cls`, so the class variable always matches the
-        generic parameter.
+        `App.__init_subclass__` stores the result on `app_config_cls`, so the class variable matches the nearest
+        `App[...]` parameter in the MRO, including for subclasses that also list another generic base.
     """
     # house-lint: ignore-next[HSL002] - import cycle, see TYPE_CHECKING block above
     from hassette.app.app import App  # noqa: PLC0415
 
-    for base in getattr(cls, "__orig_bases__", ()):
-        origin = typing.get_origin(base)
-        if not origin or not issubclass(origin, App):
-            continue
+    # read each class's own __orig_bases__: a subclass listing any generic base gets its own tuple, which
+    # would hide the parent's App[...] entry from a plain getattr
+    for klass in cls.__mro__:
+        for base in klass.__dict__.get("__orig_bases__", ()):
+            origin = typing.get_origin(base)
+            if not origin or not issubclass(origin, App):
+                continue
 
-        for arg in getattr(base, "__args__", ()):
-            if isinstance(arg, type) and issubclass(arg, AppConfig):
-                return arg
+            for arg in getattr(base, "__args__", ()):
+                if isinstance(arg, type) and issubclass(arg, AppConfig):
+                    return arg
 
     # no AppConfig subclass found; fall back to the default
     return AppConfig
