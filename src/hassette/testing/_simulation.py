@@ -30,6 +30,7 @@ from hassette.testing._factories import (
     create_hassette_message_event,
     create_service_registered_event,
     create_state_change_event,
+    utc_stamp,
 )
 from hassette.testing.exceptions import DrainTimeout
 from hassette.types import Topic
@@ -760,17 +761,17 @@ class SimulationMixin:
 
 
 def stamp_after_stored(now: ZonedDateTime, stored: "HassStateDict | None") -> str:
-    """Return ``now`` as an ISO timestamp, moved to one microsecond after ``stored``'s ``last_updated`` if needed.
+    """Return ``now`` as a UTC ISO timestamp, moved to one microsecond after ``stored``'s ``last_updated`` if needed.
 
     A missing or unparseable stored stamp sets no floor.
 
     ``StateProxy`` and ``StateManager`` treat ``last_updated`` as the identity of a state's content, as Home
-    Assistant does, so each simulated change must carry a ``last_updated`` newer than the stored one.
+    Assistant does, so each simulated change must carry a ``last_updated`` newer than the stored one. The stamp
+    is UTC, as Home Assistant sends it, because ``StateProxy`` compares the strings and a local-offset stamp
+    sorts wrongly across a backward DST change.
     """
+    instant = now.to_instant()
     previous = date_utils.try_parse_iso(stored.get("last_updated")) if stored is not None else None
-    if previous is None:
-        return now.format_iso()
-    floor = previous.to_instant().add(microseconds=1)
-    if now.to_instant() >= floor:
-        return now.format_iso()
-    return floor.to_tz(now.tz_id).format_iso()
+    if previous is not None:
+        instant = max(instant, previous.to_instant().add(microseconds=1))
+    return utc_stamp(instant)

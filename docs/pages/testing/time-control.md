@@ -60,7 +60,11 @@ To test what a job does after an hour of normal running, use `advance_time`. To 
 
 `simulate_state_change` and `simulate_attribute_change` stamp the new state's `last_updated` with the clock's time. Repeated changes to one entity need no `advance_time` between them. When the clock hasn't moved past the entity's last stamp, the new state gets a stamp one microsecond later. Hassette treats a state no newer than the stored one as already seen, so each change needs a newer stamp to replace the last.
 
-`simulate_event` sends an event exactly as built, without that adjustment. Two events for one entity built with `create_state_change_event` at the same clock time carry the same `last_updated`, and the second is dropped. Send repeated changes with `simulate_state_change`, pass each event its own `timestamp=`, or advance the clock between them.
+`simulate_event` sends an event exactly as built, without that adjustment.
+
+!!! warning "Hand-built events at the same clock time collide"
+
+    Two events for one entity built with `create_state_change_event` at the same clock time carry the same `last_updated`, and Hassette drops the second. Send repeated changes with `simulate_state_change`, pass each event its own `timestamp=`, or advance the clock between them. Write a hand-built `timestamp=` in Home Assistant's format, UTC with microseconds (`2026-11-01T05:00:01.000000+00:00`). Hassette compares these stamps as text, so any other format can sort out of order against the harness's own stamps.
 
 ## Migrating from `freeze_time` and `trigger_due_jobs`
 

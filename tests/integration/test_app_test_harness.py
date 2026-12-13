@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from hassette_wire import ResourceStatus
-from whenever import ZonedDateTime
+from whenever import Instant, ZonedDateTime
 
 from hassette import D
 from hassette.app.app import App
@@ -180,6 +180,27 @@ async def test_consecutive_simulated_changes_apply_without_advancing_time():
         assert state.value == "3"
         assert harness.require_harness().state_proxy.states["sensor.test"].get("attributes") == {"unit": "W"}
         assert len(harness.app.handler_calls) == 2  # the attribute-only change doesn't match changed=True
+
+
+async def test_simulated_changes_across_a_backward_dst_change_still_apply():
+    """Stamps are UTC, as Home Assistant sends them, so string order matches time order across a fall-back.
+
+    ``StateProxy`` compares ``last_updated`` as strings. In America/New_York the clocks go back at 06:00 UTC on
+    2026-11-01, so a local-offset stamp of ``01:00:01-05:00`` would sort before the earlier ``01:59:59-04:00``.
+    """
+    before_fall_back = Instant.from_utc(2026, 11, 1, 5, 59, 59)
+    async with AppTestHarness(
+        SensorApp, config={"instance_name": "sensor_app"}, start=before_fall_back, timezone="America/New_York"
+    ) as harness:
+        await harness.simulate_state_change("sensor.test", old_value="1", new_value="2")
+        await harness.set_time(Instant.from_utc(2026, 11, 1, 6, 0, 2).to_tz("America/New_York"))
+        await harness.simulate_state_change("sensor.test", old_value="2", new_value="3")
+
+        stored = harness.require_harness().state_proxy.states["sensor.test"]
+        assert stored["state"] == "3"
+        last_updated = stored.get("last_updated")
+        assert last_updated is not None
+        assert last_updated.endswith("+00:00")
 
 
 async def test_simulate_event_sends_hand_built_events_unchanged_so_equal_stamps_collide():

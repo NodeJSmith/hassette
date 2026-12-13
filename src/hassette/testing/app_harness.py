@@ -481,7 +481,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         """Seed an entity's state in the StateProxy.
 
         Uses make_state_dict() internally with a past sentinel timestamp
-        (1970-01-01T00:00:00Z) for ``last_updated``. ``StateProxy`` only accepts a
+        (1970-01-01T00:00:00+00:00) for ``last_updated``. ``StateProxy`` only accepts a
         state-change event whose ``last_updated`` is newer than the cached one, so the
         epoch timestamp lets any later ``simulate_state_change`` for the same entity
         replace the seeded state (each simulated change then stamps itself past the

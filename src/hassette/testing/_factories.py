@@ -14,6 +14,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
+from whenever import Instant
+
 import hassette.utils.date_utils as date_utils
 from hassette.clock import Clock
 from hassette.conversion import STATE_REGISTRY
@@ -39,17 +41,26 @@ def new_context() -> "HassContextDict":
     return {"id": str(uuid4()), "parent_id": None, "user_id": None}
 
 
+def utc_stamp(instant: Instant) -> str:
+    """Format ``instant`` the way Home Assistant stamps ``last_updated``: UTC, fixed six-digit microseconds.
+
+    ``StateProxy`` compares ``last_updated`` strings, which order by time only when every stamp shares one
+    offset. Home Assistant always sends ``+00:00``, so every harness stamp does too, whatever the clock's zone.
+    """
+    return instant.to_fixed_offset().format_iso(unit="microsecond")
+
+
 def default_timestamp() -> str:
-    """Return the default ISO timestamp for a factory-built state or event.
+    """Return the default UTC ISO timestamp (see ``utc_stamp``) for a factory-built state or event.
 
     Reads the harness clock when a ``Hassette`` instance is in context. Without one (a factory called
-    standalone) it falls back to wall time in the system timezone, read through the same ``Clock`` class
-    production uses. This is the one place that falls back; production reads of ``date_utils.now()`` raise.
+    standalone) it falls back to wall time, read through the same ``Clock`` class production uses. This is the
+    one place that falls back; production reads of ``date_utils.now()`` raise.
     """
     try:
-        return date_utils.now().format_iso()
+        return utc_stamp(date_utils.now().to_instant())
     except HassetteNotInitializedError:
-        return Clock().now().format_iso()
+        return utc_stamp(Clock().now().to_instant())
 
 
 def create_hass_event(event_type: str, data: dict[str, Any], *, time_fired: str | None = None) -> Any:
