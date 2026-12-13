@@ -1,7 +1,7 @@
 # Design: Stop treating `last_updated` as the identity of a state
 
 **Date:** 2026-12-12
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4765, #1517
 **Prior art:** design/research/2026-12-02-state-cache-before-dispatch/prior-art.md
@@ -135,6 +135,8 @@ The B mutation case: a raw-event handler or a `get_state`/`get_domain_states` ca
 **Reversibility:** easy (private cache internals; `CacheValue` is in the `.pyi` stub but isn't exported)
 **Ratified:** Chose B (source-dict identity, then a frozen-content compare that re-points the cache at the incoming dict) over content-only and stamp-plus-state, to keep reads O(1) between syncs without trusting the stamp, accepting one deepfreeze per entity after each sync, a stale model if a handler or `get_state`/`get_domain_states` caller mutates the shared dict in place, and a model-cache entry (model, frozen copy, last source dict) for every entity id ever read until restart.
 
+**Build note (2026-12-13, ship-time challenge):** the periodic poll (`state_proxy_poll_interval_seconds`) is a full sync, so every stored dict is replaced each poll and the first read of each entity after it, per view, takes the content path; an entity whose `last_reported` moved converts again. Accepted (challenge Finding 1). The content compare now uses the held source dict (`cached.source == state`) and `CacheValue.frozen_state` is gone (Finding 2): under the never-mutated rule the two compares agree, and the dropped copy guarded only a corner of the mutation hazard D3 already accepts. `HassetteHarness.seed_state` now deep-copies its argument (Finding 3), so "a new dict for every seed" holds for direct `seed_state` callers too.
+
 ### D4: What `last_updated` do the harness's seeded and simulated states carry once no comparison needs it?
 
 **Situation:**
@@ -177,7 +179,7 @@ With D1, none of these stamps affect whether a state applies. They only change w
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - `set_state` and the bus `seed()` read the stamp from `harness.clock` explicitly instead of relying on `make_state_dict`'s default: the default reads the active Hassette context, which a test body need not have, and the explicit read pins the stamp to the harness clock D4 names.
