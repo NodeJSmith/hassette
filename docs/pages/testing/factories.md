@@ -90,7 +90,7 @@ The result is a `LightState` with `value` set to `True` and `attributes.brightne
 
 ## Event Factories
 
-Event factories build typed event objects for direct bus dispatch. Most tests call `harness.simulate_state_change()` or `harness.simulate_call_service()` instead. These factories cover tests that bypass `simulate_*` and exercise lower-level bus methods.
+Event factories build typed event objects for direct bus dispatch. Most tests call `harness.simulate_state_change()` or `harness.simulate_call_service()` instead. [`harness.simulate_event(event)`](harness.md#arbitrary-events) sends a factory-built event through the bus and drains its handlers. Tests use it for shapes the `simulate_*` helpers don't build, such as a state change with a hand-picked `timestamp=`.
 
 ### `create_state_change_event`
 
