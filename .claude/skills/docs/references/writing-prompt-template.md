@@ -38,6 +38,9 @@ Follow this outline exactly:
 
 {{outline}}
 
+The `**Answers:**` lines and the Reader questions are notes for you: don't
+copy them into the page or turn the questions into an FAQ section.
+
 ## Snippet files to create
 
 All code examples must be in snippet files, included via
@@ -206,10 +209,12 @@ for Home Assistant automations. The page is a {{page_type}} page
 ("{{page_title}}"). Find voice violations, technical inaccuracies, and suggest
 concrete improvements.
 
-Read the page at {{page_path}}.
-
 Reader questions for this page: {{reader_questions}}
-If none are given, derive them from the page's job and the personas (new user, operator, debugging).
+If none are given, derive them from the page's job and the personas (new user,
+operator, debugging) before you read the page, so the questions don't mirror
+its sections.
+
+Read the page at {{page_path}}.
 
 ## Voice Audit Checklist (apply every item)
 
@@ -227,12 +232,11 @@ If none are given, derive them from the page's job and the personas (new user, o
 ### Section necessity
 Flag as MUST FIX:
 - A section that serves none of the reader questions above, when you also
-  can't name another real question a reader of this page would bring that it
-  answers. Report the question set you checked against and why the section
+  can't name another question an app author would bring while building,
+  running, or debugging an app that it answers. Report the question set you checked against and why the section
   serves none.
 - A section that restates another section on the same page: a reader who has
-  read the other section learns nothing new from this one. A walkthrough of
-  an example or an index page's list of its children is not a restatement.
+  read the other section learns nothing new from this one.
 
 ### Symbol accuracy
 For every method, parameter, or class the page references, verify it exists

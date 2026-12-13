@@ -66,7 +66,7 @@ If the args are ambiguous (e.g., "outline and then write"), default to full pipe
 - Nav placement in `mkdocs.yml`
 - Whether existing pages need updates alongside new ones
 
-Drop any page whose reader isn't an app author building, running, or debugging an app (see the Audience section of `.claude/rules/doc-rules.md`).
+Drop any page whose reader isn't an app author building, running, or debugging an app (see the Audience section of `.claude/rules/doc-rules.md`). List each dropped page and where its material goes in the confirmation, so a page `design-completeness.md` requires can't vanish silently.
 
 Present the page list via AskUserQuestion for confirmation before proceeding, regardless of page count.
 
@@ -111,7 +111,7 @@ Answer these five questions (from the Diataxis + JTBD framework). Draw the answe
 - Linked from: <pages that link here>
 ```
 
-A question no section answers is a gap; a section with no question is cut. The `**Answers:**` lines are notes for the outline: the writer gets them for context but doesn't copy them into the page.
+A question no section answers is a gap.
 
 For rewrites, note what changes from the existing page and why.
 
@@ -121,7 +121,7 @@ When rewriting troubleshooting, operating, or migration pages, extract every log
 
 ### Present outlines for approval
 
-Show outlines to the user. For 1-2 pages, present inline. For 3+, summarize with one-line descriptions and offer to show any outline in detail.
+Show outlines to the user, including each page's Reader questions: they are the only human check that the questions came from readers, not from the code. For 1-2 pages, present inline. For 3+, summarize with a one-line description and the question list per page, and offer to show any outline in detail.
 
 If in **outline only** mode, stop here.
 
