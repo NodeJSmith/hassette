@@ -114,6 +114,8 @@ This context manager installs a collecting sink, restores the previous sink on e
 
 The sink keeps the owning resource next to each exception, so a harness can filter failures by owner before raising.
 
+`run_app` belongs in a custom harness's own test helpers. That harness builds the app and drives its lifecycle itself, so it calls `initialize()` and `shutdown()` directly. Tests built on `AppTestHarness` skip all of this. That harness is already the sink and raises collected failures at exit ([Failures at Exit](../../testing/harness.md#failures-at-exit)).
+
 ## Shutdown
 
 Shutdown cancels the bucket's tasks repeatedly until none remain, so a task created while the bucket is still stopping is swept as well. The wait is bounded by `task_cancellation_timeout_seconds` (default: 5s, or 10s in dev mode; configurable in [global settings](../configuration/index.md)). A shutdown hook can create and await tasks like any other hook.
