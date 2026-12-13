@@ -1,9 +1,15 @@
 # Internals
 
 !!! note "For contributors"
-    This page explains how Hassette is put together, for people working on Hassette itself or writing a custom `Service`. App authors don't need it to build automations. It describes the shape of the system, not a stable API. Implementation details change between releases, and the source under `src/hassette/core/` and `src/hassette/resources/` is the authority.
+    This page explains how Hassette is put together. It's for people working on Hassette itself or writing a custom `Service`. A `Service` is a component that runs a background loop for the life of the process. App authors don't need this page to build automations. It describes the shape of the system, not a stable API. Implementation details change between releases. The source under `src/hassette/core/` and `src/hassette/resources/` is the authority.
 
-Hassette is a tree of long-running services that share one event loop. A few services talk to Home Assistant, a few dispatch events and jobs, and the rest record telemetry and serve the web UI. Apps sit on top of that tree and reach it only through the five handles each app gets: `Bus`, `Scheduler`, `Api`, `StateManager`, and `Integration`.
+Hassette is a tree of long-running services that share one event loop. A few services talk to Home Assistant, a few dispatch events and jobs, and the rest record telemetry and serve the web UI. Apps sit on top of that tree and reach it only through five handles each app gets:
+
+- [`Bus`](../core-concepts/bus/index.md) subscribes the app's handlers to events.
+- [`Scheduler`](../core-concepts/scheduler/index.md) runs the app's jobs at set times or intervals.
+- [`Api`](../core-concepts/api/index.md) calls Home Assistant's REST and WebSocket APIs.
+- [`StateManager`](../core-concepts/states/index.md) reads typed entity states from a shared cache.
+- [`Integration`](../core-concepts/apps/integration-entities.md) declares entities that Home Assistant shows for the app.
 
 ## Event Pipeline
 
@@ -68,7 +74,7 @@ Outbound calls go through the app's [Api][hassette.api.api.Api] handle. Single-e
 
 Every framework component is a [`Resource`][hassette.resources.base.Resource]: Hassette initializes it, tracks its status, and shuts it down. A [`Service`][hassette.resources.service.Service] is a Resource with a `serve()` loop that runs for the life of the process.
 
-A service names the services it needs in a `depends_on` class attribute. Hassette sorts the services into waves from those declarations. `DatabaseService` starts first, alone, so session tracking exists before anything else runs. Each later wave starts concurrently, and the next wave waits until every member of the current one has initialized and signaled readiness.
+A service names the services it needs in a `depends_on` class attribute. Hassette sorts the services into waves from those declarations. `DatabaseService` starts first, alone, so session tracking exists before anything else runs. The services in each later wave start concurrently. The next wave waits until every member of the current one has initialized and signaled readiness.
 
 ```mermaid
 graph BT
@@ -122,13 +128,13 @@ graph BT
     AH --> ABC
     WEB --> RQS & TQS & SCHED
 
-    style dbwave fill:#f0f6ff,stroke:#6688cc
-    style wave0 fill:#e8f0ff,stroke:#6688cc
-    style wave1 fill:#dde8f8,stroke:#6688cc
-    style wave2 fill:#d0e0f0,stroke:#6688cc
-    style wave3 fill:#c4d8e8,stroke:#6688cc
-    style wave4 fill:#b8d0e0,stroke:#6688cc
-    style wave5 fill:#acc8d8,stroke:#6688cc
+    style dbwave fill:#fff0e8,stroke:#cc8844
+    style wave0 fill:#fff0e8,stroke:#cc8844
+    style wave1 fill:#fff0e8,stroke:#cc8844
+    style wave2 fill:#fff0e8,stroke:#cc8844
+    style wave3 fill:#fff0e8,stroke:#cc8844
+    style wave4 fill:#fff0e8,stroke:#cc8844
+    style wave5 fill:#fff0e8,stroke:#cc8844
 ```
 
 [`startup_timeout_seconds`](../operating/index.md#startup-and-shutdown-timeouts) bounds each wave. The database's wave also gets `migration_timeout_seconds` from `[hassette.database]` on top, so a slow migration can finish. A service that fails to start, or a wave that runs past its timeout, fails startup. Hassette then exits and names each failed service. Shutdown runs the waves in reverse, so `WebApiService` and `AppHandler` stop first. A final stage then stops the database and, last of all, the thread pool behind synchronous handlers.
@@ -183,6 +189,9 @@ stateDiagram-v2
     CRASHED --> STOPPING : shutdown()
     FAILED --> STOPPING : shutdown()
     STOPPED --> [*]
+
+    classDef error fill:#ffe8e8,stroke:#cc6666
+    class FAILED, CRASHED error
 ```
 
 - `STARTING` covers the lifecycle hooks and the initialization of the resource's children.
@@ -236,7 +245,7 @@ graph TD
 
 Each handle is a thin wrapper that owns only its app's registrations. When an app stops, its `Bus` removes its listeners from `BusService` and its `Scheduler` removes its jobs from `SchedulerService`. The shared services keep running for every other app.
 
-Apps start later than the services. `AppHandler` holds every app back until Home Assistant is connected and `StateProxy` has loaded its first full snapshot of states. `on_initialize` therefore always sees a populated cache. A later disconnect doesn't stop running apps. The cache goes stale and refreshes on reconnect. [Apps — Lifecycle](../core-concepts/apps/lifecycle.md) covers the hooks an app implements.
+Apps start later than the services. `AppHandler` holds every app back until Home Assistant is connected. It also waits for `StateProxy` to load its first full snapshot of states. `on_initialize` therefore always sees a populated cache. A later disconnect doesn't stop running apps. The cache goes stale and refreshes on reconnect. [Apps — Lifecycle](../core-concepts/apps/lifecycle.md) covers the hooks an app implements.
 
 ## Next Steps
 
