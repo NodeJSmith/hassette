@@ -1,8 +1,8 @@
 {
  "slug": "doc-g",
  "questions": 13,
- "full_score": 9.5,
- "budget_score": 9.5,
+ "full_score": 9.0,
+ "budget_score": 9.0,
  "budget_lost": [],
  "sections": [
   {
@@ -51,10 +51,10 @@
     "q8",
     "q11"
    ],
-   "survived": [
+   "survived": [],
+   "full_page_unanswered": [
     "q12"
-   ],
-   "full_page_unanswered": []
+   ]
   },
   {
    "section": "`on_attribute_change(entity_id, attr)`",
@@ -67,10 +67,11 @@
    "broke": [],
    "survived": [
     "q3",
-    "q8",
-    "q12"
+    "q8"
    ],
-   "full_page_unanswered": []
+   "full_page_unanswered": [
+    "q12"
+   ]
   },
   {
    "section": "`wait_for(topic)`",
