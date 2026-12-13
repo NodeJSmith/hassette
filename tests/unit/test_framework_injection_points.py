@@ -286,13 +286,16 @@ class TestHarnessSeedState:
         await harness.seed_state("light.kitchen", state_dict)
         first = proxy.states["light.kitchen"]  # pyright: ignore[reportAttributeAccessIssue]
         state_dict["state"] = "off"
+        state_dict["attributes"]["brightness"] = 10
 
         assert first["state"] == "on"
+        assert first["attributes"]["brightness"] == 255
 
         await harness.seed_state("light.kitchen", state_dict)
 
         second = proxy.states["light.kitchen"]  # pyright: ignore[reportAttributeAccessIssue]
         assert second["state"] == "off"
+        assert second["attributes"]["brightness"] == 10
         assert second is not first
 
     async def test_harness_seed_state_overwrites_existing(self, tmp_path: Path) -> None:
