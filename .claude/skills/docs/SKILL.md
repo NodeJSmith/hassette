@@ -149,7 +149,7 @@ For batches of 3+ pages in the same section, dispatch writer subagents in parall
 Send each written page to an **Opus** reviewer subagent using the reviewer prompt from `references/writing-prompt-template.md`. Fill `{{page_type_checklist}}` with the matching page-type checklist from the same file, and `{{reader_questions}}` with the page outline's **Reader questions** block.
 
 **Fix loop:**
-1. Apply MUST FIX items. Re-review if any were found.
+1. Apply MUST FIX items. Re-review if any were found. When a flagged section maps to a reader question in the approved outline, the writer drifted: rewrite it to answer that question rather than cutting it.
 2. Apply SHOULD FIX items where they improve the page.
 3. Note CONSIDER items but don't act unless clearly better.
 4. Max 2 review iterations per page.
