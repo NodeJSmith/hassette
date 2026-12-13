@@ -1,0 +1,144 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "App Store",
+   "words": 100
+  },
+  {
+   "index": 1,
+   "title": "Basic Usage",
+   "words": 145
+  },
+  {
+   "index": 2,
+   "title": "Instance-Scoped Directories",
+   "words": 348
+  },
+  {
+   "index": 3,
+   "title": "Lazy Population with `get_or_set`",
+   "words": 148
+  },
+  {
+   "index": 4,
+   "title": "TTL and Expiration",
+   "words": 213
+  },
+  {
+   "index": 5,
+   "title": "Synchronous Access",
+   "words": 70
+  },
+  {
+   "index": 6,
+   "title": "What Can Be Stored",
+   "words": 537
+  },
+  {
+   "index": 7,
+   "title": "How Reads Are Typed",
+   "words": 244
+  },
+  {
+   "index": 8,
+   "title": "Testing Apps That Use the Store",
+   "words": 143
+  },
+  {
+   "index": 9,
+   "title": "Unreadable Values",
+   "words": 67
+  },
+  {
+   "index": 10,
+   "title": "Damaged or Newer Store Files",
+   "words": 172
+  },
+  {
+   "index": 11,
+   "title": "Verify It Works",
+   "words": 127
+  },
+  {
+   "index": 12,
+   "title": "See Also",
+   "words": 29
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-a-s01",
+   "section": "Basic Usage",
+   "words": 145,
+   "questions": [
+    "q2",
+    "q12"
+   ]
+  },
+  {
+   "job": "doc-a-s02",
+   "section": "Instance-Scoped Directories",
+   "words": 348,
+   "questions": [
+    "q3",
+    "q5",
+    "q6"
+   ]
+  },
+  {
+   "job": "doc-a-s04",
+   "section": "TTL and Expiration",
+   "words": 213,
+   "questions": [
+    "q4",
+    "q9"
+   ]
+  },
+  {
+   "job": "doc-a-s05",
+   "section": "Synchronous Access",
+   "words": 70,
+   "questions": [
+    "q2"
+   ]
+  },
+  {
+   "job": "doc-a-s06",
+   "section": "What Can Be Stored",
+   "words": 537,
+   "questions": [
+    "q1",
+    "q8",
+    "q9",
+    "q11"
+   ]
+  },
+  {
+   "job": "doc-a-s09",
+   "section": "Unreadable Values",
+   "words": 67,
+   "questions": [
+    "q8"
+   ]
+  },
+  {
+   "job": "doc-a-s10",
+   "section": "Damaged or Newer Store Files",
+   "words": 172,
+   "questions": [
+    "q7",
+    "q12"
+   ]
+  },
+  {
+   "job": "doc-a-s12",
+   "section": "See Also",
+   "words": 29,
+   "questions": [
+    "q3"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}

@@ -11,6 +11,9 @@ the longest. The words go into how much each page covers, not into padding insid
 say whether that coverage is needed; that's the question for step 2 (the deletion test), aimed at the pages and
 sections listed under "Where to aim step 2".
 
+**Step 2 is done:** see `step2/README.md`. Long pages mostly buy coverage of what readers ask; the excess is a
+handful of specific sections, listed there.
+
 ## Method
 
 Six corpora: hassette and the peers from CLAUDE.md that publish docs (AppDaemon, pyscript, NetDaemon, Node-RED),

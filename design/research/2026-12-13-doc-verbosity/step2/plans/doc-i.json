@@ -1,0 +1,148 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "Concurrency and async / await { #concurrency-and-async-await }",
+   "words": 28
+  },
+  {
+   "index": 1,
+   "title": "In a hurry? { #in-a-hurry }",
+   "words": 239
+  },
+  {
+   "index": 2,
+   "title": "Technical Details { #technical-details }",
+   "words": 43
+  },
+  {
+   "index": 3,
+   "title": "Asynchronous Code { #asynchronous-code }",
+   "words": 405
+  },
+  {
+   "index": 4,
+   "title": "Concurrency and Burgers { #concurrency-and-burgers }",
+   "words": 60
+  },
+  {
+   "index": 5,
+   "title": "Concurrent Burgers { #concurrent-burgers }",
+   "words": 580
+  },
+  {
+   "index": 6,
+   "title": "Parallel Burgers { #parallel-burgers }",
+   "words": 468
+  },
+  {
+   "index": 7,
+   "title": "Burger Conclusion { #burger-conclusion }",
+   "words": 186
+  },
+  {
+   "index": 8,
+   "title": "Is concurrency better than parallelism? { #is-concurrency-better-than-parallelism }",
+   "words": 388
+  },
+  {
+   "index": 9,
+   "title": "Concurrency + Parallelism: Web + Machine Learning { #concurrency-parallelism-web-machine-learning }",
+   "words": 112
+  },
+  {
+   "index": 10,
+   "title": "`async` and `await` { #async-and-await }",
+   "words": 308
+  },
+  {
+   "index": 11,
+   "title": "More technical details { #more-technical-details }",
+   "words": 120
+  },
+  {
+   "index": 12,
+   "title": "Write your own async code { #write-your-own-async-code }",
+   "words": 142
+  },
+  {
+   "index": 13,
+   "title": "Other forms of asynchronous code { #other-forms-of-asynchronous-code }",
+   "words": 106
+  },
+  {
+   "index": 14,
+   "title": "Coroutines { #coroutines }",
+   "words": 90
+  },
+  {
+   "index": 15,
+   "title": "Conclusion { #conclusion }",
+   "words": 55
+  },
+  {
+   "index": 16,
+   "title": "Very Technical Details { #very-technical-details }",
+   "words": 50
+  },
+  {
+   "index": 17,
+   "title": "Path operation functions { #path-operation-functions }",
+   "words": 141
+  },
+  {
+   "index": 18,
+   "title": "Dependencies { #dependencies }",
+   "words": 29
+  },
+  {
+   "index": 19,
+   "title": "Sub-dependencies { #sub-dependencies }",
+   "words": 60
+  },
+  {
+   "index": 20,
+   "title": "Other utility functions { #other-utility-functions }",
+   "words": 131
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-i-s01",
+   "section": "In a hurry? { #in-a-hurry }",
+   "words": 239,
+   "questions": [
+    "q7"
+   ]
+  },
+  {
+   "job": "doc-i-s17",
+   "section": "Path operation functions { #path-operation-functions }",
+   "words": 141,
+   "questions": [
+    "q1",
+    "q4",
+    "q9",
+    "q10"
+   ]
+  },
+  {
+   "job": "doc-i-s18",
+   "section": "Dependencies { #dependencies }",
+   "words": 29,
+   "questions": [
+    "q2",
+    "q10"
+   ]
+  },
+  {
+   "job": "doc-i-s19",
+   "section": "Sub-dependencies { #sub-dependencies }",
+   "words": 60,
+   "questions": [
+    "q12"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}

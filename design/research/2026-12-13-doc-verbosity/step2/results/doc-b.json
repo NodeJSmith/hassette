@@ -1,0 +1,109 @@
+{
+ "slug": "doc-b",
+ "questions": 11,
+ "full_score": 3.0,
+ "budget_score": 3.0,
+ "budget_lost": [],
+ "sections": [
+  {
+   "section": "Context scopes",
+   "words": 223,
+   "relied_on_by": [
+    "q3",
+    "q11"
+   ],
+   "broke": [
+    "q3"
+   ],
+   "survived": [],
+   "full_page_unanswered": [
+    "q11"
+   ]
+  },
+  {
+   "section": "Context stores",
+   "words": 79,
+   "relied_on_by": [
+    "q1"
+   ],
+   "broke": [],
+   "survived": [
+    "q1"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Saving context data to the file-system",
+   "words": 113,
+   "relied_on_by": [
+    "q1",
+    "q4",
+    "q5"
+   ],
+   "broke": [
+    "q1",
+    "q4",
+    "q5"
+   ],
+   "survived": [],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Using multiple context stores",
+   "words": 153,
+   "relied_on_by": [
+    "q1",
+    "q9"
+   ],
+   "broke": [],
+   "survived": [
+    "q1"
+   ],
+   "full_page_unanswered": [
+    "q9"
+   ]
+  },
+  {
+   "section": "Using context in a flow",
+   "words": 107,
+   "relied_on_by": [
+    "q2"
+   ],
+   "broke": [],
+   "survived": [],
+   "full_page_unanswered": [
+    "q2"
+   ]
+  },
+  {
+   "section": "Using context in a Function node",
+   "words": 20,
+   "relied_on_by": [
+    "q2"
+   ],
+   "broke": [],
+   "survived": [],
+   "full_page_unanswered": [
+    "q2"
+   ]
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "(intro)",
+   "words": 23
+  },
+  {
+   "section": "What is context?",
+   "words": 31
+  },
+  {
+   "section": "Using context in a custom node",
+   "words": 20
+  },
+  {
+   "section": "Deleting context from the file store",
+   "words": 25
+  }
+ ]
+}

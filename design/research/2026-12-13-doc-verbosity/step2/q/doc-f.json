@@ -1,0 +1,90 @@
+[
+ {
+  "id": "q1",
+  "persona": "new",
+  "question": "I just started Hassette and my app calls time.sleep(5) inside an async handler. Will I get a warning in a production (non-dev_mode) install with default config, and what kind of warning is it?",
+  "answer": "Tier 1, the always-on loop watchdog, detects the stall (lag over 0.1s) and records it, but the first stall from a given call site is only logged at DEBUG; a repeat stall from the same location emits a HassetteBlockingIOWarning (exported from hassette) once the loop recovers. Tier 2, the call-site interception that catches time.sleep before it runs, installs only in dev_mode by default (or if deep_detection_enabled=true or allow_deep_detection_in_prod=true). Default behavior is 'warn'.",
+  "evidence": "src/hassette/config/models.py:610-645; src/hassette/core/block_io_guard.py:160-174; src/hassette/core/loop_watchdog.py:1-40; src/hassette/__init__.py:23,69; src/hassette/core/loop_watchdog.py:470-472 (first sighting logs DEBUG and returns; repeat warns)",
+  "source": "persona: new user"
+ },
+ {
+  "id": "q2",
+  "persona": "new",
+  "question": "Which specific calls does the call-site (Tier 2) detector intercept?",
+  "answer": "builtins.open, time.sleep, os.listdir, os.scandir, os.walk, glob.glob, and socket.socket.connect/recv/send. Other blocking work (CPU-bound loops, other libraries) is only caught by the Tier 1 watchdog as a loop stall.",
+  "evidence": "src/hassette/core/block_io_guard.py:52-67",
+  "source": "persona: new user"
+ },
+ {
+  "id": "q3",
+  "persona": "new",
+  "question": "How do I make my app's blocking call stop stalling the loop instead of just silencing the warning?",
+  "answer": "Run the sync function in a worker thread with `await self.task_bucket.run_in_thread(fn, *args)`. Worker-thread calls aren't on the loop thread, so Tier 2 wrappers pass them through and the Tier 1 heartbeat isn't starved. (Real apps in hautomate do this, e.g. car_status.py.)",
+  "evidence": "src/hassette/task_bucket/task_bucket.py:232; src/hassette/core/block_io_guard.py:229; hautomate/src/hautomate/car_status.py:131",
+  "source": "persona: new user; hautomate workaround"
+ },
+ {
+  "id": "q4",
+  "persona": "operator",
+  "question": "How do I turn off blocking-call reporting for just one app that I know blocks, and what happens to its events?",
+  "answer": "Set `blocking_io_behavior = \"ignore\"` on that app's AppConfig (in the app's config table), overriding the global `blocking_io.behavior`. With 'ignore' there is no warning and no blocking_events row is written, so nothing shows in the CLI/UI for it.",
+  "evidence": "src/hassette/app/app_config.py:91-96; src/hassette/core/block_io_guard.py:73-103; src/hassette/types/enums.py:58-62; src/hassette/core/loop_watchdog.py:445-449",
+  "source": "persona: operator"
+ },
+ {
+  "id": "q5",
+  "persona": "operator",
+  "question": "How long are blocking events kept, and which setting controls it?",
+  "answer": "blocking_events rows are age-pruned by `database.retention_days` (also subject to the size failsafe, labeled 'blocking events'). They are not tied to log_retention_days.",
+  "evidence": "src/hassette/core/retention_targets.py:122-128",
+  "source": "persona: operator"
+ },
+ {
+  "id": "q6",
+  "persona": "operator",
+  "question": "Do the repeat-count and duration thresholds persist across restarts? I want fewer one-off stall reports.",
+  "answer": "Thresholds are config: `blocking_io.lag_threshold_seconds` (default 0.1s) sets the minimum stall; `blocking_io.min_events` (default 2) hides Tier 1 findings with fewer events at one call site (Tier 2 findings are never gated). Separately, the watchdog's 'first stall from a place logs at DEBUG, repeats warn' seen-set is in memory only and resets on restart.",
+  "evidence": "src/hassette/config/models.py:620-627; src/hassette/core/telemetry/blocking_findings.py:131-148; src/hassette/core/loop_watchdog.py:25-31",
+  "source": "persona: operator"
+ },
+ {
+  "id": "q7",
+  "persona": "debug",
+  "question": "I set behavior to 'error' but my app wasn't interrupted and the stall still happened. Why?",
+  "answer": "Nothing raises on its own: 'error' only makes the warning escalatable, and escalation needs you to install a warnings filter (filterwarnings('error', ...) / -W error). Even then it only raises at the call site for Tier 2 (before the primitive runs). Tier 1 is warn-after on a daemon thread, which suppresses the escalation, so a stall can't be interrupted.",
+  "evidence": "src/hassette/types/enums.py:67-79; src/hassette/core/loop_watchdog.py:474-479",
+  "source": "persona: debug"
+ },
+ {
+  "id": "q8",
+  "persona": "debug",
+  "question": "The log says a stall happened but I saw no warning in the logs for a one-off 300ms freeze. Where did it go?",
+  "answer": "The first attributed stall from a given call site is logged at DEBUG (and still persisted); a repeat from the same place emits the warning. The `hassette blocking` CLI also hides Tier 1 findings with fewer than min_events (default 2) events.",
+  "evidence": "src/hassette/core/loop_watchdog.py:25-31,468-472; src/hassette/config/models.py:624-627",
+  "source": "persona: debug"
+ },
+ {
+  "id": "q9",
+  "persona": "debug",
+  "question": "A time.sleep inside run_in_thread / a sync handler on a worker thread isn't flagged. Is detection broken?",
+  "answer": "No. Tier 2 wrappers only act when the calling thread is the loop thread; worker-thread calls pass through. Tier 1 only measures loop heartbeat starvation, which worker threads can't cause.",
+  "evidence": "src/hassette/core/block_io_guard.py:229; src/hassette/core/loop_watchdog.py:1-30",
+  "source": "persona: debug"
+ },
+ {
+  "id": "q10",
+  "persona": "real",
+  "question": "The CLI shows blocking stalls with no app credited, with a Reason of 'displaced' or 'framework'. What do those mean and can my app fix them?",
+  "answer": "Unattributed stalls: 'framework' means no app task was running (e.g. loop idle or framework callback); 'displaced' means a different execution held the marker while another execution froze the loop, so the marker's app isn't blamed. App_key is withheld in both; `hassette blocking` lists them under 'Loop stalls credited to no app' with an 'App code in stack' column. Example: json.loads of large get_states payloads in the websocket receive path shows as displaced.",
+  "evidence": "src/hassette/core/loop_watchdog.py:60-70,339-365; src/hassette/cli/commands/blocking.py:97-122; src/hassette/web/routes/telemetry.py:234-240",
+  "source": "https://github.com/NodeJSmith/hassette/issues/2521"
+ },
+ {
+  "id": "q11",
+  "persona": "real",
+  "question": "Can I disable the Tier 1 watchdog entirely, and how do the dev/prod switches for Tier 2 combine?",
+  "answer": "Yes: `blocking_io.watchdog_enabled = false` (default true) stops it from being created. For Tier 2: explicit deep_detection_enabled=false always wins; otherwise dev_mode turns it on; in prod it needs deep_detection_enabled=true or allow_deep_detection_in_prod=true.",
+  "evidence": "src/hassette/core/core.py:349; src/hassette/core/block_io_guard.py:160-174; src/hassette/config/models.py:617,633-645",
+  "source": "https://github.com/NodeJSmith/hassette/issues/2698"
+ }
+]

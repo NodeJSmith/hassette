@@ -1,0 +1,174 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "Operating Hassette",
+   "words": 72
+  },
+  {
+   "index": 1,
+   "title": "WebSocket Reconnection",
+   "words": 67
+  },
+  {
+   "index": 2,
+   "title": "How fast Hassette reconnects",
+   "words": 119
+  },
+  {
+   "index": 3,
+   "title": "Failures a retry can't fix",
+   "words": 277
+  },
+  {
+   "index": 4,
+   "title": "Rejected access token",
+   "words": 121
+  },
+  {
+   "index": 5,
+   "title": "Waiting for Home Assistant to finish starting",
+   "words": 251
+  },
+  {
+   "index": 6,
+   "title": "What the logs show",
+   "words": 161
+  },
+  {
+   "index": 7,
+   "title": "What apps see during reconnection",
+   "words": 747
+  },
+  {
+   "index": 8,
+   "title": "Health and supervisors",
+   "words": 41
+  },
+  {
+   "index": 9,
+   "title": "Per-operation timeouts",
+   "words": 57
+  },
+  {
+   "index": 10,
+   "title": "Handler Exceptions",
+   "words": 226
+  },
+  {
+   "index": 11,
+   "title": "Timeouts",
+   "words": 192
+  },
+  {
+   "index": 12,
+   "title": "Limitations",
+   "words": 384
+  },
+  {
+   "index": 13,
+   "title": "Sync-handler pool",
+   "words": 254
+  },
+  {
+   "index": 14,
+   "title": "Startup and Shutdown Timeouts",
+   "words": 252
+  },
+  {
+   "index": 15,
+   "title": "How shutdown is bounded",
+   "words": 629
+  },
+  {
+   "index": 16,
+   "title": "Instances that need a restart",
+   "words": 659
+  },
+  {
+   "index": 17,
+   "title": "Scheduler Cadence",
+   "words": 77
+  },
+  {
+   "index": 18,
+   "title": "Database Degraded Mode",
+   "words": 183
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-d-s01",
+   "section": "WebSocket Reconnection",
+   "words": 67,
+   "questions": [
+    "q1",
+    "q7"
+   ]
+  },
+  {
+   "job": "doc-d-s02",
+   "section": "How fast Hassette reconnects",
+   "words": 119,
+   "questions": [
+    "q4",
+    "q7"
+   ]
+  },
+  {
+   "job": "doc-d-s04",
+   "section": "Rejected access token",
+   "words": 121,
+   "questions": [
+    "q8"
+   ]
+  },
+  {
+   "job": "doc-d-s05",
+   "section": "Waiting for Home Assistant to finish starting",
+   "words": 251,
+   "questions": [
+    "q1",
+    "q9"
+   ]
+  },
+  {
+   "job": "doc-d-s07",
+   "section": "What apps see during reconnection",
+   "words": 747,
+   "questions": [
+    "q7",
+    "q9",
+    "q10",
+    "q11"
+   ]
+  },
+  {
+   "job": "doc-d-s14",
+   "section": "Startup and Shutdown Timeouts",
+   "words": 252,
+   "questions": [
+    "q3",
+    "q5"
+   ]
+  },
+  {
+   "job": "doc-d-s15",
+   "section": "How shutdown is bounded",
+   "words": 629,
+   "questions": [
+    "q5",
+    "q6"
+   ]
+  },
+  {
+   "job": "doc-d-s16",
+   "section": "Instances that need a restart",
+   "words": 659,
+   "questions": [
+    "q2"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}

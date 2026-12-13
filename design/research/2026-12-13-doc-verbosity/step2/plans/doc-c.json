@@ -1,0 +1,98 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "Database & Telemetry",
+   "words": 54
+  },
+  {
+   "index": 1,
+   "title": "What Is Collected",
+   "words": 2099
+  },
+  {
+   "index": 2,
+   "title": "Source Tier",
+   "words": 117
+  },
+  {
+   "index": 3,
+   "title": "Configuration",
+   "words": 818
+  },
+  {
+   "index": 4,
+   "title": "How Retention Works",
+   "words": 900
+  },
+  {
+   "index": 5,
+   "title": "Registration Persistence",
+   "words": 216
+  },
+  {
+   "index": 6,
+   "title": "Checking Telemetry Health",
+   "words": 379
+  },
+  {
+   "index": 7,
+   "title": "Degraded Mode",
+   "words": 89
+  },
+  {
+   "index": 8,
+   "title": "Recovery",
+   "words": 116
+  },
+  {
+   "index": 9,
+   "title": "Related Resources",
+   "words": 30
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-c-s03",
+   "section": "Configuration",
+   "words": 818,
+   "questions": [
+    "q1",
+    "q2",
+    "q4",
+    "q5",
+    "q7",
+    "q8",
+    "q9"
+   ]
+  },
+  {
+   "job": "doc-c-s04",
+   "section": "How Retention Works",
+   "words": 900,
+   "questions": [
+    "q2",
+    "q5",
+    "q10",
+    "q12"
+   ]
+  },
+  {
+   "job": "doc-c-s06",
+   "section": "Checking Telemetry Health",
+   "words": 379,
+   "questions": [
+    "q9"
+   ]
+  },
+  {
+   "job": "doc-c-s08",
+   "section": "Recovery",
+   "words": 116,
+   "questions": [
+    "q6"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}

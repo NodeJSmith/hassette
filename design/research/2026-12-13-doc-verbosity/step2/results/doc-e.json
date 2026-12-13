@@ -1,0 +1,92 @@
+{
+ "slug": "doc-e",
+ "questions": 12,
+ "full_score": 8.0,
+ "budget_score": 8.0,
+ "budget_lost": [],
+ "sections": [
+  {
+   "section": "Enabling and Accessing",
+   "words": 655,
+   "relied_on_by": [
+    "q1",
+    "q2",
+    "q4",
+    "q5",
+    "q7",
+    "q9",
+    "q11"
+   ],
+   "broke": [
+    "q4",
+    "q9"
+   ],
+   "survived": [
+    "q1",
+    "q2",
+    "q5",
+    "q11"
+   ],
+   "full_page_unanswered": [
+    "q7"
+   ]
+  },
+  {
+   "section": "Serving under a sub-path",
+   "words": 539,
+   "relied_on_by": [
+    "q8",
+    "q11"
+   ],
+   "broke": [
+    "q8"
+   ],
+   "survived": [
+    "q11"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Configuration",
+   "words": 241,
+   "relied_on_by": [
+    "q6",
+    "q10",
+    "q11"
+   ],
+   "broke": [
+    "q6",
+    "q11"
+   ],
+   "survived": [],
+   "full_page_unanswered": [
+    "q10"
+   ]
+  },
+  {
+   "section": "Pages",
+   "words": 97,
+   "relied_on_by": [
+    "q3",
+    "q12"
+   ],
+   "broke": [],
+   "survived": [
+    "q12"
+   ],
+   "full_page_unanswered": [
+    "q3"
+   ]
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "Web UI",
+   "words": 33
+  },
+  {
+   "section": "Layout",
+   "words": 232
+  }
+ ]
+}

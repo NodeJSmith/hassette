@@ -1,0 +1,174 @@
+{
+ "slug": "doc-d",
+ "questions": 11,
+ "full_score": 8.0,
+ "budget_score": 7.5,
+ "budget_lost": [
+  "q1"
+ ],
+ "sections": [
+  {
+   "section": "WebSocket Reconnection",
+   "words": 67,
+   "relied_on_by": [
+    "q1",
+    "q7"
+   ],
+   "broke": [
+    "q1"
+   ],
+   "survived": [
+    "q7"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "How fast Hassette reconnects",
+   "words": 119,
+   "relied_on_by": [
+    "q4",
+    "q7"
+   ],
+   "broke": [
+    "q7"
+   ],
+   "survived": [],
+   "full_page_unanswered": [
+    "q4"
+   ]
+  },
+  {
+   "section": "Rejected access token",
+   "words": 121,
+   "relied_on_by": [
+    "q8"
+   ],
+   "broke": [
+    "q8"
+   ],
+   "survived": [],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Waiting for Home Assistant to finish starting",
+   "words": 251,
+   "relied_on_by": [
+    "q1",
+    "q9"
+   ],
+   "broke": [
+    "q1"
+   ],
+   "survived": [
+    "q9"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "What apps see during reconnection",
+   "words": 747,
+   "relied_on_by": [
+    "q7",
+    "q9",
+    "q10",
+    "q11"
+   ],
+   "broke": [
+    "q7",
+    "q11"
+   ],
+   "survived": [
+    "q9",
+    "q10"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Startup and Shutdown Timeouts",
+   "words": 252,
+   "relied_on_by": [
+    "q3",
+    "q5"
+   ],
+   "broke": [
+    "q3"
+   ],
+   "survived": [
+    "q5"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "How shutdown is bounded",
+   "words": 629,
+   "relied_on_by": [
+    "q5",
+    "q6"
+   ],
+   "broke": [
+    "q5",
+    "q6"
+   ],
+   "survived": [],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Instances that need a restart",
+   "words": 659,
+   "relied_on_by": [
+    "q2"
+   ],
+   "broke": [],
+   "survived": [],
+   "full_page_unanswered": [
+    "q2"
+   ]
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "Operating Hassette",
+   "words": 72
+  },
+  {
+   "section": "Failures a retry can't fix",
+   "words": 277
+  },
+  {
+   "section": "What the logs show",
+   "words": 161
+  },
+  {
+   "section": "Health and supervisors",
+   "words": 41
+  },
+  {
+   "section": "Per-operation timeouts",
+   "words": 57
+  },
+  {
+   "section": "Handler Exceptions",
+   "words": 226
+  },
+  {
+   "section": "Timeouts",
+   "words": 192
+  },
+  {
+   "section": "Limitations",
+   "words": 384
+  },
+  {
+   "section": "Sync-handler pool",
+   "words": 254
+  },
+  {
+   "section": "Scheduler Cadence",
+   "words": 77
+  },
+  {
+   "section": "Database Degraded Mode",
+   "words": 183
+  }
+ ]
+}

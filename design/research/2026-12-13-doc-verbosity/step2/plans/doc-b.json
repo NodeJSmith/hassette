@@ -1,0 +1,109 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "(intro)",
+   "words": 23
+  },
+  {
+   "index": 1,
+   "title": "What is context?",
+   "words": 31
+  },
+  {
+   "index": 2,
+   "title": "Context scopes",
+   "words": 223
+  },
+  {
+   "index": 3,
+   "title": "Context stores",
+   "words": 79
+  },
+  {
+   "index": 4,
+   "title": "Saving context data to the file-system",
+   "words": 113
+  },
+  {
+   "index": 5,
+   "title": "Using multiple context stores",
+   "words": 153
+  },
+  {
+   "index": 6,
+   "title": "Using context in a flow",
+   "words": 107
+  },
+  {
+   "index": 7,
+   "title": "Using context in a Function node",
+   "words": 20
+  },
+  {
+   "index": 8,
+   "title": "Using context in a custom node",
+   "words": 20
+  },
+  {
+   "index": 9,
+   "title": "Deleting context from the file store",
+   "words": 25
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-b-s02",
+   "section": "Context scopes",
+   "words": 223,
+   "questions": [
+    "q3",
+    "q11"
+   ]
+  },
+  {
+   "job": "doc-b-s03",
+   "section": "Context stores",
+   "words": 79,
+   "questions": [
+    "q1"
+   ]
+  },
+  {
+   "job": "doc-b-s04",
+   "section": "Saving context data to the file-system",
+   "words": 113,
+   "questions": [
+    "q1",
+    "q4",
+    "q5"
+   ]
+  },
+  {
+   "job": "doc-b-s05",
+   "section": "Using multiple context stores",
+   "words": 153,
+   "questions": [
+    "q1",
+    "q9"
+   ]
+  },
+  {
+   "job": "doc-b-s06",
+   "section": "Using context in a flow",
+   "words": 107,
+   "questions": [
+    "q2"
+   ]
+  },
+  {
+   "job": "doc-b-s07",
+   "section": "Using context in a Function node",
+   "words": 20,
+   "questions": [
+    "q2"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}

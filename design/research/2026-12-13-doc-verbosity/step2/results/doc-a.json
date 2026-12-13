@@ -1,0 +1,145 @@
+{
+ "slug": "doc-a",
+ "questions": 12,
+ "full_score": 10.0,
+ "budget_score": 10.0,
+ "budget_lost": [],
+ "sections": [
+  {
+   "section": "Basic Usage",
+   "words": 145,
+   "relied_on_by": [
+    "q2",
+    "q12"
+   ],
+   "broke": [],
+   "survived": [
+    "q2",
+    "q12"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Instance-Scoped Directories",
+   "words": 348,
+   "relied_on_by": [
+    "q3",
+    "q5",
+    "q6"
+   ],
+   "broke": [
+    "q3",
+    "q5",
+    "q6"
+   ],
+   "survived": [],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "TTL and Expiration",
+   "words": 213,
+   "relied_on_by": [
+    "q4",
+    "q9"
+   ],
+   "broke": [
+    "q4"
+   ],
+   "survived": [
+    "q9"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Synchronous Access",
+   "words": 70,
+   "relied_on_by": [
+    "q2"
+   ],
+   "broke": [
+    "q2"
+   ],
+   "survived": [],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "What Can Be Stored",
+   "words": 537,
+   "relied_on_by": [
+    "q1",
+    "q8",
+    "q9",
+    "q11"
+   ],
+   "broke": [
+    "q1",
+    "q8",
+    "q9",
+    "q11"
+   ],
+   "survived": [],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Unreadable Values",
+   "words": 67,
+   "relied_on_by": [
+    "q8"
+   ],
+   "broke": [
+    "q8"
+   ],
+   "survived": [],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "Damaged or Newer Store Files",
+   "words": 172,
+   "relied_on_by": [
+    "q7",
+    "q12"
+   ],
+   "broke": [
+    "q7"
+   ],
+   "survived": [
+    "q12"
+   ],
+   "full_page_unanswered": []
+  },
+  {
+   "section": "See Also",
+   "words": 29,
+   "relied_on_by": [
+    "q3"
+   ],
+   "broke": [],
+   "survived": [
+    "q3"
+   ],
+   "full_page_unanswered": []
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "App Store",
+   "words": 100
+  },
+  {
+   "section": "Lazy Population with `get_or_set`",
+   "words": 148
+  },
+  {
+   "section": "How Reads Are Typed",
+   "words": 244
+  },
+  {
+   "section": "Testing Apps That Use the Store",
+   "words": 143
+  },
+  {
+   "section": "Verify It Works",
+   "words": 127
+  }
+ ]
+}

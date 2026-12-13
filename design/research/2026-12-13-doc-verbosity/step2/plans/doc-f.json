@@ -1,0 +1,112 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "Blocking-Call Detection",
+   "words": 61
+  },
+  {
+   "index": 1,
+   "title": "How It Works",
+   "words": 205
+  },
+  {
+   "index": 2,
+   "title": "The Warning",
+   "words": 351
+  },
+  {
+   "index": 3,
+   "title": "Finding Blocking Calls",
+   "words": 613
+  },
+  {
+   "index": 4,
+   "title": "What an empty list means",
+   "words": 95
+  },
+  {
+   "index": 5,
+   "title": "Fixing a Detected Call",
+   "words": 147
+  },
+  {
+   "index": 6,
+   "title": "Suppressing Detection for a Specific App",
+   "words": 123
+  },
+  {
+   "index": 7,
+   "title": "Configuration",
+   "words": 56
+  },
+  {
+   "index": 8,
+   "title": "Synchronous Handlers Are Never Flagged",
+   "words": 64
+  },
+  {
+   "index": 9,
+   "title": "Next Steps",
+   "words": 23
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-f-s01",
+   "section": "How It Works",
+   "words": 205,
+   "questions": [
+    "q1",
+    "q2",
+    "q9",
+    "q11"
+   ]
+  },
+  {
+   "job": "doc-f-s02",
+   "section": "The Warning",
+   "words": 351,
+   "questions": [
+    "q1",
+    "q6",
+    "q7",
+    "q8"
+   ]
+  },
+  {
+   "job": "doc-f-s03",
+   "section": "Finding Blocking Calls",
+   "words": 613,
+   "questions": [
+    "q6",
+    "q10"
+   ]
+  },
+  {
+   "job": "doc-f-s05",
+   "section": "Fixing a Detected Call",
+   "words": 147,
+   "questions": [
+    "q3"
+   ]
+  },
+  {
+   "job": "doc-f-s06",
+   "section": "Suppressing Detection for a Specific App",
+   "words": 123,
+   "questions": [
+    "q4"
+   ]
+  },
+  {
+   "job": "doc-f-s08",
+   "section": "Synchronous Handlers Are Never Flagged",
+   "words": 64,
+   "questions": [
+    "q9"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}
