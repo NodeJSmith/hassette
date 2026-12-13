@@ -8,7 +8,9 @@ All factory functions listed here are exported from `hassette.testing`.
 
 ## State Factories
 
-State factories build raw HA-format state dicts. The harness calls them internally for `set_state()`. Each one returns a plain dict. `make_typed_state(state_class, state_dict)` converts that dict into a typed state object through the production conversion path. `harness.set_state()` takes a state string and attributes, not one of these dicts.
+State factories build raw HA-format state dicts. Each one returns a plain dict for code that reads raw states. `make_typed_state(state_class, state_dict)` converts that dict into a typed state object through the production conversion path.
+
+The harness doesn't accept these dicts. `await harness.set_state(entity_id, state, **attributes)` seeds an entity from a state string and attributes instead.
 
 ### `make_state_dict`
 
@@ -168,7 +170,9 @@ Any other public name not defined on `RecordingApi` also falls through to `__get
 --8<-- "pages/testing/snippets/testing_sync_facade.py"
 ```
 
-Methods not covered by the sync facade raise `NotImplementedError` rather than silently succeeding.
+The sync facade covers the same methods as the async `RecordingApi`. Writes are recorded, and reads return seeded values. Methods the async side stubs also raise `NotImplementedError` here, so a test fails instead of silently succeeding.
+
+`self.api.sync.helpers` is the one exception. Every helper method on it raises `NotImplementedError`, though the async `harness.api_recorder.helpers` works. Helper CRUD tests call the async API instead.
 
 ## Next Steps
 
