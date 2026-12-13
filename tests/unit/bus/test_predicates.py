@@ -4,8 +4,6 @@ Covers ValueIs, the State/Attr From/To predicates, change detection (StateDidCha
 StateComparison evaluation, and EventEntityFresh.
 """
 
-from unittest.mock import patch
-
 import pytest
 from whenever import ZonedDateTime
 
@@ -18,11 +16,12 @@ from hassette.event_handling.predicates import (
     StateComparison,
 )
 from hassette.testing import (
+    ManualClock,
     create_state_change_event,
     make_full_state_change_event,
     make_state_dict,
 )
-from tests.support.helpers import create_attr_change_event
+from tests.support.helpers import create_attr_change_event, use_instance_clock
 
 LAST_CHANGED = "2026-10-09T12:00:00.000+00:00"
 
@@ -249,7 +248,7 @@ def test_event_entity_fresh_composed_form_passes_only_real_press(state_value: st
 def test_event_entity_fresh_ignores_wall_clock() -> None:
     """A press long ago still passes when its last_changed matches, so duration= hold rechecks keep firing."""
     event = event_entity_change("2026-10-09T11:59:59.998+00:00")
-    with patch("hassette.utils.date_utils.now", return_value=ZonedDateTime(2026, 10, 10, 12, tz="UTC")):
+    with use_instance_clock(ManualClock(ZonedDateTime(2026, 10, 10, 12, tz="UTC"))):
         assert P.EventEntityFresh(max_age=10)(event) is True
 
 

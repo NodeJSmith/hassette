@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from hassette_wire import ExecutionMode
 
-import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.commands import ExecuteJob
 from hassette.exceptions import JobRemovedError, SchedulerStoppedError
 from tests.support.helpers import make_stopped_task_bucket
@@ -135,7 +135,7 @@ class TestRunJobWithGuardTriggerMode:
         svc = _make_trigger_service()
         job = make_real_job(mode=mode)
         svc.run_job = AsyncMock()
-        local_fire_at = date_utils.now()
+        local_fire_at = Clock().now()
 
         await svc.run_job_with_guard(job, fire_at=local_fire_at)
 

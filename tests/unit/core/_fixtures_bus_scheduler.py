@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.router import Router
+from hassette.clock import Clock
 from hassette.core.bus_service import BusService
 from hassette.core.dispatch_tracker import DispatchTracker
 from hassette.core.duration_hold_adapters import compute_elapsed, make_synthetic_state_event
@@ -75,7 +76,9 @@ def make_scheduler_service(
     svc._removal_callbacks = {}
     svc._jobs_by_id = {}
     svc.logger = MagicMock()
-    svc._wakeup_event = asyncio.Event()
+    svc._sleep_task = None
+    svc._dispatches_started = 0
+    svc.hassette.clock = Clock()
 
     svc._job_queue = MagicMock()
     svc._job_queue.add = AsyncMock(return_value=None)

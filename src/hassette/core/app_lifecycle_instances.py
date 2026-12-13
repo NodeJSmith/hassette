@@ -28,7 +28,6 @@ from hassette.resources.lifecycle import create_lifecycle_task, mark_ready, skip
 from hassette.resources.shutdown_deadline import deadline_in, tighten_shutdown_deadline
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome, merge_outcomes
 from hassette.schemas.app_snapshots import NeedsRestartInfo
-from hassette.utils import date_utils
 
 if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
@@ -510,7 +509,7 @@ class AppInstanceLifecycleMixin:
         flag = NeedsRestartInfo(
             reason=flag_reason,
             pending_tasks=tuple(shutdown_outcome.still_running) if shutdown_outcome is not None else (),
-            flagged_at=date_utils.now(),
+            flagged_at=self.hassette.clock.now(),
         )
         await self.set_app_status(inst.app_key, inst.instance_name, FAILED, error=error, needs_restart=flag)
         self.record_flagged_outcome(outcomes, inst, outcome_reason, newly_flagged)

@@ -9,7 +9,6 @@ Tests targeted changes to core framework classes:
 
 import asyncio
 import contextlib
-import re
 from contextvars import ContextVar, Token
 from pathlib import Path
 from typing import ClassVar
@@ -423,29 +422,3 @@ class TestHermeticConfigClosure:
 
         assert r1.instance_name == "first"
         assert r2.instance_name == "second"
-
-
-class TestNowImportInvariant:
-    """Ensure no module uses 'from hassette.utils.date_utils import now'.
-
-    freeze_time patches ``hassette.utils.date_utils.now`` via module-attribute
-    access. Direct imports (``from ... import now``) bind a local reference that
-    the patch cannot reach, silently breaking time control.
-    """
-
-    def test_no_direct_now_import(self) -> None:
-        """No source file in src/hassette/ may use 'from hassette.utils.date_utils import now'."""
-        src_root = Path(__file__).resolve().parents[2] / "src" / "hassette"
-        pattern = re.compile(r"from\s+hassette\.utils\.date_utils\s+import\s+.*\bnow\b")
-        violations: list[str] = []
-
-        for py_file in src_root.rglob("*.py"):
-            text = py_file.read_text()
-            for i, line in enumerate(text.splitlines(), 1):
-                if pattern.search(line):
-                    violations.append(f"{py_file.relative_to(src_root.parent.parent)}:{i}: {line.strip()}")
-
-        assert not violations, (
-            "Direct 'from hassette.utils.date_utils import now' breaks freeze_time patching. "
-            "Use 'import hassette.utils.date_utils as date_utils' instead.\n" + "\n".join(violations)
-        )

@@ -8,6 +8,7 @@ import asyncio
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from hassette_wire import ExecutionStatus
 
 from hassette.bus.error_context import BusErrorContext
@@ -22,8 +23,12 @@ from tests.unit.core._fixtures_bus_scheduler import make_bus_service
 if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
+
 ENTITY_ID = "light.kitchen"
 TOPIC = f"hass.event.state_changed.{ENTITY_ID}"
+
+
+pytestmark = pytest.mark.usefixtures("wall_clock_instance")
 
 
 def make_service_with_state() -> BusService:

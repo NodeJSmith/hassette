@@ -108,39 +108,29 @@ class TestAfterValidation:
 
 
 class TestOnceValidation:
-    def test_zoned_datetime_in_future_fires_at_that_instant(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_zoned_datetime_in_future_fires_at_that_instant(self) -> None:
         """Once(at=future_zdt) fires exactly at that instant, with no deferral logic applied."""
         now_t = zdt(2025, 8, 18, 6, 0, 0)
-        monkeypatch.setattr("hassette.utils.date_utils.now", lambda: now_t)
 
         future = zdt(2025, 8, 18, 10, 0, 0)
         trigger = Once(at=future)
         assert trigger.first_run_time(now_t) == future
 
-    def test_zoned_datetime_future_if_past_error_does_not_raise(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_zoned_datetime_future_if_past_error_does_not_raise(self) -> None:
         """if_past='error' with a future ZonedDateTime does not raise (only past times raise)."""
-        now_t = zdt(2025, 8, 18, 6, 0, 0)
-        monkeypatch.setattr("hassette.utils.date_utils.now", lambda: now_t)
-
         future = zdt(2025, 8, 18, 10, 0, 0)
         trigger = Once(at=future, if_past="error")
-        assert trigger.first_run_time(future) == future
+        assert trigger.first_run_time(zdt(2025, 8, 18, 6, 0, 0)) == future
 
-    def test_metadata_methods_for_string_input(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_metadata_methods_for_string_input(self) -> None:
         """trigger_detail() returns the original 'HH:MM' string when constructed from a string."""
-        now_t = zdt(2025, 8, 18, 6, 0, 0)
-        monkeypatch.setattr("hassette.utils.date_utils.now", lambda: now_t)
-
         trigger = Once(at="09:15")
         assert trigger.trigger_label() == "once"
         assert trigger.trigger_detail() == "09:15"
         assert trigger.trigger_db_type() == "once"
 
-    def test_metadata_methods_for_zoned_datetime_input(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_metadata_methods_for_zoned_datetime_input(self) -> None:
         """trigger_detail() falls back to the ISO timestamp when constructed from a ZonedDateTime."""
-        now_t = zdt(2025, 8, 18, 6, 0, 0)
-        monkeypatch.setattr("hassette.utils.date_utils.now", lambda: now_t)
-
         target = zdt(2025, 8, 20, 9, 0, 0)
         trigger = Once(at=target)
         assert trigger.trigger_detail() == target.format_iso()

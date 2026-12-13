@@ -58,10 +58,7 @@ async def test_run_in_with_mode_fires_exactly_once() -> None:
         job = next(j for j in jobs if j.name == "oneshot_mode_job")
         assert job.mode is ExecutionMode.PARALLEL, f"Expected PARALLEL, got {job.mode}"
 
-        # Freeze time past the job's due time
-        harness.freeze_time(job.next_run.add(seconds=1))
-
-        count = await harness.trigger_due_jobs()
+        count = await harness.set_time(job.next_run.add(seconds=1))
         assert count == 1, f"Expected exactly 1 job dispatched, got {count}"
         assert harness.app.fired_count == 1, f"Expected fired_count=1, got {harness.app.fired_count}"
 
@@ -84,9 +81,7 @@ async def test_run_once_with_mode_fires_exactly_once() -> None:
         job = next(j for j in jobs if j.name == "runonce_mode_job")
         assert job.mode is ExecutionMode.QUEUED, f"Expected QUEUED, got {job.mode}"
 
-        harness.freeze_time(job.next_run.add(seconds=1))
-
-        count = await harness.trigger_due_jobs()
+        count = await harness.set_time(job.next_run.add(seconds=1))
         assert count == 1, f"Expected exactly 1 job dispatched, got {count}"
         assert harness.app.fired_count == 1, f"Expected fired_count=1, got {harness.app.fired_count}"
 
@@ -281,8 +276,7 @@ async def test_remove_completed_job_releases_guard_without_heap_entry() -> None:
         scheduler = harness.app.scheduler
         job = next(j for j in scheduler.list_jobs() if j.name == "runonce_mode_job")
 
-        harness.freeze_time(job.next_run.add(seconds=1))
-        await harness.trigger_due_jobs()
+        await harness.set_time(job.next_run.add(seconds=1))
         assert job.schedule_status is ScheduleStatus.COMPLETED
         assert not job.guard.is_running(), "guard should already be free after the one-shot fire completed"
 

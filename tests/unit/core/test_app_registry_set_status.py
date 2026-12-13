@@ -6,9 +6,9 @@ from unittest.mock import MagicMock
 import pytest
 from hassette_wire import ResourceStatus
 
+from hassette.clock import Clock
 from hassette.core.app_registry import UNKNOWN_LABEL, AppRegistry, StatusChange
 from hassette.schemas.app_snapshots import NeedsRestartInfo
-from hassette.utils import date_utils
 from tests.support.app_registry_helpers import seed_failed, seed_running
 
 from .conftest import make_manifest_obj
@@ -196,7 +196,7 @@ class TestNeedsRestart:
         """One FAILED write both reports the failure and stores the flag; flagging isn't a separate step."""
         seed_running(registry, APP_KEY, app, status=ResourceStatus.STOPPING)
         error = ValueError("hung")
-        flag = NeedsRestartInfo(reason="work still running", pending_tasks=(), flagged_at=date_utils.now())
+        flag = NeedsRestartInfo(reason="work still running", pending_tasks=(), flagged_at=Clock().now())
 
         result = registry.set_status(APP_KEY, NAME, ResourceStatus.FAILED, error=error, needs_restart=flag)
 
@@ -207,7 +207,7 @@ class TestNeedsRestart:
         """Adding the flag to a FAILED entry reports a change even when the error object is unchanged."""
         error = ValueError("hung")
         seed_failed(registry, APP_KEY, NAME, error)
-        flag = NeedsRestartInfo(reason="work still running", pending_tasks=(), flagged_at=date_utils.now())
+        flag = NeedsRestartInfo(reason="work still running", pending_tasks=(), flagged_at=Clock().now())
 
         result = registry.set_status(APP_KEY, NAME, ResourceStatus.FAILED, error=error, needs_restart=flag)
 

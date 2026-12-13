@@ -58,62 +58,78 @@ def test_after_trigger_id() -> None:
     assert After(seconds=30).trigger_id() == "after:30"
 
 
-def _once_first_run_time(fake_now: ZonedDateTime, monkeypatch: pytest.MonkeyPatch) -> ZonedDateTime:
-    """Build a Once(at='07:00') trigger and compute its first_run_time against a mocked now()."""
-    monkeypatch.setattr("hassette.utils.date_utils.now", lambda: fake_now)
-    trigger = Once(at="07:00")
-    return trigger.first_run_time(fake_now)
+def _once_first_run_time(fake_now: ZonedDateTime) -> ZonedDateTime:
+    """Build a Once(at='07:00') trigger and resolve its first_run_time at ``fake_now``."""
+    return Once(at="07:00").first_run_time(fake_now)
 
 
-def test_once_today(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_once_today() -> None:
     """Once(at='07:00') when current time is 06:00 fires today at 07:00."""
     fake_now = zdt(2025, 8, 18, 6, 0, 0)
-    fire_time = _once_first_run_time(fake_now, monkeypatch)
+    fire_time = _once_first_run_time(fake_now)
 
     expected = zdt(2025, 8, 18, 7, 0, 0)
     assert fire_time == expected, f"Got {fire_time.format_iso()}"
 
 
-def test_once_tomorrow_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_once_tomorrow_default() -> None:
     """Once(at='07:00') when current time is 08:00 fires tomorrow at 07:00."""
     fake_now = zdt(2025, 8, 18, 8, 0, 0)
-    fire_time = _once_first_run_time(fake_now, monkeypatch)
+    fire_time = _once_first_run_time(fake_now)
 
     expected = zdt(2025, 8, 19, 7, 0, 0)
     assert fire_time == expected, f"Got {fire_time.format_iso()}"
 
 
-def test_once_past_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Once(at='07:00', if_past='error') when current time is 08:00 raises ValueError."""
-    fake_now = zdt(2025, 8, 18, 8, 0, 0)
-    monkeypatch.setattr("hassette.utils.date_utils.now", lambda: fake_now)
+def test_once_past_raises_at_registration() -> None:
+    """Once(at='07:00', if_past='error') builds fine and raises when resolved at 08:00."""
+    trigger = Once(at="07:00", if_past="error")
 
-    with pytest.raises(ValueError, match="constructed after the target time"):
-        Once(at="07:00", if_past="error")
+    with pytest.raises(ValueError, match="registered after the target time"):
+        trigger.first_run_time(zdt(2025, 8, 18, 8, 0, 0))
 
 
-def test_once_next_run_time_returns_none(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_once_next_run_time_returns_none() -> None:
     """Once.next_run_time() always returns None (one-shot trigger)."""
-    fake_now = zdt(2025, 8, 18, 6, 0, 0)
-    monkeypatch.setattr("hassette.utils.date_utils.now", lambda: fake_now)
-
     trigger = Once(at="07:00")
     t = zdt(2025, 8, 18, 7, 0, 0)
     result = trigger.next_run_time(t, t)
     assert result is None
 
 
-def test_once_trigger_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Once(at='07:00').trigger_id() includes the resolved ISO timestamp, not just the time string."""
-    fake_now = zdt(2025, 8, 18, 6, 0, 0)
-    monkeypatch.setattr("hassette.utils.date_utils.now", lambda: fake_now)
+def test_once_trigger_id() -> None:
+    """Once(at='07:00').trigger_id() is spec-based, like every other trigger's."""
+    assert Once(at="07:00").trigger_id() == "once:07:00:if_past=tomorrow"
 
+
+def test_once_zoned_datetime_trigger_id() -> None:
+    """A ZonedDateTime Once is identified by its ISO instant."""
+    at = ZonedDateTime(2025, 8, 18, 7, 0, 0, tz=TZ)
+    assert Once(at=at).trigger_id() == f"once:{at.to_instant().format_iso()}:if_past=tomorrow"
+    assert Once(at=at, if_past="error").trigger_id() == f"once:{at.to_instant().format_iso()}:if_past=error"
+    assert Once(at=at.to_tz("UTC")).trigger_id() == Once(at=at).trigger_id()
+
+
+def test_once_trigger_id_is_the_same_for_equivalent_spellings() -> None:
+    """Unpadded and padded spellings of one time share an id; a different time or if_past does not."""
+    assert Once("7:5").trigger_id() == Once("07:05").trigger_id() == "once:07:05:if_past=tomorrow"
+    assert Once("07:06").trigger_id() != Once("07:05").trigger_id()
+    assert Once("07:05", if_past="error").trigger_id() != Once("07:05").trigger_id()
+
+
+def test_once_trigger_detail_keeps_the_input_string() -> None:
+    """The display detail is the caller's spelling, not the normalized id."""
+    assert Once("7:5").trigger_detail() == "7:5"
+
+
+def test_once_is_not_changed_by_resolving() -> None:
+    """Resolving a Once keeps nothing on it, so one trigger can be shared across registrations."""
     trigger = Once(at="07:00")
-    tid = trigger.trigger_id()
-    # Must include the fire date so two Once jobs on different days don't collide (Finding 14)
-    assert tid.startswith("once:")
-    assert "07:00" in tid
-    assert "2025-08-18" in tid
+    day1 = trigger.first_run_time(ZonedDateTime(2025, 8, 18, 6, 0, 0, tz=TZ))
+    day2 = trigger.first_run_time(ZonedDateTime(2025, 8, 19, 6, 0, 0, tz=TZ))
+
+    assert (day1.day, day2.day) == (18, 19)
+    assert trigger.trigger_id() == "once:07:00:if_past=tomorrow"
 
 
 def test_every_first_run_no_start() -> None:
@@ -273,11 +289,8 @@ def test_cron_trigger_dst_fall_back_prefers_post_transition() -> None:
     )
 
 
-def test_trigger_protocol_conformance(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_trigger_protocol_conformance() -> None:
     """All five built-in trigger classes satisfy isinstance(t, TriggerProtocol)."""
-    fake_now = zdt(2025, 8, 18, 6, 0, 0)
-    monkeypatch.setattr("hassette.utils.date_utils.now", lambda: fake_now)
-
     triggers = [
         After(seconds=30),
         Once(at="07:00"),
@@ -289,14 +302,13 @@ def test_trigger_protocol_conformance(monkeypatch: pytest.MonkeyPatch) -> None:
         assert isinstance(trigger, TriggerProtocol), f"{type(trigger).__name__} does not satisfy TriggerProtocol"
 
 
-def test_once_zoned_datetime_past_ignores_if_past(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_once_zoned_datetime_past_ignores_if_past() -> None:
     """Once(at=past_zdt, if_past='tomorrow') fires immediately; 'tomorrow' has no effect.
 
     For ZonedDateTime inputs, if_past does NOT defer by a day — the absolute
     instant is used as-is, and the job fires immediately if it's in the past.
     """
     now_t = ZonedDateTime(2025, 8, 18, 12, 0, 0, tz=TZ)
-    monkeypatch.setattr("hassette.utils.date_utils.now", lambda: now_t)
 
     past_zdt = ZonedDateTime(2025, 8, 18, 6, 0, 0, tz=TZ)  # 6 AM, 6 hours in the past
     trigger = Once(at=past_zdt, if_past="tomorrow")
@@ -305,27 +317,6 @@ def test_once_zoned_datetime_past_ignores_if_past(monkeypatch: pytest.MonkeyPatc
     # NOT deferred to tomorrow.
     assert trigger.first_run_time(now_t) == past_zdt, (
         "ZonedDateTime past trigger should fire immediately, not defer to tomorrow"
-    )
-
-
-def test_once_string_trigger_id_day_specific(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Once(at='07:00') trigger_id includes the resolved ISO timestamp, not just the time string.
-
-    Two Once jobs constructed on different days must have different trigger_ids.
-    """
-    day1 = ZonedDateTime(2025, 8, 18, 6, 0, 0, tz=TZ)
-    monkeypatch.setattr("hassette.utils.date_utils.now", lambda: day1)
-    once_day1 = Once(at="07:00")
-    trigger_id_day1 = once_day1.trigger_id()
-
-    # Advance to the next day — 07:00 resolves to a different date
-    day2 = ZonedDateTime(2025, 8, 19, 6, 0, 0, tz=TZ)
-    monkeypatch.setattr("hassette.utils.date_utils.now", lambda: day2)
-    once_day2 = Once(at="07:00")
-    trigger_id_day2 = once_day2.trigger_id()
-
-    assert trigger_id_day1 != trigger_id_day2, (
-        f"trigger_id should differ across days but both returned {trigger_id_day1!r}"
     )
 
 
@@ -347,7 +338,8 @@ def test_cron_trigger_dst_fall_back_logs_info() -> None:
 
 
 def test_once_zoned_datetime_past_if_past_error_raises() -> None:
-    """Once(at=past_zdt, if_past='error') raises ValueError when the ZonedDateTime is in the past."""
+    """Once(at=past_zdt, if_past='error') raises ValueError when resolved after the ZonedDateTime."""
     past = ZonedDateTime(2020, 1, 1, 0, 0, tz="UTC")
+    trigger = Once(at=past, if_past="error")
     with pytest.raises(ValueError, match="in the past"):
-        Once(at=past, if_past="error")
+        trigger.first_run_time(ZonedDateTime(2021, 1, 1, 0, 0, tz="UTC"))

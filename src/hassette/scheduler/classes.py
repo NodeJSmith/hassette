@@ -9,7 +9,6 @@ from croniter import croniter
 from hassette_wire import ExecutionMode, ScheduleStatus, ScheduleStatusReason, SourceTier
 from whenever import Instant, ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
 from hassette.execution_mode import ExecutionModeGuard
 
 MAX_CRON_ITERATIONS = 10_000
@@ -35,6 +34,10 @@ if typing.TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
+CRON_VALIDATION_BASE = datetime(2000, 1, 1, tzinfo=UTC)
+"""Fixed base for validating a cron expression's syntax at construction, so building a trigger never reads the
+clock."""
+
 
 class CronTrigger:
     """Internal cron-expression trigger backing ``Daily`` and ``Cron`` from ``hassette.scheduler.triggers``.
@@ -45,9 +48,9 @@ class CronTrigger:
     def __init__(self, cron_expression: str, start: ZonedDateTime | None = None):
         self.cron_expression = cron_expression
         self.start = start
-        # Validate expression eagerly at construction time
-        base = start or date_utils.now()
-        croniter(cron_expression, base.to_stdlib(), ret_type=datetime)
+        # Validate the expression eagerly. The syntax doesn't depend on the base time, so a fixed one avoids
+        # reading the clock at construction.
+        croniter(cron_expression, CRON_VALIDATION_BASE, ret_type=datetime)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, CronTrigger):

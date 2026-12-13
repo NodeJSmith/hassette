@@ -8,7 +8,6 @@ import uuid_utils
 from hassette_wire import ExecutionMode, ExecutionStatus, ScheduleStatus, ScheduleStatusReason
 from whenever import ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
 from hassette.commands import ExecuteJob
 from hassette.core.command_executor import spawn_error_handler
 from hassette.core.execution_record import ExecutionRecord
@@ -39,11 +38,18 @@ class SchedulerDispatchMixin:
     task_bucket: "TaskBucket"
     _executor: "CommandExecutor"
     _job_queue: "_ScheduledJobQueue"
-    _wakeup_event: asyncio.Event
+    _sleep_task: "asyncio.Task[None] | None"
 
     def kick(self) -> None:
-        """Wake the scheduler loop so it re-checks the heap for due jobs immediately."""
-        self._wakeup_event.set()
+        """Wake the scheduler loop so it re-checks the heap for due jobs immediately.
+
+        Cancels ``serve()``'s sleep task. With no sleep task, ``serve()`` is awake and re-reads the heap before
+        it sleeps again, so there is nothing to wake. That holds only while ``serve()`` never suspends between
+        popping the heap and creating its sleep task: the invariant stated in ``SchedulerService.serve``, which
+        an ``await`` added there would break, losing kicks silently.
+        """
+        if self._sleep_task is not None:
+            self._sleep_task.cancel()
 
     async def enqueue_job(self, job: "Job") -> None:
         """Push a job onto the queue and wake the scheduler."""
@@ -181,7 +187,7 @@ class SchedulerDispatchMixin:
                     next_run = job._pending_entity_time_transition
                     job._pending_entity_time_transition = None
                 else:
-                    next_run = job.trigger.next_run_time(job.next_run, date_utils.now())
+                    next_run = job.trigger.next_run_time(job.next_run, self.hassette.clock.now())
             except Exception as exc:
                 note = (
                     f"raised by trigger {job.trigger!r} of job {job.name!r} (db_id={job.db_id}); "
@@ -201,13 +207,13 @@ class SchedulerDispatchMixin:
                 elif next_run is not None:
                     curr_next_run = job.next_run
                     job.transition_to(ScheduleStatus.SCHEDULED, next_run=next_run)
-                    delta_to_now = (job.next_run - date_utils.now()).total("seconds")
+                    delta_to_now = (job.next_run - self.hassette.clock.now()).total("seconds")
                     if delta_to_now <= 0:
                         self.logger.warning(
                             "Trigger produced non-future next_run (%.3fs in the past), advancing by 1s",
                             -delta_to_now,
                         )
-                        job.transition_to(ScheduleStatus.SCHEDULED, next_run=date_utils.now().add(seconds=1))
+                        job.transition_to(ScheduleStatus.SCHEDULED, next_run=self.hassette.clock.now().add(seconds=1))
                     await self.persist_schedule_status(job)
                     self.logger.debug(
                         "Rescheduling repeating job %s from %s to %s",
@@ -483,7 +489,7 @@ class SchedulerDispatchMixin:
         """
         effective_fire_at = job.fire_at if job.fire_at is not None else fire_at
         if trigger_mode != "manual" and effective_fire_at is not None:
-            lag = (date_utils.now() - effective_fire_at).total("seconds")
+            lag = (self.hassette.clock.now() - effective_fire_at).total("seconds")
             if lag > self.hassette.config.scheduler.behind_schedule_threshold_seconds:
                 self.logger.warning("Job %s is behind schedule by %.2fs", job, lag)
 
@@ -506,37 +512,3 @@ class SchedulerDispatchMixin:
             trigger_mode=trigger_mode,
         )
         await self._executor.execute(cmd)
-
-    async def trigger_due_jobs(self) -> int:
-        """Fire all jobs due at the current time.
-
-        Snapshots due jobs via a single ``pop_due_and_peek_next(date_utils.now())``
-        call, then awaits each ``dispatch_and_log(job)`` inline (not via
-        ``task_bucket.spawn``). Jobs re-enqueued during dispatch (repeating jobs)
-        are not included in this invocation — only the initial snapshot is
-        processed, preventing infinite loops when the clock is frozen.
-
-        For ``queued`` jobs that return ``QUEUED_ACCEPTED``, ``dispatch_and_log``
-        blocks on the completion bridge until the queued invocation drains. Under a
-        frozen clock this can deadlock when the drain callback fires synchronously
-        within the same sequential loop. Tests that rely on ``queued`` multi-tick
-        behavior must advance the loop with ``await asyncio.sleep(0)`` and assert
-        via the guard state directly, rather than calling ``trigger_due_jobs`` twice
-        back-to-back on the same blocked bridge.
-
-        This method bypasses the ``serve()`` loop's timing and wakeup logic.
-        Intended for controlled test dispatch via ``AppTestHarness.trigger_due_jobs()``
-        or ``HassetteHarness.scheduler_service.trigger_due_jobs()``.
-
-        Returns:
-            The number of jobs dispatched.
-        """
-        current_time = date_utils.now()
-        due_jobs, _next_run = await self._job_queue.pop_due_and_peek_next(current_time)
-
-        count = 0
-        for job in due_jobs:
-            await self.dispatch_and_log(job)
-            count += 1
-
-        return count

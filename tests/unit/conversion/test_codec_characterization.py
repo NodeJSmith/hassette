@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Literal, cast
 import pytest
 from whenever import PlainDateTime, Time, ZonedDateTime
 
+from hassette.clock import Clock
 from hassette.conversion import STATE_REGISTRY
 from hassette.models.states.base import BaseState, DateTimeBaseState, TimeBaseState
 from hassette.models.states.binary_sensor import BinarySensorState
@@ -21,7 +22,6 @@ from hassette.models.states.light import LightState
 from hassette.models.states.number import NumberState
 from hassette.models.states.sensor import SensorState
 from hassette.testing import make_state_dict, make_typed_state
-from hassette.utils import date_utils
 
 if TYPE_CHECKING:
     from hassette.events import HassStateDict
@@ -133,7 +133,7 @@ class TestDateTimeValueTypeFamily:
         state = make_typed_state(InputDatetimeState, raw)
         assert isinstance(state.value, ZonedDateTime)
         assert state.value.to_plain() == expected_wall_clock
-        assert state.value.tz_id == date_utils.now().tz_id
+        assert state.value.tz_id == Clock().now().tz_id
 
 
 class TestTimeValueTypeFamily:

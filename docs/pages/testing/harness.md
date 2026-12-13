@@ -294,8 +294,8 @@ An app's [task bucket](../core-concepts/apps/task-bucket.md) is the tracker
 that owns every background task the app spawns.
 `drain_task_bucket(timeout=2.0)` waits for the bus dispatch queue and the
 app's task bucket to go quiescent without firing an event. Call it after
-[`trigger_due_jobs()`](time-control.md) when dispatched jobs emit bus events —
-the job trigger does not drain the downstream handler tasks itself.
+[`advance_time()`](time-control.md) when the jobs it fires emit bus events —
+advancing waits for the jobs, not for the handlers they trigger.
 
 ```python
 --8<-- "pages/testing/snippets/testing_drain_task_bucket.py"
@@ -541,6 +541,8 @@ doesn't carry the cause: look in the log for the service's `serve()` failure.
 | `config` | `Mapping[str, Any]` | Config values validated against the app's [AppConfig][hassette.app.app_config.AppConfig]. Must set `instance_name`. |
 | `tmp_path` | `Path \| None` | Directory for Hassette data. Auto-created and cleaned up if omitted. |
 | `store` | `Mapping[str, Any] \| None` | Values written to the app's store before the app starts. See [Seeding the App Store](#seeding-the-app-store). |
+| `start` | `Instant \| ZonedDateTime \| None` | The virtual clock's starting time. Defaults to the current wall time, truncated to the second. See [Choosing the start time](time-control.md#choosing-the-start-time). |
+| `timezone` | `str \| None` | IANA zone the app runs in (`HassetteConfig.timezone`). Defaults to the system timezone. |
 
 ### Properties
 
@@ -554,7 +556,7 @@ doesn't carry the cause: look in the log for the service's `serve()` failure.
 
 ## Next Steps
 
-- [Time Control](time-control.md): freeze time and trigger scheduled jobs
+- [Time Control](time-control.md): choose the start time and advance the clock
 - [Concurrency & pytest-xdist](concurrency.md): parallel test execution and
   drain failure details
 - [Factories](factories.md): build custom state dicts and event objects

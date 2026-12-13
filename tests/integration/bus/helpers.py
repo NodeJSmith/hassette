@@ -12,6 +12,7 @@ from hassette.commands import InvokeHandler
 from hassette.events import HassStateDict, RawStateChangeEvent
 from hassette.events.base import Event, EventPayload
 from hassette.testing import HassetteHarness, create_state_change_event, make_state_dict, wait_for
+from hassette.testing.app_harness import EPOCH_TIMESTAMP
 from tests.support.helpers import entity_topic
 
 from .conftest import ASYNC_SAFETY_TIMEOUT
@@ -45,12 +46,23 @@ async def seed(
     attributes: dict[str, Any] | None = None,
     last_changed: str | None = None,
 ) -> None:
-    """Seed state into the StateProxy."""
+    """Seed state into the StateProxy, stamped ``last_updated`` at the epoch.
+
+    The harness clock is frozen, so a state seeded at "now" would carry the same ``last_updated`` as the
+    events a test sends next, and ``StateProxy`` drops a state that isn't newer than the stored one. The
+    epoch stamp keeps every later event newer, as ``AppTestHarness.set_state`` does.
+    """
     await harness.seed_state(
         entity_id,
         cast(
             "HassStateDict",
-            make_state_dict(entity_id, state_value, attributes=attributes, last_changed=last_changed),
+            make_state_dict(
+                entity_id,
+                state_value,
+                attributes=attributes,
+                last_changed=last_changed,
+                last_updated=EPOCH_TIMESTAMP,
+            ),
         ),
     )
 

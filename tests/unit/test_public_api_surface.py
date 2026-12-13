@@ -19,6 +19,7 @@ TIER1_SYMBOLS = {
     "DrainTimeout",
     "EventCapture",
     "HassetteHarness",
+    "ManualClock",
     "RecordingApi",
     "build_harness",
     "create_call_service_event",

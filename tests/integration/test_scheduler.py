@@ -10,7 +10,6 @@ from hassette.commands import ExecuteJob
 from hassette.scheduler import Job
 from hassette.scheduler.triggers import Every
 from hassette.testing import AppTestHarness, HassetteHarness
-from hassette.utils.date_utils import now
 from tests.support.factories import make_probe_app
 
 
@@ -27,6 +26,7 @@ async def test_run_in_passes_args_kwargs_async(hassette_with_scheduler: Hassette
         target, delay=1, args=(1, 2), kwargs={"flag": True}, name="run_in_passes_args_kwargs_async_run_in"
     )
 
+    await hassette_with_scheduler.advance_time(seconds=1)
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
@@ -47,6 +47,7 @@ async def test_run_in_passes_args_kwargs_sync(hassette_with_scheduler: HassetteH
         target, delay=1, args=("sensor",), kwargs={"count": 3}, name="run_in_passes_args_kwargs_sync_run_in"
     )
 
+    await hassette_with_scheduler.advance_time(seconds=1)
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
@@ -99,6 +100,7 @@ async def test_run_job_calls_executor(hassette_with_scheduler: HassetteHarness) 
     # db_id is now set immediately after await run_in returns; override for this test
     scheduled_job.mark_registered(99)
 
+    await hassette_with_scheduler.advance_time(seconds=1)
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
@@ -121,6 +123,7 @@ async def test_run_job_non_app_routes_through_executor(hassette_with_scheduler: 
         target, delay=1, name="run_job_non_app_routes_through_executor_run_in"
     )
 
+    await hassette_with_scheduler.advance_time(seconds=1)
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
@@ -177,20 +180,19 @@ async def test_jobs_execute_in_run_order(hassette_with_scheduler: HassetteHarnes
 
         return _job
 
-    reference = now()
+    reference = hassette_with_scheduler.clock.now()
     await hassette_with_scheduler.scheduler.run_once(
-        make_job("late", late_job_complete), at=reference.add(seconds=0.4), name="late_job"
+        make_job("late", late_job_complete), at=reference.add(seconds=3), name="late_job"
     )
     await hassette_with_scheduler.scheduler.run_once(
-        make_job("early", early_job_complete), at=reference.add(seconds=0.1), name="early_job"
+        make_job("early", early_job_complete), at=reference.add(seconds=1), name="early_job"
     )
 
+    await hassette_with_scheduler.advance_time(seconds=4)
     await asyncio.wait_for(early_job_complete.wait(), timeout=2)
     await asyncio.wait_for(late_job_complete.wait(), timeout=2)
 
-    actual = set(execution_order[:2])
-    expected = {"early", "late"}
-    assert actual == expected, f"Expected {expected}, got {actual}"
+    assert execution_order == ["early", "late"], f"Expected ['early', 'late'], got {execution_order}"
 
 
 def test_scheduled_job_has_app_key() -> None:
@@ -224,12 +226,12 @@ class _ExhaustionConfig(AppConfig):
     """Minimal config for exhaustion tests."""
 
 
-# Schedules a Once job at a time far in the future (tests freeze past it)
+# Schedules a Once job at a time far in the future (tests set the time past it)
 _OnceExhaustionApp = make_probe_app(
     lambda app: app.scheduler.run_once(app.task, at=ZonedDateTime(2030, 6, 15, 7, 0, 0, tz=SYSTEM_TZ), name="once_job")
 )
 
-# After(seconds=10) — fires when tests freeze 10+ seconds into the future
+# After(seconds=10) — fires when tests set the time 10+ seconds ahead
 _AfterExhaustionApp = make_probe_app(lambda app: app.scheduler.run_in(app.task, delay=10, name="after_job"))
 
 
@@ -265,12 +267,9 @@ async def test_once_job_exhausts_after_firing() -> None:
         jobs = scheduler.list_jobs()
         assert any(j.name == "once_job" for j in jobs), "once_job should be registered"
 
-        # Freeze time past the job's scheduled time
         job = next(j for j in jobs if j.name == "once_job")
         assert job.next_run is not None
-        harness.freeze_time(job.next_run.add(seconds=1))
-
-        count = await harness.trigger_due_jobs()
+        count = await harness.set_time(job.next_run.add(seconds=1))
         assert count == 1
         assert harness.app.fired is True
 
@@ -291,12 +290,9 @@ async def test_after_job_exhausts_after_firing() -> None:
         jobs = scheduler.list_jobs()
         assert any(j.name == "after_job" for j in jobs), "after_job should be registered"
 
-        # Freeze time past the job's scheduled time
         job = next(j for j in jobs if j.name == "after_job")
         assert job.next_run is not None
-        harness.freeze_time(job.next_run.add(seconds=1))
-
-        count = await harness.trigger_due_jobs()
+        count = await harness.set_time(job.next_run.add(seconds=1))
         assert count == 1
         assert harness.app.fired is True
 
@@ -358,13 +354,11 @@ async def test_once_job_completes_but_remains_in_group_after_exhaustion() -> Non
         assert len(group_jobs) == 2, f"Expected 2 jobs in 'morning' group, got {len(group_jobs)}"
         assert any(j.name == "once_in_group" for j in group_jobs)
 
-        # Freeze time past the Once job's scheduled time.
-        # The recurring job may also be due (its first_run is based on now()).
+        # Set the time past the Once job's scheduled time.
+        # The recurring job may also be due (its first_run is based on the harness clock).
         once_job = next(j for j in group_jobs if j.name == "once_in_group")
         assert once_job.next_run is not None
-        harness.freeze_time(once_job.next_run.add(seconds=1))
-
-        count = await harness.trigger_due_jobs()
+        count = await harness.set_time(once_job.next_run.add(seconds=1))
         assert count >= 1, "At least the Once job should have fired"
         assert harness.app.fired is True
 

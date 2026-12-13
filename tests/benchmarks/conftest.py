@@ -8,6 +8,7 @@ import asyncio
 import logging
 import statistics
 from collections.abc import Coroutine, Iterator
+from types import SimpleNamespace
 from typing import Any, Protocol
 
 import pytest
@@ -15,9 +16,9 @@ from fair_async_rlock import FairAsyncRLock
 from pytest_benchmark.fixture import BenchmarkFixture
 from whenever import TimeDelta
 
+from hassette.clock import Clock
 from hassette.scheduler.classes import Job
 from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
-from hassette.utils import date_utils
 from tests.support.factories import make_scheduled_job
 
 QUEUE_SIZES = [100, 1_000, 10_000]
@@ -54,7 +55,7 @@ def run_async() -> Iterator[RunAsync]:
 
 def make_queue_jobs(size: int) -> list[Job]:
     """Build ``size`` SCHEDULED jobs firing one second apart, starting an hour from now."""
-    first = date_utils.now() + FIRST_FIRE_OFFSET
+    first = Clock().now() + FIRST_FIRE_OFFSET
     return [make_scheduled_job(name=f"bench_job_{i}", next_run=first.add(seconds=i)) for i in range(size)]
 
 
@@ -62,7 +63,8 @@ def make_job_queue(jobs: list[Job]) -> _ScheduledJobQueue:
     """Build a ``_ScheduledJobQueue`` holding ``jobs``, without a ``Hassette`` instance.
 
     Bypasses ``Resource.__init__`` (which needs a running ``Hassette``) and installs only what the
-    queue operations touch: the lock, the heap, and a logger whose DEBUG calls are filtered out.
+    queue operations touch: the lock, the heap, a logger whose DEBUG calls are filtered out, and a
+    ``hassette`` stand-in carrying the wall clock that ``pop_due_and_peek_next`` reads.
     Each call builds a new heap, so mutating one queue never affects another built from the same jobs.
     """
     heap: HeapQueue[Job] = HeapQueue()
@@ -72,6 +74,7 @@ def make_job_queue(jobs: list[Job]) -> _ScheduledJobQueue:
     queue._lock = FairAsyncRLock()
     queue._queue = heap
     queue.logger = QUIET_LOGGER
+    queue.hassette = SimpleNamespace(clock=Clock())  # pyright: ignore[reportAttributeAccessIssue]
     return queue
 
 

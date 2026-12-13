@@ -24,6 +24,8 @@ from hassette.utils.execution import ExecutionResult
 from tests.support.factories import make_execution_record, make_hassette_event, make_invoke_handler_cmd
 from tests.support.helpers import create_attr_change_event, create_listener
 
+pytestmark = pytest.mark.usefixtures("wall_clock_instance")
+
 
 def state_listener():
     return create_listener(entity_id="light.office")

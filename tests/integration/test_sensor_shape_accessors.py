@@ -149,6 +149,8 @@ class TestSensorShapeAccessorRuntimeDeviceClassChange:
         assert "sensor.flexible" in state_manager.numeric_sensor
         assert "sensor.flexible" not in state_manager.enum_sensor
 
+        # Move the frozen harness clock so the new state's last_updated is newer than the stored one.
+        await hassette.advance_time(seconds=1)
         enum_dict = make_sensor_state_dict("sensor.flexible", "cool", device_class="enum", options=["cool", "heat"])
         event = make_full_state_change_event("sensor.flexible", temperature_dict, enum_dict)
         await hassette.send_event(event)

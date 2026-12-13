@@ -14,7 +14,10 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
+from whenever import Instant
+
 import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.conversion import STATE_REGISTRY
 from hassette.events import (
     CallServiceEvent,
@@ -24,6 +27,7 @@ from hassette.events import (
     ServiceRegisteredEvent,
     create_event_from_hass,
 )
+from hassette.exceptions import HassetteNotInitializedError
 from hassette.types import StateT
 
 if TYPE_CHECKING:
@@ -37,12 +41,35 @@ def new_context() -> "HassContextDict":
     return {"id": str(uuid4()), "parent_id": None, "user_id": None}
 
 
-def create_hass_event(event_type: str, data: dict[str, Any]) -> Any:
+def utc_stamp(instant: Instant) -> str:
+    """Format ``instant`` the way Home Assistant stamps ``last_updated``: UTC, fixed six-digit microseconds.
+
+    ``StateProxy`` compares ``last_updated`` strings, which order by time only when every stamp shares one
+    offset. Home Assistant always sends ``+00:00``, so every harness stamp does too, whatever the clock's zone.
+    """
+    return instant.to_fixed_offset().format_iso(unit="microsecond")
+
+
+def default_timestamp() -> str:
+    """Return the default UTC ISO timestamp (see ``utc_stamp``) for a factory-built state or event.
+
+    Reads the harness clock when a ``Hassette`` instance is in context. Without one (a factory called
+    standalone) it falls back to wall time, read through the same ``Clock`` class production uses. This is the
+    one place that falls back; production reads of ``date_utils.now()`` raise.
+    """
+    try:
+        return utc_stamp(date_utils.now().to_instant())
+    except HassetteNotInitializedError:
+        return utc_stamp(Clock().now().to_instant())
+
+
+def create_hass_event(event_type: str, data: dict[str, Any], *, time_fired: str | None = None) -> Any:
     """Build a HassEventEnvelopeDict envelope and delegate to create_event_from_hass.
 
     Args:
         event_type: The HA event type string (e.g., "state_changed", "call_service").
         data: The event data dict specific to the event type.
+        time_fired: ISO timestamp for the event. Defaults to ``default_timestamp()``.
 
     Returns:
         The typed Event produced by create_event_from_hass.
@@ -54,7 +81,7 @@ def create_hass_event(event_type: str, data: dict[str, Any]) -> Any:
             "event_type": event_type,
             "data": data,
             "origin": "LOCAL",
-            "time_fired": date_utils.now().format_iso(),
+            "time_fired": default_timestamp() if time_fired is None else time_fired,
             "context": new_context(),
         },
     }
@@ -68,15 +95,46 @@ def create_state_change_event(
     new_value: Any,
     old_attrs: dict[str, Any] | None = None,
     new_attrs: dict[str, Any] | None = None,
+    timestamp: str | None = None,
 ) -> RawStateChangeEvent:
     """Create a state change event for testing.
 
     Pass ``None`` for ``old_value`` or ``new_value`` to simulate entity creation or removal
     (produces ``None`` for that state dict, not ``{"state": None, ...}``).
+
+    Args:
+        entity_id: The entity that changed.
+        old_value: Previous state value, or ``None`` for an entity that didn't exist.
+        new_value: New state value, or ``None`` for a removed entity.
+        old_attrs: Previous attributes.
+        new_attrs: New attributes.
+        timestamp: ISO timestamp used for both states' ``last_changed`` and ``last_updated`` and for the
+            event's ``time_fired``. Defaults to ``default_timestamp()``.
     """
-    old_state = make_state_dict(entity_id, str(old_value), attributes=old_attrs) if old_value is not None else None
-    new_state = make_state_dict(entity_id, str(new_value), attributes=new_attrs) if new_value is not None else None
-    return make_full_state_change_event(entity_id, old_state, new_state)
+    stamp = default_timestamp() if timestamp is None else timestamp
+    old_state = (
+        make_state_dict(
+            entity_id,
+            str(old_value),
+            attributes=old_attrs,
+            last_changed=stamp,
+            last_updated=stamp,
+        )
+        if old_value is not None
+        else None
+    )
+    new_state = (
+        make_state_dict(
+            entity_id,
+            str(new_value),
+            attributes=new_attrs,
+            last_changed=stamp,
+            last_updated=stamp,
+        )
+        if new_value is not None
+        else None
+    )
+    return make_full_state_change_event(entity_id, old_state, new_state, time_fired=stamp)
 
 
 def create_call_service_event(
@@ -166,7 +224,7 @@ def make_state_dict(
     Returns:
         Dictionary matching Home Assistant state format
     """
-    now = date_utils.now().format_iso()
+    now = default_timestamp()
     result = {
         "entity_id": entity_id,
         "state": state,
@@ -288,7 +346,11 @@ def make_typed_state(state_class: type[StateT], state_dict: "dict[str, Any]") ->
 
 
 def make_full_state_change_event(
-    entity_id: str, old_state: dict[str, Any] | None, new_state: dict[str, Any] | None
+    entity_id: str,
+    old_state: dict[str, Any] | None,
+    new_state: dict[str, Any] | None,
+    *,
+    time_fired: str | None = None,
 ) -> RawStateChangeEvent:
     """Factory for creating state change events from pre-built state dicts.
 
@@ -296,6 +358,8 @@ def make_full_state_change_event(
         entity_id: The entity ID
         old_state: Old state dictionary (None for new entity)
         new_state: New state dictionary (None for removed entity)
+        time_fired: ISO timestamp for the event. Defaults to the harness clock's now, or wall time outside a
+            harness.
 
     Returns:
         RawStateChangeEvent instance
@@ -303,6 +367,7 @@ def make_full_state_change_event(
     event = create_hass_event(
         "state_changed",
         {"entity_id": entity_id, "old_state": old_state, "new_state": new_state},
+        time_fired=time_fired,
     )
     assert isinstance(event, RawStateChangeEvent)
     return event

@@ -13,10 +13,10 @@ import pytest
 from hassette_wire import ExecutionMode, ScheduleStatus, ScheduleStatusReason
 from whenever import ZonedDateTime
 
+from hassette.clock import Clock
 from hassette.execution_mode import ExecutionModeGuard
 from hassette.scheduler.classes import Job
 from hassette.scheduler.triggers import Every
-from hassette.utils.date_utils import now
 from tests.support.factories import make_scheduled_job
 from tests.support.helpers import noop
 
@@ -30,7 +30,7 @@ def make_job_with_args(*, args: Any = (), kwargs: dict | None = None, **override
     (they're excluded from its parameter set), so tests exercising ``__post_init__``
     normalization of these fields construct directly.
     """
-    defaults: dict = {"owner_id": "test_owner", "next_run": now(), "job": noop}
+    defaults: dict = {"owner_id": "test_owner", "next_run": Clock().now(), "job": noop}
     defaults.update(overrides)
     return Job(args=args, kwargs=kwargs or {}, **defaults)
 

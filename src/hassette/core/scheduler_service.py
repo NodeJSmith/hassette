@@ -4,9 +4,8 @@ from collections.abc import Callable
 from typing import ClassVar
 
 from hassette_wire import LogLevel, ScheduleStatus
-from whenever import TimeDelta, ZonedDateTime
+from whenever import ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
 from hassette.bus import Bus
 from hassette.core.bus_service import BusService
 from hassette.core.database_service import DatabaseService
@@ -28,12 +27,6 @@ if typing.TYPE_CHECKING:
     from hassette.core.command_executor import CommandExecutor
     from hassette.scheduler.classes import Job
 
-MAX_SLEEP_SECONDS = 30.0
-"""Upper bound on one scheduler sleep, used when no jobs are queued or the next job is far off.
-
-Adding or removing a job wakes the loop immediately, so this only bounds how long the loop goes
-without re-reading the wall clock (e.g. after a system clock change)."""
-
 
 class SchedulerService(SchedulerDispatchMixin, Service):
     """Service that manages scheduled jobs."""
@@ -47,8 +40,12 @@ class SchedulerService(SchedulerDispatchMixin, Service):
     _job_queue: "_ScheduledJobQueue"
     """Queue of scheduled jobs."""
 
-    _wakeup_event: asyncio.Event
-    """Event to wake the scheduler when a new job is added or jobs are removed."""
+    _sleep_task: "asyncio.Task[None] | None"
+    """The task ``serve()`` is waiting on while it sleeps on the clock; ``kick()`` cancels it. ``None`` while
+    ``serve()`` is awake."""
+
+    _dispatches_started: int
+    """How many due jobs ``serve()`` has spawned a dispatch for; the harness reads it to count fired jobs."""
 
     _executor: "CommandExecutor"
     """Command executor for running jobs and persisting registration/execution records."""
@@ -74,7 +71,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         self._executor = executor
         self.bus = self.add_child(Bus)
         self._job_queue = self.add_child(_ScheduledJobQueue)
-        self._wakeup_event = asyncio.Event()
+        self._sleep_task = None
+        self._dispatches_started = 0
         self._removal_callbacks = {}
         self._jobs_by_id = {}
 
@@ -109,13 +107,44 @@ class SchedulerService(SchedulerDispatchMixin, Service):
                 self.logger.debug("Scheduler exiting")
                 return
 
-            due_jobs, next_run_time = await self._job_queue.pop_due_and_peek_next(date_utils.now())
+            # Invariant: nothing here suspends between popping the heap and creating the sleep task. The queue
+            # lock is never held across a suspension (every locked section in job_queue.py is synchronous), so
+            # acquiring it doesn't suspend either. A due job is therefore always either on the heap or a pending
+            # dispatch in this service's bucket, and a kick() can only land while serve() waits on its sleep task.
+            # HassetteHarness's settle check (has_due_job + pending_work) relies on this.
+            due_jobs, next_run_time = await self._job_queue.pop_due_and_peek_next(self.hassette.clock.now())
 
-            if due_jobs:
-                for job in due_jobs:
-                    self.task_bucket.spawn(self.dispatch_and_log(job), name="scheduler:dispatch_scheduled_job")
+            for job in due_jobs:
+                self.task_bucket.spawn(self.dispatch_and_log(job), name="scheduler:dispatch_scheduled_job")
+            self._dispatches_started += len(due_jobs)
 
             await self.sleep(next_run_time)
+
+    @property
+    def dispatches_started(self) -> int:
+        """How many due jobs ``serve()`` has spawned a dispatch for since this service was built."""
+        return self._dispatches_started
+
+    def has_due_job(self, now: ZonedDateTime) -> bool:
+        """Whether the heap holds a job whose fire time is at or before ``now``."""
+        next_fire = self._job_queue.peek_fire_time()
+        return next_fire is not None and next_fire <= now
+
+    def next_fire_time(self) -> ZonedDateTime | None:
+        """The earliest fire time on the heap, or ``None`` when it is empty."""
+        return self._job_queue.peek_fire_time()
+
+    def pending_work(self) -> list[asyncio.Task[object]]:
+        """Pending tasks in this service's bucket other than ``serve()`` and its sleep.
+
+        That is dispatches, plus guard releases, removals and manual triggers spawned here. The sleep task is
+        excluded because the loop's task factory adds tasks made with ``asyncio.create_task`` to the bucket too.
+        """
+        return [
+            task
+            for task in self.task_bucket.pending_tasks()
+            if task is not self._serve_task and task is not self._sleep_task
+        ]
 
     def register_removal_callback(self, owner_id: str, callback: Callable[["Job"], None]) -> None:
         """Register a callback to be called whenever a job belonging to owner_id is removed.
@@ -150,44 +179,31 @@ class SchedulerService(SchedulerDispatchMixin, Service):
                 callback(job)
 
     async def sleep(self, next_run_time: ZonedDateTime | None = None) -> None:
-        """Sleep until the next job is due or a kick is received.
-
-        This method will wait for the next job to be due or until a kick is received.
-        If a kick is received, it will wake up immediately.
+        """Sleep on the instance clock until ``next_run_time``, or until ``kick()`` cancels the sleep.
 
         Args:
-            next_run_time: Pre-fetched next run time to avoid an extra lock acquisition.
-                If None, sleeps for ``MAX_SLEEP_SECONDS``.
+            next_run_time: The heap's next fire time, or ``None`` to sleep until kicked.
         """
+        if next_run_time is not None:
+            self.logger.debug("Next job scheduled at %s", next_run_time)
+        sleep_task = asyncio.create_task(self.hassette.clock.sleep_until(next_run_time), name="scheduler:sleep")
+        self._sleep_task = sleep_task
         try:
-            timeout = self.calculate_sleep_time(next_run_time).total("seconds")
-            await asyncio.wait_for(self._wakeup_event.wait(), timeout=timeout)
-            self.logger.debug("Scheduler woke up due to kick")
+            # asyncio.wait, not await: a kick cancels sleep_task, which must wake serve() rather than cancel it.
+            await asyncio.wait([sleep_task])
         except asyncio.CancelledError:
+            sleep_task.cancel()
             self.logger.debug("Scheduler sleep cancelled")
             raise
-        except TimeoutError:
-            self.logger.debug("Scheduler woke up due to timeout")
         finally:
-            self._wakeup_event.clear()
+            self._sleep_task = None
 
-    def calculate_sleep_time(self, next_run_time: ZonedDateTime | None) -> TimeDelta:
-        """Calculate the time to sleep until the next job is due.
-
-        Sleeps exactly until ``next_run_time`` (never negative), capped at ``MAX_SLEEP_SECONDS``.
-
-        Args:
-            next_run_time: The next scheduled run time, or None if no jobs are queued.
-        """
-        if next_run_time is None:
-            delay = MAX_SLEEP_SECONDS
+        # Any cancel of the sleep task alone is a wake, whoever issued it; serve() re-reads the heap either way.
+        if sleep_task.cancelled():
+            self.logger.debug("Scheduler woke up due to kick")
         else:
-            self.logger.debug("Next job scheduled at %s", next_run_time)
-            until_due = max((next_run_time - date_utils.now()).total("seconds"), 0.0)
-            delay = min(until_due, MAX_SLEEP_SECONDS)
-        self.logger.debug("Scheduler sleeping for %s seconds", delay)
-
-        return TimeDelta(seconds=delay)
+            sleep_task.result()
+            self.logger.debug("Scheduler woke up at its next run time")
 
     async def add_job(self, job: "Job") -> None:
         """Register the job: persist it, add it to the live registry, then enqueue if due.

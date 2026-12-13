@@ -7,10 +7,10 @@ from typing import Any
 from anyio import BrokenResourceError, ClosedResourceError
 from hassette_wire import ResourceStatus
 
-import hassette.utils.date_utils as date_utils
 from hassette import context, startup_clock
 from hassette.api import Api
 from hassette.bus import Bus
+from hassette.clock import Clock
 from hassette.config import HassetteConfig
 from hassette.config.models import FOUNDATION_SHUTDOWN_BUDGET_SECONDS, SESSION_FINALIZE_TIMEOUT_SECONDS
 from hassette.conversion import STATE_REGISTRY, TYPE_REGISTRY, StateRegistry, TypeRegistry, validate_registries
@@ -100,8 +100,11 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """
         return False
 
-    def __init__(self, config: HassetteConfig) -> None:
+    def __init__(self, config: HassetteConfig, *, clock: Clock | None = None) -> None:
         self.config = config
+        # The instance clock: current time, timezone, and the scheduler's sleep. Production uses wall time in
+        # config.timezone; test harnesses pass a ManualClock.
+        self.clock = Clock(config.timezone) if clock is None else clock
 
         self._basic_stream_handler = enable_basic_logging(
             self.config.logging.log_level,
@@ -186,7 +189,6 @@ class Hassette(HassetteAccessorsMixin, Resource):
             startup_clock.seconds_since_import(),
         )
 
-        date_utils.configure(self.config.timezone)
         if self.config.timezone:
             self.logger.info("Using configured timezone: %s", self.config.timezone)
 

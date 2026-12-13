@@ -1,6 +1,6 @@
 """Drive scheduled job dispatch directly from ``AppTestHarness`` tests.
 
-Dispatching by hand, rather than through ``trigger_due_jobs()``, lets a test hold one occurrence
+Dispatching by hand, rather than through ``advance_time()``, lets a test hold one occurrence
 open and fire the next while it is still running. These helpers are separate steps so each test
 keeps its own synchronization (event clears, wait gates, executor wrapping) visible between them.
 """
@@ -30,15 +30,18 @@ async def get_job_by_name(harness: AppTestHarness, name: str) -> Job:
     return job
 
 
-async def freeze_and_dispatch(harness: AppTestHarness, job: Job) -> asyncio.Task[None]:
-    """Freeze time just past the job's next run and dispatch it as a task.
+async def dispatch_at_fire_time(harness: AppTestHarness, job: Job) -> asyncio.Task[None]:
+    """Take the job off the heap, move the clock just past its next run, and dispatch it as a task.
 
-    Nothing here yields to the event loop, so the task has not started when this returns. The
-    caller decides how to wait for it to reach a given point.
+    Taking it off the heap first keeps ``serve()`` from also firing it when the clock moves. Nothing
+    after that yields to the event loop, so the task has not started when this returns. The caller
+    decides how to wait for it to reach a given point.
     """
     assert job.next_run is not None, f"Job {job.name!r} has no next run to dispatch"
-    harness.freeze_time(job.next_run.add(seconds=1))
-    return asyncio.create_task(scheduler_service_for(harness).dispatch_and_log(job))
+    service = scheduler_service_for(harness)
+    await service._job_queue.remove_job(job)
+    harness.require_harness()._require_manual_clock().set(job.next_run.add(seconds=1))
+    return asyncio.create_task(service.dispatch_and_log(job))
 
 
 async def start_overrun(
@@ -48,10 +51,10 @@ async def start_overrun(
 
     ``started`` is the event the job's handler sets on entry. Returns the job, the task still
     dispatching it, and the next occurrence. The test then does its own setup before firing that
-    occurrence with ``freeze_and_dispatch()``.
+    occurrence with ``dispatch_at_fire_time()``.
     """
     job = await get_job_by_name(harness, name)
-    dispatch = await freeze_and_dispatch(harness, job)
+    dispatch = await dispatch_at_fire_time(harness, job)
     await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     await asyncio.sleep(0)
     return job, dispatch, await get_job_by_name(harness, name)

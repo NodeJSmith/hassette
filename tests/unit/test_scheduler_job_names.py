@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from hassette.exceptions import SchedulerNameRequiredError
-from hassette.scheduler.triggers import After, Every
+from hassette.scheduler.triggers import After, Every, Once
 from tests.support.factories import make_scheduled_job, make_scheduler
 from tests.support.helpers import noop
 
@@ -92,6 +92,28 @@ class TestIfExistsSkip:
         # Different trigger config → error
         with pytest.raises(ValueError, match="poll"):
             await scheduler.add_job(make_scheduled_job(name="poll", job=fn, trigger=trigger_60s), if_exists="skip")
+
+    async def test_skip_treats_equivalent_once_spellings_as_unchanged(self) -> None:
+        """Once('7:5') then Once('07:05') under one name returns the existing job."""
+        scheduler = make_scheduler()
+        fn = lambda: None  # noqa: E731
+        await scheduler.add_job(make_scheduled_job(name="wake", job=fn, trigger=Once("7:5")))
+
+        result = await scheduler.add_job(
+            make_scheduled_job(name="wake", job=fn, trigger=Once("07:05")), if_exists="skip"
+        )
+        assert result is scheduler._jobs_by_name["wake"]
+
+    async def test_skip_raises_when_once_if_past_differs(self) -> None:
+        """Same time, different if_past is a changed trigger."""
+        scheduler = make_scheduler()
+        fn = lambda: None  # noqa: E731
+        await scheduler.add_job(make_scheduled_job(name="wake", job=fn, trigger=Once("07:05")))
+
+        with pytest.raises(ValueError, match="trigger"):
+            await scheduler.add_job(
+                make_scheduled_job(name="wake", job=fn, trigger=Once("07:05", if_past="error")), if_exists="skip"
+            )
 
     async def test_error_mode_always_raises_on_duplicate(self) -> None:
         """Default if_exists='error' raises even when config matches."""

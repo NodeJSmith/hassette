@@ -27,6 +27,7 @@ from pydantic import BaseModel
 
 from hassette import context
 from hassette.api.api import Api
+from hassette.clock import Clock
 from hassette.config import HassetteConfig
 from hassette.core.sync_executor import SyncExecutor
 from hassette.core.sync_executor_service import SyncExecutorService
@@ -46,6 +47,7 @@ from hassette.resources.base import Resource
 from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolExecutor
 from hassette.testing.config import TEST_TOKEN
 from tests.support.factories import make_mock_parent
+from tests.support.helpers import use_instance_clock
 from tests.support.log_factories import RecordingLogCaptureHandler
 
 if TYPE_CHECKING:
@@ -275,6 +277,17 @@ class LoggingPipelineFixture:
     listener: HassetteQueueListener
     queue_handler: logging.handlers.QueueHandler
     logger: logging.Logger
+
+
+@pytest.fixture
+def wall_clock_instance() -> Iterator[None]:
+    """Put a wall-time ``Clock`` in context for code that reads the instance clock through ``date_utils``.
+
+    Request it with ``pytestmark = pytest.mark.usefixtures("wall_clock_instance")``, for unit tests of
+    duration-hold adapters and other standalone code that reads the current time without a harness.
+    """
+    with use_instance_clock(Clock()):
+        yield
 
 
 @pytest.fixture

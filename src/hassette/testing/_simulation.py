@@ -12,6 +12,7 @@ from logging import getLogger
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from hassette_wire import ResourceStatus
+from whenever import ZonedDateTime
 
 from hassette.events import (
     CallServiceEvent,
@@ -29,14 +30,17 @@ from hassette.testing._factories import (
     create_hassette_message_event,
     create_service_registered_event,
     create_state_change_event,
+    utc_stamp,
 )
 from hassette.testing.exceptions import DrainTimeout
 from hassette.types import Topic
 from hassette.types.enums import ResourceRole
+from hassette.utils import date_utils
 
 if TYPE_CHECKING:
     from hassette.app.app import App
     from hassette.core.bus_service import BusService
+    from hassette.events import HassStateDict
     from hassette.testing._harness import HassetteHarness
 
 LOGGER = getLogger(__name__)
@@ -144,6 +148,10 @@ class SimulationMixin:
         Waits for all triggered handlers to complete by polling the task bucket
         until empty, with a configurable timeout.
 
+        The new state is stamped with the harness clock's time, or one microsecond after the entity's stored
+        ``last_updated`` when the clock hasn't moved past it. ``StateProxy`` drops a state no newer than the one
+        it holds, so without this a second change to the same entity at a frozen time would be ignored.
+
         When ``old_attrs`` or ``new_attrs`` is not provided, attributes are
         automatically merged from the StateProxy (populated by :meth:`set_state`).
         This means ``set_state`` + ``simulate_state_change`` compose naturally —
@@ -168,13 +176,11 @@ class SimulationMixin:
         self._validate_timeout(timeout)
         harness = self.require_harness()
 
+        stored = harness.state_proxy.states.get(entity_id) if harness.has_component("state_proxy") else None
+
         # Merge seeded attributes from StateProxy when not explicitly provided.
         if old_attrs is None or new_attrs is None:
-            existing_attrs: dict[str, Any] = {}
-            if harness.has_component("state_proxy"):
-                raw = harness.state_proxy.states.get(entity_id)
-                if raw is not None:
-                    existing_attrs = dict(raw.get("attributes", {}))
+            existing_attrs: dict[str, Any] = dict(stored.get("attributes", {})) if stored is not None else {}
             if old_attrs is None:
                 old_attrs = existing_attrs
             if new_attrs is None:
@@ -186,6 +192,7 @@ class SimulationMixin:
             new_value=new_value,
             old_attrs=old_attrs,
             new_attrs=new_attrs,
+            timestamp=stamp_after_stored(harness.clock.now(), stored),
         )
         return await self.simulate_event(event, timeout=timeout)
 
@@ -751,3 +758,20 @@ class SimulationMixin:
                 "debounce delay."
             )
         raise DrainTimeout(base)
+
+
+def stamp_after_stored(now: ZonedDateTime, stored: "HassStateDict | None") -> str:
+    """Return ``now`` as a UTC ISO timestamp, moved to one microsecond after ``stored``'s ``last_updated`` if needed.
+
+    A missing or unparseable stored stamp sets no floor.
+
+    ``StateProxy`` and ``StateManager`` treat ``last_updated`` as the identity of a state's content, as Home
+    Assistant does, so each simulated change must carry a ``last_updated`` newer than the stored one. The stamp
+    is UTC, as Home Assistant sends it, because ``StateProxy`` compares the strings and a local-offset stamp
+    sorts wrongly across a backward DST change.
+    """
+    instant = now.to_instant()
+    previous = date_utils.try_parse_iso(stored.get("last_updated")) if stored is not None else None
+    if previous is not None:
+        instant = max(instant, previous.to_instant().add(microseconds=1))
+    return utc_stamp(instant)

@@ -36,7 +36,7 @@ Your area is src/hassette/exceptions/ (a package; `hassette.exceptions` re-expor
 
 ## test-utils
 
-Your area is src/hassette/testing/. Inventory: everything in `__all__` — harness classes, factory functions, recording API, simulation methods (set_state, simulate_*, drain_task_bucket, freeze_time, advance_time, trigger_due_jobs), drain exceptions, config helpers. The testing docs section (docs/pages/testing/) is the expected home.
+Your area is src/hassette/testing/. Inventory: everything in `__all__` — harness classes, factory functions, recording API, simulation methods (set_state, simulate_*, drain_task_bucket, advance_time, set_time), ManualClock, drain exceptions, config helpers. The testing docs section (docs/pages/testing/) is the expected home.
 
 ## web
 

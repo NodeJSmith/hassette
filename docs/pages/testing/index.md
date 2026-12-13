@@ -98,6 +98,6 @@ test_my_app.py::test_light_turns_on_when_motion_detected PASSED
 ## Next Steps
 
 - [Test Harness Reference](harness.md): full `AppTestHarness` API — all simulate methods, all assert methods, error handling
-- [Time Control](time-control.md): freeze or advance the scheduler clock to test delayed and recurring jobs
+- [Time Control](time-control.md): advance or set the harness clock to test delayed and recurring jobs
 - [Concurrency & pytest-xdist](concurrency.md): parallel test execution with `pytest-xdist` and concurrent harness patterns
 - [Factories](factories.md): factory functions for building test state dicts, events, and helper records

@@ -4,9 +4,9 @@ from typing import Any
 
 from hassette_wire import ResourceStatus
 
+from hassette.clock import Clock
 from hassette.core.app_registry import AppRegistry
 from hassette.schemas.app_snapshots import NeedsRestartInfo
-from hassette.utils import date_utils
 
 
 def seed_running(
@@ -29,7 +29,7 @@ def seed_failed(
 ) -> None:
     """Record a FAILED entry, flagged needs-restart when ``needs_restart`` gives a reason (or a full flag)."""
     flag = (
-        NeedsRestartInfo(reason=needs_restart, pending_tasks=pending_tasks, flagged_at=date_utils.now())
+        NeedsRestartInfo(reason=needs_restart, pending_tasks=pending_tasks, flagged_at=Clock().now())
         if isinstance(needs_restart, str)
         else needs_restart
     )

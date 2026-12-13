@@ -4,7 +4,7 @@ import pytest
 from hassette_wire import ScheduleStatus
 from whenever import ZonedDateTime
 
-import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.scheduler.triggers import Every
 from tests.support.factories import make_scheduled_job
 from tests.support.helpers import noop
@@ -128,8 +128,8 @@ class TestUnscheduledJobComparison:
 
     def test_scheduled_job_keeps_real_ordering_key(self) -> None:
         """A SCHEDULED job still sorts by next_run, not by the placeholder."""
-        earlier = make_scheduled_job(job=noop, next_run=date_utils.now())
-        later = make_scheduled_job(job=noop, next_run=date_utils.now().add(hours=1))
+        earlier = make_scheduled_job(job=noop, next_run=Clock().now())
+        later = make_scheduled_job(job=noop, next_run=Clock().now().add(hours=1))
         unscheduled = make_scheduled_job(job=noop, schedule_status=ScheduleStatus.WAITING)
 
         assert earlier < later

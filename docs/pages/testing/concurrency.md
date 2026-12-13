@@ -1,6 +1,6 @@
 # Concurrency & pytest-xdist
 
-Two isolation mechanisms protect test state. Each targets a different scope.
+Each harness keeps its own state: its own app manifest and its own virtual clock. This page covers how drain failures surface. It explains why harnesses don't interfere with each other. It also shows how tests run in parallel under `pytest-xdist`.
 
 ## DrainFailure Exception Hierarchy
 
@@ -20,11 +20,9 @@ Harness startup timeouts raise `TimeoutError`, not a `DrainFailure` subclass. A 
 
 `AppTestHarness` synthesizes a fresh manifest for each app instance and passes it to the constructor. Nothing is written to the shared [App][hassette.app.app.App] class, so multiple harnesses for the same class run concurrently via `asyncio.gather()` without interfering. No lock guards this path — there is no shared mutable state to protect.
 
-## Time-Control Concurrency (freeze_time Only)
+## Time Control and Concurrency
 
-`freeze_time` acquires a process-global `threading.Lock` (non-reentrant). Only one harness may hold the time lock at a time, regardless of `App` class. The lock releases when the `AppTestHarness` context manager exits.
-
-A second harness that attempts to acquire the time lock raises `RuntimeError: freeze_time is already held by another harness`. This happens only when two harnesses hold `freeze_time` at the same time in one process. For example, a test might run two harnesses concurrently via `asyncio.gather()` and freeze time in both. Separate test functions run one after another, so each releases the lock before the next acquires it. Within a single test, call `freeze_time` on only one harness at a time.
+Each harness owns its own virtual clock (see [Time Control](time-control.md)). Code running inside a harness reads that harness's clock, so concurrent harnesses can sit at different times and advance independently. No lock guards time control.
 
 ## Parallel Test Suites (pytest-xdist)
 
@@ -35,7 +33,7 @@ pip install pytest-xdist   # or: uv add --dev pytest-xdist
 pytest -n 4
 ```
 
-Each xdist worker runs in its own process with its own `threading.Lock`. Workers cannot interfere with each other's frozen clock, and a single worker runs its assigned tests one at a time. `freeze_time` tests need no special marker or distribution mode under xdist.
+Each xdist worker runs in its own process, and a single worker runs its assigned tests one at a time. Time-controlled tests need no special marker or distribution mode under xdist.
 
 ## pytest-asyncio Mode
 
@@ -43,6 +41,6 @@ Each xdist worker runs in its own process with its own `threading.Lock`. Workers
 
 ## Next Steps
 
-- **[Time Control](time-control.md)**: Freezing and advancing time in tests
+- **[Time Control](time-control.md)**: Choosing, advancing and setting the harness clock
 - **[Factories](factories.md)**: Event factories and `RecordingApi` coverage boundary
 - **[Testing index](index.md)**: Harness setup and quick start

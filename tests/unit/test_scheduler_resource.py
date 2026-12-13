@@ -7,12 +7,12 @@ import pytest
 from hassette_wire import ScheduleStatus
 from whenever import ZonedDateTime
 
+from hassette.clock import Clock
 from hassette.exceptions import SchedulerNameRequiredError
 from hassette.resources.base import Resource
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import After, Cron, Daily, Every, Once
-from hassette.utils.date_utils import now
 from tests.support.factories import make_mock_parent, make_scheduled_job, make_scheduler
 from tests.support.helpers import noop
 
@@ -30,9 +30,9 @@ class TestScheduleEntryPoint:
         """job.next_run equals trigger.first_run_time(now) — within 2 seconds."""
         scheduler = make_scheduler()
         trigger = Every(hours=1)
-        before = now()
+        before = Clock().now()
         job = await scheduler.schedule(noop, trigger, name="schedule_fires_first_run_time_from_trigg_schedule")
-        after = now()
+        after = Clock().now()
         expected_min = trigger.first_run_time(before)
         expected_max = trigger.first_run_time(after)
         assert job.next_run is not None
@@ -361,7 +361,7 @@ class TestConvenienceWrappers:
     async def test_run_once_zoned_datetime_accepted(self) -> None:
         """run_once(cb, at=ZonedDateTime) works with ZonedDateTime."""
         scheduler = make_scheduler()
-        future = now().add(hours=1)
+        future = Clock().now().add(hours=1)
         job = await scheduler.run_once(noop, at=future, name="run_once_zoned_datetime_accepted_run_once")
         assert isinstance(job.trigger, Once)
 
@@ -411,12 +411,12 @@ class TestConvenienceWrappers:
         """run_once(..., if_past='error') raises ValueError when target time is in the past."""
         # Fix "now" to a known future time so "00:00" is in the past
         fake_now = ZonedDateTime(2025, 8, 18, 8, 0, 0, tz="America/Chicago")
-        with patch("hassette.utils.date_utils.now", return_value=fake_now):
-            scheduler = make_scheduler()
-            with pytest.raises(ValueError, match="constructed after the target time"):
-                await scheduler.run_once(
-                    noop, at="00:00", if_past="error", name="run_once_if_past_error_raises_run_once"
-                )
+        scheduler = make_scheduler()
+        with (
+            patch.object(scheduler.hassette.clock, "now", return_value=fake_now),
+            pytest.raises(ValueError, match="registered after the target time"),
+        ):
+            await scheduler.run_once(noop, at="00:00", if_past="error", name="run_once_if_past_error_raises_run_once")
 
     async def test_run_daily_group_forwarded(self) -> None:
         """run_daily with group= adds job to _jobs_by_group."""

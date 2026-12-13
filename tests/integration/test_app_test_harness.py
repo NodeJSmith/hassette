@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from hassette_wire import ResourceStatus
+from whenever import ZonedDateTime
 
 from hassette import D
 from hassette.app.app import App
@@ -19,7 +20,6 @@ from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent
 from hassette.models import states
 from hassette.schemas import NeedsRestartInfo
 from hassette.testing import AppConfigurationError, AppTestHarness, RecordingApi, wait_for
-from hassette.utils import date_utils
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -597,7 +597,7 @@ async def test_simulate_app_state_changed():
 async def test_simulate_app_state_changed_carries_needs_restart():
     """A simulated FAILED change delivers the needs-restart flag it was given on the event payload."""
     received: list[HassetteAppStateEvent] = []
-    flag = NeedsRestartInfo(reason="work still running", flagged_at=date_utils.now())
+    flag = NeedsRestartInfo(reason="work still running", flagged_at=ZonedDateTime(2026, 3, 1, 12, tz="UTC"))
 
     class FlaggedApp(App[SensorConfig]):
         async def on_initialize(self) -> None:

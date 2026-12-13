@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from hassette_wire import ScheduleStatus
 
-import hassette.utils.date_utils as date_utils
+from hassette.clock import Clock
 from hassette.scheduler import EntityTime
 from hassette.testing import wait_for
 
@@ -45,7 +45,7 @@ async def test_run_once_at_time(ha_container: str, tmp_path) -> None:
 
         # Schedule ~2 seconds in the future using an absolute ZonedDateTime so
         # there is no ambiguity from HH:MM rounding to the nearest minute.
-        target = date_utils.now().add(seconds=2).round("second")
+        target = Clock().now().add(seconds=2).round("second")
         await scheduler.run_once(_callback, at=target, name="run_once_at_time_run_once")
         await wait_for(lambda: len(fired) >= 1, timeout=8.0, desc="run_once callback to fire at target time")
 

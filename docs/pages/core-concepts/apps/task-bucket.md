@@ -32,6 +32,12 @@ A blocking call made directly in a handler — `requests.get(...)`, a database d
 
 The call runs on Hassette's dedicated sync-handler thread pool, not Python's default executor. Sync handlers and `AppSync` hooks share that pool. `lifecycle.sync_executor_max_workers` sets its size ([Sync-handler pool](../../operating/index.md#sync-handler-pool)).
 
+`run_in_thread` runs the call in a copy of the caller's context, so the thread reads the app's clock and timezone.
+
+!!! warning "Threads you start yourself have no Hassette instance"
+
+    A thread started directly with `threading.Thread`, or a library's own callback thread, has no Hassette instance in its context. Code there that reads the current time through that context, such as a state's `time_since_last_change`, raises `HassetteNotInitializedError`. Timestamps parsed there come out in the system timezone instead of the configured one. `self.now()` and the scheduler's `.sync` facade still work, since they read the app's clock directly. Start such threads through `run_in_thread`, or run their target with `contextvars.copy_context().run(...)`.
+
 ## Normalizing Sync/Async Callables
 
 ??? note "Advanced: make_async_adapter"

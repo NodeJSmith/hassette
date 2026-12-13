@@ -20,7 +20,6 @@ from hassette.store import AsyncStore
 from hassette.store.paths import store_path
 from hassette.types import AppConfigT
 from hassette.types.enums import ResourceRole
-from hassette.utils import date_utils
 from hassette.utils.exception_utils import failure_type_name
 
 from .app_config import AppConfig
@@ -305,8 +304,11 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         return self.hassette.type_registry
 
     def now(self) -> ZonedDateTime:
-        """Return the current date and time."""
-        return date_utils.now()
+        """Return the current time from the instance clock, in the configured timezone.
+
+        Under a test harness this is the harness's virtual time.
+        """
+        return self.hassette.clock.now()
 
     @final
     async def _framework_before_hooks(self) -> None:

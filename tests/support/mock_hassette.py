@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock, seal
 
+from hassette.clock import Clock
 from hassette.core.failure_report import deliver_failure
 from hassette.core.pipeline_counters import PipelineCounters
 from hassette.logging_ import LogIdentity
@@ -62,6 +63,7 @@ def make_mock_hassette(
         A sealed (by default) :class:`~unittest.mock.AsyncMock` with:
 
         - ``.config``: real :class:`~hassette.config.config.HassetteConfig` instance
+        - ``.clock``: a real wall-time :class:`~hassette.clock.Clock` in ``config.timezone``
         - ``.ready_event``, ``.shutdown_event``: :class:`asyncio.Event` instances
         - ``.report_service_failure``: :class:`~unittest.mock.Mock`, a synchronous no-op
         - ``.report_failure``: :class:`~unittest.mock.Mock` wrapping the real failure channel
@@ -114,6 +116,7 @@ def make_mock_hassette(
 
     hassette = AsyncMock()
     hassette.config = config
+    hassette.clock = Clock(config.timezone)
 
     # Readiness / shutdown signals
     ready_event = asyncio.Event()

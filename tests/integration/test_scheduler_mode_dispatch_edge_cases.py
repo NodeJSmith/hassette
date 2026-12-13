@@ -30,7 +30,7 @@ from hassette.scheduler import Job
 from hassette.testing import AppTestHarness, wait_for
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.scheduler_dispatch_helpers import (
-    freeze_and_dispatch,
+    dispatch_at_fire_time,
     get_job_by_name,
     scheduler_service_for,
     start_overrun,
@@ -122,9 +122,7 @@ async def test_trigger_error_runs_current_fire_then_completes_job() -> None:
             job = await get_job_by_name(harness, "bad_trigger_job")
             assert job.next_run is not None
 
-            # Freeze past job's due time and dispatch
-            harness.freeze_time(job.next_run.add(seconds=1))
-            await scheduler_service_for(harness).dispatch_and_log(job)
+            await (await dispatch_at_fire_time(harness, job))
             await asyncio.sleep(0)
 
             # Current fire should have run
@@ -185,10 +183,7 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
         scheduler_service.enqueue_job = _racing_enqueue  # pyright: ignore[reportAttributeAccessIssue]
 
         try:
-            # Freeze time past the job's due time so dispatch proceeds normally
-            assert job.next_run is not None
-            harness.freeze_time(job.next_run.add(seconds=1))
-            await scheduler_service.dispatch_and_log(job)
+            await (await dispatch_at_fire_time(harness, job))
             await asyncio.sleep(0)
         finally:
             scheduler_service.enqueue_job = original_enqueue  # pyright: ignore[reportAttributeAccessIssue]
@@ -232,7 +227,7 @@ async def test_guard_release_on_remove_clears_in_flight() -> None:
         job = await get_job_by_name(harness, "hold_job")
 
         # Dispatch the job — it will block
-        dispatch_task = await freeze_and_dispatch(harness, job)
+        dispatch_task = await dispatch_at_fire_time(harness, job)
         await asyncio.wait_for(app.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         # Guard should be holding current_task
@@ -271,7 +266,7 @@ async def test_stall_watchdog_emits_warning_for_non_parallel() -> None:
         # watchdog called warn_stalled_job. A deleted call_later registration would pass the
         # weaker check but fail this spy assertion.
         with patched_stall_watch(scheduler_service, 0.05) as mock_warn:
-            dispatch_task = await freeze_and_dispatch(harness, job)
+            dispatch_task = await dispatch_at_fire_time(harness, job)
             await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
             # Wait longer than patched threshold for watchdog to fire
@@ -295,7 +290,7 @@ async def test_stall_threshold_derives_from_job_timeout() -> None:
 
         # The patched default stands in for 60s, and timeout=0.5 stands in for a declared-slow job.
         with patched_stall_watch(scheduler_service, 0.01) as mock_warn:
-            dispatch_task = await freeze_and_dispatch(harness, job)
+            dispatch_task = await dispatch_at_fire_time(harness, job)
             await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
             await asyncio.sleep(0.1)  # well past the default threshold, short of the derived one
@@ -335,7 +330,7 @@ async def test_stall_resolver_matches_enforced_timeout(
         with unittest.mock.patch.object(
             scheduler_dispatch_module, "run_through_guard", wraps=scheduler_dispatch_module.run_through_guard
         ) as spy:
-            dispatch_task = await freeze_and_dispatch(harness, job)
+            dispatch_task = await dispatch_at_fire_time(harness, job)
             await asyncio.wait_for(dispatch_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert spy.call_args.kwargs["resolve_timeout"]() == expected_timeout(scheduler_service.hassette.config)
@@ -367,7 +362,7 @@ async def test_queued_stall_threshold_uses_timeout_at_start(monkeypatch: pytest.
 
         with patched_stall_watch(scheduler_service, 0.01) as mock_warn:
             job, first_dispatch, next_job = await start_overrun(harness, "queued_reload_job", first_started)
-            second_dispatch = await freeze_and_dispatch(harness, next_job)
+            second_dispatch = await dispatch_at_fire_time(harness, next_job)
             await asyncio.sleep(0)  # let the second occurrence reach the queue
 
             # Before the reload, the queued invocation's threshold would be 24s, past any wait here.
@@ -406,7 +401,7 @@ async def test_parallel_mode_has_no_stall_watchdog() -> None:
         # Parallel runs inline (no stall watch installed). Spy on warn_stalled_job to assert
         # it is never called even when the invocation outlasts the patched threshold.
         with patched_stall_watch(scheduler_service, 0.05) as mock_warn:
-            dispatch_task = await freeze_and_dispatch(harness, job)
+            dispatch_task = await dispatch_at_fire_time(harness, job)
             await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
             # dispatch_task is still pending because run_job awaits the callable inline
             assert not dispatch_task.done(), "Dispatch should be pending while job runs"

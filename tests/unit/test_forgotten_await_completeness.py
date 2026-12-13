@@ -26,11 +26,11 @@ from _pytest.mark import ParameterSet
 from hassette.api.api import Api
 from hassette.bus.bus import Bus
 from hassette.bus.listeners import Listener
+from hassette.clock import Clock
 from hassette.exceptions import HassetteForgottenAwaitWarning
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every as _Every
-from hassette.utils.date_utils import now
 from tests.support.factories import make_mock_parent
 from tests.support.helpers import noop
 from tests.unit.conftest import make_api, own_members
@@ -430,6 +430,7 @@ def _make_scheduler() -> Scheduler:
     """Minimal Scheduler with mocked scheduler_service.add_job."""
     hassette_mock = MagicMock()
     hassette_mock.config.logging.scheduler_service = "INFO"
+    hassette_mock.clock = Clock()
     sched = Scheduler.__new__(Scheduler)
     sched.hassette = hassette_mock
     sched._jobs_by_name = {}
@@ -524,7 +525,7 @@ def test_bus_add_listener_warns_on_forgotten_await() -> None:
 def test_scheduler_add_job_warns_on_forgotten_await() -> None:
     """Dropping an un-awaited Scheduler.add_job() handle emits HassetteForgottenAwaitWarning."""
     sched = _make_scheduler()
-    job = Job(owner_id="test_app.0", next_run=now(), job=noop, name="completeness_add_job")
+    job = Job(owner_id="test_app.0", next_run=Clock().now(), job=noop, name="completeness_add_job")
     with pytest.warns(HassetteForgottenAwaitWarning):
         _ = sched.add_job(job)
         del _
