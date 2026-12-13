@@ -1,7 +1,7 @@
 # Design: Give each Hassette instance its own clock and drive the scheduler from it
 
 **Date:** 2026-12-12
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4735
 **Prior art:** design/research/2026-12-12-instance-clock-prior-art/prior-art.md, design/research/2026-12-04-harness-drain-and-clock/research.md
