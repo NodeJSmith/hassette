@@ -6,7 +6,7 @@ status: Draft
 
 # Doc verbosity step 2: what a reader actually needs
 
-**Bottom line:** hassette's long pages are long mostly because they answer more of what readers ask: 65% of
+**Bottom line:** hassette's long pages are long mostly because they answer more of what readers ask: 64% of
 independently written reader questions, against 28% for the human-written controls. Halving a page loses little,
 but that is equally true of the controls, so it says more about LLM editors and these question sets than about
 hassette. The evidence for excess detail is narrower: a handful of large sections that no reader question needed,
@@ -44,7 +44,7 @@ slug-to-page mapping in `manifest.json`.
 | operating (operational) | 4,193 | 8 / 11 | 55% | 1 | 40% |
 | web-ui (concept) | 1,338 | 8 / 12 | 63% | 0 | 15% |
 | blocking-io-detection (concept) | 1,455 | 9 / 11 | 61% | 1 | 14% |
-| bus methods (reference) | 2,566 | 9.5 / 13 | 47% | 0 | 58% |
+| bus methods (reference) | 2,566 | 9 / 13 | 47% | 0 | 58% |
 | lifecycle (internals) | 2,641 | 3 / 12 | 50% | 0 | 30% |
 | *Node-RED context (control)* | 661 | 3 / 11 | 56% | 0 | 12% |
 | *FastAPI async (control)* | 3,293 | 3.5 / 12 | 52% | 1 | 87% |
@@ -52,14 +52,14 @@ slug-to-page mapping in `manifest.json`.
 Partial answers count as half. "Words in sections no question needed" is counted over the resolved page,
 including code.
 
-- **Coverage:** the hassette pages answered 54 of 83 questions (65%); the controls answered 6.5 of 23 (28%). The
+- **Coverage:** the hassette pages answered 53.5 of 83 questions (64%); the controls answered 6.5 of 23 (28%). The
   Node-RED page doesn't cover persistence settings, store options or function-node syntax. 87% of the FastAPI page sat
   in sections no question needed: it explains concurrency at length and says little about what users ask.
-- **Halving:** the cut pages kept 47–63% of the prose and lost 4 answers across the seven hassette pages (2 of 54
+- **Halving:** the cut pages kept 47–63% of the prose and lost 4 answers across the seven hassette pages (2 of 53.5
   points). The controls lost 1 (0.5 points). An LLM editor told to halve a page keeps the facts it judges important,
   and on these question sets it mostly judges right, on both kinds of page.
 - **Repetition within a page:** counting only questions the full page answered, removing a relied-on section left the
-  answer intact in 36 of 89 cases on the hassette pages, against 7 of 13 for the controls. hassette's pages repeat
+  answer intact in 34 of 87 cases on the hassette pages, against 7 of 13 for the controls. hassette's pages repeat
   themselves less than the controls do.
 - **The internals page answers 3 of 12.** `core-concepts/internals/lifecycle.md` doesn't answer an app author's
   lifecycle questions (when hooks run, what an app sees when it fails or shuts down). It explains the machinery for
@@ -72,7 +72,7 @@ surviving, because the page says it elsewhere. A section no question needed may 
 set missed, so each needs a read before cutting.
 
 - **`database-telemetry.md`:** "What Is Collected" (2,099 words including tables) was never needed. "Checking
-  Telemetry Health" (379) and "Recovery" (116) are covered elsewhere on the page. Halving it lost the retention
+  Telemetry Health" (379) is covered elsewhere on the page. Halving it lost the retention
   setting and when age-based retention runs, so those facts are buried.
 - **`bus/methods.md`:** 58% of the page was never needed: "Idempotent registration" (468), "Confirm started, then
   wait for idle" (282), "Per-registration handler" (245), "`on_app_state_changed` and shorthands" (217). The
@@ -96,7 +96,7 @@ set missed, so each needs a read before cutting.
   quoted one can make a section look duplicated.
 - Answering agents find information more reliably than people do, so "lost by halving" is a lower bound on what a
   human reader would miss.
-- One reference answer (blocking-io q1) was wrong in the first run and was corrected against
-  `loop_watchdog.py` before regrading that page. Some others were flagged by their writers as less firmly verified (operating q9–q11, FastAPI q3–q5).
+- Three reference answers were wrong in the first run (blocking-io q1, bus methods q11 and q13) and were corrected
+  against the code before those pages were regraded blind. Some others were flagged by their writers as less firmly verified (operating q9–q11, FastAPI q3–q5).
   Every version is graded against the same reference, so this affects absolute scores, not comparisons between
   versions.
