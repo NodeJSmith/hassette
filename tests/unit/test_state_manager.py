@@ -117,61 +117,71 @@ def domain_states() -> DomainStates[LightState]:
 
 
 class TestDomainStatesCacheValidation:
-    def test_last_updated_match_returns_cached_object(self, domain_states: DomainStates[LightState]) -> None:
+    def test_same_dict_returns_cached_object_without_reconverting(
+        self, domain_states: DomainStates[LightState]
+    ) -> None:
+        ds = domain_states
+        state = as_hass_state(make_light_state_dict("light.bedroom", "on", brightness=150))
+
+        with patch.object(STATE_REGISTRY, "coerce_and_construct", wraps=STATE_REGISTRY.coerce_and_construct) as spy:
+            first = ds._validate_or_return_from_cache("light.bedroom", state)
+            second = ds._validate_or_return_from_cache("light.bedroom", state)
+
+        assert first is second
+        assert spy.call_count == 1
+
+    def test_equal_last_updated_with_different_content_reconverts(
+        self, domain_states: DomainStates[LightState]
+    ) -> None:
+        """Two states sharing one last_updated stamp are still different states.
+
+        A stamp match must not serve a stale model (#1517).
+        """
+        ds = domain_states
+        ts = FIXED_TIMESTAMP
+
+        dim = make_light_state_dict("light.bedroom", "on", brightness=50, last_changed=ts, last_updated=ts)
+        bright = make_light_state_dict("light.bedroom", "on", brightness=200, last_changed=ts, last_updated=ts)
+
+        first = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(dim))
+        second = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(bright))
+
+        assert first.attributes.brightness == 50
+        assert second.attributes.brightness == 200
+
+    def test_equal_content_in_new_dict_returns_cached_object_and_repoints(
+        self, domain_states: DomainStates[LightState]
+    ) -> None:
+        """A re-fetch delivers equal content in a new dict: the content compare hits, and the
+        entry then tracks the new dict so the next read is an identity hit.
+        """
         ds = domain_states
         ts = FIXED_TIMESTAMP
         ctx = {"id": "fixed-context-id", "parent_id": None, "user_id": None}
 
-        state_1 = make_light_state_dict(
-            "light.bedroom",
-            "on",
-            brightness=150,
-            last_changed=ts,
-            last_updated=ts,
-            context=ctx,
-        )
-        state_2 = make_light_state_dict(
-            "light.bedroom",
-            "on",
-            brightness=150,
-            last_changed=ts,
-            last_updated=ts,
-            context=ctx,
-        )
-
-        with patch.object(STATE_REGISTRY, "coerce_and_construct", wraps=STATE_REGISTRY.coerce_and_construct) as spy:
-            first = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(state_1))
-            second = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(state_2))
-
-        assert first is second
-        assert spy.call_count == 1
-
-    def test_frozen_state_match_returns_cached_object(self, domain_states: DomainStates[LightState]) -> None:
-        """Without last_updated to compare, identical states still hit the cache."""
-        ds = domain_states
-        ts = FIXED_TIMESTAMP
-
-        def state_without_last_updated() -> dict:
-            state = make_light_state_dict(
-                "light.bedroom",
-                "on",
-                brightness=150,
-                last_changed=ts,
-                last_updated=ts,
-                context={"id": None, "parent_id": None, "user_id": None},
+        def build() -> "HassStateDict":
+            return as_hass_state(
+                make_light_state_dict(
+                    "light.bedroom", "on", brightness=150, last_changed=ts, last_updated=ts, context=ctx
+                )
             )
-            del state["last_updated"]
-            return state
 
-        state_1 = state_without_last_updated()
-        state_2 = state_without_last_updated()
+        original = build()
+        refetched = build()
 
         with patch.object(STATE_REGISTRY, "coerce_and_construct", wraps=STATE_REGISTRY.coerce_and_construct) as spy:
-            first = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(state_1))
-            second = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(state_2))
+            first = ds._validate_or_return_from_cache("light.bedroom", original)
+            second = ds._validate_or_return_from_cache("light.bedroom", refetched)
 
         assert first is second
         assert spy.call_count == 1
+        assert ds._cache["light.bedroom"].source is refetched
+
+        with patch("hassette.state_manager.state_manager.deepfreeze") as freeze_spy:
+            third = ds._validate_or_return_from_cache("light.bedroom", refetched)
+
+        assert third is first
+        freeze_spy.assert_not_called()
 
     def test_shared_context_id_does_not_mask_a_newer_state(self, domain_states: DomainStates[LightState]) -> None:
         """Home Assistant attaches one context to every state a single cause produces.

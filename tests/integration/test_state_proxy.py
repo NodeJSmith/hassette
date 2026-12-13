@@ -8,7 +8,6 @@ from hassette.config.config import HassetteConfig
 from hassette.core import state_proxy_sync
 from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness, StateSynchronizationStatus
-from hassette.events import HassStateDict
 from hassette.exceptions import ResourceNotReadyError
 from hassette.resources.lifecycle import mark_ready
 from hassette.testing import HassetteHarness, build_harness, make_full_state_change_event, make_light_state_dict
@@ -234,12 +233,10 @@ async def test_new_generation_is_not_lost_before_active_sync_is_initialized() ->
     calls: list[int | None] = []
     original_begin = proxy._begin_synchronization
 
-    async def gated_begin(
-        *, request_id: int, generation: int, status: StateSynchronizationStatus
-    ) -> dict[str, HassStateDict]:
+    async def gated_begin(*, request_id: int, generation: int, status: StateSynchronizationStatus) -> None:
         begin_entered.set()
         await release_begin.wait()
-        return await original_begin(request_id=request_id, generation=generation, status=status)
+        await original_begin(request_id=request_id, generation=generation, status=status)
 
     async def snapshot() -> list[dict[str, object]]:
         calls.append(ws_mock(proxy).get_connected_generation())
@@ -426,15 +423,37 @@ async def test_pre_sync_state_event_does_not_overwrite_reconnect_snapshot(state_
     assert state_proxy.maintained_generation == 2
 
 
-async def test_fresher_snapshot_replaces_older_cached_state(state_proxy: StateProxy) -> None:
+async def test_fetched_state_replaces_cached_state_whatever_its_stamp(state_proxy: StateProxy) -> None:
+    """A full re-fetch wins over the cached state, even when the cached ``last_updated`` is later."""
     state_proxy.states = {
-        "light.kitchen": cached_light_state("light.kitchen", "off", last_updated="2024-01-01T00:00:00+00:00")
+        "light.kitchen": cached_light_state("light.kitchen", "off", last_updated="2024-01-01T00:00:05+00:00")
     }
     state_proxy.hassette.api.get_states_raw = AsyncMock(
         return_value=[make_light_state_dict("light.kitchen", "on", last_updated="2024-01-01T00:00:01+00:00")]
     )
 
     await state_proxy.load_cache()
+
+    assert state_proxy.states["light.kitchen"]["state"] == "on"
+
+
+@pytest.mark.parametrize(
+    "new_stamp",
+    [
+        pytest.param("2024-01-01T00:00:05+00:00", id="equal_stamp"),
+        pytest.param("2024-01-01T00:00:01+00:00", id="older_stamp"),
+    ],
+)
+async def test_live_event_applies_whatever_its_stamp(state_proxy: StateProxy, new_stamp: str) -> None:
+    """``last_updated`` doesn't gate the live path: the cache holds the last event received."""
+    cached = cached_light_state("light.kitchen", "off", last_updated="2024-01-01T00:00:05+00:00")
+    state_proxy.states = {"light.kitchen": cached}
+
+    await state_proxy.apply_state_change(
+        make_full_state_change_event(
+            "light.kitchen", dict(cached), make_light_state_dict("light.kitchen", "on", last_updated=new_stamp)
+        )
+    )
 
     assert state_proxy.states["light.kitchen"]["state"] == "on"
 

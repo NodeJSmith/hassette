@@ -59,7 +59,8 @@ _DATE_SENSOR_PREDICATE = _shape_predicate(SensorShape.DATE)
 
 
 class CacheValue(Generic[StateT], NamedTuple):
-    last_updated: str | None
+    source: "HassStateDict"
+    """The raw state dict last converted or matched, held by reference and compared by identity (``is``)."""
     frozen_state: frozendict
     model: StateT
 
@@ -131,25 +132,23 @@ class DomainStates(Mapping[str, StateT]):
         Raises:
             UnableToConvertStateError: If ``state`` does not convert to the view's model.
         """
-        last_updated: str | None = state.get("last_updated")
-
         cached = self._cache.get(entity_id)
 
-        # last_updated moves whenever the state or its attributes change, so it
-        # identifies the content. The context id does not: Home Assistant attaches
-        # one context to every state that results from the same cause, so a lamp
-        # ramping through a transition or an automation run reports several
-        # different states under a single id.
-        if cached is not None and last_updated is not None and cached.last_updated == last_updated:
+        # The state proxy stores a new dict for every update and never mutates a stored one,
+        # so the same dict object means the same content. last_updated is not used: equal
+        # stamps don't prove equal content (two harness seeds can share one).
+        if cached is not None and cached.source is state:
             return cached.model
 
-        # fast path didn't match — compare full content
+        # A different dict (a new event, or a re-fetch) — compare full content, and on a match
+        # re-point the entry at this dict so the next read hits the identity check.
         frozen_state = deepfreeze(state)
         if cached is not None and cached.frozen_state == frozen_state:
+            self._cache[entity_id] = cached._replace(source=state)
             return cached.model
 
         validated = STATE_REGISTRY.coerce_and_construct(self._model, state, entity_id)
-        self._cache[entity_id] = CacheValue(last_updated=last_updated, frozen_state=frozen_state, model=validated)
+        self._cache[entity_id] = CacheValue(source=state, frozen_state=frozen_state, model=validated)
         return validated
 
     def _validate_if_member(self, entity_id: str, state: "HassStateDict") -> StateT | None:

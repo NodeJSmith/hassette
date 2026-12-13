@@ -43,7 +43,7 @@ from hassette.resources.lifecycle import start
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
-from hassette.testing._factories import make_state_dict
+from hassette.testing._factories import clock_stamp, make_state_dict
 from hassette.testing._harness import HassetteHarness
 from hassette.testing._harness_support import Timeouts, add_note
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
@@ -57,7 +57,6 @@ if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 LOGGER = getLogger(__name__)
-EPOCH_TIMESTAMP = "1970-01-01T00:00:00+00:00"
 AppType = TypeVar("AppType", bound=App)
 
 
@@ -480,16 +479,12 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     async def set_state(self, entity_id: str, state: str, **attributes: Any) -> None:
         """Seed an entity's state in the StateProxy.
 
-        Uses make_state_dict() internally with a past sentinel timestamp
-        (1970-01-01T00:00:00+00:00) for ``last_updated``. ``StateProxy`` only accepts a
-        state-change event whose ``last_updated`` is newer than the cached one, so the
-        epoch timestamp lets any later ``simulate_state_change`` for the same entity
-        replace the seeded state (each simulated change then stamps itself past the
-        stored one; see ``stamp_after_stored``).
+        The seeded state's ``last_changed`` and ``last_updated`` are the harness clock's
+        current time, in Home Assistant's UTC format.
 
         Call ``set_state`` **before** ``simulate_state_change`` for the same entity.
-        Seeding writes the cache directly, bypassing that newer-than check, so calling
-        ``set_state`` afterward overwrites the simulated state with the seeded value.
+        Seeding writes the cache directly, so calling ``set_state`` afterward overwrites
+        the simulated state with the seeded value.
 
         This is for pre-test setup only and does NOT fire bus events.
 
@@ -498,17 +493,10 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             state: The state value (e.g., "on", "off", "25.5").
             **attributes: Entity attribute key/value pairs.
         """
-        state_dict = cast(
-            "HassStateDict",
-            make_state_dict(
-                entity_id,
-                state,
-                dict(attributes),
-                EPOCH_TIMESTAMP,
-                EPOCH_TIMESTAMP,
-            ),
-        )
-        await self.require_harness().seed_state(entity_id, state_dict)
+        harness = self.require_harness()
+        stamp = clock_stamp(harness.clock)
+        state_dict = cast("HassStateDict", make_state_dict(entity_id, state, dict(attributes), stamp, stamp))
+        await harness.seed_state(entity_id, state_dict)
 
     def seed_helper(self, record: BaseModel) -> None:
         """Seed a stored helper config for tests that read helper CRUD.

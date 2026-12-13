@@ -44,10 +44,18 @@ def new_context() -> "HassContextDict":
 def utc_stamp(instant: Instant) -> str:
     """Format ``instant`` the way Home Assistant stamps ``last_updated``: UTC, fixed six-digit microseconds.
 
-    ``StateProxy`` compares ``last_updated`` strings, which order by time only when every stamp shares one
-    offset. Home Assistant always sends ``+00:00``, so every harness stamp does too, whatever the clock's zone.
+    Home Assistant always sends ``+00:00``, so every harness stamp does too, whatever the clock's zone.
     """
     return instant.to_fixed_offset().format_iso(unit="microsecond")
+
+
+def clock_stamp(clock: Clock) -> str:
+    """Return ``clock``'s current time as a Home Assistant stamp (see ``utc_stamp``).
+
+    The harness stamps seeded and simulated states this way, reading its own clock rather than the
+    ``Hassette`` instance in context, so the stamp doesn't depend on which context the test body runs in.
+    """
+    return utc_stamp(clock.now().to_instant())
 
 
 def default_timestamp() -> str:

@@ -28,7 +28,7 @@ if typing.TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 class CacheValue(Generic[StateT], NamedTuple):
-    last_updated: str | None
+    source: HassStateDict
     frozen_state: frozendict
     model: StateT
 
