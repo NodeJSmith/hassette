@@ -99,13 +99,27 @@ def test_once_next_run_time_returns_none() -> None:
 
 def test_once_trigger_id() -> None:
     """Once(at='07:00').trigger_id() is spec-based, like every other trigger's."""
-    assert Once(at="07:00").trigger_id() == "once:07:00"
+    assert Once(at="07:00").trigger_id() == "once:07:00:if_past=tomorrow"
 
 
 def test_once_zoned_datetime_trigger_id() -> None:
     """A ZonedDateTime Once is identified by its ISO instant."""
     at = ZonedDateTime(2025, 8, 18, 7, 0, 0, tz=TZ)
-    assert Once(at=at).trigger_id() == f"once:{at.format_iso()}"
+    assert Once(at=at).trigger_id() == f"once:{at.to_instant().format_iso()}:if_past=tomorrow"
+    assert Once(at=at, if_past="error").trigger_id() == f"once:{at.to_instant().format_iso()}:if_past=error"
+    assert Once(at=at.to_tz("UTC")).trigger_id() == Once(at=at).trigger_id()
+
+
+def test_once_trigger_id_is_the_same_for_equivalent_spellings() -> None:
+    """Unpadded and padded spellings of one time share an id; a different time or if_past does not."""
+    assert Once("7:5").trigger_id() == Once("07:05").trigger_id() == "once:07:05:if_past=tomorrow"
+    assert Once("07:06").trigger_id() != Once("07:05").trigger_id()
+    assert Once("07:05", if_past="error").trigger_id() != Once("07:05").trigger_id()
+
+
+def test_once_trigger_detail_keeps_the_input_string() -> None:
+    """The display detail is the caller's spelling, not the normalized id."""
+    assert Once("7:5").trigger_detail() == "7:5"
 
 
 def test_once_is_not_changed_by_resolving() -> None:
@@ -115,7 +129,7 @@ def test_once_is_not_changed_by_resolving() -> None:
     day2 = trigger.first_run_time(ZonedDateTime(2025, 8, 19, 6, 0, 0, tz=TZ))
 
     assert (day1.day, day2.day) == (18, 19)
-    assert trigger.trigger_id() == "once:07:00"
+    assert trigger.trigger_id() == "once:07:00:if_past=tomorrow"
 
 
 def test_every_first_run_no_start() -> None:

@@ -302,12 +302,21 @@ class Once:
         return "once"
 
     def trigger_id(self) -> str:
-        """Return ``once:<HH:MM>`` for a string input, or ``once:<ISO instant>`` for a ``ZonedDateTime`` input.
+        """Return ``once:<HH:MM>:if_past=<policy>`` for a string input, or ``once:<ISO instant>:if_past=<policy>``.
 
-        Built from the spec, like every other trigger's id, so every ``Once("07:00")`` shares one. A re-registered
-        ``Once("07:00")`` therefore compares as unchanged while the first is still pending, as ``After`` does.
+        The ``"HH:MM"`` form is built from the parsed, zero-padded time, so ``Once("7:5")`` and ``Once("07:05")``
+        share an id. The ``ZonedDateTime`` form uses the UTC instant, so the same moment in any zone shares one too.
+        ``if_past`` is part of the id because ``Job.diff_fields()`` compares policy fields such as
+        mode and jitter too: a same-named ``Once`` differing only in ``if_past`` must compare as changed, not
+        skip past its ``if_past="error"`` check. ``trigger_detail()`` keeps the caller's original spelling.
         """
-        return f"once:{self.trigger_detail()}"
+        at = self._at
+        if isinstance(at, str):
+            hour, minute = parse_hh_mm(at, "Once")
+            when = f"{hour:02d}:{minute:02d}"
+        else:
+            when = at.to_instant().format_iso()
+        return f"once:{when}:if_past={self._if_past}"
 
 
 class Every:
