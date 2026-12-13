@@ -1,0 +1,136 @@
+{
+ "slug": "doc-h",
+ "questions": 12,
+ "full_score": 3.0,
+ "budget_score": 3.0,
+ "budget_lost": [],
+ "sections": [
+  {
+   "section": "Resource Lifecycle & Supervision",
+   "words": 120,
+   "relied_on_by": [
+    "q1",
+    "q6"
+   ],
+   "broke": [],
+   "survived": [
+    "q1",
+    "q6"
+   ]
+  },
+  {
+   "section": "Required and Optional Services",
+   "words": 612,
+   "relied_on_by": [
+    "q2",
+    "q6",
+    "q8"
+   ],
+   "broke": [
+    "q8"
+   ],
+   "survived": [
+    "q2",
+    "q6"
+   ]
+  },
+  {
+   "section": "Resource State Machine",
+   "words": 210,
+   "relied_on_by": [
+    "q7",
+    "q8",
+    "q9"
+   ],
+   "broke": [
+    "q8"
+   ],
+   "survived": [
+    "q7",
+    "q9"
+   ]
+  },
+  {
+   "section": "Readiness vs Running",
+   "words": 300,
+   "relied_on_by": [
+    "q10",
+    "q11"
+   ],
+   "broke": [
+    "q11"
+   ],
+   "survived": [
+    "q10"
+   ]
+  },
+  {
+   "section": "Wave Startup and Shutdown",
+   "words": 214,
+   "relied_on_by": [
+    "q4",
+    "q5",
+    "q8"
+   ],
+   "broke": [
+    "q4"
+   ],
+   "survived": [
+    "q5",
+    "q8"
+   ]
+  },
+  {
+   "section": "Teardown Safety and Restart Refusal",
+   "words": 522,
+   "relied_on_by": [
+    "q9"
+   ],
+   "broke": [],
+   "survived": [
+    "q9"
+   ]
+  },
+  {
+   "section": "Restart refusal",
+   "words": 274,
+   "relied_on_by": [
+    "q12"
+   ],
+   "broke": [],
+   "survived": [
+    "q12"
+   ]
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "Where the fatal reason goes",
+   "words": 57
+  },
+  {
+   "section": "When the event bus dies",
+   "words": 148
+  },
+  {
+   "section": "Inspecting an outcome",
+   "words": 172
+  },
+  {
+   "section": "Concurrent lifecycle calls join, they don't race",
+   "words": 166
+  },
+  {
+   "section": "Lifecycle re-entry",
+   "words": 72
+  },
+  {
+   "section": "Lifecycle failures",
+   "words": 303
+  },
+  {
+   "section": "Next Steps",
+   "words": 53
+  }
+ ]
+}

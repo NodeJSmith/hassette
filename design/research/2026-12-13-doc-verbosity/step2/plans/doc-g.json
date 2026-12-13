@@ -1,0 +1,211 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "Subscription Methods",
+   "words": 198
+  },
+  {
+   "index": 1,
+   "title": "Shared Parameters",
+   "words": 367
+  },
+  {
+   "index": 2,
+   "title": "Helper Modules: `D`, `C`, and `P`",
+   "words": 97
+  },
+  {
+   "index": 3,
+   "title": "`on_state_change(entity_id)`",
+   "words": 543
+  },
+  {
+   "index": 4,
+   "title": "`on_attribute_change(entity_id, attr)`",
+   "words": 340
+  },
+  {
+   "index": 5,
+   "title": "`on_call_service(domain, service)`",
+   "words": 198
+  },
+  {
+   "index": 6,
+   "title": "`on_service_registered(domain, service)`",
+   "words": 77
+  },
+  {
+   "index": 7,
+   "title": "`on_component_loaded(component)`",
+   "words": 54
+  },
+  {
+   "index": 8,
+   "title": "`on_hassette_message(message)`",
+   "words": 163
+  },
+  {
+   "index": 9,
+   "title": "Home Assistant Lifecycle Methods",
+   "words": 61
+  },
+  {
+   "index": 10,
+   "title": "`on(topic)`",
+   "words": 167
+  },
+  {
+   "index": 11,
+   "title": "`wait_for(topic)`",
+   "words": 547
+  },
+  {
+   "index": 12,
+   "title": "Composition Recipes",
+   "words": 24
+  },
+  {
+   "index": 13,
+   "title": "Arm before fire",
+   "words": 183
+  },
+  {
+   "index": 14,
+   "title": "Confirm started, then wait for idle",
+   "words": 282
+  },
+  {
+   "index": 15,
+   "title": "App and Connection Events",
+   "words": 5
+  },
+  {
+   "index": 16,
+   "title": "`on_app_state_changed` and shorthands",
+   "words": 217
+  },
+  {
+   "index": 17,
+   "title": "`on_websocket_connected` and `on_websocket_disconnected`",
+   "words": 102
+  },
+  {
+   "index": 18,
+   "title": "`on_hassette_service_status` and shorthands",
+   "words": 118
+  },
+  {
+   "index": 19,
+   "title": "Error Handling",
+   "words": 3
+  },
+  {
+   "index": 20,
+   "title": "App-level handler",
+   "words": 122
+  },
+  {
+   "index": 21,
+   "title": "Per-registration handler",
+   "words": 245
+  },
+  {
+   "index": 22,
+   "title": "Timeout Configuration",
+   "words": 165
+  },
+  {
+   "index": 23,
+   "title": "Registration",
+   "words": 2
+  },
+  {
+   "index": 24,
+   "title": "`name=` requirement",
+   "words": 130
+  },
+  {
+   "index": 25,
+   "title": "Synchronous completion",
+   "words": 54
+  },
+  {
+   "index": 26,
+   "title": "Cancel-then-resubscribe",
+   "words": 81
+  },
+  {
+   "index": 27,
+   "title": "Idempotent registration",
+   "words": 468
+  },
+  {
+   "index": 28,
+   "title": "See Also",
+   "words": 38
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-g-s00",
+   "section": "Subscription Methods",
+   "words": 198,
+   "questions": [
+    "q2"
+   ]
+  },
+  {
+   "job": "doc-g-s01",
+   "section": "Shared Parameters",
+   "words": 367,
+   "questions": [
+    "q5",
+    "q6",
+    "q7",
+    "q10"
+   ]
+  },
+  {
+   "job": "doc-g-s03",
+   "section": "`on_state_change(entity_id)`",
+   "words": 543,
+   "questions": [
+    "q3",
+    "q8",
+    "q11",
+    "q12"
+   ]
+  },
+  {
+   "job": "doc-g-s04",
+   "section": "`on_attribute_change(entity_id, attr)`",
+   "words": 340,
+   "questions": [
+    "q3",
+    "q8",
+    "q12"
+   ]
+  },
+  {
+   "job": "doc-g-s11",
+   "section": "`wait_for(topic)`",
+   "words": 547,
+   "questions": [
+    "q6",
+    "q9",
+    "q13"
+   ]
+  },
+  {
+   "job": "doc-g-s24",
+   "section": "`name=` requirement",
+   "words": 130,
+   "questions": [
+    "q1",
+    "q4"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}

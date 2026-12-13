@@ -1,0 +1,141 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "Resource Lifecycle & Supervision",
+   "words": 120
+  },
+  {
+   "index": 1,
+   "title": "Required and Optional Services",
+   "words": 612
+  },
+  {
+   "index": 2,
+   "title": "Where the fatal reason goes",
+   "words": 57
+  },
+  {
+   "index": 3,
+   "title": "When the event bus dies",
+   "words": 148
+  },
+  {
+   "index": 4,
+   "title": "Resource State Machine",
+   "words": 210
+  },
+  {
+   "index": 5,
+   "title": "Readiness vs Running",
+   "words": 300
+  },
+  {
+   "index": 6,
+   "title": "Wave Startup and Shutdown",
+   "words": 214
+  },
+  {
+   "index": 7,
+   "title": "Teardown Safety and Restart Refusal",
+   "words": 522
+  },
+  {
+   "index": 8,
+   "title": "Inspecting an outcome",
+   "words": 172
+  },
+  {
+   "index": 9,
+   "title": "Concurrent lifecycle calls join, they don't race",
+   "words": 166
+  },
+  {
+   "index": 10,
+   "title": "Restart refusal",
+   "words": 274
+  },
+  {
+   "index": 11,
+   "title": "Lifecycle re-entry",
+   "words": 72
+  },
+  {
+   "index": 12,
+   "title": "Lifecycle failures",
+   "words": 303
+  },
+  {
+   "index": 13,
+   "title": "Next Steps",
+   "words": 53
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-h-s00",
+   "section": "Resource Lifecycle & Supervision",
+   "words": 120,
+   "questions": [
+    "q1",
+    "q6"
+   ]
+  },
+  {
+   "job": "doc-h-s01",
+   "section": "Required and Optional Services",
+   "words": 612,
+   "questions": [
+    "q2",
+    "q6",
+    "q8"
+   ]
+  },
+  {
+   "job": "doc-h-s04",
+   "section": "Resource State Machine",
+   "words": 210,
+   "questions": [
+    "q7",
+    "q8",
+    "q9"
+   ]
+  },
+  {
+   "job": "doc-h-s05",
+   "section": "Readiness vs Running",
+   "words": 300,
+   "questions": [
+    "q10",
+    "q11"
+   ]
+  },
+  {
+   "job": "doc-h-s06",
+   "section": "Wave Startup and Shutdown",
+   "words": 214,
+   "questions": [
+    "q4",
+    "q5",
+    "q8"
+   ]
+  },
+  {
+   "job": "doc-h-s07",
+   "section": "Teardown Safety and Restart Refusal",
+   "words": 522,
+   "questions": [
+    "q9"
+   ]
+  },
+  {
+   "job": "doc-h-s10",
+   "section": "Restart refusal",
+   "words": 274,
+   "questions": [
+    "q12"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}

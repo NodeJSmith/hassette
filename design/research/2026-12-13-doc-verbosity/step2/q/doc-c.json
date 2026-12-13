@@ -1,0 +1,98 @@
+[
+ {
+  "id": "q1",
+  "persona": "new",
+  "question": "Where does Hassette store its telemetry SQLite file by default, and how do I point it somewhere else?",
+  "answer": "The file is hassette.db inside data_dir. data_dir defaults to HASSETTE__DATA_DIR if set, else /data if that directory exists (Docker), else the platformdirs user data path for hassette. Set [hassette.database] path (absolute, or relative to the config file that sets it) to override.",
+  "evidence": "src/hassette/core/database_service.py:351-355; src/hassette/config/locations.py:135-145; src/hassette/config/models.py:84-86",
+  "source": "new user"
+ },
+ {
+  "id": "q2",
+  "persona": "new",
+  "question": "What setting turns off or caps how long execution history is kept, and what is the default retention for app executions and for logs?",
+  "answer": "database.retention_days (default 30, minimum 1) for app-tier executions, framework_retention_days (default 30) for framework executions, and logging.log_retention_days (default 30) for persisted logs. There is no zero/off value for the age settings (ge=1).",
+  "evidence": "src/hassette/config/models.py:88-93, 211-212",
+  "source": "new user"
+ },
+ {
+  "id": "q3",
+  "persona": "new",
+  "question": "How do I set the retention period from an environment variable instead of the TOML file?",
+  "answer": "Use the HASSETTE__ prefix with a double-underscore nested delimiter, e.g. HASSETTE__DATABASE__RETENTION_DAYS=14 (env names are matched case-insensitively).",
+  "evidence": "src/hassette/config/locations.py:23-26; src/hassette/config/config.py:94-97",
+  "source": "new user"
+ },
+ {
+  "id": "q4",
+  "persona": "operator",
+  "question": "What does database.max_size_mb actually limit, what happens when it is exceeded, and how do I disable it?",
+  "answer": "It limits live data in in-use database pages, not the file size on disk (free pages and WAL don't count). When exceeded, the size failsafe deletes the oldest persisted DEBUG log lines first, then listener misses, framework executions, blocking events, API writes, app executions; INFO-and-above log lines and lifecycle events are exempt. Set max_size_mb = 0 to disable. Default 500, checked hourly (size_failsafe_interval_seconds=3600).",
+  "evidence": "src/hassette/config/models.py:95-101, 122-123; src/hassette/core/retention_targets.py:98-160; src/hassette/core/database_failsafe.py:163-168",
+  "source": "operator"
+ },
+ {
+  "id": "q5",
+  "persona": "operator",
+  "question": "How often does age-based retention run, and is old data deleted immediately when I lower retention_days?",
+  "answer": "Retention runs every retention_interval_seconds (default 3600, min 60), deleting in batches of retention_delete_batch (1000) with at most retention_max_batches_per_target (100) batches per target per run; a large backlog drains over later cycles, not instantly.",
+  "evidence": "src/hassette/config/models.py:119-138",
+  "source": "operator"
+ },
+ {
+  "id": "q6",
+  "persona": "operator",
+  "question": "I upgraded and then rolled back to the older version, and Hassette now refuses to start with a schema error on hassette.db. Why, and what are my options?",
+  "answer": "The DB's schema version is ahead of the older binary's expected head, so DatabaseService logs an error and raises SchemaVersionError; it deliberately won't auto-delete. Upgrade the binary again or remove/move the database file manually. A DB behind head is migrated in place; a DB at version 0 is recreated.",
+  "evidence": "src/hassette/core/database_service.py:372-428",
+  "source": "operator"
+ },
+ {
+  "id": "q7",
+  "persona": "debug",
+  "question": "Startup fails validating config after I set database.retention_days = 7 and changed nothing else. What is wrong?",
+  "answer": "logging.log_retention_days (default 30) must be <= database.retention_days, so lowering retention_days below it raises a validation error; also lower log_retention_days. Likewise framework_retention_days (default 30) must be <= retention_days.",
+  "evidence": "src/hassette/config/config.py:334-349; src/hassette/config/models.py:170-178; tests/unit/test_config_nested_loading.py:204-222",
+  "source": "debug"
+ },
+ {
+  "id": "q8",
+  "persona": "debug",
+  "question": "hassette log shows almost no history even though log_retention_days is 30. What could have evicted the logs?",
+  "answer": "The size failsafe: if live data exceeds max_size_mb, DEBUG log_records are deleted first (priority 0), before any execution data, regardless of log_retention_days. INFO and above are exempt from the failsafe and expire only by log_retention_days. Check for chatty DEBUG logging, or raise max_size_mb / lower log level.",
+  "evidence": "src/hassette/core/retention_targets.py:98-107, 147-152; src/hassette/config/models.py:95-101",
+  "source": "debug"
+ },
+ {
+  "id": "q9",
+  "persona": "debug",
+  "question": "hassette execution <id> says 'Execution record not found'. Does that mean it never ran?",
+  "answer": "No. Either the row isn't written yet (records are written in batches, flushed at most every max_flush_interval_seconds, default 5) or retention removed it. Retry in a few seconds.",
+  "evidence": "src/hassette/cli/commands/log.py:22-25; src/hassette/config/models.py:152-154",
+  "source": "debug"
+ },
+ {
+  "id": "q10",
+  "persona": "real",
+  "question": "Is log persistence level configurable (e.g. persist only INFO and up)? Real issue reporter expected a log_persistence_level setting.",
+  "answer": "No such setting exists in current code: LoggingConfig has no persistence-level field and LogPersistenceHandler stores every record that reaches it, with no floor apart from the loggers' own levels. Control volume with logging.log_level / per-service levels, and extra_loggers decides which non-hassette loggers are captured. (Issue text refers to log_persistence_level and 3-day/7-day defaults, now outdated.)",
+  "evidence": "src/hassette/config/models.py:196-212; src/hassette/logging_.py:462-467",
+  "source": "https://github.com/NodeJSmith/hassette/issues/1753"
+ },
+ {
+  "id": "q11",
+  "persona": "real",
+  "question": "Can an app keep its execution history longer than the global retention (per-app retain_days/retain_count)?",
+  "answer": "Not currently: retention is global (retention_days / framework_retention_days); per-app overrides and a pin flag are open feature requests. No per-app retention fields exist in config.",
+  "evidence": "src/hassette/config/models.py:88-93; src/hassette/core/retention_targets.py:98-160",
+  "source": "https://github.com/NodeJSmith/hassette/issues/3275"
+ },
+ {
+  "id": "q12",
+  "persona": "real",
+  "question": "How do I make my own app package's logger (e.g. hautomate) show up in the stored/persisted logs?",
+  "answer": "Add its logger name to logging.extra_loggers (e.g. extra_loggers = [\"hautomate\"] under [hassette.logging]); it then shares Hassette's handlers, including DB persistence. Without it, app-module loggers don't go through Hassette's pipeline.",
+  "evidence": "src/hassette/config/models.py:249-255; hautomate/config/hassette.toml:12-20",
+  "source": "https://github.com/NodeJSmith/hassette/issues/1753"
+ }
+]

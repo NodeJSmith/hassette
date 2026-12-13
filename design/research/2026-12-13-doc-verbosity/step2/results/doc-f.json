@@ -1,0 +1,112 @@
+{
+ "slug": "doc-f",
+ "questions": 11,
+ "full_score": 8.5,
+ "budget_score": 8.0,
+ "budget_lost": [
+  "q6",
+  "q10"
+ ],
+ "sections": [
+  {
+   "section": "How It Works",
+   "words": 205,
+   "relied_on_by": [
+    "q1",
+    "q2",
+    "q9",
+    "q11"
+   ],
+   "broke": [
+    "q2"
+   ],
+   "survived": [
+    "q1",
+    "q9",
+    "q11"
+   ]
+  },
+  {
+   "section": "The Warning",
+   "words": 351,
+   "relied_on_by": [
+    "q1",
+    "q6",
+    "q7",
+    "q8"
+   ],
+   "broke": [
+    "q6",
+    "q7",
+    "q8"
+   ],
+   "survived": [
+    "q1"
+   ]
+  },
+  {
+   "section": "Finding Blocking Calls",
+   "words": 613,
+   "relied_on_by": [
+    "q6",
+    "q10"
+   ],
+   "broke": [
+    "q6",
+    "q10"
+   ],
+   "survived": []
+  },
+  {
+   "section": "Fixing a Detected Call",
+   "words": 147,
+   "relied_on_by": [
+    "q3"
+   ],
+   "broke": [
+    "q3"
+   ],
+   "survived": []
+  },
+  {
+   "section": "Suppressing Detection for a Specific App",
+   "words": 123,
+   "relied_on_by": [
+    "q4"
+   ],
+   "broke": [
+    "q4"
+   ],
+   "survived": []
+  },
+  {
+   "section": "Synchronous Handlers Are Never Flagged",
+   "words": 64,
+   "relied_on_by": [
+    "q9"
+   ],
+   "broke": [],
+   "survived": [
+    "q9"
+   ]
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "Blocking-Call Detection",
+   "words": 61
+  },
+  {
+   "section": "What an empty list means",
+   "words": 95
+  },
+  {
+   "section": "Configuration",
+   "words": 56
+  },
+  {
+   "section": "Next Steps",
+   "words": 23
+  }
+ ]
+}

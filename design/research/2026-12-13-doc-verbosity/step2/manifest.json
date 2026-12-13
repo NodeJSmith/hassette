@@ -1,0 +1,38 @@
+{
+ "doc-a": {
+  "source": "docs/pages/core-concepts/store/index.md",
+  "label": "hassette store (concept)"
+ },
+ "doc-b": {
+  "source": "peers/nodered-docs/repo/docs/user-guide/context.md",
+  "label": "nodered context (control)"
+ },
+ "doc-c": {
+  "source": "docs/pages/core-concepts/database-telemetry.md",
+  "label": "hassette database-telemetry (concept)"
+ },
+ "doc-d": {
+  "source": "docs/pages/operating/index.md",
+  "label": "hassette operating (operational)"
+ },
+ "doc-e": {
+  "source": "docs/pages/web-ui/index.md",
+  "label": "hassette web-ui (concept)"
+ },
+ "doc-f": {
+  "source": "docs/pages/core-concepts/blocking-io-detection.md",
+  "label": "hassette blocking-io (concept)"
+ },
+ "doc-g": {
+  "source": "docs/pages/core-concepts/bus/methods.md",
+  "label": "hassette bus methods (reference)"
+ },
+ "doc-h": {
+  "source": "docs/pages/core-concepts/internals/lifecycle.md",
+  "label": "hassette lifecycle (internals)"
+ },
+ "doc-i": {
+  "source": "peers/fastapi/repo/docs/en/docs/async.md",
+  "label": "fastapi async (control)"
+ }
+}

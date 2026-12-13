@@ -1,0 +1,79 @@
+{
+ "sections": [
+  {
+   "index": 0,
+   "title": "Web UI",
+   "words": 33
+  },
+  {
+   "index": 1,
+   "title": "Enabling and Accessing",
+   "words": 655
+  },
+  {
+   "index": 2,
+   "title": "Serving under a sub-path",
+   "words": 539
+  },
+  {
+   "index": 3,
+   "title": "Configuration",
+   "words": 241
+  },
+  {
+   "index": 4,
+   "title": "Layout",
+   "words": 232
+  },
+  {
+   "index": 5,
+   "title": "Pages",
+   "words": 97
+  }
+ ],
+ "ablations": [
+  {
+   "job": "doc-e-s01",
+   "section": "Enabling and Accessing",
+   "words": 655,
+   "questions": [
+    "q1",
+    "q2",
+    "q4",
+    "q5",
+    "q7",
+    "q9",
+    "q11"
+   ]
+  },
+  {
+   "job": "doc-e-s02",
+   "section": "Serving under a sub-path",
+   "words": 539,
+   "questions": [
+    "q8",
+    "q11"
+   ]
+  },
+  {
+   "job": "doc-e-s03",
+   "section": "Configuration",
+   "words": 241,
+   "questions": [
+    "q6",
+    "q10",
+    "q11"
+   ]
+  },
+  {
+   "job": "doc-e-s05",
+   "section": "Pages",
+   "words": 97,
+   "questions": [
+    "q3",
+    "q12"
+   ]
+  }
+ ],
+ "unmatched_quotes": []
+}

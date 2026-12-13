@@ -1,0 +1,134 @@
+{
+ "slug": "doc-i",
+ "questions": 12,
+ "full_score": 3.5,
+ "budget_score": 3.0,
+ "budget_lost": [
+  "q9"
+ ],
+ "sections": [
+  {
+   "section": "In a hurry? { #in-a-hurry }",
+   "words": 239,
+   "relied_on_by": [
+    "q7"
+   ],
+   "broke": [],
+   "survived": [
+    "q7"
+   ]
+  },
+  {
+   "section": "Path operation functions { #path-operation-functions }",
+   "words": 141,
+   "relied_on_by": [
+    "q1",
+    "q4",
+    "q9",
+    "q10"
+   ],
+   "broke": [
+    "q1",
+    "q9"
+   ],
+   "survived": [
+    "q4",
+    "q10"
+   ]
+  },
+  {
+   "section": "Dependencies { #dependencies }",
+   "words": 29,
+   "relied_on_by": [
+    "q2",
+    "q10"
+   ],
+   "broke": [],
+   "survived": [
+    "q2",
+    "q10"
+   ]
+  },
+  {
+   "section": "Sub-dependencies { #sub-dependencies }",
+   "words": 60,
+   "relied_on_by": [
+    "q12"
+   ],
+   "broke": [],
+   "survived": [
+    "q12"
+   ]
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "Concurrency and async / await { #concurrency-and-async-await }",
+   "words": 28
+  },
+  {
+   "section": "Technical Details { #technical-details }",
+   "words": 43
+  },
+  {
+   "section": "Asynchronous Code { #asynchronous-code }",
+   "words": 405
+  },
+  {
+   "section": "Concurrency and Burgers { #concurrency-and-burgers }",
+   "words": 60
+  },
+  {
+   "section": "Concurrent Burgers { #concurrent-burgers }",
+   "words": 580
+  },
+  {
+   "section": "Parallel Burgers { #parallel-burgers }",
+   "words": 468
+  },
+  {
+   "section": "Burger Conclusion { #burger-conclusion }",
+   "words": 186
+  },
+  {
+   "section": "Is concurrency better than parallelism? { #is-concurrency-better-than-parallelism }",
+   "words": 388
+  },
+  {
+   "section": "Concurrency + Parallelism: Web + Machine Learning { #concurrency-parallelism-web-machine-learning }",
+   "words": 112
+  },
+  {
+   "section": "`async` and `await` { #async-and-await }",
+   "words": 308
+  },
+  {
+   "section": "More technical details { #more-technical-details }",
+   "words": 120
+  },
+  {
+   "section": "Write your own async code { #write-your-own-async-code }",
+   "words": 142
+  },
+  {
+   "section": "Other forms of asynchronous code { #other-forms-of-asynchronous-code }",
+   "words": 106
+  },
+  {
+   "section": "Coroutines { #coroutines }",
+   "words": 90
+  },
+  {
+   "section": "Conclusion { #conclusion }",
+   "words": 55
+  },
+  {
+   "section": "Very Technical Details { #very-technical-details }",
+   "words": 50
+  },
+  {
+   "section": "Other utility functions { #other-utility-functions }",
+   "words": 131
+  }
+ ]
+}

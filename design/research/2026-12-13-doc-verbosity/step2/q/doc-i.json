@@ -1,0 +1,98 @@
+[
+ {
+  "id": "q1",
+  "persona": "new",
+  "question": "I wrote my endpoint with plain `def` and it calls a blocking library. Where does FastAPI run it, and does it block other requests?",
+  "answer": "A plain `def` endpoint is run via run_in_threadpool (a worker thread), not on the event loop, so blocking calls inside it don't stall the loop. An `async def` endpoint is awaited directly on the event loop.",
+  "evidence": "fastapi/routing.py:380-392 (run_endpoint_function: is_coroutine -> await dependant.call, else await run_in_threadpool(_run_sync_endpoint,...)); fastapi/routing.py:433 (is_coroutine = _is_coroutine_callable(dependant.call))",
+  "source": "persona"
+ },
+ {
+  "id": "q2",
+  "persona": "new",
+  "question": "Do dependencies follow the same rule as endpoints? Which of my Depends() callables run in a thread and which on the event loop?",
+  "answer": "Yes. For a plain dependency callable: coroutine callables are awaited on the event loop; anything else is run with run_in_threadpool. Yield (generator) dependencies: async generators run on the loop; sync generators have their __enter__ and __exit__ run in a thread via contextmanager_in_threadpool.",
+  "evidence": "fastapi/dependencies/utils.py:797-808 (coroutine -> await call; else run_in_threadpool); utils.py:645-673 (async gen -> asynccontextmanager; sync gen -> contextmanager_in_threadpool); fastapi/concurrency.py:24-53",
+  "source": "persona"
+ },
+ {
+  "id": "q3",
+  "persona": "new",
+  "question": "I have a class with `async def __call__` used as `Depends(MyClass())`. Will FastAPI treat it as async or sync?",
+  "answer": "As async: _is_coroutine_callable checks the instance's __call__ with iscoroutinefunction (but returns False for a class itself, so Depends(MyClass) with a class constructor is treated as sync and run in the threadpool).",
+  "evidence": "fastapi/dependencies/models.py:203-232 (inspect.isclass -> False; dunder __call__ checked with iscoroutinefunction); tests/test_dependency_wrapped.py",
+  "source": "persona"
+ },
+ {
+  "id": "q4",
+  "persona": "operator",
+  "question": "How many threads can sync endpoints and dependencies use at once, and can I change it from FastAPI?",
+  "answer": "FastAPI doesn't set its own limit. It uses Starlette's run_in_threadpool, which uses AnyIO's default thread limiter (default 40 tokens), so extra sync calls wait for a free thread. You change it on the AnyIO limiter (anyio.to_thread.current_default_thread_limiter().total_tokens) from within the running loop, e.g. in lifespan; there is no FastAPI setting.",
+  "evidence": "fastapi/concurrency.py:11 (run_in_threadpool re-exported from starlette.concurrency); fastapi/routing.py:113,152,390; fastapi/concurrency.py:36-37 uses anyio.to_thread. The 40 default is in AnyIO, not in this repo. See also discussion 12269 / 8690 for the limiter pattern.",
+  "source": "persona"
+ },
+ {
+  "id": "q5",
+  "persona": "operator",
+  "question": "Can I cap how many requests run a particular expensive dependency at the same time?",
+  "answer": "Yes: Depends(dep, max_concurrency=N) (positive int, else ValueError). It uses an asyncio/anyio Semaphore per Depends declaration (shared by every route using that same declaration object); independent declarations get separate limits. Applies to async, sync, and yield dependencies.",
+  "evidence": "fastapi/params.py:794-820 (max_concurrency validation, _DependencyConcurrency); fastapi/concurrency.py:34-45 and 86-99 (semaphore); fastapi/dependencies/utils.py:671-676, 797-808; tests/test_dependency_concurrency.py:45,206,584",
+  "source": "persona"
+ },
+ {
+  "id": "q6",
+  "persona": "operator",
+  "question": "In a sync (def) yield dependency, which thread runs the cleanup after yield, and can cleanup be blocked by a full thread pool?",
+  "answer": "Setup and cleanup run in worker threads via contextmanager_in_threadpool; cleanup (__exit__) uses its own CapacityLimiter(1) per call, so it runs without waiting on the shared thread pool being full (avoids deadlocks with connection pools) and under a shielded cancel scope.",
+  "evidence": "fastapi/concurrency.py:24-53 (exit_limiter = CapacityLimiter(1) with the comment on deadlocks; CancelScope(shield=True)); tests/test_concurrency.py",
+  "source": "persona"
+ },
+ {
+  "id": "q7",
+  "persona": "debug",
+  "question": "My `async def` endpoint calls `requests.get` / `time.sleep` and the whole server stalls. Why, and what are the two fixes?",
+  "answer": "async def endpoints are awaited directly on the event loop, so a blocking call freezes every request on that loop. Fix by making the endpoint a plain `def` (it then runs in a thread) or by awaiting non-blocking calls (or run_in_threadpool for the blocking part).",
+  "evidence": "fastapi/routing.py:380-392 (async endpoint awaited inline, no thread); fastapi/concurrency.py:11 (run_in_threadpool exported for manual use)",
+  "source": "persona"
+ },
+ {
+  "id": "q8",
+  "persona": "debug",
+  "question": "My sync endpoint returns a large model with a response_model, and CPU use shows up in worker threads. Where does the response validation/serialization run for sync endpoints?",
+  "answer": "With a plain def endpoint, response-model validation (field.validate) is also pushed into the threadpool via run_in_threadpool; for async def endpoints it runs inline on the event loop (so heavy serialization there blocks the loop).",
+  "evidence": "fastapi/routing.py:346-356 (serialize_response: is_coroutine -> field.validate inline, else run_in_threadpool(field.validate,...)); routing.py:772,800 pass is_coroutine",
+  "source": "persona"
+ },
+ {
+  "id": "q9",
+  "persona": "real",
+  "question": "Is a new thread created for each request to a def endpoint, and is the number of threads configurable? (Discussion: Behavior of synchronous path operation functions)",
+  "answer": "No new thread per request: sync endpoints are dispatched to a shared, bounded worker pool via run_in_threadpool; limit lives in the AnyIO/Starlette thread limiter, not a FastAPI option.",
+  "evidence": "fastapi/routing.py:380-392; fastapi/concurrency.py:11. Source answers in discussion text.",
+  "source": "https://github.com/fastapi/fastapi/discussions/8990"
+ },
+ {
+  "id": "q10",
+  "persona": "real",
+  "question": "Should a library-provided custom dependency be async or sync, if it does no blocking work? Does sync cost anything? (Discussion: Async or sync dependencies)",
+  "answer": "Make it async: async deps are awaited on the loop with no overhead; a sync dep is sent to the thread pool, which adds scheduling overhead and can be delayed when the pool is exhausted. Use def only if the body blocks.",
+  "evidence": "fastapi/dependencies/utils.py:797-808 (async -> await call; sync -> run_in_threadpool)",
+  "source": "https://github.com/fastapi/fastapi/discussions/13973"
+ },
+ {
+  "id": "q11",
+  "persona": "real",
+  "question": "Can I use different thread limiters for different dependencies, or limit just one dependency? (Discussion: Allow using different CapacityLimiters for Dependencies)",
+  "answer": "Not per-thread-limiter; the per-dependency control is Depends(max_concurrency=N), a semaphore around that dependency, independent of the global AnyIO thread limiter that still bounds all sync work.",
+  "evidence": "fastapi/params.py:794-820; fastapi/dependencies/utils.py:797-808; fastapi/concurrency.py:34-45",
+  "source": "https://github.com/fastapi/fastapi/discussions/11886"
+ },
+ {
+  "id": "q12",
+  "persona": "real",
+  "question": "I declared a sync dependency on an async router/endpoint; how does that work? (Discussion: sync dependency on async router)",
+  "answer": "Sync-ness is decided per callable, not per router: an async endpoint can depend on a def dependency; that dependency alone is run via run_in_threadpool and its result passed in.",
+  "evidence": "fastapi/dependencies/utils.py:797-808; fastapi/routing.py:433",
+  "source": "https://github.com/fastapi/fastapi/discussions/11991"
+ }
+]

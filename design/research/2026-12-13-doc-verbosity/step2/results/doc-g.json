@@ -1,0 +1,195 @@
+{
+ "slug": "doc-g",
+ "questions": 13,
+ "full_score": 9.5,
+ "budget_score": 9.5,
+ "budget_lost": [],
+ "sections": [
+  {
+   "section": "Subscription Methods",
+   "words": 198,
+   "relied_on_by": [
+    "q2"
+   ],
+   "broke": [
+    "q2"
+   ],
+   "survived": []
+  },
+  {
+   "section": "Shared Parameters",
+   "words": 367,
+   "relied_on_by": [
+    "q5",
+    "q6",
+    "q7",
+    "q10"
+   ],
+   "broke": [
+    "q5",
+    "q7"
+   ],
+   "survived": [
+    "q6",
+    "q10"
+   ]
+  },
+  {
+   "section": "`on_state_change(entity_id)`",
+   "words": 543,
+   "relied_on_by": [
+    "q3",
+    "q8",
+    "q11",
+    "q12"
+   ],
+   "broke": [
+    "q3",
+    "q8",
+    "q11"
+   ],
+   "survived": [
+    "q12"
+   ]
+  },
+  {
+   "section": "`on_attribute_change(entity_id, attr)`",
+   "words": 340,
+   "relied_on_by": [
+    "q3",
+    "q8",
+    "q12"
+   ],
+   "broke": [],
+   "survived": [
+    "q3",
+    "q8",
+    "q12"
+   ]
+  },
+  {
+   "section": "`wait_for(topic)`",
+   "words": 547,
+   "relied_on_by": [
+    "q6",
+    "q9",
+    "q13"
+   ],
+   "broke": [
+    "q9",
+    "q13"
+   ],
+   "survived": [
+    "q6"
+   ]
+  },
+  {
+   "section": "`name=` requirement",
+   "words": 130,
+   "relied_on_by": [
+    "q1",
+    "q4"
+   ],
+   "broke": [
+    "q4"
+   ],
+   "survived": [
+    "q1"
+   ]
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "Helper Modules: `D`, `C`, and `P`",
+   "words": 97
+  },
+  {
+   "section": "`on_call_service(domain, service)`",
+   "words": 198
+  },
+  {
+   "section": "`on_service_registered(domain, service)`",
+   "words": 77
+  },
+  {
+   "section": "`on_component_loaded(component)`",
+   "words": 54
+  },
+  {
+   "section": "`on_hassette_message(message)`",
+   "words": 163
+  },
+  {
+   "section": "Home Assistant Lifecycle Methods",
+   "words": 61
+  },
+  {
+   "section": "`on(topic)`",
+   "words": 167
+  },
+  {
+   "section": "Composition Recipes",
+   "words": 24
+  },
+  {
+   "section": "Arm before fire",
+   "words": 183
+  },
+  {
+   "section": "Confirm started, then wait for idle",
+   "words": 282
+  },
+  {
+   "section": "App and Connection Events",
+   "words": 5
+  },
+  {
+   "section": "`on_app_state_changed` and shorthands",
+   "words": 217
+  },
+  {
+   "section": "`on_websocket_connected` and `on_websocket_disconnected`",
+   "words": 102
+  },
+  {
+   "section": "`on_hassette_service_status` and shorthands",
+   "words": 118
+  },
+  {
+   "section": "Error Handling",
+   "words": 3
+  },
+  {
+   "section": "App-level handler",
+   "words": 122
+  },
+  {
+   "section": "Per-registration handler",
+   "words": 245
+  },
+  {
+   "section": "Timeout Configuration",
+   "words": 165
+  },
+  {
+   "section": "Registration",
+   "words": 2
+  },
+  {
+   "section": "Synchronous completion",
+   "words": 54
+  },
+  {
+   "section": "Cancel-then-resubscribe",
+   "words": 81
+  },
+  {
+   "section": "Idempotent registration",
+   "words": 468
+  },
+  {
+   "section": "See Also",
+   "words": 38
+  }
+ ]
+}

@@ -1,0 +1,102 @@
+{
+ "slug": "doc-c",
+ "questions": 12,
+ "full_score": 6.5,
+ "budget_score": 5.5,
+ "budget_lost": [
+  "q2",
+  "q5"
+ ],
+ "sections": [
+  {
+   "section": "Configuration",
+   "words": 818,
+   "relied_on_by": [
+    "q1",
+    "q2",
+    "q4",
+    "q5",
+    "q7",
+    "q8",
+    "q9"
+   ],
+   "broke": [
+    "q1",
+    "q4",
+    "q5",
+    "q7"
+   ],
+   "survived": [
+    "q2",
+    "q8",
+    "q9"
+   ]
+  },
+  {
+   "section": "How Retention Works",
+   "words": 900,
+   "relied_on_by": [
+    "q2",
+    "q5",
+    "q10",
+    "q12"
+   ],
+   "broke": [
+    "q2"
+   ],
+   "survived": [
+    "q5",
+    "q10",
+    "q12"
+   ]
+  },
+  {
+   "section": "Checking Telemetry Health",
+   "words": 379,
+   "relied_on_by": [
+    "q9"
+   ],
+   "broke": [],
+   "survived": [
+    "q9"
+   ]
+  },
+  {
+   "section": "Recovery",
+   "words": 116,
+   "relied_on_by": [
+    "q6"
+   ],
+   "broke": [],
+   "survived": [
+    "q6"
+   ]
+  }
+ ],
+ "never_relied_on": [
+  {
+   "section": "Database & Telemetry",
+   "words": 54
+  },
+  {
+   "section": "What Is Collected",
+   "words": 2099
+  },
+  {
+   "section": "Source Tier",
+   "words": 117
+  },
+  {
+   "section": "Registration Persistence",
+   "words": 216
+  },
+  {
+   "section": "Degraded Mode",
+   "words": 89
+  },
+  {
+   "section": "Related Resources",
+   "words": 30
+  }
+ ]
+}
