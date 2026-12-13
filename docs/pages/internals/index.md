@@ -76,67 +76,6 @@ Every framework component is a [`Resource`][hassette.resources.base.Resource]: H
 
 A service names the services it needs in a `depends_on` class attribute. Hassette sorts the services into waves from those declarations. `DatabaseService` starts first, alone, so session tracking exists before anything else runs. The services in each later wave start concurrently. The next wave waits until every member of the current one has initialized and signaled readiness.
 
-```mermaid
-graph BT
-    accTitle: Service Dependency Graph
-    accDescr: Wave-based startup order, DatabaseService alone at the top, then wave 0
-
-    subgraph dbwave["Starts First, Alone"]
-        DB[DatabaseService]
-    end
-
-    subgraph wave0["Wave 0 — No Dependencies, After the Database"]
-        SYNC[SyncExecutorService]
-        API[ApiResource]
-        WS[WebsocketService]
-        INT[IntegrationService]
-    end
-
-    subgraph wave1["Wave 1"]
-        BUS[BusService]
-        CMD[CommandExecutor]
-        LOG[LoggingService]
-        TQS[TelemetryQueryService]
-    end
-
-    subgraph wave2["Wave 2"]
-        SCHED[SchedulerService]
-    end
-
-    subgraph wave3["Wave 3"]
-        SP[StateProxy]
-    end
-
-    subgraph wave4["Wave 4"]
-        ABC[AppBootstrapCoordinator]
-        RQS[RuntimeQueryService]
-    end
-
-    subgraph wave5["Wave 5 — Last to Start"]
-        AH[AppHandler]
-        WEB[WebApiService]
-    end
-
-    BUS --> DB & SYNC
-    SCHED --> DB & SYNC & BUS
-    CMD --> DB
-    LOG --> DB
-    TQS --> DB
-    SP --> API & SCHED
-    ABC --> API & BUS & SCHED & SP & SYNC & INT
-    RQS --> BUS & SP & LOG
-    AH --> ABC
-    WEB --> RQS & TQS & SCHED
-
-    style dbwave fill:#fff0e8,stroke:#cc8844
-    style wave0 fill:#fff0e8,stroke:#cc8844
-    style wave1 fill:#fff0e8,stroke:#cc8844
-    style wave2 fill:#fff0e8,stroke:#cc8844
-    style wave3 fill:#fff0e8,stroke:#cc8844
-    style wave4 fill:#fff0e8,stroke:#cc8844
-    style wave5 fill:#fff0e8,stroke:#cc8844
-```
-
 [`startup_timeout_seconds`](../operating/index.md#startup-and-shutdown-timeouts) bounds each wave. The database's wave also gets `migration_timeout_seconds` from `[hassette.database]` on top, so a slow migration can finish. A service that fails to start, or a wave that runs past its timeout, fails startup. Hassette then exits and names each failed service. Shutdown runs the waves in reverse, so `WebApiService` and `AppHandler` stop first. A final stage then stops the database and, last of all, the thread pool behind synchronous handlers.
 
 Readiness is not the same as a working Home Assistant connection. `WebsocketService` signals readiness as soon as it initializes, before it tries to connect, so startup never blocks on an unreachable Home Assistant. The connection status travels separately, as the service's ready reason on the Diagnostics page.
