@@ -18,6 +18,7 @@ The orchestrating agent fills `{{variables}}` from each page's outline entry and
 - `{{cross_links}}` -- the cross-link list from the outline
 - `{{technical_facts}}` -- relevant technical details from the codebase
 - `{{page_path}}` -- path to the written page (reviewer prompt only)
+- `{{reader_questions}}` -- the outline's reader questions (reviewer prompt only); when reviewing with no outline, leave empty
 - `{{page_type_checklist}}` -- the matching block from "Page-Type Checklists" below (reviewer prompt only)
 
 ## Writer Prompt
@@ -207,6 +208,9 @@ concrete improvements.
 
 Read the page at {{page_path}}.
 
+Reader questions for this page: {{reader_questions}}
+If none are given, derive them from the page's job and the personas (new user, operator, debugging).
+
 ## Voice Audit Checklist (apply every item)
 
 ### General (all page types)
@@ -222,9 +226,13 @@ Read the page at {{page_path}}.
 
 ### Section necessity
 Flag as MUST FIX:
-- A section that answers no question a reader of this page would bring.
-  Say which reader question you tried and failed to match it to.
-- A section that restates another section on the same page.
+- A section that serves none of the reader questions above, when you also
+  can't name another real question a reader of this page would bring that it
+  answers. Report the question set you checked against and why the section
+  serves none.
+- A section that restates another section on the same page: a reader who has
+  read the other section learns nothing new from this one. A walkthrough of
+  an example or an index page's list of its children is not a restatement.
 
 ### Symbol accuracy
 For every method, parameter, or class the page references, verify it exists
