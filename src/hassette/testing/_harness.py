@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import copy
 import itertools
 import logging
 import threading
@@ -354,9 +355,10 @@ class HassetteHarness:
     async def seed_state(self, entity_id: str, state_dict: "HassStateDict") -> None:
         """Seed an entity's state directly into the StateProxy cache.
 
-        Acquires the write lock under asyncio.timeout with a timeout and inserts
-        state_dict under entity_id. Does not call mark_ready() — lifecycle management
-        is the harness's responsibility.
+        Acquires the write lock under asyncio.timeout with a timeout and inserts a deep copy of
+        state_dict under entity_id, so later edits to the caller's dict don't reach the cache and
+        re-seeding an edited dict reads as a new state. Does not call mark_ready() — lifecycle
+        management is the harness's responsibility.
 
         Args:
             entity_id: The entity ID to seed (e.g., "light.kitchen").
@@ -378,7 +380,7 @@ class HassetteHarness:
             )
             raise TimeoutError(msg) from exc
         try:
-            proxy.states[entity_id] = state_dict
+            proxy.states[entity_id] = copy.deepcopy(state_dict)
         finally:
             lock.release()
 

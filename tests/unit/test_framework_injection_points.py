@@ -254,7 +254,7 @@ class TestHarnessSeedState:
         return harness, proxy
 
     async def test_harness_seed_state_writes_to_proxy(self, tmp_path: Path) -> None:
-        """seed_state inserts the state dict into StateProxy.states."""
+        """seed_state inserts a copy of the state dict into StateProxy.states."""
         harness, proxy = self.make_harness_with_proxy(tmp_path)
 
         state_dict: HassStateDict = {
@@ -269,7 +269,31 @@ class TestHarnessSeedState:
         await harness.seed_state("light.kitchen", state_dict)
 
         assert "light.kitchen" in proxy.states  # pyright: ignore[reportAttributeAccessIssue]
-        assert proxy.states["light.kitchen"] is state_dict  # pyright: ignore[reportAttributeAccessIssue]
+        stored = proxy.states["light.kitchen"]  # pyright: ignore[reportAttributeAccessIssue]
+        assert stored == state_dict
+        assert stored is not state_dict
+
+    async def test_harness_seed_state_does_not_share_the_callers_dict(self, tmp_path: Path) -> None:
+        """Editing a dict after seeding it changes nothing in the cache until it is seeded again."""
+        harness, proxy = self.make_harness_with_proxy(tmp_path)
+        state_dict: HassStateDict = {
+            "entity_id": "light.kitchen",
+            "state": "on",
+            "attributes": {"brightness": 255},
+            "context": TEST_CONTEXT,
+        }
+
+        await harness.seed_state("light.kitchen", state_dict)
+        first = proxy.states["light.kitchen"]  # pyright: ignore[reportAttributeAccessIssue]
+        state_dict["state"] = "off"
+
+        assert first["state"] == "on"
+
+        await harness.seed_state("light.kitchen", state_dict)
+
+        second = proxy.states["light.kitchen"]  # pyright: ignore[reportAttributeAccessIssue]
+        assert second["state"] == "off"
+        assert second is not first
 
     async def test_harness_seed_state_overwrites_existing(self, tmp_path: Path) -> None:
         """seed_state replaces any existing entry for the entity."""
@@ -291,7 +315,7 @@ class TestHarnessSeedState:
         proxy.states["light.kitchen"] = old_dict  # pyright: ignore[reportAttributeAccessIssue]
         await harness.seed_state("light.kitchen", new_dict)
 
-        assert proxy.states["light.kitchen"] is new_dict  # pyright: ignore[reportAttributeAccessIssue]
+        assert proxy.states["light.kitchen"] == new_dict  # pyright: ignore[reportAttributeAccessIssue]
 
     async def test_harness_seed_state_acquires_lock(self, tmp_path: Path) -> None:
         """seed_state acquires the write lock before writing."""

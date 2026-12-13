@@ -600,8 +600,10 @@ class StateProxy(Resource):
         """Index a fresh bulk fetch by entity id; the fetched state is the candidate for every entity.
 
         Home Assistant writes its state machine before firing ``state_changed``, so the fetch holds
-        every change the cache held when the synchronization began. Events observed after that are
-        in the journal, which ``_commit_candidate_states`` replays on top of this result.
+        every Home Assistant change the cache held when the synchronization began. An entry written
+        straight into the cache (as the test harness's ``seed_state`` does) is replaced by the fetch.
+        Events observed after that are in the journal, which ``_commit_candidate_states`` replays on
+        top of this result.
         """
         candidate_states: dict[str, HassStateDict] = {}
         for state in raw_states:

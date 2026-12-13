@@ -31,6 +31,18 @@ def domain_states_cache(state_manager: StateManager) -> dict[type[BaseState], Do
     return state_manager._domain_states_cache  # pyright: ignore[reportAttributeAccessIssue]
 
 
+class EqCountingDict(dict):
+    """A state dict that counts content comparisons, to tell the identity hit from the content compare."""
+
+    eq_calls = 0
+
+    def __eq__(self, other: object) -> bool:
+        self.eq_calls += 1
+        return super().__eq__(other)
+
+    __hash__ = None  # pyright: ignore[reportAssignmentType]
+
+
 def as_hass_state(state: dict[str, Any]) -> "HassStateDict":
     """Type a factory-built state dict as the ``HassStateDict`` the state proxy hands out."""
     return cast("HassStateDict", state)
@@ -167,21 +179,21 @@ class TestDomainStatesCacheValidation:
             )
 
         original = build()
-        refetched = build()
+        refetched = EqCountingDict(build())
 
         with patch.object(STATE_REGISTRY, "coerce_and_construct", wraps=STATE_REGISTRY.coerce_and_construct) as spy:
             first = ds._validate_or_return_from_cache("light.bedroom", original)
-            second = ds._validate_or_return_from_cache("light.bedroom", refetched)
+            second = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(refetched))
 
         assert first is second
         assert spy.call_count == 1
+        assert refetched.eq_calls == 1
         assert ds._cache["light.bedroom"].source is refetched
 
-        with patch("hassette.state_manager.state_manager.deepfreeze") as freeze_spy:
-            third = ds._validate_or_return_from_cache("light.bedroom", refetched)
+        third = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(refetched))
 
         assert third is first
-        freeze_spy.assert_not_called()
+        assert refetched.eq_calls == 1  # identity hit: no content compare
 
     def test_shared_context_id_does_not_mask_a_newer_state(self, domain_states: DomainStates[LightState]) -> None:
         """Home Assistant attaches one context to every state a single cause produces.
