@@ -74,11 +74,11 @@ For each page, produce a JTBD outline before writing. The outline prevents the c
 
 ### Per-page outline process
 
-Answer these five questions (from the Diataxis + JTBD framework):
+Answer these five questions (from the Diataxis + JTBD framework). Draw the answers from the reader, not the source code: the code shows what the system does, not what anyone asks about it.
 
 1. **Page type:** concept / recipe / getting-started / reference / troubleshooting / migration / operating / web-ui / cli
 2. **Reader's job:** one sentence. What is the reader trying to do when they land here?
-3. **What the reader needs:** list only what is required to complete that job. Nothing else.
+3. **What the reader needs:** first list the questions readers bring to this page, drawn from the reader's job, the personas (new user, operator, debugging) and real issues and discussions. List only what is required to answer them and complete the job. Nothing else. A topic that answers none of those questions is cut, or goes to the generated API reference or contributor docs (`.claude/rules/doc-rules.md`).
 4. **Complexity ordering:** simplest case first, advanced in collapsible sections or linked pages.
 5. **Anti-mirror check:** would a user organize this page this way, or only someone who has read the source?
 
@@ -91,9 +91,11 @@ Answer these five questions (from the Diataxis + JTBD framework):
 **Reader's job:** <one sentence>
 
 ## H2: <section heading>
+**Answers:** <the reader question(s) this section answers>
 <1-2 sentence description of content>
 
 ## H2: <section heading>
+**Answers:** <reader question(s)>
 <1-2 sentence description>
 
 ## Snippet inventory

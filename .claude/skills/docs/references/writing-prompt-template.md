@@ -220,6 +220,12 @@ Read the page at {{page_path}}.
 
 {{page_type_checklist}}
 
+### Section necessity
+Flag as MUST FIX:
+- A section that answers no question a reader of this page would bring.
+  Say which reader question you tried and failed to match it to.
+- A section that restates another section on the same page.
+
 ### Symbol accuracy
 For every method, parameter, or class the page references, verify it exists
 using Serena MCP tools (load via ToolSearch). Use get_symbols_overview on the
