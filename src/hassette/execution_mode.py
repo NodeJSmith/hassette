@@ -13,7 +13,7 @@ bus (``HandlerInvoker``) and the scheduler (``SchedulerService``) call to wrap t
 completion-future bridge, a stall watchdog, and the drain. The module also provides
 ``resolve_execution_mode()``, the tier-aware mode resolution shared by both subsystems'
 registration paths. The module stays a dependency-free
-leaf (stdlib + ``hassette.types.enums`` + ``hassette.types.types``) so neither subsystem has to
+leaf (stdlib + ``hassette_wire`` + ``hassette.types.enums``) so neither subsystem has to
 import the other.
 """
 

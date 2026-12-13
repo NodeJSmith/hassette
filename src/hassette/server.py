@@ -163,6 +163,7 @@ def _handle_sigint_signal(core: Hassette, loop: asyncio.AbstractEventLoop, sigin
     """
     if sigint_seen.is_set():
         LOGGER.warning("second SIGINT received during shutdown; forcing immediate exit")
+        # Bypasses hard_exit() on purpose: logging.shutdown() can block on a handler lock held by the stalled code.
         os._exit(EX_FAILURE)
 
     sigint_seen.set()
