@@ -35,6 +35,8 @@ Affected files:
 Issue:
 `default_timestamp()` falls back to wall time whenever no instance is in context (D2). A factory called from a thread or executor that the harness context didn't reach stamps wall time into a test running on a frozen clock, so with a past `start=` the state's `time_since_last_*` goes negative.
 
+The user-facing statement of the off-context limitation is the warning in `docs/pages/core-concepts/apps/task-bucket.md` (Threads you start yourself have no Hassette instance).
+
 Why deferred:
 D2 chose the fallback on purpose, the trigger needs a test that builds events off-context, and a warning would fire on every legitimate standalone use.
 
@@ -46,21 +48,20 @@ Acceptance criteria:
 
 ## KI-003: `Once.trigger_id` omits `if_past`
 
-Status: open
+Status: resolved (fixed in PR #4768 by adding `if_past` to the id)
 Recorded: 2026-12-12 (4735)
 Source: ship-challenge
-Reason not fixed now: accepted-limitation
 Affected files:
 - src/hassette/scheduler/triggers.py
 
+Resolution:
+`Once.trigger_id` now includes `if_past` and the parsed, zero-padded time (`once:07:05:if_past=tomorrow`). The text below records the issue as it stood.
+
 Issue:
-`Once.trigger_id` is built from the spec (`once:<HH:MM>`, D9) but leaves out `if_past`. Re-registering a same-named `Once` that differs only in `if_past` compares as unchanged, so with `if_exists="skip"` the second registration returns the first job and its `if_past="error"` check never runs.
+`Once.trigger_id` was built from the spec (`once:<HH:MM>`, D9) but left out `if_past`. Re-registering a same-named `Once` that differs only in `if_past` compares as unchanged, so with `if_exists="skip"` the second registration returns the first job and its `if_past="error"` check never runs.
 
-Why deferred:
+Why it was deferred at first:
 It needs an app to register one job name twice with different `if_past`, and the previous instant-based id had the same gap.
-
-Recommended follow-up:
-Include `if_past` in the id if the case ever comes up.
 
 Acceptance criteria:
 - Two same-named `Once` registrations that differ only in `if_past` compare as changed.
