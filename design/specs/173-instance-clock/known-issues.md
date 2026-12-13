@@ -89,7 +89,7 @@ Acceptance criteria:
 
 ## KI-005: `simulate_event` drops a second same-stamp event for one entity
 
-Status: open
+Status: filed (#4765)
 Recorded: 2026-12-12 (4735)
 Source: ship-challenge
 Reason not fixed now: needs-decision
