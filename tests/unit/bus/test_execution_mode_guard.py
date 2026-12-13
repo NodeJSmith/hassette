@@ -226,13 +226,13 @@ class TestQueuedMode:
 class TestParallelMode:
     async def test_run_rejects_parallel_guard(self) -> None:
         """run() raises for a parallel guard instead of spawning an untracked task."""
-        tracker = Tracker(asyncio.Event())
         guard = ExecutionModeGuard(ExecutionMode.PARALLEL)
 
-        with pytest.raises(RuntimeError, match="run_parallel"):
-            await guard.run(tracker.make_run_and_track())
+        def must_not_spawn() -> asyncio.Task:
+            pytest.fail("run() invoked the task factory for a parallel guard")
 
-        assert tracker.started == 0
+        with pytest.raises(RuntimeError, match="run_parallel"):
+            await guard.run(must_not_spawn)
 
 
 class TestRelease:
