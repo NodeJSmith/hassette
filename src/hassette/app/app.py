@@ -7,7 +7,7 @@ from whenever import ZonedDateTime
 
 from hassette.api import Api
 from hassette.bus import Bus
-from hassette.config.classes import AppManifest, resolve_instance_name
+from hassette.config.classes import AppManifest, default_store_key, resolve_instance_name
 from hassette.conversion import StateRegistry, TypeRegistry
 from hassette.integration import Integration
 from hassette.logging_ import LogIdentity, set_logger_identity
@@ -287,11 +287,11 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         """Key used to scope this app instance's store directory.
 
         Returns the manifest's explicit ``store_key`` when set; otherwise defaults to
-        ``f"{app_key}/{instance_name}"`` so each app instance gets its own store directory.
+        ``{app_key}/{instance_name}`` (``default_store_key``) so each app instance gets its own store directory.
         """
         if self.app_manifest and self.app_manifest.store_key:
             return self.app_manifest.store_key
-        return f"{self.app_key}/{self.instance_name}"
+        return default_store_key(self.app_key, self.instance_name)
 
     @property
     def state_registry(self) -> StateRegistry:

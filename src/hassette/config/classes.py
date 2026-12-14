@@ -67,6 +67,15 @@ def resolve_instance_name(configured: object, *, app_key: str, position: int | N
     return configured
 
 
+def default_store_key(app_key: str, instance_name: str) -> str:
+    """Return the store key an app instance uses when its manifest sets no ``store_key``.
+
+    The single owner of the default format: ``App.store_key`` uses it to pick the store directory, and the
+    config-load collision check uses it to compare apps, so the two always agree.
+    """
+    return f"{app_key}/{instance_name}"
+
+
 def model_annotation(annotation: Any) -> type[BaseModel] | None:
     """Return the pydantic model `annotation` names, or None."""
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
