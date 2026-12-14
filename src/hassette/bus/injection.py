@@ -113,14 +113,11 @@ class ParameterInjector:
         Raises:
             DependencyResolutionError: If conversion fails.
         """
-        actual_type = get_pretty_actual_type_from_value(raw_value)
-
         normalized = normalize_annotation(param_type, constructible=True)
         if raw_value is None and is_optional(normalized):
             return None
 
         effective_converter = converter or ANNOTATION_CONVERTER.convert
-        converter_name = callable_short_name(effective_converter, 2)
 
         if TYPE_MATCHER.matches(raw_value, normalized):
             LOGGER.debug(
@@ -134,6 +131,8 @@ class ParameterInjector:
         try:
             return effective_converter(raw_value, param_type)
         except Exception as exc:
+            actual_type = get_pretty_actual_type_from_value(raw_value)
+            converter_name = callable_short_name(effective_converter, num_parts=2)
             raise DependencyResolutionError(
                 f"Handler '{self.handler_name}' - failed to convert parameter '{param_name}' "
                 f"of type '{actual_type}' to '{param_type}' "
