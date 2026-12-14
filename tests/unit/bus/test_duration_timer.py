@@ -231,7 +231,7 @@ async def test_cancel_if_left_state_matching_does_not_cancel() -> None:
     assert timer.is_active
 
     # Trigger the cancellation handler with a matching event
-    timer.cancel_if_left_state(make_event())
+    timer.cancel_if_left_state(make_event(), predicate)
 
     # Timer should still be active — predicate matched, no cancel
     assert timer.is_active
@@ -248,9 +248,19 @@ async def test_cancel_if_left_state_non_matching_cancels() -> None:
     assert timer.is_active
 
     # Trigger the cancellation handler with a non-matching event
-    timer.cancel_if_left_state(make_event())
+    timer.cancel_if_left_state(make_event(), predicate)
 
     # Timer should be cancelled
+    assert timer._cancelled
+    assert not timer.is_active
+
+
+async def test_cancel_if_left_state_raising_predicate_cancels_without_near_miss() -> None:
+    """``matches`` returning None (predicate raised, already recorded) cancels the timer but reports no near-miss."""
+    timer, _, _ = start_timer(duration=0.5, predicates=MagicMock())
+
+    assert timer.cancel_if_left_state(make_event(), MagicMock(return_value=None)) is False
+
     assert timer._cancelled
     assert not timer.is_active
 
@@ -260,9 +270,11 @@ async def test_cancel_if_left_state_none_predicate_does_not_cancel() -> None:
     timer, _, _ = start_timer(duration=0.5, predicates=None)
     assert timer.is_active
 
-    # cancel_if_left_state with None predicates should not cancel
-    timer.cancel_if_left_state(make_event())
+    # cancel_if_left_state with None predicates should not cancel, nor evaluate anything
+    matches = MagicMock(return_value=False)
+    timer.cancel_if_left_state(make_event(), matches)
 
+    matches.assert_not_called()
     assert timer.is_active
     assert not timer._cancelled
 

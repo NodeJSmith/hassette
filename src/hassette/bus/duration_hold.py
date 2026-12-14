@@ -2,7 +2,7 @@
 
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from hassette.bus.delivery import Delivery
 from hassette.bus.listeners import MATCHED, EntityWatch, Listener, Subscription
@@ -21,6 +21,14 @@ if TYPE_CHECKING:
 
 _R = TypeVar("_R")
 """``evaluate_predicate``'s predicate result: ``bool`` for ``matches`` and hold predicates, ``int`` for ``evaluate``."""
+
+
+class PredicateFailureRecorder(Protocol):
+    """Records a raising predicate as a failed execution of ``listener``; must not raise."""
+
+    def __call__(
+        self, listener: Listener, topic: str, event: AnyEvent, exc: Exception, start_ts: float, *, is_synthetic: bool
+    ) -> None: ...
 
 
 class DurationHoldManager:
@@ -42,7 +50,7 @@ class DurationHoldManager:
         logger: "logging.Logger",
         make_synthetic_event: "Callable[[str, HassStateDict], AnyEvent]",
         compute_elapsed: "Callable[[HassStateDict, EntityWatch], float]",
-        record_predicate_failure: "Callable[[Listener, str, AnyEvent, Exception, float], None]",
+        record_predicate_failure: PredicateFailureRecorder,
     ) -> None:
         """Initialize the DurationHoldManager.
 
@@ -65,8 +73,9 @@ class DurationHoldManager:
                 bus kernel does not import HA event types.
             record_predicate_failure: Records a raising predicate as a failed execution and
                 routes it to the listener's (or app-level) error handler. Takes
-                ``(listener, topic, event, exc, start_ts)`` and must not raise. Every event it receives
-                was built by ``make_synthetic_event``, so it records the row as synthetic. Injected from
+                ``(listener, topic, event, exc, start_ts, *, is_synthetic)`` and must not raise. ``is_synthetic``
+                is True for events built by ``make_synthetic_event`` (immediate fire, fire-time recheck) and False
+                for the live event a hold's cancel listener receives. Injected from
                 ``BusService`` so the duration-hold paths share the main dispatch path's
                 failure handling.
         """
@@ -101,17 +110,20 @@ class DurationHoldManager:
         and returns None, a non-match that isn't a near-miss, so the spawned timer task doesn't crash.
         """
         hold_pred = listener.entity_watch.hold_predicate if listener.entity_watch else None
-        return self.evaluate_predicate(listener, event, hold_pred if hold_pred is not None else listener.matches)
+        predicate = hold_pred if hold_pred is not None else listener.matches
+        return self.evaluate_predicate(listener, event, predicate, is_synthetic=True)
 
     def evaluate_predicate(
-        self, listener: Listener, event: "AnyEvent", predicate: "Callable[[AnyEvent], _R]"
+        self, listener: Listener, event: "AnyEvent", predicate: "Callable[[AnyEvent], _R]", *, is_synthetic: bool
     ) -> _R | None:
         """Run ``predicate`` against ``event``; a raise is recorded and returns None, a non-match."""
         predicate_start = time.time()
         try:
             return predicate(event)
         except Exception as exc:
-            self.record_predicate_failure(listener, listener.topic, event, exc, predicate_start)
+            self.record_predicate_failure(
+                listener, listener.topic, event, exc, predicate_start, is_synthetic=is_synthetic
+            )
             return None
 
     async def immediate_fire_task(self, listener: Listener, entity_watch: EntityWatch) -> None:
@@ -138,7 +150,7 @@ class DurationHoldManager:
         try:
             synthetic_event = self.make_synthetic_event(entity_id, current_state)
             delivery = Delivery(listener, synthetic_event, listener.topic, is_synthetic=True)
-            result = self.evaluate_predicate(listener, synthetic_event, listener.evaluate)
+            result = self.evaluate_predicate(listener, synthetic_event, listener.evaluate, is_synthetic=True)
             if result is None:
                 return
             if result != MATCHED:
@@ -235,6 +247,9 @@ class DurationHoldManager:
         re-evaluation are handled inside ``cancel_if_left_state()``. An event
         that ends an active hold is reported as a ``hold_cancelled`` near-miss
         of ``main_listener``, carrying the event as received (with its old_state).
+        A hold predicate that raises is recorded against ``main_listener`` through
+        ``evaluate_predicate`` (error ``ExecutionRecord`` + error-handler routing)
+        and ends the hold without a near-miss, as on the fire-time recheck.
 
         Route insertion is synchronous — the cancel-listener is immediately
         routable when this method returns. No background task is spawned for
@@ -256,8 +271,13 @@ class DurationHoldManager:
         duration_timer = main_listener.entity_watch.timer
         entity_id = main_listener.entity_watch.entity_id
 
+        hold_pred = duration_timer.predicates
+
+        def still_holds(ev: AnyEvent) -> bool | None:
+            return hold_pred is None or self.evaluate_predicate(main_listener, ev, hold_pred, is_synthetic=False)
+
         async def cancel_handler(event: AnyEvent) -> None:
-            if duration_timer.cancel_if_left_state(event):
+            if duration_timer.cancel_if_left_state(event, still_holds):
                 Delivery(main_listener, event, main_listener.topic).drop("hold_cancelled")
 
         cancel_listener = Listener.create_cancel_listener(

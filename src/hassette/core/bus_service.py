@@ -3,7 +3,6 @@ import time
 import traceback
 import typing
 from collections import defaultdict
-from functools import partial
 from typing import Any, ClassVar
 
 import uuid_utils
@@ -121,8 +120,7 @@ class BusService(Service):
             logger=self.logger,
             make_synthetic_event=make_synthetic_state_event,
             compute_elapsed=compute_elapsed,
-            # The hold manager evaluates only events it built from the cached state.
-            record_predicate_failure=partial(self.record_predicate_failure_safely, is_synthetic=True),
+            record_predicate_failure=self.record_predicate_failure_safely,
         )
 
         self._removal_callbacks = {}
