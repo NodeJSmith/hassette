@@ -9,24 +9,25 @@ layer.
 
 ## Write Call Sites and Re-send
 `ws_send_and_wait` re-sends on a response timeout unless the caller passes
-`retry_on_timeout=False`. Does every new or changed call that can have a side
-effect (`Api` in `src/hassette/api/api.py`, `service_calls.py`, and
-`entity_data.py`; helper writes via `_ws_helper_call` in
-`src/hassette/api/helpers.py`) pass `False`, or does it inherit the re-sending
-default and risk applying the command twice? Does any `except` added on these
-paths catch one delivery state (`CommandNotSentError`, `CommandRejectedError`,
-`OutcomeUnknownError`) and re-raise it as another, erasing what the caller needs
-to know about whether the command applied?
+`retry_on_timeout=False`. Named writes go through `Api.send_write`
+(`src/hassette/api/api.py`), which always passes `False` for waited writes, the
+helper writes in `src/hassette/api/helpers.py` included. Does any new call that
+can have a side effect reach `ws_send_and_wait` some other way, inheriting the
+re-sending default and risking applying the command twice? Does any `except`
+added on these paths catch one delivery state (`CommandNotSentError`,
+`CommandRejectedError`, `OutcomeUnknownError`) and re-raise it as another,
+erasing what the caller needs to know about whether the command applied?
 
 ## Write Records
-Every named write calls `begin_write()` (`src/hassette/api/api.py`) once before it
-sends, and its record reaches exactly one outcome. Does a new or changed write
-in `api.py`, `service_calls.py`, `entity_data.py`, `helpers.py`, or an entity
-action call it? For a WebSocket write, is the handle passed as `record=` so the
-pending-reply entry resolves it; for a REST write, does every exit (the
-`except BaseException` path included) resolve it through `resolve_rest_failure()`
-or `resolve_unsent()` (`src/hassette/api/write_outcomes.py`) or `resolve()`? A write that skips the call is missing from the execution's
-API writes with nothing to show it was dropped.
+Every named write builds an `ApiWrite` (`src/hassette/api/writes.py`) and sends
+it with `Api.send_write`, which begins its record and resolves it on every path.
+Does a new or changed write in `service_calls.py`, `entity_data.py`,
+`helpers.py`, or an entity action call a transport (`ws_send_and_wait`,
+`ws_send_json`, `rest_request`) directly instead? That write is missing from the
+execution's API writes with nothing to show it was dropped. Are its `target` and
+`data` taken from the caller's own payload rather than the unwrapped wire
+request, so a `SecretStr` stays masked in the record? Does a write that reads
+first do its read inside `prepare`, so a failed read still records `not_sent`?
 
 ## Mode Interaction
 When two API options can be combined (e.g., `return_response` + `wait_for_ack`

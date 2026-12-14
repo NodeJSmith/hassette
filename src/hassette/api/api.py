@@ -147,6 +147,7 @@ Examples:
 """
 
 import typing
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import Any
 
@@ -155,7 +156,7 @@ from hassette_wire import LogLevel
 
 from hassette.api.entity_data import ApiEntityDataMixin
 from hassette.api.service_calls import ApiServiceCallsMixin
-from hassette.api.write_outcomes import resolve_unsent
+from hassette.api.writes import ApiWrite, RestRequest, WireRequest, WsRequest
 from hassette.exceptions import (
     CommandNotSentError,
     CommandRejectedError,
@@ -165,6 +166,7 @@ from hassette.exceptions import (
 from hassette.exceptions.connection import WS_NOT_CONNECTED_MESSAGE
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
+from hassette.utils.hass_utils import context_id_of
 
 
 def _expect_list(val: Any, context: str) -> list:
@@ -189,48 +191,27 @@ def _expect_dict(val: Any, context: str) -> dict:
 # credit a leading-underscore name's use in another module, so it flags this as unused without
 # the suppression below.
 async def _ws_helper_call(  # pyright: ignore[reportUnusedFunction]
-    api: "Api",
-    domain: str,
-    operation: str,
-    *,
-    retry_on_timeout: bool = True,
-    record: "ApiWriteHandle | None" = None,
-    **data: Any,
+    api: "Api", domain: str, operation: str, **data: Any
 ) -> Any:
-    """Call ws_send_and_wait with domain/operation context on failure.
+    """Send a helper read (``<domain>/list``) with ``ws_send_and_wait``, naming the command if it is rejected.
 
-    Preserves ``code`` and ``original_data`` from the original CommandRejectedError
-    so callers can inspect them via ``except CommandRejectedError as e: e.code``.
-    Chains through ``raise ... from e`` so the original traceback is retained.
-
-    ``retry_on_timeout`` forwards to ``ws_send_and_wait``: writes pass False so a lost
-    response can't apply them twice; ``list`` keeps the default. A disconnect raises
-    ``ResponseLostError`` and a timeout raises ``ResponseTimeoutError``, both unwrapped
-    with payload-free messages — catch ``OutcomeUnknownError`` for either. Only a rejection
-    is rewrapped. ``record`` forwards to ``ws_send_and_wait``.
+    Helper writes go through ``Api.send_write`` instead. A read may be re-sent on a response timeout, as
+    every read may. Only a rejection is rewrapped, by the same ``helper_rejection`` the writes use; a
+    disconnect (``ResponseLostError``) or timeout (``ResponseTimeoutError``) propagates unchanged.
     """
+    payload = {"type": f"{domain}/{operation}", **data}
     try:
-        return await api.ws_send_and_wait(
-            type=f"{domain}/{operation}", retry_on_timeout=retry_on_timeout, record=record, **data
-        )
+        return await api.ws_send_and_wait(**payload)
     except CommandRejectedError as exc:
-        # Include only field names in the error message — values may contain
-        # sensitive data (e.g., `input_text.initial` on a password-mode helper)
-        # that would leak into application logs. Full payload is preserved on
-        # `original_data` for debugging contexts that need it.
-        field_names = sorted(data.keys())
-        raise CommandRejectedError(
-            f"{domain}/{operation} failed (fields: {field_names}): {exc}",
-            code=exc.code,
-            original_data=exc.original_data,
-        ) from exc
+        raise helper_rejection(exc, WsRequest(payload)) from exc
 
 
 # Imported here (rather than with the other top-of-file imports) because `helpers.py` imports
 # `_expect_list`, `_expect_dict`, and `_ws_helper_call` from this module — importing HelperClient
+# (or `helper_rejection`, which `_ws_helper_call` calls)
 # any earlier would create a circular import that fails at runtime (those names would not yet be
 # bound on this module when helpers.py's `from .api import ...` executes).
-from hassette.api.helpers import HelperClient  # noqa: E402
+from hassette.api.helpers import HelperClient, helper_rejection  # noqa: E402
 
 # Also deferred until after the helper functions above are defined: `sync.py` imports
 # `sync_helpers.py`, which imports `helpers.py` (for `HelperDomain`) at runtime — the same
@@ -356,7 +337,10 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
             # Sent: the pending-reply entry owns the record and already resolved it, or will.
             raise
         except Exception:
-            resolve_unsent(record)
+            # Not sent. If the connection dropped mid-send, fail_all resolved the record first, and it
+            # keeps that outcome.
+            if record is not None:
+                record.resolve("not_sent")
             raise
 
     async def ws_send_json(self, *, record: "ApiWriteHandle | None" = None, **data: Any) -> None:
@@ -380,8 +364,100 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
             else:
                 await self._api_service.ws_conn.send_fire_and_forget(record.resolve, **data)
         except Exception:
-            resolve_unsent(record)
+            if record is not None:
+                record.resolve("not_sent")
             raise
+
+    # dup-ignore-start: send_write signature restated in the write hosts' stubs
+    async def send_write(
+        self,
+        write: ApiWrite,
+        *,
+        prepare: Callable[[], Awaitable[WireRequest]] | None = None,
+        on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None,
+    ) -> Any:
+        # dup-ignore-end
+        """Record a named write and send it once over the transport its delivery mode names.
+
+        Internal send step, unsupported for app code. Use a named ``Api`` method instead.
+
+        The record is begun before anything is read or sent, and every path the caller sees resolves it: a
+        WebSocket write that was sent is resolved by its pending-reply entry; one that wasn't, here or by the
+        transport, as ``not_sent``; a REST write from its response or the exception its request raised.
+
+        Args:
+            write: The write's description. Its ``request`` is sent unless ``prepare`` is given.
+            prepare: For a write that reads first: awaited after the record begins, it returns the request to
+                send. If it fails, the write was never sent: the record resolves ``not_sent``, an
+                ``OutcomeUnknownError`` is re-raised as ``CommandNotSentError`` (the read got no answer, which
+                says nothing about the write), and any other exception propagates unchanged.
+            on_rejected: Builds the exception raised, chained to the original, when Home Assistant rejects the
+                WebSocket write. Given the rejection and the request sent. Never applied to ``prepare``'s errors.
+
+        Returns:
+            None for ``ws_no_wait``; the result for ``ws_ack`` and ``ws_response``; for ``rest``, the parsed body
+            when the request asks for it, otherwise the response.
+
+        Raises:
+            CommandNotSentError: If the write was never sent.
+            CommandRejectedError: If Home Assistant rejected a waited WebSocket write.
+            OutcomeUnknownError: If a sent write got no answer.
+        """
+        record = self.begin_write(
+            write.kind,
+            write.operation,
+            target=write.target,
+            data=write.data,
+            fire_and_forget=write.delivery == "ws_no_wait",
+        )
+        request = write.request
+        if prepare is not None:
+            try:
+                request = await prepare()
+            except OutcomeUnknownError as exc:
+                # The read got no answer, which says nothing about the write: it was never sent.
+                if record is not None:
+                    record.resolve("not_sent")
+                raise CommandNotSentError(
+                    f"write not sent: the read before it got no answer ({type(exc).__name__}: {exc})"
+                ) from exc
+            except BaseException:
+                if record is not None:
+                    record.resolve("not_sent")
+                raise
+
+        expected = RestRequest if write.delivery == "rest" else WsRequest
+        if not isinstance(request, expected):
+            if record is not None:
+                record.resolve("not_sent")
+            raise TypeError(
+                f"{write.kind} write: {write.delivery!r} delivery needs a {expected.__name__}, got {request!r}"
+            )
+
+        if isinstance(request, RestRequest):
+            try:
+                response = await self.rest_request(request.method, request.path, data=request.body)
+                body = await response.json() if request.parse_json else None
+            except BaseException as exc:
+                if record is not None:
+                    record.resolve_rest_failure(exc)
+                raise
+            # Any answer that isn't an HTTP error status means Home Assistant handled the request.
+            if record is not None:
+                record.resolve("success", context_id=context_id_of(body) if request.parse_json else None)
+            return body if request.parse_json else response
+
+        if write.delivery == "ws_no_wait":
+            # A recorded call's reply is tracked in the background, so a rejection still reaches its record.
+            await self.ws_send_json(record=record, **request.payload)
+            return None
+        try:
+            # Never re-sent on a timeout: a lost response doesn't mean Home Assistant skipped the write.
+            return await self.ws_send_and_wait(retry_on_timeout=False, record=record, **request.payload)
+        except CommandRejectedError as exc:
+            if on_rejected is None:
+                raise
+            raise on_rejected(exc, request) from exc
 
     async def rest_request(
         self,

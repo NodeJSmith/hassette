@@ -6,16 +6,17 @@ from enum import StrEnum
 from logging import Logger
 from typing import Any, Literal, overload
 
-from hassette.api.write_targets import service_call_data, service_call_target
+from hassette.api.writes import ApiWrite, WriteDelivery, WsRequest, service_call_data, service_call_target
 from hassette.models.services import ServiceResponse
 from hassette.utils.await_guard import guard_await
 from hassette.utils.request_utils import unwrap_secrets
 from hassette.utils.source_capture import capture_source_location
 
 if typing.TYPE_CHECKING:
-    from hassette_wire import ApiWriteKind
+    from collections.abc import Awaitable, Callable
 
-    from hassette.core.api_write_recorder import ApiWriteHandle
+    from hassette.api.writes import WireRequest
+    from hassette.exceptions import CommandRejectedError
     from hassette.resources.base import Resource
 
 NOTIFY_DOMAIN = "notify"
@@ -62,29 +63,16 @@ class ApiServiceCallsMixin:
     logger: Logger
 
     if typing.TYPE_CHECKING:
-
-        async def ws_send_and_wait(
-            self, *, retry_on_timeout: bool = True, record: "ApiWriteHandle | None" = None, **data: Any
-        ) -> Any:
-            """Type-checking stub for :meth:`Api.ws_send_and_wait`, which sends a command and returns its result."""
-            ...
-
-        async def ws_send_json(self, *, record: "ApiWriteHandle | None" = None, **data: Any) -> None:
-            """Type-checking stub for :meth:`Api.ws_send_json`, which sends a message without awaiting a reply."""
-            ...
-
-        # dup-ignore-start: begin_write signature restated in the mixins' host stubs
-        def begin_write(
+        # dup-ignore-start: send_write signature restated in the write hosts' stubs
+        async def send_write(
             self,
-            kind: "ApiWriteKind",
-            operation: str | None,
+            write: ApiWrite,
             *,
-            target: dict[str, list[str]] | None = None,
-            data: Any = None,
-            fire_and_forget: bool = False,
-        ) -> "ApiWriteHandle | None":
+            prepare: "Callable[[], Awaitable[WireRequest]] | None" = None,
+            on_rejected: "Callable[[CommandRejectedError, WsRequest], Exception] | None" = None,
+        ) -> Any:
             # dup-ignore-end
-            """Type-checking stub for :meth:`Api.begin_write`, which enqueues a pending write record."""
+            """Type-checking stub for :meth:`Api.send_write`, which records a named write and sends it."""
             ...
 
         async def get_services(self) -> dict[str, Any]:
@@ -124,13 +112,19 @@ class ApiServiceCallsMixin:
         event_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Async body for fire_event."""
-        data: dict[str, Any] = {"type": "fire_event", "event_type": event_type}
+        payload: dict[str, Any] = {"type": "fire_event", "event_type": event_type}
         if event_data:
-            data["event_data"] = unwrap_secrets(event_data)
+            payload["event_data"] = unwrap_secrets(event_data)
 
-        record = self.begin_write("fire_event", event_type, data=event_data or None)
-        # Sent once; a re-send would refire it.
-        return await self.ws_send_and_wait(retry_on_timeout=False, record=record, **data)
+        return await self.send_write(
+            ApiWrite(
+                kind="fire_event",
+                operation=event_type,
+                delivery="ws_response",
+                data=event_data or None,
+                request=WsRequest(payload),
+            )
+        )
 
     # Overload order is load-bearing — Pyright matches top-to-bottom, first hit wins.
     # The None-returning (return_response not True) overload MUST come first so a call
@@ -245,34 +239,26 @@ class ApiServiceCallsMixin:
             # Logged before unwrapping, so a SecretStr prints masked; HA gets the plaintext.
             payload["service_data"] = unwrap_secrets(service_data)
 
-        # Recorded from the caller's own target and data, so a SecretStr stays masked in the record.
-        record = self.begin_write(
-            "call_service",
-            f"{domain}.{service}",
-            target=service_call_target(target, service_data),
-            data=service_call_data(service_data),
-            fire_and_forget=not (return_response or wait_for_ack),
-        )
-
-        # Neither waiting path re-sends on timeout — a lost response doesn't mean HA skipped
-        # the call, so a retry could apply it twice (counter.increment would count twice), and
-        # a response-returning service can still act (conversation.process, scripts).
+        # wait_for_ack waits on the same result envelope as return_response, without asking HA for
+        # response data. Services declared as returning no response (e.g. counter.increment) reject
+        # return_response=True outright, so it is the only way to surface their HA-side errors.
+        delivery: WriteDelivery = "ws_no_wait"
         if return_response:
-            resp = await self.ws_send_and_wait(retry_on_timeout=False, record=record, **payload)
-            return ServiceResponse(**resp)
-
-        if wait_for_ack:
-            # Waits on the same result envelope as the return_response path, without asking HA
-            # for response data. Services declared as returning no response (e.g.
-            # counter.increment) reject return_response=True outright, so this is the only way
-            # to surface their HA-side errors. ws_send_and_wait raises CommandRejectedError on a
-            # failed envelope, so no envelope parsing is needed here.
-            await self.ws_send_and_wait(retry_on_timeout=False, record=record, **payload)
-            return None
-
-        # A recorded call's reply is tracked in the background, so a rejection still reaches its record.
-        await self.ws_send_json(record=record, **payload)
-        return None
+            delivery = "ws_response"
+        elif wait_for_ack:
+            delivery = "ws_ack"
+        # Recorded from the caller's own target and data, so a SecretStr stays masked in the record.
+        resp = await self.send_write(
+            ApiWrite(
+                kind="call_service",
+                operation=f"{domain}.{service}",
+                delivery=delivery,
+                target=service_call_target(target, service_data),
+                data=service_call_data(service_data),
+                request=WsRequest(payload),
+            )
+        )
+        return ServiceResponse(**resp) if return_response else None
 
     def turn_on(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> "Coroutine[Any, Any, None]":
         """Turn on a specific entity in Home Assistant.

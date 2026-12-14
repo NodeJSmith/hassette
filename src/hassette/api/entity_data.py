@@ -8,25 +8,26 @@ from typing import Any
 
 from whenever import Date, PlainDateTime, ZonedDateTime
 
-from hassette.api.write_outcomes import read_before_write, resolve_rest_failure
+from hassette.api.writes import ApiWrite, RestRequest
 from hassette.const.misc import FalseySentinel
 from hassette.event_handling.accessors import get_path
 from hassette.exceptions import EntityNotFoundError
 from hassette.models.entities import BaseEntity
 from hassette.models.history import HistoryEntry
 from hassette.utils.await_guard import guard_await
-from hassette.utils.hass_utils import context_id_of
 from hassette.utils.request_utils import format_time_param
 from hassette.utils.source_capture import capture_source_location
 
 if typing.TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     import aiohttp
-    from hassette_wire import ApiWriteKind
 
     from hassette import Api, Hassette
+    from hassette.api.writes import WireRequest, WsRequest
     from hassette.core.api_resource import ApiResource
-    from hassette.core.api_write_recorder import ApiWriteHandle
     from hassette.events import HassStateDict
+    from hassette.exceptions import CommandRejectedError
     from hassette.models.entities import EntityT
     from hassette.models.states import BaseState
     from hassette.resources.base import Resource
@@ -66,18 +67,16 @@ class ApiEntityDataMixin:
             """Type-checking stub for :meth:`Api.post_rest_request`, which sends a POST request."""
             ...
 
-        # dup-ignore-start: begin_write signature restated in the mixins' host stubs
-        def begin_write(
+        # dup-ignore-start: send_write signature restated in the write hosts' stubs
+        async def send_write(
             self,
-            kind: "ApiWriteKind",
-            operation: str | None,
+            write: ApiWrite,
             *,
-            target: dict[str, list[str]] | None = None,
-            data: Any = None,
-            fire_and_forget: bool = False,
-        ) -> "ApiWriteHandle | None":
+            prepare: "Callable[[], Awaitable[WireRequest]] | None" = None,
+            on_rejected: "Callable[[CommandRejectedError, WsRequest], Exception] | None" = None,
+        ) -> Any:
             # dup-ignore-end
-            """Type-checking stub for :meth:`Api.begin_write`, which enqueues a pending write record."""
+            """Type-checking stub for :meth:`Api.send_write`, which records a named write and sends it."""
             ...
 
     async def get_state_raw(self, entity_id: str) -> "HassStateDict":
@@ -351,39 +350,29 @@ class ApiEntityDataMixin:
         entity_id = str(entity_id)
 
         attributes = attributes or {}
-        record = self.begin_write(
-            "set_state", None, target={"entity_id": [entity_id]}, data={"state": state, "attributes": attributes}
+        write = ApiWrite(
+            kind="set_state",
+            operation=None,
+            delivery="rest",
+            target={"entity_id": [entity_id]},
+            data={"state": state, "attributes": attributes},
         )
 
-        async def read_current_attributes() -> dict[str, Any]:
+        async def merged_post() -> RestRequest:
             # One suppressed GET: a missing entity (or one removed mid-call) means no current attributes,
-            # and the POST below creates it.
+            # and the POST creates it. If the GET fails, the POST never runs (send_write records not_sent).
             try:
                 response = await self.rest_request("GET", state_path(entity_id), suppress_error_message=True)
-                return (await response.json()).get("attributes") or {}
+                curr_attributes = (await response.json()).get("attributes") or {}
             except EntityNotFoundError:
-                return {}
+                curr_attributes = {}
+            # This client-side merge is load-bearing: HA's POST /api/states/{id} replaces the attribute
+            # set rather than merging it, so a partial write would wipe the attributes it doesn't name.
+            # See tests/system/test_api.py::test_set_state_preserves_unnamed_attributes.
+            body = {"state": state, "attributes": curr_attributes | attributes}
+            return RestRequest("POST", state_path(entity_id), body=body, parse_json=True)
 
-        # A failed GET means the POST never ran, so Home Assistant never saw the write.
-        curr_attributes = await read_before_write(record, read_current_attributes())
-
-        # This client-side merge is load-bearing: HA's POST /api/states/{id} replaces the attribute
-        # set rather than merging it, so a partial write would wipe the attributes it doesn't name.
-        # See tests/system/test_api.py::test_set_state_preserves_unnamed_attributes.
-        new_attributes = curr_attributes | attributes
-
-        url = state_path(entity_id)
-        data = {"state": state, "attributes": new_attributes}
-
-        try:
-            response = await self.post_rest_request(url, data=data)
-            body = await response.json()
-        except BaseException as exc:
-            resolve_rest_failure(record, exc)
-            raise
-        if record is not None:
-            record.resolve("success", context_id=context_id_of(body))
-        return body
+        return await self.send_write(write, prepare=merged_post)
 
     async def get_camera_image(
         self,
@@ -469,18 +458,16 @@ class ApiEntityDataMixin:
             OutcomeUnknownError: If the request timed out (``ResponseTimeoutError``) or its connection
                 dropped (``ResponseLostError``) after it was sent; not retried, since it may have applied.
         """
-        url = state_path(entity_id)
-        record = self.begin_write("delete_entity", None, target={"entity_id": [entity_id]})
-
-        try:
-            response = await self.rest_request("DELETE", url)
-        except BaseException as exc:
-            resolve_rest_failure(record, exc)
-            raise
-        # Any answer that isn't an HTTP error status means Home Assistant handled the request.
-        if record is not None:
-            record.resolve("success")
-
+        response = await self.send_write(
+            ApiWrite(
+                kind="delete_entity",
+                operation=None,
+                delivery="rest",
+                target={"entity_id": [entity_id]},
+                request=RestRequest("DELETE", state_path(entity_id)),
+            )
+        )
+        # Recorded as a success already: Home Assistant answered without an HTTP error status.
         if response.status != HTTPStatus.NO_CONTENT:
             raise RuntimeError(f"Failed to delete entity {entity_id}: {response.status} - {response.reason}")
 

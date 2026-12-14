@@ -45,6 +45,7 @@ KNOWN_READ_METHODS: frozenset[str] = frozenset(
         "render_template",
         "ws_send_and_wait",
         "ws_send_json",
+        "send_write",
         "rest_request",
         "get_rest_request",
         "post_rest_request",

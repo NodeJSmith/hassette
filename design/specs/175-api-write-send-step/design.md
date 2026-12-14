@@ -246,8 +246,16 @@ Recorded data and wire payload differ on purpose: secrets are unwrapped only on 
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs: `testing/factories.md` lists `send_write()` among `RecordingApi`'s `NotImplementedError` methods; no user-facing behavior changed
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+- `WireRequest` is a union of two frozen types, `WsRequest(payload)` and `RestRequest(method, path, body, parse_json)`, each with its unwrapped payload or body out of `repr`: a single class with optional fields would let a write carry both shapes, and the union lets `send_write` narrow on the type.
+- `on_rejected` takes the `WsRequest`, not any `WireRequest`: only a WebSocket write raises `CommandRejectedError`, so the helper rewrap reads `payload` without a type check.
+- The REST arm sends through `rest_request(method, path, data=body)` for both REST writes, replacing `set_state`'s `post_rest_request` call (which forwards to the same `rest_request`). Unit tests now mock REST at `rest_request` with a method-keyed fake (`rest_by_method` in `tests/unit/conftest.py`), switched before the move so the pins ran against both versions.
+- `_ws_helper_call` also drops `retry_on_timeout`: with the writes moved to `send_write`, only reads call it, and they all used the default.
+- `send_write` resolves the record `not_sent` and raises `TypeError` when a write's delivery and its wire request disagree (a `rest` write with a `WsRequest`, the reverse, or no request and no `prepare`). Every in-repo write builds a matching pair, so this only catches a mistake in a future write.
+- `ApiProtocol` and `RecordingApi` gain a `send_write` declaration and `not_implemented` stub, as `ws_send_*` have. `test_recording_api_protocol_parity.py` requires every public async `Api` method on the protocol; the stub raises the same `NotImplementedError` the double's `__getattr__` already raised, so the double's behavior doesn't change.
+- Helper write payloads put `type` last (`{**fields, "type": ...}`), so a field can't replace the command; before, a `type` field raised a duplicate-keyword `TypeError`. No helper params model or stored item has one.
+- The sync-facade codegen header (`codegen/src/hassette_codegen/sync_facade/generic.py`) imports `Awaitable`, `Callable`, `ApiWrite`, `WireRequest`, `WsRequest` and `CommandRejectedError` at runtime, since the generated signature's annotations are evaluated.

@@ -8,7 +8,7 @@ It is generated from RecordingApi by codegen/src/hassette_codegen/sync_facade/.
 import builtins
 import copy
 import typing
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from enum import StrEnum
 from typing import Any
 
@@ -18,9 +18,10 @@ from whenever import Date, PlainDateTime, ZonedDateTime
 
 from hassette.api.helpers import HelperDomain
 from hassette.api.service_calls import normalize_notifier
+from hassette.api.writes import ApiWrite, WireRequest, WsRequest
 from hassette.const.misc import FalseySentinel
 from hassette.event_handling.accessors import get_path
-from hassette.exceptions import EntityNotFoundError
+from hassette.exceptions import CommandRejectedError, EntityNotFoundError
 from hassette.models.entities.base import BaseEntity
 from hassette.models.history import HistoryEntry
 from hassette.models.services import ServiceResponse
@@ -119,6 +120,15 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
 
     def ws_send_json(self, *, record: "ApiWriteHandle | None" = None, **data: Any) -> None:
         raise NotImplementedError(STUB_MSG_GENERIC.format(name="ws_send_json"))
+
+    def send_write(
+        self,
+        write: ApiWrite,
+        *,
+        prepare: Callable[[], Awaitable[WireRequest]] | None = None,
+        on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None,
+    ) -> Any:
+        raise NotImplementedError(STUB_MSG_GENERIC.format(name="send_write"))
 
     def rest_request(
         self,

@@ -15,6 +15,7 @@ from pydantic import SecretStr
 
 from hassette.api import Api
 from hassette.api.helpers import HelperClient
+from hassette.api.writes import ApiWrite, RestRequest, WsRequest
 from hassette.context import CURRENT_EXECUTION_ID
 from hassette.core.api_write_recorder import API_WRITE_DATA_MAX_CHARS, ApiWriteRecorder, ApiWriteRow
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
@@ -333,8 +334,8 @@ class TestWhatEachWriteRecords:
         assert await rec.api.fire_event("doorbell") == {"context": {"id": "ctx-1"}, "response": {}}
         assert await rec.api.set_state("sensor.x", "on") == state_body
         assert await rec.api.delete_entity("sensor.x") is None
-        assert (await rec.api.helpers.create(CreateInputBooleanParams(name="Away"))).id == "away"  # pyright: ignore[reportAttributeAccessIssue]
-        assert (await rec.api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))).id == "away"  # pyright: ignore[reportAttributeAccessIssue]
+        assert (await rec.api.helpers.create(CreateInputBooleanParams(name="Away"))).id == "away"
+        assert (await rec.api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))).id == "away"
         await rec.api.helpers.delete("input_boolean", "away")
 
         rec.repository.insert_api_write.assert_not_called()
@@ -623,6 +624,17 @@ class TestRestOwnership:
         assert [o["outcome"] for o in rec.outcomes] == [expected]
 
 
+class TestMalformedWrite:
+    async def test_delivery_that_does_not_match_the_request_is_not_sent(self, rec: Recorded) -> None:
+        write = ApiWrite(kind="fire_event", operation="doorbell", delivery="rest", request=WsRequest({"type": "x"}))
+
+        with pytest.raises(TypeError, match="RestRequest"):
+            await rec.api.send_write(write)
+
+        assert [o["outcome"] for o in rec.outcomes] == ["not_sent"]
+        rec.ws.send_and_wait.assert_not_awaited()
+
+
 class TestDrops:
     def test_full_queue_counts_and_warns_once_per_episode(self, rec: Recorded) -> None:
         rec.api.hassette.database_service.enqueue = MagicMock(return_value=False)
@@ -652,3 +664,30 @@ def test_api_built_outside_an_app_records_nothing() -> None:
     hassette = make_mock_hassette(sealed=False)
 
     assert Api(hassette, parent=None)._write_owner is None
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        ApiWrite(
+            kind="call_service",
+            operation="lock.unlock",
+            delivery="ws_ack",
+            data={"code": SecretStr("1234")},
+            request=WsRequest({"type": "call_service", "service_data": {"code": "1234"}}),
+        ),
+        ApiWrite(
+            kind="set_state",
+            operation=None,
+            delivery="rest",
+            data={"state": SecretStr("1234")},
+            request=RestRequest("POST", "states/lock.front", body={"state": "1234"}, parse_json=True),
+        ),
+    ],
+    ids=["ws", "rest"],
+)
+def test_api_write_repr_keeps_the_unwrapped_request_out(write: ApiWrite) -> None:
+    """A write in a log line or an assertion diff shows its masked data, never the plaintext sent to HA."""
+    assert "1234" not in repr(write)
+    assert "1234" not in repr(write.request)
+    assert "**********" in repr(write)  # SecretStr's own masked repr

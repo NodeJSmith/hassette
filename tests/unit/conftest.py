@@ -140,7 +140,7 @@ def make_api() -> Api:
     - ws_send_and_wait → returns {} (enough for call_service/fire_event)
     - ws_send_json     → returns None
     - rest_request     → ``rest_by_method``: a GET raises EntityNotFoundError (set_state sees no
-      existing entity), and any other method returns a mock response (set_state's POST)
+      existing entity); a POST or DELETE returns a mock response
     """
     hassette_mock = MagicMock()
     hassette_mock.config.logging.api = "INFO"

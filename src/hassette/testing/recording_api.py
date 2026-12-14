@@ -10,7 +10,7 @@ fidelity should use a full integration test with a live HA connection.
 
 import copy
 import inspect
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from difflib import get_close_matches
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Never, Protocol, cast, runtime_checkable
@@ -29,6 +29,7 @@ from hassette.api.helpers import (
     merge_update,
 )
 from hassette.api.service_calls import normalize_notifier
+from hassette.api.writes import ApiWrite, WireRequest, WsRequest
 from hassette.const.misc import FalseySentinel
 from hassette.event_handling.accessors import get_path
 from hassette.exceptions import CommandRejectedError, EntityNotFoundError
@@ -161,6 +162,13 @@ class ApiProtocol(Protocol):
     # WebSocket methods
     async def ws_send_and_wait(self, *, retry_on_timeout: bool = True, **data: Any) -> Any: ...
     async def ws_send_json(self, **data: Any) -> None: ...
+    async def send_write(
+        self,
+        write: ApiWrite,
+        *,
+        prepare: Callable[[], Awaitable[WireRequest]] | None = None,
+        on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None,
+    ) -> Any: ...
 
     # REST methods
     async def rest_request(
@@ -793,6 +801,16 @@ class RecordingApi(Resource):
     async def ws_send_json(self, **data: Any) -> None:
         """Not implemented — raises NotImplementedError."""
         not_implemented("ws_send_json")
+
+    async def send_write(
+        self,
+        write: ApiWrite,
+        *,
+        prepare: Callable[[], Awaitable[WireRequest]] | None = None,
+        on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None,
+    ) -> Any:
+        """Not implemented — raises NotImplementedError."""
+        not_implemented("send_write")
 
     async def rest_request(self, method: str, url: str, **kwargs: Any) -> Any:
         """Not implemented — raises NotImplementedError."""
