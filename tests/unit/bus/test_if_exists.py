@@ -7,6 +7,7 @@ Covers:
 - if_exists="skip" with differing config raises ValueError naming changed fields
 - if_exists="replace" cancels old, registers new on same row; returns new subscription
 - Bus.remove_listener spawns mark_listener_cancelled when db_id is set
+- Replace awaits the old listener's mark_listener_cancelled before registering the new one
 - add_listener returns a Subscription; skip-returns-existing case
 - Two identical skip calls return subscription both times, one listener total
 - skip after same-name-different-config raises ValueError listing changed fields
@@ -412,33 +413,27 @@ async def test_cancel_no_db_id_no_spawn(bus: "Bus") -> None:
     assert len(spawned) == 0, "No spawn should occur when db_id is None"
 
 
-async def test_replace_cancel_old_spawns_mark_cancelled(bus: "Bus") -> None:
-    """Replace's cancel-old step spawns mark_listener_cancelled."""
-    cancelled_db_ids: list[int] = []
-    call_count = 0
+async def test_replace_marks_old_cancelled_before_registering_new(bus: "Bus") -> None:
+    """Replace awaits the old listener's mark_listener_cancelled before the replacement's add_listener.
+
+    Both writes target the same natural-key row, so the removed_at write must land first (#4801).
+    """
+    writes: list[tuple[str, int | None]] = []
 
     async def mock_add(listener):
-        nonlocal call_count
-        call_count += 1
-        db_id = call_count * 10
-        listener.mark_registered(db_id)
-        return db_id
+        writes.append(("add", listener.db_id))
+        listener.mark_registered(10)
+        return 10
 
     async def mock_mark_cancelled(db_id: int) -> None:
-        cancelled_db_ids.append(db_id)
+        writes.append(("cancel", db_id))
 
     with capture_bus_spawns(bus, add_listener=mock_add, mark_listener_cancelled=mock_mark_cancelled) as spawned:
-        sub1 = await bus.on(topic="test.topic", handler=handler_a, name="my_listener")
-        old_db_id = sub1.listener.db_id
-        assert old_db_id == 10
-
+        await bus.on(topic="test.topic", handler=handler_a, name="my_listener")
         await bus.on(topic="test.topic", handler=handler_b, name="my_listener", if_exists="replace")
 
-        # Run all spawned coroutines
-        for coro in spawned:
-            await coro
-
-    assert old_db_id in cancelled_db_ids, f"mark_listener_cancelled should have been called with db_id={old_db_id}"
+    assert writes == [("add", None), ("cancel", 10), ("add", None)]
+    assert spawned == [], "the cancel-old write is awaited inline, not spawned"
 
 
 # add_listener returns Subscription

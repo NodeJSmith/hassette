@@ -6,11 +6,15 @@ Tests verify:
 3. The guard still routes listeners/jobs through the in-memory path (Router add, Queue enqueue)
 """
 
-from unittest.mock import AsyncMock
+import asyncio
+from typing import cast
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from hassette_wire import ExecutionMode
 
+from hassette.bus.bus import Bus
+from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
@@ -21,9 +25,11 @@ from tests.support.factories import (
     make_job_registration,
     make_listener_registration,
     make_mock_listener,
+    make_mock_parent,
     make_scheduled_job,
     make_scheduler_service_with_mock_executor,
 )
+from tests.support.helpers import noop
 
 from .conftest import make_mock_job
 
@@ -422,3 +428,29 @@ async def test_add_job_persists_jittered_timing(
     assert fire_at == job.fire_at.timestamp()
     assert next_run <= fire_at <= next_run + jitter
     assert stored_jitter == jitter
+
+
+async def test_bus_replace_keeps_replacement_row_active(
+    executor: CommandExecutor, initialized_db: tuple[DatabaseService, int]
+) -> None:
+    """if_exists="replace" leaves the shared natural-key row active for the live replacement.
+
+    The upsert gives the replacement the replaced listener's row, so the old listener's removed_at write must land
+    before it, not after (#4801).
+    """
+    db_service, _ = initialized_db
+    db_hassette = cast("AsyncMock", executor.hassette)  # the db_hassette mock behind the executor fixture
+    db_hassette.bus_service = BusService(db_hassette, stream=MagicMock(), executor=executor, parent=db_hassette)
+    parent = make_mock_parent(app_key="my_app")
+    parent.instance_name = "my_app"
+    bus = Bus(db_hassette, parent=parent)
+
+    first = await bus.on(topic="hassette.event.test", handler=noop, name="replaced_listener")
+    second = await bus.on(topic="hassette.event.test", handler=noop, name="replaced_listener", if_exists="replace")
+    await asyncio.gather(*db_hassette.bus_service.task_bucket.pending_tasks())
+
+    assert second.listener.db_id == first.listener.db_id
+    cursor = await db_service.db.execute("SELECT removed_at FROM listeners WHERE id = ?", (second.listener.db_id,))
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] is None, "the live replacement's row was tombstoned by the replaced listener's removed_at write"
