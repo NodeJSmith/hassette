@@ -72,8 +72,8 @@ class ApiSyncFacade(Resource):
                 After retries the raised class describes the last attempt only, so a
                 ``CommandNotSentError`` after an earlier timeout doesn't prove the command never
                 reached Home Assistant.
-            record: The write's record (``begin_write``), resolved by its reply or the connection's
-                end. Requires ``retry_on_timeout=False``. The caller side records only ``not_sent``.
+            record: The write's record (``begin_write``), resolved by its reply, the connection's end, or
+                ``not_sent`` when it never went out. Requires ``retry_on_timeout=False``.
             **data: The data to send as a JSON payload. ``retry_on_timeout`` and ``record`` are
                 consumed here, so they are the names this method cannot forward as payload fields.
 
@@ -113,18 +113,21 @@ class ApiSyncFacade(Resource):
 
         Internal send step, unsupported for app code. Use a named ``Api`` method instead.
 
-        The record is begun before anything is read or sent, and every path the caller sees resolves it: a
-        WebSocket write that was sent is resolved by its pending-reply entry; one that wasn't, here or by the
-        transport, as ``not_sent``; a REST write from its response or the exception its request raised.
+        The record is begun before anything is read or sent, and every path the caller sees resolves it:
+        - a WebSocket write that reached the transport, by its pending-reply entry: from the reply, the
+          connection's end, or ``not_sent`` when the frame fails to go out (``PendingResponses.resolve_unsent``);
+        - a WebSocket write with no connection, as ``not_sent`` by ``ws_send_json``/``ws_send_and_wait``;
+        - a write whose ``prepare`` fails, as ``not_sent`` here;
+        - a REST write, here, from its response or the exception its request raised.
 
         Args:
             write: The write's description. Its ``request`` is sent unless ``prepare`` is given.
             prepare: For a write that reads first: awaited after the record begins, it returns the request to
-                send. If it fails, the write was never sent: the record resolves ``not_sent``, an
-                ``OutcomeUnknownError`` is re-raised as ``CommandNotSentError`` (the read got no answer, which
-                says nothing about the write), and any other exception propagates unchanged. It must only read:
-                anything it sends would be recorded and reported as never sent, so a caller could retry a write Home
-                Assistant already applied.
+                send, which must wait for its result (the record is begun as waited). If it fails, the write was
+                never sent: the record resolves ``not_sent``, an ``OutcomeUnknownError`` is re-raised as
+                ``CommandNotSentError`` (the read got no answer, which says nothing about the write), and any other
+                exception propagates unchanged. It must only read: anything it sends would be recorded and reported
+                as never sent, so a caller could retry a write Home Assistant already applied.
             on_rejected: Builds the exception raised, chained to the original, when Home Assistant rejects the
                 WebSocket write. Given the rejection and the request sent. Never applied to ``prepare``'s errors.
 

@@ -353,18 +353,21 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
 
         Internal send step, unsupported for app code. Use a named ``Api`` method instead.
 
-        The record is begun before anything is read or sent, and every path the caller sees resolves it: a
-        WebSocket write that was sent is resolved by its pending-reply entry; one that wasn't, here or by the
-        transport, as ``not_sent``; a REST write from its response or the exception its request raised.
+        The record is begun before anything is read or sent, and every path the caller sees resolves it:
+        - a WebSocket write that reached the transport, by its pending-reply entry: from the reply, the
+          connection's end, or ``not_sent`` when the frame fails to go out (``PendingResponses.resolve_unsent``);
+        - a WebSocket write with no connection, as ``not_sent`` by ``ws_send_json``/``ws_send_and_wait``;
+        - a write whose ``prepare`` fails, as ``not_sent`` here;
+        - a REST write, here, from its response or the exception its request raised.
 
         Args:
             write: The write's description. Its ``request`` is sent unless ``prepare`` is given.
             prepare: For a write that reads first: awaited after the record begins, it returns the request to
-                send. If it fails, the write was never sent: the record resolves ``not_sent``, an
-                ``OutcomeUnknownError`` is re-raised as ``CommandNotSentError`` (the read got no answer, which
-                says nothing about the write), and any other exception propagates unchanged. It must only read:
-                anything it sends would be recorded and reported as never sent, so a caller could retry a write Home
-                Assistant already applied.
+                send, which must wait for its result (the record is begun as waited). If it fails, the write was
+                never sent: the record resolves ``not_sent``, an ``OutcomeUnknownError`` is re-raised as
+                ``CommandNotSentError`` (the read got no answer, which says nothing about the write), and any other
+                exception propagates unchanged. It must only read: anything it sends would be recorded and reported
+                as never sent, so a caller could retry a write Home Assistant already applied.
             on_rejected: Builds the exception raised, chained to the original, when Home Assistant rejects the
                 WebSocket write. Given the rejection and the request sent. Never applied to ``prepare``'s errors.
 
@@ -382,8 +385,8 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
             if write.request is None:
                 raise TypeError(f"{write.kind} write has no request and no prepare")
             request = write.request
-        # A write that reads first always waits for its result.
-        fire_and_forget = isinstance(write.request, WsRequest) and not write.request.wait
+        # A write that reads first sends a waited request, so only a ready-made request can be fire-and-forget.
+        fire_and_forget = prepare is None and isinstance(write.request, WsRequest) and not write.request.wait
         record = self.begin_write(
             write.kind, write.operation, target=write.target, data=write.data, fire_and_forget=fire_and_forget
         )

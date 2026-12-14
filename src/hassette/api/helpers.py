@@ -178,7 +178,7 @@ async def fetch_stored_items(api: "Api", domain: str) -> list[Any]:
         items = await api.ws_send_and_wait(type=command)
     except CommandRejectedError as exc:
         raise helper_rejection(exc, WsRequest({"type": command})) from exc
-    return _expect_list(items, f"{domain}/list")
+    return _expect_list(items, command)
 
 
 class HelperClient(Resource):

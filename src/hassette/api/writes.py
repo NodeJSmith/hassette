@@ -31,9 +31,9 @@ class WsRequest:
     payload: dict[str, Any] = field(repr=False)
     """The JSON message, ``type`` included, with secrets unwrapped."""
     wait: bool = True
-    """Whether the caller waits for Home Assistant's result. False only for ``call_service`` without
-    ``return_response`` or ``wait_for_ack``: nobody waits, so a rejection is logged as a WARNING instead of raised.
-    Waiting with or without response data is the payload's own ``return_response``."""
+    """Whether the caller waits for Home Assistant's result. When False nobody waits, so a rejection is logged as a
+    WARNING instead of raised; only ``call_service`` sends that way. Whether a waited result carries response
+    data is set by the payload's own ``return_response``, not here."""
 
 
 @dataclass(frozen=True, slots=True)

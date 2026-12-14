@@ -1,7 +1,7 @@
 # Design: Send every Api write through one step that builds its recorded description
 
 **Date:** 2026-12-14
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4738
 **Prior art:** design/research/2026-12-14-api-write-send-step/prior-art.md, design/research/2026-12-11-test-double-call-vocabulary/prior-art.md, design/research/2026-12-04-test-api-double/research.md
@@ -35,7 +35,7 @@ The REST arm keeps today's ordering exactly. The REST wire request carries metho
 The caller-visible rules stay where they are today:
 - the transports' raises,
 - the fire-and-forget WARNING in `ApiWriteHandle.resolve`, which fires only for recorded writes,
-- the "sent or not" split: `ws_send_and_wait`/`ws_send_json` keep their `record=` parameter and resolve `not_sent` only for their own "not connected" refusal; once a write reaches `WebsocketService`, its pending-reply entry also records `not_sent` when the frame never goes out (`PendingResponses.drop_unsent`, chosen in ship-time challenge Finding 12), so no caller infers it from an exception's class,
+- the "sent or not" split: `ws_send_and_wait`/`ws_send_json` keep their `record=` parameter and resolve `not_sent` only for their own "not connected" refusal; once a write reaches `WebsocketService`, its pending-reply entry also records `not_sent` when the frame never goes out (`PendingResponses.resolve_unsent`, chosen in ship-time challenge Finding 12), so no caller infers it from an exception's class,
 - the REST exception-to-outcome mapping (`ApiWriteHandle.resolve_rest_failure`), which only `send_write` calls.
 
 The override point a test double needs is deferred to #1347 (D1).
@@ -45,14 +45,14 @@ Write methods keep their public signatures and their per-method reply parsing:
 - helper record validation and `_expect_dict`,
 - `set_state` returning the POST body,
 - `delete_entity`'s 204 check and `RuntimeError`,
-- the helper `CommandRejectedError` rewrap, which adds field names only and keeps values off the message. It moves into a small function in `api/helpers.py` that takes the rejection and the wire request it was sent with. The three helper writes pass it to `send_write` as `on_rejected`, so it applies only to the transport's rejection and takes `update`'s field names from the merged payload `prepare` built. `update`'s not-found error from `prepare` keeps its unwrapped message. `_ws_helper_call` (in `api/api.py`), now used only by reads through `fetch_stored_items` (`list` and `update`'s pre-read), keeps the rewrap by calling that same function, so there is one implementation, and drops its `record=` parameter. The rewrap's field names are the payload's keys minus `type`, and its domain and operation come from `type`, matching today's message. A helper write's `WireRequest` payload is `type=f"{domain}/{op}"` plus its fields.
+- the helper `CommandRejectedError` rewrap, which adds field names only and keeps values off the message. It moves into a small function in `api/helpers.py` that takes the rejection and the wire request it was sent with. The three helper writes pass it to `send_write` as `on_rejected`, so it applies only to the transport's rejection and takes `update`'s field names from the merged payload `prepare` built. `update`'s not-found error from `prepare` keeps its unwrapped message. The helper list read in `fetch_stored_items` (`list` and `update`'s pre-read) keeps the rewrap by calling that same function, so there is one implementation. The rewrap's field names are the payload's keys minus `type`, and its domain and operation come from `type`, matching today's message. A helper write's `WireRequest` payload is `type=f"{domain}/{op}"` plus its fields.
 
 `write_outcomes.py` is deleted (D2). Its three guards end up in these places:
-- `resolve_unsent` is inlined in the two WebSocket transports and in `send_write`.
+- `resolve_unsent`'s job splits by where "not sent" is known: `Api.ws_send_*` for no connection, `PendingResponses.resolve_unsent` when the frame fails to go out, and `send_write` when `prepare` fails.
 - The `resolve_rest_failure` wrapper is replaced by `send_write` calling `ApiWriteHandle.resolve_rest_failure` directly.
 - `read_before_write` becomes `send_write`'s handling of `prepare` (D3).
 
-`src/hassette/api/REVIEW.md`'s "Write Records" question is rewritten around `send_write`. Today it says every write calls `begin_write()`, passes `record=` and uses `resolve_unsent()` from `write_outcomes.py`, and none of that will be true. Its "Write Call Sites and Re-send" question, which names `_ws_helper_call` as the helper-write path, is updated too: helper writes now go through `send_write`, which always sends waited writes with `retry_on_timeout=False`.
+`src/hassette/api/REVIEW.md`'s "Write Records" question is rewritten around `send_write`. Today it says every write calls `begin_write()`, passes `record=` and uses `resolve_unsent()` from `write_outcomes.py`, and none of that will be true. Its "Write Call Sites and Re-send" question, which named the old helper-write path, is updated too: helper writes now go through `send_write`, which always sends waited writes with `retry_on_timeout=False`.
 
 `send_write` is a public async `Api` method, so two registries that sort `Api`'s methods must list it as internal, beside the transports:
 - `KNOWN_READ_METHODS` in `tests/unit/test_recording_api_write_parity.py`, which otherwise demands that `RecordingApi` implement it;
@@ -248,7 +248,7 @@ Recorded data and wire payload differ on purpose: secrets are unwrapped only on 
 
 - [x] Implementation and tests committed
 - [x] Docs: `testing/factories.md` lists `send_write()` among `RecordingApi`'s `NotImplementedError` methods; no user-facing behavior changed
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - `_ws_helper_call` is gone (ship-time challenge Finding 8): its only caller was the helper list read, now inlined in `helpers.fetch_stored_items`, so `api.py`'s late import is back to `HelperClient` alone.
@@ -256,7 +256,6 @@ Recorded data and wire payload differ on purpose: secrets are unwrapped only on 
 - `WireRequest` is a union of two frozen types, `WsRequest(payload)` and `RestRequest(method, path, body, parse_json)`, each with its unwrapped payload or body out of `repr`: a single class with optional fields would let a write carry both shapes, and the union lets `send_write` narrow on the type.
 - `on_rejected` takes the `WsRequest`, not any `WireRequest`: only a WebSocket write raises `CommandRejectedError`, so the helper rewrap reads `payload` without a type check.
 - The REST arm sends through `rest_request(method, path, data=body)` for both REST writes, replacing `set_state`'s `post_rest_request` call (which forwards to the same `rest_request`). Unit tests now mock REST at `rest_request` with a method-keyed fake (`rest_by_method` in `tests/unit/conftest.py`), switched before the move so the pins ran against both versions.
-- `_ws_helper_call` also drops `retry_on_timeout`: with the writes moved to `send_write`, only reads call it, and they all used the default.
 - `send_write` raises `TypeError`, before anything is recorded, when a write has neither a request nor a `prepare`. Every in-repo write has one, so this only catches a mistake in a future write.
 - `ApiProtocol` and `RecordingApi` gain a `send_write` declaration and `not_implemented` stub, as `ws_send_*` have. `test_recording_api_protocol_parity.py` requires every public async `Api` method on the protocol; the stub raises the same `NotImplementedError` the double's `__getattr__` already raised, so the double's behavior doesn't change.
 - Helper write payloads put `type` last (`{**fields, "type": ...}`), so a field can't replace the command; before, a `type` field raised a duplicate-keyword `TypeError`. No helper params model or stored item has one.

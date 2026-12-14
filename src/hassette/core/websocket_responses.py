@@ -111,7 +111,7 @@ class PendingResponses:
         self.entries[msg_id] = PendingReply(command_type, on_resolve=on_resolve, awaited=False)
         self.add_background()
 
-    def drop_unsent(self, msg_id: int) -> None:
+    def resolve_unsent(self, msg_id: int) -> None:
         """Stop tracking ``msg_id``, whose request was never sent, resolving its record as ``not_sent``.
 
         The send step is the one place that knows the frame didn't go out, so it records that here rather than
