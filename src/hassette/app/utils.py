@@ -47,16 +47,17 @@ def get_app_config_class(cls: type["App"]) -> type[AppConfig]:
 def validate_init_method(cls: type["App"]) -> None:
     """Validate the __init__ method of an App subclass.
 
-    This function checks the method resolution order (MRO) of the class to ensure that
-    App is the first class in the MRO that defines an __init__ method. If not, it raises
-    an InvalidInheritanceError.
+    Unless the class defines its own `__init__`, this function finds the first `App` subclass after
+    `cls` in the method resolution order (MRO), which may be an intermediate user app rather than `App`
+    itself. No base listed before that `App` lineage may define `__init__`; if one does, it raises an
+    InvalidInheritanceError.
 
     Args:
         cls: The subclass of App to validate.
 
     Raises:
-        InvalidInheritanceError: If the inheritance order is incorrect, meaning that a subclass
-        of App overrides the __init__ method before App itself.
+        InvalidInheritanceError: If a non-App base listed before the app's App lineage defines
+        `__init__`.
 
     Note:
         A class listed before App (e.g. Pydantic's `BaseModel`) that defines `__init__` would shadow
@@ -65,6 +66,7 @@ def validate_init_method(cls: type["App"]) -> None:
     # house-lint: ignore-next[HSL002] - import cycle, see TYPE_CHECKING block above
     from hassette.app.app import App  # noqa: PLC0415
 
+    # framework-defined classes such as AppSync are exempt: their MRO is controlled here
     if cls.__module__.startswith("hassette."):
         return
 
@@ -73,9 +75,9 @@ def validate_init_method(cls: type["App"]) -> None:
         return
 
     mro = cls.mro()
-    app_index = next(i for i, base in enumerate(mro) if i != 0 and issubclass(base, App))
+    first_app_base_index = next(i for i, base in enumerate(mro) if i != 0 and issubclass(base, App))
 
-    for base in mro[1:app_index]:
+    for base in mro[1:first_app_base_index]:
         if "__init__" not in base.__dict__:
             continue
 
