@@ -34,6 +34,7 @@ from tests.unit.core._fixtures_bus_scheduler import make_bus_service
 ENTITY_ID = "light.kitchen"
 TOPIC = f"hass.event.state_changed.{ENTITY_ID}"
 QUIET_LOGGER = logging.getLogger("hassette.tests.drop_reports")
+HOLD_ON = P.StateTo("on")
 
 
 @dataclass
@@ -66,6 +67,11 @@ async def dispatch_event(
     """Dispatch ``event`` to ``listener`` through its invoker, with ``run`` standing in for the handler's run."""
     delivery = make_delivery(listener, event, is_synthetic=is_synthetic)
     await listener.invoker.dispatch(delivery, make_mock_executor(run), lambda: None)
+
+
+def holds_on(event: Any) -> bool:
+    """``HOLD_ON`` as the ``matches`` callable ``cancel_if_left_state`` takes."""
+    return HOLD_ON(event)
 
 
 def state_event(old: str, new: str, entity_id: str = ENTITY_ID) -> AnyEvent:
@@ -316,7 +322,7 @@ class TestHoldCancelled:
         timer = DurationTimer(
             task_bucket=make_task_bucket(),
             duration=60.0,
-            predicates=P.StateTo("on"),
+            predicates=HOLD_ON,
             entity_id=ENTITY_ID,
             owner_id="owner",
             create_cancel_sub=MagicMock,
@@ -326,17 +332,17 @@ class TestHoldCancelled:
         return timer
 
     async def test_an_event_that_ends_an_active_hold_says_so(self) -> None:
-        assert self.start_timer().cancel_if_left_state(state_event("on", "off")) is True
+        assert self.start_timer().cancel_if_left_state(state_event("on", "off"), holds_on) is True
 
     async def test_an_event_that_keeps_the_hold_says_no(self) -> None:
         timer = self.start_timer()
-        assert timer.cancel_if_left_state(state_event("off", "on")) is False
+        assert timer.cancel_if_left_state(state_event("off", "on"), holds_on) is False
         timer.cancel()
 
     async def test_no_active_hold_says_no(self) -> None:
         timer = self.start_timer()
         timer.cancel()
-        assert timer.cancel_if_left_state(state_event("on", "off")) is False
+        assert timer.cancel_if_left_state(state_event("on", "off"), holds_on) is False
 
 
 class TestHoldCancelledThroughBusService:

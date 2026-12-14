@@ -1,7 +1,8 @@
 """Raising predicates on duration-hold paths are recorded and routed like the main dispatch path.
 
-Covers ``DurationHoldManager.hold_matches`` (reached via the duration-fire recheck) and
-``DurationHoldManager.immediate_fire_task``, both wired to ``BusService.record_predicate_failure_safely``.
+Covers ``DurationHoldManager.hold_matches`` (reached via the duration-fire recheck),
+``DurationHoldManager.immediate_fire_task`` and a hold's cancel listener, all wired to
+``BusService.record_predicate_failure_safely``.
 """
 
 import asyncio
@@ -15,8 +16,9 @@ from hassette.bus.error_context import BusErrorContext
 from hassette.bus.listeners import Listener
 from hassette.core.bus_service import BusService
 from hassette.core.execution_record import SYNTHETIC_ORIGIN
-from hassette.testing import make_state_dict
-from tests.support.factories import make_mock_event
+from hassette.event_handling import predicates as P
+from hassette.testing import create_state_change_event, make_state_dict, wait_for
+from tests.support.factories import make_mock_event, make_mock_invoking_executor
 from tests.support.helpers import create_listener, make_delivery
 from tests.unit.core._fixtures_bus_scheduler import make_bus_service
 
@@ -160,3 +162,55 @@ async def test_post_predicate_failure_on_immediate_fire_is_log_only() -> None:
 
     executor_mock(svc).enqueue_record.assert_not_called()
     executor_mock(svc).invoke_error_handler.assert_not_called()
+
+
+async def test_raising_hold_predicate_on_cancel_event_is_recorded_and_routed() -> None:
+    """A hold predicate raising on a live event during a hold is the held listener's error and ends the hold."""
+    svc = make_service_with_state()
+    svc._executor.execute = make_mock_invoking_executor().execute
+    # The hold's cancel listener is built on the service's bucket; run its async handler as-is.
+    svc.task_bucket.make_async_adapter = MagicMock(side_effect=lambda fn: fn)
+    svc._miss_recorder = MagicMock()
+    holds_on = P.StateTo("on")
+
+    def raises_on_off(event: Any) -> bool:
+        if event.payload.data.new_state_value == "off":
+            raise ValueError("predicate boom")
+        return holds_on(event)
+
+    listener = create_listener(
+        topic=TOPIC,
+        entity_id=ENTITY_ID,
+        duration=60.0,
+        where=holds_on,
+        hold_predicate=raises_on_off,
+        error_handler=on_error,
+    )
+    listener.mark_registered(14)
+    assert listener.entity_watch is not None
+    await svc.add_listener(listener)
+    timer = listener.entity_watch.timer
+
+    await svc.dispatch(
+        "hass.event.state_changed", create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on")
+    )
+    await wait_for(lambda: timer.is_active, desc="hold started")
+    await svc.dispatch(
+        "hass.event.state_changed", create_state_change_event(entity_id=ENTITY_ID, old_value="on", new_value="off")
+    )
+    await wait_for(lambda: not timer.is_active, desc="hold ended")
+    await asyncio.sleep(0)
+    listener.cancel()
+
+    executor_mock(svc).enqueue_record.assert_called_once()
+    record = executor_mock(svc).enqueue_record.call_args[0][0]
+    assert record.status is ExecutionStatus.ERROR
+    assert record.error_message == "predicate boom"
+    assert record.listener_id == listener.db_id
+    # The cancel listener evaluates the live event, so the row is not labelled synthetic.
+    assert record.trigger_origin != SYNTHETIC_ORIGIN
+    executor_mock(svc).invoke_error_handler.assert_awaited_once()
+    assert executor_mock(svc).invoke_error_handler.await_args[0][0] is on_error
+    # A raise is an error run, not a near-miss.
+    reporter = svc._miss_recorder.reporter_for.return_value
+    assert all(call.args[0] != "hold_cancelled" for call in reporter.call_args_list)

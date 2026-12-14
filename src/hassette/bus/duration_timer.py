@@ -225,7 +225,7 @@ class DurationTimer:
         if had_pending_task:
             self.completed.set()
 
-    def cancel_if_left_state(self, event: "AnyEvent") -> bool:
+    def cancel_if_left_state(self, event: "AnyEvent", matches: "Callable[[AnyEvent], bool | None]") -> bool:
         """Cancel the timer if a state-change event shows the entity left the target state.
 
         Re-evaluates the main listener's hold predicates (state-value predicates
@@ -243,23 +243,28 @@ class DurationTimer:
 
         Args:
             event: The new state-change event for the monitored entity.
+            matches: Evaluates ``predicates`` against the normalized event. Returns None when the predicate
+                raised and the caller already recorded the failure; the timer is then cancelled without
+                reporting a near-miss. Not called when ``predicates`` is None (nothing can end the hold).
 
         Returns:
             True when ``event`` ended an active hold (a ``hold_cancelled`` near-miss for the caller to report);
-            False when the entity is still in the target state or no hold was active.
+            False when the entity is still in the target state, no hold was active, or the predicate raised.
         """
-        if self._cancelled:
+        if self._cancelled or self.predicates is None:
             return False
 
         eval_event = self._normalize_cancel_event(event) if self._normalize_cancel_event is not None else event
 
-        if self.predicates is not None and not self.predicates(eval_event):
-            LOGGER.debug(
-                "DurationTimer: predicates no longer match for entity=%s, cancelling timer",
-                self.entity_id,
-            )
-            was_active = self.is_active
-            self.cancel()
-            return was_active
-        # Entity is still in the target state: the timer continues.
-        return False
+        matched = matches(eval_event)
+        if matched:
+            # Entity is still in the target state: the timer continues.
+            return False
+        LOGGER.debug(
+            "DurationTimer: predicates no longer match for entity=%s, cancelling timer",
+            self.entity_id,
+        )
+        was_active = self.is_active
+        self.cancel()
+        # None means the predicate raised: an error run already recorded, not a near-miss.
+        return was_active and matched is False

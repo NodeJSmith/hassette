@@ -1,7 +1,6 @@
 """BusService/SchedulerService factories for tests/unit/core/."""
 
 import asyncio
-from functools import partial
 from unittest.mock import AsyncMock, MagicMock
 
 from hassette.bus.duration_hold import DurationHoldManager
@@ -55,7 +54,7 @@ def make_bus_service(
         logger=svc.logger,
         make_synthetic_event=make_synthetic_state_event,
         compute_elapsed=compute_elapsed,
-        record_predicate_failure=partial(svc.record_predicate_failure_safely, is_synthetic=True),
+        record_predicate_failure=svc.record_predicate_failure_safely,
     )
     svc.dispatch_tracker = DispatchTracker(svc.logger)
     svc._dispatch_semaphore = asyncio.Semaphore(max_concurrent_dispatches)
