@@ -4,23 +4,23 @@ set_state reads the entity once with a suppressed GET. A 404 (the entity doesn't
 removed mid-call) means there are no current attributes, and the POST creates the entity.
 """
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 from hassette.exceptions import EntityNotFoundError
-from tests.unit.conftest import as_async_mock, make_api
+from tests.unit.conftest import as_async_mock, make_api, rest_by_method
 
 
 async def test_set_state_missing_entity_posts_only_caller_attributes() -> None:
     """A 404 on the state GET doesn't escape; the POST carries only the caller's attributes."""
     api = make_api()
-    api.rest_request = AsyncMock(side_effect=EntityNotFoundError("gone"))
+    api.rest_request = rest_by_method(get=EntityNotFoundError("gone"), post=AsyncMock())
 
     await api.set_state("sensor.test", "on", {"a": 1})
 
-    as_async_mock(api.rest_request).assert_awaited_once_with("GET", "states/sensor.test", suppress_error_message=True)
-    as_async_mock(api.post_rest_request).assert_awaited_once_with(
-        "states/sensor.test", data={"state": "on", "attributes": {"a": 1}}
-    )
+    assert as_async_mock(api.rest_request).await_args_list == [
+        call("GET", "states/sensor.test", suppress_error_message=True),
+        call("POST", "states/sensor.test", data={"state": "on", "attributes": {"a": 1}}),
+    ]
 
 
 async def test_set_state_existing_entity_merges_with_one_get() -> None:
@@ -28,11 +28,11 @@ async def test_set_state_existing_entity_merges_with_one_get() -> None:
     api = make_api()
     get_resp = AsyncMock()
     get_resp.json = AsyncMock(return_value={"state": "off", "attributes": {"a": 1, "b": 2}})
-    api.rest_request = AsyncMock(return_value=get_resp)
+    api.rest_request = rest_by_method(get=get_resp, post=AsyncMock())
 
     await api.set_state("sensor.test", "on", {"a": 9})
 
-    as_async_mock(api.rest_request).assert_awaited_once_with("GET", "states/sensor.test", suppress_error_message=True)
-    as_async_mock(api.post_rest_request).assert_awaited_once_with(
-        "states/sensor.test", data={"state": "on", "attributes": {"a": 9, "b": 2}}
-    )
+    assert as_async_mock(api.rest_request).await_args_list == [
+        call("GET", "states/sensor.test", suppress_error_message=True),
+        call("POST", "states/sensor.test", data={"state": "on", "attributes": {"a": 9, "b": 2}}),
+    ]

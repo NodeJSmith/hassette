@@ -23,6 +23,7 @@ from hassette.exceptions import (
     CommandRejectedError,
     EntityNotFoundError,
     HttpRequestError,
+    OutcomeUnknownError,
     ResponseLostError,
     ResponseTimeoutError,
     WriteQueueUnavailableError,
@@ -33,7 +34,7 @@ from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.testing import make_light_state_dict
 from tests.support.factories import make_app, make_sync_executor
 from tests.support.mock_hassette import make_mock_hassette
-from tests.unit.conftest import make_api
+from tests.unit.conftest import make_api, rest_by_method
 
 APP_KEY = "porch"
 INSTANCE = "main"
@@ -211,6 +212,57 @@ class TestWhatEachWriteRecords:
         assert getattr(exc_info.value, "code", None) == getattr(read_exc, "code", None)
         assert [o["outcome"] for o in rec.outcomes] == ["not_sent"]
 
+    @pytest.mark.parametrize("send_exc", [ResponseLostError("lost"), ResponseTimeoutError("slow")])
+    async def test_helper_update_sent_without_an_answer_raises_unchanged(
+        self, rec: Recorded, send_exc: OutcomeUnknownError
+    ) -> None:
+        """Only the read before the write becomes CommandNotSentError; the sent update's own error stays as is."""
+        attach_helper_client(rec)
+
+        def answer(**kw: Any) -> Any:
+            if kw["type"].endswith("/list"):
+                return [{"id": "away", "name": "Away"}]
+            raise send_exc
+
+        rec.ws.send_and_wait.side_effect = answer
+
+        with pytest.raises(type(send_exc)) as exc_info:
+            await rec.api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))
+
+        assert exc_info.value is send_exc
+        assert rec.outcomes == []  # sent: the pending-reply entry owns the row
+
+    async def test_helper_update_not_found_message_names_the_helper(self, rec: Recorded) -> None:
+        attach_helper_client(rec)
+        rec.ws.send_and_wait.return_value = []
+
+        with pytest.raises(CommandRejectedError) as exc_info:
+            await rec.api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))
+
+        assert str(exc_info.value) == "input_boolean helper 'away' not found"
+        assert exc_info.value.code == "not_found"
+        assert exc_info.value.__cause__ is None
+
+    async def test_helper_update_rejection_names_the_merged_fields_without_values(self, rec: Recorded) -> None:
+        attach_helper_client(rec)
+        rejection = CommandRejectedError("bad value", code="invalid_format")
+
+        def answer(**kw: Any) -> Any:
+            if kw["type"].endswith("/list"):
+                return [{"id": "away", "name": "Away", "icon": "mdi:secret-icon"}]
+            raise rejection
+
+        rec.ws.send_and_wait.side_effect = answer
+
+        with pytest.raises(CommandRejectedError) as exc_info:
+            await rec.api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))
+
+        assert str(exc_info.value) == (
+            "input_boolean/update failed (fields: ['icon', 'input_boolean_id', 'name']): bad value"
+        )
+        assert exc_info.value.code == "invalid_format"
+        assert exc_info.value.__cause__ is rejection
+
     async def test_data_is_cut_at_the_limit(self, rec: Recorded) -> None:
         await rec.api.fire_event("big", {"text": "x" * (API_WRITE_DATA_MAX_CHARS * 2)})
 
@@ -253,6 +305,40 @@ class TestWhatEachWriteRecords:
         rec.repository.insert_api_write.assert_not_called()
         assert rec.ws.send_and_wait.await_args is not None
         assert rec.ws.send_and_wait.await_args.kwargs["on_resolve"] is None
+
+    async def test_unowned_api_sends_every_write_and_returns_as_usual(self, rec: Recorded) -> None:
+        rec.api._write_owner = None
+        attach_helper_client(rec)
+        state_body = {"state": "on", "context": {"id": "ctx-5"}}
+        post_resp = AsyncMock()
+        post_resp.json = AsyncMock(return_value=state_body)
+        rec.api.rest_request = rest_by_method(
+            get=EntityNotFoundError("new"), post=post_resp, delete=MagicMock(status=204)
+        )
+
+        def answer(**kw: Any) -> Any:
+            if kw["type"].endswith("/list"):
+                return [{"id": "away", "name": "Away"}]
+            if kw["type"].startswith("input_boolean/"):
+                return {"id": "away", "name": "Away"}
+            return {"context": {"id": "ctx-1"}, "response": {}}
+
+        rec.ws.send_and_wait.side_effect = answer
+
+        assert await rec.api.call_service("light", "turn_on") is None
+        rec.ws.send_json.assert_awaited_once()  # untracked: nothing waits on the reply
+        rec.ws.send_fire_and_forget.assert_not_awaited()
+        assert await rec.api.call_service("counter", "increment", wait_for_ack=True) is None
+        assert (await rec.api.call_service("script", "x", return_response=True)) is not None
+        assert await rec.api.fire_event("doorbell") == {"context": {"id": "ctx-1"}, "response": {}}
+        assert await rec.api.set_state("sensor.x", "on") == state_body
+        assert await rec.api.delete_entity("sensor.x") is None
+        assert (await rec.api.helpers.create(CreateInputBooleanParams(name="Away"))).id == "away"  # pyright: ignore[reportAttributeAccessIssue]
+        assert (await rec.api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))).id == "away"  # pyright: ignore[reportAttributeAccessIssue]
+        await rec.api.helpers.delete("input_boolean", "away")
+
+        rec.repository.insert_api_write.assert_not_called()
+        assert all(c.kwargs["on_resolve"] is None for c in rec.ws.send_and_wait.await_args_list)
 
     async def test_entity_fetched_by_the_app_records_its_actions(self, rec: Recorded) -> None:
         """An entity's actions go through the Api that fetched it, so they're the app's recorded writes."""
@@ -427,7 +513,7 @@ class TestRestOwnership:
     async def test_set_state_records_target_and_returned_context(self, rec: Recorded) -> None:
         response = AsyncMock()
         response.json = AsyncMock(return_value={"state": "on", "context": {"id": "ctx-5"}})
-        rec.api.post_rest_request = AsyncMock(return_value=response)
+        rec.api.rest_request = rest_by_method(get=EntityNotFoundError("new"), post=response)
 
         await rec.api.set_state("sensor.x", "on", {"unit": "W"})
 
@@ -438,7 +524,7 @@ class TestRestOwnership:
     async def test_set_state_keeps_secrets_masked(self, rec: Recorded) -> None:
         response = AsyncMock()
         response.json = AsyncMock(return_value={"state": "armed", "context": {"id": "ctx-6"}})
-        rec.api.post_rest_request = AsyncMock(return_value=response)
+        rec.api.rest_request = rest_by_method(get=EntityNotFoundError("new"), post=response)
 
         await rec.api.set_state("sensor.alarm", SecretStr("1234"), {"code": SecretStr("5678")})
 
@@ -459,15 +545,26 @@ class TestRestOwnership:
     async def test_post_failure_maps_to_one_outcome(
         self, rec: Recorded, exc: BaseException, expected: tuple[str, str | None]
     ) -> None:
-        rec.api.post_rest_request = AsyncMock(side_effect=exc)
+        rec.api.rest_request = rest_by_method(get=EntityNotFoundError("new"), post=exc)
 
         with pytest.raises(type(exc)):
             await rec.api.set_state("sensor.x", "on")
 
         assert [(o["outcome"], o["error_code"]) for o in rec.outcomes] == [expected]
 
+    async def test_body_that_fails_to_parse_is_connection_lost(self, rec: Recorded) -> None:
+        """The POST was sent, so a body that can't be read or parsed leaves the outcome unknown."""
+        response = AsyncMock()
+        response.json = AsyncMock(side_effect=aiohttp.ContentTypeError(MagicMock(), ()))
+        rec.api.rest_request = rest_by_method(get=EntityNotFoundError("new"), post=response)
+
+        with pytest.raises(aiohttp.ContentTypeError):
+            await rec.api.set_state("sensor.x", "on")
+
+        assert [o["outcome"] for o in rec.outcomes] == ["connection_lost"]
+
     async def test_failed_preliminary_get_is_not_sent(self, rec: Recorded) -> None:
-        rec.api.rest_request = AsyncMock(side_effect=ResponseTimeoutError("slow"))
+        rec.api.rest_request = rest_by_method(get=ResponseTimeoutError("slow"))
 
         with pytest.raises(CommandNotSentError) as exc_info:
             await rec.api.set_state("sensor.x", "on")
@@ -482,7 +579,7 @@ class TestRestOwnership:
     async def test_preliminary_get_failure_that_is_not_unknown_passes_through(
         self, rec: Recorded, read_exc: BaseException
     ) -> None:
-        rec.api.rest_request = AsyncMock(side_effect=read_exc)
+        rec.api.rest_request = rest_by_method(get=read_exc)
 
         with pytest.raises(type(read_exc)) as exc_info:
             await rec.api.set_state("sensor.x", "on")
@@ -492,12 +589,38 @@ class TestRestOwnership:
 
     async def test_delete_entity_records_success(self, rec: Recorded) -> None:
         response = MagicMock(status=204)
-        rec.api.rest_request = AsyncMock(return_value=response)
+        rec.api.rest_request = rest_by_method(delete=response)
 
         await rec.api.delete_entity("sensor.x")
 
         assert (rec.row.kind, rec.row.target) == ("delete_entity", {"entity_id": ["sensor.x"]})
         assert [o["outcome"] for o in rec.outcomes] == ["success"]
+
+    async def test_delete_entity_records_success_before_its_status_check(self, rec: Recorded) -> None:
+        """Home Assistant answered without an error status, so the write succeeded even when the check raises."""
+        rec.api.rest_request = rest_by_method(delete=MagicMock(status=200, reason="OK"))
+
+        with pytest.raises(RuntimeError, match="200"):
+            await rec.api.delete_entity("sensor.x")
+
+        assert [o["outcome"] for o in rec.outcomes] == ["success"]
+
+    @pytest.mark.parametrize(
+        ("exc", "expected"),
+        [
+            (CommandNotSentError("no session"), "not_sent"),
+            (EntityNotFoundError("gone"), "rejected"),
+            (ResponseLostError("gone"), "connection_lost"),
+        ],
+        ids=["not-sent", "404", "lost"],
+    )
+    async def test_delete_failure_maps_to_one_outcome(self, rec: Recorded, exc: BaseException, expected: str) -> None:
+        rec.api.rest_request = rest_by_method(delete=exc)
+
+        with pytest.raises(type(exc)):
+            await rec.api.delete_entity("sensor.x")
+
+        assert [o["outcome"] for o in rec.outcomes] == [expected]
 
 
 class TestDrops:
