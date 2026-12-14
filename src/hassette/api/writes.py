@@ -2,7 +2,7 @@
 
 Every named write (``call_service``, ``fire_event``, ``set_state``, ``delete_entity`` and the helper
 ``create``/``update``/``delete``) builds one :class:`ApiWrite` and hands it to ``Api.send_write``, which records it
-(``api_writes``, spec 149) and sends it over the transport its delivery mode names.
+(``api_writes``, spec 149) and sends it over the transport its wire request names.
 
 The description carries two copies of what the caller passed, on purpose. ``target`` and ``data`` are what the
 record stores, taken from the caller's own payload so a ``SecretStr`` stays masked. The wire request is what Home
@@ -16,23 +16,12 @@ passed, and the rest of the service data as ``data`` (spec 149 D3).
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 from hassette_wire import ApiWriteKind
 
 SERVICE_TARGET_KEYS = ("entity_id", "device_id", "area_id", "floor_id", "label_id")
 """Home Assistant's service-call target keys, lifted into a write's ``target`` wherever the caller passed them."""
-
-WriteDelivery = Literal["ws_no_wait", "ws_ack", "ws_response", "rest"]
-"""How a write is sent, and so what its caller gets back.
-
-``ws_no_wait`` sends a WebSocket message without waiting (``call_service`` by default); ``ws_ack`` waits for the
-result envelope (``wait_for_ack``); ``ws_response`` waits for the result with its data (``return_response``,
-``fire_event``, helper writes); ``rest`` is an HTTP request (``set_state``, ``delete_entity``).
-
-``Api.send_write`` sends ``ws_ack`` and ``ws_response`` the same way: they differ in the payload's
-``return_response``, which ``call_service`` sets.
-"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +30,10 @@ class WsRequest:
 
     payload: dict[str, Any] = field(repr=False)
     """The JSON message, ``type`` included, with secrets unwrapped."""
+    wait: bool = True
+    """Whether the caller waits for Home Assistant's result. False only for ``call_service`` without
+    ``return_response`` or ``wait_for_ack``: nobody waits, so a rejection is logged as a WARNING instead of raised.
+    Waiting with or without response data is the payload's own ``return_response``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,18 +56,18 @@ WireRequest = WsRequest | RestRequest
 
 @dataclass(frozen=True, slots=True)
 class ApiWrite:
-    """One named write: what is recorded about it, how it is sent, and what is sent."""
+    """One named write: what is recorded about it, and what is sent."""
 
     kind: ApiWriteKind
     operation: str | None
     """``domain.service``, the event type, or the helper domain; None for ``set_state`` and ``delete_entity``."""
-    delivery: WriteDelivery
     target: dict[str, list[str]] | None = None
     """The normalized target (``service_call_target``), or the helper id or entity id the write acts on."""
     data: Any = None
     """Everything else the caller passed, from the caller's own payload (``SecretStr`` still wrapped)."""
     request: WireRequest | None = field(default=None, repr=False, compare=False)
-    """What is sent. None for a write that reads first, whose ``prepare`` callable builds it (``Api.send_write``)."""
+    """What is sent, and so how: its type picks the transport. None for a write that reads first, whose
+    ``prepare`` callable builds it (``Api.send_write``)."""
 
 
 def service_call_target(

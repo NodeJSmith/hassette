@@ -6,7 +6,7 @@ from enum import StrEnum
 from logging import Logger
 from typing import Any, Literal, overload
 
-from hassette.api.writes import ApiWrite, WriteDelivery, WsRequest, service_call_data, service_call_target
+from hassette.api.writes import ApiWrite, WsRequest, service_call_data, service_call_target
 from hassette.models.services import ServiceResponse
 from hassette.utils.await_guard import guard_await
 from hassette.utils.request_utils import unwrap_secrets
@@ -120,7 +120,6 @@ class ApiServiceCallsMixin:
             ApiWrite(
                 kind="fire_event",
                 operation=event_type,
-                delivery="ws_response",
                 data=event_data or None,
                 request=WsRequest(payload),
             )
@@ -242,20 +241,14 @@ class ApiServiceCallsMixin:
         # wait_for_ack waits on the same result envelope as return_response, without asking HA for
         # response data. Services declared as returning no response (e.g. counter.increment) reject
         # return_response=True outright, so it is the only way to surface their HA-side errors.
-        delivery: WriteDelivery = "ws_no_wait"
-        if return_response:
-            delivery = "ws_response"
-        elif wait_for_ack:
-            delivery = "ws_ack"
         # Recorded from the caller's own target and data, so a SecretStr stays masked in the record.
         resp = await self.send_write(
             ApiWrite(
                 kind="call_service",
                 operation=f"{domain}.{service}",
-                delivery=delivery,
                 target=service_call_target(target, service_data),
                 data=service_call_data(service_data),
-                request=WsRequest(payload),
+                request=WsRequest(payload, wait=bool(return_response or wait_for_ack)),
             )
         )
         return ServiceResponse(**resp) if return_response else None

@@ -187,31 +187,11 @@ def _expect_dict(val: Any, context: str) -> dict:
     return val
 
 
-# Only imported by hassette.api.helpers (cross-module) — pyright's reportUnusedFunction does not
-# credit a leading-underscore name's use in another module, so it flags this as unused without
-# the suppression below.
-async def _ws_helper_call(  # pyright: ignore[reportUnusedFunction]
-    api: "Api", domain: str, operation: str, **data: Any
-) -> Any:
-    """Send a helper read (``<domain>/list``) with ``ws_send_and_wait``, naming the command if it is rejected.
-
-    Helper writes go through ``Api.send_write`` instead. A read may be re-sent on a response timeout, as
-    every read may. Only a rejection is rewrapped, by the same ``helper_rejection`` the writes use; a
-    disconnect (``ResponseLostError``) or timeout (``ResponseTimeoutError``) propagates unchanged.
-    """
-    payload = {"type": f"{domain}/{operation}", **data}
-    try:
-        return await api.ws_send_and_wait(**payload)
-    except CommandRejectedError as exc:
-        raise helper_rejection(exc, WsRequest(payload)) from exc
-
-
 # Imported here (rather than with the other top-of-file imports) because `helpers.py` imports
-# `_expect_list`, `_expect_dict`, and `_ws_helper_call` from this module — importing HelperClient
-# (or `helper_rejection`, which `_ws_helper_call` calls)
-# any earlier would create a circular import that fails at runtime (those names would not yet be
-# bound on this module when helpers.py's `from .api import ...` executes).
-from hassette.api.helpers import HelperClient, helper_rejection  # noqa: E402
+# `_expect_list` and `_expect_dict` from this module — importing HelperClient any earlier would
+# create a circular import that fails at runtime (those names would not yet be bound on this
+# module when helpers.py's `from .api import ...` executes).
+from hassette.api.helpers import HelperClient  # noqa: E402
 
 # Also deferred until after the helper functions above are defined: `sync.py` imports
 # `sync_helpers.py`, which imports `helpers.py` (for `HelperDomain`) at runtime — the same
@@ -315,8 +295,8 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
                 After retries the raised class describes the last attempt only, so a
                 ``CommandNotSentError`` after an earlier timeout doesn't prove the command never
                 reached Home Assistant.
-            record: The write's record (``begin_write``), resolved by its reply or the connection's
-                end. Requires ``retry_on_timeout=False``. The caller side records only ``not_sent``.
+            record: The write's record (``begin_write``), resolved by its reply, the connection's end, or
+                ``not_sent`` when it never went out. Requires ``retry_on_timeout=False``.
             **data: The data to send as a JSON payload. ``retry_on_timeout`` and ``record`` are
                 consumed here, so they are the names this method cannot forward as payload fields.
 
@@ -326,22 +306,16 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
             OutcomeUnknownError: If no response arrived (``ResponseTimeoutError``) or the
                 connection dropped while waiting (``ResponseLostError``).
         """
-        on_resolve = record.resolve if record is not None else None
-        try:
-            if not self._api_service.ws_conn.is_connected:
-                raise CommandNotSentError(WS_NOT_CONNECTED_MESSAGE)
-            return await self._api_service.ws_conn.send_and_wait(
-                retry_on_timeout=retry_on_timeout, on_resolve=on_resolve, **data
-            )
-        except (CommandRejectedError, OutcomeUnknownError):
-            # Sent: the pending-reply entry owns the record and already resolved it, or will.
-            raise
-        except Exception:
-            # Not sent. If the connection dropped mid-send, fail_all resolved the record first, and it
-            # keeps that outcome.
+        if not self._api_service.ws_conn.is_connected:
             if record is not None:
                 record.resolve("not_sent")
-            raise
+            raise CommandNotSentError(WS_NOT_CONNECTED_MESSAGE)
+        # From here the pending-reply entry owns the record: the transport resolves it from the reply, the
+        # connection's end, or as not_sent when the frame never went out.
+        on_resolve = record.resolve if record is not None else None
+        return await self._api_service.ws_conn.send_and_wait(
+            retry_on_timeout=retry_on_timeout, on_resolve=on_resolve, **data
+        )
 
     async def ws_send_json(self, *, record: "ApiWriteHandle | None" = None, **data: Any) -> None:
         """Send a WebSocket message without waiting for a response.
@@ -356,17 +330,15 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         Raises:
             CommandNotSentError: If the connection isn't established or the write failed.
         """
-        try:
-            if not self._api_service.ws_conn.is_connected:
-                raise CommandNotSentError(WS_NOT_CONNECTED_MESSAGE)
-            if record is None:
-                await self._api_service.ws_conn.send_json(**data)
-            else:
-                await self._api_service.ws_conn.send_fire_and_forget(record.resolve, **data)
-        except Exception:
+        if not self._api_service.ws_conn.is_connected:
             if record is not None:
                 record.resolve("not_sent")
-            raise
+            raise CommandNotSentError(WS_NOT_CONNECTED_MESSAGE)
+        if record is None:
+            await self._api_service.ws_conn.send_json(**data)
+        else:
+            # The pending-reply entry owns the record, including not_sent when the frame never goes out.
+            await self._api_service.ws_conn.send_fire_and_forget(record.resolve, **data)
 
     # dup-ignore-start: send_write signature restated in the write hosts' stubs
     async def send_write(
@@ -377,7 +349,7 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None,
     ) -> Any:
         # dup-ignore-end
-        """Record a named write and send it once over the transport its delivery mode names.
+        """Record a named write and send it once, over the transport its wire request names.
 
         Internal send step, unsupported for app code. Use a named ``Api`` method instead.
 
@@ -390,27 +362,31 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
             prepare: For a write that reads first: awaited after the record begins, it returns the request to
                 send. If it fails, the write was never sent: the record resolves ``not_sent``, an
                 ``OutcomeUnknownError`` is re-raised as ``CommandNotSentError`` (the read got no answer, which
-                says nothing about the write), and any other exception propagates unchanged.
+                says nothing about the write), and any other exception propagates unchanged. It must only read:
+                anything it sends would be recorded and reported as never sent, so a caller could retry a write Home
+                Assistant already applied.
             on_rejected: Builds the exception raised, chained to the original, when Home Assistant rejects the
                 WebSocket write. Given the rejection and the request sent. Never applied to ``prepare``'s errors.
 
         Returns:
-            None for ``ws_no_wait``; the result for ``ws_ack`` and ``ws_response``; for ``rest``, the parsed body
-            when the request asks for it, otherwise the response.
+            For a ``WsRequest``, the result, or None when it doesn't wait. For a ``RestRequest``, the parsed body
+            when it asks for one, otherwise the response.
 
         Raises:
             CommandNotSentError: If the write was never sent.
             CommandRejectedError: If Home Assistant rejected a waited WebSocket write.
             OutcomeUnknownError: If a sent write got no answer.
+            TypeError: If the write has neither a ``request`` nor a ``prepare``; nothing is recorded.
         """
+        if prepare is None:
+            if write.request is None:
+                raise TypeError(f"{write.kind} write has no request and no prepare")
+            request = write.request
+        # A write that reads first always waits for its result.
+        fire_and_forget = isinstance(write.request, WsRequest) and not write.request.wait
         record = self.begin_write(
-            write.kind,
-            write.operation,
-            target=write.target,
-            data=write.data,
-            fire_and_forget=write.delivery == "ws_no_wait",
+            write.kind, write.operation, target=write.target, data=write.data, fire_and_forget=fire_and_forget
         )
-        request = write.request
         if prepare is not None:
             try:
                 request = await prepare()
@@ -426,14 +402,6 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
                     record.resolve("not_sent")
                 raise
 
-        expected = RestRequest if write.delivery == "rest" else WsRequest
-        if not isinstance(request, expected):
-            if record is not None:
-                record.resolve("not_sent")
-            raise TypeError(
-                f"{write.kind} write: {write.delivery!r} delivery needs a {expected.__name__}, got {request!r}"
-            )
-
         if isinstance(request, RestRequest):
             try:
                 response = await self.rest_request(request.method, request.path, data=request.body)
@@ -447,7 +415,7 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
                 record.resolve("success", context_id=context_id_of(body) if request.parse_json else None)
             return body if request.parse_json else response
 
-        if write.delivery == "ws_no_wait":
+        if not request.wait:
             # A recorded call's reply is tracked in the background, so a rejection still reaches its record.
             await self.ws_send_json(record=record, **request.payload)
             return None

@@ -62,7 +62,7 @@ from hassette.models.helpers import (
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 
-from .api import _expect_dict, _expect_list, _ws_helper_call
+from .api import _expect_dict, _expect_list
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -168,8 +168,17 @@ def helper_rejection(exc: CommandRejectedError, request: WsRequest) -> CommandRe
 
 
 async def fetch_stored_items(api: "Api", domain: str) -> list[Any]:
-    """Return the raw stored items of ``domain`` from HA's ``<domain>/list`` command."""
-    return _expect_list(await _ws_helper_call(api, domain, "list"), f"{domain}/list")
+    """Return the raw stored items of ``domain`` from HA's ``<domain>/list`` command.
+
+    A read, so it may be re-sent on a response timeout; helper writes go through ``Api.send_write``. Only a
+    rejection is rewrapped (``helper_rejection``); a disconnect or timeout propagates unchanged.
+    """
+    command = f"{domain}/list"
+    try:
+        items = await api.ws_send_and_wait(type=command)
+    except CommandRejectedError as exc:
+        raise helper_rejection(exc, WsRequest({"type": command})) from exc
+    return _expect_list(items, f"{domain}/list")
 
 
 class HelperClient(Resource):
@@ -269,7 +278,6 @@ class HelperClient(Resource):
         write = ApiWrite(
             kind="helper_create",
             operation=domain,
-            delivery="ws_response",
             data=fields or None,
             request=WsRequest({**fields, "type": f"{domain}/create"}),
         )
@@ -328,7 +336,6 @@ class HelperClient(Resource):
         write = ApiWrite(
             kind="helper_update",
             operation=domain,
-            delivery="ws_response",
             target={"helper_id": [helper_id]},
             data=fields or None,
         )
@@ -381,7 +388,6 @@ class HelperClient(Resource):
         write = ApiWrite(
             kind="helper_delete",
             operation=domain,
-            delivery="ws_response",
             target={"helper_id": [helper_id]},
             request=WsRequest({"type": f"{domain}/delete", id_key: helper_id}),
         )

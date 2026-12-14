@@ -353,7 +353,6 @@ class ApiEntityDataMixin:
         write = ApiWrite(
             kind="set_state",
             operation=None,
-            delivery="rest",
             target={"entity_id": [entity_id]},
             data={"state": state, "attributes": attributes},
         )
@@ -462,7 +461,6 @@ class ApiEntityDataMixin:
             ApiWrite(
                 kind="delete_entity",
                 operation=None,
-                delivery="rest",
                 target={"entity_id": [entity_id]},
                 request=RestRequest("DELETE", state_path(entity_id)),
             )

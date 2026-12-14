@@ -371,6 +371,7 @@ class TestWebSocketOwnership:
         rec.ws.send_json.assert_not_awaited()
         assert rec.ws.send_fire_and_forget.await_args is not None
         on_resolve = rec.ws.send_fire_and_forget.await_args.args[0]
+        assert on_resolve.__self__.fire_and_forget is True  # a rejection is logged, since nobody waits
         assert rec.outcomes == []  # the caller writes nothing; the entry resolves it later
         on_resolve("success", context_id="ctx-9")
         assert rec.outcomes == [
@@ -391,6 +392,7 @@ class TestWebSocketOwnership:
 
         assert rec.ws.send_and_wait.await_args is not None
         assert rec.ws.send_and_wait.await_args.kwargs["retry_on_timeout"] is False
+        assert rec.ws.send_and_wait.await_args.kwargs["on_resolve"].__self__.fire_and_forget is False
         assert rec.outcomes == []
 
     @pytest.mark.parametrize(
@@ -411,13 +413,16 @@ class TestWebSocketOwnership:
 
         assert rec.outcomes == []
 
-    async def test_not_sent_is_the_callers_to_record(self, rec: Recorded) -> None:
+    async def test_a_failed_send_is_the_transports_to_record(self, rec: Recorded) -> None:
+        """Once the write reaches the transport, its entry owns the record, including not_sent (websocket_io)."""
         rec.ws.send_and_wait.side_effect = CommandNotSentError("down")
 
         with pytest.raises(CommandNotSentError):
             await rec.api.fire_event("doorbell")
 
-        assert [o["outcome"] for o in rec.outcomes] == ["not_sent"]
+        assert rec.ws.send_and_wait.await_args is not None
+        assert rec.ws.send_and_wait.await_args.kwargs["on_resolve"] is not None
+        assert rec.outcomes == []
 
     async def test_disconnected_api_records_not_sent_for_fire_and_forget(self, rec: Recorded) -> None:
         rec.ws.is_connected = False
@@ -625,13 +630,11 @@ class TestRestOwnership:
 
 
 class TestMalformedWrite:
-    async def test_delivery_that_does_not_match_the_request_is_not_sent(self, rec: Recorded) -> None:
-        write = ApiWrite(kind="fire_event", operation="doorbell", delivery="rest", request=WsRequest({"type": "x"}))
+    async def test_write_with_nothing_to_send_raises_before_recording(self, rec: Recorded) -> None:
+        with pytest.raises(TypeError, match="no request and no prepare"):
+            await rec.api.send_write(ApiWrite(kind="fire_event", operation="doorbell"))
 
-        with pytest.raises(TypeError, match="RestRequest"):
-            await rec.api.send_write(write)
-
-        assert [o["outcome"] for o in rec.outcomes] == ["not_sent"]
+        rec.repository.insert_api_write.assert_not_called()
         rec.ws.send_and_wait.assert_not_awaited()
 
 
@@ -672,14 +675,12 @@ def test_api_built_outside_an_app_records_nothing() -> None:
         ApiWrite(
             kind="call_service",
             operation="lock.unlock",
-            delivery="ws_ack",
             data={"code": SecretStr("1234")},
             request=WsRequest({"type": "call_service", "service_data": {"code": "1234"}}),
         ),
         ApiWrite(
             kind="set_state",
             operation=None,
-            delivery="rest",
             data={"state": SecretStr("1234")},
             request=RestRequest("POST", "states/lock.front", body={"state": "1234"}, parse_json=True),
         ),

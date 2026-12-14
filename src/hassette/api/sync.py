@@ -109,7 +109,7 @@ class ApiSyncFacade(Resource):
         prepare: Callable[[], Awaitable[WireRequest]] | None = None,
         on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None,
     ) -> Any:
-        """Record a named write and send it once over the transport its delivery mode names.
+        """Record a named write and send it once, over the transport its wire request names.
 
         Internal send step, unsupported for app code. Use a named ``Api`` method instead.
 
@@ -122,18 +122,21 @@ class ApiSyncFacade(Resource):
             prepare: For a write that reads first: awaited after the record begins, it returns the request to
                 send. If it fails, the write was never sent: the record resolves ``not_sent``, an
                 ``OutcomeUnknownError`` is re-raised as ``CommandNotSentError`` (the read got no answer, which
-                says nothing about the write), and any other exception propagates unchanged.
+                says nothing about the write), and any other exception propagates unchanged. It must only read:
+                anything it sends would be recorded and reported as never sent, so a caller could retry a write Home
+                Assistant already applied.
             on_rejected: Builds the exception raised, chained to the original, when Home Assistant rejects the
                 WebSocket write. Given the rejection and the request sent. Never applied to ``prepare``'s errors.
 
         Returns:
-            None for ``ws_no_wait``; the result for ``ws_ack`` and ``ws_response``; for ``rest``, the parsed body
-            when the request asks for it, otherwise the response.
+            For a ``WsRequest``, the result, or None when it doesn't wait. For a ``RestRequest``, the parsed body
+            when it asks for one, otherwise the response.
 
         Raises:
             CommandNotSentError: If the write was never sent.
             CommandRejectedError: If Home Assistant rejected a waited WebSocket write.
             OutcomeUnknownError: If a sent write got no answer.
+            TypeError: If the write has neither a ``request`` nor a ``prepare``; nothing is recorded.
         """
         return self.task_bucket.run_sync(self._api.send_write(write, prepare=prepare, on_rejected=on_rejected))
 

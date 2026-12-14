@@ -134,7 +134,7 @@ class WebsocketMessageIOMixin:
             try:
                 await self.send_json(**payload)
             except Exception:
-                self._pending.discard(msg_id)
+                self._pending.drop_unsent(msg_id)
                 raise
             # asyncio.wait, unlike wait_for, never cancels fut. A reply landing after the deadline
             # but before this task resumes still resolves it and is returned below, and the
@@ -151,7 +151,8 @@ class WebsocketMessageIOMixin:
         """Send a write without waiting, tracking its reply in the background to resolve ``on_resolve``.
 
         The entry is registered before sending, so a reply arriving while ``send_json`` is still
-        awaiting is never dropped. A send that fails (anything but cancellation) removes it unresolved.
+        awaiting is never dropped. A send that fails (anything but cancellation) removes it and resolves it
+        ``not_sent``.
 
         Raises:
             CommandNotSentError: As ``send_json``.
@@ -162,7 +163,7 @@ class WebsocketMessageIOMixin:
         try:
             await self.send_json(**data)
         except Exception:
-            self._pending.discard(msg_id)
+            self._pending.drop_unsent(msg_id)
             raise
 
     async def subscribe_events(self, event_type: str | None = None) -> int:

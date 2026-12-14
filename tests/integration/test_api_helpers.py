@@ -1,7 +1,7 @@
 """Integration tests for Api helper CRUD methods and module-level helpers.
 
 Tests cover:
-- Module-level helpers: _expect_list, _expect_dict, _ws_helper_call
+- Module-level helpers: _expect_list, _expect_dict, fetch_stored_items, helper_rejection
 - 32 CRUD methods (8 domains x 4 ops): transport-shape and return-type assertions
 - 3 counter service-call shortcuts: correct call args + error propagation
 
@@ -15,7 +15,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from hassette.api.api import Api, _expect_dict, _expect_list, _ws_helper_call
+from hassette.api.api import Api, _expect_dict, _expect_list
+from hassette.api.helpers import fetch_stored_items, helper_rejection
+from hassette.api.writes import WsRequest
 from hassette.exceptions import (
     CommandNotSentError,
     CommandRejectedError,
@@ -77,7 +79,7 @@ def mock_helper_ws(api: Api, *, stored: dict[str, Any] | None, updated: dict[str
 
 
 def last_sent_fields(mock: AsyncMock) -> dict[str, Any]:
-    """The payload of the last command sent, without ``type`` and ``send_write``'s transport kwargs."""
+    """The payload of the last command sent, without ``type`` and the transport kwargs ``send_write`` adds."""
     return {k: v for k, v in mock.call_args.kwargs.items() if k not in {"type", "retry_on_timeout", "record"}}
 
 
@@ -120,70 +122,59 @@ def test_expect_dict_raises_on_non_dict():
     assert "list" in str(exc_info.value)
 
 
-async def test_ws_helper_call_propagates_success():
-    """_ws_helper_call returns the ws_send_and_wait result on success."""
+async def test_fetch_stored_items_returns_the_list_reply():
+    """fetch_stored_items returns the ``<domain>/list`` reply."""
     mock_api = MagicMock(spec=Api)
-    mock_api.ws_send_and_wait = AsyncMock(return_value={"id": "x"})
+    mock_api.ws_send_and_wait = AsyncMock(return_value=[{"id": "x"}])
 
-    result = await _ws_helper_call(mock_api, "d", "op")
-    assert result == {"id": "x"}
-    mock_api.ws_send_and_wait.assert_awaited_once_with(type="d/op")
+    result = await fetch_stored_items(mock_api, "input_boolean")
+    assert result == [{"id": "x"}]
+    mock_api.ws_send_and_wait.assert_awaited_once_with(type="input_boolean/list")
 
 
-async def test_ws_helper_call_chains_error_with_context():
-    """_ws_helper_call re-raises CommandRejectedError with domain/op context and preserves code/original_data.
-
-    Error message includes the *field names* of the outbound payload but NOT the values —
-    values may contain sensitive data (e.g., password-mode input_text helpers) that would
-    otherwise leak into application logs. Full payload stays on e.original_data.
-    """
+async def test_fetch_stored_items_names_the_command_on_rejection():
+    """A rejected list read is rewrapped with the command name, keeping ``code`` and ``original_data``."""
     original = CommandRejectedError("orig", code="invalid_format", original_data={"a": 1})
     mock_api = MagicMock(spec=Api)
     mock_api.ws_send_and_wait = AsyncMock(side_effect=original)
 
     with pytest.raises(CommandRejectedError) as exc_info:
-        await _ws_helper_call(mock_api, "d", "op", key="secret-value", other_field="also-secret")
+        await fetch_stored_items(mock_api, "input_boolean")
     e = exc_info.value
-    msg = str(e)
-    assert "d/op failed" in msg
-    # Field names present
-    assert "key" in msg
-    assert "other_field" in msg
-    # Values NOT present (would be a sensitive-data leak)
-    assert "secret-value" not in msg
-    assert "also-secret" not in msg
+    assert str(e) == "input_boolean/list failed (fields: []): orig"
     assert e.code == "invalid_format"
     assert e.original_data == {"a": 1}
     assert e.__cause__ is original
 
 
-async def test_ws_helper_call_passes_response_timeout_through_unwrapped():
-    """A response timeout keeps its outcome-unknown type instead of being rebuilt as plain CommandRejectedError."""
-    original = ResponseTimeoutError("'d/op' (id 7): no response within 10s", original_data={"type": "d/op", "id": 7})
-    mock_api = MagicMock(spec=Api)
-    mock_api.ws_send_and_wait = AsyncMock(side_effect=original)
+def test_helper_rejection_names_fields_without_values():
+    """The rewrap names the fields sent but never their values, which may be sensitive."""
+    original = CommandRejectedError("orig", code="invalid_format", original_data={"a": 1})
+    request = WsRequest({"type": "d/op", "key": "secret-value", "other_field": "also-secret"})
 
-    with pytest.raises(ResponseTimeoutError) as exc_info:
-        await _ws_helper_call(mock_api, "d", "op", key="secret-value")
+    msg = str(helper_rejection(original, request))
 
-    assert exc_info.value is original
+    assert msg == "d/op failed (fields: ['key', 'other_field']): orig"
+    assert "secret-value" not in msg
+    assert "also-secret" not in msg
 
 
 @pytest.mark.parametrize(
     "original",
     [
+        ResponseTimeoutError("'d/op' (id 7): no response within 10s", original_data={"type": "d/op", "id": 7}),
         ResponseLostError("'d/op' (id 7): connection lost while waiting for a response"),
         CommandNotSentError("'d/op' (id 7): not sent, the WebSocket connection was lost"),
     ],
-    ids=["lost", "not_sent"],
+    ids=["timeout", "lost", "not_sent"],
 )
-async def test_ws_helper_call_passes_transport_failures_through_unwrapped(original: Exception):
-    """Only a rejection is rewrapped; a lost or unsent command keeps its delivery-state class."""
+async def test_fetch_stored_items_passes_transport_failures_through_unwrapped(original: Exception):
+    """Only a rejection is rewrapped; a timeout, lost or unsent read keeps its delivery-state class."""
     mock_api = MagicMock(spec=Api)
     mock_api.ws_send_and_wait = AsyncMock(side_effect=original)
 
     with pytest.raises(type(original)) as exc_info:
-        await _ws_helper_call(mock_api, "d", "op")
+        await fetch_stored_items(mock_api, "input_boolean")
 
     assert exc_info.value is original
 

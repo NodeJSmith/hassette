@@ -15,18 +15,18 @@ Each named `Api` write handles four jobs inline: building the wire payload, buil
 A test double can therefore only copy those rules or decode wire dicts. The issue and the seam audit (`design/audits/2026-12-11-testing-milestone-seams/api.md`, SEAM-1) describe the drift that results.
 
 This change gives every write two things:
-- **A typed, frozen description**, built by the write method. It holds kind, operation, normalized target, recorded data, delivery mode and wire request. Its type and home are D2.
-- **One send helper**, `Api.send_write(write: ApiWrite, *, prepare: Callable[[], Awaitable[WireRequest]] | None = None, on_rejected: Callable[[CommandRejectedError, WireRequest], Exception] | None = None) -> Any` (D5). It has no leading underscore, like the transports, and like them is documented as unsupported for app code. It:
+- **A typed, frozen description**, built by the write method. It holds kind, operation, normalized target, recorded data and wire request; the wire request's type, and a WebSocket request's `wait` flag, say how it is sent. Its type and home are D2.
+- **One send helper**, `Api.send_write(write: ApiWrite, *, prepare: Callable[[], Awaitable[WireRequest]] | None = None, on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None) -> Any` (D5). It has no leading underscore, like the transports, and like them is documented as unsupported for app code. It:
   - starts the record (`begin_write` moves inside it),
-  - always passes `retry_on_timeout=False` for `ws_ack` and `ws_response`, so every write is sent once,
+  - always passes `retry_on_timeout=False` for a waited WebSocket write, so every write is sent once,
   - runs the write's optional pre-send read (D3),
-  - sends over the existing transport for the delivery mode (`ws_send_json`, `ws_send_and_wait` or `rest_request`),
-  - resolves the record on every caller-side path, deriving `fire_and_forget` for `begin_write` as `delivery == "ws_no_wait"` (today's `not (return_response or wait_for_ack)`),
+  - sends over the existing transport the wire request names (`ws_send_json` for a `WsRequest` with `wait=False`, `ws_send_and_wait` for one that waits, `rest_request` for a `RestRequest`),
+  - resolves the record on every caller-side path, deriving `fire_and_forget` for `begin_write` as "a `WsRequest` with `wait=False`" (today's `not (return_response or wait_for_ack)`),
   - passes `record=None` through to the transport when `begin_write` returns `None`, so unrecorded writes keep today's untracked `send_json` path,
-  - when `on_rejected` is given, maps a `CommandRejectedError` raised by the transport call (never one raised by `prepare`) through it, using the final wire request, and raises the result chained to the original,
-  - returns the reply for the delivery mode: `None` for `ws_no_wait`, the reply dict for `ws_ack`/`ws_response`, and for `rest` either the parsed body or the response (below).
+  - when `on_rejected` is given, maps a `CommandRejectedError` raised by the transport call (never one raised by `prepare`) through it, using the final WebSocket request (`WsRequest`), and raises the result chained to the original,
+  - returns `None` for a WebSocket write that doesn't wait, the reply dict for one that does, and for a REST write either the parsed body or the response (below).
 
-Delivery mode per write: `call_service` is `ws_no_wait`, or `ws_ack` with `wait_for_ack`, or `ws_response` with `return_response`. `fire_event` and the three helper writes are `ws_response`. `set_state` and `delete_entity` are `rest`. `ws_ack` and `ws_response` take the same path in `send_write`. They differ only in the payload's `return_response` and in `call_service`'s own post-processing.
+How each write is sent: `call_service` is a `WsRequest` with `wait=bool(return_response or wait_for_ack)`; waiting with or without response data is the payload's own `return_response`. `fire_event` and the three helper writes are waited `WsRequest`s. `set_state` and `delete_entity` are `RestRequest`s.
 
 The REST arm keeps today's ordering exactly. The REST wire request carries method, path, body and a `parse_json` flag:
 - **`set_state`** (`parse_json=True`): the POST and `await response.json()` run inside one mapped span, so a parse failure still maps through the REST failure mapping. Success resolves with `context_id_of(body)`, and the body is returned.
@@ -35,7 +35,7 @@ The REST arm keeps today's ordering exactly. The REST wire request carries metho
 The caller-visible rules stay where they are today:
 - the transports' raises,
 - the fire-and-forget WARNING in `ApiWriteHandle.resolve`, which fires only for recorded writes,
-- the "sent or not" split inside `ws_send_and_wait`/`ws_send_json`, which keep their `record=` parameter and resolve `not_sent` inline (`if record is not None: record.resolve("not_sent")`) now that `write_outcomes.py` is gone,
+- the "sent or not" split: `ws_send_and_wait`/`ws_send_json` keep their `record=` parameter and resolve `not_sent` only for their own "not connected" refusal; once a write reaches `WebsocketService`, its pending-reply entry also records `not_sent` when the frame never goes out (`PendingResponses.drop_unsent`, chosen in ship-time challenge Finding 12), so no caller infers it from an exception's class,
 - the REST exception-to-outcome mapping (`ApiWriteHandle.resolve_rest_failure`), which only `send_write` calls.
 
 The override point a test double needs is deferred to #1347 (D1).
@@ -70,7 +70,7 @@ The sync-facade codegen wraps every public async `Api` method, internal transpor
 
 ## Posture
 
-- **Failure handling:** fail loudly. What production apps see is unchanged: the same return, raise or WARNING for every delivery mode and outcome. Logic moves; behavior doesn't.
+- **Failure handling:** fail loudly. What production apps see is unchanged: the same return, raise or WARNING for every way a write is sent and every outcome. Logic moves; behavior doesn't.
 - **Compatibility:** production `Api` public method signatures, `api_writes` rows (including `sent_ts`'s meaning) and the wire schema stay identical. The internal transports (`ws_send_json`, `ws_send_and_wait`, `rest_request`), `begin_write` and `write_outcomes.py` may change freely, since they are documented as unsupported for app code. The test-double contract doesn't change in this PR.
 - **Scope:** minimal, writes only. It covers the description and the send step (the internal send helper, D1 and D5). The caller-visible outcome mapping stays where it is. The double, the read primitives, #1349, #1350, #1351 and spec 149's semantics are out.
 - **Rollout:** ship it outright in one PR with a `refactor:` title. No flag.
@@ -131,7 +131,7 @@ The first draft of this decision ratified an `exchange(write, on_answer)` seam. 
 - `kind` (`ApiWriteKind`) and `operation`,
 - the normalized `target` (`service_call_target`),
 - the recorded `data`, which comes from the caller's own payload so a `SecretStr` stays masked (spec 149, `#3998`),
-- the delivery mode,
+- how it is sent (a WebSocket write's `wait` flag),
 - the wire request (`WireRequest`: the unwrapped WebSocket payload, or REST method, path, body and `parse_json`). It is `None` for the two read-first writes, whose `prepare` callable returns it (D3).
 
 Recorded data and wire payload differ on purpose: secrets are unwrapped only on the wire, and `set_state` and helper `update` send a merged body while recording the caller's change. The pieces live in three places today: normalization in `write_targets.py`, guards in `write_outcomes.py`, and `begin_write`'s keyword arguments. #1349 later wants `ApiCall` to be this value, but that's #1349's call, not this PR's.
@@ -139,7 +139,7 @@ Recorded data and wire payload differ on purpose: secrets are unwrapped only on 
 **Deciding factor:** one home for "what a write is", which the send step, the recorder and later the fake all read.
 
 **Options:**
-- **A: Frozen, slotted `ApiWrite` dataclass in a new `src/hassette/api/writes.py`.** The module absorbs `write_targets.py` (target normalization; deleted, callers moved). `write_outcomes.py` is deleted rather than absorbed. Its guards move inline into the transports and `send_write` (Summary). The module also holds `WireRequest` and the delivery-mode Literal (`"ws_no_wait"`, `"ws_ack"`, `"ws_response"`, `"rest"`). There are no per-kind constructors: each write body builds its `ApiWrite` directly. The wire request is a field declared `field(repr=False, compare=False)`, so a repr, an assertion diff or a log never prints its unwrapped secrets. The pre-send read is not a field; it's an argument to the send step (D3), so the description stays a plain value.
+- **A: Frozen, slotted `ApiWrite` dataclass in a new `src/hassette/api/writes.py`.** The module absorbs `write_targets.py` (target normalization; deleted, callers moved). `write_outcomes.py` is deleted rather than absorbed. Its guards move inline into the transports and `send_write` (Summary). The module also holds `WireRequest`, the union of `WsRequest(payload, wait)` and `RestRequest(method, path, body, parse_json)`; the request's type and `wait` flag are the only record of how a write is sent. There are no per-kind constructors: each write body builds its `ApiWrite` directly. The wire request is a field declared `field(repr=False, compare=False)`, so a repr, an assertion diff or a log never prints its unwrapped secrets. The pre-send read is not a field; it's an argument to the send step (D3), so the description stays a plain value.
 - **B: Same dataclass, but keep `write_targets.py` and `write_outcomes.py` as they are**, with the type in its own module.
 - **C: Keep keyword arguments.** The send step takes `begin_write`'s parameters plus payload and delivery, with no new type.
 
@@ -155,7 +155,7 @@ Recorded data and wire payload differ on purpose: secrets are unwrapped only on 
 **Recommendation:** A, because a write's description and its normalization are one concept. Once the per-site guards go, what's left of `write_outcomes.py` is three one-line uses that read better inline. NetDaemon and botocore both carry a typed command.
 **Pick B instead if** you'd rather keep this PR's diff to the send step and tidy the modules separately. **Pick C instead if** you expect #1349 to reject a shared type anyway.
 **Reversibility:** easy (internal names).
-**Ratified:** Chose A, a frozen `ApiWrite` in a new `api/writes.py` that absorbs `write_targets.py`, with `write_outcomes.py` deleted and no per-kind constructors, over a type beside the old modules (B) or keyword arguments (C), so one module answers what a write is with no API surface that nothing reads yet, accepting a module move in the same PR. Constructors dropped and `write_outcomes.py` deleted rather than absorbed by the user in sketch challenge Finding 10.
+**Ratified:** Chose A, a frozen `ApiWrite` in a new `api/writes.py` that absorbs `write_targets.py`, with `write_outcomes.py` deleted and no per-kind constructors, over a type beside the old modules (B) or keyword arguments (C), so one module answers what a write is with no API surface that nothing reads yet, accepting a module move in the same PR. Constructors dropped and `write_outcomes.py` deleted rather than absorbed by the user in sketch challenge Finding 10. The separate delivery-mode field was dropped by the user in ship-time challenge Finding 2, in favor of a `wait` flag on `WsRequest`, so the wire request is the one owner of how a write is sent and no guard has to keep two owners in agreement.
 
 ### D3: How do the writes that read first fit the send step?
 
@@ -251,11 +251,13 @@ Recorded data and wire payload differ on purpose: secrets are unwrapped only on 
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+- `_ws_helper_call` is gone (ship-time challenge Finding 8): its only caller was the helper list read, now inlined in `helpers.fetch_stored_items`, so `api.py`'s late import is back to `HelperClient` alone.
+- `set_state`'s pre-read is slated to go (#4814, merge from the state cache), after which `prepare` serves helper `update` alone.
 - `WireRequest` is a union of two frozen types, `WsRequest(payload)` and `RestRequest(method, path, body, parse_json)`, each with its unwrapped payload or body out of `repr`: a single class with optional fields would let a write carry both shapes, and the union lets `send_write` narrow on the type.
 - `on_rejected` takes the `WsRequest`, not any `WireRequest`: only a WebSocket write raises `CommandRejectedError`, so the helper rewrap reads `payload` without a type check.
 - The REST arm sends through `rest_request(method, path, data=body)` for both REST writes, replacing `set_state`'s `post_rest_request` call (which forwards to the same `rest_request`). Unit tests now mock REST at `rest_request` with a method-keyed fake (`rest_by_method` in `tests/unit/conftest.py`), switched before the move so the pins ran against both versions.
 - `_ws_helper_call` also drops `retry_on_timeout`: with the writes moved to `send_write`, only reads call it, and they all used the default.
-- `send_write` resolves the record `not_sent` and raises `TypeError` when a write's delivery and its wire request disagree (a `rest` write with a `WsRequest`, the reverse, or no request and no `prepare`). Every in-repo write builds a matching pair, so this only catches a mistake in a future write.
+- `send_write` raises `TypeError`, before anything is recorded, when a write has neither a request nor a `prepare`. Every in-repo write has one, so this only catches a mistake in a future write.
 - `ApiProtocol` and `RecordingApi` gain a `send_write` declaration and `not_implemented` stub, as `ws_send_*` have. `test_recording_api_protocol_parity.py` requires every public async `Api` method on the protocol; the stub raises the same `NotImplementedError` the double's `__getattr__` already raised, so the double's behavior doesn't change.
 - Helper write payloads put `type` last (`{**fields, "type": ...}`), so a field can't replace the command; before, a `type` field raised a duplicate-keyword `TypeError`. No helper params model or stored item has one.
 - The sync-facade codegen header (`codegen/src/hassette_codegen/sync_facade/generic.py`) imports `Awaitable`, `Callable`, `ApiWrite`, `WireRequest`, `WsRequest` and `CommandRejectedError` at runtime, since the generated signature's annotations are evaluated.
