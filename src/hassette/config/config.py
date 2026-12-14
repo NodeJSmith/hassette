@@ -27,7 +27,13 @@ from pydantic_settings import (
 from hassette import context as ctx
 from hassette.config.build import ACTIVE_BUILD, ConfigBuild, default_build_data_dir, open_build
 from hassette.config.checks import check_config_dir_not_in_files, check_explicit_locations, check_unknown_keys
-from hassette.config.classes import AppManifest, ExcludeExtrasMixin, local_overlay_paths, unsafe_store_path_reason
+from hassette.config.classes import (
+    AppManifest,
+    ExcludeExtrasMixin,
+    default_store_key,
+    local_overlay_paths,
+    unsafe_store_path_reason,
+)
 from hassette.config.defaults import get_defaults_dict
 from hassette.config.helpers import filter_paths_to_unique_existing, get_dev_mode
 from hassette.config.locations import (
@@ -643,12 +649,12 @@ def resolve_store_keys(app_key: str, manifest: AppManifest) -> list[str]:
 
     When ``manifest.store_key`` is explicitly set, all instances share that single value
     (the instance name is not appended). When unset, each instance gets its own default key
-    ``{app_key}/{instance_name}``.
+    ``{app_key}/{instance_name}`` from ``default_store_key``, the same function ``App.store_key`` uses.
     """
     if manifest.store_key:
         return [manifest.store_key]
 
-    return [f"{app_key}/{name}" for name in configured_instance_names(manifest.app_config)]
+    return [default_store_key(app_key, name) for name in configured_instance_names(manifest.app_config)]
 
 
 def warn_on_store_key_collisions(manifests: dict[str, AppManifest]) -> None:
