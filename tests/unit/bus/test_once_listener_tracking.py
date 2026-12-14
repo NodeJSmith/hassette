@@ -228,11 +228,12 @@ async def test_callback_no_op_when_key_already_gone(bus: "Bus") -> None:
 async def register_and_replace(bus: "Bus", cancelled_db_ids: list[int]) -> "tuple[Listener, Listener]":
     """Register a once-listener, then replace it under the same name; return (old, new) listeners.
 
-    Must run inside `capture_bus_spawns`; the replace's own mark_listener_cancelled write stays in the captured spawns.
+    Must run inside `capture_bus_spawns`. The replace awaits the old listener's mark_listener_cancelled write inline,
+    before the replacement's upsert, so it lands first and spawns nothing.
     """
     _, old = await register_once_listener(bus)
     sub_new = await bus.on(topic="test.topic", handler=handler_b, name=ONCE_NAME, once=True, if_exists="replace")
-    assert cancelled_db_ids == [], "spawned writes run only when awaited"
+    assert cancelled_db_ids == [old.db_id], "the replace writes the old listener's removed_at before registering"
     return old, sub_new.listener
 
 
@@ -260,10 +261,7 @@ async def test_late_removal_of_replaced_listener_keeps_replacement(bus: "Bus", l
     with capture_bus_spawns(bus, add_listener=mock_add, mark_listener_cancelled=mock_mark_cancelled) as spawned:
         old, new = await register_and_replace(bus, cancelled_db_ids)
         assert old.db_id == new.db_id, "the replacement reuses the replaced listener's row"
-        # Drain the replace's own cancel-old write so only the late removal's writes are counted below.
-        for coro in spawned:
-            await coro
-        spawned.clear()
+        assert spawned == [], "the replace's cancel-old write is awaited inline, not spawned"
         cancelled_db_ids.clear()
 
         if late_removal == "once_fire":
