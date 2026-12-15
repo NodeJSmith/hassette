@@ -23,13 +23,31 @@ async def apply_event(state_proxy: StateProxy, entity_id: str, last_updated: str
     await state_proxy.apply_state_change(make_full_state_change_event(entity_id, None, new_state))
 
 
+def note_reply(state_proxy: StateProxy, last_updated: str) -> bool:
+    """Record a ``set_state`` reply for ``light.kitchen`` carrying ``last_updated``."""
+    return state_proxy.note_own_write(
+        "light.kitchen", cached_light_state("light.kitchen", "on", last_updated=last_updated)
+    )
+
+
+def fresh_kitchen(state_proxy: StateProxy) -> "HassStateDict | None":
+    """``get_fresh_state`` for ``light.kitchen``."""
+    return state_proxy.get_fresh_state("light.kitchen")
+
+
+async def fresh_after_event(state_proxy: StateProxy, last_updated: str) -> "HassStateDict | None":
+    """Apply a ``light.kitchen`` event carrying ``last_updated``, then ``get_fresh_state`` for it."""
+    await apply_event(state_proxy, "light.kitchen", last_updated)
+    return fresh_kitchen(state_proxy)
+
+
 async def test_own_write_is_never_stored_in_the_cache(state_proxy: StateProxy) -> None:
     reply = cached_light_state("light.kitchen", "on", last_updated=NEWER)
 
     assert state_proxy.note_own_write("light.kitchen", reply) is True
 
     assert "light.kitchen" not in state_proxy.states
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
 
 
 async def test_cached_entry_older_than_an_own_write_is_a_miss_until_its_event_lands(state_proxy: StateProxy) -> None:
@@ -37,11 +55,10 @@ async def test_cached_entry_older_than_an_own_write_is_a_miss_until_its_event_la
     state_proxy.states["light.kitchen"] = older
     assert state_proxy.get_fresh_state("light.kitchen") is older
 
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWER))
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    note_reply(state_proxy, NEWER)
+    assert fresh_kitchen(state_proxy) is None
 
-    await apply_event(state_proxy, "light.kitchen", NEWER)
-    assert state_proxy.get_fresh_state("light.kitchen") is state_proxy.states["light.kitchen"]
+    assert await fresh_after_event(state_proxy, NEWER) is state_proxy.states["light.kitchen"]
 
 
 async def test_cached_entry_without_last_updated_counts_as_older_than_an_own_write(state_proxy: StateProxy) -> None:
@@ -49,31 +66,29 @@ async def test_cached_entry_without_last_updated_counts_as_older_than_an_own_wri
         "HassStateDict", {k: v for k, v in cached_light_state("light.kitchen", "on").items() if k != "last_updated"}
     )
 
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWER))
+    note_reply(state_proxy, NEWER)
 
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
 
 
 async def test_burst_event_for_an_older_write_does_not_make_the_cache_fresh(state_proxy: StateProxy) -> None:
     """Writes A then B recorded; A's delayed event steps the cache back, and it stays a miss until B's lands."""
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=OLDER)
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWER))
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWEST))
+    note_reply(state_proxy, NEWER)
+    note_reply(state_proxy, NEWEST)
 
-    await apply_event(state_proxy, "light.kitchen", NEWER)
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert await fresh_after_event(state_proxy, NEWER) is None
 
-    await apply_event(state_proxy, "light.kitchen", NEWEST)
-    assert state_proxy.get_fresh_state("light.kitchen") is not None
+    assert await fresh_after_event(state_proxy, NEWEST) is not None
 
 
 async def test_own_write_mark_keeps_the_newest_reply(state_proxy: StateProxy) -> None:
     """A reply recorded out of order never lowers the mark."""
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWEST))
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWER))
+    note_reply(state_proxy, NEWEST)
+    note_reply(state_proxy, NEWER)
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=NEWER)
 
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
 
 
 @pytest.mark.parametrize("freshness", [StateCacheFreshness.STALE, StateCacheFreshness.UNAVAILABLE])
@@ -83,7 +98,7 @@ async def test_get_fresh_state_misses_when_the_cache_is_not_fresh(
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=OLDER)
     state_proxy._cache_freshness = freshness
 
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
 
 
 async def test_malformed_replies_leave_the_entity_unconfirmed_and_warn(
@@ -98,7 +113,7 @@ async def test_malformed_replies_leave_the_entity_unconfirmed_and_warn(
     assert state_proxy.note_own_write("light.kitchen", without_last_updated) is False
     assert state_proxy.note_own_write("light.kitchen", {**with_last_updated, "last_updated": "garbage"}) is False
 
-    assert state_proxy.get_fresh_state("light.kitchen") is None, "the write can't be ordered against the cache"
+    assert fresh_kitchen(state_proxy) is None, "the write can't be ordered against the cache"
     warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert any("not a state dict" in m for m in warnings)
     assert sum("no parsable last_updated" in m for m in warnings) == 2
@@ -111,7 +126,7 @@ async def test_fresh_state_reads_only_a_fresh_cache(state_proxy: StateProxy) -> 
 
     await state_proxy.on_disconnect()
 
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
     assert state_proxy.get_state("light.kitchen") is cached
 
 
@@ -124,24 +139,23 @@ async def test_deleted_entity_is_evicted_from_a_fresh_cache(state_proxy: StatePr
 
 
 async def test_evict_keeps_the_own_write_mark(state_proxy: StateProxy) -> None:
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWEST))
+    note_reply(state_proxy, NEWEST)
     await state_proxy.evict_deleted_entity("light.kitchen")
 
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=OLDER)
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
 
-    await apply_event(state_proxy, "light.kitchen", NEWEST)
-    assert state_proxy.get_fresh_state("light.kitchen") is state_proxy.states["light.kitchen"]
+    assert await fresh_after_event(state_proxy, NEWEST) is state_proxy.states["light.kitchen"]
 
 
 async def test_late_reply_after_a_delete_creates_no_entry(state_proxy: StateProxy) -> None:
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=OLDER)
     await state_proxy.evict_deleted_entity("light.kitchen")
 
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWER))
+    note_reply(state_proxy, NEWER)
 
     assert "light.kitchen" not in state_proxy.states
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
 
 
 async def test_deleted_entity_is_not_evicted_from_a_stale_cache(state_proxy: StateProxy) -> None:
@@ -156,26 +170,24 @@ async def test_deleted_entity_is_not_evicted_from_a_stale_cache(state_proxy: Sta
 async def test_removal_event_keeps_the_own_write_mark(state_proxy: StateProxy) -> None:
     """A removal event can land after later writes recreated the entity, so it must not drop their mark."""
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=OLDER)
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWEST))
+    note_reply(state_proxy, NEWEST)
     removed = make_light_state_dict("light.kitchen", "on", last_updated=OLDER)
     await state_proxy.apply_state_change(make_full_state_change_event("light.kitchen", removed, None))
 
-    await apply_event(state_proxy, "light.kitchen", NEWER)
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert await fresh_after_event(state_proxy, NEWER) is None
 
-    await apply_event(state_proxy, "light.kitchen", NEWEST)
-    assert state_proxy.get_fresh_state("light.kitchen") is state_proxy.states["light.kitchen"]
+    assert await fresh_after_event(state_proxy, NEWEST) is state_proxy.states["light.kitchen"]
 
 
 async def test_shutdown_clears_the_own_write_marks(state_proxy: StateProxy) -> None:
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWEST))
+    note_reply(state_proxy, NEWEST)
     await state_proxy.on_shutdown()
     await state_proxy.on_initialize()
     state_proxy._cache_freshness = StateCacheFreshness.FRESH
 
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=OLDER)
 
-    assert state_proxy.get_fresh_state("light.kitchen") is state_proxy.states["light.kitchen"]
+    assert fresh_kitchen(state_proxy) is state_proxy.states["light.kitchen"]
 
 
 async def test_write_sent_is_a_miss_until_its_reply_is_recorded_and_the_cache_catches_up(
@@ -184,29 +196,28 @@ async def test_write_sent_is_a_miss_until_its_reply_is_recorded_and_the_cache_ca
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=OLDER)
 
     state_proxy.note_write_sent("light.kitchen")
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
 
-    await apply_event(state_proxy, "light.kitchen", NEWEST)
-    assert state_proxy.get_fresh_state("light.kitchen") is None, "an event alone doesn't confirm a write"
+    assert await fresh_after_event(state_proxy, NEWEST) is None, "an event alone doesn't confirm a write"
 
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWER))
-    assert state_proxy.get_fresh_state("light.kitchen") is state_proxy.states["light.kitchen"]
+    note_reply(state_proxy, NEWER)
+    assert fresh_kitchen(state_proxy) is state_proxy.states["light.kitchen"]
 
 
 async def test_write_sent_after_a_recorded_reply_is_unconfirmed_again(state_proxy: StateProxy) -> None:
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=NEWER)
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWER))
-    assert state_proxy.get_fresh_state("light.kitchen") is not None
+    note_reply(state_proxy, NEWER)
+    assert fresh_kitchen(state_proxy) is not None
 
     state_proxy.note_write_sent("light.kitchen")
 
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
 
 
 async def test_malformed_reply_after_a_recorded_one_makes_the_entity_unconfirmed(state_proxy: StateProxy) -> None:
     state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", last_updated=NEWER)
-    state_proxy.note_own_write("light.kitchen", cached_light_state("light.kitchen", "on", last_updated=NEWER))
+    note_reply(state_proxy, NEWER)
 
     assert state_proxy.note_own_write("light.kitchen", ["unexpected"]) is False
 
-    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert fresh_kitchen(state_proxy) is None
