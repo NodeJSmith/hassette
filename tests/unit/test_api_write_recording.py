@@ -6,6 +6,7 @@ maps to, not the SQL.
 """
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -220,12 +221,7 @@ class TestWhatEachWriteRecords:
         """Only the read before the write becomes CommandNotSentError; the sent update's own error stays as is."""
         attach_helper_client(rec)
 
-        def answer(**kw: Any) -> Any:
-            if kw["type"].endswith("/list"):
-                return [{"id": "away", "name": "Away"}]
-            raise send_exc
-
-        rec.ws.send_and_wait.side_effect = answer
+        rec.ws.send_and_wait.side_effect = answer_after_list([{"id": "away", "name": "Away"}], send_exc)
 
         with pytest.raises(type(send_exc)) as exc_info:
             await rec.api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))
@@ -248,12 +244,8 @@ class TestWhatEachWriteRecords:
         attach_helper_client(rec)
         rejection = CommandRejectedError("bad value", code="invalid_format")
 
-        def answer(**kw: Any) -> Any:
-            if kw["type"].endswith("/list"):
-                return [{"id": "away", "name": "Away", "icon": "mdi:secret-icon"}]
-            raise rejection
-
-        rec.ws.send_and_wait.side_effect = answer
+        stored = [{"id": "away", "name": "Away", "icon": "mdi:secret-icon"}]
+        rec.ws.send_and_wait.side_effect = answer_after_list(stored, rejection)
 
         with pytest.raises(CommandRejectedError) as exc_info:
             await rec.api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))
@@ -317,14 +309,12 @@ class TestWhatEachWriteRecords:
             get=EntityNotFoundError("new"), post=post_resp, delete=MagicMock(status=204)
         )
 
-        def answer(**kw: Any) -> Any:
-            if kw["type"].endswith("/list"):
-                return [{"id": "away", "name": "Away"}]
+        def answer_write(**kw: Any) -> Any:
             if kw["type"].startswith("input_boolean/"):
                 return {"id": "away", "name": "Away"}
             return {"context": {"id": "ctx-1"}, "response": {}}
 
-        rec.ws.send_and_wait.side_effect = answer
+        rec.ws.send_and_wait.side_effect = answer_after_list([{"id": "away", "name": "Away"}], answer_write)
 
         assert await rec.api.call_service("light", "turn_on") is None
         rec.ws.send_json.assert_awaited_once()  # untracked: nothing waits on the reply
@@ -440,6 +430,21 @@ def attach_helper_client(rec: Recorded) -> None:
     helpers._api = rec.api
     helpers.logger = rec.api.logger
     rec.api.helpers = helpers
+
+
+def answer_after_list(stored: list[dict[str, Any]], then: BaseException | Callable[..., Any]) -> Callable[..., Any]:
+    """A ``send_and_wait`` side effect: a helper ``<domain>/list`` read returns ``stored``; any other command
+    raises ``then`` if it is an exception, else returns ``then(**payload)``.
+    """
+
+    def answer(**kw: Any) -> Any:
+        if kw["type"].endswith("/list"):
+            return stored
+        if isinstance(then, BaseException):
+            raise then
+        return then(**kw)
+
+    return answer
 
 
 def begin_light_write(rec: Recorded, *, fire_and_forget: bool) -> Any:

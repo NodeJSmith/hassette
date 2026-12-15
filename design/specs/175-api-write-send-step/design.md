@@ -260,3 +260,9 @@ Recorded data and wire payload differ on purpose: secrets are unwrapped only on 
 - `ApiProtocol` and `RecordingApi` gain a `send_write` declaration and `not_implemented` stub, as `ws_send_*` have. `test_recording_api_protocol_parity.py` requires every public async `Api` method on the protocol; the stub raises the same `NotImplementedError` the double's `__getattr__` already raised, so the double's behavior doesn't change.
 - Helper write payloads put `type` last (`{**fields, "type": ...}`), so a field can't replace the command; before, a `type` field raised a duplicate-keyword `TypeError`. No helper params model or stored item has one.
 - The sync-facade codegen header (`codegen/src/hassette_codegen/sync_facade/generic.py`) imports `Awaitable`, `Callable`, `ApiWrite`, `WireRequest`, `WsRequest` and `CommandRejectedError` at runtime, since the generated signature's annotations are evaluated.
+
+## Addendum
+
+### 2026-12-14: `RecordingApi` drops its transport stubs to stay under the file-size gate
+
+The pre-push file-size gate (`tools/check_file_size_regressions.py`) blocked `src/hassette/testing/recording_api.py` growing past its oversized baseline. `RecordingApi`'s `ws_send_and_wait`, `ws_send_json` and `send_write` stubs are gone: its `__getattr__` already raises the same `not_implemented` error for any public name it lacks, so the double behaves as before and `testing/factories.md` stays accurate. `ApiProtocol` keeps `send_write` for the parity test, declared as `send_write(self, write: ApiWrite, **kwargs: Any)` in the style of its `ws_send_*` entries, rather than the full `prepare`/`on_rejected` signature the Build section describes.
