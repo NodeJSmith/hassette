@@ -173,12 +173,13 @@ def make_api() -> Api:
 
 
 class StubStateProxy:
-    """``make_api``'s stand-in for ``StateProxy``: a cache read a test controls and a recorded write-back."""
+    """``make_api``'s stand-in for ``StateProxy``: a cache read a test controls and recorded cache writes."""
 
     def __init__(self) -> None:
         self.cache_freshness = StateCacheFreshness.FRESH
         self.states: dict[str, Any] = {}
         self.store_write_reply = AsyncMock(return_value=WriteReplyOutcome.STORED)
+        self.evict_deleted_entity = AsyncMock(return_value=True)
 
     def get_fresh_state(self, entity_id: str) -> Any:
         if self.cache_freshness != StateCacheFreshness.FRESH:

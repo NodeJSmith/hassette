@@ -388,7 +388,7 @@ class ApiEntityDataMixin:
         # arrived, and a stale cache may lack attributes that changed while the connection was down.
         reply = await self.send_write(write, prepare=None if cached is not None else read_then_post)
 
-        stored = await proxy.store_write_reply(reply) if proxy is not None else None
+        stored = await proxy.store_write_reply(entity_id, reply) if proxy is not None else None
         self.logger.debug(
             "set_state wrote %s",
             entity_id,
@@ -496,6 +496,10 @@ class ApiEntityDataMixin:
         # Recorded as a success already: Home Assistant answered without an HTTP error status.
         if response.status != HTTPStatus.NO_CONTENT:
             raise RuntimeError(f"Failed to delete entity {entity_id}: {response.status} - {response.reason}")
+        # Drop it from the state cache now, so a set_state that recreates it doesn't merge the deleted attributes.
+        proxy = self.hassette.try_state_proxy()
+        if proxy is not None:
+            await proxy.evict_deleted_entity(entity_id)
 
 
 def state_path(entity_id: str) -> str:

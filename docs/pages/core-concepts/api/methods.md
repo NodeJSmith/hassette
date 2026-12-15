@@ -551,8 +551,9 @@ after the first then keeps the first one's attributes.
     another app's REST call, Home Assistant itself, and an edit in the HA UI. A `set_state` sent
     before that event merges against the older attributes and overwrites the change. Three or more
     quick writes to one entity with differing attributes can also drop keys, because an earlier
-    write's event arrives late and steps the cache back. A `set_state` racing a delete of the same
-    entity can leave the entity in the cache until the next resync. Keep one writer per entity, and
+    write's event arrives late and steps the cache back. Until the last write's event lands,
+    `self.states` and duration listeners can briefly read that older state too. A `set_state`
+    racing a delete of the same entity can leave the entity in the cache until the next resync. Keep one writer per entity, and
     wait for a write's state change before sending a third.
 
 States written with `set_state` live in HA's in-memory state machine, so they are lost when HA
@@ -641,6 +642,9 @@ Assistant answers with a success status other than 204.
 
 `delete_entity` removes the entity from Home Assistant's state machine. It does not remove a
 device or integration-backed entity from the HA entity registry. The HA UI handles that.
+
+The entity also leaves `self.states` as soon as the call returns, without waiting for its removal
+event. A `set_state` that recreates it then starts from the caller's attributes alone.
 
 ---
 
