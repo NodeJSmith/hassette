@@ -36,7 +36,7 @@ from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.testing import make_light_state_dict, make_state_dict
 from tests.support.factories import make_app, make_sync_executor
 from tests.support.mock_hassette import make_mock_hassette
-from tests.unit.conftest import make_api, rest_by_method, stub_state_proxy
+from tests.unit.conftest import json_response, make_api, rest_by_method, stub_state_proxy
 
 APP_KEY = "porch"
 INSTANCE = "main"
@@ -573,9 +573,7 @@ class TestRestOwnership:
     ) -> None:
         """A FRESH cache hit has no read step, and the POST's outcome is recorded the same way."""
         stub_state_proxy(rec.api).states["sensor.x"] = make_state_dict("sensor.x", "off", attributes={"a": 1})
-        response = AsyncMock()
-        response.json = AsyncMock(return_value=make_state_dict("sensor.x", "on"))
-        rec.api.rest_request = rest_by_method(post=post or response)
+        rec.api.rest_request = rest_by_method(post=post or json_response(make_state_dict("sensor.x", "on")))
 
         if post is None:
             await rec.api.set_state("sensor.x", "on")

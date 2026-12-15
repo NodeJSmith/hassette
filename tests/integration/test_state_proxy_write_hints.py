@@ -11,12 +11,16 @@ from hassette.core.state_proxy_write_hints import WriteReplyOutcome
 from hassette.models.states import LightState
 from hassette.state_manager.state_manager import DomainStates
 from hassette.testing import make_full_state_change_event, make_light_state_dict
-from tests.integration.state_proxy_helpers import api_mock, cached_light_state, gated_get_states_raw_factory
+from tests.integration.state_proxy_helpers import (
+    SYNC_WAIT_TIMEOUT,
+    api_mock,
+    cached_light_state,
+    gated_get_states_raw_factory,
+)
 
 OLDER = "2024-01-01T00:00:00+00:00"
 NEWER = "2024-01-01T00:00:10+00:00"
-SYNC_WAIT_TIMEOUT = 1.0
-"""Bound for the gated poll sync below: long enough for slow CI, short enough to fail fast on a hang."""
+NEWEST = "2024-01-01T00:00:20+00:00"
 
 
 async def test_write_reply_replaces_an_older_entry_and_domain_states_reads_it(state_proxy: StateProxy) -> None:
@@ -57,7 +61,7 @@ async def test_write_reply_is_not_stored_unless_the_cache_is_fresh(
     assert state_proxy.states["light.kitchen"] is cached
 
 
-@pytest.mark.parametrize("cached_updated", [NEWER, "2024-01-01T00:00:20+00:00"], ids=["same", "newer"])
+@pytest.mark.parametrize("cached_updated", [NEWER, NEWEST], ids=["same", "newer"])
 async def test_write_reply_does_not_replace_a_same_or_newer_entry(state_proxy: StateProxy, cached_updated: str) -> None:
     cached = cached_light_state("light.kitchen", "on", last_updated=cached_updated)
     state_proxy.states["light.kitchen"] = cached

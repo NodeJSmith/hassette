@@ -34,6 +34,7 @@ class StateProxyWriteHints:
 
     Hints, not events: none is journaled or carries a generation, each acts only while the cache is FRESH,
     and the entity's own ``state_changed`` event still applies through ``apply_state_change`` when it arrives.
+    A mixin only to keep ``state_proxy.py`` to a readable size; ``StateProxy`` is its one host.
     """
 
     states: dict[str, "HassStateDict"]
@@ -55,7 +56,7 @@ class StateProxyWriteHints:
             return None
         return self.states.get(entity_id)
 
-    async def store_write_reply(self, entity_id: str, state: Any) -> WriteReplyOutcome:
+    async def store_write_reply(self, entity_id: str, reply: Any) -> WriteReplyOutcome:
         """Store Home Assistant's reply to a successful ``set_state`` POST as the entity's cached state.
 
         One of the cache's per-entity write paths, beside ``apply_state_change`` and
@@ -73,17 +74,17 @@ class StateProxyWriteHints:
         Args:
             entity_id: The entity the write targeted, and the key the reply is stored under. The caller passes
                 it so a malformed reply can't pick the key, and so the warning can name the entity.
-            state: The reply, the entity's full new state. A reply that isn't a dict, or has no parsable
+            reply: Home Assistant's reply, the entity's full new state. A reply that isn't a dict, or has no parsable
                 ``last_updated``, is not stored: Home Assistant always sends both, so either means its reply
                 contract changed and the write-back has stopped working, which is logged as a WARNING.
 
         Returns:
             Whether the reply was stored, or which condition skipped it.
         """
-        if not isinstance(state, dict):
-            return self.reject_malformed_reply(entity_id, f"is a {type(state).__name__}, not a state dict")
-        reply = cast("HassStateDict", state)
-        reply_updated = parse_last_updated(reply)
+        if not isinstance(reply, dict):
+            return self.reject_malformed_reply(entity_id, f"is a {type(reply).__name__}, not a state dict")
+        state = cast("HassStateDict", reply)
+        reply_updated = parse_last_updated(state)
         if reply_updated is None:
             return self.reject_malformed_reply(entity_id, "has no parsable last_updated")
         async with self.lock:
@@ -93,10 +94,11 @@ class StateProxyWriteHints:
             cached_updated = parse_last_updated(cached) if cached is not None else None
             if cached_updated is not None and cached_updated >= reply_updated:
                 return WriteReplyOutcome.NOT_NEWER
-            self.states[entity_id] = copy.deepcopy(reply)
+            self.states[entity_id] = copy.deepcopy(state)
             return WriteReplyOutcome.STORED
 
     def reject_malformed_reply(self, entity_id: str, problem: str) -> WriteReplyOutcome:
+        """Log a reply the write-back can't use at WARNING and report it as ``MALFORMED``."""
         self.logger.warning(
             "set_state reply for %s %s; the state cache was not updated",
             entity_id,

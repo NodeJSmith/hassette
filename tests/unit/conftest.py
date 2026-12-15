@@ -165,11 +165,17 @@ def make_api() -> Api:
     api.ws_send_and_wait = AsyncMock(return_value={})
     api.ws_send_json = AsyncMock(return_value=None)
 
-    mock_resp = AsyncMock()
-    mock_resp.json = AsyncMock(return_value=make_state_dict("light.test", "on"))
+    mock_resp = json_response(make_state_dict("light.test", "on"))
     api.rest_request = rest_by_method(get=EntityNotFoundError("not found"), post=mock_resp, delete=mock_resp)
 
     return api
+
+
+def json_response(body: Any) -> AsyncMock:
+    """A mock ``aiohttp`` response whose ``json()`` returns ``body``."""
+    response = AsyncMock()
+    response.json = AsyncMock(return_value=body)
+    return response
 
 
 class StubStateProxy:

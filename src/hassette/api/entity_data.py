@@ -388,7 +388,7 @@ class ApiEntityDataMixin:
         # arrived, and a stale cache may lack attributes that changed while the connection was down.
         reply = await self.send_write(write, prepare=None if cached is not None else read_then_post)
 
-        stored = await proxy.store_write_reply(entity_id, reply) if proxy is not None else None
+        write_back = await proxy.store_write_reply(entity_id, reply) if proxy is not None else None
         self.logger.debug(
             "set_state wrote %s",
             entity_id,
@@ -396,7 +396,7 @@ class ApiEntityDataMixin:
                 "entity_id": entity_id,
                 "cache_hit": cached is not None,
                 "cache_freshness": freshness,
-                "write_back": stored,
+                "write_back": write_back,
             },
         )
         return reply
