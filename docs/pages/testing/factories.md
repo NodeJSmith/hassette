@@ -158,7 +158,7 @@ When `old_value` or `new_value` is `None`, the corresponding state dict is `None
 - `render_template()`
 - `delete_entity()`
 
-`ws_send_and_wait()`, `ws_send_json()`, and `rest_request()` also raise `NotImplementedError`. These transport methods are internal and unsupported for app code.
+`ws_send_and_wait()`, `ws_send_json()`, `rest_request()`, and `send_write()` also raise `NotImplementedError`. These methods are internal and unsupported for app code.
 
 Any other public name not defined on `RecordingApi` also falls through to `__getattr__` and raises `NotImplementedError`.
 

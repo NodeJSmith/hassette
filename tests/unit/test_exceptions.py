@@ -195,9 +195,9 @@ def test_command_rejected_error_from_error_response_defaults_code_to_none() -> N
 def test_command_rejected_error_chain_preserves_original() -> None:
     """Chaining via ``raise ... from e`` preserves ``code`` on both frames.
 
-    This is a regression test for the ``_ws_helper_call`` wrapper. The wrapper
-    catches ``CommandRejectedError`` and re-raises a new one with a contextualized
-    message, forwarding ``code`` and ``original_data`` from the caught exception.
+    This is a regression test for the ``helper_rejection`` rewrap, which builds a
+    new ``CommandRejectedError`` with a contextualized message, forwarding ``code``
+    and ``original_data``; its callers raise it from the caught exception.
     Both the wrapped exception and ``__cause__`` must surface the same ``code``.
     """
 

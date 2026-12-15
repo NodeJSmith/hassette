@@ -3,8 +3,9 @@
 One ``ApiWriteRecorder`` per process, created by ``Hassette``. An app's ``Api`` calls ``begin`` once per
 write, at send: it enqueues the ``pending`` row and returns an ``ApiWriteHandle`` whose ``resolve`` enqueues
 the outcome. Who calls ``resolve`` is fixed per transport (design/specs/149-api-write-records D1, D4): a
-WebSocket write's pending-reply entry owns it, except for ``not_sent``, which the caller records; a REST
-write's caller owns every outcome.
+WebSocket write's pending-reply entry owns it once registered, ``not_sent`` included when the frame fails to
+go out; the caller records ``not_sent`` only for a write that never reached the transport (no connection, or a
+failed pre-send read). A REST write's caller owns every outcome.
 
 Rows go through the database write queue, which is FIFO with one writer, so a row's insert always lands
 before its update as long as ``begin`` runs before the request is registered or sent. Recording is

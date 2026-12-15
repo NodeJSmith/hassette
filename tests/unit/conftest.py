@@ -139,8 +139,8 @@ def make_api() -> Api:
     Shared factory for tests that need a real Api with its transports stubbed. Stubs out:
     - ws_send_and_wait → returns {} (enough for call_service/fire_event)
     - ws_send_json     → returns None
-    - post_rest_request → returns a mock response (for set_state)
-    - rest_request     → raises EntityNotFoundError (set_state sees no existing entity)
+    - rest_request     → ``rest_by_method``: a GET raises EntityNotFoundError (set_state sees no
+      existing entity); a POST or DELETE returns a mock response
     """
     hassette_mock = MagicMock()
     hassette_mock.config.logging.api = "INFO"
@@ -159,10 +159,29 @@ def make_api() -> Api:
 
     mock_resp = AsyncMock()
     mock_resp.json = AsyncMock(return_value={"state": "on", "entity_id": "light.test"})
-    api.post_rest_request = AsyncMock(return_value=mock_resp)
-    api.rest_request = AsyncMock(side_effect=EntityNotFoundError("not found"))
+    api.rest_request = rest_by_method(get=EntityNotFoundError("not found"), post=mock_resp, delete=mock_resp)
 
     return api
+
+
+def rest_by_method(*, get: object = None, post: object = None, delete: object = None) -> AsyncMock:
+    """An ``AsyncMock`` for ``Api.rest_request`` that answers each HTTP method on its own.
+
+    Each answer is returned, or raised when it is an exception. A method given no answer fails the test.
+    Every REST write and read reaches Home Assistant through ``rest_request``, so one mock covers both
+    halves of a write that reads first (``set_state``'s GET, then its POST).
+    """
+    answers = {"GET": get, "POST": post, "DELETE": delete}
+
+    async def respond(method: str, *_args: Any, **_kwargs: Any) -> Any:
+        answer = answers[method]
+        if answer is None:
+            raise AssertionError(f"unexpected {method} request")
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    return AsyncMock(side_effect=respond)
 
 
 def as_async_mock(method: object) -> AsyncMock:

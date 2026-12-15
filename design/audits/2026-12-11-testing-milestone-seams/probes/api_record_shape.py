@@ -1,6 +1,7 @@
 import asyncio
 
 from hassette.api.write_targets import service_call_data, service_call_target
+
 from tests.support.factories import make_recording_api
 
 

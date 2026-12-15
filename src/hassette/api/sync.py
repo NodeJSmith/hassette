@@ -6,7 +6,7 @@ It is generated from `api.Api` by `codegen/src/hassette_codegen/sync_facade/`.
 """
 
 import typing
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from enum import StrEnum
 from typing import Any
 
@@ -15,7 +15,9 @@ from hassette_wire import LogLevel
 from whenever import Date, PlainDateTime, ZonedDateTime
 
 from hassette.api.sync_helpers import HelperClientSyncFacade
+from hassette.api.writes import ApiWrite, WireRequest, WsRequest
 from hassette.const.misc import FalseySentinel
+from hassette.exceptions import CommandRejectedError
 from hassette.models.history import HistoryEntry
 from hassette.models.services import ServiceResponse
 from hassette.resources.base import Resource
@@ -70,8 +72,8 @@ class ApiSyncFacade(Resource):
                 After retries the raised class describes the last attempt only, so a
                 ``CommandNotSentError`` after an earlier timeout doesn't prove the command never
                 reached Home Assistant.
-            record: The write's record (``begin_write``), resolved by its reply or the connection's
-                end. Requires ``retry_on_timeout=False``. The caller side records only ``not_sent``.
+            record: The write's record (``begin_write``), resolved by its reply, the connection's end, or
+                ``not_sent`` when it never went out. Requires ``retry_on_timeout=False``.
             **data: The data to send as a JSON payload. ``retry_on_timeout`` and ``record`` are
                 consumed here, so they are the names this method cannot forward as payload fields.
 
@@ -99,6 +101,47 @@ class ApiSyncFacade(Resource):
             CommandNotSentError: If the connection isn't established or the write failed.
         """
         return self.task_bucket.run_sync(self._api.ws_send_json(record=record, **data))
+
+    def send_write(
+        self,
+        write: ApiWrite,
+        *,
+        prepare: Callable[[], Awaitable[WireRequest]] | None = None,
+        on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None,
+    ) -> Any:
+        """Record a named write and send it once, over the transport its wire request names.
+
+        Internal send step, unsupported for app code. Use a named ``Api`` method instead.
+
+        The record is begun before anything is read or sent, and every path the caller sees resolves it:
+        - a WebSocket write that reached the transport, by its pending-reply entry: from the reply, the
+          connection's end, or ``not_sent`` when the frame fails to go out (``PendingResponses.resolve_unsent``);
+        - a WebSocket write with no connection, as ``not_sent`` by ``ws_send_json``/``ws_send_and_wait``;
+        - a write whose ``prepare`` fails, as ``not_sent`` here;
+        - a REST write, here, from its response or the exception its request raised.
+
+        Args:
+            write: The write's description. Its ``request`` is sent unless ``prepare`` is given.
+            prepare: For a write that reads first: awaited after the record begins, it returns the request to
+                send, which must wait for its result (the record is begun as waited). If it fails, the write was
+                never sent: the record resolves ``not_sent``, an ``OutcomeUnknownError`` is re-raised as
+                ``CommandNotSentError`` (the read got no answer, which says nothing about the write), and any other
+                exception propagates unchanged. It must only read: anything it sends would be recorded and reported
+                as never sent, so a caller could retry a write Home Assistant already applied.
+            on_rejected: Builds the exception raised, chained to the original, when Home Assistant rejects the
+                WebSocket write. Given the rejection and the request sent. Never applied to ``prepare``'s errors.
+
+        Returns:
+            For a ``WsRequest``, the result, or None when it doesn't wait. For a ``RestRequest``, the parsed body
+            when it asks for one, otherwise the response.
+
+        Raises:
+            CommandNotSentError: If the write was never sent.
+            CommandRejectedError: If Home Assistant rejected a waited WebSocket write.
+            OutcomeUnknownError: If a sent write got no answer.
+            TypeError: If the write has neither a ``request`` nor a ``prepare``; nothing is recorded.
+        """
+        return self.task_bucket.run_sync(self._api.send_write(write, prepare=prepare, on_rejected=on_rejected))
 
     def rest_request(
         self,

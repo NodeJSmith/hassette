@@ -22,7 +22,7 @@ It is generated from `api.Api` by `codegen/src/hassette_codegen/sync_facade/`.
 """
 
 import typing
-from collections.abc import Generator, Mapping
+from collections.abc import Awaitable, Callable, Generator, Mapping
 from enum import StrEnum
 from typing import Any
 
@@ -30,7 +30,9 @@ import aiohttp
 from whenever import Date, PlainDateTime, ZonedDateTime
 
 from hassette.api.sync_helpers import HelperClientSyncFacade
+from hassette.api.writes import ApiWrite, WireRequest, WsRequest
 from hassette.const.misc import FalseySentinel
+from hassette.exceptions import CommandRejectedError
 from hassette.models.history import HistoryEntry
 from hassette.models.services import ServiceResponse
 from hassette.resources.base import Resource

@@ -126,8 +126,8 @@ class TestAwaitedWrite:
             await task
         assert on_resolve.outcomes == ["connection_lost"]
 
-    async def test_failed_send_drops_the_entry_unresolved(self, ws: WebsocketService) -> None:
-        """The caller records not_sent; the entry must not also resolve the record."""
+    async def test_failed_send_resolves_the_entry_not_sent(self, ws: WebsocketService) -> None:
+        """The send step knows the frame never went out, so it records not_sent once; teardown adds nothing."""
         on_resolve = Calls()
         ws.send_json = AsyncMock(side_effect=CommandNotSentError("down"))
 
@@ -135,7 +135,7 @@ class TestAwaitedWrite:
             await ws.send_and_wait(retry_on_timeout=False, on_resolve=on_resolve, type="fire_event", event_type="x")
         ws._pending.fail_all()
 
-        assert on_resolve.calls == []
+        assert on_resolve.outcomes == ["not_sent"]
         assert ws._pending.entries == {}
 
     async def test_record_requires_a_single_attempt(self, ws: WebsocketService) -> None:
@@ -170,14 +170,15 @@ class TestFireAndForget:
         pending_log(ws).warning.assert_not_called()
         pending_log(ws).info.assert_not_called()
 
-    async def test_failed_send_drops_the_entry_unresolved(self, ws: WebsocketService) -> None:
+    @pytest.mark.parametrize("exc", [CommandNotSentError("down"), TypeError("not serializable")])
+    async def test_failed_send_resolves_the_entry_not_sent(self, ws: WebsocketService, exc: Exception) -> None:
         on_resolve = Calls()
-        ws.send_json = AsyncMock(side_effect=CommandNotSentError("down"))
+        ws.send_json = AsyncMock(side_effect=exc)
 
-        with pytest.raises(CommandNotSentError):
+        with pytest.raises(type(exc)):
             await ws.send_fire_and_forget(on_resolve, type="call_service", domain="light", service="turn_on")
 
-        assert on_resolve.calls == []
+        assert on_resolve.outcomes == ["not_sent"]
         assert ws._pending.entries == {}
         assert ws._pending.background_count == 0
 

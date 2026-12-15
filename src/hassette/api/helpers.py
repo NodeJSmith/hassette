@@ -31,7 +31,7 @@ from typing import Any, Literal, TypeVar, overload
 from hassette_wire import LogLevel
 from pydantic import BaseModel
 
-from hassette.api.write_outcomes import read_before_write, resolve_unsent
+from hassette.api.writes import ApiWrite, WsRequest
 from hassette.exceptions import CommandRejectedError
 from hassette.models.helpers import (
     CounterRecord,
@@ -62,7 +62,7 @@ from hassette.models.helpers import (
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 
-from .api import _expect_dict, _expect_list, _ws_helper_call
+from .api import _expect_dict, _expect_list
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -153,9 +153,32 @@ def merge_update(stored: dict[str, Any], fields: dict[str, Any]) -> dict[str, An
     return {k: v for k, v in (stored | fields).items() if k != "id" and v is not None}
 
 
+def helper_rejection(exc: CommandRejectedError, request: WsRequest) -> CommandRejectedError:
+    """A helper command's rejection, naming the command and the fields it sent.
+
+    Only field names go in the message: values may be sensitive (``input_text.initial`` on a password-mode
+    helper) and would leak into application logs. ``code`` and ``original_data`` are kept, so callers can
+    still branch on ``e.code`` and inspect the full payload where they need it.
+    """
+    command = request.payload["type"]
+    field_names = sorted(key for key in request.payload if key != "type")
+    return CommandRejectedError(
+        f"{command} failed (fields: {field_names}): {exc}", code=exc.code, original_data=exc.original_data
+    )
+
+
 async def fetch_stored_items(api: "Api", domain: str) -> list[Any]:
-    """Return the raw stored items of ``domain`` from HA's ``<domain>/list`` command."""
-    return _expect_list(await _ws_helper_call(api, domain, "list"), f"{domain}/list")
+    """Return the raw stored items of ``domain`` from HA's ``<domain>/list`` command.
+
+    A read, so it may be re-sent on a response timeout; helper writes go through ``Api.send_write``. Only a
+    rejection is rewrapped (``helper_rejection``); a disconnect or timeout propagates unchanged.
+    """
+    command = f"{domain}/list"
+    try:
+        items = await api.ws_send_and_wait(type=command)
+    except CommandRejectedError as exc:
+        raise helper_rejection(exc, WsRequest({"type": command})) from exc
+    return _expect_list(items, command)
 
 
 class HelperClient(Resource):
@@ -252,8 +275,13 @@ class HelperClient(Resource):
         """
         domain, record_type = dispatch_on_params_type(CREATE_DISPATCH, params)
         fields = params.model_dump(exclude_unset=True)
-        write = self._api.begin_write("helper_create", domain, data=fields or None)
-        val = await _ws_helper_call(self._api, domain, "create", retry_on_timeout=False, record=write, **fields)
+        write = ApiWrite(
+            kind="helper_create",
+            operation=domain,
+            data=fields or None,
+            request=WsRequest({**fields, "type": f"{domain}/create"}),
+        )
+        val = await self._api.send_write(write, on_rejected=helper_rejection)
         record = record_type.model_validate(_expect_dict(val, f"{domain}/create"))
         self.logger.info("Created %s helper %r", domain, record.id)  # pyright: ignore[reportAttributeAccessIssue]
         return record
@@ -305,15 +333,23 @@ class HelperClient(Resource):
         id_key = dispatch_on_domain(ID_KEYS, domain)
         fields = params.model_dump(exclude_unset=True)
         # The write records the caller's change, not the full item merge_update sends.
-        write = self._api.begin_write("helper_update", domain, target={"helper_id": [helper_id]}, data=fields or None)
-        # Raw items rather than parsed Records, so fields Hassette doesn't model survive the merge.
-        items = await read_before_write(write, fetch_stored_items(self._api, domain))
-        stored = next((item for item in items if isinstance(item, dict) and item.get("id") == helper_id), None)
-        if stored is None:
-            resolve_unsent(write)
-            raise CommandRejectedError(f"{domain} helper {helper_id!r} not found", code="not_found")
-        payload = {id_key: helper_id, **merge_update(stored, fields)}
-        val = await _ws_helper_call(self._api, domain, "update", retry_on_timeout=False, record=write, **payload)
+        write = ApiWrite(
+            kind="helper_update",
+            operation=domain,
+            target={"helper_id": [helper_id]},
+            data=fields or None,
+        )
+
+        async def merged_update() -> WsRequest:
+            # Raw items rather than parsed Records, so fields Hassette doesn't model survive the merge.
+            items = await fetch_stored_items(self._api, domain)
+            stored = next((item for item in items if isinstance(item, dict) and item.get("id") == helper_id), None)
+            if stored is None:
+                # Raised before sending, so send_write records the write as not sent.
+                raise CommandRejectedError(f"{domain} helper {helper_id!r} not found", code="not_found")
+            return WsRequest({**merge_update(stored, fields), id_key: helper_id, "type": f"{domain}/update"})
+
+        val = await self._api.send_write(write, prepare=merged_update, on_rejected=helper_rejection)
         record = record_type.model_validate(_expect_dict(val, f"{domain}/update"))
         self.logger.info("Updated %s helper %r", domain, helper_id)
         return record
@@ -349,8 +385,13 @@ class HelperClient(Resource):
             ValueError: If ``domain`` is not a supported helper domain.
         """
         id_key = dispatch_on_domain(ID_KEYS, domain)
-        write = self._api.begin_write("helper_delete", domain, target={"helper_id": [helper_id]})
-        await _ws_helper_call(self._api, domain, "delete", retry_on_timeout=False, record=write, **{id_key: helper_id})
+        write = ApiWrite(
+            kind="helper_delete",
+            operation=domain,
+            target={"helper_id": [helper_id]},
+            request=WsRequest({"type": f"{domain}/delete", id_key: helper_id}),
+        )
+        await self._api.send_write(write, on_rejected=helper_rejection)
         self.logger.info("Deleted %s helper %r", domain, helper_id)
 
     async def increment(self, entity_id: str) -> None:

@@ -111,9 +111,16 @@ class PendingResponses:
         self.entries[msg_id] = PendingReply(command_type, on_resolve=on_resolve, awaited=False)
         self.add_background()
 
-    def discard(self, msg_id: int) -> None:
-        """Stop tracking ``msg_id`` without resolving it: the request was never sent."""
-        self.pop_entry(msg_id)
+    def resolve_unsent(self, msg_id: int) -> None:
+        """Stop tracking ``msg_id``, whose request was never sent, resolving its record as ``not_sent``.
+
+        The send step is the one place that knows the frame didn't go out, so it records that here rather than
+        leaving the caller to infer it from the exception. If the connection dropped mid-send, ``fail_all`` has
+        already removed the entry and resolved it ``connection_lost``, so this does nothing.
+        """
+        entry = self.pop_entry(msg_id)
+        if entry is not None:
+            self.run_callback(entry, "not_sent")
 
     def pop_entry(self, msg_id: int) -> PendingReply | None:
         """Remove and return ``msg_id``'s entry, keeping ``background_count`` in step.

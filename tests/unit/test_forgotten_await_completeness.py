@@ -168,6 +168,7 @@ DOCUMENTED_EXCLUSIONS: dict[type, set[str]] = {
         # Infrastructure helpers — internal transport, not automation API
         "ws_send_and_wait",
         "ws_send_json",
+        "send_write",
     },
 }
 
