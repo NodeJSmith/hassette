@@ -199,8 +199,9 @@ async def test_delete_then_a_late_reply_leaves_no_entry_and_the_next_write_reads
         post=json_response(make_state_dict("sensor.test", "on", attributes={"a": 1})),
     )
 
+    in_flight = proxy.note_write_sent("sensor.test")  # a set_state sent before the delete
     await api.delete_entity("sensor.test")
-    proxy.note_own_write("sensor.test", FIRST_REPLY)  # a set_state reply that was in flight during the delete
+    assert proxy.note_own_write("sensor.test", FIRST_REPLY, in_flight) is False  # its reply lands after
     await api.set_state("sensor.test", "on", {"a": 1})
 
     assert "sensor.test" not in proxy.states
@@ -208,6 +209,29 @@ async def test_delete_then_a_late_reply_leaves_no_entry_and_the_next_write_reads
         call("DELETE", "states/sensor.test", data=None),
         *expected_get_then_post({"a": 1}),
     ]
+
+
+async def test_reply_to_a_write_sent_before_a_delete_does_not_lift_the_deletes_guard() -> None:
+    """A superseded reply, then that write's event, must not let the next write merge the deleted attributes."""
+    api = make_api()
+    proxy = accept_state_events(api)
+    old = make_state_dict("sensor.test", "on", attributes={"gone": True}, last_updated=T0)
+    seed(api, old)
+    applied = make_state_dict("sensor.test", "on", attributes={"gone": True, "a": 1}, last_updated=T1)
+    api.rest_request = rest_by_method(
+        delete=MagicMock(status=HTTPStatus.NO_CONTENT),
+        get=EntityNotFoundError("gone"),
+        post=json_response(make_state_dict("sensor.test", "on", attributes={"c": 3}, last_updated=T2)),
+    )
+
+    in_flight = proxy.note_write_sent("sensor.test")  # set_state A, sent before the delete; HA applies it
+    await api.delete_entity("sensor.test")
+    proxy.note_own_write("sensor.test", applied, in_flight)  # A's reply lands after the delete
+    await proxy.apply_state_change(make_full_state_change_event("sensor.test", old, applied))  # then A's event
+    await api.set_state("sensor.test", "on", {"c": 3})
+
+    assert [c.args[0] for c in as_async_mock(api.rest_request).await_args_list] == ["DELETE", "GET", "POST"]
+    assert post_attributes(api)[-1] == {"c": 3}
 
 
 async def test_delete_with_a_non_204_status_leaves_the_cache_alone() -> None:

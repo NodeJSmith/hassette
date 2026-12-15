@@ -1,6 +1,5 @@
 """The state cache's own-write hints: how ``set_state`` reads and updates the cache around its own writes."""
 
-from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, cast
 
 from whenever import Instant
@@ -15,10 +14,13 @@ if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 
-class UnconfirmedWrite(Enum):
-    """The own-write mark for a write that was sent but whose reply hasn't given its ``last_updated`` yet."""
+class PendingWrite:
+    """The own-write mark for a write that was sent but whose reply hasn't given its ``last_updated`` yet.
 
-    UNCONFIRMED = auto()
+    Compared by identity: each write gets its own, so only the reply to the entity's latest write can lift it.
+    """
+
+    __slots__ = ()
 
 
 class StateProxyWriteHints:
@@ -30,10 +32,11 @@ class StateProxyWriteHints:
     until the proxy shuts down.
     ``state_changed`` events (plus synchronization commits, seeds and shutdown) are the only writers of entity
     state in the cache; a ``set_state`` reply is never stored. Instead a write marks its entity before it is
-    sent (``note_write_sent``) and the mark lifts when the cache shows a state at least as new as Home
-    Assistant's reply (``note_own_write`` records the reply's ``last_updated``). ``get_fresh_state`` reports a
-    miss while the mark stands, so a write made before the previous write's event lands, or after one whose
-    outcome is unknown, reads the entity from Home Assistant first.
+    sent (``note_write_sent``), and the mark lifts when the cache shows a state at least as new as Home
+    Assistant's reply to the entity's latest write (``note_own_write`` records that reply's
+    ``last_updated``). ``get_fresh_state`` reports a miss while the mark stands, so a write made before the
+    previous write's event lands, or after one whose outcome is unknown, reads the entity from Home Assistant
+    first.
     A mixin only to keep ``state_proxy.py`` to a readable size; ``StateProxy`` is its one host.
     """
 
@@ -41,13 +44,13 @@ class StateProxyWriteHints:
     lock: "FairAsyncRLock"
     logger: "Logger"
     _cache_freshness: StateCacheFreshness
-    _own_write_marks: dict[str, Instant | UnconfirmedWrite]
+    _own_write_marks: dict[str, Instant | PendingWrite]
     """Per entity, what the cache must catch up to before it can answer a ``set_state`` merge.
 
-    ``UnconfirmedWrite.UNCONFIRMED`` from the moment a write is sent until a usable reply replaces it with the
-    newest ``last_updated`` among the replies. Marks are never dropped on delete or removal: a recreated
-    entity's events carry a newer ``last_updated``, and the next write's reply replaces an unconfirmed
-    mark. Cleared on shutdown (``StateProxy.on_shutdown``)."""
+    The latest write's ``PendingWrite`` from the moment it is sent until its usable reply replaces it with that
+    reply's ``last_updated``; a reply to an earlier write never touches the mark. Marks are never dropped on
+    delete or removal: a recreated entity's events carry a newer ``last_updated``, and the next write's reply
+    replaces a pending mark. Cleared on shutdown (``StateProxy.on_shutdown``)."""
 
     def get_fresh_state(self, entity_id: str) -> "HassStateDict | None":
         """Get the cached state for an entity only while the cache is FRESH and has caught up to our writes.
@@ -68,7 +71,7 @@ class StateProxyWriteHints:
         if cached is None:
             return None
         mark = self._own_write_marks.get(entity_id)
-        if mark is UnconfirmedWrite.UNCONFIRMED:
+        if isinstance(mark, PendingWrite):
             return None
         if mark is not None:
             cached_updated = parse_last_updated(cached)
@@ -76,7 +79,7 @@ class StateProxyWriteHints:
                 return None
         return cached
 
-    def note_write_sent(self, entity_id: str) -> None:
+    def note_write_sent(self, entity_id: str) -> PendingWrite:
         """Mark an entity as written by this process, before the write is sent.
 
         ``get_fresh_state`` misses until a usable reply replaces the mark (``note_own_write``) and the cache
@@ -84,48 +87,47 @@ class StateProxyWriteHints:
         ``set_state`` reads Home Assistant first and its own reply replaces the mark. Call it after the cache
         lookup that decides this write's merge, or that lookup would always miss. Needs no lock: it is
         synchronous, so no other task runs inside it.
-        """
-        self._own_write_marks[entity_id] = UnconfirmedWrite.UNCONFIRMED
 
-    def note_own_write(self, entity_id: str, reply: Any) -> bool:
+        Returns:
+            This write's mark, to pass to ``note_own_write`` with its reply.
+        """
+        sent = PendingWrite()
+        self._own_write_marks[entity_id] = sent
+        return sent
+
+    def note_own_write(self, entity_id: str, reply: Any, sent: PendingWrite) -> bool:
         """Record the ``last_updated`` of Home Assistant's reply to this process's ``set_state`` POST.
 
-        The reply replaces an unconfirmed mark and is then a high-water mark per entity: a reply older than the
-        recorded one never lowers it. It is what lets ``get_fresh_state`` tell a cache that has applied the
-        write's event from one that hasn't. Nothing is stored in ``states``. Needs no lock: it is synchronous,
-        so no other task runs inside it.
+        The reply replaces the write's own mark, and only while that mark is still the entity's: once a later
+        ``set_state`` or ``delete_entity`` has marked the entity, this reply is superseded and changes nothing,
+        so a slow reply can't lift a later write's guard. It is what lets ``get_fresh_state`` tell a cache that
+        has applied the write's event from one that hasn't. Nothing is stored in ``states``. Needs no lock: it
+        is synchronous, so no other task runs inside it.
 
         Args:
             entity_id: The entity the write targeted, and the key the mark is recorded under. The caller passes
                 it so a malformed reply can't pick the key, and so the warning can name the entity.
             reply: Home Assistant's reply, the entity's full new state. A reply that isn't a dict, or has no
-                parsable ``last_updated``, leaves the mark unconfirmed: Home Assistant always sends both, so
+                parsable ``last_updated``, leaves the mark pending: Home Assistant always sends both, so
                 either means its reply contract changed and the write can't be ordered against the cache,
                 which is logged as a WARNING.
+            sent: The mark ``note_write_sent`` returned for this write.
 
         Returns:
-            True if the reply carried a ``last_updated`` and it was considered, False if it was malformed.
+            True if the reply lifted the write's mark, False if it was malformed or superseded.
         """
         if not isinstance(reply, dict):
             return self.reject_malformed_reply(entity_id, f"is a {type(reply).__name__}, not a state dict")
         reply_updated = parse_last_updated(cast("HassStateDict", reply))
         if reply_updated is None:
             return self.reject_malformed_reply(entity_id, "has no parsable last_updated")
-        known = self._own_write_marks.get(entity_id)
-        if known is None or known is UnconfirmedWrite.UNCONFIRMED or reply_updated > known:
-            self._own_write_marks[entity_id] = reply_updated
+        if self._own_write_marks.get(entity_id) is not sent:
+            return False
+        self._own_write_marks[entity_id] = reply_updated
         return True
 
     def reject_malformed_reply(self, entity_id: str, problem: str) -> bool:
-        """Leave the entity's mark unconfirmed for a reply ``note_own_write`` can't use, and log it at WARNING.
-
-        On ``set_state``'s own path ``note_write_sent`` has already set the mark; setting it here also covers an
-        overlapping write whose reply replaced that mark first, and callers of ``note_own_write`` that never
-        called ``note_write_sent``.
-
-        Returns False.
-        """
-        self._own_write_marks[entity_id] = UnconfirmedWrite.UNCONFIRMED
+        """Log a reply ``note_own_write`` can't use at WARNING, leaving the entity's mark as it is; returns False."""
         self.logger.warning(
             "set_state reply for %s %s; the write can't be ordered against the cache, so the next set_state will "
             "read the entity from Home Assistant first",

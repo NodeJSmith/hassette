@@ -390,12 +390,11 @@ class ApiEntityDataMixin:
         # arrived, and a stale cache may lack attributes that changed while the connection was down.
         # Mark the entity before sending, after the lookup above: a write that raises with an unknown outcome may
         # still have applied, and the next set_state must not merge from a cache that hasn't seen it.
-        if proxy is not None:
-            proxy.note_write_sent(entity_id)
+        sent = proxy.note_write_sent(entity_id) if proxy is not None else None
         reply = await self.send_write(write, prepare=None if cached is not None else read_then_post)
 
-        if proxy is not None:
-            proxy.note_own_write(entity_id, reply)
+        if proxy is not None and sent is not None:
+            proxy.note_own_write(entity_id, reply, sent)
         self.logger.debug(
             "set_state wrote %s",
             entity_id,
