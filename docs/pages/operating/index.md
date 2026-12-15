@@ -8,6 +8,10 @@ The defaults cover typical deployments — nothing here is required reading befo
 
 Hassette talks to Home Assistant over a WebSocket — a persistent connection that lets HA push events instantly instead of being polled. That connection drops whenever HA restarts, the Supervisor restarts, or the network blips. Hassette never exits because Home Assistant is unreachable. [`WebsocketService`][hassette.core.websocket_service.WebsocketService], the framework component that owns the HA connection, retries in place until HA answers again. Apps never call it directly.
 
+### Starting while Home Assistant is down
+
+Hassette starts even when Home Assistant is unreachable. The web UI and health endpoints come up, and the connection retries on the schedule below. No app initializes until the first connection succeeds and the state cache holds a full snapshot. [`/api/health`](../web-ui/health-endpoints.md) reports `starting` until that first connection. Each failure summary logs at ERROR with a hint to check [`base_url`](../core-concepts/configuration/index.md#home-assistant-url), so a mistyped URL shows up in the log rather than as an exit. Both resolved Home Assistant URLs are logged at startup, before the first attempt.
+
 ### How fast Hassette reconnects
 
 After a failure, the next attempt comes in about 1 second, then 2, then 4. From then on Hassette tries every 5 seconds until HA answers. Each delay varies randomly by up to 20% (jitter), so many clients restarting together don't all retry at the same instant. A typical HA restart (20–60 seconds) is back within about 5 seconds of HA listening again.
@@ -18,13 +22,13 @@ These timings are fixed. No `hassette.toml` setting changes them.
 
 ### Failures a retry can't fix
 
-Some failures repeat identically until something outside Hassette changes. Hassette retries these every 5 minutes instead of every 5 seconds, and logs an ERROR naming the cause on each attempt:
+Some failures repeat until something outside Hassette changes. Hassette retries these every 5 minutes instead of every 5 seconds, and logs an ERROR naming the cause each time:
 
-- **HTTP 401, 403, or 429 during the WebSocket handshake.** These come from a reverse proxy or web application firewall (nginx, Cloudflare, and similar) in front of HA, not from HA itself, so they only apply to proxied setups. A 429 waits for its `Retry-After` header when present, up to 30 minutes. A 404 retries on the normal schedule, because a reverse proxy answers 404 while the HA container behind it restarts.
-- **A rejected TLS certificate.** The client refuses an expired certificate, or a self-signed one while `verify_ssl` is on. Other TLS errors, such as a connection reset mid-handshake, retry on the normal schedule. Set `verify_ssl = false` under `[hassette]` in `hassette.toml` to accept a self-signed certificate. See [Authentication](../core-concepts/configuration/index.md#authentication).
-- **Oversized messages.** Hassette accepts WebSocket messages up to 16 MiB. A message over that limit closes the connection with close code 1009 (message too big). Three such closes in a row switch to the 5-minute pace. Only very large installs hit this (over roughly 35,000 entities), because the full state list is the largest message HA sends.
+- **HTTP 401, 403 or 429 during the WebSocket handshake.** A reverse proxy or firewall in front of HA sends these, not HA itself. A 429 waits for its `Retry-After` header when present, up to 30 minutes. A 404 retries on the normal schedule, since a proxy answers 404 while HA restarts.
+- **A rejected TLS certificate**, such as an expired one, or a self-signed one while `verify_ssl` is on. Other TLS errors retry on the normal schedule. Setting `verify_ssl = false` under `[hassette]` accepts a self-signed certificate (see [Authentication](../core-concepts/configuration/index.md#authentication)).
+- **Three oversized messages in a row.** A message over 16 MiB closes the connection with close code 1009. Only installs over roughly 35,000 entities hit this, since the full state list is HA's largest message.
 
-The slower pace keeps Hassette under the default ban threshold of fail2ban (a tool that blocks IP addresses after repeated failed requests), and stops a too-large state list from being serialized every few seconds. After the cause is fixed upstream, the next attempt connects. That attempt runs after the current delay: 5 minutes, or the `Retry-After` of a 429 (capped at 30 minutes).
+The slower pace stays under fail2ban's default ban threshold. Once the cause is fixed upstream, the next scheduled attempt connects.
 
 ### Rejected access token
 
@@ -62,7 +66,7 @@ WARNING  Home Assistant at ws://homeassistant:8123/api/websocket still unreachab
 INFO     Reconnected to Home Assistant at ws://homeassistant:8123/api/websocket after 7m12s
 ```
 
-The "still unreachable" summary repeats every 5 minutes. Individual attempts log at DEBUG. The summary logs at ERROR instead of WARNING when the same unexpected error keeps recurring. Until Hassette has connected at least once, the first failure and each summary also log at ERROR, with a hint to check `base_url`. A mistyped URL shows up this way rather than as an exit.
+The "still unreachable" summary repeats every 5 minutes. Individual attempts log at DEBUG. The summary logs at ERROR instead of WARNING when the same unexpected error keeps recurring. Until Hassette has connected at least once, the first failure and each summary also log at ERROR, with a hint to check `base_url`.
 
 A link that keeps dropping within 2 minutes of connecting logs its reconnects at DEBUG, and the 5-minute summary counts them ("N connections dropped within 120s"). A drop logs only the "Lost connection" WARNING. There is no separate "Disconnected from Home Assistant" INFO line.
 
@@ -113,21 +117,17 @@ When a bus handler or scheduled-job handler raises an unhandled exception, Hasse
 
 The telemetry database records the invocation with `status='error'`, including the exception type, message, and traceback. The Handlers tab in the monitoring UI surfaces these records.
 
-The log line for a bus handler failure:
+The failure logs as one ERROR with its traceback. A note at the end of the traceback names the handler:
 
 ```
-Handler error (topic=<topic>, handler=<listener>, exec=<execution_id>)
+<owner> failed: <ExceptionType>: <message>
 <traceback>
+in handler <listener> (topic=<topic>, exec=<execution_id>)
 ```
 
-The log line for a scheduler job failure:
+A failed job ends with `in job '<name>' (job_db_id=<id>, exec=<execution_id>)` instead.
 
-```
-Job error (job_db_id=<id>, exec=<execution_id>)
-<traceback>
-```
-
-Registered error handlers on subscriptions or scheduled jobs fire after Hassette logs the exception. `bus.on_error()` and `scheduler.on_error()` register an app-wide handler, and `on_error=` sets one per subscription or job. A bus error handler receives one argument, a [`BusErrorContext`][hassette.bus.error_context.BusErrorContext]. A scheduler error handler receives a [`SchedulerErrorContext`][hassette.scheduler.error_context.SchedulerErrorContext]. Both carry the exception and its formatted traceback. The bus context adds the topic, listener name, and event; the scheduler context adds the job name and arguments. [Bus error handling](../core-concepts/bus/methods.md#error-handling) and [scheduler error handling](../core-concepts/scheduler/management.md#handle-errors) list every field and show both registration forms. Error handlers are the right place for alerting integrations, recovery logic, or additional context recording. The error handler itself is subject to a timeout (`lifecycle.error_handler_timeout_seconds`, default 5s) and is not re-raised if it raises.
+Error handlers run after Hassette logs the exception. `bus.on_error()` and `scheduler.on_error()` register one for the whole app, and `on_error=` sets one per subscription or job. Each receives a context object carrying the exception and its traceback. [Bus error handling](../core-concepts/bus/methods.md#error-handling) and [scheduler error handling](../core-concepts/scheduler/management.md#handle-errors) list its fields. An error handler gets `lifecycle.error_handler_timeout_seconds` (default 5s), and an exception it raises is not re-raised.
 
 ## Timeouts
 
@@ -154,22 +154,17 @@ Both keys accept only a positive number of seconds, so `hassette.toml` can't tur
 
 ### Limitations
 
-**Synchronous handlers.** A synchronous (non-`async`) handler runs in a dedicated thread pool. When its timeout fires, the caller unblocks and the invocation is recorded as `timed_out` — but the thread keeps running until it returns naturally. Python cannot forcibly stop a running thread mid-call. The thread holds its pool slot until it completes; if enough threads stall simultaneously, the pool fills and new sync work queues up. At shutdown, Hassette interrupts any threads still alive after the join budget using `SystemExit` — so sync workers do stop at process teardown, within the configured budget.
-
-!!! warning "Shutdown interruption runs `finally` blocks — not proof of clean completion"
-    When a sync worker is interrupted at shutdown, Python unwinds its stack normally: every `finally` block and context-manager `__exit__` runs before the thread dies. A `finally` that commits a database write or flushes a file will execute, but the handler did not complete cleanly — only part of its work ran. Do not treat `finally` execution as confirmation that a sync handler finished successfully.
-
-**Pool saturation.** When all workers in the sync-handler pool are blocked, new sync work queues up and no sync handlers or jobs fire until a slot opens. Hassette logs a rate-limited WARNING as the pool approaches its ceiling (default: 75% occupied, at most once every 30s — both configurable). The recourse is to raise `lifecycle.sync_executor_max_workers`, fix the slow handler, or convert it to `async`. See [Sync-handler pool configuration](#sync-handler-pool) below.
+**Synchronous handlers.** A timed-out sync handler is recorded as `timed_out`, but its thread keeps running until the call returns. Python can't stop a running thread, so the thread holds its [pool](#sync-handler-pool) slot meanwhile. Making long-running work `async` lets the timeout stop it.
 
 **Catching cancellation internally.** When the deadline fires, Hassette cancels the handler, which raises `asyncio.CancelledError` inside it. A handler that swallows `CancelledError` keeps running, and the record shows `status='success'`. A bare `except:` or `except BaseException:` swallows it too. Handlers that catch these re-raise `CancelledError` so the timeout takes effect. Catching `TimeoutError` doesn't interfere with the timeout.
 
 **`TimeoutError` raised by your own code.** Only Hassette's own deadline expiring records `timed_out`. A `TimeoutError` that your handler or job raises itself — from `bus.wait_for`, an HTTP client timeout, or `asyncio.timeout()` in your code — is recorded as `error` with a traceback, like any other exception.
 
-**`lifecycle.run_sync_timeout_seconds`** (default: 6s) is a separate timeout that applies to calls made from synchronous (non-async) contexts into Hassette's event loop via `task_bucket.run_sync()`. This timeout is not related to handler execution. It governs blocking calls made from threads outside the event loop.
+`lifecycle.run_sync_timeout_seconds` (default 6s) is unrelated to handlers. It bounds calls from threads outside the event loop into it via `task_bucket.run_sync()`.
 
 ### Sync-handler pool
 
-Sync handlers, sync jobs, and App sync lifecycle hooks run on a dedicated thread pool owned by Hassette. The pool is separate from the framework's internal thread pool (used by logging and the database), so slow sync handlers cannot starve framework internals.
+Sync handlers, sync jobs, and `AppSync` lifecycle hooks run on a thread pool separate from the framework's own, so slow sync handlers can't starve logging or the database. When every worker is blocked, new sync work queues and no sync handler or job fires until a slot opens. Raising the pool size, fixing the slow handler, or converting it to `async` clears the backlog.
 
 `[hassette.lifecycle]` fields control the pool and its saturation WARNING:
 
@@ -179,9 +174,9 @@ Sync handlers, sync jobs, and App sync lifecycle hooks run on a dedicated thread
 | `sync_executor_saturation_warn_threshold` | `0.75` | Fraction of the pool that must be occupied before the saturation WARNING fires. |
 | `sync_executor_saturation_warn_rate_limit_seconds` | `30.0` | Minimum seconds between repeated saturation WARNINGs. |
 
-When the pool nears its ceiling (≥ `sync_executor_saturation_warn_threshold`, 75% by default), Hassette logs a rate-limited WARNING at most once every `sync_executor_saturation_warn_rate_limit_seconds` (30s by default). The WARNING fires on submission and from a periodic background probe, so it appears even when the pool is fully starved and no new work is being submitted. A lower threshold provides earlier headroom alerts on quiet instances. A higher rate-limit window reduces repeated WARNINGs on busy instances that operate near the ceiling by design.
+The WARNING also fires from a periodic probe, so it appears even when a starved pool receives no new work.
 
-At shutdown, Hassette joins workers for up to 10 seconds (`SYNC_EXECUTOR_JOIN_TIMEOUT_SECONDS`). Threads still alive after the join attempt receive `SystemExit`. That is best-effort: C-blocked threads such as `time.sleep()` or native I/O can't be interrupted at the Python level. A thread that survives the join is logged at ERROR, and Hassette exits without waiting for it (see [How shutdown is bounded](#how-shutdown-is-bounded)).
+At shutdown, Hassette joins workers for up to 10 seconds, then raises `SystemExit` in any thread still alive. That thread runs its `finally` blocks as it unwinds, so a `finally` that ran doesn't prove the handler finished. A thread blocked in C code, such as `time.sleep()`, can't be interrupted. Hassette logs it at ERROR and exits without waiting (see [How shutdown is bounded](#how-shutdown-is-bounded)).
 
 ## Startup and Shutdown Timeouts
 
