@@ -77,7 +77,7 @@ jobs:
                   persist-credentials: false
 
             - name: Install prek
-              uses: j178/prek-action@5337cb91e0fa35a7ff31b9ca345126d8bbbcdf16 # v2
+              uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
               with:
                   install-only: true
 
@@ -115,7 +115,7 @@ jobs:
             - run: uv sync
 
             - name: Install prek
-              uses: j178/prek-action@5337cb91e0fa35a7ff31b9ca345126d8bbbcdf16 # v2
+              uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
               with:
                   install-only: true
 
@@ -175,7 +175,7 @@ jobs:
               uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
 
             - name: Install prek
-              uses: j178/prek-action@5337cb91e0fa35a7ff31b9ca345126d8bbbcdf16 # v2
+              uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
               with:
                   install-only: true
 
