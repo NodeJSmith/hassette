@@ -235,21 +235,25 @@ async def test_body_copied_methods_are_sync():
     coroutines to suppress RuntimeWarning: coroutine was never awaited.
 
     Body-copied methods (keep in sync with the generator's output):
-    call_service, entity_exists, fire_event, get_entity, get_entity_or_none,
+    call_service, delete_entity, entity_exists, fire_event, get_entity, get_entity_or_none,
     get_attribute, get_notify_services, get_state, get_state_or_none, get_state_raw,
     get_state_value, get_states, get_states_raw, notify,
     set_state, toggle, turn_off, turn_on
     """
-    # Seed both a sensor (for get_state-style calls) and a light (for get_entity
-    # calls that require a real BaseEntity subclass).
+    # Seed a sensor (for get_state-style calls), a light (for get_entity calls that
+    # require a real BaseEntity subclass), and a switch for delete_entity to remove.
     sensor_state = make_state_dict(entity_id="sensor.test", state="on", attributes={})
     light_state = make_state_dict(entity_id="light.test", state="on", attributes={"brightness": 200})
-    api = make_recording_api(states={"sensor.test": sensor_state, "light.test": light_state})
+    switch_state = make_state_dict(entity_id="switch.doomed", state="off", attributes={})
+    api = make_recording_api(
+        states={"sensor.test": sensor_state, "light.test": light_state, "switch.doomed": switch_state}
+    )
     facade = api.sync
 
     # Each entry is (method_name, positional_args, keyword_args)
     invocations: list[tuple[str, tuple, dict]] = [
         ("call_service", ("light", "turn_on"), {}),
+        ("delete_entity", ("switch.doomed",), {}),
         ("entity_exists", ("sensor.test",), {}),
         ("fire_event", ("custom_event",), {}),
         ("get_attribute", ("sensor.test", "friendly_name"), {}),

@@ -405,8 +405,6 @@ class RecordingHelperClient:
     def _delete_helper(self, record_type: type, method_name: str, helper_id: str) -> None:
         """Generic delete helper — records an ApiCall and removes the stored record.
 
-        Dispatches via ``RECORD_TYPE_TO_DOMAIN`` to determine the domain.
-
         Args:
             record_type: The Record class.
             method_name: The API method name to record (e.g. ``"delete_input_boolean"``).
@@ -793,8 +791,10 @@ class RecordingApi(Resource):
         not_implemented("rest_request")
 
     async def delete_entity(self, entity_id: str) -> None:
-        """Not implemented — raises NotImplementedError."""
-        not_implemented("delete_entity")
+        """Record the call and drop the seeded entity; raises EntityNotFoundError (HA's 404) if it isn't seeded."""
+        self._record_call(ApiCall(method="delete_entity", args=(entity_id,), kwargs={"entity_id": entity_id}))
+        if self._state_proxy.states.pop(entity_id, None) is None:
+            raise EntityNotFoundError(f"Entity '{entity_id}' not found in StateProxy (not seeded).")
 
     @classmethod
     def _validate_recorded_method(cls, method: str) -> None:
