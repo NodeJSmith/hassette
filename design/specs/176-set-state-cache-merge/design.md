@@ -1,7 +1,7 @@
 # Design: set_state merges from the state cache
 
 **Date:** 2026-12-14
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4814
 **Prior art:** design/research/2026-12-14-set-state-cache-merge/prior-art.md
@@ -118,7 +118,7 @@ Out of scope: helper `update`'s read, a `replace=` opt-out, any per-entity locki
 
 - [x] Implementation and tests committed
 - [x] Docs (`methods.md`, `index.md`, the `set_state` docstring and its generated sync facades; persona and accuracy reviews run, one accuracy fix applied)
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - The FRESH check lives in a new `StateProxy.get_fresh_state(entity_id)`, not in `_set_state`: the module-boundary hook forbids `hassette.api` importing `hassette.core` at runtime, so `_set_state` can't compare against `StateCacheFreshness`. It returns None when the cache isn't FRESH or misses, and never raises (so UNAVAILABLE takes the GET, per D3).
