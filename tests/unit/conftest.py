@@ -29,8 +29,8 @@ from hassette import context
 from hassette.api.api import Api
 from hassette.clock import Clock
 from hassette.config import HassetteConfig
+from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness
-from hassette.core.state_proxy_write_hints import WriteReplyOutcome
 from hassette.core.sync_executor import SyncExecutor
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.exceptions import EntityNotFoundError, HassetteForgottenAwaitWarning
@@ -52,6 +52,7 @@ from hassette.testing.config import TEST_TOKEN
 from tests.support.factories import make_mock_parent
 from tests.support.helpers import use_instance_clock
 from tests.support.log_factories import RecordingLogCaptureHandler
+from tests.support.mock_hassette import make_mock_hassette
 
 if TYPE_CHECKING:
     from contextvars import Token
@@ -144,13 +145,14 @@ def make_api() -> Api:
     - ws_send_json     → returns None
     - rest_request     → ``rest_by_method``: a GET raises EntityNotFoundError (set_state sees no
       existing entity); a POST or DELETE returns a mock response whose JSON is a full HA state
-    - the state proxy  → a ``StubStateProxy`` (``stub_state_proxy(api)``): FRESH and empty, so set_state
+    - the state proxy  → a real ``StateProxy`` (``api_state_proxy(api)``): FRESH and empty, so set_state
       misses the cache and takes its GET path unless a test seeds it
     """
     hassette_mock = MagicMock()
     hassette_mock.config.logging.api = "INFO"
     hassette_mock.config.forgotten_await_behavior = None
-    proxy = StubStateProxy()
+    proxy = StateProxy(make_mock_hassette(sealed=False), parent=None)
+    proxy._cache_freshness = StateCacheFreshness.FRESH
     hassette_mock.state_proxy = proxy
     hassette_mock.try_state_proxy = MagicMock(return_value=proxy)
 
@@ -178,24 +180,9 @@ def json_response(body: Any) -> AsyncMock:
     return response
 
 
-class StubStateProxy:
-    """``make_api``'s stand-in for ``StateProxy``: a cache read a test controls and recorded cache writes."""
-
-    def __init__(self) -> None:
-        self.cache_freshness = StateCacheFreshness.FRESH
-        self.states: dict[str, Any] = {}
-        self.store_write_reply = AsyncMock(return_value=WriteReplyOutcome.STORED)
-        self.evict_deleted_entity = AsyncMock(return_value=True)
-
-    def get_fresh_state(self, entity_id: str) -> Any:
-        if self.cache_freshness != StateCacheFreshness.FRESH:
-            return None
-        return self.states.get(entity_id)
-
-
-def stub_state_proxy(api: Api) -> StubStateProxy:
-    """Return the ``StubStateProxy`` that ``make_api()`` installed on ``api``."""
-    return cast("StubStateProxy", api.hassette.state_proxy)
+def api_state_proxy(api: Api) -> StateProxy:
+    """Return the real ``StateProxy`` that ``make_api()`` installed on ``api``."""
+    return api.hassette.state_proxy
 
 
 def rest_by_method(*, get: object = None, post: object = None, delete: object = None) -> AsyncMock:

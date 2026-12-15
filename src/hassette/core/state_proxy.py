@@ -77,6 +77,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         """
         super().__init__(hassette, parent=parent)
         self.states = {}
+        self._own_write_marks = {}
         self.lock = FairAsyncRLock()
         self.scheduler = self.add_child(Scheduler)
         self.accepting_state_changes = False
@@ -236,6 +237,7 @@ class StateProxy(StateProxyWriteHints, Resource):
 
         async with self.lock:
             self.states = {}
+            self._own_write_marks = {}
 
     def get_state(self, entity_id: str) -> "HassStateDict | None":
         """Get the current cached state for an entity.
@@ -353,6 +355,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         self.logger.debug("State changed event for %s", entity_id)
         async with self.lock:
             if new_state_dict is None:
+                self._own_write_marks.pop(entity_id, None)
                 if entity_id in self.states:
                     self.states.pop(entity_id)
                     self._append_journal_operation(entity_id, None, event_generation)

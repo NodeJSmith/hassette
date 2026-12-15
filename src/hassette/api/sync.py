@@ -557,7 +557,9 @@ class ApiSyncFacade(Resource):
         Home Assistant replaces the whole attribute set on a write, so the current attributes are merged in first.
         They come from the state cache when it is fresh and holds the entity, and from a read of the entity
         otherwise. The cache lags changes made elsewhere until their ``state_changed`` event arrives, so a merge in
-        that window overwrites them. After a successful write to a fresh cache, the cache holds Home Assistant's reply.
+        that window overwrites them. A write made before the previous write's ``state_changed`` event has arrived
+        reads the entity from Home Assistant first, and the reply is not stored in the cache: ``self.states`` shows
+        a write only once its event lands.
 
         Args:
             entity_id: The ID of the entity to set the state for.

@@ -323,7 +323,9 @@ class ApiEntityDataMixin:
         Home Assistant replaces the whole attribute set on a write, so the current attributes are merged in first.
         They come from the state cache when it is fresh and holds the entity, and from a read of the entity
         otherwise. The cache lags changes made elsewhere until their ``state_changed`` event arrives, so a merge in
-        that window overwrites them. After a successful write to a fresh cache, the cache holds Home Assistant's reply.
+        that window overwrites them. A write made before the previous write's ``state_changed`` event has arrived
+        reads the entity from Home Assistant first, and the reply is not stored in the cache: ``self.states`` shows
+        a write only once its event lands.
 
         Args:
             entity_id: The ID of the entity to set the state for.
@@ -388,7 +390,8 @@ class ApiEntityDataMixin:
         # arrived, and a stale cache may lack attributes that changed while the connection was down.
         reply = await self.send_write(write, prepare=None if cached is not None else read_then_post)
 
-        write_back = await proxy.store_write_reply(entity_id, reply) if proxy is not None else None
+        if proxy is not None:
+            proxy.note_own_write(entity_id, reply)
         self.logger.debug(
             "set_state wrote %s",
             entity_id,
@@ -396,7 +399,6 @@ class ApiEntityDataMixin:
                 "entity_id": entity_id,
                 "cache_hit": cached is not None,
                 "cache_freshness": freshness,
-                "write_back": write_back,
             },
         )
         return reply

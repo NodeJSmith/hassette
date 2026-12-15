@@ -136,3 +136,13 @@ Out of scope: helper `update`'s read, a `replace=` opt-out, any per-entity locki
 - `store_write_reply` takes `entity_id` from `_set_state` and treats a non-dict reply or one without a parsable `last_updated` as `MALFORMED`, logged at WARNING (findings 6 and 8). A cancellation during its lock wait still raises after HA applied the write.
 - An `immediate=True` listener registered between a `set_state` and its echo can fire twice: accepted, recorded as KI-001 in `known-issues.md` (finding 9).
 - New tests pin back-to-back writes through a real StateProxy, delete-then-set, the echo replacing a stored reply, and a poll sync committing an older fetch over a stored reply (findings 2 and 7).
+
+## Addendum
+
+### 2026-12-15: the reply write-back is replaced by an own-write high-water guard
+
+PR review (CodeRabbit) found two races that come from the write-back being a second, unordered writer of the cache beside `state_changed` events. In a burst, write A's reply and write B's reply are stored, then A's delayed echo (applied unconditionally by `apply_state_change`) steps the cache back, and a third write merges from the rolled-back entry and drops B's keys. A `set_state` reply arriving after `delete_entity`'s eviction was stored over the absent entry, so a later `set_state` merged the deleted entity's attributes.
+
+The convergence decision removed the write-back (`store_write_reply` and its outcomes). `state_changed` events, synchronization commits, seeds and shutdown are again the cache's only writers of entity state. In its place `StateProxy.note_own_write(entity_id, reply)` records the reply's `last_updated` as a per-entity high-water mark, and `get_fresh_state` reports a miss while the cached entry is older than the mark, so `_set_state` takes its GET path until the write's event lands. `evict_deleted_entity` also clears the mark. A malformed reply still logs a WARNING and records nothing.
+
+KI-001 (an `immediate=True` listener firing twice) and both race limitations go away, since the cache no longer shows a write before its event. Remaining limitations: `self.states` shows a write only once its event lands (as before this spec), and a merge can overwrite another writer's change whose event hasn't arrived.

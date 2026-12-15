@@ -2,7 +2,9 @@
 
 A FRESH cache hit merges from the state cache and sends one POST. A miss, a cache that isn't FRESH, or no
 state proxy at all reads the entity once with a suppressed GET; a 404 there means no current attributes, and
-the POST creates the entity. Every successful POST hands Home Assistant's reply to the proxy's write-back.
+the POST creates the entity. A successful POST records its reply's ``last_updated`` as an own-write mark, so a
+following write reads the entity again until the cache has applied the first write's ``state_changed`` event.
+The reply itself is never stored in the cache.
 """
 
 from http import HTTPStatus
@@ -12,15 +14,18 @@ from unittest.mock import AsyncMock, MagicMock, call
 import pytest
 
 from hassette.api.api import Api
-from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.exceptions import EntityNotFoundError
 from hassette.testing import make_state_dict
-from tests.support.mock_hassette import make_mock_hassette
-from tests.unit.conftest import as_async_mock, json_response, make_api, rest_by_method, stub_state_proxy
+from tests.unit.conftest import api_state_proxy, as_async_mock, json_response, make_api, rest_by_method
 
 if TYPE_CHECKING:
     from hassette.events import HassStateDict
+
+
+T0 = "2024-01-01T00:00:00+00:00"
+T1 = "2024-01-01T00:00:01+00:00"
+T2 = "2024-01-01T00:00:02+00:00"
 
 
 def expected_get_then_post(attributes: dict[str, Any]) -> list[Any]:
@@ -38,6 +43,13 @@ async def set_state_answering_get(api: Api, attributes: dict[str, Any], *, get: 
     return as_async_mock(api.rest_request).await_args_list
 
 
+def seed(api: Api, state: dict[str, Any]) -> "HassStateDict":
+    """Put ``state`` in the api's state cache, as an applied ``state_changed`` event would."""
+    entry = cast("HassStateDict", state)
+    api_state_proxy(api).states[entry["entity_id"]] = entry
+    return entry
+
+
 def on_reply() -> AsyncMock:
     """A POST response carrying ``sensor.test`` turned on."""
     return json_response(make_state_dict("sensor.test", "on"))
@@ -45,9 +57,8 @@ def on_reply() -> AsyncMock:
 
 async def test_fresh_cache_hit_merges_from_the_cache_with_one_post() -> None:
     api = make_api()
-    proxy = stub_state_proxy(api)
-    cached = make_state_dict("sensor.test", "off", attributes={"a": 1, "b": 2})
-    proxy.states["sensor.test"] = cached
+    proxy = api_state_proxy(api)
+    cached = seed(api, make_state_dict("sensor.test", "off", attributes={"a": 1, "b": 2}))
     reply = make_state_dict("sensor.test", "on", attributes={"a": 9, "b": 2})
     api.rest_request = rest_by_method(post=json_response(reply))
 
@@ -58,7 +69,7 @@ async def test_fresh_cache_hit_merges_from_the_cache_with_one_post() -> None:
     ]
     assert result == reply
     assert cached["attributes"] == {"a": 1, "b": 2}, "the merge must not mutate the cache's dict"
-    proxy.store_write_reply.assert_awaited_once_with("sensor.test", reply)
+    assert proxy.states["sensor.test"] is cached, "the reply is not stored in the cache"
 
 
 async def test_cache_miss_posts_only_caller_attributes_after_a_404() -> None:
@@ -84,38 +95,37 @@ async def test_cache_miss_merges_with_the_entity_read_once() -> None:
 async def test_cache_that_is_not_fresh_is_not_merged_from(freshness: StateCacheFreshness) -> None:
     """A stale cached entry is ignored: the GET's attributes are merged, not the cache's."""
     api = make_api()
-    proxy = stub_state_proxy(api)
-    proxy.cache_freshness = freshness
-    proxy.states["sensor.test"] = make_state_dict("sensor.test", "off", attributes={"old": True})
+    api_state_proxy(api)._cache_freshness = freshness
+    seed(api, make_state_dict("sensor.test", "off", attributes={"old": True}))
     get_resp = json_response(make_state_dict("sensor.test", "off", attributes={"new": True}))
     requests = await set_state_answering_get(api, {"a": 1}, get=get_resp)
 
     assert requests == expected_get_then_post({"new": True, "a": 1})
 
 
-async def test_reply_from_the_get_path_is_written_back() -> None:
+async def test_reply_is_not_stored_in_the_cache() -> None:
     api = make_api()
     reply = make_state_dict("sensor.test", "on", attributes={"a": 1})
     api.rest_request = rest_by_method(get=EntityNotFoundError("gone"), post=json_response(reply))
 
     await api.set_state("sensor.test", "on", {"a": 1})
 
-    stub_state_proxy(api).store_write_reply.assert_awaited_once_with("sensor.test", reply)
+    assert "sensor.test" not in api_state_proxy(api).states
 
 
-async def test_failed_post_writes_nothing_back() -> None:
+async def test_failed_post_records_no_own_write() -> None:
+    """A write that failed leaves no mark, so the cached entry still answers the next write."""
     api = make_api()
-    proxy = stub_state_proxy(api)
-    proxy.states["sensor.test"] = make_state_dict("sensor.test", "off")
+    cached = seed(api, make_state_dict("sensor.test", "off", last_updated=T0))
     api.rest_request = rest_by_method(post=RuntimeError("boom"))
 
     with pytest.raises(RuntimeError, match="boom"):
         await api.set_state("sensor.test", "on")
 
-    proxy.store_write_reply.assert_not_awaited()
+    assert api_state_proxy(api).get_fresh_state("sensor.test") is cached
 
 
-async def test_without_a_state_proxy_the_entity_is_read_and_nothing_is_written_back() -> None:
+async def test_without_a_state_proxy_the_entity_is_read_and_no_write_is_noted() -> None:
     api = make_api()
     cast("MagicMock", api.hassette.try_state_proxy).return_value = None
     requests = await set_state_answering_get(api, {"a": 1}, get=EntityNotFoundError("gone"))
@@ -123,47 +133,57 @@ async def test_without_a_state_proxy_the_entity_is_read_and_nothing_is_written_b
     assert [c.args[0] for c in requests] == ["GET", "POST"]
 
 
-def fresh_state_proxy(api_hassette: Any) -> StateProxy:
-    """A real StateProxy with a FRESH, empty cache, wired as ``api_hassette``'s state proxy."""
-    proxy = StateProxy(make_mock_hassette(sealed=False), parent=None)
-    proxy._cache_freshness = StateCacheFreshness.FRESH
-    cast("MagicMock", api_hassette.try_state_proxy).return_value = proxy
-    return proxy
-
-
-async def test_back_to_back_writes_keep_attributes_before_the_echo() -> None:
-    """The second write merges over the first one's stored reply, with no state_changed event applied between."""
-    api = make_api()
-    proxy = fresh_state_proxy(api.hassette)
-    proxy.states["sensor.test"] = cast(
-        "HassStateDict", make_state_dict("sensor.test", "off", attributes={}, last_updated="2024-01-01T00:00:00+00:00")
-    )
-    replies = iter(
-        [
-            make_state_dict("sensor.test", "on", attributes={"a": 1, "b": 2}, last_updated="2024-01-01T00:00:01+00:00"),
-            make_state_dict("sensor.test", "on", attributes={"a": 9, "b": 2}, last_updated="2024-01-01T00:00:02+00:00"),
-        ]
-    )
+def serve_writes(replies: list[dict[str, Any]], *, get: dict[str, Any] | None = None) -> AsyncMock:
+    """A ``rest_request`` mock: each POST answers the next of ``replies``; a GET answers ``get`` (404 if None)."""
+    queue = iter(replies)
 
     async def respond(method: str, *_args: Any, **_kwargs: Any) -> AsyncMock:
-        assert method == "POST", "a fresh cache hit must not read the entity"
-        return json_response(next(replies))
+        if method == "POST":
+            return json_response(next(queue))
+        if get is None:
+            raise EntityNotFoundError("gone")
+        return json_response(get)
 
-    api.rest_request = AsyncMock(side_effect=respond)
+    return AsyncMock(side_effect=respond)
+
+
+FIRST_REPLY = make_state_dict("sensor.test", "on", attributes={"a": 1, "b": 2}, last_updated=T1)
+SECOND_REPLY = make_state_dict("sensor.test", "on", attributes={"a": 9, "b": 2}, last_updated=T2)
+
+
+async def test_back_to_back_writes_read_the_entity_before_the_first_event_lands() -> None:
+    """The cached entry predates the first write's reply, so the second write GETs rather than losing ``b``."""
+    api = make_api()
+    seed(api, make_state_dict("sensor.test", "off", attributes={}, last_updated=T0))
+    api.rest_request = serve_writes([FIRST_REPLY, SECOND_REPLY], get=FIRST_REPLY)
 
     await api.set_state("sensor.test", "on", {"a": 1, "b": 2})
     await api.set_state("sensor.test", "on", {"a": 9})
 
-    second_post = as_async_mock(api.rest_request).await_args_list[1]
-    assert second_post.kwargs["data"]["attributes"] == {"a": 9, "b": 2}
+    requests = as_async_mock(api.rest_request).await_args_list
+    assert [c.args[0] for c in requests] == ["POST", "GET", "POST"]
+    assert requests[2].kwargs["data"]["attributes"] == {"a": 9, "b": 2}
 
 
-async def test_delete_then_set_state_does_not_merge_the_deleted_attributes() -> None:
+async def test_write_after_the_event_lands_skips_the_read() -> None:
+    """Once the cache holds an entry as new as the last reply, the next write is one POST again."""
     api = make_api()
-    proxy = fresh_state_proxy(api.hassette)
-    proxy.states["sensor.test"] = cast(
-        "HassStateDict", make_state_dict("sensor.test", "on", attributes={"stale": True})
-    )
+    seed(api, make_state_dict("sensor.test", "off", attributes={}, last_updated=T0))
+    api.rest_request = serve_writes([FIRST_REPLY, SECOND_REPLY])
+
+    await api.set_state("sensor.test", "on", {"a": 1, "b": 2})
+    seed(api, FIRST_REPLY)  # the first write's state_changed event is applied
+    await api.set_state("sensor.test", "on", {"a": 9})
+
+    requests = as_async_mock(api.rest_request).await_args_list
+    assert [c.args[0] for c in requests] == ["POST", "POST"]
+    assert requests[1].kwargs["data"]["attributes"] == {"a": 9, "b": 2}
+
+
+async def test_delete_then_a_late_reply_leaves_no_entry_and_the_next_write_reads() -> None:
+    api = make_api()
+    proxy = api_state_proxy(api)
+    seed(api, make_state_dict("sensor.test", "on", attributes={"stale": True}, last_updated=T0))
     api.rest_request = rest_by_method(
         delete=MagicMock(status=HTTPStatus.NO_CONTENT),
         get=EntityNotFoundError("gone"),
@@ -171,8 +191,10 @@ async def test_delete_then_set_state_does_not_merge_the_deleted_attributes() -> 
     )
 
     await api.delete_entity("sensor.test")
+    proxy.note_own_write("sensor.test", FIRST_REPLY)  # a set_state reply that was in flight during the delete
     await api.set_state("sensor.test", "on", {"a": 1})
 
+    assert "sensor.test" not in proxy.states
     assert as_async_mock(api.rest_request).await_args_list == [
         call("DELETE", "states/sensor.test", data=None),
         *expected_get_then_post({"a": 1}),
@@ -181,12 +203,13 @@ async def test_delete_then_set_state_does_not_merge_the_deleted_attributes() -> 
 
 async def test_delete_with_a_non_204_status_leaves_the_cache_alone() -> None:
     api = make_api()
+    cached = seed(api, make_state_dict("sensor.test", "on"))
     api.rest_request = rest_by_method(delete=MagicMock(status=HTTPStatus.OK, reason="OK"))
 
     with pytest.raises(RuntimeError):
         await api.delete_entity("sensor.test")
 
-    stub_state_proxy(api).evict_deleted_entity.assert_not_awaited()
+    assert api_state_proxy(api).states["sensor.test"] is cached
 
 
 async def test_delete_without_a_state_proxy_succeeds() -> None:

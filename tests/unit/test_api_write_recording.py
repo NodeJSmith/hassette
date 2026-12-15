@@ -7,7 +7,7 @@ maps to, not the SQL.
 
 import asyncio
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -36,7 +36,10 @@ from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.testing import make_light_state_dict, make_state_dict
 from tests.support.factories import make_app, make_sync_executor
 from tests.support.mock_hassette import make_mock_hassette
-from tests.unit.conftest import json_response, make_api, rest_by_method, stub_state_proxy
+from tests.unit.conftest import api_state_proxy, json_response, make_api, rest_by_method
+
+if TYPE_CHECKING:
+    from hassette.events import HassStateDict
 
 APP_KEY = "porch"
 INSTANCE = "main"
@@ -572,7 +575,9 @@ class TestRestOwnership:
         self, rec: Recorded, post: BaseException | None, expected: tuple[str, str | None]
     ) -> None:
         """A FRESH cache hit has no read step, and the POST's outcome is recorded the same way."""
-        stub_state_proxy(rec.api).states["sensor.x"] = make_state_dict("sensor.x", "off", attributes={"a": 1})
+        api_state_proxy(rec.api).states["sensor.x"] = cast(
+            "HassStateDict", make_state_dict("sensor.x", "off", attributes={"a": 1})
+        )
         rec.api.rest_request = rest_by_method(post=post or json_response(make_state_dict("sensor.x", "on")))
 
         if post is None:

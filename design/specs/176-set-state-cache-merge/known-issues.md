@@ -4,7 +4,7 @@ Real issues found while building this feature and intentionally left unfixed.
 
 ## KI-001: An `immediate=True` listener registered right after `set_state` can fire twice for one write
 
-Status: open
+Status: resolved — no longer applicable: the reply write-back (`store_write_reply`) was removed on 2026-12-15, so the cache gains a write only when its `state_changed` event arrives and a synthetic `immediate=True` event can no longer see the new state early.
 Recorded: 2026-12-14 (4814)
 Source: ship-challenge
 Reason not fixed now: accepted-limitation
