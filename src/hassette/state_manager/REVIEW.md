@@ -22,5 +22,5 @@ handles predicate and no-predicate paths with different exceptions
 ## Stored-Dict Identity
 `_validate_or_return_from_cache` reuses a model whenever the raw state dict is the
 same object it last converted. Does every writer of `StateProxy.states` in
-`src/hassette/core/state_proxy.py` and `src/hassette/testing/_harness.py` store a
-new dict rather than editing a stored one in place?
+`src/hassette/core/state_proxy.py`, `src/hassette/core/state_proxy_write_hints.py` and
+`src/hassette/testing/_harness.py` store a new dict rather than editing a stored one in place?
