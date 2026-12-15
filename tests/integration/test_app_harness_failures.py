@@ -178,6 +178,29 @@ async def test_an_app_task_failing_during_the_apps_stop_is_raised_on_exit() -> N
             pass
 
 
+class RaisingShutdownApp(App[FailureConfig]):
+    async def on_shutdown(self) -> None:
+        raise KeyError("shut")
+
+
+async def test_an_apps_raising_shutdown_hook_is_raised_on_a_clean_exit() -> None:
+    with pytest.raises(KeyError, match="shut") as exc_info:
+        async with AppTestHarness(RaisingShutdownApp, config={"instance_name": "raising_shutdown"}):
+            pass
+
+    assert not any("KeyError" in note for note in getattr(exc_info.value, "__notes__", [])), (
+        "the shutdown failure was reported more than once"
+    )
+
+
+async def test_when_the_body_raises_a_shutdown_hook_failure_is_attached_as_a_note() -> None:
+    with pytest.raises(AssertionError, match="body failed") as exc_info:
+        async with AppTestHarness(RaisingShutdownApp, config={"instance_name": "raising_shutdown"}):
+            raise AssertionError("body failed")
+
+    assert any("KeyError: 'shut'" in note for note in exc_info.value.__notes__)
+
+
 class ExplicitContextTaskApp(App[FailureConfig]):
     async def on_initialize(self) -> None:
         asyncio.create_task(self.fail(), context=contextvars.Context())  # noqa: RUF006 - unreferenced on purpose: only an unretrieved failure reaches the handler
