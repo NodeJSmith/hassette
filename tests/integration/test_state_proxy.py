@@ -6,9 +6,11 @@ import pytest
 
 from hassette.config.config import HassetteConfig
 from hassette.core import state_proxy_sync
-from hassette.core.state_proxy import StateProxy
+from hassette.core.state_proxy import StateProxy, WriteReplyOutcome
 from hassette.core.state_proxy_sync import StateCacheFreshness, StateSynchronizationStatus
 from hassette.exceptions import ResourceNotReadyError
+from hassette.models.states import LightState
+from hassette.state_manager.state_manager import DomainStates
 from hassette.testing import HassetteHarness, build_harness, make_full_state_change_event, make_light_state_dict
 from tests.integration.state_proxy_helpers import (
     api_mock,
@@ -18,6 +20,9 @@ from tests.integration.state_proxy_helpers import (
     with_websocket_generation,
     ws_mock,
 )
+
+OLDER = "2024-01-01T00:00:00+00:00"
+NEWER = "2024-01-01T00:00:10+00:00"
 
 # Generous bound for deterministic gate/task waits below — long enough to absorb slow CI,
 # short enough to fail fast on a genuine hang instead of stalling the suite.
@@ -754,3 +759,69 @@ async def test_harness_state_proxy_installs_no_poll_job(test_config: HassetteCon
     ) as started:
         assert started.state_proxy.accepting_state_changes
         assert started.state_proxy.poll_job is None
+
+
+async def test_write_reply_replaces_an_older_entry_and_domain_states_reads_it(state_proxy: StateProxy) -> None:
+    """A newer reply is stored as a copy, and a typed read made before it reconverts to the reply."""
+    state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on", brightness=10, last_updated=OLDER)
+    lights = DomainStates[LightState](state_proxy, LightState)
+    assert lights["light.kitchen"].attributes.brightness == 10
+    reply = cached_light_state("light.kitchen", "on", brightness=200, last_updated=NEWER)
+
+    outcome = await state_proxy.store_write_reply(reply)
+
+    assert outcome == WriteReplyOutcome.STORED
+    assert state_proxy.states["light.kitchen"] == reply
+    assert state_proxy.states["light.kitchen"] is not reply
+    assert lights["light.kitchen"].attributes.brightness == 200
+
+
+async def test_write_reply_for_an_absent_entity_is_stored(state_proxy: StateProxy) -> None:
+    reply = cached_light_state("light.new", "on", last_updated=NEWER)
+
+    assert await state_proxy.store_write_reply(reply) == WriteReplyOutcome.STORED
+    assert state_proxy.states["light.new"] == reply
+
+
+@pytest.mark.parametrize("freshness", [StateCacheFreshness.STALE, StateCacheFreshness.UNAVAILABLE])
+async def test_write_reply_is_not_stored_unless_the_cache_is_fresh(
+    state_proxy: StateProxy, freshness: StateCacheFreshness
+) -> None:
+    cached = cached_light_state("light.kitchen", "on", last_updated=OLDER)
+    state_proxy.states["light.kitchen"] = cached
+    state_proxy._cache_freshness = freshness
+
+    outcome = await state_proxy.store_write_reply(cached_light_state("light.kitchen", "off", last_updated=NEWER))
+
+    assert outcome == WriteReplyOutcome.NOT_FRESH
+    assert state_proxy.states["light.kitchen"] is cached
+
+
+@pytest.mark.parametrize("cached_updated", [NEWER, "2024-01-01T00:00:20+00:00"], ids=["same", "newer"])
+async def test_write_reply_does_not_replace_a_same_or_newer_entry(state_proxy: StateProxy, cached_updated: str) -> None:
+    cached = cached_light_state("light.kitchen", "on", last_updated=cached_updated)
+    state_proxy.states["light.kitchen"] = cached
+
+    outcome = await state_proxy.store_write_reply(cached_light_state("light.kitchen", "off", last_updated=NEWER))
+
+    assert outcome == WriteReplyOutcome.NOT_NEWER
+    assert state_proxy.states["light.kitchen"] is cached
+
+
+async def test_write_reply_without_last_updated_is_not_stored(state_proxy: StateProxy) -> None:
+    reply = cached_light_state("light.kitchen", "on")
+    del reply["last_updated"]
+
+    assert await state_proxy.store_write_reply(reply) == WriteReplyOutcome.NO_LAST_UPDATED
+    assert "light.kitchen" not in state_proxy.states
+
+
+async def test_fresh_state_reads_only_a_fresh_cache(state_proxy: StateProxy) -> None:
+    cached = cached_light_state("light.kitchen", "on")
+    state_proxy.states["light.kitchen"] = cached
+    assert state_proxy.get_fresh_state("light.kitchen") is cached
+
+    await state_proxy.on_disconnect()
+
+    assert state_proxy.get_fresh_state("light.kitchen") is None
+    assert state_proxy.get_state("light.kitchen") is cached

@@ -19,6 +19,7 @@ from hassette.utils.request_utils import format_time_param
 from hassette.utils.source_capture import capture_source_location
 
 if typing.TYPE_CHECKING:
+    import logging
     from collections.abc import Awaitable, Callable
 
     import aiohttp
@@ -39,6 +40,7 @@ class ApiEntityDataMixin:
     # Provided by Resource / Api; declared here for type narrowing within the mixin.
     hassette: "Hassette"
     parent: "Resource | None"
+    logger: "logging.Logger"
     _api_service: "ApiResource"
 
     if typing.TYPE_CHECKING:
@@ -318,17 +320,22 @@ class ApiEntityDataMixin:
 
         Must be awaited — a forgotten ``await`` is reported per ``forgotten_await_behavior`` (default: warn).
 
+        Home Assistant replaces the whole attribute set on a write, so the current attributes are merged in first.
+        They come from the state cache when it is fresh and holds the entity, and from a read of the entity
+        otherwise. The cache lags changes made elsewhere until their ``state_changed`` event arrives, so a merge in
+        that window overwrites them. After a successful write to a fresh cache, the cache holds Home Assistant's reply.
+
         Args:
             entity_id: The ID of the entity to set the state for.
             state: The new state value to set.
-            attributes: Additional attributes to set for the entity.
+            attributes: Attributes to overlay on the entity's current attributes. Keys not named are kept.
 
         Returns:
             The response from Home Assistant after setting the state.
 
         Raises:
-            CommandNotSentError: If the write was never sent, including when the read of the current attributes
-                got no answer (that read's error is the ``__cause__``).
+            CommandNotSentError: If the write was never sent, including when the entity had to be read first and
+                that read got no answer (that read's error is the ``__cause__``).
         """
         # Cheap path — see fire_event (same rationale for all api methods)
         source_location = capture_source_location()
@@ -348,30 +355,51 @@ class ApiEntityDataMixin:
     ) -> dict[str, Any]:
         """Async body for set_state."""
         entity_id = str(entity_id)
-
         attributes = attributes or {}
+
+        def post_with(current_attributes: dict[str, Any]) -> RestRequest:
+            # This client-side merge is load-bearing: HA's POST /api/states/{id} replaces the attribute set
+            # rather than merging it, so a partial write would wipe the attributes it doesn't name.
+            # See tests/system/test_api.py::test_set_state_preserves_unnamed_attributes.
+            body = {"state": state, "attributes": current_attributes | attributes}
+            return RestRequest("POST", state_path(entity_id), body=body, parse_json=True)
+
+        async def read_then_post() -> RestRequest:
+            # One suppressed GET: a missing entity (or one removed mid-call) means no current attributes,
+            # and the POST creates it. If the GET fails, the POST never runs (send_write records not_sent).
+            try:
+                response = await self.rest_request("GET", state_path(entity_id), suppress_error_message=True)
+                return post_with((await response.json()).get("attributes") or {})
+            except EntityNotFoundError:
+                return post_with({})
+
+        proxy = self.hassette.try_state_proxy()
+        freshness = proxy.cache_freshness if proxy is not None else None
+        cached = proxy.get_fresh_state(entity_id) if proxy is not None else None
+        # The write records what the caller asked for; the request sends the merged attributes.
         write = ApiWrite(
             kind="set_state",
             operation=None,
             target={"entity_id": [entity_id]},
             data={"state": state, "attributes": attributes},
+            request=post_with(cached.get("attributes") or {}) if cached is not None else None,
         )
+        # Only a fresh cache hit can skip the read: a miss may be an entity created elsewhere whose event hasn't
+        # arrived, and a stale cache may lack attributes that changed while the connection was down.
+        reply = await self.send_write(write, prepare=None if cached is not None else read_then_post)
 
-        async def merged_post() -> RestRequest:
-            # One suppressed GET: a missing entity (or one removed mid-call) means no current attributes,
-            # and the POST creates it. If the GET fails, the POST never runs (send_write records not_sent).
-            try:
-                response = await self.rest_request("GET", state_path(entity_id), suppress_error_message=True)
-                curr_attributes = (await response.json()).get("attributes") or {}
-            except EntityNotFoundError:
-                curr_attributes = {}
-            # This client-side merge is load-bearing: HA's POST /api/states/{id} replaces the attribute
-            # set rather than merging it, so a partial write would wipe the attributes it doesn't name.
-            # See tests/system/test_api.py::test_set_state_preserves_unnamed_attributes.
-            body = {"state": state, "attributes": curr_attributes | attributes}
-            return RestRequest("POST", state_path(entity_id), body=body, parse_json=True)
-
-        return await self.send_write(write, prepare=merged_post)
+        stored = await proxy.store_write_reply(reply) if proxy is not None else None
+        self.logger.debug(
+            "set_state wrote %s",
+            entity_id,
+            extra={
+                "entity_id": entity_id,
+                "cache_hit": cached is not None,
+                "cache_freshness": freshness,
+                "write_back": stored,
+            },
+        )
+        return reply
 
     async def get_camera_image(
         self,

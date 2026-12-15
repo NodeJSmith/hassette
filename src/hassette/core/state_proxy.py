@@ -1,10 +1,13 @@
 import asyncio
+import copy
 from collections.abc import Generator
+from enum import StrEnum, auto
 from itertools import count
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from fair_async_rlock import FairAsyncRLock
 from hassette_wire import LogLevel
+from whenever import Instant
 
 from hassette.core.api_resource import ApiResource
 from hassette.core.failure_report import report_when_done
@@ -29,6 +32,19 @@ from hassette.utils.service_utils import cancel_and_drain
 if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.events import HassStateDict
+
+
+class WriteReplyOutcome(StrEnum):
+    """What ``StateProxy.store_write_reply`` did with a write's reply. Skips are checked in the order listed."""
+
+    STORED = auto()
+    """Stored: the cache now holds a copy of the reply."""
+    NO_LAST_UPDATED = auto()
+    """Skipped: the reply carries no parsable ``last_updated`` to order it by."""
+    NOT_FRESH = auto()
+    """Skipped: the cache isn't FRESH, so the next synchronization owns the entry."""
+    NOT_NEWER = auto()
+    """Skipped: the cached entry's ``last_updated`` is the same as the reply's or newer."""
 
 
 class StateProxy(Resource):
@@ -255,6 +271,20 @@ class StateProxy(Resource):
         self._check_ready()
         return self.states.get(entity_id)
 
+    def get_fresh_state(self, entity_id: str) -> "HassStateDict | None":
+        """Get the cached state for an entity only while the cache is FRESH.
+
+        For callers that must not act on data the framework knows may be out of date, such as
+        ``set_state``'s attribute merge. Never raises for an unavailable cache.
+
+        Returns:
+            The cache's own dict (don't mutate it, see ``get_state``), or None when the cache isn't
+            FRESH or doesn't hold the entity.
+        """
+        if self._cache_freshness != StateCacheFreshness.FRESH:
+            return None
+        return self.states.get(entity_id)
+
     def _check_ready(self) -> None:
         if self._cache_freshness == StateCacheFreshness.UNAVAILABLE:
             raise ResourceNotReadyError(
@@ -369,6 +399,39 @@ class StateProxy(Resource):
                 self.logger.debug("Added state for %s", entity_id)
             else:
                 self.logger.debug("Updated state for %s", entity_id)
+
+    async def store_write_reply(self, state: "HassStateDict") -> WriteReplyOutcome:
+        """Store Home Assistant's reply to a successful ``set_state`` POST as the entity's cached state.
+
+        The cache's second per-entity write path, beside ``apply_state_change`` (synchronization commits and
+        shutdown replace the whole map). It exists so a ``set_state`` made right after another one on the same
+        entity merges against the first one's attributes before that write's ``state_changed`` event arrives.
+
+        It is a freshness hint, not an event: it isn't journaled and carries no generation, and no listener
+        fires from it. The entity's own event still applies when it arrives, and a synchronization that commits
+        over the stored reply is corrected by that event. It stores only while the cache is FRESH, and only
+        over an absent entry or one whose ``last_updated`` is older than the reply's. The stored dict is a deep
+        copy, so the cache owns an object no caller holds.
+
+        Args:
+            state: The reply, the entity's full new state.
+
+        Returns:
+            Whether the reply was stored, or which condition skipped it.
+        """
+        reply_updated = parse_last_updated(state)
+        if reply_updated is None:
+            return WriteReplyOutcome.NO_LAST_UPDATED
+        entity_id = state["entity_id"]
+        async with self.lock:
+            if self._cache_freshness != StateCacheFreshness.FRESH:
+                return WriteReplyOutcome.NOT_FRESH
+            cached = self.states.get(entity_id)
+            cached_updated = parse_last_updated(cached) if cached is not None else None
+            if cached_updated is not None and cached_updated >= reply_updated:
+                return WriteReplyOutcome.NOT_NEWER
+            self.states[entity_id] = copy.deepcopy(state)
+            return WriteReplyOutcome.STORED
 
     def _append_journal_operation(
         self,
@@ -712,3 +775,14 @@ async def wait_for_sync_task(task: asyncio.Task[None]) -> bool:
         return False
     task.result()
     return True
+
+
+def parse_last_updated(state: "HassStateDict") -> Instant | None:
+    """The state's ``last_updated`` as an ``Instant``, or None when it is missing or not an ISO timestamp."""
+    raw = state.get("last_updated")
+    if not isinstance(raw, str):
+        return None
+    try:
+        return Instant.parse_iso(raw)
+    except ValueError:
+        return None

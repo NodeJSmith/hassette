@@ -554,17 +554,22 @@ class ApiSyncFacade(Resource):
     def set_state(self, entity_id: str | StrEnum, state: Any, attributes: dict[str, Any] | None = None) -> dict:
         """Set the state of a specific entity.
 
+        Home Assistant replaces the whole attribute set on a write, so the current attributes are merged in first.
+        They come from the state cache when it is fresh and holds the entity, and from a read of the entity
+        otherwise. The cache lags changes made elsewhere until their ``state_changed`` event arrives, so a merge in
+        that window overwrites them. After a successful write to a fresh cache, the cache holds Home Assistant's reply.
+
         Args:
             entity_id: The ID of the entity to set the state for.
             state: The new state value to set.
-            attributes: Additional attributes to set for the entity.
+            attributes: Attributes to overlay on the entity's current attributes. Keys not named are kept.
 
         Returns:
             The response from Home Assistant after setting the state.
 
         Raises:
-            CommandNotSentError: If the write was never sent, including when the read of the current attributes
-                got no answer (that read's error is the ``__cause__``).
+            CommandNotSentError: If the write was never sent, including when the entity had to be read first and
+                that read got no answer (that read's error is the ``__cause__``).
         """
         return self.task_bucket.run_sync(self._api.set_state(entity_id, state, attributes))
 

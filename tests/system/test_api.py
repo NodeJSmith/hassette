@@ -41,9 +41,11 @@ async def test_set_state_roundtrip(ha_container: str, tmp_path) -> None:
 async def test_set_state_preserves_unnamed_attributes(ha_container: str, tmp_path) -> None:
     """A second set_state with one attribute keeps the attributes the call did not mention.
 
-    HA's POST /api/states/{id} replaces the attribute set, so Api._set_state reads the current
-    attributes and merges them client-side. This pins that load-bearing behavior — if the merge is
-    ever removed, the un-named attribute would be dropped and this test fails.
+    HA's POST /api/states/{id} replaces the attribute set, so Api._set_state merges the current
+    attributes client-side. The first write creates the entity (a cache miss, so it reads first); the
+    second merges from the state cache, which holds the first write's reply even if its state_changed
+    event hasn't arrived yet. If the merge or that write-back is removed, the un-named attribute is
+    dropped and this test fails.
     """
     config = make_system_config(ha_container, tmp_path)
     async with startup_context(config) as hassette:
