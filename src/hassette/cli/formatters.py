@@ -214,6 +214,11 @@ def fmt_debug_capture(instances: Sequence[AppInstance]) -> str:
     return "on" if any(instance.debug_capture for instance in instances) else ""
 
 
+def fmt_blank_if_none(value: str | None) -> str:
+    """The value, or blank when it is None."""
+    return value or ""
+
+
 def fmt_flagged(value: Any) -> str:
     """``yes`` when a nullable flag object is set, blank otherwise, so only flagged rows stand out."""
     return "yes" if value is not None else ""
