@@ -168,6 +168,14 @@ async def test_sync_get_state_raises_for_unseeded():
         api.sync.get_state("light.nonexistent")
 
 
+async def test_sync_delete_entity_raises_for_unseeded():
+    """sync.delete_entity records the call and raises EntityNotFoundError (HA's 404) for an unseeded entity."""
+    api = make_recording_api(states={})
+    with pytest.raises(EntityNotFoundError):
+        api.sync.delete_entity("switch.nonexistent")
+    api.assert_called("delete_entity", entity_id="switch.nonexistent")
+
+
 async def test_sync_get_states_returns_all_seeded_entities():
     """sync.get_states returns typed states for all seeded entities."""
     state_a = make_state_dict(entity_id="light.a", state="on")
