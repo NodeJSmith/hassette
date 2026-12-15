@@ -564,8 +564,10 @@ The cache never stores what `set_state` sends. `self.states` shows the written v
     `set_state` sent before that event merges against the older attributes. The write then
     overwrites the other writer's change. Two `set_state` calls on one entity that overlap, such as
     two calls run with `asyncio.gather`, both merge from the same cached state, so the later one drops
-    the earlier one's attributes. One writer per entity, with each write awaited before the next,
-    avoids both overwrites.
+    the earlier one's attributes. A `delete_entity` that overlaps a `set_state` on the same entity is
+    also unordered: the delete can remove a just-recreated entity from `self.states` until its next
+    event. One writer per entity, with each write and delete awaited before the next, avoids all of
+    these.
 
 States written with `set_state` live in HA's in-memory state machine, so they are lost when HA
 restarts. Apps that need them to persist re-create them in `on_initialize`.
