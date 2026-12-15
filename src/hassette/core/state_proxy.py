@@ -1,13 +1,10 @@
 import asyncio
-import copy
 from collections.abc import Generator
-from enum import StrEnum, auto
 from itertools import count
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from fair_async_rlock import FairAsyncRLock
 from hassette_wire import LogLevel
-from whenever import Instant
 
 from hassette.core.api_resource import ApiResource
 from hassette.core.failure_report import report_when_done
@@ -21,6 +18,7 @@ from hassette.core.state_proxy_sync import (
     cancel_retry_task_locked_if_superseded,
     handle_synchronization_failure,
 )
+from hassette.core.state_proxy_write_hints import StateProxyWriteHints
 from hassette.events import RawStateChangeEvent
 from hassette.exceptions import ResourceNotReadyError
 from hassette.resources.base import Resource
@@ -34,20 +32,7 @@ if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 
-class WriteReplyOutcome(StrEnum):
-    """What ``StateProxy.store_write_reply`` did with a write's reply. Skips are checked in the order listed."""
-
-    STORED = auto()
-    """Stored: the cache now holds a copy of the reply."""
-    MALFORMED = auto()
-    """Skipped: the reply isn't a state dict, or carries no parsable ``last_updated`` to order it by."""
-    NOT_FRESH = auto()
-    """Skipped: the cache isn't FRESH, so the next synchronization owns the entry."""
-    NOT_NEWER = auto()
-    """Skipped: the cached entry's ``last_updated`` is the same as the reply's or newer."""
-
-
-class StateProxy(Resource):
+class StateProxy(StateProxyWriteHints, Resource):
     """In-memory cache of Home Assistant entity state, kept in sync via the WebSocket connection.
 
     ``StateProxy`` is both a read-through cache (``get_state``, ``get_domain_states``,
@@ -271,20 +256,6 @@ class StateProxy(Resource):
         self._check_ready()
         return self.states.get(entity_id)
 
-    def get_fresh_state(self, entity_id: str) -> "HassStateDict | None":
-        """Get the cached state for an entity only while the cache is FRESH.
-
-        For callers that must not act on data the framework knows may be out of date, such as
-        ``set_state``'s attribute merge. Never raises for an unavailable cache.
-
-        Returns:
-            The cache's own dict (don't mutate it, see ``get_state``), or None when the cache isn't
-            FRESH or doesn't hold the entity.
-        """
-        if self._cache_freshness != StateCacheFreshness.FRESH:
-            return None
-        return self.states.get(entity_id)
-
     def _check_ready(self) -> None:
         if self._cache_freshness == StateCacheFreshness.UNAVAILABLE:
             raise ResourceNotReadyError(
@@ -346,14 +317,11 @@ class StateProxy(Resource):
 
         Rejects events whose websocket generation does not match the current (or, while
         disconnected, last-maintained) generation, so a stale event from a superseded connection
-        cannot corrupt the cache. Every other event applies: ``last_updated`` is not compared,
-        since one connection delivers events in order. One accepted transient: an event still
-        queued on the bus when a synchronization commits applies after it and can briefly step the
-        entity back, until the next queued event for it lands. An echo that lands after a newer
-        ``set_state`` reply was stored (``store_write_reply``) can step the entity back the same way. Accepted removals
-        and updates are also appended to the in-flight synchronization journal, if one is active, so
-        a concurrent full synchronization can replay them over its fetch (see ``_build_candidate_states``
-        for why the fetch plus the journal is complete).
+        cannot corrupt the cache. Every other event applies: ``last_updated`` is not compared, since one
+        connection delivers events in order. Accepted transient: an event applied after something newer (a
+        synchronization that committed while it was queued, or a stored ``set_state`` reply) steps the entity
+        back until the next event for it lands. Accepted removals and updates are also journaled while a
+        synchronization is active, so it can replay them over its fetch (see ``_build_candidate_states``).
 
         The stored dict is the event's own ``new_state``, never copied or edited afterwards.
         ``DomainStates`` relies on that: it reuses a converted model while the stored dict is the
@@ -400,73 +368,6 @@ class StateProxy(Resource):
                 self.logger.debug("Added state for %s", entity_id)
             else:
                 self.logger.debug("Updated state for %s", entity_id)
-
-    async def store_write_reply(self, entity_id: str, state: Any) -> WriteReplyOutcome:
-        """Store Home Assistant's reply to a successful ``set_state`` POST as the entity's cached state.
-
-        One of the cache's per-entity write paths, beside ``apply_state_change`` and
-        ``evict_deleted_entity`` (synchronization commits and shutdown replace the whole map). It exists so a
-        ``set_state`` made right after another one on the same entity merges against the first one's attributes
-        before that write's ``state_changed`` event arrives.
-
-        It is a freshness hint, not an event: it isn't journaled and carries no generation, and no listener
-        fires from it. The entity's own event still applies when it arrives, even after a newer reply was stored
-        (``apply_state_change`` compares no stamps), and a synchronization that commits over the stored reply is
-        corrected by that event. It stores only while the cache is FRESH, and only over an absent entry or one
-        whose ``last_updated`` is older than the reply's. The stored dict is a deep copy, so the cache owns an
-        object no caller holds.
-
-        Args:
-            entity_id: The entity the write targeted, and the key the reply is stored under. The caller passes
-                it so a malformed reply can't pick the key, and so the warning can name the entity.
-            state: The reply, the entity's full new state. A reply that isn't a dict, or has no parsable
-                ``last_updated``, is not stored: Home Assistant always sends both, so either means its reply
-                contract changed and the write-back has stopped working, which is logged as a WARNING.
-
-        Returns:
-            Whether the reply was stored, or which condition skipped it.
-        """
-        if not isinstance(state, dict):
-            return self.reject_malformed_reply(entity_id, f"is a {type(state).__name__}, not a state dict")
-        reply = cast("HassStateDict", state)
-        reply_updated = parse_last_updated(reply)
-        if reply_updated is None:
-            return self.reject_malformed_reply(entity_id, "has no parsable last_updated")
-        async with self.lock:
-            if self._cache_freshness != StateCacheFreshness.FRESH:
-                return WriteReplyOutcome.NOT_FRESH
-            cached = self.states.get(entity_id)
-            cached_updated = parse_last_updated(cached) if cached is not None else None
-            if cached_updated is not None and cached_updated >= reply_updated:
-                return WriteReplyOutcome.NOT_NEWER
-            self.states[entity_id] = copy.deepcopy(reply)
-            return WriteReplyOutcome.STORED
-
-    def reject_malformed_reply(self, entity_id: str, problem: str) -> WriteReplyOutcome:
-        self.logger.warning(
-            "set_state reply for %s %s; the state cache was not updated",
-            entity_id,
-            problem,
-            extra={"entity_id": entity_id},
-        )
-        return WriteReplyOutcome.MALFORMED
-
-    async def evict_deleted_entity(self, entity_id: str) -> bool:
-        """Drop an entity this process just deleted from Home Assistant, ahead of its removal event.
-
-        Without it, a ``set_state`` made right after ``delete_entity`` would find the deleted entity in the
-        cache and merge its attributes into the recreated one. Like ``store_write_reply`` it is a hint, not an
-        event: it isn't journaled, it acts only while the cache is FRESH, and the removal event still applies
-        (a no-op once the entry is gone). A ``set_state`` still in flight on the same entity can store it again
-        afterwards; that is the racing-delete limitation the ``set_state`` docs describe.
-
-        Returns:
-            True if an entry was dropped.
-        """
-        async with self.lock:
-            if self._cache_freshness != StateCacheFreshness.FRESH:
-                return False
-            return self.states.pop(entity_id, None) is not None
 
     def _append_journal_operation(
         self,
@@ -810,14 +711,3 @@ async def wait_for_sync_task(task: asyncio.Task[None]) -> bool:
         return False
     task.result()
     return True
-
-
-def parse_last_updated(state: "HassStateDict") -> Instant | None:
-    """The state's ``last_updated`` as an ``Instant``, or None when it is missing or not an ISO timestamp."""
-    raw = state.get("last_updated")
-    if not isinstance(raw, str):
-        return None
-    try:
-        return Instant.parse_iso(raw)
-    except ValueError:
-        return None

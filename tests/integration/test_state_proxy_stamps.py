@@ -1,24 +1,15 @@
 """StateProxy ignores ``last_updated``: live events always apply, and a re-fetch always replaces the cache."""
 
-from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 
 import pytest
 
 from hassette.core.state_proxy import StateProxy
 from hassette.testing import make_full_state_change_event, make_light_state_dict
-from tests.integration.state_proxy_helpers import build_state_proxy, cached_light_state
+from tests.integration.state_proxy_helpers import cached_light_state
 
 CACHED_STAMP = "2024-01-01T00:00:05+00:00"
 OLDER_STAMP = "2024-01-01T00:00:01+00:00"
-
-
-@pytest.fixture
-async def state_proxy() -> AsyncIterator[StateProxy]:
-    proxy = build_state_proxy()
-    await proxy.on_initialize()
-    yield proxy
-    await proxy.on_shutdown()
 
 
 async def test_fetched_state_replaces_cached_state_whatever_its_stamp(state_proxy: StateProxy) -> None:

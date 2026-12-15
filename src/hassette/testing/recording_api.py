@@ -656,12 +656,7 @@ class RecordingApi(Resource):
         state: Any,
         attributes: dict[str, Any] | None = None,
     ) -> dict:
-        """Record a set_state call. Returns an empty dict stub.
-
-        The recorded ``attributes`` are what the app passed. Production ``set_state`` merges them over the
-        entity's current attributes before sending; this double neither merges nor changes the harness's
-        seeded state, like every other ``RecordingApi`` write.
-        """
+        """Record a set_state call with the attributes the app passed (production merges them). Returns ``{}``."""
         entity_id = str(entity_id)
         self._record_call(
             ApiCall(

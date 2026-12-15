@@ -17,6 +17,7 @@ from hassette.config.config import HassetteConfig
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.execution_record import ExecutionRecord
+from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor import SyncExecutor
 from hassette.state_manager import StateManager
 from hassette.testing import make_sensor_state_dict
@@ -29,6 +30,7 @@ from tests.integration.app_factory_lifecycle_helpers import (
     multi_instance_manifest,
     running_multi_instance,
 )
+from tests.integration.state_proxy_helpers import build_state_proxy
 from tests.support.harness import send_and_wait
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
@@ -351,3 +353,12 @@ async def seed_multi_shape_sensors(hassette: "HassetteHarness") -> None:
     }
     for entity_id, state_dict in entities.items():
         await send_and_wait(hassette, entity_id, None, state_dict)
+
+
+@pytest.fixture
+async def state_proxy() -> AsyncIterator[StateProxy]:
+    """A StateProxy on a mock hassette (``build_state_proxy``), initialized and shut down around the test."""
+    proxy = build_state_proxy()
+    await proxy.on_initialize()
+    yield proxy
+    await proxy.on_shutdown()
