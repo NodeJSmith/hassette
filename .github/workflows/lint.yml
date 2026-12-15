@@ -379,7 +379,7 @@ jobs:
             # mise installs the repo's pinned tools (Python, uv, Java for PMD CPD), so the gate task
             # below runs the same way it does locally and in the pre-push hooks.
             - name: Install tools
-              uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+              uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
             - run: uv sync
 
@@ -435,7 +435,7 @@ jobs:
             # mise installs the repo's pinned tools (Python, uv, Java for PMD CPD), so the gate task
             # below runs the same way it does locally and in the pre-push hooks.
             - name: Install tools
-              uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+              uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
             - run: uv sync
 
