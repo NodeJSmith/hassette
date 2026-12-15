@@ -22,7 +22,7 @@ def test_framework_fields_are_read_by_name_under_an_alias_generator() -> None:
 
 
 def test_every_framework_field_is_read_by_name_under_an_alias_generator() -> None:
-    """FRAMEWORK_FIELDS covers every AppConfig field, so a later-added one like framework_log_level is read by name."""
+    """The by-name read covers every AppConfig field, so a later-added one like framework_log_level is read by name."""
     config = CamelCaseConfig.model_validate({"instance_name": "upstairs", "framework_log_level": "DEBUG"})
 
     assert config.framework_log_level == "DEBUG"
