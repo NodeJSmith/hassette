@@ -540,12 +540,20 @@ and keys the call doesn't mention are kept. Home Assistant replaces the whole at
 write, so the merge happens before sending.
 
 The current attributes come from Hassette's state cache, the one `self.states` reads, so a write
-usually sends one request. `set_state` reads the entity from Home Assistant first in three cases:
-the cache doesn't hold the entity, the cache is stale after a lost connection, or the cache hasn't
-yet received the `state_changed` event for an earlier, completed `set_state` on the entity from any
-app in this Hassette instance. A read that gets no answer raises `CommandNotSentError` (see
+usually sends one request. `set_state` reads the entity from Home Assistant first in these cases:
+
+- The cache doesn't hold the entity.
+- The cache is stale after a lost connection.
+- The cache hasn't yet received the `state_changed` event for an earlier `set_state` on the
+  entity, from any app in this Hassette instance.
+- The entity was deleted with `delete_entity` since its last successful `set_state`.
+- An earlier `set_state` on the entity raised, including before it was sent, or Home Assistant's
+  reply couldn't be read. Home Assistant may have applied that write.
+
+A read that gets no answer raises `CommandNotSentError` (see
 [Errors and unknown outcomes](#errors-and-unknown-outcomes)). When one write is awaited before the
-next on the same entity, the next write keeps the first write's attributes.
+next on the same entity, the next write keeps the first write's attributes, even if the first write
+raised `OutcomeUnknownError` and Home Assistant applied it.
 
 The cache never stores what `set_state` sends. `self.states` shows the written value once its
 `state_changed` event arrives, which can be shortly after `set_state` returns.
@@ -647,8 +655,8 @@ Assistant answers with a success status other than 204.
 device or integration-backed entity from the HA entity registry. The HA UI handles that.
 
 While the state cache is fresh, the entity also leaves `self.states` as soon as the call returns,
-without waiting for its removal event. A `set_state` that recreates it starts from the caller's
-attributes alone.
+without waiting for its removal event. The next `set_state` on the entity reads Home Assistant
+first, so a recreated entity starts from the caller's attributes alone.
 
 ---
 
