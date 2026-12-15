@@ -8,7 +8,14 @@ from hassette_wire import ListenerMiss, ListenerSummary
 from hassette.cli.client import make_client, parse_wire_list, query_params
 from hassette.cli.commands.executions import render_execution_history
 from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
-from hassette.cli.formatters import fmt_change, fmt_duration_ms, fmt_handler_short, fmt_hour, fmt_relative_time
+from hassette.cli.formatters import (
+    fmt_blank_if_none,
+    fmt_change,
+    fmt_duration_ms,
+    fmt_handler_short,
+    fmt_hour,
+    fmt_relative_time,
+)
 from hassette.cli.output import Column, render_table
 from hassette.cli.types import AppKeyArg, InstanceArg, LimitArg, SinceArg, SourceTierArg
 
@@ -29,10 +36,10 @@ LISTENER_LIST_COLUMNS: list[Column] = [
 LISTENER_MISS_COLUMNS: list[Column] = [
     Column("hour_ts", "Hour", max_width=16, formatter=fmt_hour),
     Column("reason", "Reason", max_width=19),
-    Column("filter", "Filter", max_width=28, formatter=lambda value: value or ""),
+    Column("filter", "Filter", max_width=28, formatter=fmt_blank_if_none),
     Column("count", "Count", max_width=7),
     Column("last_ts", "Last", max_width=9, formatter=fmt_relative_time),
-    Column("trigger.entity_id", "Entity", max_width=24, formatter=lambda value: value or ""),
+    Column("trigger.entity_id", "Entity", max_width=24, formatter=fmt_blank_if_none),
     Column("trigger", "Old → New", max_width=28, row_formatter=fmt_change),
 ]
 

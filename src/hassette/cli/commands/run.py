@@ -126,7 +126,7 @@ def check_config(init_kwargs: dict[str, Any]) -> None:
     entrypoint proceeds only on exit 0 with all three present. Nothing else may reach stdout:
     ``hassette.__main__.entrypoint`` sends bootstrap logging to stderr, and apps aren't imported.
 
-    A config error prints nothing to stdout and exits 78. Its message is printed to stderr as plain
+    A config error prints nothing to stdout and exits with ``EX_CONFIG`` (78). Its message is printed to stderr as plain
     text, not logged, so its lines stay readable when stderr isn't a terminal (where logging renders
     JSON). A missing apps directory is a warning, printed the same way, with startup's hint when the
     path was likely written relative to the working directory instead of its config file.

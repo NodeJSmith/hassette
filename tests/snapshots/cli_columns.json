@@ -475,7 +475,7 @@
       },
       {
         "field": "filter",
-        "formatter": "<lambda>",
+        "formatter": "fmt_blank_if_none",
         "header": "Filter",
         "max_width": 28,
         "overflow": "ellipsis"
@@ -496,7 +496,7 @@
       },
       {
         "field": "trigger.entity_id",
-        "formatter": "<lambda>",
+        "formatter": "fmt_blank_if_none",
         "header": "Entity",
         "max_width": 24,
         "overflow": "ellipsis"

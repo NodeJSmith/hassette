@@ -249,7 +249,7 @@ def cmd_app_start(
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
     """Start an app or app instance (POST /api/apps/{key}/start)."""
-    run_app_action(key, "start", instance, yes=True, ctx=ctx)
+    run_app_action(key, "start", instance, yes=False, ctx=ctx)
 
 
 def cmd_app_stop(
