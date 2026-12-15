@@ -540,21 +540,24 @@ and keys the call doesn't mention are kept. Home Assistant replaces the whole at
 write, so the merge happens before sending.
 
 The current attributes come from Hassette's state cache, the one `self.states` reads, so a write
-sends one request. When the cache doesn't hold the entity, or is stale after a lost connection,
-`set_state` reads the entity from Home Assistant first. A read that gets no answer raises
-`CommandNotSentError` (see [Errors and unknown outcomes](#errors-and-unknown-outcomes)). After a
-successful write to a fresh cache, the cache holds Home Assistant's reply. A second `set_state` right
-after the first then keeps the first one's attributes.
+usually sends one request. `set_state` reads the entity from Home Assistant first in three cases:
+the cache doesn't hold the entity, the cache is stale after a lost connection, or the cache hasn't
+yet received the `state_changed` event for an earlier, completed `set_state` on the entity from any
+app in this Hassette instance. A read that gets no answer raises `CommandNotSentError` (see
+[Errors and unknown outcomes](#errors-and-unknown-outcomes)). When one write is awaited before the
+next on the same entity, the next write keeps the first write's attributes.
+
+The cache never stores what `set_state` sends. `self.states` shows the written value once its
+`state_changed` event arrives, which can be shortly after `set_state` returns.
 
 !!! warning "The merge can overwrite attribute changes made elsewhere"
-    The cache sees another writer's change only when its `state_changed` event arrives. That covers
-    another app's REST call, Home Assistant itself, and an edit in the HA UI. A `set_state` sent
-    before that event merges against the older attributes and overwrites the change. Three or more
-    quick writes to one entity with differing attributes can also drop keys, because an earlier
-    write's event arrives late and steps the cache back. Until the last write's event lands,
-    `self.states` and duration listeners can briefly read that older state too. A `set_state`
-    racing a delete of the same entity can leave the entity in the cache until the next resync. Keep one writer per entity, and
-    wait for a write's state change before sending a third.
+    The cache sees another writer's change only when its `state_changed` event arrives. Other
+    writers include another app's REST call, Home Assistant itself, and an edit in the HA UI. A
+    `set_state` sent before that event merges against the older attributes. The write then
+    overwrites the other writer's change. Two `set_state` calls on one entity that overlap, such as
+    two calls run with `asyncio.gather`, both merge from the same cached state, so the later one drops
+    the earlier one's attributes. One writer per entity, with each write awaited before the next,
+    avoids both overwrites.
 
 States written with `set_state` live in HA's in-memory state machine, so they are lost when HA
 restarts. Apps that need them to persist re-create them in `on_initialize`.
@@ -643,8 +646,9 @@ Assistant answers with a success status other than 204.
 `delete_entity` removes the entity from Home Assistant's state machine. It does not remove a
 device or integration-backed entity from the HA entity registry. The HA UI handles that.
 
-The entity also leaves `self.states` as soon as the call returns, without waiting for its removal
-event. A `set_state` that recreates it then starts from the caller's attributes alone.
+While the state cache is fresh, the entity also leaves `self.states` as soon as the call returns,
+without waiting for its removal event. A `set_state` that recreates it starts from the caller's
+attributes alone.
 
 ---
 
