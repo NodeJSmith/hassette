@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 
+from hassette.api.api import Api
 from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.exceptions import EntityNotFoundError
@@ -19,6 +20,26 @@ from tests.unit.conftest import as_async_mock, make_api, rest_by_method, stub_st
 
 if TYPE_CHECKING:
     from hassette.events import HassStateDict
+
+
+def read_then_post(attributes: dict[str, Any]) -> list[Any]:
+    """The requests ``set_state("sensor.test", "on", ...)`` sends when the cache can't answer: a GET, then the POST."""
+    return [
+        call("GET", "states/sensor.test", suppress_error_message=True),
+        call("POST", "states/sensor.test", data={"state": "on", "attributes": attributes}),
+    ]
+
+
+async def set_state_answering_get(api: Api, attributes: dict[str, Any], *, get: object) -> list[Any]:
+    """Run ``set_state("sensor.test", "on", attributes)`` with the GET answered by ``get``; return the requests sent."""
+    api.rest_request = rest_by_method(get=get, post=on_reply())
+    await api.set_state("sensor.test", "on", attributes)
+    return as_async_mock(api.rest_request).await_args_list
+
+
+def on_reply() -> AsyncMock:
+    """A POST response carrying ``sensor.test`` turned on."""
+    return json_response(make_state_dict("sensor.test", "on"))
 
 
 def json_response(body: dict[str, Any]) -> AsyncMock:
@@ -48,30 +69,20 @@ async def test_fresh_cache_hit_merges_from_the_cache_with_one_post() -> None:
 async def test_cache_miss_posts_only_caller_attributes_after_a_404() -> None:
     """A miss reads the entity; a 404 doesn't escape, and the POST carries only the caller's attributes."""
     api = make_api()
-    api.rest_request = rest_by_method(
-        get=EntityNotFoundError("gone"), post=json_response(make_state_dict("sensor.test", "on"))
-    )
+    requests = await set_state_answering_get(api, {"a": 1}, get=EntityNotFoundError("gone"))
 
-    await api.set_state("sensor.test", "on", {"a": 1})
-
-    assert as_async_mock(api.rest_request).await_args_list == [
-        call("GET", "states/sensor.test", suppress_error_message=True),
-        call("POST", "states/sensor.test", data={"state": "on", "attributes": {"a": 1}}),
-    ]
+    assert requests == read_then_post({"a": 1})
 
 
 async def test_cache_miss_merges_with_the_entity_read_once() -> None:
     """A cache miss merges with the attributes the read returns."""
     api = make_api()
     get_resp = json_response(make_state_dict("sensor.test", "off", attributes={"a": 1, "b": 2}))
-    api.rest_request = rest_by_method(get=get_resp, post=json_response(make_state_dict("sensor.test", "on")))
+    api.rest_request = rest_by_method(get=get_resp, post=on_reply())
 
     await api.set_state("sensor.test", "on", {"a": 9})
 
-    assert as_async_mock(api.rest_request).await_args_list == [
-        call("GET", "states/sensor.test", suppress_error_message=True),
-        call("POST", "states/sensor.test", data={"state": "on", "attributes": {"a": 9, "b": 2}}),
-    ]
+    assert as_async_mock(api.rest_request).await_args_list == read_then_post({"a": 9, "b": 2})
 
 
 @pytest.mark.parametrize("freshness", [StateCacheFreshness.STALE, StateCacheFreshness.UNAVAILABLE])
@@ -82,14 +93,9 @@ async def test_cache_that_is_not_fresh_is_not_merged_from(freshness: StateCacheF
     proxy.cache_freshness = freshness
     proxy.states["sensor.test"] = make_state_dict("sensor.test", "off", attributes={"old": True})
     get_resp = json_response(make_state_dict("sensor.test", "off", attributes={"new": True}))
-    api.rest_request = rest_by_method(get=get_resp, post=json_response(make_state_dict("sensor.test", "on")))
+    requests = await set_state_answering_get(api, {"a": 1}, get=get_resp)
 
-    await api.set_state("sensor.test", "on", {"a": 1})
-
-    assert as_async_mock(api.rest_request).await_args_list == [
-        call("GET", "states/sensor.test", suppress_error_message=True),
-        call("POST", "states/sensor.test", data={"state": "on", "attributes": {"new": True, "a": 1}}),
-    ]
+    assert requests == read_then_post({"new": True, "a": 1})
 
 
 async def test_reply_from_the_get_path_is_written_back() -> None:
@@ -117,13 +123,9 @@ async def test_failed_post_writes_nothing_back() -> None:
 async def test_without_a_state_proxy_the_entity_is_read_and_nothing_is_written_back() -> None:
     api = make_api()
     cast("MagicMock", api.hassette.try_state_proxy).return_value = None
-    api.rest_request = rest_by_method(
-        get=EntityNotFoundError("gone"), post=json_response(make_state_dict("sensor.test", "on"))
-    )
+    requests = await set_state_answering_get(api, {"a": 1}, get=EntityNotFoundError("gone"))
 
-    await api.set_state("sensor.test", "on", {"a": 1})
-
-    assert [c.args[0] for c in as_async_mock(api.rest_request).await_args_list] == ["GET", "POST"]
+    assert [c.args[0] for c in requests] == ["GET", "POST"]
 
 
 def fresh_state_proxy(api_hassette: Any) -> StateProxy:
@@ -178,8 +180,7 @@ async def test_delete_then_set_state_does_not_merge_the_deleted_attributes() -> 
 
     assert as_async_mock(api.rest_request).await_args_list == [
         call("DELETE", "states/sensor.test", data=None),
-        call("GET", "states/sensor.test", suppress_error_message=True),
-        call("POST", "states/sensor.test", data={"state": "on", "attributes": {"a": 1}}),
+        *read_then_post({"a": 1}),
     ]
 
 
