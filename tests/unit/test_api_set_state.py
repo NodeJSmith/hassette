@@ -2,9 +2,10 @@
 
 A FRESH cache hit merges from the state cache and sends one POST. A miss, a cache that isn't FRESH, or no
 state proxy at all reads the entity once with a suppressed GET; a 404 there means no current attributes, and
-the POST creates the entity. A successful POST records its reply's ``last_updated`` as an own-write mark, so a
-following write reads the entity again until the cache has applied the first write's ``state_changed`` event.
-The reply itself is never stored in the cache.
+the POST creates the entity. A write marks its entity before it is sent; a usable reply replaces the mark with
+its ``last_updated``, so a following write reads the entity again until the cache has applied the first write's
+``state_changed`` event. A failed or unusable reply leaves the mark unconfirmed. The reply itself is never
+stored in the cache.
 """
 
 from http import HTTPStatus
@@ -15,9 +16,17 @@ import pytest
 
 from hassette.api.api import Api
 from hassette.core.state_proxy_sync import StateCacheFreshness
-from hassette.exceptions import EntityNotFoundError
-from hassette.testing import make_state_dict
-from tests.unit.conftest import api_state_proxy, as_async_mock, json_response, make_api, rest_by_method
+from hassette.exceptions import EntityNotFoundError, ResponseLostError
+from hassette.testing import make_full_state_change_event, make_state_dict
+from tests.unit.conftest import (
+    FakeHomeAssistant,
+    accept_state_events,
+    api_state_proxy,
+    as_async_mock,
+    json_response,
+    make_api,
+    rest_by_method,
+)
 
 if TYPE_CHECKING:
     from hassette.events import HassStateDict
@@ -113,16 +122,16 @@ async def test_reply_is_not_stored_in_the_cache() -> None:
     assert "sensor.test" not in api_state_proxy(api).states
 
 
-async def test_failed_post_records_no_own_write() -> None:
-    """A write that failed leaves no mark, so the cached entry still answers the next write."""
+async def test_failed_post_leaves_the_entity_unconfirmed() -> None:
+    """A write that raised may have applied, so the next write reads the entity instead of trusting the cache."""
     api = make_api()
-    cached = seed(api, make_state_dict("sensor.test", "off", last_updated=T0))
+    seed(api, make_state_dict("sensor.test", "off", last_updated=T0))
     api.rest_request = rest_by_method(post=RuntimeError("boom"))
 
     with pytest.raises(RuntimeError, match="boom"):
         await api.set_state("sensor.test", "on")
 
-    assert api_state_proxy(api).get_fresh_state("sensor.test") is cached
+    assert api_state_proxy(api).get_fresh_state("sensor.test") is None
 
 
 async def test_without_a_state_proxy_the_entity_is_read_and_no_write_is_noted() -> None:
@@ -218,3 +227,88 @@ async def test_delete_without_a_state_proxy_succeeds() -> None:
     api.rest_request = rest_by_method(delete=MagicMock(status=HTTPStatus.NO_CONTENT))
 
     await api.delete_entity("sensor.test")
+
+
+def post_attributes(api: Api) -> list[dict[str, Any]]:
+    """The attributes each POST ``api.rest_request`` was awaited with, in order."""
+    return [
+        c.kwargs["data"]["attributes"] for c in as_async_mock(api.rest_request).await_args_list if c.args[0] == "POST"
+    ]
+
+
+async def test_delayed_removal_event_does_not_clear_the_mark_of_a_newer_write() -> None:
+    """A delete's removal event landing after two recreating writes must not make the older recreation event current."""
+    api = make_api()
+    proxy = accept_state_events(api)
+    old = make_state_dict("sensor.test", "on", attributes={"gone": True}, last_updated=T0)
+    seed(api, old)
+    ha = FakeHomeAssistant("sensor.test", old)
+    api.rest_request = AsyncMock(side_effect=ha.rest_request)
+
+    await api.delete_entity("sensor.test")
+    await api.set_state("sensor.test", "on", {"a": 1})
+    await api.set_state("sensor.test", "on", {"b": 2})
+    (_, _), (_, first_write), _ = ha.pending
+    await proxy.apply_state_change(make_full_state_change_event("sensor.test", old, None))  # the delayed removal
+    await proxy.apply_state_change(make_full_state_change_event("sensor.test", None, first_write))  # 1st write's event
+    await api.set_state("sensor.test", "on", {"c": 3})
+
+    assert post_attributes(api)[-1] == {"a": 1, "b": 2, "c": 3}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        pytest.param(["unexpected"], id="not-a-dict"),
+        pytest.param({"entity_id": "sensor.test", "state": "on", "attributes": {}}, id="no-last-updated"),
+    ],
+)
+async def test_unusable_reply_makes_the_next_write_read_the_entity_first(reply: Any) -> None:
+    """Home Assistant applied the write but its reply can't be ordered: the next write must not merge from the cache."""
+    api = make_api()
+    seed(api, make_state_dict("sensor.test", "off", attributes={"a": 1}, last_updated=T0))
+    applied = make_state_dict("sensor.test", "on", attributes={"a": 1, "b": 2}, last_updated=T1)
+    api.rest_request = serve_writes([reply, SECOND_REPLY], get=applied)
+
+    await api.set_state("sensor.test", "on", {"b": 2})
+    await api.set_state("sensor.test", "on", {"c": 3})
+
+    assert [c.args[0] for c in as_async_mock(api.rest_request).await_args_list] == ["POST", "GET", "POST"]
+    assert post_attributes(api)[-1] == {"a": 1, "b": 2, "c": 3}
+
+
+async def test_write_that_raised_after_it_may_have_applied_makes_the_next_write_read_the_entity_first() -> None:
+    """A timed-out or lost POST may have applied, so a retried set_state reads Home Assistant instead of the cache."""
+    api = make_api()
+    cached = seed(api, make_state_dict("sensor.test", "off", attributes={"a": 1}, last_updated=T0))
+    applied = make_state_dict("sensor.test", "on", attributes={"a": 1, "b": 2}, last_updated=T1)
+    api.rest_request = rest_by_method(post=ResponseLostError("response lost"), get=json_response(applied))
+
+    with pytest.raises(ResponseLostError):
+        await api.set_state("sensor.test", "on", {"b": 2})
+    api.rest_request = serve_writes([SECOND_REPLY], get=applied)
+    await api.set_state("sensor.test", "on", {"c": 3})
+
+    assert [c.args[0] for c in as_async_mock(api.rest_request).await_args_list] == ["GET", "POST"]
+    assert post_attributes(api)[-1] == {"a": 1, "b": 2, "c": 3}
+    assert cached["attributes"] == {"a": 1}
+
+
+async def test_event_for_a_write_made_before_a_delete_does_not_bring_the_deleted_attributes_back() -> None:
+    """The first write's event lands after the delete evicted the entity; the next write must read Home Assistant."""
+    api = make_api()
+    proxy = accept_state_events(api)
+    first = make_state_dict("sensor.test", "on", attributes={"a": 1}, last_updated=T1)
+    api.rest_request = rest_by_method(
+        post=json_response(first), delete=MagicMock(status=HTTPStatus.NO_CONTENT), get=EntityNotFoundError("gone")
+    )
+
+    await api.set_state("sensor.test", "on", {"a": 1})
+    await api.delete_entity("sensor.test")
+    await proxy.apply_state_change(make_full_state_change_event("sensor.test", None, first))  # the delayed event
+    assert proxy.get_fresh_state("sensor.test") is None
+
+    api.rest_request = rest_by_method(post=on_reply(), get=EntityNotFoundError("gone"))
+    await api.set_state("sensor.test", "on", {"c": 3})
+
+    assert post_attributes(api) == [{"c": 3}]

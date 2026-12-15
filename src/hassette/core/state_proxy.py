@@ -321,8 +321,8 @@ class StateProxy(StateProxyWriteHints, Resource):
         disconnected, last-maintained) generation, so a stale event from a superseded connection
         cannot corrupt the cache. Every other event applies: ``last_updated`` is not compared, since one
         connection delivers events in order. Accepted transient: an event applied after something newer (a
-        synchronization that committed while it was queued, or a stored ``set_state`` reply) steps the entity
-        back until the next event for it lands. Accepted removals and updates are also journaled while a
+        synchronization that committed while it was queued) steps the entity back until the next event for it
+        lands. Accepted removals and updates are also journaled while a
         synchronization is active, so it can replay them over its fetch (see ``_build_candidate_states``).
 
         The stored dict is the event's own ``new_state``, never copied or edited afterwards.
@@ -355,7 +355,6 @@ class StateProxy(StateProxyWriteHints, Resource):
         self.logger.debug("State changed event for %s", entity_id)
         async with self.lock:
             if new_state_dict is None:
-                self._own_write_marks.pop(entity_id, None)
                 if entity_id in self.states:
                     self.states.pop(entity_id)
                     self._append_journal_operation(entity_id, None, event_generation)
