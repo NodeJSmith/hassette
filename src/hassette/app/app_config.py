@@ -100,22 +100,20 @@ class AppConfig(BaseSettings):
     def read_framework_fields_by_name(cls, data: Any) -> Any:
         """Accept the framework's fields by name even when a subclass's ``alias_generator`` renamed them.
 
-        Without this, ``instance_name`` written by config loading would land in extras under an alias
-        generator, and the app would run with an empty name.
+        Config loading and the docs always spell `AppConfig`'s own fields by field name. Without this,
+        ``instance_name`` written by config loading would land in extras under an alias generator, and the
+        app would run with an empty name. The loop reads ``AppConfig.model_fields``, not ``cls``'s, so a
+        subclass's own fields keep following its alias generator.
         """
         if not isinstance(data, dict):
             return data
         renamed = dict(data)
-        for name in FRAMEWORK_FIELDS:
+        for name in AppConfig.model_fields:
             alias = cls.model_fields[name].alias
             if alias and alias != name and name in renamed:
                 # the by-name value wins: it's the one manifest validation checked
                 renamed[alias] = renamed.pop(name)
         return renamed
-
-
-FRAMEWORK_FIELDS = tuple(AppConfig.model_fields)
-"""`AppConfig`'s own fields, which config loading and the docs always spell by field name."""
 
 
 def hassette_env_files() -> tuple[Path, ...]:
