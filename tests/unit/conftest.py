@@ -15,9 +15,10 @@ from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
+from http import HTTPStatus
 from io import StringIO
 from typing import TYPE_CHECKING, Any, TypeVar, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 import structlog
@@ -29,9 +30,11 @@ from hassette import context
 from hassette.api.api import Api
 from hassette.clock import Clock
 from hassette.config import HassetteConfig
+from hassette.core.state_proxy import StateProxy
+from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.core.sync_executor import SyncExecutor
 from hassette.core.sync_executor_service import SyncExecutorService
-from hassette.exceptions import EntityNotFoundError, HassetteForgottenAwaitWarning
+from hassette.exceptions import EntityNotFoundError, HassetteForgottenAwaitWarning, ResponseLostError
 from hassette.logging_ import (
     CorrelationFilter,
     HassetteQueueHandler,
@@ -45,10 +48,13 @@ from hassette.models.entities.light import LightEntity
 from hassette.models.states import LightState
 from hassette.resources.base import Resource
 from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolExecutor
+from hassette.testing import make_state_dict
 from hassette.testing.config import TEST_TOKEN
 from tests.support.factories import make_mock_parent
 from tests.support.helpers import use_instance_clock
 from tests.support.log_factories import RecordingLogCaptureHandler
+from tests.support.mock_hassette import make_mock_hassette
+from tests.support.web_mocks import configure_ready_websocket_mock
 
 if TYPE_CHECKING:
     from contextvars import Token
@@ -140,11 +146,17 @@ def make_api() -> Api:
     - ws_send_and_wait → returns {} (enough for call_service/fire_event)
     - ws_send_json     → returns None
     - rest_request     → ``rest_by_method``: a GET raises EntityNotFoundError (set_state sees no
-      existing entity); a POST or DELETE returns a mock response
+      existing entity); a POST or DELETE returns a mock response whose JSON is a full HA state
+    - the state proxy  → a real ``StateProxy`` (``api_state_proxy(api)``): FRESH and empty, so set_state
+      misses the cache and takes its GET path unless a test seeds it
     """
     hassette_mock = MagicMock()
     hassette_mock.config.logging.api = "INFO"
     hassette_mock.config.forgotten_await_behavior = None
+    proxy = StateProxy(make_mock_hassette(sealed=False), parent=None)
+    proxy._cache_freshness = StateCacheFreshness.FRESH
+    hassette_mock.state_proxy = proxy
+    hassette_mock.try_state_proxy = MagicMock(return_value=proxy)
 
     api = Api.__new__(Api)
     api.hassette = hassette_mock
@@ -157,11 +169,74 @@ def make_api() -> Api:
     api.ws_send_and_wait = AsyncMock(return_value={})
     api.ws_send_json = AsyncMock(return_value=None)
 
-    mock_resp = AsyncMock()
-    mock_resp.json = AsyncMock(return_value={"state": "on", "entity_id": "light.test"})
+    mock_resp = json_response(make_state_dict("light.test", "on"))
     api.rest_request = rest_by_method(get=EntityNotFoundError("not found"), post=mock_resp, delete=mock_resp)
 
     return api
+
+
+def json_response(body: Any) -> AsyncMock:
+    """A mock ``aiohttp`` response whose ``json()`` returns ``body``."""
+    response = AsyncMock()
+    response.json = AsyncMock(return_value=body)
+    return response
+
+
+def api_state_proxy(api: Api) -> StateProxy:
+    """Return the real ``StateProxy`` that ``make_api()`` installed on ``api``."""
+    return api.hassette.state_proxy
+
+
+def accept_state_events(api: Api) -> StateProxy:
+    """Let the real ``StateProxy`` that ``make_api()`` installed apply ``state_changed`` events; returns it."""
+    proxy = api_state_proxy(api)
+    configure_ready_websocket_mock(cast("Mock", proxy.hassette.websocket_service))
+    proxy.accepting_state_changes = True
+    return proxy
+
+
+class FakeHomeAssistant:
+    """A fake Home Assistant for one entity: its state and the ``state_changed`` events it hasn't delivered.
+
+    Its ``rest_request`` stands in for ``Api.rest_request``. Each POST stores the posted state with a ticking
+    ``last_updated`` and answers per ``post_mode``: ``ok`` replies with the new state, ``lost`` raises
+    ``ResponseLostError`` after applying it, and ``no_last_updated`` / ``not_a_dict`` send an unusable reply.
+    """
+
+    def __init__(self, entity_id: str, state: dict[str, Any] | None = None) -> None:
+        self.entity_id = entity_id
+        self.state = state
+        self.clock = 0
+        self.pending: list[tuple[dict[str, Any] | None, dict[str, Any] | None]] = []
+        self.post_mode = "ok"
+
+    def tick(self) -> str:
+        self.clock += 1
+        return f"2024-01-01T{self.clock // 3600:02d}:{self.clock // 60 % 60:02d}:{self.clock % 60:02d}+00:00"
+
+    def change(self, new: dict[str, Any] | None) -> None:
+        self.pending.append((self.state, new))
+        self.state = new
+
+    async def rest_request(self, method: str, _url: str, *_args: Any, data: dict[str, Any] | None = None, **_kw: Any):
+        if method == "GET":
+            if self.state is None:
+                raise EntityNotFoundError("gone")
+            return json_response(self.state)
+        if method == "DELETE":
+            assert self.state is not None
+            self.change(None)
+            return MagicMock(status=HTTPStatus.NO_CONTENT)
+        assert data is not None
+        new = make_state_dict(self.entity_id, data["state"], data["attributes"], last_updated=self.tick())
+        self.change(new)
+        if self.post_mode == "lost":
+            raise ResponseLostError("response lost")
+        if self.post_mode == "no_last_updated":
+            return json_response({k: v for k, v in new.items() if k != "last_updated"})
+        if self.post_mode == "not_a_dict":
+            return json_response(["unexpected"])
+        return json_response(new)
 
 
 def rest_by_method(*, get: object = None, post: object = None, delete: object = None) -> AsyncMock:

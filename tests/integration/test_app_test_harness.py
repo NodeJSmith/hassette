@@ -194,6 +194,18 @@ async def test_set_state_seeds_proxy():
         assert state.entity_id == "light.kitchen"
 
 
+async def test_delete_entity_removes_seeded_state():
+    """An app's delete_entity is recorded and drops the entity from what the app reads back."""
+    async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
+        await harness.set_state("light.kitchen", "on", brightness=255)
+
+        await harness.app.api.delete_entity("light.kitchen")
+
+        harness.api_recorder.assert_called("delete_entity", entity_id="light.kitchen")
+        assert not await harness.app.api.entity_exists("light.kitchen")
+        assert harness.app.states.get("light.kitchen") is None
+
+
 async def test_set_state_does_not_fire_events():
     """set_state is silent — no bus events, no handler invocations."""
     async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:

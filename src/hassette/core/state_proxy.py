@@ -18,6 +18,7 @@ from hassette.core.state_proxy_sync import (
     cancel_retry_task_locked_if_superseded,
     handle_synchronization_failure,
 )
+from hassette.core.state_proxy_write_hints import StateProxyWriteHints
 from hassette.events import RawStateChangeEvent
 from hassette.exceptions import ResourceNotReadyError
 from hassette.resources.base import Resource
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 
-class StateProxy(Resource):
+class StateProxy(StateProxyWriteHints, Resource):
     """In-memory cache of Home Assistant entity state, kept in sync via the WebSocket connection.
 
     ``StateProxy`` is both a read-through cache (``get_state``, ``get_domain_states``,
@@ -76,6 +77,7 @@ class StateProxy(Resource):
         """
         super().__init__(hassette, parent=parent)
         self.states = {}
+        self._own_write_marks = {}
         self.lock = FairAsyncRLock()
         self.scheduler = self.add_child(Scheduler)
         self.accepting_state_changes = False
@@ -235,6 +237,7 @@ class StateProxy(Resource):
 
         async with self.lock:
             self.states = {}
+            self._own_write_marks = {}
 
     def get_state(self, entity_id: str) -> "HassStateDict | None":
         """Get the current cached state for an entity.
@@ -316,13 +319,11 @@ class StateProxy(Resource):
 
         Rejects events whose websocket generation does not match the current (or, while
         disconnected, last-maintained) generation, so a stale event from a superseded connection
-        cannot corrupt the cache. Every other event applies: ``last_updated`` is not compared,
-        since one connection delivers events in order. One accepted transient: an event still
-        queued on the bus when a synchronization commits applies after it and can briefly step the
-        entity back, until the next queued event for it lands. Accepted removals and updates are also
-        appended to the in-flight synchronization journal, if one is active, so a concurrent full
-        synchronization can replay them over its fetch (see ``_build_candidate_states`` for why
-        the fetch plus the journal is complete).
+        cannot corrupt the cache. Every other event applies: ``last_updated`` is not compared, since one
+        connection delivers events in order. Accepted transient: an event applied after something newer (a
+        synchronization that committed while it was queued) steps the entity back until the next event for it
+        lands. Accepted removals and updates are also journaled while a
+        synchronization is active, so it can replay them over its fetch (see ``_build_candidate_states``).
 
         The stored dict is the event's own ``new_state``, never copied or edited afterwards.
         ``DomainStates`` relies on that: it reuses a converted model while the stored dict is the

@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -11,6 +10,7 @@ from hassette.core.state_proxy_sync import StateCacheFreshness, StateSynchroniza
 from hassette.exceptions import ResourceNotReadyError
 from hassette.testing import HassetteHarness, build_harness, make_full_state_change_event, make_light_state_dict
 from tests.integration.state_proxy_helpers import (
+    SYNC_WAIT_TIMEOUT,
     api_mock,
     build_state_proxy,
     cached_light_state,
@@ -18,10 +18,6 @@ from tests.integration.state_proxy_helpers import (
     with_websocket_generation,
     ws_mock,
 )
-
-# Generous bound for deterministic gate/task waits below — long enough to absorb slow CI,
-# short enough to fail fast on a genuine hang instead of stalling the suite.
-SYNC_WAIT_TIMEOUT = 1.0
 
 # Short bound used only to prove a negative (e.g. "capability did not become ready in time").
 # Long enough to rule out a race with the awaited coroutine; short because a correct assertion
@@ -33,14 +29,6 @@ async def finish_bootstrap(proxy: StateProxy) -> None:
     """Wait out the fixture's background bootstrap sync so it can't claim a gate the test installs next."""
     assert proxy._bootstrap_task is not None
     await asyncio.wait_for(proxy._bootstrap_task, timeout=SYNC_WAIT_TIMEOUT)
-
-
-@pytest.fixture
-async def state_proxy() -> AsyncIterator[StateProxy]:
-    proxy = build_state_proxy()
-    await proxy.on_initialize()
-    yield proxy
-    await proxy.on_shutdown()
 
 
 async def test_successful_empty_snapshot_establishes_initial_capability(state_proxy: StateProxy) -> None:

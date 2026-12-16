@@ -14,6 +14,9 @@ from hassette.testing._harness_resources import HarnessStateProxy
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.web_mocks import configure_ready_websocket_mock
 
+SYNC_WAIT_TIMEOUT = 1.0
+"""Bound for deterministic gate/task waits in StateProxy tests: long enough for slow CI, short enough to fail fast."""
+
 
 def build_state_proxy(*, poll: bool = False) -> StateProxy:
     """Build a StateProxy on a mock hassette; ``poll=False`` uses the harness's no-poll subclass."""

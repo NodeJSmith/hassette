@@ -361,7 +361,7 @@ To test a failure path on purpose, wrap the whole `async with` block in `pytest.
 
 `harness.api_recorder` exposes a `RecordingApi` that records the write calls
 the app makes through `self.api`: `turn_on`, `turn_off`, `toggle`,
-`call_service`, `notify`, `set_state`, `fire_event`, and the
+`call_service`, `notify`, `set_state`, `fire_event`, `delete_entity`, and the
 `self.api.helpers` create/update/delete
 methods for Home Assistant helper entities (`input_boolean`, `counter`, and so
 on — see [Managing Helpers](../core-concepts/api/managing-helpers.md)).

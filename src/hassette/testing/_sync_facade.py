@@ -44,6 +44,7 @@ RECORDED_API_METHODS = frozenset(
         "create_input_text",
         "create_timer",
         "delete_counter",
+        "delete_entity",
         "delete_input_boolean",
         "delete_input_button",
         "delete_input_datetime",
@@ -344,7 +345,7 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
         raise NotImplementedError(STUB_MSG_GENERIC.format(name="get_logbook"))
 
     def set_state(self, entity_id: str | StrEnum, state: Any, attributes: dict[str, Any] | None = None) -> dict:
-        """Record a set_state call. Returns an empty dict stub."""
+        """Record a set_state call with the attributes the app passed (production merges them). Returns ``{}``."""
         entity_id = str(entity_id)
         self._parent._record_call(
             ApiCall(
@@ -375,7 +376,10 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
         raise NotImplementedError(STUB_MSG_GENERIC.format(name="render_template"))
 
     def delete_entity(self, entity_id: str) -> None:
-        raise NotImplementedError(STUB_MSG_GENERIC.format(name="delete_entity"))
+        """Record the call and drop the seeded entity; raises EntityNotFoundError (HA's 404) if it isn't seeded."""
+        self._parent._record_call(ApiCall(method="delete_entity", args=(entity_id,), kwargs={"entity_id": entity_id}))
+        if self._parent._state_proxy.states.pop(entity_id, None) is None:
+            raise EntityNotFoundError(f"Entity '{entity_id}' not found in StateProxy (not seeded).")
 
 
 class RecordingHelperClientSyncFacade:  # pyright: ignore[reportUnusedClass]
