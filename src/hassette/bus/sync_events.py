@@ -251,7 +251,7 @@ class BusSyncEventShortcuts(Resource):
         ``sub.listener.db_id`` is a valid integer immediately on return.
 
         Args:
-            status: The status to filter events (e.g., ResourceStatus.STARTED).
+            status: The status to filter events (e.g., ResourceStatus.RUNNING).
             handler: The function to call when the event matches.
             where: Additional predicates to filter events.
             kwargs: Keyword arguments to pass to the handler.

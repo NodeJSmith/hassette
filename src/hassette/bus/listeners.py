@@ -171,8 +171,9 @@ class EntityWatch:
     """Attribute name an ``on_attribute_change`` listener tracks. None for state listeners."""
 
     hold_predicate: "Predicate | None" = None
-    """State-value predicates only (excludes transition predicates like StateFrom, StateDidChange).
-    Used by DurationTimer for cancel evaluation and fire-time recheck. None when not set."""
+    """The registration's state-value predicates (excluding transition predicates like StateFrom, StateDidChange)
+    plus the caller's ``where=``. DurationTimer evaluates it against cancel events with ``old_state`` stripped and
+    against fire-time rechecks built from cached state. None when not set."""
 
     _timer: "DurationTimer | None" = field(default=None, init=False)
     """Duration timer. Attached via attach_timer() during BusService registration."""
@@ -206,8 +207,8 @@ class EntityWatch:
         """Construct a DurationTimer and store it.
 
         BusService calls this method during registration, passing the
-        cancel-subscription factory and on_cancel callback. Counter
-        ownership stays in BusService.
+        cancel-subscription factory and on_cancel callback. The
+        active-timer counter lives on DurationHoldManager.
         """
         if self._timer is not None:
             raise RuntimeError("timer already attached — call cancel() before re-attaching")
@@ -266,7 +267,7 @@ class Listener:
     """Unique identifier for the listener instance."""
 
     _cancelled: bool = field(default=False, init=False, repr=False)
-    """Set by cancel() to signal that a pending add_listener task should skip route insertion."""
+    """Set by cancel(); a cancelled listener is skipped at dispatch."""
 
     db_id: int | None = field(default=None, init=False)
     """Database row ID for this listener. Set by the executor after persistence; None until then."""
