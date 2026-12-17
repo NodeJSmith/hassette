@@ -42,7 +42,7 @@ The clock steps through each due time on the way: it moves to the next job's run
 `advance_time` waits only for scheduled jobs. If a job sends events through the bus, the handlers it triggers are spawned but not drained. `await harness.drain_task_bucket()` waits for them before assertions run (see [Test Harness](harness.md)).
 
 !!! warning "Real-time waits inside a job hold the advance open"
-    A job that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. Nothing times out an advance; the test runner's timeout catches a hang.
+    A job that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. Nothing times out an advance, and pytest has no per-test timeout by default, so a hung advance blocks until interrupted. Installing `pytest-timeout` and setting `timeout` in the pytest config turns such a hang into a failed test.
 
     A job that waits on something the test only supplies after the advance, such as a `bus.wait_for(...)` with no timeout that a later `simulate_*` call would satisfy, never finishes, so the advance never returns. Give such waits a timeout, or supply the event before advancing.
 
@@ -60,7 +60,7 @@ To test what a job does after an hour of normal running, use `advance_time`. To 
 
 `simulate_state_change` and `simulate_attribute_change` stamp the new state's `last_updated` with the clock's time. Repeated changes to one entity need no `advance_time` between them.
 
-`simulate_event` sends an event exactly as built.
+`simulate_event` sends an event exactly as built and never restamps it from the clock. Factory-built events read the clock when built, so an event built before an `advance_time` keeps the earlier time. `create_state_change_event` takes `timestamp=` to set a time by hand.
 
 ## Migrating from `freeze_time` and `trigger_due_jobs`
 
