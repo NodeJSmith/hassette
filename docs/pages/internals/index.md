@@ -100,7 +100,7 @@ Hassette never restarts a service inside the process. Each service declares `req
 | `FileWatcherService` | `False` | Config hot-reload |
 | `WebUiWatcherService` | `False` | Web UI live-reload |
 
-Every concrete `Service` subclass declares `required` in its own class body, or class definition fails with a `TypeError`. Only a direct child of `Hassette` can be required, so a service an app owns declares `required = False`. The app creates it with `self.add_child()`. Hassette initializes it after the app's initialization hooks and stops it with the app. `depends_on` applies only to direct children of `Hassette`, so an app-owned service starts with its app rather than in a wave:
+Every concrete `Service` subclass declares `required` in its own class body, or class definition fails with a `TypeError`. Only a direct child of `Hassette` can be required, so a service an app owns declares `required = False`. The app creates it in `on_initialize` by passing the class to `self.add_child()`. Hassette initializes it after the app's initialization hooks and stops it with the app. `depends_on` applies only to direct children of `Hassette`, so an app-owned service starts with its app rather than in a wave:
 
 ```python
 --8<-- "pages/internals/snippets/service_required.py"
