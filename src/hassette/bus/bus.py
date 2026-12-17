@@ -437,10 +437,9 @@ class Bus(Resource):
 
     def remove_all_listeners(self) -> None:
         """Remove all listeners owned by this bus's owner."""
-        # Pre-clear is load-bearing: it must run before remove_listeners_by_owner so that
-        # _on_listener_removed's identity check (_registered_listeners.get(natural_key) is listener)
-        # fails and no removed_at write is spawned for any listener on clean shutdown (shutdown maps
-        # to retired_at via reconciliation, not removed_at).
+        # Pre-clear is load-bearing: it must run before remove_listeners_by_owner so _on_listener_removed's identity
+        # check (_registered_listeners.get(natural_key) is listener) fails and no removed_at write is spawned on clean
+        # shutdown (shutdown maps to retired_at via reconciliation, not removed_at).
         self._registered_listeners.clear()
         self.bus_service.remove_listeners_by_owner(self.owner_id)
 
