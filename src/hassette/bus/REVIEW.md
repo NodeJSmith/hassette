@@ -10,7 +10,8 @@ When any of these three definitions changes, do the other two still match?
 ## Removal Path Parity
 `Bus.remove_listener()` and the `_on_listener_removed()` callback in
 `src/hassette/bus/bus.py` share the `mark_listener_cancelled` DB spawn, guarded
-by `was_present` to avoid double-writes. Does a concurrent once-fire during
+by the identity check `_registered_listeners.get(natural_key) is listener` (which
+`remove_all_listeners`' pre-clear makes fail) to avoid double-writes. Does a concurrent once-fire during
 shutdown still produce exactly one `removed_at`/`retired_at` write per listener,
 or can the timing window allow both paths to write?
 
