@@ -22,7 +22,7 @@ Three hooks fire in order:
 
 `before_initialize` and `after_initialize` exist for setup that must happen strictly before or after the main registration. Most apps only need `on_initialize`.
 
-`on_initialize` has [`app_startup_timeout_seconds`](../../operating/index.md#startup-and-shutdown-timeouts) to finish, 20 seconds by default, under `[hassette.lifecycle]`. An app that fetches external data at startup may need a larger value.
+Initialization (`before_initialize`, `on_initialize` and `after_initialize` together) has [`app_startup_timeout_seconds`](../../operating/index.md#startup-and-shutdown-timeouts) to finish, 20 seconds by default, under `[hassette.lifecycle]`. An app that fetches external data at startup may need a larger value.
 
 !!! note
     The base `before_initialize`, `on_initialize`, and `after_initialize` are empty, so overrides need no `super()` call. Hassette initializes `self.store` itself before `before_initialize` runs.
