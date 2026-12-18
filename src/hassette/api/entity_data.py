@@ -218,7 +218,8 @@ class ApiEntityDataMixin:
         Args:
             entity_id: The ID of the entity to get the history for.
             start_time: The start time for the history range.
-            end_time: The end time for the history range.
+            end_time: The end time for the history range. When omitted, Home Assistant ends the range
+                one day after `start_time`, not at the current time.
             significant_changes_only: Whether to only include significant changes.
             minimal_response: Whether to request a minimal response.
             no_attributes: Whether to exclude attributes from the response.
@@ -260,7 +261,8 @@ class ApiEntityDataMixin:
         Args:
             entity_ids: The IDs of the entities to get the history for.
             start_time: The start time for the history range.
-            end_time: The end time for the history range.
+            end_time: The end time for the history range. When omitted, Home Assistant ends the range
+                one day after `start_time`, not at the current time.
             significant_changes_only: Whether to only include significant changes.
             minimal_response: Whether to request a minimal response.
             no_attributes: Whether to exclude attributes from the response.

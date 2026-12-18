@@ -410,13 +410,14 @@ With `return_response=True`, `call_service` returns a [`ServiceResponse`][hasset
 ### `get_history(entity_id, start_time, end_time=None, ...)`
 
 Returns recorded state changes for a single entity over a time window. `start_time` is required.
-Omitting `end_time` returns changes from `start_time` to the present.
+Omitting `end_time` ends the window one day after `start_time`, as Home Assistant's history API does.
+Passing `end_time=self.now()` reads a longer span or up to the present.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `entity_id` | `str` | — | Single entity ID. Comma-separated strings raise `ValueError`. |
 | `start_time` | `PlainDateTime \| ZonedDateTime \| Date \| str` | — | Start of the time window. Accepts [`whenever`](https://whenever.readthedocs.io/) types or an ISO 8601 string. |
-| `end_time` | `PlainDateTime \| ZonedDateTime \| Date \| str \| None` | `None` | End of the time window. `None` means now. |
+| `end_time` | `PlainDateTime \| ZonedDateTime \| Date \| str \| None` | `None` | End of the time window. `None` means one day after `start_time`. |
 | `significant_changes_only` | `bool` | `False` | Skips attribute-only updates; returns state-string transitions only. |
 | `minimal_response` | `bool` | `False` | Asks HA to send attributes only on the first entry per entity, which shrinks the payload. Hassette fills each later entry's missing fields from that first entry, so their `attributes` are copies, not the values at that point in time. |
 | `no_attributes` | `bool` | `False` | Strips attributes entirely from every entry. |
