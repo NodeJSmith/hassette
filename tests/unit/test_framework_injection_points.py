@@ -445,6 +445,15 @@ class TestHermeticConfig:
         assert isinstance(child, _ChildCfg)
         assert child.child_field == "child"
 
+    def test_test_config_reload_replays_its_own_values(self, tmp_path: Path) -> None:
+        """Reloading a make_test_config config keeps its own values, even after another config was built."""
+        config = make_test_config(data_dir=tmp_path, base_url="http://first.invalid:8123")
+        make_test_config(data_dir=tmp_path, base_url="http://second.invalid:8123")
+
+        config.reload()
+
+        assert config.base_url == "http://first.invalid:8123"
+
     def test_hermetic_build_does_not_keep_config_class_alive(self) -> None:
         """A config class defined in a test is collected after use, so the subclass cache can't grow unbounded."""
 
