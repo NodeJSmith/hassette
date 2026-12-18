@@ -61,10 +61,7 @@ class TypeMatcher:
         # Union: only return "True" if it matches the first type
         # otherwise we risk saying "sure, '6' matches [int | str]" when the caller really wanted an int
         if is_union(tp):
-            args = get_args(tp)
-            if not args:
-                return False
-            return self.matches(value, args[0])
+            return self.matches(value, get_args(tp)[0])
 
         # Literal[...] is *very* useful for DI-style validation
         origin = get_origin(tp)

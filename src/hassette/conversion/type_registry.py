@@ -108,10 +108,29 @@ def register_type_converter_fn(
 
         @register_type_converter_fn(error_message="failed to convert X")
         def convert_x(value: T) -> R: ...
+
+    The converter must take a parameter named `value` and annotate both it and its return type; the
+    annotations determine the source and target types the converter is registered under.
+
+    Args:
+        fn: The converter function, when used as a bare decorator.
+        error_message: Optional custom error message if conversion fails.
+        error_types: Tuple of exception types to catch and wrap in UnableToConvertValueError.
+
+    Returns:
+        The converter function unchanged, or a decorator that registers it when called with keyword arguments.
+
+    Raises:
+        TypeError: If the converter has no annotated parameter named `value` or no return annotation.
     """
     validate_error_message(error_message)
 
     def decorator(func: Callable[[T], R]) -> Callable[[T], R]:
+        if "value" not in func.__annotations__ or "return" not in func.__annotations__:
+            raise TypeError(
+                f"{func.__qualname__} must annotate a parameter named 'value' and its return type "
+                "to be registered as a type converter"
+            )
         from_type = func.__annotations__["value"]
         to_type = func.__annotations__["return"]
         TypeRegistry.register(
@@ -135,7 +154,7 @@ def register_simple_type_converter(
     fn: Callable[[T], R] | None = None,
     error_message: str | None = None,
     error_types: tuple[type[BaseException], ...] = DEFAULT_ERROR_TYPES,
-):
+) -> None:
     """Register a simple type conversion function from a non-user defined function, such as a constructor.
 
     Args:
@@ -208,7 +227,6 @@ class TypeRegistry:
             return value
 
         from_type = type(value)
-        key = (from_type, to_type)
 
         if to_type is from_type:
             return value
@@ -219,6 +237,8 @@ class TypeRegistry:
         if to_type is type(None):
             LOGGER.debug("Not attempting to convert %r to NoneType", value)
             raise UnableToConvertValueError(f"Cannot convert {value!r} to NoneType")
+
+        key = (from_type, to_type)
 
         # Not in our map: validate into a model or dataclass target (e.g. a custom HA event's JSON data) rather
         # than calling it, since a dataclass constructor would take a lone raw value as its first field.
