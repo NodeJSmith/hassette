@@ -7,15 +7,16 @@ actually loaded, and the TOML files actually loaded.
 
 import difflib
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, EnvSettingsSource
 
-from hassette.config.build import ENVIRONMENT_SOURCE, ConfigBuild
+from hassette.config.build import ENVIRONMENT_SOURCE, ConfigBuild, EnvKey
 from hassette.config.classes import AppManifest, is_mapping_annotation, model_annotation
 from hassette.config.locations import ENV_NESTED_DELIMITER, SETTINGS_ENV_PREFIX, ConfigLocations, is_config_dir_env
 from hassette.config.models import AppsConfig
@@ -94,24 +95,29 @@ def find_unknown_keys(settings_cls: type[BaseSettings], build: ConfigBuild) -> l
             found.setdefault(key.name.upper(), UnknownKey(key.name, key.source, env_names.suggest(key.name)))
         elif (model := env_names.models.get(key.name.lower())) is not None and is_json_object(key.value):
             # a whole group as one JSON value: check its keys as the same group in TOML is checked
-            for dotted in unknown_toml_keys(model, json.loads(key.value or "")):
-                suggestion = suggest_toml_name(model, dotted)
-                name = f"{key.name}.{dotted}"
-                prefixed = f"{key.name}.{suggestion}" if suggestion else None
-                found.setdefault(name.upper(), UnknownKey(name, key.source, prefixed))
+            dotted_names = unknown_toml_keys(model, json.loads(key.value or ""))
+            for unknown in json_key_unknowns(key, dotted_names, partial(suggest_toml_name, model)):
+                found.setdefault(unknown.name.upper(), unknown)
         elif env_names.is_app_entry(key.name) and is_json_object(key.value):
             # one app as one JSON value: check its keys as the same app table in TOML is checked
-            for app_key in unknown_app_keys(json.loads(key.value or "")):
-                suggestion = suggest_app_key(app_key)
-                name = f"{key.name}.{app_key}"
-                prefixed = f"{key.name}.{suggestion}" if suggestion else None
-                found.setdefault(name.upper(), UnknownKey(name, key.source, prefixed))
+            for unknown in json_key_unknowns(key, unknown_app_keys(json.loads(key.value or "")), suggest_app_key):
+                found.setdefault(unknown.name.upper(), unknown)
 
     for table in build.toml_tables:
         for name in unknown_toml_keys(settings_cls, table.data):
             found[name] = UnknownKey(name, str(table.path), suggest_toml_name(settings_cls, name))
 
     return list(found.values())
+
+
+def json_key_unknowns(key: EnvKey, names: Iterable[str], suggest: Callable[[str], str | None]) -> Iterator[UnknownKey]:
+    """Yield an `UnknownKey` for each unknown key `names` found inside env var `key`'s JSON value.
+
+    Each name and its suggestion are reported under the env var's name: ``<ENV_NAME>.<key>``.
+    """
+    for name in names:
+        suggestion = suggest(name)
+        yield UnknownKey(f"{key.name}.{name}", key.source, f"{key.name}.{suggestion}" if suggestion else None)
 
 
 def format_unknown_keys(unknown: list[UnknownKey]) -> str:
@@ -185,9 +191,9 @@ class EnvNames:
         lowered = name.lower()
         if lowered in self.known or any(lowered.startswith(prefix) for prefix in self.open_prefixes):
             return True
-        if not lowered.startswith(self.apps_prefix):
+        segments = self.app_segments(lowered)
+        if segments is None:
             return False
-        segments = lowered[len(self.apps_prefix) :].split(ENV_NESTED_DELIMITER)
         if segments[0] in self.apps_fields:
             # a real AppsConfig field that isn't in `known`: a bad sub-key, e.g. HASSETTE__APPS__DIRECTORY__X
             return False
@@ -200,11 +206,14 @@ class EnvNames:
 
     def is_app_entry(self, name: str) -> bool:
         """Report whether env var `name` (any case) names one whole app entry: ``HASSETTE__APPS__<KEY>``."""
-        lowered = name.lower()
+        segments = self.app_segments(name.lower())
+        return segments is not None and len(segments) == 1 and segments[0] not in self.apps_fields
+
+    def app_segments(self, lowered: str) -> list[str] | None:
+        """Return the segments of lowercased env name `lowered` after ``HASSETTE__APPS__``, or None if not under it."""
         if not lowered.startswith(self.apps_prefix):
-            return False
-        segments = lowered[len(self.apps_prefix) :].split(ENV_NESTED_DELIMITER)
-        return len(segments) == 1 and segments[0] not in self.apps_fields
+            return None
+        return lowered[len(self.apps_prefix) :].split(ENV_NESTED_DELIMITER)
 
     def suggest(self, name: str) -> str | None:
         """Return the closest known env name to `name`, upper-cased, or None if nothing is close."""
