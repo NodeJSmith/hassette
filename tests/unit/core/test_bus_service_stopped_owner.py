@@ -34,16 +34,14 @@ class TestListenerCancelAfterOwnerStopped:
     async def test_remove_listeners_by_owner_completes_full_loop(self) -> None:
         """Every listener is cancelled and every removal callback fires after the owner stopped."""
         svc = make_bus_service()
-        svc._removal_callbacks = {}
         listeners = [
             create_listener(owner_id=OWNER, topic=f"state_changed.light.l{i}", task_bucket=make_stopped_task_bucket())
             for i in range(3)
         ]
-        for listener in listeners:
-            svc.router.add_route(listener.topic, listener)
-
         fired: list[int] = []
-        svc.register_removal_callback(OWNER, lambda listener: fired.append(listener.listener_id))
+        for listener in listeners:
+            listener._on_removed = lambda removed: fired.append(removed.listener_id)
+            svc.router.add_route(listener.topic, listener)
 
         svc.remove_listeners_by_owner(OWNER)
 

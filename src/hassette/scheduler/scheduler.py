@@ -153,16 +153,16 @@ class Scheduler(Resource):
         self._entity_time_subs = {}
         self.sync = self.add_child(SchedulerSyncFacade, scheduler=self)
 
-        # Register removal callback so exhausted one-shot jobs are removed from _jobs_by_group
-        # automatically when SchedulerService removes them after firing.
-        self.scheduler_service.register_removal_callback(self.owner_id, self._on_job_removed)
-
     def _on_job_removed(self, job: "Job") -> None:
-        """Callback invoked by SchedulerService when a job is auto-exhausted.
+        """Removal handler ``Job.notify_removed`` calls when SchedulerService removes one of this scheduler's jobs.
 
         Keeps _jobs_by_group and _jobs_by_name in sync when SchedulerService removes a
         one-shot job after it fires or when a job is dequeued via remove_job. Also cancels
         the entity-watch subscription of an ``EntityTime`` job so it does not outlive the job.
+
+        Fires on every removal path, including this scheduler's own shutdown and after it. It writes
+        nothing (``SchedulerService`` persists ``removed_at``), and ``remove_all_jobs`` clears the
+        indexes before removing, so a call on those paths finds nothing to prune.
 
         Identity-checked: a stale ``Job`` can share a name
         with a freshly re-registered live job (the upsert reuses the natural-key row), so an
@@ -185,9 +185,8 @@ class Scheduler(Resource):
         mark_ready(self, reason="Scheduler initialized")
 
     async def on_shutdown(self) -> None:
-        """Clear the error handler, stop job-removal callbacks, then remove all jobs (which clears what they sync)."""
+        """Clear the error handler, then remove all jobs (which clears what their removal callbacks would prune)."""
         self._error_handler = None
-        self.scheduler_service.deregister_removal_callback(self.owner_id)
         await self.remove_all_jobs()
 
     def on_error(self, handler: "SchedulerErrorHandlerType") -> None:
@@ -368,14 +367,6 @@ class Scheduler(Resource):
         ``SchedulerService.remove_jobs()`` rather than scanning the full registry by owner
         string, which would only find heap-resident jobs and miss waiting, completed, and
         manual jobs that never have a heap entry.
-
-        Does NOT deregister this scheduler's removal callback (``register_removal_callback``,
-        set in ``__init__``) — callers that reuse this ``Scheduler`` instance afterward (e.g.
-        ``HassetteHarness.reset`` between tests) need it to stay wired so future
-        ``add_job``/``remove_job`` calls keep ``_jobs_by_name``/``_jobs_by_group`` in sync.
-        A caller that is discarding this scheduler for good (``on_shutdown``,
-        ``AppLifecycleService.remove_instance_registrations``) must call
-        ``scheduler_service.deregister_removal_callback(self.owner_id)`` itself, before or after.
         """
         jobs = list(self._jobs_by_name.values())
         self._jobs_by_name.clear()

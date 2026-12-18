@@ -275,6 +275,12 @@ class Listener:
     filters: "tuple[Predicate, ...]" = field(default=(), init=False)
     """``predicate``'s top-level conjuncts (nested ``AllOf``s flattened), the units a near-miss names. Derived."""
 
+    _on_removed: "Callable[[Listener], None] | None" = field(default=None, init=False, repr=False, compare=False)
+    """The owning Bus's removal handler, set by ``Bus`` when it registers this listener; ``notify_removed`` calls it.
+
+    ``None`` for listeners no Bus registered (duration-hold cancel-listeners), whose removal needs no owner cleanup.
+    """
+
     def __post_init__(self) -> None:
         self.filters = flatten_all_of(self.predicate)
 
@@ -304,6 +310,15 @@ class Listener:
             )
             return
         self.db_id = db_id
+
+    def notify_removed(self) -> None:
+        """Tell the owning Bus this listener was removed. A no-op when no Bus registered it.
+
+        ``BusService`` calls this on every removal path, including the owner's shutdown and after the owner has shut
+        down, so the handler must be safe to call at any of those points.
+        """
+        if self._on_removed is not None:
+            self._on_removed(self)
 
     def cancel(self) -> None:
         """Cancel the listener: set the cancelled flag and stop any pending tasks.

@@ -1,6 +1,5 @@
 import asyncio
 import typing
-from collections.abc import Callable
 from typing import ClassVar
 
 from hassette_wire import LogLevel, ScheduleStatus
@@ -50,9 +49,6 @@ class SchedulerService(SchedulerDispatchMixin, Service):
     _executor: "CommandExecutor"
     """Command executor for running jobs and persisting registration/execution records."""
 
-    _removal_callbacks: dict[str, Callable[["Job"], None]]
-    """Per-owner callbacks invoked whenever a job is removed via dequeue_job() or _remove_jobs()."""
-
     _jobs_by_id: dict[int, "Job"]
     """Service-level live registry: the authority for live runtime existence and O(1) API
     lookup, independent of heap membership. Populated only after persistence assigns
@@ -73,7 +69,6 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         self._job_queue = self.add_child(_ScheduledJobQueue)
         self._sleep_task = None
         self._dispatches_started = 0
-        self._removal_callbacks = {}
         self._jobs_by_id = {}
 
     async def before_initialize(self) -> None:
@@ -145,38 +140,6 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             for task in self.task_bucket.pending_tasks()
             if task is not self._serve_task and task is not self._sleep_task
         ]
-
-    def register_removal_callback(self, owner_id: str, callback: Callable[["Job"], None]) -> None:
-        """Register a callback to be called whenever a job belonging to owner_id is removed.
-
-        If a callback is already registered for owner_id, the new callback replaces it.
-        This handles legitimate re-registration during hot-reload cycles where the old
-        Scheduler instance is orphaned without a formal shutdown.
-
-        Args:
-            owner_id: The owner whose job removals should trigger the callback.
-            callback: Called with the removed Job as its single argument.
-        """
-        self._removal_callbacks[owner_id] = callback
-
-    def deregister_removal_callback(self, owner_id: str) -> None:
-        """Remove the removal callback for owner_id, if any.
-
-        No-op when owner_id has no registered callback. Called by
-        ``Scheduler.on_shutdown`` so the slot is freed before the Scheduler
-        is re-initialized (e.g. during a hot-reload cycle).
-
-        Args:
-            owner_id: The owner whose callback should be removed.
-        """
-        self._removal_callbacks.pop(owner_id, None)
-
-    def fire_removal_callbacks(self, jobs: "list[Job]") -> None:
-        """Invoke per-owner removal callbacks for each job in jobs."""
-        for job in jobs:
-            callback = self._removal_callbacks.get(job.owner_id)
-            if callback is not None:
-                callback(job)
 
     async def sleep(self, next_run_time: ZonedDateTime | None = None) -> None:
         """Sleep on the instance clock until ``next_run_time``, or until ``kick()`` cancels the sleep.
@@ -319,8 +282,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         ``deregister_job``) first, so no concurrent ``submit_job()`` call can be accepted
         once this returns. Then marks the private ``_dequeued`` flag, removes any heap
         occurrence via ``_ScheduledJobQueue.remove_item_sync`` (no lock), kicks the
-        scheduler when the job was actually heap-resident, and fires per-owner removal
-        callbacks unconditionally — even when the job was never on the heap (waiting,
+        scheduler when the job was actually heap-resident, and notifies the job's owning
+        ``Scheduler`` (``Job.notify_removed``) whether or not the job was on the heap (waiting,
         completed, manual, or already popped by the serve loop) — to prevent dict leaks
         in ``Scheduler._jobs_by_name``/``_jobs_by_group``.
 
@@ -347,7 +310,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         # from the heap by the serve loop. This prevents the dispatch race
         # (guard in dispatch_and_log) and makes removal idempotent.
         job._dequeued = True
-        self.fire_removal_callbacks([job])
+        job.notify_removed()
         return removed_from_heap
 
     async def _finish_removal(self, job: "Job", *, detach_self: bool = False) -> None:

@@ -73,12 +73,9 @@ def make_mock_hassette(
         - ``.event_streams_closed``: ``False``
         - ``.loop_thread_id``: current thread ident
         - ``.loop``: running event loop (or ``None`` if ``set_loop=False``)
-        - ``.scheduler_service.register_removal_callback``: :class:`~unittest.mock.Mock`
-        - ``.scheduler_service.deregister_removal_callback``: :class:`~unittest.mock.Mock`
+        - ``.scheduler_service``: an :class:`~unittest.mock.AsyncMock` child with no stubbed methods
         - ``.bus_service.remove_listeners_by_owner``: :class:`~unittest.mock.Mock`
         - ``.bus_service.get_listeners_by_owner``: :class:`~unittest.mock.Mock` returning ``[]``
-        - ``.bus_service.register_removal_callback``: :class:`~unittest.mock.Mock`
-        - ``.bus_service.deregister_removal_callback``: :class:`~unittest.mock.Mock`
         - ``.integration_service.release``, ``.claim``: :class:`~unittest.mock.Mock`;
           ``.entities``: :class:`~unittest.mock.Mock` returning ``[]`` (nothing committed)
         - ``.app_handler.get``: :class:`~unittest.mock.Mock` returning ``None`` (no app running)
@@ -152,15 +149,13 @@ def make_mock_hassette(
     else:
         hassette.loop = None
 
-    # Scheduler service stubs — production reads the public scheduler_service accessor.
-    hassette.scheduler_service.register_removal_callback = Mock()
-    hassette.scheduler_service.deregister_removal_callback = Mock()
+    # Scheduler service — production reads the public scheduler_service accessor. seal() blocks creating new children,
+    # so the child is created here: a Scheduler stores it at construction but calls nothing on it until a job is added.
+    _ = hassette.scheduler_service
 
     # Bus service stubs — production reads the public bus_service accessor.
     hassette.bus_service.remove_listeners_by_owner = Mock()
     hassette.bus_service.get_listeners_by_owner = Mock(return_value=[])
-    hassette.bus_service.register_removal_callback = Mock()
-    hassette.bus_service.deregister_removal_callback = Mock()
 
     # Integration service stubs — an app's Integration child reads these synchronously at commit and shutdown.
     hassette.integration_service.release = Mock()

@@ -163,14 +163,6 @@ class Bus(Resource):
         # Outside shutdown, cancellations get a rate-limited WARNING so they can't bury the pending-count leak WARNING.
         self._wait_for_cancel_log = WaitForCancellationLog(self.logger)
 
-        # Register removal callback so once-fired listeners release their natural key and record removed_at,
-        # mirroring Scheduler's register_removal_callback pattern. owner_id derives from self.parent, so the key is
-        # frozen here to stay stable across register/deregister even if a test fixture swaps self.parent after
-        # construction (production never does — a hot-reload builds a fresh Bus). Listener removal still uses the
-        # live self.owner_id because listeners register under the live owner too.
-        self._removal_callback_owner_id = self.owner_id
-        self.bus_service.register_removal_callback(self._removal_callback_owner_id, self._on_listener_removed)
-
     async def on_initialize(self) -> None:
         """Mark the bus ready, keeping what the owner's hooks registered: they run before this child initializes."""
         mark_ready(self, reason="Bus initialized")
@@ -189,10 +181,12 @@ class Bus(Resource):
                     "Cancelled %d pending wait_for future(s) during shutdown",
                     self._shutdown_cancelled_wait_for_count,
                 )
-        self.bus_service.deregister_removal_callback(self._removal_callback_owner_id)
 
     def _on_listener_removed(self, listener: "Listener") -> None:
-        """Callback invoked by BusService when a listener is removed (including once-fire).
+        """Removal callback each listener this bus registers carries; BusService calls it on every removal path.
+
+        That includes this bus's own shutdown and calls after it, so it must stay safe then: the shutdown and walk-away
+        paths clear _registered_listeners first, so the natural-key check below fails and no removed_at is written.
 
         Closes the once-fire gap: the dispatch finally block calls BusService.remove_listener
         directly without going through Bus.remove_listener, leaving the natural key stale and
@@ -379,6 +373,8 @@ class Bus(Resource):
             # skip short-circuit: return a subscription wrapping the existing listener.
             return Subscription(existing, lambda: self.remove_listener(existing))
 
+        # Attached before the service sees the listener, so every removal path from here on reaches this bus.
+        listener._on_removed = self._on_listener_removed
         try:
             await self.bus_service.add_listener(listener)
         except (Exception, asyncio.CancelledError):

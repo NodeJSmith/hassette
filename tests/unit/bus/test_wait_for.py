@@ -28,7 +28,6 @@ from hassette.types.enums import Topic
 from tests.support.factories import make_hassette_event
 
 from .conftest import listener_key
-from .test_once_listener_tracking import get_bus_removal_callback
 
 if typing.TYPE_CHECKING:
     from collections.abc import Iterator
@@ -209,9 +208,7 @@ async def test_wait_for_listener_is_once_and_removed_after_firing(bus: "Bus") ->
         # simulated explicitly: `_fire` calls the handler directly, bypassing the router's
         # own once-fire removal. Invoke the removal callback the same way
         # test_once_listener_tracking.py does to prove the key is released.
-        callback = get_bus_removal_callback(bus)
-        assert callback is not None
-        callback(listener)
+        listener.notify_removed()
         assert key not in bus._registered_listeners
 
 
@@ -222,9 +219,7 @@ async def test_shutdown_cancels_pending_wait_for_future(bus: "Bus") -> None:
         await _await_registration(ready)
 
         listener = registered[0]
-        callback = get_bus_removal_callback(bus)
-        assert callback is not None
-        callback(listener)
+        listener.notify_removed()
 
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(task, timeout=1)
@@ -238,14 +233,11 @@ async def test_on_shutdown_cancels_multiple_pending_wait_for_futures(bus: "Bus")
             tasks.append(asyncio.create_task(bus.wait_for("test.topic", timeout=5, name=f"shutdown_batch_{i}")))
             await _await_registration(ready)
 
-        callback = get_bus_removal_callback(bus)
-        assert callback is not None
-
         original_remove_all = bus.remove_all_listeners
 
         def fake_remove_all_listeners() -> None:
             for listener in list(registered):
-                callback(listener)
+                listener.notify_removed()
 
         bus.remove_all_listeners = fake_remove_all_listeners
         try:
@@ -265,9 +257,7 @@ async def test_non_shutdown_removal_cancels_pending_future(bus: "Bus") -> None:
         await _await_registration(ready)
 
         listener = registered[0]
-        callback = get_bus_removal_callback(bus)
-        assert callback is not None
-        callback(listener)
+        listener.notify_removed()
 
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(task, timeout=1)
@@ -287,10 +277,8 @@ async def test_removal_after_successful_match_does_not_raise(bus: "Bus") -> None
         result = await asyncio.wait_for(task, timeout=1)
         assert result is event
 
-        callback = get_bus_removal_callback(bus)
-        assert callback is not None
         # Must not raise or attempt to cancel an already-resolved future.
-        callback(listener)
+        listener.notify_removed()
 
 
 async def test_wait_for_where_clause_filters_events(bus: "Bus") -> None:
@@ -421,9 +409,7 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
     `_fire()` (used by every other test in this file) calls the handler directly, bypassing
     `BusService._dispatch`'s own `finally: self.remove_listener(listener)` for once=True
     listeners — so it never exercises the double-removal bug. Here `listener.cancel()` plus
-    the removal callback (fetched via `get_bus_removal_callback`, same as
-    `test_once_listener_tracking.py` — see that helper's docstring for why owner_id-keyed
-    lookup doesn't work once a test overrides `bus.parent`) are invoked directly to mirror
+    the listener's removal callback (`listener.notify_removed()`) are invoked directly to mirror
     exactly what `BusService.remove_listener` does, immediately after the handler resolves
     the future. This matches the real event-loop ordering: the handler runs synchronously
     inside dispatch, and the once-removal happens before wait_for's suspended coroutine ever
@@ -453,13 +439,11 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
             event = make_hassette_event(topic="test.topic")
 
             # Handler resolves the future synchronously, then the real once-fire removal
-            # (BusService.remove_listener: listener.cancel() + fire_removal_callback) runs
+            # (BusService.remove_listener: listener.cancel() + listener.notify_removed()) runs
             # before wait_for's coroutine resumes.
             await _fire(listener, event)
             listener.cancel()
-            callback = get_bus_removal_callback(bus)
-            assert callback is not None
-            callback(listener)
+            listener.notify_removed()
 
             result = await asyncio.wait_for(task, timeout=1)
             assert result is event
@@ -505,9 +489,7 @@ async def test_off_loop_removal_marshals_cancel_to_loop_thread(bus: "Bus") -> No
             task = asyncio.create_task(bus.wait_for("test.topic", timeout=5, name="off_loop_cancel"))
             await _await_registration(ready)
 
-            callback = get_bus_removal_callback(bus)
-            assert callback is not None
-            await asyncio.to_thread(callback, registered[0])
+            await asyncio.to_thread(registered[0].notify_removed)
 
             with pytest.raises(asyncio.CancelledError):
                 await asyncio.wait_for(task, timeout=1)
@@ -523,11 +505,9 @@ async def test_repeated_non_shutdown_cancellations_warn_once(bus: "Bus", caplog:
             tasks.append(asyncio.create_task(bus.wait_for("test.topic", timeout=5, name=f"pool_wait_{i}")))
             await _await_registration(ready)
 
-        callback = get_bus_removal_callback(bus)
-        assert callback is not None
         with caplog.at_level(logging.DEBUG, logger=bus.logger.name):
             for listener in registered:
-                callback(listener)
+                listener.notify_removed()
 
         for task in tasks:
             with pytest.raises(asyncio.CancelledError):

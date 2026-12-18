@@ -300,14 +300,6 @@ class SchedulerSyncFacade(SchedulerSyncConvenience):
         ``SchedulerService.remove_jobs()`` rather than scanning the full registry by owner
         string, which would only find heap-resident jobs and miss waiting, completed, and
         manual jobs that never have a heap entry.
-
-        Does NOT deregister this scheduler's removal callback (``register_removal_callback``,
-        set in ``__init__``) — callers that reuse this ``Scheduler`` instance afterward (e.g.
-        ``HassetteHarness.reset`` between tests) need it to stay wired so future
-        ``add_job``/``remove_job`` calls keep ``_jobs_by_name``/``_jobs_by_group`` in sync.
-        A caller that is discarding this scheduler for good (``on_shutdown``,
-        ``AppLifecycleService.remove_instance_registrations``) must call
-        ``scheduler_service.deregister_removal_callback(self.owner_id)`` itself, before or after.
         """
         return self._scheduler.remove_all_jobs()
 

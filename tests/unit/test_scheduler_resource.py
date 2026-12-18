@@ -9,11 +9,10 @@ from whenever import ZonedDateTime
 
 from hassette.clock import Clock
 from hassette.exceptions import SchedulerNameRequiredError
-from hassette.resources.base import Resource
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import After, Cron, Daily, Every, Once
-from tests.support.factories import make_mock_parent, make_scheduled_job, make_scheduler
+from tests.support.factories import make_scheduled_job, make_scheduler
 from tests.support.helpers import noop
 
 
@@ -447,53 +446,6 @@ class TestScheduleTypeError:
             )
 
 
-class TestCallbackRegistration:
-    """Verify register_removal_callback is called during Scheduler.__init__."""
-
-    def test_register_removal_callback_called_during_init(self) -> None:
-        """Scheduler.__init__ directly registers the removal callback on the service.
-
-        Exercises the real __init__ by stubbing Resource.__init__ so the Scheduler
-        construction runs its post-super() body (which includes the direct
-        register_removal_callback call) without requiring a full Hassette harness.
-        Regression guard for the removal of the legacy getattr/iscoroutinefunction guard.
-        """
-        mock_hassette = Mock()
-        mock_hassette.scheduler_service = Mock()
-        mock_hassette.scheduler_service.register_removal_callback = Mock()
-
-        # Build a subclass that overrides owner_id/parent to avoid touching Resource state.
-        mock_parent = make_mock_parent()
-        _TestScheduler = type("_TestScheduler", (Scheduler,), {})  # noqa: N806
-        _TestScheduler.owner_id = property(  # pyright: ignore[reportAttributeAccessIssue]
-            lambda _self: "test_owner"
-        )
-        _TestScheduler.parent = property(  # pyright: ignore[reportAttributeAccessIssue]
-            lambda _self: mock_parent
-        )
-
-        # Stub Resource.__init__ so super().__init__() is a no-op; the rest of
-        # Scheduler.__init__ still runs and must call register_removal_callback directly.
-        # add_child is also stubbed — with Resource.__init__ skipped there is no
-        # `children` list for the sync-facade wiring to append to, and this test only
-        # cares about the removal-callback registration.
-        with (
-            patch.object(Resource, "__init__", return_value=None),
-            patch.object(Resource, "add_child", return_value=Mock()),
-        ):
-
-            def _hassette(_self: object) -> object:
-                return mock_hassette
-
-            _TestScheduler.hassette = property(_hassette)  # pyright: ignore[reportAttributeAccessIssue]
-            _TestScheduler(mock_hassette)
-
-        mock_hassette.scheduler_service.register_removal_callback.assert_called_once()
-        call_args = mock_hassette.scheduler_service.register_removal_callback.call_args
-        assert call_args.args[0] == "test_owner"
-        assert callable(call_args.args[1])
-
-
 class TestAddJobBackReference:
     async def test_add_job_sets_scheduler_back_reference(self) -> None:
         """add_job() sets job._scheduler = self before delegating to scheduler_service."""
@@ -639,7 +591,6 @@ class TestIdentityPassThrough:
         """Scheduler.__init__ raises RuntimeError when parent is None."""
         mock_hassette = Mock()
         mock_hassette.scheduler_service = Mock()
-        mock_hassette.scheduler_service.register_removal_callback = Mock()
         with pytest.raises(RuntimeError, match="Scheduler requires a parent"):
             Scheduler(mock_hassette, parent=None)
 

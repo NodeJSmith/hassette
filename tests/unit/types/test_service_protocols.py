@@ -24,8 +24,6 @@ _SCHEDULER_SERVICE_PROTOCOL_MEMBERS = [
     "task_bucket",
     "add_job",
     "dequeue_job",
-    "register_removal_callback",
-    "deregister_removal_callback",
     "mark_job_removed",
     "remove_job",
     "submit_job",
