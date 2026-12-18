@@ -4,13 +4,11 @@ Exposes :func:`make_test_config` for end users who need a minimal
 ``HassetteConfig`` without TOML files or env vars.
 """
 
-import threading
 from pathlib import Path
 from typing import Any
 
-from pydantic_settings.sources import InitSettingsSource
-
 from hassette.config.config import HassetteConfig
+from hassette.testing._hermetic import HermeticSources, build_hermetic
 
 TEST_TOKEN = "test-token"
 TEST_BASE_URL = "http://test.invalid:8123"
@@ -54,49 +52,15 @@ WAIT_FOR_READY_TIMEOUT_SECONDS: float = 5.0
 # named once instead of repeated as a bare literal across those files.
 TEST_CONFIG_TIMEOUT_SECONDS = 600.0
 
-# Cached (hermetic_subclass, init_kwargs_ref) pair — avoids creating a new class per
-# make_test_config call, which would accumulate permanently in __subclasses__()
-# and Pydantic's internal model cache.
-# Same closure-ref pattern as get_hermetic_subclass in app_harness.py (per-AppConfig variant).
-hermetic_hassette_config_pair: tuple[type[HassetteConfig], list[dict[str, Any]]] | None = None
 
-# Protects both the lazy-init check-and-create in get_hermetic_hassette_config_cls()
-# and the cell[0] = merged → cls() sequence in make_test_config() against OS-thread races.
-# Async tests run on a single thread so asyncio cooperative multitasking cannot interleave,
-# but session-scoped fixtures (e.g. _migrated_db_template) may call make_test_config() from
-# threads created by pytest-xdist workers.
-_config_lock: threading.Lock = threading.Lock()
+class HermeticHassetteConfig(HermeticSources, HassetteConfig):
+    """HassetteConfig that reads only the values `make_test_config` gives it.
 
-
-def get_hermetic_hassette_config_cls() -> tuple[type[HassetteConfig], list[dict[str, Any]]]:
-    """Return a cached (hermetic subclass, cell) pair for HassetteConfig.
-
-    The cell is a mutable single-element list captured by the subclass closure.
-    Set ``cell[0] = merged`` before calling the subclass constructor to inject
-    a specific config dict — no ClassVar write needed.
-
-    The hermetic subclass uses ``extra="forbid"`` so stale flat field names
-    (that should now be nested) fail loudly instead of being silently absorbed.
-
-    Callers must hold ``_config_lock`` before calling this function.
+    Unlike HassetteConfig, it forbids unknown keys, so a stale flat field name (one that is now nested)
+    fails loudly instead of being kept as an extra.
     """
-    global hermetic_hassette_config_pair
-    if hermetic_hassette_config_pair is not None:
-        return hermetic_hassette_config_pair
 
-    # Mutable single-element container that the closure reads from.
-    cell: list[dict[str, Any]] = [{}]
-
-    class _Cls(HassetteConfig):
-        # files are switched off by the config_file=[]/env_file=[] init arguments in make_test_config
-        model_config = HassetteConfig.model_config.copy() | {"extra": "forbid"}
-
-        @classmethod
-        def settings_customise_sources(cls, settings_cls: type, **_kwargs: Any) -> tuple[InitSettingsSource]:  # pyright: ignore[reportIncompatibleMethodOverride]
-            return (InitSettingsSource(settings_cls, init_kwargs=cell[0]),)
-
-    hermetic_hassette_config_pair = (_Cls, cell)
-    return hermetic_hassette_config_pair
+    model_config = HassetteConfig.model_config.copy() | {"extra": "forbid"}
 
 
 def make_test_config(*, data_dir: Path | str, **overrides: Any) -> HassetteConfig:
@@ -144,8 +108,5 @@ def make_test_config(*, data_dir: Path | str, **overrides: Any) -> HassetteConfi
     }
     merged = {**defaults, **overrides}
 
-    with _config_lock:
-        cls, cell = get_hermetic_hassette_config_cls()
-        cell[0] = merged
-        # no config files: the sources above ignore them, and the file watcher and .env import must too
-        return cls(config_file=[], env_file=[])
+    # no config files: the hermetic sources ignore them, and the file watcher and .env import must too
+    return build_hermetic(HermeticHassetteConfig, merged, config_file=[], env_file=[])
