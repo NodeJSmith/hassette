@@ -19,6 +19,7 @@ import inspect
 import re
 import shutil
 import tempfile
+import threading
 from collections.abc import Mapping
 from contextlib import AsyncExitStack
 from logging import getLogger
@@ -27,7 +28,6 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 import pydantic
 from pydantic import BaseModel
-from pydantic_settings.sources import InitSettingsSource
 from whenever import Instant, ZonedDateTime
 
 from hassette import context
@@ -46,6 +46,7 @@ from hassette.store import AsyncStore
 from hassette.testing._factories import clock_stamp, make_state_dict
 from hassette.testing._harness import HassetteHarness
 from hassette.testing._harness_support import Timeouts, add_note
+from hassette.testing._hermetic import HermeticSources
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import SimulationMixin
 from hassette.testing._time_control import ManualClock, TimeControlMixin
@@ -60,11 +61,12 @@ LOGGER = getLogger(__name__)
 AppType = TypeVar("AppType", bound=App)
 
 
-# Cache of (hermetic_subclass, init_kwargs_ref) pairs keyed by app_config_cls — avoids
-# creating a new subclass per make_hermetic_config call, which would accumulate
-# permanently in __subclasses__() and Pydantic's internal model cache.
-# Same closure-ref pattern as get_hermetic_hassette_config_cls in config.py (singleton variant).
-HERMETIC_CONFIG_CACHE: dict[type[AppConfig], tuple[type[AppConfig], list[dict[str, Any]]]] = {}
+# Each AppConfig class's hermetic subclass is written onto that (user-owned) class itself, so a config class
+# defined inside a test is garbage-collected together with its hermetic subclass. A WeakKeyDictionary can't do
+# this: the subclass it would hold as a value references the config class through its bases, so the key never dies.
+HERMETIC_SUBCLASS_ATTR = "_hassette_hermetic_subclass"
+# Guards creating a hermetic subclass, so two threads building the same config class can't each create one.
+HERMETIC_SUBCLASS_LOCK = threading.Lock()
 
 
 class AppConfigurationError(Exception):
@@ -91,44 +93,34 @@ class AppConfigurationError(Exception):
         super().__init__(f"AppConfigurationError for {app_cls.__name__}: {summary}")
 
 
-def get_hermetic_subclass(app_config_cls: type[AppConfig]) -> tuple[type[AppConfig], list[dict[str, Any]]]:
-    """Return a cached hermetic subclass of app_config_cls and its config cell.
+def get_hermetic_subclass(app_config_cls: type[AppConfig]) -> type[AppConfig]:
+    """Return the hermetic subclass of app_config_cls, creating it on first use.
 
-    The subclass reads init_kwargs from a mutable single-element list (the
-    "cell") captured by the ``settings_customise_sources`` closure. The caller
-    updates ``cell[0]`` before instantiation — race-free because the cell is
-    private to the returned pair and asyncio's cooperative multitasking means
-    no ``await`` occurs between the update and the instantiation.
-
-    Returns:
-        A ``(hermetic_subclass, cell)`` tuple. ``cell`` is a list whose only
-        element is the current ``config_dict``. Set ``cell[0] = new_dict``
-        before calling ``hermetic_subclass()`` to control what is validated.
+    One subclass per config class: creating one per call would accumulate permanently in
+    ``__subclasses__()``. The subclass keeps the config class's own ``extra`` policy.
     """
-    cached = HERMETIC_CONFIG_CACHE.get(app_config_cls)
+    # __dict__, not getattr: a config subclass would otherwise inherit its parent's hermetic subclass
+    cached = app_config_cls.__dict__.get(HERMETIC_SUBCLASS_ATTR)
     if cached is not None:
         return cached
 
-    # Mutable single-element container that the closure reads from.
-    cell: list[dict[str, Any]] = [{}]
+    with HERMETIC_SUBCLASS_LOCK:
+        cached = app_config_cls.__dict__.get(HERMETIC_SUBCLASS_ATTR)
+        if cached is not None:
+            return cached
 
-    class _HermeticSettings(app_config_cls):  # pyright: ignore[reportGeneralTypeIssues]
-        @classmethod
-        def settings_customise_sources(cls, settings_cls, **_kwargs):  # pyright: ignore[reportIncompatibleMethodOverride]
-            return (InitSettingsSource(settings_cls, init_kwargs=cell[0]),)
+        class _HermeticSettings(HermeticSources, app_config_cls):  # pyright: ignore[reportGeneralTypeIssues]
+            pass
 
-    result = (_HermeticSettings, cell)
-    HERMETIC_CONFIG_CACHE[app_config_cls] = result
-    return result
+        setattr(app_config_cls, HERMETIC_SUBCLASS_ATTR, _HermeticSettings)
+        return _HermeticSettings
 
 
 def make_hermetic_config(app_cls: type[App], app_config_cls: type[AppConfig], config_dict: dict[str, Any]) -> AppConfig:
-    """Validate config_dict against app_config_cls using only InitSettingsSource.
+    """Validate config_dict against app_config_cls, reading no environment, ``.env`` or TOML values.
 
-    Uses a cached hermetic subclass per app_config_cls to avoid accumulating
-    subclass entries in __subclasses__() across repeated calls. The config_dict
-    is injected via a closure cell rather than a ClassVar — no shared mutable
-    state is visible outside this call.
+    Safe to call concurrently from several threads or asyncio tasks: each call validates only its own
+    config_dict.
 
     Args:
         app_cls: The App class (used in error messages).
@@ -141,13 +133,8 @@ def make_hermetic_config(app_cls: type[App], app_config_cls: type[AppConfig], co
     Raises:
         AppConfigurationError: If validation fails.
     """
-    hermetic_cls, cell = get_hermetic_subclass(app_config_cls)
-    # Update the cell before instantiation; no await between here and hermetic_cls()
-    # so asyncio cooperative multitasking cannot interleave a concurrent caller.
-    cell[0] = config_dict
-
     try:
-        return hermetic_cls()
+        return get_hermetic_subclass(app_config_cls)(**config_dict)
     except pydantic.ValidationError as exc:
         raise AppConfigurationError(app_cls, exc) from exc
 
@@ -342,10 +329,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         exit_stack.push_async_callback(harness.stop)
         await harness.start()
 
-        # synthesize_manifest is a pure function of its arguments. make_hermetic_config writes
-        # a shared closure cell, but writes and reads it with no await in between, so
-        # concurrent harnesses cannot interleave there. Neither path mutates the App class,
-        # so each harness owns its own per-instance manifest.
+        # synthesize_manifest is a pure function of its arguments and make_hermetic_config validates
+        # only the config_dict it is given. Neither mutates the App class, so each harness owns its
+        # own per-instance manifest.
         manifest = synthesize_manifest(self._app_cls, self._config_dict.get("instance_name"))
         validated_config = make_hermetic_config(self._app_cls, app_config_cls, self._config_dict)
 

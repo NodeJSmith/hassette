@@ -9,6 +9,9 @@ Tests targeted changes to core framework classes:
 
 import asyncio
 import contextlib
+import gc
+import threading
+import weakref
 from contextvars import ContextVar, Token
 from pathlib import Path
 from typing import ClassVar
@@ -31,7 +34,7 @@ from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.testing import AppConfigurationError, HassetteHarness, make_test_config
 from hassette.testing._harness_support import Timeouts
-from hassette.testing.app_harness import HERMETIC_CONFIG_CACHE, make_hermetic_config
+from hassette.testing.app_harness import get_hermetic_subclass, make_hermetic_config
 from tests.support.mock_hassette import make_mock_hassette
 
 TEST_CONTEXT: HassContextDict = {"id": "test", "parent_id": None, "user_id": None}
@@ -389,8 +392,8 @@ class TestHarnessSeedState:
             mock_mark_ready.assert_not_called()
 
 
-class TestHermeticConfigClosure:
-    """make_hermetic_config() closure-based approach — race-free, cache-retained."""
+class TestHermeticConfig:
+    """make_hermetic_config(): per-call input isolation and one reusable hermetic subclass per config class."""
 
     def test_hermetic_config_produces_validated_instance(self) -> None:
         """make_hermetic_config returns a validated AppConfig instance for valid input."""
@@ -413,30 +416,58 @@ class TestHermeticConfigClosure:
 
         assert exc_info.value.original_error is not None
 
-    def test_hermetic_cache_is_retained(self) -> None:
-        """HERMETIC_CONFIG_CACHE returns the same subclass on repeated calls for the same config cls."""
+    def test_hermetic_subclass_is_reused(self) -> None:
+        """Repeated builds of one config class reuse a single hermetic subclass."""
 
         class _CacheCfg(AppConfig):
             pass
 
-        # Clear cache entry for this class to start fresh
-        HERMETIC_CONFIG_CACHE.pop(_CacheCfg, None)
-
         make_hermetic_config(_HermeticApp, _CacheCfg, {"instance_name": "a"})
-        first_entry = HERMETIC_CONFIG_CACHE.get(_CacheCfg)
-        assert first_entry is not None, "Cache must contain an entry after first call"
-
-        first_subclass = first_entry[0]
-
+        first_subclass = get_hermetic_subclass(_CacheCfg)
         make_hermetic_config(_HermeticApp, _CacheCfg, {"instance_name": "b"})
-        second_entry = HERMETIC_CONFIG_CACHE.get(_CacheCfg)
-        assert second_entry is not None
 
-        second_subclass = second_entry[0]
+        assert get_hermetic_subclass(_CacheCfg) is first_subclass
+        assert len(_CacheCfg.__subclasses__()) == 1
 
-        assert first_subclass is second_subclass, (
-            "Cache must return the same subclass on repeated calls to prevent subclass accumulation"
-        )
+    def test_hermetic_subclass_is_not_inherited_by_config_subclasses(self) -> None:
+        """A config subclass gets its own hermetic subclass instead of reusing its parent's."""
+
+        class _ParentCfg(AppConfig):
+            pass
+
+        class _ChildCfg(_ParentCfg):
+            child_field: str = "child"
+
+        parent_hermetic = get_hermetic_subclass(_ParentCfg)
+        child = make_hermetic_config(_HermeticApp, _ChildCfg, {"instance_name": "c"})
+
+        assert get_hermetic_subclass(_ChildCfg) is not parent_hermetic
+        assert isinstance(child, _ChildCfg)
+        assert child.child_field == "child"
+
+    def test_test_config_reload_replays_its_own_values(self, tmp_path: Path) -> None:
+        """Reloading a make_test_config config keeps its own values, even after another config was built."""
+        config = make_test_config(data_dir=tmp_path, base_url="http://first.invalid:8123")
+        make_test_config(data_dir=tmp_path, base_url="http://second.invalid:8123")
+
+        config.reload()
+
+        assert config.base_url == "http://first.invalid:8123"
+
+    def test_hermetic_build_does_not_keep_config_class_alive(self) -> None:
+        """A config class defined in a test is collected after use, so the subclass cache can't grow unbounded."""
+
+        def build_and_drop() -> weakref.ref[type[AppConfig]]:
+            class _TransientCfg(AppConfig):
+                pass
+
+            make_hermetic_config(_HermeticApp, _TransientCfg, {"instance_name": "t"})
+            return weakref.ref(_TransientCfg)
+
+        ref = build_and_drop()
+        gc.collect()
+
+        assert ref() is None
 
     def test_hermetic_config_different_dicts_per_call(self) -> None:
         """Repeated calls with different config dicts each produce the correct validated instance."""
@@ -449,3 +480,37 @@ class TestHermeticConfigClosure:
 
         assert r1.instance_name == "first"
         assert r2.instance_name == "second"
+
+    def test_hermetic_config_inputs_stay_separate_across_threads(self) -> None:
+        """A construction paused in one thread still validates its own input after another thread builds."""
+        first_entered = threading.Event()
+        second_done = threading.Event()
+        first_thread_name = "first-builder"
+
+        class _ThreadedCfg(AppConfig):
+            marker: str = ""
+
+            def __init__(self, **data: object) -> None:
+                # Pause the first thread after its input is handed over but before validation reads it.
+                if threading.current_thread().name == first_thread_name:
+                    first_entered.set()
+                    second_done.wait(timeout=5)
+                super().__init__(**data)  # pyright: ignore[reportArgumentType]
+
+        results: dict[str, str] = {}
+
+        def build_first() -> None:
+            cfg = make_hermetic_config(_HermeticApp, _ThreadedCfg, {"instance_name": "first", "marker": "first"})
+            results["first"] = cfg.marker  # pyright: ignore[reportAttributeAccessIssue]
+
+        thread = threading.Thread(target=build_first, name=first_thread_name)
+        thread.start()
+        try:
+            assert first_entered.wait(timeout=5), "first construction never started"
+            second = make_hermetic_config(_HermeticApp, _ThreadedCfg, {"instance_name": "second", "marker": "second"})
+        finally:
+            second_done.set()
+            thread.join(timeout=5)
+
+        assert second.marker == "second"  # pyright: ignore[reportAttributeAccessIssue]
+        assert results == {"first": "first"}
