@@ -31,3 +31,7 @@ class TestTimezoneValidation:
     def test_empty_string_rejected(self) -> None:
         with pytest.raises(ConfigError, match="Invalid timezone"):
             make_config(timezone="")
+
+    def test_non_string_rejected_as_config_error(self) -> None:
+        with pytest.raises(ConfigError, match="timezone"):
+            make_config(timezone=5)

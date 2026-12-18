@@ -352,7 +352,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             )
         return self
 
-    @field_validator("timezone", mode="before")
+    @field_validator("timezone", mode="after")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
         """Reject a timezone that isn't a valid IANA name; None passes through."""
