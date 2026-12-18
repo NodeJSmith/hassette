@@ -226,12 +226,12 @@ def convert_typed_state_change_event(converter: AnnotationConverter, value: Any,
     old_state_obj = None if data.old_state is None else converter.convert(data.old_state, state_tp)
     new_state_obj = None if data.new_state is None else converter.convert(data.new_state, state_tp)
 
-    data = TypedStateChangePayload(entity_id=entity_id, old_state=old_state_obj, new_state=new_state_obj)
+    typed_data = TypedStateChangePayload(entity_id=entity_id, old_state=old_state_obj, new_state=new_state_obj)
     return TypedStateChangeEvent(
         topic=value.topic,
         payload=HassPayload(
             event_type=value.payload.event_type,
-            data=data,
+            data=typed_data,
             origin=value.payload.origin,
             time_fired=value.payload.time_fired,
             context=value.payload.context,

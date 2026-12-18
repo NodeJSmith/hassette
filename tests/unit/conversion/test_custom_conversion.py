@@ -218,6 +218,20 @@ class TestRegisterTypeConverterFn:
         assert state.value == RobotMode.RETURNING
         assert "returning" in calls
 
+    def test_misnamed_parameter_raises_type_error(self) -> None:
+        def str_to_robot_mode(v: str) -> RobotMode:
+            return RobotMode(v.lower())
+
+        with pytest.raises(TypeError, match="must annotate a parameter named 'value'"):
+            register_type_converter_fn(str_to_robot_mode)
+
+    def test_missing_return_annotation_raises_type_error(self) -> None:
+        def str_to_robot_mode(value: str):
+            return RobotMode(value.lower())
+
+        with pytest.raises(TypeError, match="its return type"):
+            register_type_converter_fn(str_to_robot_mode)
+
 
 class TestConvertStateDictToModel:
     """Direct convert_state_dict_to_model calls with custom state models."""
