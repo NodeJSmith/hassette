@@ -17,6 +17,7 @@ from hassette.utils import get_parsed_version
 
 CONFIG_FILE_NAME = "hassette.toml"
 ENV_FILE_NAME = ".env"
+LOCAL_OVERLAY_INFIX = ".local"
 DOCKER_CONFIG_DIR = Path("/config")
 DOCKER_DATA_DIR = Path("/data")
 
@@ -184,3 +185,11 @@ def file_list(files: FileList, cwd: Path) -> tuple[Path, ...]:
 def search(dirs: Sequence[Path], name: str) -> tuple[Path, ...]:
     """Return ``dir / name`` for each dir, dropping repeats (cwd may be the default config dir)."""
     return tuple(dict.fromkeys(d / name for d in dirs))
+
+
+def local_overlay_paths(files: list[Path]) -> list[Path]:
+    """Return the local overlay sibling path of each TOML file (``hassette.toml`` -> ``hassette.local.toml``).
+
+    Paths are derived, not checked; callers filter to the overlays that exist.
+    """
+    return [p.with_name(f"{p.stem}{LOCAL_OVERLAY_INFIX}{p.suffix}") for p in files]

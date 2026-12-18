@@ -4,7 +4,6 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import UnionType
 from typing import TYPE_CHECKING, Any, Union, get_args, get_origin
 
-from mergedeep import merge
 from pydantic import (
     AliasChoices,
     BaseModel,
@@ -13,13 +12,9 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic_settings import BaseSettings
 
 from hassette.schemas.app_config_shape import normalize_app_config
 from hassette.types.types import is_framework_key
-from hassette.utils.alias_utils import alias_groups, canonicalize_aliases
-
-LOCAL_OVERLAY_INFIX = ".local"
 
 INSTANCE_NAME_MAX_LENGTH = 128
 # Modelled on Home Assistant's entity object-id rule, so a name is usable unchanged as an HA object id,
@@ -27,14 +22,6 @@ INSTANCE_NAME_MAX_LENGTH = 128
 INSTANCE_NAME_PATTERN = re.compile(r"[a-z](?:[a-z0-9_]*[a-z0-9])?")
 
 LOGGER = getLogger(__name__)
-
-
-def local_overlay_paths(files: list[Path]) -> list[Path]:
-    """Return the local overlay sibling path of each TOML file (``hassette.toml`` -> ``hassette.local.toml``).
-
-    Paths are derived, not checked; callers filter to the overlays that exist.
-    """
-    return [p.with_name(f"{p.stem}{LOCAL_OVERLAY_INFIX}{p.suffix}") for p in files]
 
 
 def instance_name_reason(name: str) -> str | None:
@@ -93,43 +80,6 @@ def is_path_annotation(annotation: Any) -> bool:
 def is_mapping_annotation(annotation: Any) -> bool:
     """True when `annotation` is ``dict`` or a parameterized ``dict[...]``."""
     return getattr(annotation, "__origin__", annotation) is dict
-
-
-def canonicalize_table(settings_cls: type[BaseSettings], data: dict[str, Any]) -> dict[str, Any]:
-    """Canonicalize a table's top-level field aliases and the keys of each app entry under ``apps``."""
-    out = canonicalize_aliases(data, alias_groups(settings_cls))
-    apps = out.get("apps")
-    if isinstance(apps, dict):
-        manifest_groups = alias_groups(AppManifest)
-        out["apps"] = {
-            k: canonicalize_aliases(v, manifest_groups) if isinstance(v, dict) else v for k, v in apps.items()
-        }
-    return out
-
-
-def normalize_toml_file(settings_cls: type[BaseSettings], data: dict[str, Any]) -> dict[str, Any]:
-    """Canonicalize one TOML file's aliases, then merge its ``[hassette]`` section into its top level.
-
-    Canonicalizing per file (before any layering) means a later file or overlay always overrides an
-    earlier one regardless of which alias each spells. Within a file, ``[hassette]`` values win.
-    """
-    top_level = canonicalize_table(settings_cls, {k: v for k, v in data.items() if k != "hassette"})
-    if "hassette" not in data:
-        return top_level
-
-    LOGGER.debug("Merging 'hassette' section from TOML config into top level")
-    hassette_values = canonicalize_table(settings_cls, data["hassette"])
-
-    # Diagnostic only: the merge below always lets [hassette] win.
-    for key in set(top_level).intersection(hassette_values):
-        if not (isinstance(top_level[key], dict) and isinstance(hassette_values[key], dict)):
-            LOGGER.warning(
-                "Key %r found in both top level and 'hassette' section of TOML config, "
-                "the [hassette] value will be used",
-                key,
-            )
-
-    return dict(merge({}, top_level, hassette_values))
 
 
 class ExcludeExtrasMixin:
