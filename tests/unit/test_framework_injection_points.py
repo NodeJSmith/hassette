@@ -9,6 +9,7 @@ Tests targeted changes to core framework classes:
 
 import asyncio
 import contextlib
+import threading
 from contextvars import ContextVar, Token
 from pathlib import Path
 from typing import ClassVar
@@ -449,3 +450,36 @@ class TestHermeticConfigClosure:
 
         assert r1.instance_name == "first"
         assert r2.instance_name == "second"
+
+    def test_hermetic_config_inputs_stay_separate_across_threads(self) -> None:
+        """A construction paused in one thread still validates its own input after another thread builds."""
+        first_entered = threading.Event()
+        second_done = threading.Event()
+
+        class _ThreadedCfg(AppConfig):
+            marker: str = ""
+
+            def __init__(self, **data: object) -> None:
+                # Pause the first thread after its input is handed over but before validation reads it.
+                if threading.current_thread().name == "first-builder":
+                    first_entered.set()
+                    second_done.wait(timeout=5)
+                super().__init__(**data)  # pyright: ignore[reportArgumentType]
+
+        results: dict[str, str] = {}
+
+        def build_first() -> None:
+            cfg = make_hermetic_config(_HermeticApp, _ThreadedCfg, {"instance_name": "first", "marker": "first"})
+            results["first"] = cfg.marker  # pyright: ignore[reportAttributeAccessIssue]
+
+        thread = threading.Thread(target=build_first, name="first-builder")
+        thread.start()
+        try:
+            assert first_entered.wait(timeout=5), "first construction never started"
+            second = make_hermetic_config(_HermeticApp, _ThreadedCfg, {"instance_name": "second", "marker": "second"})
+        finally:
+            second_done.set()
+            thread.join(timeout=5)
+
+        assert second.marker == "second"  # pyright: ignore[reportAttributeAccessIssue]
+        assert results == {"first": "first"}
