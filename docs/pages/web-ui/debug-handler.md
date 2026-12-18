@@ -22,6 +22,8 @@ Three things go wrong with handlers: they don't fire, they fire but error, or th
 
 **Domain excluded.** If the entity's domain appears in `bus_excluded_domains`, Hassette drops all events for that domain before they reach any handler. The handler exists and registers cleanly, but invocations never arrive. Check `bus_excluded_domains` (and `bus_excluded_entities`) in your `hassette.toml` and remove the domain if the exclusion is unintentional. [Event Filtering](../core-concepts/configuration/index.md#event-filtering) shows where these settings go.
 
+**Handler fires too often.** A noisy entity fires the handler on every update, and the Runs count climbs. The modifier chips in the [handler detail panel](#drilling-into-handler-history) show whether `debounce` or `throttle` is set. If neither is, add one to the registration. `debounce=` waits until events go quiet, then runs once. `throttle=` runs at most once per interval and drops the rest. See [shared parameters](../core-concepts/bus/methods.md#shared-parameters) for both. To skip events the handler doesn't need, narrow the registration with `changed_to=` or a `where=` predicate. [Filtering & Predicates](../core-concepts/bus/filtering.md) covers both options.
+
 ## Using the Handlers Page
 
 ![Handlers page](../../_static/web_ui_handlers.png)
