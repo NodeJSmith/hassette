@@ -641,9 +641,10 @@ def make_app(
 
 
 def make_probe_app(schedule_fn: Callable[[Any], Awaitable[Any]], *, counter: bool = False) -> type[Any]:
-    """Build a throwaway ``App`` subclass that records whether its scheduled job ran.
+    """Build a throwaway ``App`` subclass that records whether its scheduled job ran, and when.
 
-    ``on_initialize`` resets the probe (bool ``fired``, or int ``fired_count`` with ``counter=True``), then
+    ``on_initialize`` resets the probe (bool ``fired``, or int ``fired_count`` with ``counter=True``, plus
+    ``fired_at``, the app's ``now()`` at each run), then
     awaits ``schedule_fn(app)``, the one per-test difference, which schedules the job against ``app.task``::
 
         _OnceApp = make_probe_app(lambda app: app.scheduler.run_once(app.task, at=when, name="once_job"))
@@ -657,9 +658,11 @@ def make_probe_app(schedule_fn: Callable[[Any], Awaitable[Any]], *, counter: boo
                 self.fired_count = 0
             else:
                 self.fired = False
+            self.fired_at: list[ZonedDateTime] = []
             await schedule_fn(self)
 
         async def task(self) -> None:
+            self.fired_at = [*self.fired_at, self.now()]
             if counter:
                 self.fired_count += 1
             else:

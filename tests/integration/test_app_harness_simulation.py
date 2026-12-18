@@ -246,3 +246,82 @@ async def test_hassette_harness_defaults_to_a_frozen_manual_clock(tmp_path):
     async with HassetteHarness(make_test_config(data_dir=tmp_path)) as harness:
         assert isinstance(harness.clock, ManualClock)
         assert harness.hassette.clock is harness.clock
+
+
+# In 2026, Chicago springs forward on 2026-03-08 at 02:00 -> 03:00 and falls back on 2026-11-01 at 02:00 -> 01:00.
+SPRING_FORWARD_START = ZonedDateTime(2026, 3, 8, 1, 0, tz=CHICAGO)
+FALL_BACK_START = ZonedDateTime(2026, 11, 1, 0, 0, tz=CHICAGO)
+
+DailyInTheGapApp = make_probe_app(lambda app: app.scheduler.run_daily(app.task, at="02:30", name="gap"))
+DailyInTheFoldApp = make_probe_app(lambda app: app.scheduler.run_daily(app.task, at="01:30", name="fold"))
+HourlyApp = make_probe_app(lambda app: app.scheduler.run_every(app.task, hours=1, name="hourly"))
+
+
+def iso(moments: list[ZonedDateTime]) -> list[str]:
+    """Format fire times with their offsets, so a comparison checks the wall time and the offset."""
+    return [moment.format_iso() for moment in moments]
+
+
+async def test_advance_across_spring_forward_fires_a_gap_time_once_after_the_gap():
+    """A daily 02:30 job on the spring-forward day fires once, at 03:30 CDT, as the trigger resolves it."""
+    async with AppTestHarness(
+        DailyInTheGapApp, config={"instance_name": "gap"}, start=SPRING_FORWARD_START, timezone=CHICAGO
+    ) as harness:
+        await harness.advance_time(hours=3)
+
+        assert iso(harness.app.fired_at) == ["2026-03-08T03:30:00-05:00[America/Chicago]"]
+
+
+async def test_advance_the_day_after_spring_forward_returns_to_the_normal_wall_time():
+    """Rescheduling from the shifted fire lands on 02:30 CDT the next day, not 03:30."""
+    async with AppTestHarness(
+        DailyInTheGapApp, config={"instance_name": "gap"}, start=SPRING_FORWARD_START, timezone=CHICAGO
+    ) as harness:
+        await harness.advance_time(hours=3)
+        await harness.advance_time(hours=24)
+
+        assert iso(harness.app.fired_at) == [
+            "2026-03-08T03:30:00-05:00[America/Chicago]",
+            "2026-03-09T02:30:00-05:00[America/Chicago]",
+        ]
+
+
+async def test_advance_across_fall_back_fires_a_fold_time_once_after_the_transition():
+    """A daily 01:30 job on the fall-back day fires once, at the post-transition 01:30 CST, not once per 01:30."""
+    async with AppTestHarness(
+        DailyInTheFoldApp, config={"instance_name": "fold"}, start=FALL_BACK_START, timezone=CHICAGO
+    ) as harness:
+        await harness.advance_time(hours=4)
+
+        assert iso(harness.app.fired_at) == ["2026-11-01T01:30:00-06:00[America/Chicago]"]
+
+
+async def test_advance_across_fall_back_fires_an_interval_job_once_per_elapsed_hour():
+    """The repeated 01:00 wall-clock hour neither adds nor drops an hourly fire."""
+    async with AppTestHarness(
+        HourlyApp, config={"instance_name": "hourly"}, start=FALL_BACK_START, timezone=CHICAGO
+    ) as harness:
+        await harness.advance_time(hours=4)
+
+        assert iso(harness.app.fired_at) == [
+            "2026-11-01T01:00:00-05:00[America/Chicago]",
+            "2026-11-01T01:00:00-06:00[America/Chicago]",
+            "2026-11-01T02:00:00-06:00[America/Chicago]",
+            "2026-11-01T03:00:00-06:00[America/Chicago]",
+        ]
+
+
+async def test_set_time_past_the_spring_forward_gap_fires_a_due_gap_time_job_once():
+    """Jumping past the gap fires the 02:30 job once and reschedules it to 02:30 CDT the next day."""
+    async with AppTestHarness(
+        DailyInTheGapApp, config={"instance_name": "gap"}, start=SPRING_FORWARD_START, timezone=CHICAGO
+    ) as harness:
+        count = await harness.set_time(ZonedDateTime(2026, 3, 8, 4, 0, tz=CHICAGO))
+
+        jobs = await harness.require_harness().scheduler_service.get_all_jobs()
+        gap = next(j for j in jobs if j.name == "gap")
+
+        assert count == 1
+        assert iso(harness.app.fired_at) == ["2026-03-08T04:00:00-05:00[America/Chicago]"]
+        assert gap.next_run is not None
+        assert gap.next_run.format_iso() == "2026-03-09T02:30:00-05:00[America/Chicago]"
