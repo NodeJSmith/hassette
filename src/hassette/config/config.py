@@ -31,7 +31,6 @@ from hassette.config.classes import (
     AppManifest,
     ExcludeExtrasMixin,
     default_store_key,
-    local_overlay_paths,
     unsafe_store_path_reason,
 )
 from hassette.config.defaults import get_defaults_dict
@@ -42,6 +41,7 @@ from hassette.config.locations import (
     ConfigLocations,
     FileList,
     default_config_dir,
+    local_overlay_paths,
     resolve_locations,
 )
 from hassette.config.models import (

@@ -29,13 +29,12 @@ from hassette.config.build import ENVIRONMENT_SOURCE, ConfigBuild, EnvKey, TomlT
 from hassette.config.classes import (
     AppManifest,
     is_path_annotation,
-    local_overlay_paths,
     model_annotation,
-    normalize_toml_file,
 )
-from hassette.config.locations import anchored
+from hassette.config.locations import anchored, local_overlay_paths
 from hassette.config.models import AppsConfig
 from hassette.exceptions import ConfigError
+from hassette.utils.alias_utils import alias_groups, canonicalize_aliases
 
 LOGGER = getLogger(__name__)
 
@@ -189,3 +188,40 @@ def record_keys(
         for name, value in items
         if name.lower().startswith(source.env_prefix) and not (source.env_ignore_empty and value == "")
     )
+
+
+def canonicalize_table(settings_cls: type[BaseSettings], data: dict[str, Any]) -> dict[str, Any]:
+    """Canonicalize a table's top-level field aliases and the keys of each app entry under ``apps``."""
+    out = canonicalize_aliases(data, alias_groups(settings_cls))
+    apps = out.get("apps")
+    if isinstance(apps, dict):
+        manifest_groups = alias_groups(AppManifest)
+        out["apps"] = {
+            k: canonicalize_aliases(v, manifest_groups) if isinstance(v, dict) else v for k, v in apps.items()
+        }
+    return out
+
+
+def normalize_toml_file(settings_cls: type[BaseSettings], data: dict[str, Any]) -> dict[str, Any]:
+    """Canonicalize one TOML file's aliases, then merge its ``[hassette]`` section into its top level.
+
+    Canonicalizing per file (before any layering) means a later file or overlay always overrides an
+    earlier one regardless of which alias each spells. Within a file, ``[hassette]`` values win.
+    """
+    top_level = canonicalize_table(settings_cls, {k: v for k, v in data.items() if k != "hassette"})
+    if "hassette" not in data:
+        return top_level
+
+    LOGGER.debug("Merging 'hassette' section from TOML config into top level")
+    hassette_values = canonicalize_table(settings_cls, data["hassette"])
+
+    # Diagnostic only: the merge below always lets [hassette] win.
+    for key in set(top_level).intersection(hassette_values):
+        if not (isinstance(top_level[key], dict) and isinstance(hassette_values[key], dict)):
+            LOGGER.warning(
+                "Key %r found in both top level and 'hassette' section of TOML config, "
+                "the [hassette] value will be used",
+                key,
+            )
+
+    return dict(merge({}, top_level, hassette_values))
