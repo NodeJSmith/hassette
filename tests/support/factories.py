@@ -662,7 +662,7 @@ def make_probe_app(schedule_fn: Callable[[Any], Awaitable[Any]], *, counter: boo
             await schedule_fn(self)
 
         async def task(self) -> None:
-            self.fired_at.append(self.now())
+            self.fired_at = [*self.fired_at, self.now()]
             if counter:
                 self.fired_count += 1
             else:
