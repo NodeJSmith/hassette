@@ -293,6 +293,8 @@ $ hassette listener 42 --misses --since 1h
 | `--misses`             | Shows near-misses instead of invocations. Requires a listener ID. |
 | `--json`               | Outputs as JSON.                                               |
 
+`--app`, `--instance`, and `--source-tier` filter the listener list only. Passing any of them with a listener ID exits with a usage error.
+
 **API endpoints:**
 
 - `hassette listener` hits `GET /api/bus/listeners`
@@ -352,6 +354,8 @@ $ hassette job trigger 1
 | `--source-tier <tier>` | Filters by `app`, `framework`, or `all`.                 |
 | `--limit <n>`          | Maximum execution records (when viewing a specific job). |
 | `--json`               | Outputs as JSON.                                         |
+
+`--app`, `--instance`, and `--source-tier` filter the job list only. Passing any of them with a job ID exits with a usage error.
 
 **API endpoints:**
 
