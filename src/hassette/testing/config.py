@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from hassette.config.config import HassetteConfig
-from hassette.testing._hermetic import HermeticSources, build_hermetic
+from hassette.testing._hermetic import HermeticSources
 
 TEST_TOKEN = "test-token"
 TEST_BASE_URL = "http://test.invalid:8123"
@@ -108,5 +108,6 @@ def make_test_config(*, data_dir: Path | str, **overrides: Any) -> HassetteConfi
     }
     merged = {**defaults, **overrides}
 
-    # no config files: the hermetic sources ignore them, and the file watcher and .env import must too
-    return build_hermetic(HermeticHassetteConfig, merged, config_file=[], env_file=[])
+    # no config files: the hermetic sources ignore them, and the file watcher and .env import must too.
+    # pyright synthesizes the subclass's __init__ from its fields and misses HassetteConfig.__init__'s parameters.
+    return HermeticHassetteConfig(config_file=[], env_file=[], **merged)  # pyright: ignore[reportCallIssue]

@@ -46,7 +46,7 @@ from hassette.store import AsyncStore
 from hassette.testing._factories import clock_stamp, make_state_dict
 from hassette.testing._harness import HassetteHarness
 from hassette.testing._harness_support import Timeouts, add_note
-from hassette.testing._hermetic import HermeticSources, build_hermetic
+from hassette.testing._hermetic import HermeticSources
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import SimulationMixin
 from hassette.testing._time_control import ManualClock, TimeControlMixin
@@ -134,7 +134,7 @@ def make_hermetic_config(app_cls: type[App], app_config_cls: type[AppConfig], co
         AppConfigurationError: If validation fails.
     """
     try:
-        return build_hermetic(get_hermetic_subclass(app_config_cls), config_dict)
+        return get_hermetic_subclass(app_config_cls)(**config_dict)
     except pydantic.ValidationError as exc:
         raise AppConfigurationError(app_cls, exc) from exc
 
