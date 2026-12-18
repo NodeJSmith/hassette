@@ -234,6 +234,25 @@ class TestCmdJobDetail:
         assert isinstance(parsed, list)
         assert parsed[0]["duration_ms"] == pytest.approx(15.0)
 
+    @pytest.mark.parametrize("flag", [{"app": "kitchen"}, {"instance": "0"}, {"source_tier": "framework"}])
+    def test_list_filter_with_job_id_is_a_usage_error(
+        self, cli_client_factory: CLIClientFactory, flag: dict[str, str]
+    ) -> None:
+        """A list filter with a job ID exits with a usage error instead of being ignored."""
+        client = cli_client_factory.build_with_routes([])
+        code, stderr = runner.usage_error(client, cmd_job, job_id=5, **flag)
+
+        assert code != 0
+        assert "can't be combined with a job ID" in stderr
+
+    def test_list_filter_with_job_id_json_mode_emits_json_error(self, cli_client_factory: CLIClientFactory) -> None:
+        """Under --json the usage error is a JSON error document."""
+        client = cli_client_factory.build_with_routes([], json_mode=True)
+        doc = runner.json_error(client, cmd_job, job_id=5, source_tier="framework")
+
+        assert doc["error"] is True
+        assert "can't be combined with a job ID" in doc["detail"]
+
 
 # cmd_job_trigger (POST /api/scheduler/jobs/{id}/trigger)
 

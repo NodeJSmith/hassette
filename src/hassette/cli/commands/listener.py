@@ -66,6 +66,11 @@ def cmd_listener(
     """List listeners, or show invocation history (or near-misses) for a specific listener."""
     client = make_client(ctx)
 
+    if listener_id is not None and (app is not None or instance is not None or source_tier is not None):
+        client.error_usage(
+            "--app, --instance and --source-tier filter the list; they can't be combined with a listener ID"
+        )
+
     if misses:
         if listener_id is None:
             client.error_usage("--misses requires a listener ID")

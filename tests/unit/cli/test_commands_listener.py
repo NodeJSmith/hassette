@@ -151,6 +151,28 @@ class TestCmdListenerDetail:
         assert isinstance(parsed, list)
         assert parsed[0]["duration_ms"] == pytest.approx(20.0)
 
+    @pytest.mark.parametrize("misses", [False, True])
+    @pytest.mark.parametrize("flag", [{"app": "kitchen"}, {"instance": "0"}, {"source_tier": "framework"}])
+    def test_list_filter_with_listener_id_is_a_usage_error(
+        self, cli_client_factory: CLIClientFactory, flag: dict[str, str], misses: bool
+    ) -> None:
+        """A list filter with a listener ID exits with a usage error instead of being ignored."""
+        client = cli_client_factory.build_with_routes([])
+        code, stderr = runner.usage_error(client, cmd_listener, listener_id=42, misses=misses, **flag)
+
+        assert code != 0
+        assert "can't be combined with a listener ID" in stderr
+
+    def test_list_filter_with_listener_id_json_mode_emits_json_error(
+        self, cli_client_factory: CLIClientFactory
+    ) -> None:
+        """Under --json the usage error is a JSON error document."""
+        client = cli_client_factory.build_with_routes([], json_mode=True)
+        doc = runner.json_error(client, cmd_listener, listener_id=42, app="kitchen")
+
+        assert doc["error"] is True
+        assert "can't be combined with a listener ID" in doc["detail"]
+
 
 class TestCmdListenerMisses:
     @pytest.fixture

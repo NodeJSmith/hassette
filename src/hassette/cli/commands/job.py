@@ -89,6 +89,10 @@ def cmd_job(
     client = make_client(ctx)
 
     if job_id is not None:
+        if app is not None or instance is not None or source_tier is not None:
+            client.error_usage(
+                "--app, --instance and --source-tier filter the list; they can't be combined with a job ID"
+            )
         render_execution_history(
             client, f"/api/telemetry/job/{job_id}/executions", since=since, limit=limit, json_mode=ctx.json_mode
         )
