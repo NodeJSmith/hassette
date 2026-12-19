@@ -19,7 +19,7 @@ from hassette.app import App
 from hassette.core.session_manager import SessionManager
 from hassette.core.state_proxy import StateProxy
 from hassette.exceptions import FatalError
-from hassette.testing import AppTestHarness, HassetteHarness, make_test_config
+from hassette.testing import AppTestHarness, HarnessNotStartedError, HassetteHarness, make_test_config
 from hassette.testing._harness_resources import HarnessHassette
 from hassette.testing.build_harness import build_harness
 
@@ -233,3 +233,70 @@ async def _assert_port_is_free(port: int) -> None:
     server = await asyncio.start_server(ignore, "127.0.0.1", port)
     server.close()
     await server.wait_closed()
+
+
+async def test_harness_hassette_before_start_raises(tmp_path: Path) -> None:
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+
+    with pytest.raises(HarnessNotStartedError, match="has not started"):
+        _ = harness.hassette
+
+
+async def test_harness_api_and_states_read_the_running_root(tmp_path: Path) -> None:
+    async with HassetteHarness(make_test_config(data_dir=tmp_path)) as harness:
+        assert harness.api is harness.hassette.api
+        assert harness.states is harness.hassette.states
+
+
+async def test_start_fails_when_the_root_shuts_down_while_starting(tmp_path: Path) -> None:
+    before = context.try_get_hassette()
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+
+    with (
+        patch.object(HarnessHassette, "start_services", AsyncMock(return_value=False)),
+        pytest.raises(RuntimeError, match="shut down while it was starting"),
+    ):
+        await harness.start()
+
+    assert context.try_get_hassette() is before
+
+
+async def test_stop_is_a_no_op_when_nothing_is_running(tmp_path: Path) -> None:
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+    await harness.stop()
+
+    await harness.start()
+    await harness.stop()
+    await harness.stop()
+
+
+async def test_stop_raises_the_teardown_failures_as_a_group_once(tmp_path: Path) -> None:
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+    real_shutdown = HarnessHassette.shutdown
+
+    async def shutdown_then_fail(self: HarnessHassette) -> None:
+        await real_shutdown(self)
+        raise RuntimeError("root shutdown blew up")
+
+    await harness.start()
+    with (
+        patch.object(HarnessHassette, "shutdown", shutdown_then_fail),
+        pytest.raises(ExceptionGroup, match="errors during harness teardown") as exc_info,
+    ):
+        await harness.stop()
+
+    assert [str(e) for e in exc_info.value.exceptions] == ["root shutdown blew up"]
+    await harness.stop()
+
+
+async def test_build_harness_reloads_config_and_reraises_when_start_fails(tmp_path: Path) -> None:
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+
+    with (
+        patch.object(type(harness.config), "reload", autospec=True) as reload,
+        _initial_state_never_arrives(),
+    ):
+        async with build_harness(harness):
+            pytest.fail("harness should not have started")
+
+    reload.assert_called_once_with(harness.config)
