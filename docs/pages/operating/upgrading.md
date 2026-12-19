@@ -96,7 +96,7 @@ Docker users don't need to set `data_dir`. The image sets `HASSETTE__DATA_DIR=/d
 
 This applies when upgrading from 0.70 or earlier, if you embed Hassette (run it from your own Python program instead of `hassette run`) or test with `hassette.testing`. `hassette run` needs no changes.
 
-**Import-time reads in apps.** Hassette now imports your app modules during the startup precheck, before any root is current. A module that calls `HassetteConfig.get_config()` or `Hassette.get_instance()` at import time raises `HassetteNotInitializedError`, which fails the precheck, and Hassette won't start unless `allow_startup_if_app_precheck_fails` is set. Other import-time clock reads, such as a module-level `date_utils.now()`, use the system timezone instead of your configured one. Move these reads into `on_initialize`.
+**Import-time reads in apps.** Hassette now imports your app modules during the startup precheck, before any root is current. A module that calls `HassetteConfig.get_config()`, `Hassette.get_instance()` or `date_utils.now()` at import time raises `HassetteNotInitializedError`, which fails the precheck, and Hassette won't start unless `allow_startup_if_app_precheck_fails` is set. Import-time timezone conversions, such as parsing a state model at module level, use the system timezone instead of your configured one. Move these reads into `on_initialize`.
 
 **Embedding.** `Hassette(config)` now builds the whole service tree, and `wire_services()` is gone. Build and run the root through `create_core()`, which is now a context manager that makes the root current for the block:
 
