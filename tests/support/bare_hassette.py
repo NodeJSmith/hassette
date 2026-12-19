@@ -105,6 +105,8 @@ async def running_bare_hassette(
     Yields the root and its ``run_forever()`` task.
     """
     config = bare_config(tmp_path, port, config_overrides=config_overrides, **web_api_overrides)
+    # create_core's startup tasks would validate the manifests; this root skips them, as the harness does.
+    config.set_validated_app_manifests()
     with hassette_context.use_hassette(lambda: Hassette(config)) as hassette:
         never_connects = cut_off_home_assistant(hassette)
         if prepare is not None:

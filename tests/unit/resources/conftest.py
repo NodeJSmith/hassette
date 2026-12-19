@@ -1,6 +1,5 @@
 """Shared fixtures for unit/resources tests."""
 
-from unittest.mock import Mock
 
 from hassette_wire import ResourceStatus
 
@@ -21,13 +20,5 @@ async def wait_for_running(resource: Resource, timeout: float = 3.0) -> None:
 
 
 def build_hassette(**overrides):
-    """make_mock_hassette() with should_skip_dependency_check pinned to a sync Mock.
-
-    should_skip_dependency_check is a sync method on real Hassette, but make_mock_hassette's
-    AsyncMock leaves it as an unconfigured AsyncMock attribute — calling it without awaiting
-    returns a truthy coroutine, which short-circuits _auto_wait_dependencies() before it
-    reaches the branches under test.
-    """
-    hassette = make_mock_hassette(sealed=False, **overrides)
-    hassette.should_skip_dependency_check = Mock(return_value=False)
-    return hassette
+    """An unsealed make_mock_hassette(), so tests can set the children and readiness waits they need."""
+    return make_mock_hassette(sealed=False, **overrides)

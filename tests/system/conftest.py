@@ -23,13 +23,13 @@ from pydantic_settings import SettingsConfigDict
 from websockets.sync.client import connect
 
 from hassette import Hassette
-from hassette import context as hassette_context
 from hassette.api import Api
 from hassette.bus import Bus
 from hassette.config.config import HassetteConfig
 from hassette.config.models import AppsConfig, LifecycleConfig, WebApiConfig
 from hassette.events import Event, RawStateChangeEvent
 from hassette.scheduler import Scheduler
+from hassette.server import create_core
 from hassette.testing import wait_for
 from hassette.types.types import RawAppDict
 from hassette.utils.app_utils import find_unconfigured_app_classes, suggested_app_key
@@ -254,7 +254,7 @@ async def startup_context(
     *,
     ready_check: Callable[[Hassette], bool] = session_ready,
 ) -> AsyncIterator[Hassette]:
-    """Run Hassette.run_forever() in a background task until ready, then yield for assertions.
+    """Build the root through ``create_core`` (startup tasks included), run it until ready, and yield it.
 
     Args:
         config: The HassetteConfig to use when constructing the Hassette instance.
@@ -271,7 +271,7 @@ async def startup_context(
         TimeoutError: If Hassette does not reach the ready state within ``timeout`` seconds.
     """
     loop = asyncio.get_running_loop()
-    with hassette_context.use_hassette(lambda: Hassette(config)) as hassette:
+    with create_core(config) as hassette:
         task = asyncio.create_task(hassette.run_forever())
         try:
             deadline = loop.time() + timeout

@@ -209,6 +209,7 @@ class TestInitialStateSyncBeforeApps:
                 }
             ),
         )
+        config.set_validated_app_manifests()
 
         with hassette_context.use_hassette(lambda: Hassette(config)) as hassette:
             connection_attempted = asyncio.Event()

@@ -34,12 +34,9 @@ def _make_web_api_service(
     config = HassetteTestConfig(web_api=web_api_config, data_dir=tmp_path, **logging_kwargs)
     hassette = Hassette(config)
 
-    # WebApiService.__init__ creates its Scheduler child (self.add_child(Scheduler)), which
-    # needs hassette.scheduler_service — only wired by the full wire_services() sequence, not
-    # by Hassette(config) alone. Patch Scheduler for the duration of construction so
-    # on_initialize() doesn't need a fully-wired SchedulerService either; this isolates
-    # WebApiService's own wiring logic from Scheduler's internals, which are covered by
-    # dedicated scheduler test suites elsewhere.
+    # WebApiService.__init__ creates its Scheduler child (self.add_child(Scheduler)). Patch Scheduler
+    # for the duration of construction so on_initialize() doesn't need a running SchedulerService; this
+    # isolates WebApiService's own wiring logic from Scheduler's internals, covered by the scheduler suites.
     with patch("hassette.core.web_api_service.Scheduler") as mock_scheduler_cls:
         mock_scheduler_cls.return_value.run_every = AsyncMock()
         return WebApiService(hassette)

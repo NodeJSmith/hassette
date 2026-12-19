@@ -99,8 +99,7 @@ PRIVATE_ATTR_MSG_TEMPLATE = f"private-attr-reach-through: accesses hassette.{{at
 #: Each is a conscious exception for a genuine framework internal with no guarded public
 #: property to route through. The former service-slot entries (``_loop_thread_id``,
 #: ``_scheduler_service``, ``_bus_service``) were retired in #1092 once Hassette exposed
-#: public accessors for them, and the dependency-check bypass in #3252 once it became the
-#: public ``Hassette.should_skip_dependency_check()``.
+#: public accessors for them.
 PRIVATE_ATTR_ALLOWLIST: frozenset[tuple[str, str]] = frozenset()
 #: Top-level packages any ``Rule`` below might forbid. ``runtime_imports`` only collects
 #: imports rooted in one of these — everything else is noise no rule cares about.

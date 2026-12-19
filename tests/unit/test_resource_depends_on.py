@@ -1,7 +1,7 @@
 """Unit tests for Resource.depends_on and _auto_wait_dependencies()."""
 
 from typing import ClassVar
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 from hassette_wire import ResourceStatus
@@ -18,7 +18,6 @@ def build_hassette(
     children: list[Resource] | None = None,
     wait_for_ready_return: bool = True,
     shutdown_set: bool = False,
-    skip_dependency_check: bool = False,
 ) -> AsyncMock:
     """Build a minimal hassette stub with configurable behaviour."""
     hassette = make_mock_hassette(sealed=False)
@@ -32,9 +31,6 @@ def build_hassette(
     # shutdown_event already set by make_mock_hassette; optionally trigger it
     if shutdown_set:
         hassette.shutdown_event.set()
-
-    # harness bypass flag — not in shared factory
-    hassette.should_skip_dependency_check = Mock(return_value=skip_dependency_check)
 
     return hassette
 
@@ -172,20 +168,6 @@ async def test_depends_on_timeout_reports_once_and_fails_the_resource() -> None:
 
     assert resource.status == ResourceStatus.FAILED
     hassette.report_failure.assert_called_once_with(resource, raised.value.original)
-
-
-async def test_skip_dependency_check_bypasses() -> None:
-    """When hassette.should_skip_dependency_check() returns True, _auto_wait_dependencies returns immediately."""
-    hassette = build_hassette(
-        children=[],  # no children — would raise if not skipped
-        skip_dependency_check=True,
-    )
-
-    resource = _ResourceWithDepA(hassette=hassette)
-    # Should not raise even though no matching child exists
-    await resource._auto_wait_dependencies()
-
-    hassette.wait_for_ready.assert_not_called()
 
 
 async def test_service_auto_wait_dependencies() -> None:

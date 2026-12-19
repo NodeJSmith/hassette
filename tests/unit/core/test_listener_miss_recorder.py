@@ -65,9 +65,6 @@ class TestReporterFor:
     ) -> None:
         assert ListenerMissRecorder(hassette).reporter_for(registered(source_tier, db_id)) is None
 
-    def test_no_database_records_nothing(self) -> None:
-        assert ListenerMissRecorder(make_mock_hassette()).reporter_for(registered()) is None
-
 
 class TestRecord:
     def test_entries_key_on_reason_and_filter_and_keep_the_last_event(self, hassette: MagicMock) -> None:

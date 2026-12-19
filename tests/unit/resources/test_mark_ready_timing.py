@@ -50,7 +50,16 @@ from hassette.scheduler.sync import SchedulerSyncFacade
 from hassette.scheduler.sync_convenience import SchedulerSyncConvenience
 from hassette.state_manager.state_manager import StateManager
 from hassette.task_bucket.task_bucket import TaskBucket
-from hassette.testing._harness_resources import HarnessHassette
+from hassette.testing._harness_resources import (
+    HarnessCommandExecutor,
+    HarnessDatabaseService,
+    HarnessFileWatcherService,
+    HarnessHassette,
+    HarnessTelemetryQueryService,
+    HarnessWebApiService,
+    HarnessWebUiWatcherService,
+    OfflineApiResource,
+)
 from hassette.testing.recording_api import RecordingApi
 from tests.support.ready_timing import assert_marks_ready_in, find_mark_ready_classes
 
@@ -92,6 +101,14 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     WebApiService: ("on_initialize",),
     WebUiWatcherService: ("on_initialize", "serve"),
     WebsocketService: ("on_initialize",),
+    # Harness doubles: nothing to run, so ready as soon as they initialize.
+    HarnessCommandExecutor: ("serve",),
+    HarnessDatabaseService: ("on_initialize",),
+    HarnessFileWatcherService: ("on_initialize",),
+    HarnessTelemetryQueryService: ("on_initialize",),
+    HarnessWebApiService: ("on_initialize",),
+    HarnessWebUiWatcherService: ("on_initialize",),
+    OfflineApiResource: ("on_initialize",),
 }
 
 # Resource subclasses that never call mark_ready(self), and who marks them ready instead. Matched by identity:
