@@ -274,15 +274,9 @@ class DatabaseRetentionMixin:
         with no ``await`` between, and this runs on the DB write-queue task.
         """
         keys = set(self.hassette.config.apps.manifests)
-        try:
-            app_handler = self.hassette.app_handler
-        except RuntimeError:
-            # The accessor raises only when no AppHandler is wired (an embedding without one,
-            # e.g. a test harness); no app can be running there, so the config keys are complete.
-            self.logger.debug("AppHandler not wired; treating config apps as the live set")
-        else:
-            keys.update(app_handler.registry.app_keys())
-            keys.update(app_handler.registry.flagged_app_keys())
+        registry = self.hassette.app_handler.registry
+        keys.update(registry.app_keys())
+        keys.update(registry.flagged_app_keys())
         return sorted(keys)
 
     def live_instances(self) -> list[tuple[str, str]]:
@@ -297,12 +291,8 @@ class DatabaseRetentionMixin:
             for app_key, manifest in self.hassette.config.apps.manifests.items()
             for name in configured_instance_names(manifest.app_config)
         }
-        try:
-            app_handler = self.hassette.app_handler
-        except RuntimeError:
-            self.logger.debug("AppHandler not wired; treating config instances as the live set")
-        else:
-            pairs.update((app.app_key, app.app_config.instance_name) for app in app_handler.registry.all_apps())
+        running = self.hassette.app_handler.registry.all_apps()
+        pairs.update((app.app_key, app.app_config.instance_name) for app in running)
         return sorted(pairs)
 
     async def _run_parent_guard_deletes(

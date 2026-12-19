@@ -69,14 +69,6 @@ class TestSetConnectionState:
 
         assert seen == [(ConnectionState.DISCONNECTED, None)]
 
-    async def test_an_unwired_writer_never_breaks_the_transition(self, websocket_service: WebsocketService) -> None:
-        """With no session manager wired, the real ``record_connection_change`` drops the row and returns."""
-        websocket_service.hassette.session_manager = None  # pyright: ignore[reportAttributeAccessIssue]
-
-        websocket_service.set_connection_state(ConnectionState.CONNECTING)
-
-        assert websocket_service.connection_state == ConnectionState.CONNECTING
-
 
 @pytest.fixture
 def instant_backoff(monkeypatch: pytest.MonkeyPatch) -> None:

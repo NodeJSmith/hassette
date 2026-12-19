@@ -13,27 +13,27 @@ from hassette.testing import AppTestHarness, HassetteHarness
 from tests.support.factories import make_probe_app
 
 
-async def test_run_in_passes_args_kwargs_async(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_run_in_passes_args_kwargs_async(running_harness: HassetteHarness) -> None:
     """run_in forwards args/kwargs to async callables."""
     job_executed = asyncio.Event()
     captured_arguments: list[tuple[int, int, bool]] = []
 
     async def target(a: int, b: int, *, flag: bool) -> None:
         captured_arguments.append((a, b, flag))
-        hassette_with_scheduler.task_bucket.post_to_loop(job_executed.set)
+        running_harness.task_bucket.post_to_loop(job_executed.set)
 
-    scheduled_job = await hassette_with_scheduler.scheduler.run_in(
+    scheduled_job = await running_harness.scheduler.run_in(
         target, delay=1, args=(1, 2), kwargs={"flag": True}, name="run_in_passes_args_kwargs_async_run_in"
     )
 
-    await hassette_with_scheduler.advance_time(seconds=1)
+    await running_harness.advance_time(seconds=1)
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
     assert captured_arguments == [(1, 2, True)], f"Expected [(1, 2, True)], got {captured_arguments}"
 
 
-async def test_run_in_passes_args_kwargs_sync(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_run_in_passes_args_kwargs_sync(running_harness: HassetteHarness) -> None:
     """run_in forwards args/kwargs to sync callables."""
     event_loop = asyncio.get_running_loop()
     job_executed = asyncio.Event()
@@ -43,11 +43,11 @@ async def test_run_in_passes_args_kwargs_sync(hassette_with_scheduler: HassetteH
         captured_arguments.append((name, count))
         event_loop.call_soon_threadsafe(job_executed.set)
 
-    scheduled_job = await hassette_with_scheduler.scheduler.run_in(
+    scheduled_job = await running_harness.scheduler.run_in(
         target, delay=1, args=("sensor",), kwargs={"count": 3}, name="run_in_passes_args_kwargs_sync_run_in"
     )
 
-    await hassette_with_scheduler.advance_time(seconds=1)
+    await running_harness.advance_time(seconds=1)
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
@@ -74,15 +74,15 @@ def test_scheduled_job_copies_args_kwargs() -> None:
     assert job.kwargs == {"alpha": 99}, f"Expected {{'alpha': 99}}, got {job.kwargs}"
 
 
-async def test_run_job_calls_executor(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_run_job_calls_executor(running_harness: HassetteHarness) -> None:
     """run_job() delegates execution to CommandExecutor.execute() with an ExecuteJob command."""
     job_executed = asyncio.Event()
 
     async def target() -> None:
-        hassette_with_scheduler.task_bucket.post_to_loop(job_executed.set)
+        running_harness.task_bucket.post_to_loop(job_executed.set)
 
     # Reset the mock call history and set up a stub that also runs the job
-    executor = hassette_with_scheduler.mock_executor
+    executor = running_harness.mock_executor
 
     executed_cmds: list[ExecuteJob] = []
 
@@ -94,13 +94,11 @@ async def test_run_job_calls_executor(hassette_with_scheduler: HassetteHarness) 
     executor.execute.side_effect = _capturing_execute
     executor.execute.reset_mock()
 
-    scheduled_job = await hassette_with_scheduler.scheduler.run_in(
-        target, delay=1, name="run_job_calls_executor_run_in"
-    )
+    scheduled_job = await running_harness.scheduler.run_in(target, delay=1, name="run_job_calls_executor_run_in")
     # db_id is now set immediately after await run_in returns; override for this test
     scheduled_job.mark_registered(99)
 
-    await hassette_with_scheduler.advance_time(seconds=1)
+    await running_harness.advance_time(seconds=1)
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
@@ -109,21 +107,21 @@ async def test_run_job_calls_executor(hassette_with_scheduler: HassetteHarness) 
     assert executed_cmds[0].job is scheduled_job, "ExecuteJob.job should be the scheduled job"
 
 
-async def test_run_job_non_app_routes_through_executor(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_run_job_non_app_routes_through_executor(running_harness: HassetteHarness) -> None:
     """Jobs without app_key still route through CommandExecutor and get DB-registered (#547)."""
     job_executed = asyncio.Event()
 
     async def target() -> None:
-        hassette_with_scheduler.task_bucket.post_to_loop(job_executed.set)
+        running_harness.task_bucket.post_to_loop(job_executed.set)
 
-    executor = hassette_with_scheduler.mock_executor
+    executor = running_harness.mock_executor
     executor.execute.reset_mock()
 
-    scheduled_job = await hassette_with_scheduler.scheduler.run_in(
+    scheduled_job = await running_harness.scheduler.run_in(
         target, delay=1, name="run_job_non_app_routes_through_executor_run_in"
     )
 
-    await hassette_with_scheduler.advance_time(seconds=1)
+    await running_harness.advance_time(seconds=1)
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
@@ -133,7 +131,7 @@ async def test_run_job_non_app_routes_through_executor(hassette_with_scheduler: 
     assert cmd.job_db_id is not None
 
 
-async def test_job_registration_sets_db_id(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_job_registration_sets_db_id(running_harness: HassetteHarness) -> None:
     """Adding a job triggers register_job() and sets job.db_id immediately on return.
 
     All jobs go through DB registration regardless of app_key (#547).
@@ -141,9 +139,9 @@ async def test_job_registration_sets_db_id(hassette_with_scheduler: HassetteHarn
     """
     db_id = 99
 
-    scheduler = hassette_with_scheduler.scheduler
+    scheduler = running_harness.scheduler
     assert scheduler is not None
-    executor = hassette_with_scheduler.mock_executor
+    executor = running_harness.mock_executor
     # The executor is shared across the module — restore mock fields so pytest-randomly
     # ordering doesn't leave register_job returning a fixed value for later tests.
     original_side_effect = executor.register_job.side_effect
@@ -167,7 +165,7 @@ async def test_job_registration_sets_db_id(hassette_with_scheduler: HassetteHarn
         executor.register_job.return_value = original_return_value
 
 
-async def test_jobs_execute_in_run_order(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_jobs_execute_in_run_order(running_harness: HassetteHarness) -> None:
     """run_once executes jobs according to their scheduled time."""
     execution_order: list[str] = []
     early_job_complete = asyncio.Event()
@@ -176,19 +174,19 @@ async def test_jobs_execute_in_run_order(hassette_with_scheduler: HassetteHarnes
     def make_job(label: str, signal: asyncio.Event):
         def _job() -> None:
             execution_order.append(label)
-            hassette_with_scheduler.task_bucket.post_to_loop(signal.set)
+            running_harness.task_bucket.post_to_loop(signal.set)
 
         return _job
 
-    reference = hassette_with_scheduler.clock.now()
-    await hassette_with_scheduler.scheduler.run_once(
+    reference = running_harness.clock.now()
+    await running_harness.scheduler.run_once(
         make_job("late", late_job_complete), at=reference.add(seconds=3), name="late_job"
     )
-    await hassette_with_scheduler.scheduler.run_once(
+    await running_harness.scheduler.run_once(
         make_job("early", early_job_complete), at=reference.add(seconds=1), name="early_job"
     )
 
-    await hassette_with_scheduler.advance_time(seconds=4)
+    await running_harness.advance_time(seconds=4)
     await asyncio.wait_for(early_job_complete.wait(), timeout=2)
     await asyncio.wait_for(late_job_complete.wait(), timeout=2)
 
@@ -371,14 +369,14 @@ async def test_once_job_completes_but_remains_in_group_after_exhaustion() -> Non
         assert any(j.name == "recurring_in_group" for j in group_after), "Recurring job should remain in group"
 
 
-async def test_job_remove_via_back_reference_persists_removed_at(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_job_remove_via_back_reference_persists_removed_at(running_harness: HassetteHarness) -> None:
     """job.remove() delegates to Scheduler.remove_job(), which spawns mark_job_removed(db_id).
 
     The back-reference cancel path produces a durable DB write
     (removed_at IS NOT NULL). Verified via the mock_executor call record since
     the integration harness uses a mock executor at the repository boundary.
     """
-    executor = hassette_with_scheduler.mock_executor
+    executor = running_harness.mock_executor
 
     # Reset call history so we only see calls from this test
     executor.mark_job_removed.reset_mock()
@@ -386,10 +384,10 @@ async def test_job_remove_via_back_reference_persists_removed_at(hassette_with_s
     job_done = asyncio.Event()
 
     async def target() -> None:
-        hassette_with_scheduler.task_bucket.post_to_loop(job_done.set)
+        running_harness.task_bucket.post_to_loop(job_done.set)
 
     # Schedule a job; async registration sets db_id inline before run_in returns.
-    scheduled_job = await hassette_with_scheduler.scheduler.run_in(
+    scheduled_job = await running_harness.scheduler.run_in(
         target, delay=10, name="job_cancel_via_back_reference_persists_c_run_in"
     )
     assert scheduled_job.db_id is not None, "db_id should be set by async registration"
@@ -405,17 +403,17 @@ async def test_job_remove_via_back_reference_persists_removed_at(hassette_with_s
     executor.mark_job_removed.assert_called_once_with(registered_db_id)
 
     # Verify the job is dequeued (no longer in the scheduler)
-    remaining = hassette_with_scheduler.scheduler.list_jobs()
+    remaining = running_harness.scheduler.list_jobs()
     assert not any(j is scheduled_job for j in remaining), "Cancelled job should be removed from scheduler"
 
 
-async def test_remove_before_db_id_set_does_not_raise(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_remove_before_db_id_set_does_not_raise(running_harness: HassetteHarness) -> None:
     """job.remove() does not raise when db_id is None (registration not yet complete).
 
     The cancel path is safe to call before DB registration completes.
     No mark_job_removed DB write should be spawned when db_id is None.
     """
-    executor = hassette_with_scheduler.mock_executor
+    executor = running_harness.mock_executor
 
     executor.mark_job_removed.reset_mock()
 
@@ -433,7 +431,7 @@ async def test_remove_before_db_id_set_does_not_raise(hassette_with_scheduler: H
     executor.register_job.side_effect = None
     executor.register_job.return_value = None
     try:
-        scheduled_job = await hassette_with_scheduler.scheduler.run_in(
+        scheduled_job = await running_harness.scheduler.run_in(
             target, delay=10, name="cancel_before_db_id_set_does_not_raise_run_in"
         )
         assert scheduled_job.db_id is None, "db_id should be None when register_job returns None"
@@ -448,11 +446,11 @@ async def test_remove_before_db_id_set_does_not_raise(hassette_with_scheduler: H
         executor.register_job.return_value = original_return_value
 
     # Job should be dequeued
-    remaining = hassette_with_scheduler.scheduler.list_jobs()
+    remaining = running_harness.scheduler.list_jobs()
     assert not any(j is scheduled_job for j in remaining), "Cancelled job should be removed from scheduler"
 
 
-async def test_recurring_job_skip_records_and_reschedules(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_recurring_job_skip_records_and_reschedules(running_harness: HassetteHarness) -> None:
     """A recurring job whose predicate returns False is skipped, recorded, and rescheduled."""
     handler_called = False
 
@@ -460,13 +458,11 @@ async def test_recurring_job_skip_records_and_reschedules(hassette_with_schedule
         nonlocal handler_called
         handler_called = True
 
-    scheduler_service = hassette_with_scheduler.scheduler_service
-    executor = hassette_with_scheduler.mock_executor
+    scheduler_service = running_harness.scheduler_service
+    executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await hassette_with_scheduler.scheduler.run_every(
-        target, hours=1, name="recurring_skip_job", where=lambda: False
-    )
+    job = await running_harness.scheduler.run_every(target, hours=1, name="recurring_skip_job", where=lambda: False)
     original_next_run = job.next_run
     assert original_next_run is not None
 
@@ -481,13 +477,13 @@ async def test_recurring_job_skip_records_and_reschedules(hassette_with_schedule
         assert job.next_run is not None
         assert job.next_run > original_next_run, "Recurring job should be rescheduled for its next occurrence"
 
-        remaining = hassette_with_scheduler.scheduler.list_jobs()
+        remaining = running_harness.scheduler.list_jobs()
         assert any(j is job for j in remaining), "Recurring job should remain scheduled after a skip"
     finally:
         job.remove()
 
 
-async def test_one_shot_job_skip_records_and_completes(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_one_shot_job_skip_records_and_completes(running_harness: HassetteHarness) -> None:
     """A one-shot job whose predicate returns False is skipped, recorded, and completes
     (stays live) — the schedule-status transition happens before the predicate check.
     """
@@ -497,13 +493,11 @@ async def test_one_shot_job_skip_records_and_completes(hassette_with_scheduler: 
         nonlocal handler_called
         handler_called = True
 
-    scheduler_service = hassette_with_scheduler.scheduler_service
-    executor = hassette_with_scheduler.mock_executor
+    scheduler_service = running_harness.scheduler_service
+    executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await hassette_with_scheduler.scheduler.run_in(
-        target, delay=10, name="one_shot_skip_job", where=lambda: False
-    )
+    job = await running_harness.scheduler.run_in(target, delay=10, name="one_shot_skip_job", where=lambda: False)
 
     await scheduler_service.dispatch_and_log(job)
 
@@ -514,12 +508,12 @@ async def test_one_shot_job_skip_records_and_completes(hassette_with_scheduler: 
     assert record.duration_ms == 0.0, f"Expected duration_ms=0.0, got {record.duration_ms}"
 
     assert job.schedule_status is ScheduleStatus.COMPLETED
-    remaining = hassette_with_scheduler.scheduler.list_jobs()
+    remaining = running_harness.scheduler.list_jobs()
     assert any(j is job for j in remaining), "One-shot job should remain registered after a skip"
 
 
 async def test_predicate_exception_records_failure_and_does_not_run(
-    hassette_with_scheduler: HassetteHarness,
+    running_harness: HassetteHarness,
 ) -> None:
     """A predicate that raises is recorded as an 'error' execution — the job does not run.
 
@@ -531,7 +525,7 @@ async def test_predicate_exception_records_failure_and_does_not_run(
     job_ran = asyncio.Event()
 
     async def target() -> None:
-        hassette_with_scheduler.task_bucket.post_to_loop(job_ran.set)
+        running_harness.task_bucket.post_to_loop(job_ran.set)
 
     def bad_predicate() -> bool:
         raise ZeroDivisionError("boom")
@@ -539,12 +533,12 @@ async def test_predicate_exception_records_failure_and_does_not_run(
     def on_error(_ctx: object) -> None:
         pass
 
-    scheduler_service = hassette_with_scheduler.scheduler_service
-    executor = hassette_with_scheduler.mock_executor
+    scheduler_service = running_harness.scheduler_service
+    executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
     executor.invoke_error_handler.reset_mock()
 
-    job = await hassette_with_scheduler.scheduler.run_in(
+    job = await running_harness.scheduler.run_in(
         target, delay=10, name="predicate_raises_job", where=bad_predicate, on_error=on_error
     )
 
@@ -569,12 +563,12 @@ async def test_predicate_exception_records_failure_and_does_not_run(
     assert ctx.execution_id == record.execution_id
 
     assert job.schedule_status is ScheduleStatus.COMPLETED
-    remaining = hassette_with_scheduler.scheduler.list_jobs()
+    remaining = running_harness.scheduler.list_jobs()
     assert any(j is job for j in remaining), "One-shot job should remain registered after a predicate failure"
 
 
 async def test_predicate_exception_note_reaches_error_message(
-    hassette_with_scheduler: HassetteHarness,
+    running_harness: HassetteHarness,
 ) -> None:
     """A note on a predicate's exception is recorded in ``error_message`` after the message."""
 
@@ -586,33 +580,31 @@ async def test_predicate_exception_note_reaches_error_message(
         exc.add_note("predicate context")
         raise exc
 
-    executor = hassette_with_scheduler.mock_executor
+    executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await hassette_with_scheduler.scheduler.run_in(
-        target, delay=10, name="predicate_note_job", where=bad_predicate
-    )
-    await hassette_with_scheduler.scheduler_service.dispatch_and_log(job)
+    job = await running_harness.scheduler.run_in(target, delay=10, name="predicate_note_job", where=bad_predicate)
+    await running_harness.scheduler_service.dispatch_and_log(job)
 
     record = executor.enqueue_record.call_args[0][0]
     assert record.error_message == "boom\npredicate context"
 
 
-async def test_predicate_receives_scheduled_job(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_predicate_receives_scheduled_job(running_harness: HassetteHarness) -> None:
     """A one-arg predicate receives the Job instance and can inspect its kwargs."""
     job_ran = asyncio.Event()
 
     async def target(**_kwargs: object) -> None:
-        hassette_with_scheduler.task_bucket.post_to_loop(job_ran.set)
+        running_harness.task_bucket.post_to_loop(job_ran.set)
 
     def predicate(job: Job) -> bool:
         return job.kwargs.get("key") == "expected"
 
-    scheduler_service = hassette_with_scheduler.scheduler_service
-    executor = hassette_with_scheduler.mock_executor
+    scheduler_service = running_harness.scheduler_service
+    executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await hassette_with_scheduler.scheduler.run_in(
+    job = await running_harness.scheduler.run_in(
         target, delay=10, name="predicate_job_arg_job", kwargs={"key": "expected"}, where=predicate
     )
 
@@ -622,18 +614,18 @@ async def test_predicate_receives_scheduled_job(hassette_with_scheduler: Hassett
     executor.enqueue_record.assert_not_called()
 
 
-async def test_job_without_predicate_executes_unconditionally(hassette_with_scheduler: HassetteHarness) -> None:
+async def test_job_without_predicate_executes_unconditionally(running_harness: HassetteHarness) -> None:
     """Baseline: a job with no ``where=`` executes unconditionally, unaffected by predicate support."""
     job_ran = asyncio.Event()
 
     async def target() -> None:
-        hassette_with_scheduler.task_bucket.post_to_loop(job_ran.set)
+        running_harness.task_bucket.post_to_loop(job_ran.set)
 
-    scheduler_service = hassette_with_scheduler.scheduler_service
-    executor = hassette_with_scheduler.mock_executor
+    scheduler_service = running_harness.scheduler_service
+    executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await hassette_with_scheduler.scheduler.run_in(target, delay=10, name="no_predicate_job")
+    job = await running_harness.scheduler.run_in(target, delay=10, name="no_predicate_job")
 
     await scheduler_service.dispatch_and_log(job)
 
@@ -642,7 +634,7 @@ async def test_job_without_predicate_executes_unconditionally(hassette_with_sche
 
 
 async def test_manual_submission_does_not_consume_pending_one_shot(
-    hassette_with_scheduler: HassetteHarness,
+    running_harness: HassetteHarness,
 ) -> None:
     """Submitting a pending one-shot manually runs it once without touching its automatic
     schedule; the one-shot still fires normally at its own scheduled time afterward.
@@ -655,13 +647,13 @@ async def test_manual_submission_does_not_consume_pending_one_shot(
         nonlocal call_count
         call_count += 1
         if call_count == 1:
-            hassette_with_scheduler.task_bucket.post_to_loop(manual_ran.set)
+            running_harness.task_bucket.post_to_loop(manual_ran.set)
         else:
-            hassette_with_scheduler.task_bucket.post_to_loop(auto_ran.set)
+            running_harness.task_bucket.post_to_loop(auto_ran.set)
 
-    scheduler_service = hassette_with_scheduler.scheduler_service
+    scheduler_service = running_harness.scheduler_service
 
-    job = await hassette_with_scheduler.scheduler.run_in(target, delay=10, name="pending_one_shot_manual_submit")
+    job = await running_harness.scheduler.run_in(target, delay=10, name="pending_one_shot_manual_submit")
     original_status = job.schedule_status
     original_next_run = job.next_run
 

@@ -6,7 +6,7 @@ Verifies:
 - guard release on cancel
 - stall watchdog
 
-These tests use HassetteHarness (framework-tier scheduler) via the hassette_with_scheduler fixture.
+These tests use HassetteHarness (framework-tier scheduler) via the running_harness fixture.
 App-tier tests use AppTestHarness.
 """
 

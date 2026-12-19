@@ -438,7 +438,7 @@ def make_task_factory(previous: TaskFactoryT | None) -> Callable[..., "asyncio.F
         previous: The loop's task factory before this one was installed, or ``None``.
 
     Returns:
-        A factory for ``loop.set_task_factory()``, carrying the marker ``hooks_installed()`` checks.
+        A factory for ``loop.set_task_factory()``, carrying the marker ``install_loop_hooks()`` checks.
     """
 
     def factory(loop: asyncio.AbstractEventLoop, coro: CoroLikeT, **kwargs: Any) -> "asyncio.Future[Any]":
@@ -456,7 +456,7 @@ def make_task_factory(previous: TaskFactoryT | None) -> Callable[..., "asyncio.F
             return asyncio.Task(coro, loop=loop, **kwargs)  # kwargs-forward-ok: asyncio's task-factory convention
         explicit_name = kwargs.pop("name", None)
         # kwargs is whatever asyncio's event loop decides to pass a task factory -- a stdlib
-        # calling convention this code doesn't control (see docstring above).
+        # calling convention this code doesn't control.
         # Pass loop=loop explicitly: this factory can run from foreign-thread contexts (e.g. anyio's
         # to_thread.run_sync) where there is no running loop to infer.
         task: asyncio.Task[Any] = asyncio.Task(coro, loop=loop, **kwargs)  # kwargs-forward-ok: see comment above

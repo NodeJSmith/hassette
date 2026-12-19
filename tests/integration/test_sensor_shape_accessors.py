@@ -137,9 +137,9 @@ class TestSensorShapeAccessorRuntimeDeviceClassChange:
     """
 
     async def test_device_class_flip_moves_entity_between_shape_accessors(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         temperature_dict = make_sensor_state_dict(
             "sensor.flexible", "21.5", unit_of_measurement="°C", device_class="temperature"

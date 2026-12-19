@@ -67,7 +67,7 @@ app = create_fastapi_app(stub)
 ### Harness fixtures (`hassette.testing.fixtures` + `tests/support/fixtures.py`)
 
 - `hassette_harness` — factory that creates a bare `HassetteHarness` with a fresh TCP port (`tests/support/fixtures.py`)
-- `hassette_with_*` — pre-configured harness fixtures (e.g., `hassette_with_bus`, `hassette_with_state_proxy`); all yield `HassetteHarness` directly (`tests/support/fixtures.py`)
+- `running_harness` — a running harness on `test_config`, shared by the module; `hassette_with_app_handler` (apps configured) and `hassette_with_file_watcher` (a temp config tree) are the variants. All yield `HassetteHarness` directly (`tests/support/fixtures.py`)
 
   Exception: `hassette_with_mock_api` yields `tuple[Api, SimpleTestServer]` — a different pattern used only by API-level tests.
 
@@ -88,7 +88,7 @@ app = create_fastapi_app(stub)
 | Scope        | When to use                                       | Example                                               |
 | ------------ | ------------------------------------------------- | ----------------------------------------------------- |
 | **session**  | Immutable data, expensive one-time setup          | `state_change_events`, e2e `mock_hassette`            |
-| **module**   | Components with reset/cleanup between tests       | `hassette_with_bus`, `hassette_with_state_proxy`      |
+| **module**   | Components with reset/cleanup between tests       | `running_harness`, `hassette_with_app_handler`        |
 | **function** | Mutable config or components that can't be reused | `hassette_with_app_handler_custom_config`, web test `mock_hassette` |
 
 Module scope with autouse cleanup gives 5-10x speedup over function scope. Prefer module scope when possible.
@@ -118,11 +118,8 @@ async def cleanup_harness(request: pytest.FixtureRequest) -> None:
         await harness.reset()
 ```
 
-`_HARNESS_FIXTURES` covers the 7 module-scoped harness fixtures:
-`hassette_with_sync_executor`, `hassette_with_bus`,
-`hassette_with_scheduler`, `hassette_with_file_watcher`,
-`hassette_with_state_proxy`, `hassette_with_state_registry`,
-`hassette_with_app_handler`.
+`_HARNESS_FIXTURES` covers the 3 module-scoped harness fixtures:
+`running_harness`, `hassette_with_file_watcher` and `hassette_with_app_handler`.
 
 Function-scoped fixtures (`hassette_with_app_handler_custom_config`) are
 excluded — they are recreated fresh for each test, so no cleanup is needed.

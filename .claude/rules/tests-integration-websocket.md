@@ -7,7 +7,7 @@ paths:
 
 ## Available fixtures (this directory's conftest.py)
 
-- `websocket_service` — fresh `WebsocketService(hassette, parent=hassette)` built from `hassette_with_bus`, function-scoped so each test gets its own instance
+- `websocket_service` — fresh `WebsocketService(hassette, parent=hassette)` built from `running_harness`, function-scoped so each test gets its own instance
 
 ## File-local helpers
 

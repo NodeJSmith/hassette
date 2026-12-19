@@ -327,9 +327,9 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     around it) may run before it is cancelled. A hook gets less when its stage has less time left."""
 
     total_shutdown_timeout_seconds: float = Field(default=45, gt=FOUNDATION_SHUTDOWN_BUDGET_SECONDS)
-    """Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (database and
-    worker threads) keeps a fixed budget; everything else stops within the rest, and so does each runtime
-    app stop or reload. Your supervisor's stop grace period must exceed this."""
+    """Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (command executor flush,
+    session finalize, database and worker threads) keeps a fixed budget; everything else stops within the rest, and
+    so does each runtime app stop or reload. Your supervisor's stop grace period must exceed this."""
 
     sync_executor_max_workers: int = Field(default_factory=lambda: min(32, (os.cpu_count() or 1) + 4), ge=1)
     """Maximum threads in the dedicated pool that runs sync handlers. Defaults to min(32, CPU count + 4)."""

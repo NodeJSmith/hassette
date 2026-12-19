@@ -588,7 +588,7 @@
         },
         "total_shutdown_timeout_seconds": {
           "default": 45,
-          "description": "Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (database and\nworker threads) keeps a fixed budget; everything else stops within the rest, and so does each runtime\napp stop or reload. Your supervisor's stop grace period must exceed this.",
+          "description": "Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (command executor flush,\nsession finalize, database and worker threads) keeps a fixed budget; everything else stops within the rest, and\nso does each runtime app stop or reload. Your supervisor's stop grace period must exceed this.",
           "exclusiveMinimum": 25.0,
           "title": "Total Shutdown Timeout Seconds",
           "type": "number"

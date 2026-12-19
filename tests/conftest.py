@@ -314,15 +314,15 @@ def _isolate_registries():
 
 
 @pytest.fixture
-async def bucket(hassette_with_sync_executor: "HassetteHarness") -> AsyncIterator[TaskBucket]:
+async def bucket(running_harness: "HassetteHarness") -> AsyncIterator[TaskBucket]:
     # Tasks already running at entry belong to the module-scoped harness (e.g. the
     # SyncExecutorService serve loop), not to this test — exclude them from the parachute.
     preexisting = asyncio.all_tasks()
     try:
-        yield hassette_with_sync_executor.task_bucket
+        yield running_harness.task_bucket
     finally:
         # hard cleanup if a test forgot
-        await hassette_with_sync_executor.task_bucket.cancel_all()
+        await running_harness.task_bucket.cancel_all()
         await asyncio.sleep(0)  # let cancellations propagate
 
         # last-resort parachute: fail if the test left anything running

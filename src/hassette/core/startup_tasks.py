@@ -12,7 +12,7 @@ from hassette.utils.app_utils import app_startup_warnings, run_apps_pre_check
 def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:
     """Load ``.env`` files, validate app manifests, log the startup summary, and run the app precheck.
 
-    ``stacklevel=3`` on the summary lines attributes them to the caller of the function that called this one.
+    ``stacklevel=2`` on the summary lines attributes them to this function's caller (``create_core``'s build step).
 
     Raises:
         AppPrecheckFailedError: If the app precheck fails and
@@ -27,18 +27,18 @@ def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:
     config.set_validated_app_manifests()
 
     config_files = sorted(config.toml_files | config.env_files)
-    logger.info("Config files read: %s", ", ".join(map(str, config_files)) or "none", stacklevel=3)
+    logger.info("Config files read: %s", ", ".join(map(str, config_files)) or "none", stacklevel=2)
 
-    logger.info("Apps directory: %s", config.apps.directory, stacklevel=3)
+    logger.info("Apps directory: %s", config.apps.directory, stacklevel=2)
     for warning in app_startup_warnings(config.apps, config_files=config_files, cwd=config.locations.cwd):
-        logger.warning(warning, stacklevel=3)
+        logger.warning(warning, stacklevel=2)
 
     active_apps = [app for app in config.apps.manifests.values() if app.enabled]
-    logger.info("Found %d active apps", len(active_apps), stacklevel=3)
+    logger.info("Found %d active apps", len(active_apps), stacklevel=2)
 
     inactive_apps = [app for app in config.apps.manifests.values() if not app.enabled]
     if inactive_apps:
-        logger.info("Found %d inactive apps", len(inactive_apps), stacklevel=3)
+        logger.info("Found %d inactive apps", len(inactive_apps), stacklevel=2)
 
     try:
         run_apps_pre_check(config)

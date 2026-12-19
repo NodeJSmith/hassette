@@ -54,10 +54,10 @@ async def register_readers(harness: "HassetteHarness") -> dict[str, list[tuple[A
 
 
 async def test_handlers_on_every_route_read_at_least_their_own_state(
-    hassette_with_state_proxy: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """Events arrive back to back, so a handler may see a later event's state; never an earlier one."""
-    harness = hassette_with_state_proxy
+    harness = running_harness
     await send_and_wait(harness, ENTITY_ID, None, light_at(0))  # cache the entity before any probe listens
     seen = await register_readers(harness)
 
@@ -71,9 +71,9 @@ async def test_handlers_on_every_route_read_at_least_their_own_state(
             assert cached["last_updated"] >= event_new_state["last_updated"], f"{route} handler read a stale cache"
 
 
-async def test_handlers_on_every_route_see_a_removal(hassette_with_state_proxy: "HassetteHarness") -> None:
+async def test_handlers_on_every_route_see_a_removal(running_harness: "HassetteHarness") -> None:
     """A removal (``new_state`` None) is gone from the cache when handlers run: each records (None, None)."""
-    harness = hassette_with_state_proxy
+    harness = running_harness
     await send_and_wait(harness, ENTITY_ID, None, light_at(0))
     seen = await register_readers(harness)
 
@@ -85,10 +85,10 @@ async def test_handlers_on_every_route_see_a_removal(hassette_with_state_proxy: 
 
 
 async def test_failed_cache_write_still_dispatches(
-    hassette_with_state_proxy: "HassetteHarness", monkeypatch: pytest.MonkeyPatch
+    running_harness: "HassetteHarness", monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A cache write that raises is logged by BusService; every handler still gets the event."""
-    harness = hassette_with_state_proxy
+    harness = running_harness
     await send_and_wait(harness, ENTITY_ID, None, light_at(0))
     seen = await register_readers(harness)
     monkeypatch.setattr(harness.hassette.state_proxy, "apply_state_change", AsyncMock(side_effect=RuntimeError("boom")))

@@ -57,12 +57,8 @@ if TYPE_CHECKING:
 
 _HARNESS_FIXTURES = frozenset(
     {
-        "hassette_with_sync_executor",
-        "hassette_with_bus",
-        "hassette_with_scheduler",
+        "running_harness",
         "hassette_with_file_watcher",
-        "hassette_with_state_proxy",
-        "hassette_with_state_registry",
         "hassette_with_app_handler",
         # hassette_with_mock_api excluded: yields (Api, SimpleTestServer), not HassetteHarness.
         # hassette_with_app_handler_custom_config excluded: function-scoped, recreated fresh per test.
@@ -278,17 +274,15 @@ def make_manifest_mock(
 
 
 @pytest.fixture
-def state_manager(hassette_with_state_proxy: "HassetteHarness") -> StateManager:
+def state_manager(running_harness: "HassetteHarness") -> StateManager:
     """A StateManager wired to the state-proxy harness."""
-    return StateManager(hassette_with_state_proxy.hassette, parent=hassette_with_state_proxy.hassette)
+    return StateManager(running_harness.hassette, parent=running_harness.hassette)
 
 
 @pytest.fixture
-async def seeded_sensor_state_manager(
-    hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
-) -> StateManager:
+async def seeded_sensor_state_manager(running_harness: "HassetteHarness", state_manager: StateManager) -> StateManager:
     """The ``state_manager`` fixture after ``seed_multi_shape_sensors`` has populated the proxy."""
-    await seed_multi_shape_sensors(hassette_with_state_proxy)
+    await seed_multi_shape_sensors(running_harness)
     return state_manager
 
 

@@ -39,12 +39,12 @@ def convert_state(
 
 
 def test_custom_class_defined_inside_function_still_returns_custom_state(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """try_convert_state will return BaseState if a custom state class is defined inside a
     function and not registered.
     """
-    hassette = hassette_with_state_registry
+    hassette = running_harness
 
     # Register a custom state class for domain 'custom_domain'
     class CustomStateWithoutRegister(BaseState):
@@ -64,10 +64,10 @@ def test_custom_class_defined_inside_function_still_returns_custom_state(
 
 
 def test_custom_class_nested_definition_returns_proper_state_after_register(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """try_convert_state will return the correct custom state if the class is registered."""
-    hassette = hassette_with_state_registry
+    hassette = running_harness
 
     class CustomStateWithRegister(BaseState):
         domain: typing.Literal["custom_with_register"]
@@ -91,10 +91,10 @@ def test_custom_class_nested_definition_returns_proper_state_after_register(
 
 
 def test_custom_state_defined_at_module_level_works_without_calling_register(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """try_convert_state can handle custom states without calling register if they are defined at module level."""
-    hassette = hassette_with_state_registry
+    hassette = running_harness
 
     state_dict = make_state_dict(
         "custom_outer.test",
@@ -112,10 +112,10 @@ def test_custom_state_defined_at_module_level_works_without_calling_register(
 
 
 def test_try_convert_state_falls_back_to_base_state_when_domain_class_fails(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """try_convert_state returns BaseState when the registered domain class cannot convert the payload."""
-    hassette = hassette_with_state_registry
+    hassette = running_harness
 
     class AlwaysFailingState(BaseState):
         domain: typing.Literal["always_failing"]
@@ -149,12 +149,12 @@ def test_try_convert_state_falls_back_to_base_state_when_domain_class_fails(
     ],
 )
 def test_try_convert_state_resolves_timestamp_domains_to_typed_models(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
     entity_id: str,
     expected_class: type[BaseState],
 ) -> None:
     """Timestamp-state domains resolve to their typed model and parse the state as a ZonedDateTime."""
-    hassette = hassette_with_state_registry
+    hassette = running_harness
 
     state_dict = make_state_dict(entity_id, "2024-01-01T12:30:00.000+00:00", {})
 
@@ -165,10 +165,10 @@ def test_try_convert_state_resolves_timestamp_domains_to_typed_models(
 
 
 def test_try_convert_state_resolves_alert_to_typed_model(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """Alert states resolve to AlertState with the string state preserved."""
-    hassette = hassette_with_state_registry
+    hassette = running_harness
 
     state_dict = make_state_dict("alert.garage_door", "idle", {})
 
@@ -179,10 +179,10 @@ def test_try_convert_state_resolves_alert_to_typed_model(
 
 
 def test_try_convert_state_resolves_tag_to_typed_model(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """Tag states resolve to TagState with the last-scanned timestamp and tag attributes."""
-    hassette = hassette_with_state_registry
+    hassette = running_harness
 
     state_dict = make_state_dict(
         "tag.front_door",
@@ -199,13 +199,13 @@ def test_try_convert_state_resolves_tag_to_typed_model(
 
 
 def test_try_convert_state_resolves_schedule_to_typed_model(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """Schedule states parse next_event and keep user-defined block data in extras."""
     block = [{"from": "07:00:00", "to": "09:00:00"}]
     attributes = {"next_event": "2024-01-01T09:00:00+00:00", "monday": block}
 
-    value = convert_state(hassette_with_state_registry, "schedule.weekday_mornings", "on", attributes)
+    value = convert_state(running_harness, "schedule.weekday_mornings", "on", attributes)
 
     assert type(value) is ScheduleState
     assert value.value == "on"
@@ -214,13 +214,13 @@ def test_try_convert_state_resolves_schedule_to_typed_model(
 
 
 def test_try_convert_state_resolves_legacy_group_to_typed_model(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """Legacy group.* states resolve to GroupState with entity_id, order, and auto."""
     members = ["light.kitchen", "light.hall"]
     attributes = {"entity_id": members, "order": 3, "auto": True}
 
-    value = convert_state(hassette_with_state_registry, "group.downstairs_lights", "on", attributes)
+    value = convert_state(running_harness, "group.downstairs_lights", "on", attributes)
 
     assert type(value) is GroupState
     assert value.attributes.entity_id == members
@@ -229,12 +229,12 @@ def test_try_convert_state_resolves_legacy_group_to_typed_model(
 
 
 def test_try_convert_state_resolves_light_group_to_light_model(
-    hassette_with_state_registry: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """UI helper light groups are light.* entities and keep resolving to LightState."""
     members = ["light.kitchen", "light.hall"]
 
-    value = convert_state(hassette_with_state_registry, "light.downstairs", "on", {"entity_id": members})
+    value = convert_state(running_harness, "light.downstairs", "on", {"entity_id": members})
 
     assert type(value) is LightState
     assert value.attributes.entity_id == members

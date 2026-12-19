@@ -223,7 +223,7 @@ A clean exit never waits on this check: finished tasks and idle worker threads e
 
     `database.shutdown_snapshot_path` no longer exists. A config that still sets it loads, but Hassette ignores it and no longer writes a copy of the database at shutdown. If a Docker or pip install relied on that copy, stop Hassette and back up the stopped `hassette.db` yourself.
 
-    `total_shutdown_timeout_seconds` now includes the foundation stage's fixed 20 seconds, so an explicit value leaves 20 seconds less for stopping apps than it used to. A config that set it to 30 gets a 10-second stop stage. A supervisor grace period of 45 seconds, which older versions of the compose example used, can kill Hassette before it finishes stopping; use 60.
+    `total_shutdown_timeout_seconds` now includes the foundation stage's fixed 25 seconds, so an explicit value leaves 25 seconds less for stopping apps than it used to, and must be greater than 25. A config that set it to 30 gets a 5-second stop stage. A supervisor grace period of 45 seconds, which older versions of the compose example used, can kill Hassette before it finishes stopping; use 60.
 
 ### Instances that need a restart
 

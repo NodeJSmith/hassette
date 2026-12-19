@@ -202,10 +202,11 @@ def _sigint_wait_loop(core: Hassette, loop: asyncio.AbstractEventLoop, sigint_se
 def create_core(config: HassetteConfig) -> Iterator[Hassette]:
     """Build the ``Hassette`` root a server run drives, and make it the current root for the block.
 
-    On enter, in order: check the config (token, directories), set up console logging, log the startup banner,
-    refuse a second live root, run the one-time startup tasks (``.env`` loading, manifest validation, the app
-    precheck) with no root current, build the root, and make it current. On exit the previous root is restored,
-    including when a step above raised.
+    On enter, in order: check the config (token, directories), refuse a second live root (before logging is
+    touched, so a refused call leaves the live root's handlers alone), set up console logging, log the startup
+    banner, run the one-time startup tasks (``.env`` loading, manifest validation, the app precheck) with no root
+    current, build the root, and make it current. On exit the previous root is restored, including when a step
+    above raised.
 
     Raises:
         ConfigError: If the config has no token.
@@ -214,6 +215,8 @@ def create_core(config: HassetteConfig) -> Iterator[Hassette]:
     """
     config.require_token()
     config.ensure_directories()
+    if context.try_get_hassette() is not None:
+        raise RuntimeError("A Hassette instance is already current; only one live Hassette runs per process.")
     stream_handler = enable_basic_logging(
         config.logging.log_level,
         log_format=config.logging.log_format,
@@ -225,8 +228,6 @@ def create_core(config: HassetteConfig) -> Iterator[Hassette]:
     )
     if config.timezone:
         logger.info("Using configured timezone: %s", config.timezone)
-    if context.try_get_hassette() is not None:
-        raise RuntimeError("A Hassette instance is already current; only one live Hassette runs per process.")
 
     def build() -> Hassette:
         run_startup_tasks(config, logger)

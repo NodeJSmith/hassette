@@ -386,8 +386,6 @@ class RuntimeQueryService(Resource):
     def get_system_status(self) -> SystemStatusResponse:
         """Build the system status snapshot from in-memory state.
 
-        An unreachable ``AppHandler`` (not yet wired, or torn down) reports ``app_count=0`` instead of raising.
-
         Returns:
             The status response, with ``status`` set to ``ok`` when Home Assistant is connected and
             app bootstrap is released, ``starting`` when it has never connected, and ``degraded``
@@ -399,11 +397,7 @@ class RuntimeQueryService(Resource):
 
         entity_count = len(self.hassette.state_proxy.states)
 
-        try:
-            snapshot = self.hassette.app_handler.get_status_snapshot()
-            app_count = snapshot.total_count
-        except (AttributeError, RuntimeError):
-            app_count = 0
+        app_count = self.hassette.app_handler.get_status_snapshot().total_count
 
         pending_wait_for_count = self.hassette.bus_service.pending_wait_for_count
 

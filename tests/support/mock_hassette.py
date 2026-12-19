@@ -86,7 +86,8 @@ def make_mock_hassette(
             ``True``
         - ``.runtime_query_service``: :class:`~unittest.mock.Mock` (its ``publish_*`` broadcasts are synchronous)
         - ``.session_id``: ``None``
-        - ``.session_manager``: ``None``, so a lifecycle row is a counted drop; set a real ``SessionManager`` to write
+        - ``.session_manager``: :class:`~unittest.mock.Mock`, so a lifecycle row is recorded, not written; set a real
+            ``SessionManager`` to write
         - ``.database_service``: :class:`~unittest.mock.Mock` (the restart path enqueues a retire step on it)
         - ``.pipeline_counters``: a real :class:`~hassette.core.pipeline_counters.PipelineCounters`
         - ``.wait_for_ready``: :class:`~unittest.mock.AsyncMock` returning ``True``
@@ -176,7 +177,7 @@ def make_mock_hassette(
     # Database / session (wired by initialized_db after DB setup)
     hassette.session_id = None
     hassette.try_session_id = Mock(return_value=None)
-    hassette.session_manager = None
+    hassette.session_manager = Mock()
     hassette.database_service = Mock()
 
     # Telemetry drop counters — real, so counting code (synchronous) never leaves an unawaited AsyncMock call.

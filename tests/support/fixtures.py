@@ -54,11 +54,14 @@ def hassette_harness(
 
 
 @pytest.fixture(scope="module")
-async def hassette_with_sync_executor(
+async def running_harness(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
     test_config: "HassetteConfig",
 ) -> "AsyncIterator[HassetteHarness]":
-    """A running harness, for tests that dispatch a sync handler through the root's task bucket."""
+    """A running harness on ``test_config``, shared by the module; the autouse ``cleanup_harness`` resets it per test.
+
+    Every service is built and started, so one fixture serves bus, scheduler, state and sync-executor tests alike.
+    """
     async for harness in _run_module_harness(hassette_harness(test_config)):
         yield harness
 
@@ -74,15 +77,6 @@ def sync_executor() -> Iterator[SyncExecutor]:
 
 
 @pytest.fixture(scope="module")
-async def hassette_with_bus(
-    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config: "HassetteConfig",
-) -> "AsyncIterator[HassetteHarness]":
-    async for harness in _run_module_harness(hassette_harness(test_config)):
-        yield harness
-
-
-@pytest.fixture(scope="module")
 async def hassette_with_mock_api(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
     test_config: "HassetteConfig",
@@ -90,15 +84,6 @@ async def hassette_with_mock_api(
     async with hassette_harness(test_config).with_api_mock() as harness:
         assert harness.api_mock is not None
         yield harness.hassette.api, harness.api_mock
-
-
-@pytest.fixture(scope="module")
-async def hassette_with_scheduler(
-    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config: "HassetteConfig",
-) -> "AsyncIterator[HassetteHarness]":
-    async for harness in _run_module_harness(hassette_harness(test_config)):
-        yield harness
 
 
 @pytest.fixture(scope="module")
@@ -143,29 +128,6 @@ async def hassette_with_app_handler_custom_config(
     test_config_with_temp_path: "HassetteConfig",
 ) -> "AsyncIterator[HassetteHarness]":
     async with hassette_harness(test_config_with_temp_path) as harness:
-        yield harness
-
-
-@pytest.fixture(scope="module")
-async def hassette_with_state_proxy(
-    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config: "HassetteConfig",
-) -> "AsyncIterator[HassetteHarness]":
-    """Module-scoped HassetteHarness fixture for state-proxy tests.
-
-    Uses module scope for 5-10x performance improvement.
-    State is reset between tests by the autouse cleanup_harness fixture.
-    """
-    async for harness in _run_module_harness(hassette_harness(test_config)):
-        yield harness
-
-
-@pytest.fixture(scope="module")
-async def hassette_with_state_registry(
-    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config: "HassetteConfig",
-) -> "AsyncIterator[HassetteHarness]":
-    async for harness in _run_module_harness(hassette_harness(test_config)):
         yield harness
 
 

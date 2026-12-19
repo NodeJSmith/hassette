@@ -139,7 +139,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         self._loop_thread_id: int | None = None
 
         self.failure_sink: FailureSinkT | None = None
-        """Receives each failure ``report_failure()`` reports. One slot: a test harness sets itself here."""
+        """Receives each failure ``report_failure()`` reports. One slot: the test harness passes its sink in."""
 
         # Set by escalate_service_failure() or a startup failure; run_forever() then raises FatalError after teardown.
         self._fatal_shutdown_reason: str | None = None
@@ -393,7 +393,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         Raises:
             FatalError: If initialization, a wave or session tracking failed (after tearing down).
         """
-        # on_initialize() runs AFTER run_forever()'s watchdog + Tier 2 guard are installed but BEFORE the
+        # Under run_forever(), on_initialize() runs AFTER the watchdog + Tier 2 guard are installed but BEFORE the
         # managed startup below. A raise here would otherwise skip before_shutdown(), leaking the
         # watchdog daemon thread and the process-global monkeypatches into the process. Route any
         # failure through shutdown() so both detectors are torn down.

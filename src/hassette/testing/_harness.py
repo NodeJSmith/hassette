@@ -77,7 +77,7 @@ class HassetteHarness:
         self._use_api_mock = False
         self._use_file_watcher = False
         self._hassette: HarnessHassette | None = None
-        self._globals: contextlib.ExitStack | None = None
+        self._root_scope: contextlib.ExitStack | None = None
         self._exit_stack = contextlib.AsyncExitStack()  # the mock API server's cleanup
         self._original_app_manifests: dict[str, AppManifest] = {}
 
@@ -284,10 +284,9 @@ class HassetteHarness:
     async def seed_state(self, entity_id: str, state_dict: "HassStateDict") -> None:
         """Seed an entity's state directly into the StateProxy cache.
 
-        Acquires the write lock under asyncio.timeout with a timeout and inserts a deep copy of
-        state_dict under entity_id, so later edits to the caller's dict don't reach the cache and
-        re-seeding an edited dict reads as a new state. Does not call mark_ready() — lifecycle
-        management is the harness's responsibility.
+        Acquires the write lock under a timeout and inserts a deep copy of state_dict under entity_id,
+        so later edits to the caller's dict don't reach the cache and re-seeding an edited dict reads as
+        a new state.
 
         Args:
             entity_id: The entity ID to seed (e.g., "light.kitchen").
@@ -338,14 +337,14 @@ class HassetteHarness:
             FatalError: If a startup wave failed (the root has torn down).
             TimeoutError: If ``StateProxy``'s initial state capability didn't arrive in time.
         """
-        if self._globals is not None:
+        if self._root_scope is not None:
             raise RuntimeError("HassetteHarness is already running; stop() it before starting again.")
         # So pytest's caplog sees hassette's records even after a create_core() in this process turned it off.
         logging.getLogger(HASSETTE_LOGGER_NAME).propagate = True
         if self._use_api_mock:
             await self._start_api_mock_server()
-        self._globals = contextlib.ExitStack()
-        root = self._globals.enter_context(context.use_hassette(self._build_root))
+        self._root_scope = contextlib.ExitStack()
+        root = self._root_scope.enter_context(context.use_hassette(self._build_root))
         self._hassette = root
         root.event_stream_service.open_streams()
         root.bind_loop()
@@ -392,7 +391,7 @@ class HassetteHarness:
         """
         shutdown_errors: list[Exception] = []
         try:
-            if self._hassette is not None and self._globals is not None:
+            if self._hassette is not None and self._root_scope is not None:
                 with collect_shutdown_errors(shutdown_errors):
                     await self._hassette.shutdown()
                 await collect_unretrieved_task_failures()
@@ -403,9 +402,9 @@ class HassetteHarness:
                 if self.api_mock is not None:
                     self.api_mock.assert_clean()
         finally:
-            if self._globals is not None:
-                self._globals.close()
-                self._globals = None
+            if self._root_scope is not None:
+                self._root_scope.close()
+                self._root_scope = None
 
         if shutdown_errors:
             raise ExceptionGroup("errors during harness teardown", shutdown_errors)

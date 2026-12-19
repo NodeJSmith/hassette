@@ -22,13 +22,13 @@ THIS_FILE = str(Path(__file__).resolve())
 
 
 @pytest.fixture
-def bus(hassette_with_scheduler: "HassetteHarness") -> "Bus":
-    return hassette_with_scheduler.bus
+def bus(running_harness: "HassetteHarness") -> "Bus":
+    return running_harness.bus
 
 
 @pytest.fixture
-def scheduler(hassette_with_scheduler: "HassetteHarness") -> "Scheduler":
-    return hassette_with_scheduler.scheduler
+def scheduler(running_harness: "HassetteHarness") -> "Scheduler":
+    return running_harness.scheduler
 
 
 async def test_bus_on_state_change_captures_test_file_source(bus: "Bus", monkeypatch: pytest.MonkeyPatch) -> None:

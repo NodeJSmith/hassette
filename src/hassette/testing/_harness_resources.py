@@ -45,8 +45,8 @@ from hassette.testing.config import TEST_TOKEN
 
 T = TypeVar("T")
 
-OFFLINE_READ_TYPES: dict[str, Any] = {"get_states": [], "get_config": {}, "get_services": {}}
-"""What the offline websocket double answers each read message type with: an empty result."""
+OFFLINE_READ_TYPES: dict[str, Callable[[], Any]] = {"get_states": list, "get_config": dict, "get_services": dict}
+"""What the offline websocket double answers each read message type with: a fresh empty result per call."""
 
 OFFLINE_LIST_PATHS = ("states", "history/period", "logbook")
 """REST paths (or prefixes) the offline ``ApiResource`` double answers with an empty list; other reads get ``{}``."""
@@ -207,12 +207,18 @@ class HarnessCommandExecutor(CommandExecutor):
             return next(ids)
 
         for name, member in vars(CommandExecutor).items():
-            if name.startswith("_") or name in _LIFECYCLE_METHODS or not inspect.isfunction(member):
+            if (
+                name.startswith("_")
+                or name in _LIFECYCLE_METHODS
+                or name == "execute"
+                or not inspect.isfunction(member)
+            ):
                 continue
             bound = member.__get__(self)
             if inspect.iscoroutinefunction(member):
                 setattr(self, name, AsyncMock(spec=bound))
             elif name == "enqueue_record":
+                # Not wrapped: the real method would queue the record for the database, which the double has none of.
                 setattr(self, name, MagicMock(spec=bound))
             else:
                 setattr(self, name, MagicMock(spec=bound, wraps=bound))
@@ -277,7 +283,7 @@ class HarnessWebsocketService(WebsocketService):
     async def send_and_wait(self, *, retry_on_timeout: bool = True, on_resolve: Any = None, **data: Any) -> Any:
         message_type = data.get("type")
         if message_type in OFFLINE_READ_TYPES:
-            return OFFLINE_READ_TYPES[message_type]
+            return OFFLINE_READ_TYPES[message_type]()
         raise offline_write_error(f"Websocket message {message_type!r}")
 
     async def send_json(self, **data: Any) -> None:
