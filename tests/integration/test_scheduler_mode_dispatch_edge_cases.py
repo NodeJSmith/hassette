@@ -23,6 +23,7 @@ import hassette.execution_mode as execution_mode_module
 import hassette.utils.date_utils as date_utils
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
+from hassette.execution_mode import run_through_guard
 from hassette.scheduler import Job
 from hassette.testing import AppTestHarness, wait_for
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
@@ -324,9 +325,7 @@ async def test_stall_resolver_matches_enforced_timeout(
         scheduler_service = scheduler_service_for(harness)
         job = await get_job_by_name(harness, "threshold_job")
 
-        with unittest.mock.patch.object(
-            scheduler_dispatch_module, "run_through_guard", wraps=scheduler_dispatch_module.run_through_guard
-        ) as spy:
+        with unittest.mock.patch.object(scheduler_dispatch_module, "run_through_guard", wraps=run_through_guard) as spy:
             dispatch_task = await dispatch_at_fire_time(harness, job)
             await asyncio.wait_for(dispatch_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 

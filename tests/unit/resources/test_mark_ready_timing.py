@@ -33,7 +33,7 @@ from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import IntegrationService
 from hassette.core.logging_service import LoggingService
 from hassette.core.runtime_query_service import RuntimeQueryService
-from hassette.core.scheduler_service import SchedulerService, _ScheduledJobQueue
+from hassette.core.scheduler_service import SchedulerService
 from hassette.core.session_manager import SessionManager
 from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor_service import SyncExecutorService
@@ -45,6 +45,7 @@ from hassette.integration.integration import Integration
 from hassette.integration.sync import IntegrationSyncFacade
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
+from hassette.scheduler.job_queue import _ScheduledJobQueue
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.sync import SchedulerSyncFacade
 from hassette.scheduler.sync_convenience import SchedulerSyncConvenience
