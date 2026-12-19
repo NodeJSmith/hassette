@@ -121,7 +121,7 @@ Shutdown cancels the bucket's tasks repeatedly until none remain, so a task crea
 Tasks that exit within that window are gone. Tasks that don't are logged and their names are recorded as evidence that the app's teardown did not fully complete. See [Instances that need a restart](../../operating/index.md#instances-that-need-a-restart) for what that evidence means for restarting the app. Python task cancellation is cooperative, so a task that ignores it stays alive past the bounded wait.
 
 !!! warning "A task that arrives after the bucket's cancel stage is cancelled before it runs"
-    Once shutdown has finished cancelling the bucket's tasks, a task that arrives, such as one started by a bus or scheduler callback that was still running, is logged at `WARNING` and cancelled before it runs. (This covers tasks your app's own code starts; they carry the app's bucket. A task created with no bucket in context isn't tracked, cancelled or reported by Hassette.) To do work at stop, `await` it in `on_shutdown`. In a callback that can outlive the app, check `self.task_bucket.shutdown_stage_finished` and skip the work when it is true.
+    Once shutdown has finished cancelling the bucket's tasks, a task that arrives, such as one started by a bus or scheduler callback that was still running, is logged at `WARNING` and cancelled before it runs. This covers tasks the app's own code starts, since they carry the app's bucket. A task created with no bucket in context isn't tracked, cancelled or reported by Hassette. Work done at stop belongs in `on_shutdown`, awaited there. A callback that can outlive the app checks `self.task_bucket.shutdown_stage_finished` and skips the work when it is true.
 
 ### Error handlers during shutdown
 
