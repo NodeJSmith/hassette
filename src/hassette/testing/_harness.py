@@ -189,8 +189,7 @@ class HassetteHarness:
         stale test-added ones, along with the app-level error handlers a test set through ``on_error()``.
         """
         reset_integration(self.integration_service)
-        if self._original_app_manifests:
-            await reset_app_handler(self.app_handler, self._original_app_manifests)
+        await reset_app_handler(self.app_handler, self._original_app_manifests)
         await reset_state_proxy(self.state_proxy)
         self.bus.remove_all_listeners()
         reset_error_handlers(self.bus, self.scheduler)

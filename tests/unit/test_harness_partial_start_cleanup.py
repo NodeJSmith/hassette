@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from hassette_wire import ResourceStatus
 
 from hassette import context
 from hassette.app import App
@@ -300,3 +301,14 @@ async def test_build_harness_reloads_config_and_reraises_when_start_fails(tmp_pa
             pytest.fail("harness should not have started")
 
     reload.assert_called_once_with(harness.config)
+
+
+async def test_reset_clears_the_app_registry_when_the_harness_started_with_no_apps(tmp_path: Path) -> None:
+    async with HassetteHarness(make_test_config(data_dir=tmp_path)) as harness:
+        registry = harness.hassette.app_handler.registry
+        registry.set_status("stray_app", "stray", ResourceStatus.FAILED, error=RuntimeError("left by a test"))
+        assert registry.get_instances("stray_app")
+
+        await harness.reset()
+
+        assert registry.get_instances("stray_app") == {}
