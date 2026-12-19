@@ -113,7 +113,8 @@ class CommandExecutor(Service):
         serve(): drains the write queue in batches until shutdown, then flushes remaining records.
 
     Records are queued immediately after each execution and persisted in batches by serve().
-    On shutdown, flush_queue() persists any remaining records before returning.
+    On shutdown, ``before_shutdown()`` lets serve() see the shutdown and run flush_queue() before the base class
+    cancels it; records still queued when the flush's bound runs out are counted as shutdown drops.
     """
 
     depends_on: ClassVar[list[type[Resource]]] = [DatabaseService]
@@ -260,6 +261,33 @@ class CommandExecutor(Service):
                         self.logger.exception(
                             "drain_and_persist failed (timer flush) — records from this batch may be dropped"
                         )
+
+    async def before_shutdown(self) -> None:
+        """Wait for serve() to notice the shutdown and flush the queue, so the base class's cancel finds it done.
+
+        ``Service`` cancels the serve task right after this hook. Without the wait, that cancel lands before serve()
+        gets a loop turn to see ``shutdown_event``, and the final flush never runs. ``asyncio.wait`` doesn't cancel
+        the serve task if this hook's own bound runs out; the base class's cancel does that.
+        """
+        if self._serve_task is not None and not self._serve_task.done():
+            await asyncio.wait([self._serve_task])
+
+    async def on_shutdown(self) -> None:
+        """Count the records the flush didn't reach (its bound ran out) as shutdown drops, and log them."""
+        left = 0
+        while True:
+            try:
+                item = self._write_queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            left += len(item.records) if isinstance(item, RetryableBatch) else 1
+        if left:
+            self._dropped_shutdown += left
+            self.logger.error(
+                "Shutdown flush ran out of time: %d records left unpersisted (total shutdown drops: %d)",
+                left,
+                self._dropped_shutdown,
+            )
 
     def get_drop_counters(self) -> tuple[int, int, int]:
         """Return (dropped_overflow, dropped_exhausted, dropped_shutdown) counters.
