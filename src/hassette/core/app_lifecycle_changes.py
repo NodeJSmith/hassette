@@ -23,7 +23,6 @@ if typing.TYPE_CHECKING:
     from hassette.config.classes import AppManifest
     from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
     from hassette.core.app_change_detector import AppChangeDetector
-    from hassette.core.app_factory import AppFactory
     from hassette.core.app_key_lock import AppKeyLock
     from hassette.core.app_lifecycle_common import PendingReconciliation
     from hassette.core.app_registry import AppRegistry
@@ -51,7 +50,6 @@ class AppChangeReconcilerMixin:
     hassette: "Hassette"
     logger: Logger
     registry: "AppRegistry"
-    factory: "AppFactory"
     change_detector: "AppChangeDetector"
     bootstrap_coordinator: "AppBootstrapCoordinator"
     _change_event_lock: asyncio.Lock
