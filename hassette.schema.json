@@ -589,7 +589,7 @@
         "total_shutdown_timeout_seconds": {
           "default": 45,
           "description": "Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (database and\nworker threads) keeps a fixed budget; everything else stops within the rest, and so does each runtime\napp stop or reload. Your supervisor's stop grace period must exceed this.",
-          "exclusiveMinimum": 20.0,
+          "exclusiveMinimum": 25.0,
           "title": "Total Shutdown Timeout Seconds",
           "type": "number"
         },

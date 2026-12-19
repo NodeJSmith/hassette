@@ -84,6 +84,7 @@ def make_mock_hassette(
         - ``.app_bootstrap_coordinator.is_released``: :class:`~unittest.mock.Mock` returning ``True``
         - ``.app_bootstrap_coordinator.wait_released``: :class:`~unittest.mock.AsyncMock` returning
             ``True``
+        - ``.runtime_query_service``: :class:`~unittest.mock.Mock` (its ``publish_*`` broadcasts are synchronous)
         - ``.session_id``: ``None``
         - ``.session_manager``: ``None``, so a lifecycle row is a counted drop; set a real ``SessionManager`` to write
         - ``.database_service``: :class:`~unittest.mock.Mock` (the restart path enqueues a retire step on it)
@@ -168,6 +169,9 @@ def make_mock_hassette(
     # App bootstrap coordinator stubs — released by default so lifecycle admission passes.
     hassette.app_bootstrap_coordinator.is_released = Mock(return_value=True)
     hassette.app_bootstrap_coordinator.wait_released = AsyncMock(return_value=True)
+
+    # Runtime query service — its broadcasts are synchronous; a Mock records them without an unawaited coroutine.
+    hassette.runtime_query_service = Mock()
 
     # Database / session (wired by initialized_db after DB setup)
     hassette.session_id = None

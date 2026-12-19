@@ -40,7 +40,7 @@ def reject_glob_only_options(entity_id: str, *, immediate: bool, duration: float
 def warn_if_unknown_entity(
     logger: logging.Logger,
     owner: "Resource | None",
-    state_proxy: "StateProxy | None",
+    state_proxy: "StateProxy",
     entity_id: str,
     name: str,
 ) -> None:
@@ -53,7 +53,7 @@ def warn_if_unknown_entity(
     """
     if owner is None or is_glob(entity_id) or owner.source_tier != "app":
         return
-    if state_proxy is None or not state_proxy.has_cache_entries or entity_id in state_proxy.states:
+    if not state_proxy.has_cache_entries or entity_id in state_proxy.states:
         return
 
     matches = difflib.get_close_matches(entity_id, list(state_proxy.states), n=1)
