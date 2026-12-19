@@ -4,6 +4,9 @@ import pytest
 
 from hassette.core.core import Hassette
 
+# Accessors for the registries the root holds directly, which are not resource children.
+REGISTRY_ACCESSORS = frozenset({"state_registry", "type_registry"})
+
 
 class TestEventStreamsBeforeRun:
     """A built root's event streams are unopened until it runs, so they don't read as closed."""
@@ -41,7 +44,13 @@ class TestServiceAccessors:
         ],
     )
     def test_accessor_answers_on_a_built_root(self, test_config, accessor: str, service: str) -> None:
-        assert type(getattr(Hassette(test_config), accessor)).__name__ == service
+        root = Hassette(test_config)
+        instance = getattr(root, accessor)
+
+        assert type(instance).__name__ == service
+        assert getattr(root, accessor) is instance
+        if accessor not in REGISTRY_ACCESSORS:
+            assert instance in root.children
 
 
 class TestLoopThreadId:

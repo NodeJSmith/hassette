@@ -63,7 +63,8 @@ async def test_app_load_completed_event_triggers_clear_with_live_job_ids(
         job = await harness.scheduler.run_in(lambda: None, delay=600, name="stale_timing_live_job")
         service = harness.scheduler_service
         clear = harness.mock_executor.clear_stale_job_timing
-        # The harness's own startup already loaded its (zero) apps and cleared once.
+        # start() returns before app bootstrap finishes, so wait for the startup clear before resetting.
+        await wait_for(lambda: clear.await_count >= 1, desc="startup clear_stale_job_timing")
         clear.reset_mock()
 
         await harness.hassette.send_event(HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED))

@@ -10,7 +10,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hassette import context
+from hassette import Hassette, HassetteConfig, context
+from hassette.core.startup_tasks import run_startup_tasks
 from hassette.exceptions import ConfigError, FatalError
 from hassette.resources.lifecycle import request_shutdown
 from hassette.server import (
@@ -284,7 +285,7 @@ async def test_server_passes_config_to_hassette() -> None:
     assert mock_hassette_cls.call_args.args == (mock_config,)
 
 
-def test_create_core_refuses_a_second_root_before_touching_logging() -> None:
+def test_create_core_refuses_a_second_root_before_touching_logging(test_config: HassetteConfig) -> None:
     """A second ``create_core`` while a root is current raises and leaves logging and the current root alone."""
     live_root = MagicMock()
     with (
@@ -293,7 +294,7 @@ def test_create_core_refuses_a_second_root_before_touching_logging() -> None:
         patch("hassette.server.run_startup_tasks") as mock_startup,
         patch("hassette.server.Hassette") as mock_hassette,
         pytest.raises(RuntimeError, match="already current"),
-        create_core(MagicMock()),
+        create_core(test_config),
     ):
         pass
 
@@ -302,22 +303,21 @@ def test_create_core_refuses_a_second_root_before_touching_logging() -> None:
     mock_hassette.assert_not_called()
 
 
-def test_create_core_runs_startup_tasks_with_no_root_current() -> None:
+def test_create_core_runs_startup_tasks_with_no_root_current(test_config: HassetteConfig) -> None:
     """The startup tasks run before the root is built, with no root current."""
     seen: list[object] = []
-    built = MagicMock()
 
-    def record_current(*_args: object) -> None:
+    def record_current(*args: Any) -> None:
         seen.append(context.try_get_hassette())
+        run_startup_tasks(*args)
 
     with (
         patch("hassette.server.enable_basic_logging"),
         patch("hassette.server.run_startup_tasks", side_effect=record_current),
-        patch("hassette.server.Hassette", return_value=built),
-        create_core(MagicMock()) as core,
+        create_core(test_config) as core,
     ):
-        assert core is built
-        assert context.try_get_hassette() is built
+        assert isinstance(core, Hassette)
+        assert context.try_get_hassette() is core
 
     assert seen == [None]
     assert context.try_get_hassette() is None
@@ -337,14 +337,12 @@ def test_create_core_leaves_no_root_current_when_the_build_raises() -> None:
     assert context.try_get_hassette() is None
 
 
-def test_create_core_restores_no_current_root_when_the_block_raises() -> None:
+def test_create_core_restores_no_current_root_when_the_block_raises(test_config: HassetteConfig) -> None:
     """Leaving the block by an exception drops the root from the current slot."""
     with (
         patch("hassette.server.enable_basic_logging"),
-        patch("hassette.server.run_startup_tasks"),
-        patch("hassette.server.Hassette", return_value=MagicMock()),
         pytest.raises(KeyError),
-        create_core(MagicMock()),
+        create_core(test_config),
     ):
         raise KeyError("block failed")
 
