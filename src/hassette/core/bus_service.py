@@ -67,10 +67,6 @@ class BusService(Service):
     router: "Router"
     """Router to manage event listeners."""
 
-    _removal_callbacks: "dict[str, Callable[[Listener], None]]"
-    """Per-owner callbacks invoked when a listener is removed (via remove_listener or
-    remove_listeners_by_owner)."""
-
     def __init__(
         self,
         hassette: "Hassette",
@@ -122,8 +118,6 @@ class BusService(Service):
             compute_elapsed=compute_elapsed,
             record_predicate_failure=self.record_predicate_failure_safely,
         )
-
-        self._removal_callbacks = {}
 
         self._miss_recorder = ListenerMissRecorder(hassette)
         """Near-miss rollups for app listeners; each one's reporter is bound in ``add_listener``."""
@@ -283,65 +277,26 @@ class BusService(Service):
         """
         await self._executor.mark_listener_cancelled(db_id)
 
-    def register_removal_callback(self, owner_id: str, callback: "Callable[[Listener], None]") -> None:
-        """Register a callback invoked whenever a listener belonging to owner_id is removed.
-
-        If a callback is already registered for owner_id, the new one silently replaces it.
-        This handles hot-reload cycles where the old Bus is orphaned without a formal shutdown.
-
-        Args:
-            owner_id: The owner whose listener removals should trigger the callback.
-            callback: Called with the removed Listener as its single argument.
-        """
-        self._removal_callbacks[owner_id] = callback
-
-    def deregister_removal_callback(self, owner_id: str) -> None:
-        """Remove the removal callback for owner_id, if any.
-
-        No-op when owner_id has no registered callback. Called by Bus.on_shutdown so
-        the slot is freed before the Bus is re-initialized (e.g. during a hot-reload cycle).
-
-        Args:
-            owner_id: The owner whose callback should be removed.
-        """
-        self._removal_callbacks.pop(owner_id, None)
-
     def remove_listener(self, listener: "Listener") -> None:
-        """Synchronously cancel and remove a listener from the routing table.
+        """Synchronously cancel and remove a listener from the routing table, then notify its owner.
 
-        Fires the per-owner removal callback (if registered) after removal. This closes the
-        once-fire gap: the dispatch finally block calls this method directly, bypassing
-        Bus.remove_listener, so the callback is the only way to notify the Bus that the
-        once-listener's natural key should be released from _registered_listeners.
+        The notice is ``Listener.notify_removed``; the dispatch finally block's once-fire removal reaches the Bus
+        only through it (see ``Bus._on_listener_removed``).
         """
         listener.cancel()
         self.router.remove_listener_by_id(listener.topic, listener.listener_id)
-        self.fire_removal_callback(listener)
+        listener.notify_removed()
 
     def remove_listeners_by_owner(self, owner: str) -> None:
-        """Remove all listeners owned by a specific owner synchronously.
+        """Remove all listeners owned by a specific owner synchronously, notifying each one's owner.
 
-        Fires the per-owner removal callback for each removed listener, mirroring
-        SchedulerService.remove_jobs's per-job removal callbacks. On the shutdown path
-        Bus.remove_all_listeners pre-clears _registered_listeners first, so the callbacks
-        find nothing to pop and skip the removed_at spawn; firing them here keeps this
-        method correct for any future caller that removes listeners without that pre-clear.
+        On the shutdown path Bus.remove_all_listeners pre-clears _registered_listeners first, so the callbacks
+        find nothing to pop and skip the removed_at spawn.
         """
         removed = self.router.clear_owner(owner)
         for listener in removed:
             listener.cancel()
-            self.fire_removal_callback(listener)
-
-    def fire_removal_callback(self, listener: "Listener") -> None:
-        """Invoke the per-owner removal callback for listener, if one is registered.
-
-        Singular (one listener per call) by design: the bus fires on each removal as it
-        happens, where SchedulerService.fire_removal_callbacks batches a list at the end
-        of a bulk operation.
-        """
-        callback = self._removal_callbacks.get(listener.identity.owner_id)
-        if callback is not None:
-            callback(listener)
+            listener.notify_removed()
 
     def get_listeners_by_owner(self, owner: str) -> list["Listener"]:
         """Get all listeners owned by a specific owner."""

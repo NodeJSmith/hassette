@@ -232,14 +232,6 @@ class SchedulerServiceProtocol(Protocol):
         """Move a registered job to a new run time, or into or out of the WAITING state, keeping its registration."""
         ...
 
-    def register_removal_callback(self, owner_id: str, callback: "Callable[[Job], None]") -> None:
-        """Set the callback invoked with each removed job owned by owner_id, replacing any existing one."""
-        ...
-
-    def deregister_removal_callback(self, owner_id: str) -> None:
-        """Drop the removal callback for owner_id; a no-op when none is registered."""
-        ...
-
     async def mark_job_removed(self, db_id: int) -> None:
         """Persist the removal timestamp on the scheduled-job row identified by db_id."""
         ...

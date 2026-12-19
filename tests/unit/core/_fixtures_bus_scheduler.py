@@ -1,6 +1,7 @@
 """BusService/SchedulerService factories for tests/unit/core/."""
 
 import asyncio
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
 from hassette.bus.duration_hold import DurationHoldManager
@@ -11,9 +12,13 @@ from hassette.core.dispatch_tracker import DispatchTracker
 from hassette.core.duration_hold_adapters import compute_elapsed, make_synthetic_state_event
 from hassette.core.event_filter import EventFilter
 from hassette.core.scheduler_service import SchedulerService
+from hassette.scheduler.classes import Job
 from hassette.testing.config import TEST_CONFIG_TIMEOUT_SECONDS
 from hassette.utils.warn_pacer import WarnPacer
 from tests.support.task_buckets import make_closing_task_bucket
+
+if TYPE_CHECKING:
+    from hassette.scheduler.scheduler import Scheduler
 
 
 def make_bus_service(
@@ -72,7 +77,6 @@ def make_scheduler_service(
     svc.hassette = MagicMock()
     svc.hassette.config.scheduler.behind_schedule_threshold_seconds = behind_schedule_threshold
     svc.hassette.config.scheduler.job_timeout_seconds = config_timeout
-    svc._removal_callbacks = {}
     svc._jobs_by_id = {}
     svc.logger = MagicMock()
     svc._sleep_task = None
@@ -91,3 +95,15 @@ def make_scheduler_service(
     svc.task_bucket.make_async_adapter = MagicMock(side_effect=lambda fn: fn)
 
     return svc
+
+
+def attach_mock_scheduler(job: Job, scheduler: MagicMock | None = None) -> MagicMock:
+    """Give `job` a mock owning Scheduler (a new one unless `scheduler` is given), as Scheduler.add_job does.
+
+    ``Job.notify_removed`` reaches the owner through that back-reference, so the returned mock's
+    ``_on_job_removed`` records every removal notice the service sends.
+    """
+    if scheduler is None:
+        scheduler = MagicMock()
+    job._scheduler = cast("Scheduler", scheduler)
+    return scheduler

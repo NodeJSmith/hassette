@@ -5,7 +5,7 @@ Verify criteria:
   DuplicateListenerError; the once-exemption in _resolve_collision is removed.
 - After a once-listener fires, its natural key is released from
   _registered_listeners (a subsequent registration under the same key succeeds).
-- Bus.on_shutdown deregisters the removal callback from BusService.
+- Removals during and after the owner's teardown (shutdown or walk-away) write nothing.
 - When a once-listener fires, its database row has cancelled_at set.
 """
 
@@ -65,19 +65,6 @@ async def test_once_if_exists_replace_works(bus: "Bus") -> None:
 # once-fire releases the key (new registration succeeds)
 
 
-def get_bus_removal_callback(bus: "Bus"):
-    """Get the removal callback registered by this bus, regardless of owner_id key.
-
-    The bus fixture replaces bus.parent after __init__, so bus.owner_id changes.
-    The callback was registered under the owner_id that was current at __init__ time.
-    We find it by looking for the bound method in the callback values.
-    """
-    for callback in bus.bus_service._removal_callbacks.values():
-        if getattr(callback, "__self__", None) is bus:
-            return callback
-    return None
-
-
 async def register_once_listener(bus: "Bus") -> "tuple[tuple[str, str | None, str, str], Listener]":
     """Register the `once_listener` once-listener on `test.topic`; return its natural key and `Listener`."""
     await bus.on(topic="test.topic", handler=handler_a, name=ONCE_NAME, once=True)
@@ -86,10 +73,9 @@ async def register_once_listener(bus: "Bus") -> "tuple[tuple[str, str | None, st
 
 
 def invoke_removal_callback(bus: "Bus", listener: "Listener") -> None:
-    """Fire the bus's removal callback for `listener`, as BusService.remove_listener does on once-fire."""
-    callback = get_bus_removal_callback(bus)
-    assert callback is not None, "Bus must register a removal callback on BusService"
-    callback(listener)
+    """Fire `listener`'s removal callback, as BusService.remove_listener does on once-fire."""
+    assert listener._on_removed == bus._on_listener_removed, "Bus must attach its removal callback to the listener"
+    listener.notify_removed()
 
 
 async def test_once_key_released_after_fire(bus: "Bus") -> None:
@@ -166,28 +152,52 @@ async def test_once_fire_callback_no_crash_when_no_db_id(bus: "Bus") -> None:
     assert len(spawned) == 0, "No spawn when db_id is None"
 
 
-# on_shutdown deregisters the removal callback
+# owner teardown: shutdown and walk-away removals, and removals after them, write nothing
 
 
-async def test_shutdown_deregisters_removal_callback(bus: "Bus") -> None:
-    """Bus.on_shutdown deregisters the removal callback from BusService."""
-    # The bus should have registered its callback in __init__
-    callback_before = get_bus_removal_callback(bus)
-    assert callback_before is not None, "Bus must register a removal callback on BusService in __init__"
+@pytest.mark.parametrize("via_shutdown", [True, False], ids=["shutdown", "walk_away"])
+async def test_removal_after_owner_teardown_writes_nothing(bus: "Bus", via_shutdown: bool) -> None:
+    """The listener's removal callback stays safe through and after its owner's teardown.
 
-    # Trigger shutdown
-    await bus.on_shutdown()
+    Each listener carries its Bus's removal callback, so BusService calls it on the teardown
+    removal and on any later removal. Teardown clears the natural keys before removing, so
+    neither writes removed_at (shutdown becomes retired_at through reconciliation). The
+    walk-away path (AppLifecycleInstances.remove_instance_registrations) skips on_shutdown
+    and calls remove_all_listeners directly.
+    """
+    cancelled_db_ids: list[int] = []
 
-    callback_after = get_bus_removal_callback(bus)
-    assert callback_after is None, "Bus must deregister its removal callback on shutdown"
+    async def mock_add(listener: "Listener") -> int:
+        listener.mark_registered(5)
+        bus.bus_service.router.add_route(listener.topic, listener)
+        return 5
+
+    async def mock_mark_cancelled(db_id: int) -> None:
+        cancelled_db_ids.append(db_id)
+
+    with capture_bus_spawns(bus, add_listener=mock_add, mark_listener_cancelled=mock_mark_cancelled) as spawned:
+        _, listener = await register_once_listener(bus)
+        if via_shutdown:
+            await bus.on_shutdown()
+        else:
+            bus.remove_all_listeners()
+        assert listener.is_cancelled, "teardown must remove the routed listener"
+
+        listener.notify_removed()  # a late removal, after the owner is gone
+
+        for coro in spawned:
+            await coro
+
+    assert bus._registered_listeners == {}
+    assert cancelled_db_ids == [], "teardown and later removals must not write removed_at"
 
 
 async def test_callback_no_op_when_key_already_gone(bus: "Bus") -> None:
     """Invoking the removal callback after its key is already gone is a safe no-op.
 
     This is the tolerance that makes orphaned once-fires after hot-reload safe: when a
-    listener's natural key has already been popped (by a prior removal, or because a new
-    Bus replaced the registry entry), the callback finds was_present=False and must neither
+    listener's natural key has already been popped (by a prior removal, or by its owner's
+    teardown), the callback finds was_present=False and must neither
     crash nor spawn mark_listener_cancelled.
     """
     # Register a listener so we have something to fire

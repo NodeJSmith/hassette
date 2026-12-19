@@ -28,7 +28,7 @@ from ._fixtures_app_lifecycle import (
 )
 from ._fixtures_app_registry import make_app_instance, make_manifest_obj
 from ._fixtures_blocking_io import make_blocking_io_hassette, make_marker_executor
-from ._fixtures_bus_scheduler import make_bus_service, make_scheduler_service
+from ._fixtures_bus_scheduler import attach_mock_scheduler, make_bus_service, make_scheduler_service
 from ._fixtures_command_executor import (
     drain_spawned_tasks,
     init_executor,
@@ -71,6 +71,7 @@ __all__ = [
     "assert_job_count",
     "assert_listener_count",
     "assert_load_completed_count",
+    "attach_mock_scheduler",
     "cleanup_disconnected",
     "drain_spawned_tasks",
     "failure_writes",

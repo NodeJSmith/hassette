@@ -32,7 +32,7 @@ from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
 from hassette.scheduler.triggers import WAITING, Every, _WaitingSentinel
 from tests.support.factories import make_scheduled_job
 
-from .conftest import make_scheduler_service
+from .conftest import attach_mock_scheduler, make_scheduler_service
 
 CLEARED_TIMING = {"next_run": None, "fire_at": None, "jitter": None}
 
@@ -56,6 +56,7 @@ async def dispatch_with_trigger(
     *,
     next_returns: ZonedDateTime | _WaitingSentinel | None = None,
     next_raises: BaseException | None = None,
+    scheduler: MagicMock | None = None,
     **job_kwargs: Any,
 ) -> tuple[MagicMock, Job]:
     """Build an interval trigger + job on `svc`, mock run_job_with_guard, and dispatch it.
@@ -63,10 +64,12 @@ async def dispatch_with_trigger(
     Shared setup for dispatch_and_log() tests that only differ in what the trigger's
     next_run_time() returns/raises and (sometimes) the job's db_id. Returns (trigger_mock, job)
     so callers can assert on next_run_time()/run_job_with_guard call counts or resulting job
-    state, whichever the test needs.
+    state, whichever the test needs. `scheduler`, when given, becomes the job's owning Scheduler.
     """
     trig = make_interval_trigger(next_returns=next_returns, next_raises=next_raises)
     job = make_scheduled_job(trigger=trig, **job_kwargs)
+    if scheduler is not None:
+        attach_mock_scheduler(job, scheduler)
     svc.run_job_with_guard = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
 
     await svc.dispatch_and_log(job)
@@ -272,24 +275,22 @@ class TestRemovalCallbacks:
         """
         svc = make_scheduler_service()
 
-        callback = MagicMock()
-        svc.register_removal_callback("owner_a", callback)
+        scheduler = MagicMock()
 
-        _trig, job = await dispatch_with_trigger(svc, next_returns=None, owner_id="owner_a")
+        _trig, job = await dispatch_with_trigger(svc, next_returns=None, scheduler=scheduler)
 
-        callback.assert_not_called()
+        scheduler._on_job_removed.assert_not_called()
         assert job.schedule_status is ScheduleStatus.COMPLETED
 
     async def test_removal_callback_not_called_on_trigger_error(self) -> None:
         """Completion via trigger error is not removal — no callback fires."""
         svc = make_scheduler_service()
 
-        callback = MagicMock()
-        svc.register_removal_callback("owner_b", callback)
+        scheduler = MagicMock()
 
-        _trig, job = await dispatch_with_trigger(svc, next_raises=RuntimeError("oops"), owner_id="owner_b")
+        _trig, job = await dispatch_with_trigger(svc, next_raises=RuntimeError("oops"), scheduler=scheduler)
 
-        callback.assert_not_called()
+        scheduler._on_job_removed.assert_not_called()
         assert job.schedule_status is ScheduleStatus.COMPLETED
         assert job.schedule_status_reason is ScheduleStatusReason.TRIGGER_ERROR
 
@@ -298,19 +299,11 @@ class TestRemovalCallbacks:
         svc = make_scheduler_service()
         future_time = Clock().now().add(seconds=60)
 
-        callback = MagicMock()
-        svc.register_removal_callback("owner_c", callback)
+        scheduler = MagicMock()
 
-        await dispatch_with_trigger(svc, next_returns=future_time, owner_id="owner_c")
+        await dispatch_with_trigger(svc, next_returns=future_time, scheduler=scheduler)
 
-        callback.assert_not_called()
-
-    async def test_removal_callback_registered_and_stored(self) -> None:
-        """register_removal_callback stores callback by owner_id."""
-        svc = make_scheduler_service()
-        callback = MagicMock()
-        svc.register_removal_callback("my_owner", callback)
-        assert svc._removal_callbacks.get("my_owner") is callback
+        scheduler._on_job_removed.assert_not_called()
 
 
 class TestEnqueueThenRegisterUsesProtocol:
@@ -355,7 +348,6 @@ class TestEnqueueThenRegisterUsesProtocol:
         """
         svc = SchedulerService.__new__(SchedulerService)
         svc.hassette = MagicMock()
-        svc._removal_callbacks = {}
         svc._jobs_by_id = {}
         svc.logger = MagicMock()
         svc._sleep_task = None
@@ -403,42 +395,6 @@ class TestEnqueueThenRegisterUsesProtocol:
         assert "isinstance(trigger, CronTrigger)" not in src, (
             "scheduler_service.py still has isinstance(trigger, CronTrigger) dispatch"
         )
-
-
-class TestDuplicateRemovalCallback:
-    def test_re_registration_overwrites_previous_callback(self) -> None:
-        """Registering a second callback for the same owner_id replaces the first.
-
-        Hot-reload cycles orphan the old Scheduler without calling on_shutdown,
-        so re-registration must silently overwrite rather than raise.
-        """
-        svc = make_scheduler_service()
-        callback1 = MagicMock()
-        callback2 = MagicMock()
-        svc.register_removal_callback("owner_dup", callback1)
-        svc.register_removal_callback("owner_dup", callback2)  # must not raise
-        assert svc._removal_callbacks["owner_dup"] is callback2
-
-    def test_different_owner_ids_do_not_conflict(self) -> None:
-        """Two different owner_ids can each register a callback without conflict."""
-        svc = make_scheduler_service()
-        svc.register_removal_callback("owner_a", MagicMock())
-        svc.register_removal_callback("owner_b", MagicMock())  # must not raise
-
-    def test_deregister_allows_reregistration(self) -> None:
-        """deregister_removal_callback removes the entry; a subsequent register succeeds."""
-        svc = make_scheduler_service()
-        callback1 = MagicMock()
-        callback2 = MagicMock()
-        svc.register_removal_callback("owner_dup", callback1)
-        svc.deregister_removal_callback("owner_dup")
-        svc.register_removal_callback("owner_dup", callback2)  # must not raise
-        assert svc._removal_callbacks["owner_dup"] is callback2
-
-    def test_deregister_unknown_owner_is_noop(self) -> None:
-        """deregister_removal_callback for an unknown owner_id does not raise."""
-        svc = make_scheduler_service()
-        svc.deregister_removal_callback("nonexistent")  # must not raise
 
 
 class TestNonFutureGuard:

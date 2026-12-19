@@ -246,14 +246,7 @@ class AppInstanceLifecycleMixin:
             # remove_all_jobs() is the same identity-checked, registry-aware path the normal shutdown
             # uses (Scheduler.on_shutdown). A heap-only scan would miss those jobs and leak their
             # entity-watch subscriptions.
-            #
-            # Also deregisters the removal callback, mirroring on_shutdown()'s second statement —
-            # remove_all_jobs() itself never does this (hassette/testing/_reset.py calls it on a
-            # Scheduler instance meant to be reused across tests). An instance reaching this path is
-            # discarded, not reused, so skipping the deregister would leak the stale callback (and the
-            # Scheduler it closes over) in SchedulerService._removal_callbacks.
             await inst.scheduler.remove_all_jobs()
-            inst.scheduler.scheduler_service.deregister_removal_callback(inst.scheduler.owner_id)
         except Exception:
             self.logger.warning("Job cleanup failed for instance '%s'", inst.instance_name, exc_info=True)
 

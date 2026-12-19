@@ -292,7 +292,6 @@ def make_scheduler(
     scheduler = _TestScheduler.__new__(_TestScheduler)
 
     mock_service = Mock()
-    mock_service.register_removal_callback = Mock()
 
     if wire_dequeue:
 

@@ -23,7 +23,7 @@ from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
 from tests.support.factories import make_scheduled_job
 from tests.support.helpers import make_stopped_task_bucket
 
-from .conftest import make_scheduler_service
+from .conftest import attach_mock_scheduler, make_scheduler_service
 
 
 def make_dequeue_service() -> SchedulerService:
@@ -130,12 +130,11 @@ class TestDequeueJobRemovalCallbacks:
         job = make_scheduled_job(owner_id="owner_a")
         svc._job_queue._queue.push(job)
 
-        callback = MagicMock()
-        svc.register_removal_callback("owner_a", callback)
+        scheduler = attach_mock_scheduler(job)
 
         svc.dequeue_job(job)
 
-        callback.assert_called_once_with(job)
+        scheduler._on_job_removed.assert_called_once_with(job)
 
     async def test_dequeue_job_fires_removal_callbacks_when_not_removed(self) -> None:
         """dequeue_job fires removal callback even when job was NOT in the heap.
@@ -146,12 +145,11 @@ class TestDequeueJobRemovalCallbacks:
         job = make_scheduled_job(owner_id="owner_b")
         # Do NOT push — simulate job already popped by serve loop
 
-        callback = MagicMock()
-        svc.register_removal_callback("owner_b", callback)
+        scheduler = attach_mock_scheduler(job)
 
         svc.dequeue_job(job)
 
-        callback.assert_called_once_with(job)
+        scheduler._on_job_removed.assert_called_once_with(job)
 
 
 class TestDequeueJobKick:
@@ -378,8 +376,7 @@ class TestRemoveJobsAfterSchedulerStopped:
             assert job.db_id is not None
             svc._jobs_by_id[job.db_id] = job
             await svc._job_queue.add(job)
-        callback = MagicMock()
-        svc._removal_callbacks[jobs[0].owner_id] = callback
+        schedulers = [attach_mock_scheduler(job) for job in jobs]
         svc._executor.mark_job_removed = AsyncMock()
         svc.task_bucket = make_stopped_task_bucket()
 
@@ -388,7 +385,8 @@ class TestRemoveJobsAfterSchedulerStopped:
         assert svc._jobs_by_id == {}
         assert all(job._dequeued for job in jobs)
         assert list(svc._job_queue._queue) == []
-        assert callback.call_count == len(jobs)
+        for scheduler, job in zip(schedulers, jobs, strict=True):
+            scheduler._on_job_removed.assert_called_once_with(job)
         svc._executor.mark_job_removed.assert_not_awaited()
 
 

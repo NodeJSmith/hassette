@@ -343,8 +343,8 @@ async def test_wait_for_times_out_without_matching_event(ha_container: str, tmp_
 async def test_wait_for_cancelled_on_shutdown(ha_container: str, tmp_path) -> None:
     """A pending bus.wait_for() is cancelled when Hassette shuts down mid-wait.
 
-    Bus.on_shutdown() removes all listeners it owns, which — via the removal callback wired in
-    Bus.__init__ — cancels any still-pending wait_for future. This proves that cancellation
+    Bus.on_shutdown() removes all listeners it owns, which — via the removal callback each listener
+    carries (Listener.notify_removed) — cancels any still-pending wait_for future. This proves that cancellation
     propagates through the real shutdown sequence against a live HA-backed Hassette instance,
     not just a unit-level removal-callback invocation.
     """

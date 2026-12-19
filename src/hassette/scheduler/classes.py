@@ -357,6 +357,15 @@ class Job:
         self.args = tuple(self.args)
         self.kwargs = dict(self.kwargs)
 
+    def notify_removed(self) -> None:
+        """Tell the owning Scheduler this job was removed. A no-op for a job no Scheduler registered.
+
+        ``SchedulerService`` calls this on every removal path, including the owner's shutdown and after the owner
+        has shut down, so the owner's handler must be safe to call at any of those points.
+        """
+        if self._scheduler is not None:
+            self._scheduler._on_job_removed(self)
+
     def mark_registered(self, db_id: int) -> None:
         """Set the database ID. Called by SchedulerService.add_job() after persistence.
 

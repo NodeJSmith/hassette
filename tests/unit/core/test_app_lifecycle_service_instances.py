@@ -67,11 +67,6 @@ class TestRemoveInstanceRegistrations:
         Asserting SchedulerService.remove_jobs() was awaited with the manual job proves
         cleanup goes through the same identity-checked, registry-aware path as
         normal shutdown (Scheduler.remove_all_jobs), not the heap-only owner scan.
-
-        Also asserts the removal callback registered by Scheduler.__init__ is
-        deregistered afterward — a walked-away instance's Scheduler is discarded for
-        good (unlike HassetteHarness.reset, which reuses its instance), so it
-        must explicitly deregister rather than leak the stale callback.
         """
         hassette = make_mock_hassette(sealed=False)
 
@@ -97,7 +92,6 @@ class TestRemoveInstanceRegistrations:
         await lifecycle_service.remove_instance_registrations(inst)
 
         hassette.scheduler_service.remove_jobs.assert_awaited_once_with([job])
-        hassette.scheduler_service.deregister_removal_callback.assert_called_once_with(scheduler.owner_id)
 
 
 class TestShutdownInstance:

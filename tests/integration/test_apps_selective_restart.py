@@ -323,11 +323,10 @@ class TestPerInstanceSelectiveRestart:
     ) -> None:
         """Regression test for PR #1687 review finding: a batch reload can make a *new* instance take an
         ``instance_name`` (and therefore ``App.unique_name``/owner_id) still held by a running instance —
-        here ``beta`` keeps its name with a new config while ``alpha`` leaves and ``gamma`` arrives. Bus owner
-        registries (``BusService.router``, ``BusService._removal_callbacks``) are keyed by that name string
-        alone, so a create that ran before the old ``beta`` finished tearing down could register a listener
-        that the old teardown's ``remove_listeners_by_owner("beta")`` then rips out too, since both are
-        indistinguishable by owner_id alone.
+        here ``beta`` keeps its name with a new config while ``alpha`` leaves and ``gamma`` arrives. The bus's
+        owner registry (``BusService.router``) is keyed by that name string alone, so a create that ran before
+        the old ``beta`` finished tearing down could register a listener that the old teardown's
+        ``remove_listeners_by_owner("beta")`` then rips out too, since both are indistinguishable by owner_id alone.
 
         Proven deterministically by delaying ``beta``'s stop and observing that no create is ever attempted
         while that stop is still pending — the stop-all-then-create-all split makes this ordering structural,
