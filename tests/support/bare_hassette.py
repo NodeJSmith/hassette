@@ -122,7 +122,7 @@ async def running_bare_hassette(
 async def wait_for_web_api_ready(hassette: Hassette) -> None:
     """Wait until a bare Hassette's web API is ready, which is after every startup wave has started."""
     await wait_for(
-        lambda: hassette._web_api_service is not None and hassette._web_api_service.is_ready(),  # coordinator-internal
+        lambda: hassette._web_api_service.is_ready(),  # coordinator-internal
         timeout=WEBAPI_READY_TIMEOUT,
         desc="WebApiService ready",
     )

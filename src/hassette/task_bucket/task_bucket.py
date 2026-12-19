@@ -148,7 +148,9 @@ class TaskBucket(Resource):
         setattr(task, _OWNER_ATTR, self)
         if self._shutdown_stage_finished:
             self.logger.warning(
-                "[%s] task %s arrived after its owner stopped; cancelled before it runs", self.unique_name, task.get_name()
+                "[%s] task %s arrived after its owner stopped; cancelled before it runs",
+                self.unique_name,
+                task.get_name(),
             )
             task.cancel()
         self._tasks.add(task)
@@ -491,7 +493,9 @@ def owning_bucket(task: asyncio.Task[Any]) -> TaskBucket | None:
     return task.get_context().get(ctx.CURRENT_BUCKET)
 
 
-def make_exception_handler(previous: ExceptionHandlerT | None) -> Callable[[asyncio.AbstractEventLoop, dict[str, Any]], None]:
+def make_exception_handler(
+    previous: ExceptionHandlerT | None,
+) -> Callable[[asyncio.AbstractEventLoop, dict[str, Any]], None]:
     """Build a loop exception handler that reports unretrieved bucket-task failures through the failure channel.
 
     asyncio calls a loop's exception handler for a task whose exception nobody retrieved, when the task is

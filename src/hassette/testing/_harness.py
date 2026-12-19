@@ -4,6 +4,7 @@ import copy
 import logging
 import typing
 from typing import Any, cast
+from unittest.mock import AsyncMock
 
 from aiohttp import web
 from whenever import Instant, ZonedDateTime
@@ -13,7 +14,7 @@ from hassette import HassetteConfig, context
 from hassette.clock import Clock
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.failure_report import FailureSinkT, describe_exception
-from hassette.testing._harness_resources import HarnessCommandExecutor, HarnessHassette
+from hassette.testing._harness_resources import HarnessHassette
 from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors
 from hassette.testing._reset import reset_app_handler, reset_integration, reset_state_proxy
 from hassette.testing._server import SimpleTestServer
@@ -117,9 +118,13 @@ class HassetteHarness:
         return self.hassette.scheduler_service
 
     @property
-    def mock_executor(self) -> HarnessCommandExecutor:
-        """The command-executor double the bus and the scheduler share; its ``execute`` sees both's commands."""
-        return cast("HarnessCommandExecutor", self.hassette.command_executor)
+    def mock_executor(self) -> AsyncMock:
+        """The command-executor double the bus and the scheduler share; its ``execute`` sees both's commands.
+
+        Typed as a mock because every public ``CommandExecutor`` method on it is one (see ``HarnessCommandExecutor``),
+        so tests can set ``side_effect`` and assert calls without a cast.
+        """
+        return cast("AsyncMock", self.hassette.command_executor)
 
     @property
     def integration_service(self) -> "IntegrationService":

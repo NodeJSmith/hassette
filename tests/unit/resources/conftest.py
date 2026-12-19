@@ -1,6 +1,5 @@
 """Shared fixtures for unit/resources tests."""
 
-
 from hassette_wire import ResourceStatus
 
 from hassette.resources.base import Resource

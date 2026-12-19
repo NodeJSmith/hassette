@@ -57,7 +57,6 @@ from tests.support.mock_hassette import make_mock_hassette
 from tests.support.web_mocks import configure_ready_websocket_mock
 
 if TYPE_CHECKING:
-
     from hassette import Hassette
 
 #: Shared timezone for tests that build fixed ZonedDateTime instances — America/Chicago

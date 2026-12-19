@@ -33,11 +33,9 @@ _ENTITIES_DIR = _REPO_ROOT / "src" / "hassette" / "models" / "entities"
 _MANIFEST = _REPO_ROOT / ".generated-manifest"
 
 if TYPE_CHECKING:
-    from contextvars import Token
-
     from hassette import Hassette
 
-EntityFactory = Callable[[Api], "tuple[Any, Token[Hassette]]"]
+EntityFactory = Callable[[Api], "tuple[Any, Hassette]"]
 ServiceCall = Callable[[Any], Coroutine[Any, Any, None]]
 
 
@@ -49,7 +47,7 @@ def _drain(drain_forgotten_await_handles: None) -> None:
     # dup-ignore-end
 
 
-def make_bedroom_humidifier(api: Api) -> "tuple[HumidifierEntity, Token[Hassette]]":
+def make_bedroom_humidifier(api: Api) -> "tuple[HumidifierEntity, Hassette]":
     return make_domain_entity(
         api, entity_id="humidifier.bedroom", state="off", entity_cls=HumidifierEntity, state_cls=HumidifierState
     )

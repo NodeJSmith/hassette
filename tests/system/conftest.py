@@ -238,10 +238,7 @@ def dashboard_ready_without_apps(hassette: Hassette) -> bool:
     """
     try:
         return (
-            hassette.session_id > 0
-            and hassette.websocket_service.is_ready()
-            and hassette._web_api_service is not None  # pyright: ignore[reportPrivateUsage]
-            and hassette._web_api_service.is_ready()  # pyright: ignore[reportPrivateUsage]
+            hassette.session_id > 0 and hassette.websocket_service.is_ready() and hassette._web_api_service.is_ready()  # pyright: ignore[reportPrivateUsage]
         )
     except RuntimeError:
         return False

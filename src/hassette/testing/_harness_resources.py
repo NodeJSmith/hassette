@@ -52,6 +52,12 @@ OFFLINE_LIST_PATHS = ("states", "history/period", "logbook")
 """REST paths (or prefixes) the offline ``ApiResource`` double answers with an empty list; other reads get ``{}``."""
 
 
+_LIFECYCLE_METHODS = frozenset(
+    {"serve", "on_initialize", "on_shutdown", "before_shutdown", "after_shutdown", "cleanup"}
+)
+"""``CommandExecutor`` methods ``HarnessCommandExecutor`` keeps real: its lifecycle hooks, not its commands."""
+
+
 class OfflineHomeAssistantError(HassetteError):
     """Raised when code under ``HassetteHarness`` writes to Home Assistant through the root ``Api``.
 
@@ -251,10 +257,6 @@ class HarnessCommandExecutor(CommandExecutor):
                 bucket_owner(job_owner_bucket(cmd, fallback=self.hassette.task_bucket)),
             ),
         )
-
-
-_LIFECYCLE_METHODS = frozenset({"serve", "on_initialize", "on_shutdown", "before_shutdown", "after_shutdown", "cleanup"})
-"""``CommandExecutor`` methods ``HarnessCommandExecutor`` keeps real: its lifecycle hooks, not its commands."""
 
 
 class HarnessWebsocketService(WebsocketService):

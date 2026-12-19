@@ -191,7 +191,7 @@ class TestBuiltWithTheRoot:
         h = Hassette(make_sync_executor_config())
         assert h.task_bucket._sync_executor is h.sync_executor
 
-    def test_a_childs_task_bucket_holds_the_executor(self) -> None:
+    def test_a_child_task_bucket_holds_the_executor(self) -> None:
         h = Hassette(make_sync_executor_config())
         assert h.bus_service.task_bucket._sync_executor is h.sync_executor
 

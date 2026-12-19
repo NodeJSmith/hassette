@@ -43,7 +43,6 @@ if typing.TYPE_CHECKING:
     from collections.abc import Callable
 
     from hassette import Hassette
-    from hassette.core.command_executor import CommandExecutor
     from hassette.events.hass.raw import HassStateDict
     from hassette.resources.base import Resource
 
