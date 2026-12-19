@@ -42,7 +42,7 @@ class ApiEntityDataMixin:
     logger: "logging.Logger"
 
     if typing.TYPE_CHECKING:
-
+        # dup-ignore-start: overrides and stubs must repeat Api.rest_request's signature
         async def rest_request(
             self,
             method: str,
@@ -52,6 +52,7 @@ class ApiEntityDataMixin:
             suppress_error_message: bool = False,
             **kwargs: Any,
         ) -> aiohttp.ClientResponse:
+            # dup-ignore-end
             """Type-checking stub for :meth:`Api.rest_request`, which sends a REST request to Home Assistant."""
             ...
 

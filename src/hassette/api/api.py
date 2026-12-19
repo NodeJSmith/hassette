@@ -423,6 +423,7 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
                 raise
             raise on_rejected(exc, request) from exc
 
+    # dup-ignore-start: overrides and stubs must repeat Api.rest_request's signature
     async def rest_request(
         self,
         method: str,
@@ -432,6 +433,7 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         suppress_error_message: bool = False,
         **kwargs: Any,
     ) -> aiohttp.ClientResponse:
+        # dup-ignore-end
         """Make a REST request to the Home Assistant API.
 
         Internal transport method, unsupported for app code. Use a named ``Api`` method instead.

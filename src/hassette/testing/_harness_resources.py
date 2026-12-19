@@ -6,6 +6,7 @@ startup waves. It overrides only the root's factory methods (``Hassette._build_*
 production one.
 """
 
+import asyncio
 import inspect
 import itertools
 import traceback
@@ -154,7 +155,16 @@ class HarnessHassette(Hassette):
         self.report_failure(service, exc)
 
 
-class HarnessDatabaseService(DatabaseService):
+class ParkedServeMixin:
+    """A double's ``serve()`` that does no work: it parks until shutdown."""
+
+    shutdown_event: asyncio.Event
+
+    async def serve(self) -> None:
+        await self.shutdown_event.wait()
+
+
+class HarnessDatabaseService(ParkedServeMixin, DatabaseService):
     """Database double: reports ready, opens no file, runs no SQL, and closes each write coroutine unrun.
 
     A ``submit()`` returns ``None``, so ``SessionManager`` never gets a session id and ``try_session_id()`` returns
@@ -165,9 +175,6 @@ class HarnessDatabaseService(DatabaseService):
 
     async def on_initialize(self) -> None:
         mark_ready(self, reason="Harness database double (no file)")
-
-    async def serve(self) -> None:
-        await self.shutdown_event.wait()
 
     async def on_shutdown(self) -> None:
         pass
@@ -265,7 +272,7 @@ class HarnessCommandExecutor(CommandExecutor):
         )
 
 
-class HarnessWebsocketService(WebsocketService):
+class HarnessWebsocketService(ParkedServeMixin, WebsocketService):
     """Websocket double: reports a live connection from initialization on, and never connects.
 
     So the app bootstrap gate and ``StateProxy``'s initial sync proceed. Reads answer with empty results
@@ -276,9 +283,6 @@ class HarnessWebsocketService(WebsocketService):
 
     async def on_initialize(self) -> None:
         mark_websocket_service_connected(self, reason="Harness websocket double (offline)")
-
-    async def serve(self) -> None:
-        await self.shutdown_event.wait()
 
     async def send_and_wait(self, *, retry_on_timeout: bool = True, on_resolve: Any = None, **data: Any) -> Any:
         message_type = data.get("type")
@@ -323,6 +327,7 @@ class OfflineApiResource(ApiResource):
     async def on_shutdown(self) -> None:
         pass
 
+    # dup-ignore-start: overrides and stubs must repeat Api.rest_request's signature
     async def rest_request(
         self,
         method: str,
@@ -332,6 +337,7 @@ class OfflineApiResource(ApiResource):
         suppress_error_message: bool = False,
         **kwargs: Any,
     ) -> aiohttp.ClientResponse:
+        # dup-ignore-end
         if method.upper() != "GET":
             raise offline_write_error(f"REST {method.upper()} {url}")
         path = url.strip("/")
@@ -387,16 +393,13 @@ class HarnessTelemetryQueryService(TelemetryQueryService):
         mark_ready(self, reason="Harness telemetry query double (no database)")
 
 
-class HarnessWebApiService(WebApiService):
+class HarnessWebApiService(ParkedServeMixin, WebApiService):
     """Web API double: ready without resolving auth, and binds no port."""
 
     required: ClassVar[bool] = True
 
     async def on_initialize(self) -> None:
         mark_ready(self, reason="Harness web API double (no port)")
-
-    async def serve(self) -> None:
-        await self.shutdown_event.wait()
 
     async def before_shutdown(self) -> None:
         pass
@@ -405,7 +408,7 @@ class HarnessWebApiService(WebApiService):
         pass
 
 
-class HarnessFileWatcherService(FileWatcherService):
+class HarnessFileWatcherService(ParkedServeMixin, FileWatcherService):
     """File-watcher double: ready and parked, watching nothing. ``with_file_watcher()`` runs the real one."""
 
     required: ClassVar[bool] = False
@@ -413,17 +416,11 @@ class HarnessFileWatcherService(FileWatcherService):
     async def on_initialize(self) -> None:
         mark_ready(self, reason="Harness file watcher double (not watching)")
 
-    async def serve(self) -> None:
-        await self.shutdown_event.wait()
 
-
-class HarnessWebUiWatcherService(WebUiWatcherService):
+class HarnessWebUiWatcherService(ParkedServeMixin, WebUiWatcherService):
     """Web UI watcher double: ready and parked, watching nothing."""
 
     required: ClassVar[bool] = False
 
     async def on_initialize(self) -> None:
         mark_ready(self, reason="Harness web UI watcher double (not watching)")
-
-    async def serve(self) -> None:
-        await self.shutdown_event.wait()
