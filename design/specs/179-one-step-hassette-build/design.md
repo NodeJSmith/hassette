@@ -214,17 +214,19 @@ The readers are few: `date_utils.active_tz()` (the instance's clock), `Hassette.
 
 ## Build
 
-- [ ] Suite timing measured before and after (`uv run nox -s dev`), with the delta recorded under the calls below. Lazy building is considered only if the measurement warrants it.
-- [ ] Boot time measured before and after (root construction through every startup wave ready, HA unreachable so no connection time is included), with the delta recorded under the calls below, so the extra startup wave from D2's executor edge has a number.
+- [x] Suite timing measured before and after (`uv run nox -s dev`), with the delta recorded under the calls below. Lazy building is considered only if the measurement warrants it.
+- [x] Boot time measured before and after (root construction through every startup wave ready, HA unreachable so no connection time is included), with the delta recorded under the calls below, so the extra startup wave from D2's executor edge has a number.
 - [x] Raw task creation in `src/` (`asyncio.create_task`, `ensure_future`, `loop.create_task`; 24 sites today) audited for D4: each runs inside a bucket context, or is awaited by its creator. Any that is neither moves to `spawn()`, and the audit result is recorded under the calls below.
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
 - Executor flush cap `EXECUTOR_FLUSH_TIMEOUT_SECONDS = 5.0` (`src/hassette/config/models.py`), added to `FOUNDATION_SHUTDOWN_BUDGET_SECONDS` (now 25 s): it matches `SHUTDOWN_DRAIN_TIMEOUT_SECONDS`, the database drain that persists what the flush hands it. The flush step's deadline is the earlier of the stage deadline and the cap.
 - Suite time before: 12,214 tests, 434.6 s pytest / 440 s wall (`ptest uv run nox -s dev`, `-n 4`, jessica-desktop).
+- Suite time after: 12,181 tests, 429.8 s and 459.3 s pytest in two `ptest uv run nox -s dev` runs (434 s and 464 s wall), against 434.6 s before: within run-to-run noise, so lazy building isn't warranted.
 - Boot time before (6 runs, `create_core` build then `run_forever` until `cleanup_stale_once_listeners`, HA unreachable): build about 0.06 s, start 0.28 to 0.40 s (median about 0.30 s).
+- Boot time after (6 runs, same probe): build 0.004 to 0.006 s, start 0.23 to 0.46 s (median about 0.28 s). D2's executor edge adds no measurable start time.
 - `with_state_proxy(require_initial_state_capability=...)` is deleted, not moved: the websocket double answers `get_states` with an empty list in every mode (with or without `with_api_mock()`), so the initial state capability always resolves and `start()` always waits for it. The knob existed only because the old `with_api_mock()` websocket mock couldn't answer `get_states`.
 - `with_state_registry()` is deleted too, though D2 S listed it as surviving: one-step construction always sets the registries, so it had nothing left to do.
 - `TelemetryQueryService` gets a factory method and a parked double (`HarnessTelemetryQueryService`), beyond the Summary's list: with `web_api.run` true (the repo's `test_config`) its `on_initialize` reads `hassette.db`'s read connection, which the database double doesn't open.
@@ -237,4 +239,5 @@ The readers are few: `date_utils.active_tz()` (the instance's clock), `Hassette.
 - D4 audit of raw task creation in `src/` (24 matches): every site either runs inside a bucket context (`TaskBucket.spawn()`'s own `create_task`, and serve loops and hooks, which run under their resource's bucket) or is awaited or cancelled by its creator (`execution_pipeline`'s and `CommandExecutor.serve()`'s queue waits, `race_recv_task`, `AppBootstrapCoordinator`'s release wait, the scheduler's sleep, `_ShieldedStartupServer`'s startup, the trusted-proxy `TaskGroup`, the telemetry route's parallel queries, `Integration`'s shielded commit, and `service_utils`' readiness waits). None moved to `spawn()`. `database_write_queue.py`'s docstring, which described the old root-bucket fallthrough, was corrected.
 - `SessionManager.create_session`'s debug line formats the id with `%s`, since the database double's `submit()` returns `None`.
 - `test_concurrent_harnesses_each_see_their_own_clock` (#1342's per-task clock isolation, two `AppTestHarness` under `asyncio.gather`) is deleted: two live roots at once are unsupported under D5's single slot, and that test is exactly that case. Sequential and nested harnesses still each see their own clock.
+- D5's slot is held as a list of active roots (the last is current) rather than one value with each block saving its predecessor. Each `use_hassette()` exit removes its own root, so overlapping roots that exit out of order (the #567 concurrent `AppTestHarness` tests under `asyncio.gather`) no longer leave a stopped root current for every later test on the worker; `nox -s dev`'s `--dist loadscope` order surfaced exactly that leak. It drops one of D5's two accepted limitations at no cost to the other: while roots overlap, all of them still read the newest as current. A root autouse fixture (`_no_leaked_current_root`, `tests/conftest.py`) fails any test that leaves a different root current than it found.
 - The system suite's `startup_context` builds its root through `create_core`, so system tests run the production startup tasks (manifest validation, `.env` loading, the app precheck) that `wire_services()` used to run. Integration tests that build a bare root (`running_bare_hassette`, the state-sync-before-apps test) call `config.set_validated_app_manifests()` before building, as the harness does.

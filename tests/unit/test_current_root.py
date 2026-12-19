@@ -1,4 +1,4 @@
-"""The current-root slot: one plain module-level slot, readable from every context and thread (spec 179 D5)."""
+"""The current root: one process-wide value, readable from every context and thread (spec 179 D5)."""
 
 import contextvars
 import threading
@@ -43,6 +43,20 @@ def test_the_previous_root_is_restored_on_exit() -> None:
         with context.use_hassette(lambda: inner):
             assert context.get_hassette() is inner
         assert context.get_hassette() is outer
+
+
+def test_overlapping_roots_that_exit_out_of_order_leave_no_root_behind() -> None:
+    """Concurrent harnesses overlap; whichever exits first, the other stays current, and none is left after."""
+    first_scope = context.use_hassette(lambda: make_root("first"))
+    second_scope = context.use_hassette(lambda: make_root("second"))
+    first_scope.__enter__()
+    second = second_scope.__enter__()
+
+    first_scope.__exit__(None, None, None)
+    assert context.get_hassette() is second
+    second_scope.__exit__(None, None, None)
+
+    assert context.try_get_hassette() is None
 
 
 def test_the_previous_root_stays_current_when_build_raises() -> None:

@@ -19,6 +19,7 @@ from pydantic import Field, SecretStr
 
 import hassette.core.block_io_guard as block_io_guard
 from hassette import HassetteConfig
+from hassette import context as hassette_context
 from hassette.config.models import (
     AppsConfig,
     LifecycleConfig,
@@ -300,6 +301,21 @@ def my_app_class() -> type:
     from data.apps.my_app import MyApp
 
     return MyApp
+
+
+@pytest.fixture(autouse=True)
+def _no_leaked_current_root():
+    """Fail a test that leaves a different root current than it found.
+
+    The current root is one process-wide slot (``hassette.context``), so a root a test makes current and never
+    restores is seen by every later test on the same worker. Wider-scoped fixtures set the slot before this one
+    reads it, so a module-scoped harness doesn't count as a leak.
+    """
+    before = hassette_context.try_get_hassette()
+    yield
+    after = hassette_context.try_get_hassette()
+    if after is not before:
+        pytest.fail(f"Test left {after!r} as the current root (it found {before!r}); restore it on exit")
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,8 @@
 The current root is one plain module-level slot, not a ``ContextVar``: one live root runs per process, and a plain
 slot reads the same from every Task, thread and ``contextvars.Context`` (uvicorn's request contexts, a finalizer
 driving a harness's stop). ``use_hassette()`` is the only writer. ``create_core()`` and the test harness enter it
-around building their root and restore the previous root on exit, so a nested harness hands the outer root back.
+around building their root; the current root is the most recently entered one still active, so a nested harness
+hands the outer root back on exit, and roots that exit out of order still leave the right one current.
 """
 
 from collections.abc import Callable, Generator
@@ -24,7 +25,8 @@ of this value at creation time; the snapshot is NOT cleared when the originating
 T = TypeVar("T")
 RootT = TypeVar("RootT", bound="Hassette")
 
-_current_root: "Hassette | None" = None
+_active_roots: "list[Hassette]" = []
+"""Every root inside a ``use_hassette()`` block, oldest first; the last is the current root."""
 
 
 def get_hassette() -> "Hassette":
@@ -33,33 +35,31 @@ def get_hassette() -> "Hassette":
     Raises:
         HassetteNotInitializedError: If no root is current.
     """
-    if _current_root is None:
+    if not _active_roots:
         raise HassetteNotInitializedError("No Hassette instance is current; build one with create_core().")
-    return _current_root
+    return _active_roots[-1]
 
 
 def try_get_hassette() -> "Hassette | None":
     """Return the current ``Hassette`` root, or ``None`` when no root is current."""
-    return _current_root
+    return _active_roots[-1] if _active_roots else None
 
 
 @contextmanager
 def use_hassette(build: Callable[[], RootT]) -> Generator[RootT, Any, Any]:
-    """Run ``build``, make its result the current root for the block, then restore the previous root.
+    """Run ``build``, make its result the current root for the block, and drop it from the active roots on exit.
 
-    ``build`` runs while the previous root is still current, so it should read no global. The previous root is
-    restored on exit, including when ``build`` raises, from whichever Task, thread or context the exit runs in.
-    Roots that overlap and exit out of reverse order restore the wrong previous root; one live root per process
-    rules that out.
+    ``build`` runs while the previous root is still current, so it should read no global. On exit, from whichever
+    Task, thread or context it runs in, the most recently entered root still active becomes current again. That
+    holds when overlapping roots (concurrent test harnesses) exit out of order, though while they overlap every one
+    of them reads the newest as current: one live root per process.
     """
-    global _current_root
-    previous = _current_root
+    root = build()
+    _active_roots.append(root)
     try:
-        root = build()
-        _current_root = root
         yield root
     finally:
-        _current_root = previous
+        _active_roots.remove(root)
 
 
 def require_current(root: "Hassette") -> None:
@@ -68,9 +68,10 @@ def require_current(root: "Hassette") -> None:
     Raises:
         RootNotCurrentError: If no root is current, or another root is.
     """
-    if _current_root is root:
+    current = try_get_hassette()
+    if current is root:
         return
-    if _current_root is None:
+    if current is None:
         raise RootNotCurrentError(
             "This Hassette is not the current root: no root is current. "
             "Build and run it through create_core(), which makes it current."
