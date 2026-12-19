@@ -33,7 +33,7 @@ from tests.support.helpers import make_controlled_clock
 
 from .conftest import init_executor, make_invocation
 
-pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
 
 
 async def run_serve_until(executor: CommandExecutor, stopper_coro: Coroutine[Any, Any, Any]) -> None:

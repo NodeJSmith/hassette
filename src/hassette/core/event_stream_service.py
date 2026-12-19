@@ -78,7 +78,12 @@ class EventStreamService(Resource):
 
     @property
     def channel_state(self) -> ChannelState:
-        """The channel's state, read from the stream pair itself rather than kept in a separate field."""
+        """The channel's state, read from the stream pair itself rather than kept in a separate field.
+
+        CLOSED once both of the channel's own streams are closed; ``close_streams()`` is the only thing that
+        closes them, and it closes both. Reads anyio's private ``_closed`` flag because the public streams
+        expose no closed-state check.
+        """
         if self._streams is None:
             return ChannelState.UNOPENED
         send, receive = self._streams
@@ -102,12 +107,10 @@ class EventStreamService(Resource):
     async def close_streams(self) -> None:
         """Close both streams, ending the channel for good: from then on every send is dropped.
 
-        Called by the bus when its drain loop ends or never ran (the dead-bus close, spec 134 D9), by
-        ``Hassette._on_children_stopped()`` after all children have stopped, and by
-        ``Hassette.shutdown()``'s fallback on timeout paths. A sender blocked on a full channel is released
-        once every receive stream is closed: the bus's receive clone closes as its drain loop exits, and
-        this closes the channel's own pair. anyio's memory-stream closes complete without yielding, so this
-        runs to completion on a cancelled task. Idempotent, and a no-op while the streams are unopened.
+        A sender blocked on a full channel is released once every receive stream is closed: the bus's receive
+        clone closes as its drain loop exits, and this closes the channel's own pair. anyio's memory-stream
+        closes complete without yielding, so this runs to completion on a cancelled task. Idempotent, and a
+        no-op while the streams are unopened.
         """
         if self._streams is None or self.channel_state is ChannelState.CLOSED:
             return

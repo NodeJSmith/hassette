@@ -29,7 +29,7 @@ from hassette.utils.execution import ExecutionResult
 from .conftest import init_executor, make_invocation
 from .test_command_executor import make_result
 
-pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
 
 
 # Real InvokeHandler, unlike the shared make_invoke_handler_cmd() in tests/support/factories.py

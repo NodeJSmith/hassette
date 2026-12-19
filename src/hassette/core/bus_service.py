@@ -685,7 +685,7 @@ class BusService(Service):
             self.dispatch_tracker.drain_stopped()
             if not self.stop_requested():
                 self.logger.warning("Event bus stopped unexpectedly; event sends are dropped from now on")
-            # The dead-bus close: nothing will drain the channel again, so end it for good.
+            # Nothing will drain the channel again, so end it: later sends are dropped instead of blocking.
             await self.hassette.event_stream_service.close_streams()
 
     async def close_streams_unless_draining(self) -> None:

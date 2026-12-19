@@ -15,7 +15,7 @@ from tests.support.factories import make_invoke_handler_cmd
 
 from .conftest import make_executor
 
-pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
 
 
 def make_cmd_execute_job(source_tier: str, trigger_mode: str | None = None) -> MagicMock:

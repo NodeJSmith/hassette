@@ -147,14 +147,15 @@ async def test_bus_drain_loop_closes_streams_on_a_requested_stop(opened_hassette
 
     opened_hassette.shutdown_event.set()  # a requested stop: process shutdown, not a bus failure
     bus.shutdown_event.set()
-    await opened_hassette.send_event(make_hassette_event())  # the loop checks for shutdown per event
+    # serve() checks for shutdown only after receiving an event, so send one more to wake it.
+    await opened_hassette.send_event(make_hassette_event())
 
     await asyncio.wait_for(serve_task, timeout=1)
     assert opened_hassette.event_streams_closed is True
 
 
 async def test_bus_serve_on_a_closed_channel_raises(opened_hassette: Hassette) -> None:
-    """A drain loop that starts after a failed startup closed the channel fails at its clone, as before."""
+    """A drain loop that starts after a failed startup closed the channel fails at its clone."""
     await opened_hassette.event_stream_service.close_streams()
 
     with pytest.raises(ClosedResourceError):
@@ -183,7 +184,8 @@ async def test_bus_drains_events_sent_before_its_loop_started(
 
     opened_hassette.shutdown_event.set()
     bus.shutdown_event.set()
-    await opened_hassette.send_event(make_hassette_event())  # the loop checks for shutdown per event
+    # serve() checks for shutdown only after receiving an event, so send one more to wake it.
+    await opened_hassette.send_event(make_hassette_event())
     await asyncio.wait_for(serve_task, timeout=1)
     assert receive.statistics().open_receive_streams == 0, "the loop's clone closed with it"
 

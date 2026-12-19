@@ -17,7 +17,7 @@ from hassette.core.execution_record import ExecutionRecord
 
 from .conftest import init_executor, make_invocation
 
-pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
 
 
 def _make_framework_record(

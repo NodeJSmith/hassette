@@ -39,7 +39,7 @@ async def test_send_and_receive(event_stream_service: EventStreamService) -> Non
     assert event.topic == "test.topic"
 
 
-async def test_opened_streams_are_open_and_not_closed(event_stream_service: EventStreamService) -> None:
+async def test_opened_streams_are_open(event_stream_service: EventStreamService) -> None:
     assert event_stream_service.channel_state is ChannelState.OPEN
 
 
