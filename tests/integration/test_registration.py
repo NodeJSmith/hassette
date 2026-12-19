@@ -8,7 +8,7 @@ Tests verify:
 
 import asyncio
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from hassette_wire import ExecutionMode
@@ -440,7 +440,7 @@ async def test_bus_replace_keeps_replacement_row_active(
     """
     db_service, _ = initialized_db
     db_hassette = cast("AsyncMock", executor.hassette)  # the db_hassette mock behind the executor fixture
-    db_hassette.bus_service = BusService(db_hassette, stream=MagicMock(), executor=executor, parent=db_hassette)
+    db_hassette.bus_service = BusService(db_hassette, executor=executor, parent=db_hassette)
     parent = make_mock_parent(app_key="my_app")
     parent.instance_name = "my_app"
     bus = Bus(db_hassette, parent=parent)
