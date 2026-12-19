@@ -301,8 +301,7 @@ class Bus(Resource):
         Collision semantics:
         - No existing listener → register the key, return ``None`` (proceed).
         - Existing + ``if_exists="error"`` → raise ``DuplicateListenerError``.
-        - Existing + ``if_exists="replace"`` → remove the existing listener from routing, register the new key,
-          return ``None`` (proceed).
+        - Existing + ``if_exists="replace"`` → unroute the existing listener, register the new key, return ``None``.
         - Existing + ``if_exists="skip"`` and configs match → return the existing listener
           (short-circuit; the caller does NOT register the new one).
         - Existing + ``if_exists="skip"`` and configs differ → raise ``ValueError`` listing
