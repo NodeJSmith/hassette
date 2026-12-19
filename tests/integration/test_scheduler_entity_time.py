@@ -29,7 +29,7 @@ CHANGE_DISPATCH_TIMEOUT_SECONDS = 5.0
 
 @pytest.fixture
 async def entity_time_harness(test_config) -> AsyncIterator[HassetteHarness]:
-    """Harness with bus + scheduler + state proxy, so entity-driven jobs can be scheduled."""
+    """A started harness, so entity-driven jobs can be scheduled."""
     harness = HassetteHarness(test_config)
 
     await harness.start()

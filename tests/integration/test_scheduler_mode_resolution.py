@@ -7,9 +7,6 @@ Verifies:
 - invalid string raises ValueError naming valid values
 - mode= accepted on run_in / run_once without error (no overlap effect — one-shot fires once)
 - convenience methods forward mode= to schedule()
-
-These tests use HassetteHarness (framework-tier scheduler) via the running_harness fixture.
-App-tier tests use AppTestHarness.
 """
 
 import asyncio
@@ -91,9 +88,6 @@ async def test_run_once_with_mode_fires_exactly_once() -> None:
         assert completed_job is not None, "One-shot job should remain registered after exhaustion"
         assert completed_job.schedule_status is ScheduleStatus.COMPLETED
         assert completed_job.next_run is None
-
-
-# Integration tests via running_harness (framework-tier scheduler)
 
 
 class TestSchedulerModeViaHarness:

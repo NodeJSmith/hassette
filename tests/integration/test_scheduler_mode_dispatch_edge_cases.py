@@ -5,9 +5,6 @@ Verifies:
 - dequeued race: in-lock re-check prevents spurious re-push
 - guard release on cancel
 - stall watchdog
-
-These tests use HassetteHarness (framework-tier scheduler) via the running_harness fixture.
-App-tier tests use AppTestHarness.
 """
 
 import asyncio

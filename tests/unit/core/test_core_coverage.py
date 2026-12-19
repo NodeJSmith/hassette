@@ -2,9 +2,9 @@
 
 Targets branches not already exercised by test_hassette_lifecycle.py (unit) and
 tests/integration/test_core.py (integration): run_startup_tasks() precheck/env-file
-branches, on_initialize() timeout warnings, send_event()'s guard branches,
-_shutdown_children()'s exception branches and exit stages, _on_children_stopped(), and several
-one-line accessors/helpers.
+branches, on_initialize() timeout warnings, send_event() after the streams close,
+_shutdown_children()'s exception branches and exit stages, _on_children_stopped(), and the session
+finalize.
 """
 
 import asyncio
@@ -12,7 +12,7 @@ import queue
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
-from typing import TypeVar, cast
+from typing import cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -48,8 +48,6 @@ TOTAL_SHUTDOWN_TIMEOUT_SECONDS = 0.5
 # streams that were closed but whose owning object wasn't yet collected. This is
 # a CPython GC nondeterminism issue, not a real leak — the streams ARE closed.
 pytestmark = pytest.mark.filterwarnings("ignore::ResourceWarning:anyio")
-
-T = TypeVar("T")
 
 
 @pytest.fixture
@@ -106,8 +104,8 @@ class TestDropCountersAndErrorHandlerFailures:
 
 
 class TestGetLogDropCounters:
-    def test_returns_zero_before_logging_service_wired(self, test_config: HassetteConfig) -> None:
-        """Both counters return 0 when _logging_service is None (pre-wiring)."""
+    def test_returns_zero_before_logging_service_starts(self, test_config: HassetteConfig) -> None:
+        """Both counters return 0 on a built root whose logging service hasn't started."""
         hassette = Hassette(test_config)
         assert hassette.get_log_queue_drops() == 0
         assert hassette.get_db_write_queue_drops() == 0
@@ -141,8 +139,8 @@ class TestGetLogDropCounters:
 
 
 class TestIsLogPersistenceActive:
-    def test_returns_false_before_logging_service_wired(self, test_config: HassetteConfig) -> None:
-        """is_log_persistence_active() is False when _logging_service is None (pre-wiring)."""
+    def test_returns_false_before_logging_service_starts(self, test_config: HassetteConfig) -> None:
+        """is_log_persistence_active() is False on a built root whose logging service hasn't started."""
         hassette = Hassette(test_config)
         assert hassette.is_log_persistence_active() is False
 

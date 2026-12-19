@@ -101,7 +101,7 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     WebApiService: ("on_initialize",),
     WebUiWatcherService: ("on_initialize", "serve"),
     WebsocketService: ("on_initialize",),
-    # Harness doubles: nothing to run, so ready as soon as they initialize.
+    # Harness doubles: nothing to run, so ready as soon as they initialize (the executor double, in serve).
     HarnessCommandExecutor: ("serve",),
     HarnessDatabaseService: ("on_initialize",),
     HarnessFileWatcherService: ("on_initialize",),

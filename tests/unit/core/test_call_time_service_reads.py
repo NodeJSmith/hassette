@@ -26,15 +26,15 @@ from tests.support.helpers import cleanup_hassette_streams
 
 class TestBuildingReadsNoService:
     @pytest.mark.parametrize("resource_cls", [Api, Bus, Scheduler, CommandExecutor])
-    def test_resource_builds_on_an_unwired_root(self, test_config: HassetteConfig, resource_cls: type) -> None:
-        """Every service slot is unwired, so reading one at construction would raise."""
+    def test_resource_builds_on_a_fresh_root(self, test_config: HassetteConfig, resource_cls: type) -> None:
+        """A resource builds on a freshly built root without reading any service at construction."""
         hassette = Hassette(test_config)
         resource_cls(hassette, parent=hassette)
 
-    def test_api_write_recorder_builds_on_an_unwired_root(self, test_config: HassetteConfig) -> None:
+    def test_api_write_recorder_builds_on_a_fresh_root(self, test_config: HassetteConfig) -> None:
         ApiWriteRecorder(Hassette(test_config))
 
-    async def test_wiring_allocates_no_streams(self, test_config: HassetteConfig) -> None:
+    async def test_building_allocates_no_streams(self, test_config: HassetteConfig) -> None:
         hassette = Hassette(test_config)
         stream_service = hassette.event_stream_service
         assert stream_service._streams is None

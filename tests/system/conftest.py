@@ -75,7 +75,6 @@ _STARTUP_ERROR_KEY = pytest.StashKey[str]()
 SHUTDOWN_TIMEOUT = LifecycleConfig.model_fields["total_shutdown_timeout_seconds"].default
 
 EventT = TypeVar("EventT", bound=Event[Any])
-T = TypeVar("T")
 
 
 class SystemTestConfig(HassetteConfig):

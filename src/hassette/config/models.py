@@ -48,9 +48,9 @@ SYNC_EXECUTOR_JOIN_TIMEOUT_SECONDS = 10.0
 """Fixed join-or-interrupt budget for sync-handler worker threads at shutdown (HA's
 ``EXECUTOR_SHUTDOWN_TIMEOUT``)."""
 
-EXECUTOR_FLUSH_TIMEOUT_SECONDS = 5.0
+EXECUTOR_FLUSH_TIMEOUT_SECONDS = SHUTDOWN_DRAIN_TIMEOUT_SECONDS
 """Cap on the command executor's final flush of queued execution records at shutdown, the first step of the
-foundation stage. Matches the database write-queue drain cap, the step that persists what the flush hands it."""
+foundation stage: the database write-queue drain's cap, the step that persists what the flush hands it."""
 
 FOUNDATION_SHUTDOWN_BUDGET_SECONDS = (
     EXECUTOR_FLUSH_TIMEOUT_SECONDS

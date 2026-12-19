@@ -4,7 +4,6 @@ Tests targeted changes to core framework classes:
 1. HassetteHarness.stop() restores the previous root even when teardown raises
 2. App api_factory constructor parameter controls which Api subclass is created
 3. HassetteHarness.seed_state() acquires write lock with timeout and inserts state
-4. TaskBucket exception recorder list — install/uninstall semantics
 """
 
 import asyncio

@@ -1,3 +1,9 @@
+"""Integration tests for TaskBucket.
+
+Tests that create a task with plain ``asyncio.create_task`` do it inside ``use_task_bucket``: the loop's task
+factory admits only a task whose context names a bucket.
+"""
+
 import asyncio
 import concurrent.futures
 import contextlib
@@ -21,7 +27,7 @@ async def sleeper():
 
 async def test_cancel_all_cancels_cooperative_tasks(bucket: TaskBucket):
     """cancel_all cooperatively stops tracked tasks."""
-    with ctx.use_task_bucket(bucket):  # the factory admits a task whose context names a bucket
+    with ctx.use_task_bucket(bucket):
         cooperative_task = asyncio.create_task(sleeper(), name="cooperative")
     await asyncio.sleep(0)  # let it start
 
@@ -54,7 +60,7 @@ async def test_unretrieved_crash_reaches_the_failure_sink(bucket: TaskBucket):
     hassette.failure_sink = lambda _owner, exc: reported.append(exc)
 
     try:
-        with ctx.use_task_bucket(bucket):  # the factory admits a task whose context names a bucket
+        with ctx.use_task_bucket(bucket):
             crashing_task = asyncio.create_task(boom(task_started), name="exploder")
         await task_started.wait()
         await asyncio.wait([crashing_task])
@@ -79,7 +85,7 @@ async def stubborn(event: asyncio.Event):
 async def test_stubborn_task_survives_cancel_all(bucket: TaskBucket):
     """Tasks that ignore cancellation finish on their own terms after cancel_all."""
     stubborn_task_finished = asyncio.Event()
-    with ctx.use_task_bucket(bucket):  # the factory admits a task whose context names a bucket
+    with ctx.use_task_bucket(bucket):
         stubborn_task_handle = asyncio.create_task(stubborn(stubborn_task_finished), name="stubborn")
 
     assert len(bucket) >= 1, f"bucket should track at least one task, tracks {len(bucket)}"
@@ -102,7 +108,7 @@ async def test_factory_tracks_create_task_in_a_bucket_context(bucket: TaskBucket
         bucket.post_to_loop(rogue_task_started.set)
         await asyncio.sleep(10)
 
-    with ctx.use_task_bucket(bucket):  # the factory admits a task whose context names a bucket
+    with ctx.use_task_bucket(bucket):
         rogue_task_handle = asyncio.create_task(rogue(), name="rogue")
     await asyncio.sleep(0)
     await rogue_task_started.wait()
@@ -176,7 +182,7 @@ async def test_pending_task_names_returns_sorted_deterministic_snapshot(bucket: 
 async def test_cancel_all_returns_names_still_pending(bucket: TaskBucket):
     """cancel_all() returns the deterministic names of tasks still pending after its bounded wait."""
     stubborn_finished = asyncio.Event()
-    with ctx.use_task_bucket(bucket):  # the factory admits a task whose context names a bucket
+    with ctx.use_task_bucket(bucket):
         stubborn_task = asyncio.create_task(stubborn(stubborn_finished), name="stubborn-evidence")
 
     await asyncio.sleep(0)

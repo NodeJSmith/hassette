@@ -118,7 +118,7 @@ class HassetteAccessorsMixin:
 
     @property
     def loop_thread_id(self) -> int | None:
-        """Thread id of the event-loop thread, or None before run_forever() captures it.
+        """Thread id of the event-loop thread, or None before ``bind_loop()`` records it.
 
         None is a valid return, not an error. Callers that compare a thread ident against
         this value treat None as "the loop thread is not running yet".

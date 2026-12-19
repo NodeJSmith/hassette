@@ -4,9 +4,6 @@ Verifies:
 - dispatch-time reschedule: next occurrence enqueued before current run completes
 - fire sequence unchanged for non-overrunning jobs
 - per-mode overlap: single suppresses, queued serializes, restart cancels+fresh, parallel concurrent
-
-These tests use HassetteHarness (framework-tier scheduler) via the running_harness fixture.
-App-tier tests use AppTestHarness.
 """
 
 import asyncio

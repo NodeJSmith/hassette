@@ -75,7 +75,7 @@ if typing.TYPE_CHECKING:
     from hassette.resources.service import Service
 
 NO_DROP_COUNTERS = (0, 0, 0)
-"""The session's drop counters (overflow, exhausted, shutdown) when the command executor can't report them."""
+"""The session's drop counters (overflow, exhausted, shutdown) when reading them from the command executor raises."""
 
 
 class Hassette(HassetteAccessorsMixin, Resource):
@@ -329,10 +329,10 @@ class Hassette(HassetteAccessorsMixin, Resource):
         # Install Tier 1 loop-responsiveness watchdog after the loop thread id is captured.
         # Gated on watchdog_enabled (default True); the executor provides marker attribution.
         if self.config.blocking_io.watchdog_enabled:
-            _loop = self.loop
+            loop = self.loop
             self._loop_watchdog = LoopWatchdog(
                 self,
-                loop=_loop,
+                loop=loop,
                 loop_thread_id=loop_thread_id,
                 executor=executor,
                 # The watchdog daemon thread calls on_stall from off-loop; marshal onto the
@@ -345,7 +345,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
                 # merely STOPS, the callback is enqueued but never runs — one blocking_events
                 # row is silently dropped, which is acceptable for fire-and-forget telemetry.
                 on_stall=lambda ev: (
-                    _loop.call_soon_threadsafe(executor.record_blocking_event, ev) if _loop.is_running() else None
+                    loop.call_soon_threadsafe(executor.record_blocking_event, ev) if loop.is_running() else None
                 ),
             )
             self._loop_watchdog.start()
