@@ -35,9 +35,9 @@ a helper that calls it), so a wrapped failure records its root? Does a new
 report only a failure building or sending their own status event)?
 
 ## Implicit Task Creation After the Root's Task-Cancel Stage
-At exit the root's task-cancel stage has finished and its TaskBucket is the loop's
-task-factory fallback, so a task created through the loop with no bucket in context
-lands in a stopped owner's bucket with a WARNING (see `create_lifecycle_task()` in
+Shutdown hooks and the root's exit stages run with their resource's TaskBucket in context after that
+bucket's task-cancel stage has finished, so a task they create through the loop lands in a stopped bucket,
+which logs a WARNING and cancels it before it runs (see `create_lifecycle_task()` in
 `src/hassette/resources/lifecycle.py`). Does code that
 runs in a shutdown hook or a root exit stage call `asyncio.gather()` on bare
 coroutines instead of wrapping each one in `create_lifecycle_task()`, or bound a wait with
