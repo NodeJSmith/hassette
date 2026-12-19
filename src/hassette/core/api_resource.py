@@ -83,6 +83,8 @@ class ApiResource(Resource):
         rest_url = self._rest_url_override if self._rest_url_override is not None else self.rest_url
         headers = self._headers_factory() if self._headers_factory is not None else self.headers
         self._session_rest_url = rest_url
+        if self._session is not None:
+            await self._session.close()
         self._session = aiohttp.ClientSession(headers=headers, base_url=rest_url)
         mark_ready(self, reason="API session initialized")
 
