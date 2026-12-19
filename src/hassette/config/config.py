@@ -371,7 +371,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     def resolve_paths(cls, value: Path) -> Path:
         """Resolve paths to absolute without creating directories.
 
-        Directory creation is deferred to server startup (Hassette.wire_services)
+        Directory creation is deferred to server startup (``create_core()``)
         so that read-only CLI commands don't produce filesystem side effects.
         """
         return value.resolve()
@@ -541,7 +541,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         Raises:
             HassetteNotInitializedError: If the Hassette instance is not initialized.
         """
-        return ctx.get_hassette_config()
+        return ctx.get_hassette().config
 
     def require_token(self) -> None:
         """Raise `ConfigError` when no Home Assistant token is set; the server can't start without one."""

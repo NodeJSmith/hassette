@@ -729,7 +729,7 @@ async def test_state_proxy_starts_with_api_mock_websocket_service_spec(
     """
     harness = HassetteHarness(test_config, unused_tcp_port=unused_tcp_port_factory())
     async with build_harness(
-        harness.with_api_mock().with_state_proxy(require_initial_state_capability=False)
+        harness.with_api_mock()
     ) as started:
         assert started.state_proxy.accepting_state_changes
 
@@ -738,7 +738,7 @@ async def test_harness_state_proxy_installs_no_poll_job(test_config: HassetteCon
     """The harness's StateProxy skips the periodic poll job, so a failed sync falls back to the backoff retry."""
     harness = HassetteHarness(test_config, unused_tcp_port=unused_tcp_port_factory())
     async with build_harness(
-        harness.with_api_mock().with_state_proxy(require_initial_state_capability=False)
+        harness.with_api_mock()
     ) as started:
         assert started.state_proxy.accepting_state_changes
         assert started.state_proxy.poll_job is None

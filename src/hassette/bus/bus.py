@@ -713,7 +713,7 @@ class Bus(Resource):
         # dup-ignore-end
         # After registration succeeds, so a forgotten await or a rejected registration never warns.
         if entity_id and name:
-            warn_if_unknown_entity(self.logger, self.parent, self.hassette.try_state_proxy(), entity_id, name)
+            warn_if_unknown_entity(self.logger, self.parent, self.hassette.state_proxy, entity_id, name)
         return sub
 
     @staticmethod

@@ -129,7 +129,7 @@ class RegistryValidationError(HassetteError):
     """Raised when startup registry validation finds error-level issues.
 
     Raised only by ``validate_registries(strict=True)`` after collecting all issues.
-    ``Hassette.wire_services()`` calls it without ``strict``, so a running instance
+    ``Hassette(...)`` calls it without ``strict`` when it builds its tree, so a running instance
     logs registry issues as warnings and never raises this exception.
 
     Attributes:

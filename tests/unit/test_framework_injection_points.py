@@ -150,8 +150,7 @@ class TestHarnessTeardownClearsSingletonOnError:
         fresh_instance = clean_hassette_context  # the isolated HASSETTE_INSTANCE ContextVar
 
         config = make_test_config(data_dir=tmp_path)
-        harness = HassetteHarness(config, skip_global_set=False)
-        harness.with_bus().with_scheduler().with_state_proxy().with_state_registry()
+        harness = HassetteHarness(config)
 
         await harness.start()
         # The harness set the global singleton on the isolated contextvar.
@@ -245,7 +244,7 @@ class TestHarnessSeedState:
     def make_harness_with_proxy(self, tmp_path: Path) -> tuple[HassetteHarness, StateProxy]:
         """Build a HassetteHarness with a minimal StateProxy (no full lifecycle)."""
         config = make_test_config(data_dir=tmp_path)
-        harness = HassetteHarness(config, skip_global_set=True)
+        harness = HassetteHarness(config)
 
         # Install a minimal StateProxy directly on the mock hassette
         proxy = object.__new__(StateProxy)

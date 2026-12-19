@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import threading
 import typing
 from contextlib import suppress
@@ -7,15 +8,18 @@ from typing import Any
 from anyio import BrokenResourceError, ClosedResourceError
 from hassette_wire import ResourceStatus
 
-from hassette import context, startup_clock
+from hassette import context
 from hassette.api import Api
 from hassette.bus import Bus
 from hassette.clock import Clock
 from hassette.config import HassetteConfig
-from hassette.config.models import FOUNDATION_SHUTDOWN_BUDGET_SECONDS, SESSION_FINALIZE_TIMEOUT_SECONDS
+from hassette.config.models import (
+    EXECUTOR_FLUSH_TIMEOUT_SECONDS,
+    FOUNDATION_SHUTDOWN_BUDGET_SECONDS,
+    SESSION_FINALIZE_TIMEOUT_SECONDS,
+)
 from hassette.conversion import STATE_REGISTRY, TYPE_REGISTRY, StateRegistry, TypeRegistry, validate_registries
 from hassette.exceptions import FatalError
-from hassette.logging_ import enable_basic_logging
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import create_lifecycle_task, handle_stop, mark_not_ready, start
 from hassette.resources.operations import shutdown_batch
@@ -23,19 +27,17 @@ from hassette.resources.shutdown_deadline import deadline_in, elapsed_since, tig
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome, merge_outcomes
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
-from hassette.task_bucket import TaskBucket, make_exception_handler, make_task_factory
+from hassette.task_bucket import TaskBucket, install_loop_hooks
 from hassette.utils.service_utils import (
     WaveOutcome,
     WaveResult,
     describe_wave_failure,
     describe_wave_members,
     topological_levels,
-    topological_sort,
     validate_dependency_graph,
     wait_for_ready,
     wait_for_wave,
 )
-from hassette.utils.version_utils import get_version
 
 from .api_resource import ApiResource
 from .api_write_recorder import ApiWriteRecorder
@@ -49,7 +51,7 @@ from .database_service import DatabaseService
 from .event_stream_service import ChannelState, EventStreamService
 from .failure_report import FailureSinkT, deliver_failure, describe_exception
 from .file_watcher import FileWatcherService
-from .hassette_accessors import HassetteAccessorsMixin, service_not_wired_error
+from .hassette_accessors import HassetteAccessorsMixin
 from .integration_service import IntegrationService
 from .logging_service import LoggingService
 from .loop_watchdog import LoopWatchdog
@@ -58,7 +60,6 @@ from .runtime_query_service import RuntimeQueryService
 from .scheduler_service import SchedulerService
 from .service_failure import route_service_failure
 from .session_manager import SessionManager
-from .startup_tasks import run_startup_tasks
 from .state_proxy import StateProxy
 from .sync_executor import SyncExecutor
 from .sync_executor_service import SyncExecutorService
@@ -93,24 +94,32 @@ class Hassette(HassetteAccessorsMixin, Resource):
         # The root of the framework's logger tree; children are hassette.<ClassName>.
         return "hassette"
 
-    def should_skip_dependency_check(self) -> bool:
-        """Whether resources skip waiting on their declared ``depends_on`` before initializing.
+    def __init__(
+        self,
+        config: HassetteConfig,
+        *,
+        clock: Clock | None = None,
+        stream_handler: logging.Handler | None = None,
+    ) -> None:
+        """Build the root and its whole service tree, and validate the tree.
 
-        Always False in production; the test harness overrides it to return True.
+        Construction does no I/O and writes no global: it doesn't make this root current (``create_core()``
+        does), installs no logging handler and runs no startup task. Each service connects or opens files in its
+        own ``on_initialize``. Each resource does set its own logger's level, which is process-global by name.
+
+        Args:
+            config: The validated configuration.
+            clock: The instance clock. Production uses wall time in ``config.timezone``; test harnesses pass a
+                ``ManualClock``.
+            stream_handler: The console handler ``enable_basic_logging()`` installed, which ``LoggingService``
+                moves behind its queue at start; ``None`` when nothing installed one.
+
+        Raises:
+            ValueError: If the service tree has duplicate child types.
+            ServiceDependencyError: If a ``depends_on`` edge names a type outside the tree, or the graph has a cycle.
         """
-        return False
-
-    def __init__(self, config: HassetteConfig, *, clock: Clock | None = None) -> None:
         self.config = config
-        # The instance clock: current time, timezone, and the scheduler's sleep. Production uses wall time in
-        # config.timezone; test harnesses pass a ManualClock.
         self.clock = Clock(config.timezone) if clock is None else clock
-
-        self._basic_stream_handler = enable_basic_logging(
-            self.config.logging.log_level,
-            log_format=self.config.logging.log_format,
-            extra_loggers=self.config.logging.extra_loggers,
-        )
 
         # SyncExecutor is built before super().__init__() so it exists before the first
         # TaskBucket is constructed (super().__init__() constructs Hassette's own bucket).
@@ -125,52 +134,12 @@ class Hassette(HassetteAccessorsMixin, Resource):
 
         super().__init__(self, task_bucket=TaskBucket(self, parent=self, sync_executor=self.sync_executor), parent=self)
 
+        # Recorded by bind_loop(); None until the root runs.
         self._loop: asyncio.AbstractEventLoop | None = None
         self._loop_thread_id: int | None = None
 
-        # The loop's task factory prior to run_forever() installing Hassette's own -- restored
-        # in _shutdown_body()'s finally block so an embedded caller whose event loop outlives
-        # this Hassette instance doesn't keep routing every later create_task() through a
-        # closure over self.task_bucket after this instance has stopped. The exception handler is restored with it.
-        self._previous_task_factory: Callable[..., Any] | None = None
-        self._previous_exception_handler: Callable[..., Any] | None = None
-
         self.failure_sink: FailureSinkT | None = None
         """Receives each failure ``report_failure()`` reports. One slot: a test harness sets itself here."""
-
-        # Service slot declarations — populated by wire_services()
-        self._sync_executor_service: SyncExecutorService | None = None
-        self._event_stream_service: EventStreamService | None = None
-        self._database_service: DatabaseService | None = None
-        self._integration_service: IntegrationService | None = None
-        self._api_write_recorder: ApiWriteRecorder | None = None
-        self._logging_service: LoggingService | None = None
-        self._command_executor: CommandExecutor | None = None
-        self._bus_service: BusService | None = None
-        self._scheduler_service: SchedulerService | None = None
-        self._session_manager: SessionManager | None = None
-        self._websocket_service: WebsocketService | None = None
-        self._file_watcher: FileWatcherService | None = None
-        self._web_ui_watcher: WebUiWatcherService | None = None
-        self._app_handler: AppHandler | None = None
-        self._app_bootstrap_coordinator: AppBootstrapCoordinator | None = None
-        self._api_service: ApiResource | None = None
-        self._state_proxy: StateProxy | None = None
-        self._runtime_query_service: RuntimeQueryService | None = None
-        self._telemetry_query_service: TelemetryQueryService | None = None
-        self._web_api_service: WebApiService | None = None
-        self._bus: Bus | None = None
-        self._scheduler: Scheduler | None = None
-
-        # Public instance slots — populated by wire_services()
-        self._api: Api | None = None
-        self._states: StateManager | None = None
-        self._state_registry: StateRegistry | None = None
-        self._type_registry: TypeRegistry | None = None
-
-        # Dependency graph — populated by wire_services()
-        self._init_order: list[type[Resource]] = []
-        self._init_waves: list[list[type[Resource]]] = []
 
         # Set by escalate_service_failure() or a startup failure; run_forever() then raises FatalError after teardown.
         self._fatal_shutdown_reason: str | None = None
@@ -178,72 +147,51 @@ class Hassette(HassetteAccessorsMixin, Resource):
         # Tier 1 loop-responsiveness watchdog — installed in run_forever(), torn down in before_shutdown().
         self._loop_watchdog: LoopWatchdog | None = None
 
-    def wire_services(self) -> None:
-        """Register context variables, wire all services, and validate the dependency graph.
-
-        Must be called after construction and before run_forever().
-        """
-        self.logger.info(
-            "Starting Hassette v%s... (%.2fs since hassette import)",
-            get_version(),
-            startup_clock.seconds_since_import(),
-        )
-
-        if self.config.timezone:
-            self.logger.info("Using configured timezone: %s", self.config.timezone)
-
-        context.set_global_hassette(self)
-        context.set_global_hassette_config(self.config)
-
-        run_startup_tasks(self.config, self.logger)
-
         self._sync_executor_service = self.add_child(SyncExecutorService)
-
-        # private background services
         self._event_stream_service = self.add_child(EventStreamService)
-        self._database_service = self.add_child(DatabaseService)
-        self._integration_service = self.add_child(IntegrationService)
+        self._database_service = self._build_database_service()
+        self._integration_service = self._build_integration_service()
         self._api_write_recorder = ApiWriteRecorder(self)
-        self._logging_service = self.add_child(LoggingService, stream_handler=self._basic_stream_handler)
-        self._command_executor = self.add_child(CommandExecutor)
+        self._logging_service = self.add_child(LoggingService, stream_handler=stream_handler)
+        self._command_executor = self._build_command_executor()
         self._bus_service = self.add_child(BusService, executor=self._command_executor)
         self._scheduler_service = self.add_child(SchedulerService, executor=self._command_executor)
         self._session_manager = self.add_child(SessionManager, database_service=self._database_service)
-        self._websocket_service = self.add_child(WebsocketService)
-        self._file_watcher = self.add_child(FileWatcherService)
-        self._web_ui_watcher = self.add_child(WebUiWatcherService)
-        self._api_service = self.add_child(ApiResource)
-        self._state_proxy = self.add_child(StateProxy)
+        self._websocket_service = self._build_websocket_service()
+        self._file_watcher = self._build_file_watcher()
+        self._web_ui_watcher = self._build_web_ui_watcher()
+        self._api_service = self._build_api_resource()
+        self._state_proxy = self._build_state_proxy()
         self._app_bootstrap_coordinator = self.add_child(AppBootstrapCoordinator)
         self._app_handler = self.add_child(AppHandler)
-
         self._runtime_query_service = self.add_child(RuntimeQueryService)
-        self._telemetry_query_service = self.add_child(TelemetryQueryService)
-        self._web_api_service = self.add_child(WebApiService)
-
+        self._telemetry_query_service = self._build_telemetry_query_service()
+        self._web_api_service = self._build_web_api_service()
         self._bus = self.add_child(Bus)
         self._scheduler = self.add_child(Scheduler)
-
         self._states = self.add_child(StateManager)
         self._api = self.add_child(Api)
-        self._state_registry = STATE_REGISTRY
-        self._type_registry = TYPE_REGISTRY
+        self._state_registry: StateRegistry = STATE_REGISTRY
+        self._type_registry: TypeRegistry = TYPE_REGISTRY
 
-        # Validate dependency graph and compute initialization order.
+        self._init_waves = self._validate_tree()
+
+    def _validate_tree(self) -> list[list[type[Resource]]]:
+        """Validate the child graph and the registries, and return the startup waves.
+
+        Each child type must appear exactly once, since the wave-based start and stop map a type to its instance.
+        The registries are validated after every service is built, because importing a service module may register
+        more state or type converters.
+        """
         # Preserve insertion order (deterministic); deduplicate via dict.fromkeys.
         all_types = list(dict.fromkeys(type(c) for c in self.children))
-
-        # Validate: each child type appears exactly once (wave-based shutdown maps type→instance).
         type_counts = {t: sum(1 for c in self.children if type(c) is t) for t in all_types}
         duplicates = {t.__name__: n for t, n in type_counts.items() if n > 1}
         if duplicates:
             raise ValueError(f"Duplicate child types in Hassette: {duplicates}")
 
         validate_dependency_graph(all_types)
-
-        # Validate: no cycles; compute dependency levels for wave-based startup/shutdown.
-        self._init_order = topological_sort(all_types)
-        self._init_waves = topological_levels(all_types)
+        waves = topological_levels(all_types)
 
         # Log the dependency graph — only services with non-empty depends_on (root nodes add noise).
         dep_lines = [
@@ -252,11 +200,41 @@ class Hassette(HassetteAccessorsMixin, Resource):
         if dep_lines:
             self.logger.debug("Resource dependency graph:\n%s", "\n".join(dep_lines))
 
-        # Validate STATE_REGISTRY and TYPE_REGISTRY after all service children are added
-        # (importing service modules may register additional state/type converters).
         validate_registries(STATE_REGISTRY, TYPE_REGISTRY)
+        return waves
 
-        self.logger.debug("All components registered...", stacklevel=2)
+    # Factory methods: one per service a test harness replaces with a double that does no outside I/O.
+    # HarnessHassette (hassette.testing) overrides them; each receives what the production build passes.
+
+    def _build_database_service(self) -> DatabaseService:
+        return self.add_child(DatabaseService)
+
+    def _build_integration_service(self) -> IntegrationService:
+        return self.add_child(IntegrationService)
+
+    def _build_command_executor(self) -> CommandExecutor:
+        return self.add_child(CommandExecutor)
+
+    def _build_websocket_service(self) -> WebsocketService:
+        return self.add_child(WebsocketService)
+
+    def _build_file_watcher(self) -> FileWatcherService:
+        return self.add_child(FileWatcherService)
+
+    def _build_web_ui_watcher(self) -> WebUiWatcherService:
+        return self.add_child(WebUiWatcherService)
+
+    def _build_api_resource(self) -> ApiResource:
+        return self.add_child(ApiResource)
+
+    def _build_state_proxy(self) -> StateProxy:
+        return self.add_child(StateProxy)
+
+    def _build_telemetry_query_service(self) -> TelemetryQueryService:
+        return self.add_child(TelemetryQueryService)
+
+    def _build_web_api_service(self) -> WebApiService:
+        return self.add_child(WebApiService)
 
     @classmethod
     def get_instance(cls) -> "Hassette":
@@ -270,8 +248,6 @@ class Hassette(HassetteAccessorsMixin, Resource):
         A send before the streams open or after they close is dropped with a DEBUG log, and so is a
         send already waiting on a full channel when the streams close (spec 134 D9).
         """
-        if self._event_stream_service is None:
-            raise service_not_wired_error("EventStreamService")
         state = self._event_stream_service.channel_state
         if state is not ChannelState.OPEN:
             self.logger.debug("send_event dropped: event channel %s (topic=%s)", state.value, event.topic)
@@ -279,7 +255,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         # Counted from here until its owner (serve() after dispatch, or this sender if the send raises) finishes it,
         # so the bus's idle wait covers the channel transit.
         bus = self._bus_service
-        counted = bus is not None and bus.dispatch_tracker.inbound_started(event)
+        counted = bus.dispatch_tracker.inbound_started(event)
         delivered = False
         # the check above can't cover a send that was already waiting on a full channel when the streams closed
         try:
@@ -290,7 +266,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         finally:
             # A send that raised may still have queued its event (anyio can raise CancelledError after queueing),
             # so finish the count only if serve() hasn't already claimed it.
-            if counted and not delivered and bus is not None and bus.dispatch_tracker.claim_inbound(event):
+            if counted and not delivered and bus.dispatch_tracker.claim_inbound(event):
                 bus.dispatch_tracker.inbound_finished()
 
     async def wait_for_ready(self, resources: list[Resource] | Resource, timeout: float | None = None) -> bool:
@@ -325,33 +301,39 @@ class Hassette(HassetteAccessorsMixin, Resource):
                     field,
                 )
 
+    def bind_loop(self) -> None:
+        """Bind this root to the running loop: record the loop and its thread, and install the task hooks once.
+
+        The hooks (``install_loop_hooks``) name no root, so they stay installed after this root stops. Called by
+        ``run_forever()`` and by the test harness's start.
+        """
+        self._loop = asyncio.get_running_loop()
+        self._loop_thread_id = threading.get_ident()
+        install_loop_hooks(self._loop)
+
     async def run_forever(self) -> None:
-        """Start Hassette and run until shutdown signal is received."""
-        if not self._init_waves:
-            raise RuntimeError("call wire_services() before run_forever()")
+        """Start Hassette and run until shutdown signal is received.
+
+        Raises:
+            RootNotCurrentError: If this root isn't the current one (run it through ``create_core()``).
+            FatalError: If startup failed, or a fatal reason was recorded before shutdown.
+        """
+        context.require_current(self)
         # Before anything that can send a status event, so every resource's STARTING event reaches the buffer.
         self.event_stream_service.open_streams()
         executor = self.command_executor
-        self._loop = asyncio.get_running_loop()
-        self._loop_thread_id = threading.get_ident()
+        self.bind_loop()
         self.loop.set_debug(self.config.asyncio_debug_mode)
-
-        # Preserve whatever factory (if any) the embedding caller already installed, so
-        # _shutdown_body() can restore it instead of leaving the loop permanently routing
-        # create_task() through a closure over this instance's own task_bucket.
-        self._previous_task_factory = self.loop.get_task_factory()
-        self.loop.set_task_factory(make_task_factory(self.task_bucket))
-        self._previous_exception_handler = self.loop.get_exception_handler()
-        self.loop.set_exception_handler(make_exception_handler(self.task_bucket, self._previous_exception_handler))
+        loop_thread_id = threading.get_ident()
 
         # Install Tier 1 loop-responsiveness watchdog after the loop thread id is captured.
         # Gated on watchdog_enabled (default True); the executor provides marker attribution.
         if self.config.blocking_io.watchdog_enabled:
-            _loop = self._loop
+            _loop = self.loop
             self._loop_watchdog = LoopWatchdog(
                 self,
                 loop=_loop,
-                loop_thread_id=self._loop_thread_id,
+                loop_thread_id=loop_thread_id,
                 executor=executor,
                 # The watchdog daemon thread calls on_stall from off-loop; marshal onto the
                 # loop thread via call_soon_threadsafe so record_blocking_event always runs
@@ -372,57 +354,12 @@ class Hassette(HassetteAccessorsMixin, Resource):
         # lives inside install_block_io_guard (see _should_install); install() no-ops when disabled.
         install_block_io_guard(
             self,
-            loop_thread_id=self._loop_thread_id,
+            loop_thread_id=loop_thread_id,
             executor=executor,
         )
 
-        # on_initialize() runs AFTER the watchdog + Tier 2 guard are installed but BEFORE the
-        # managed startup below. A raise here would otherwise skip before_shutdown(), leaking the
-        # watchdog daemon thread and the process-global monkeypatches into the process. Route any
-        # failure through shutdown() so both detectors are torn down.
-        try:
-            await self.on_initialize()
-        except Exception:
-            self.logger.exception("Startup failed during initialization")
-            await self._fail_startup("startup failure: initialization raised before service startup")
+        if not await self.start_services():
             return
-
-        self.logger.debug("Waiting for resources to initialize...")
-
-        # The database service starts as a wave of its own, and session tracking is created as soon
-        # as it is up: this guarantees a valid session_id exists before any handler can fire.
-        # Its wave runs migrations under their own, longer bound, so it waits for the migration
-        # budget on top of the normal startup budget (which covers the rest of its initialization).
-        # Bounding it by startup_timeout_seconds alone would let a short startup timeout cut every
-        # slow migration off, and a supervisor restart would re-run it forever.
-        db_startup_timeout = (
-            self.config.lifecycle.startup_timeout_seconds + self.config.database.migration_timeout_seconds
-        )
-        if not await self._start_wave([self.database_service], db_startup_timeout):
-            return
-        try:
-            await self.session_manager.mark_orphaned_sessions()
-            await self.session_manager.create_session()
-        except Exception:
-            self.logger.exception("Failed to initialize session tracking")
-            await self._fail_startup("startup failure: session tracking initialization failed")
-            return
-        self.ready_event.set()
-
-        # Each later wave's deps are ready before it begins, so _auto_wait_dependencies returns
-        # immediately.
-        type_to_instance = {type(c): c for c in self.children}
-        for wave_types in self._init_waves:
-            wave = [type_to_instance[t] for t in wave_types if t in type_to_instance]
-            wave = [c for c in wave if c is not self.database_service]
-            if wave and not await self._start_wave(wave):
-                return
-
-        # Clean up stale once=True listeners from previous sessions. Safe to run here
-        # because: (a) CommandExecutor is ready, (b) session_id is set, and (c) the
-        # NOT EXISTS(... session_id = ?) guard prevents deletion of any listener that
-        # has current-session invocations still in the write queue.
-        await self.session_manager.cleanup_stale_once_listeners()
 
         # does not take into consideration if apps failed to load, but those errors would have been logged already
         self.logger.info("All services started successfully.")
@@ -443,6 +380,67 @@ class Hassette(HassetteAccessorsMixin, Resource):
 
         self.logger.info("Hassette stopped.")
         self._raise_if_fatal_shutdown()
+
+    async def start_services(self) -> bool:
+        """Start the service tree in its startup waves: the database first, then session tracking, then the rest.
+
+        Runs ``on_initialize()`` first. The event streams must be open and the loop bound before it is called;
+        ``run_forever()`` and the test harness's start both do that.
+
+        Returns:
+            True once every wave is ready, False after tearing down when a shutdown was requested mid-start.
+
+        Raises:
+            FatalError: If initialization, a wave or session tracking failed (after tearing down).
+        """
+        # on_initialize() runs AFTER run_forever()'s watchdog + Tier 2 guard are installed but BEFORE the
+        # managed startup below. A raise here would otherwise skip before_shutdown(), leaking the
+        # watchdog daemon thread and the process-global monkeypatches into the process. Route any
+        # failure through shutdown() so both detectors are torn down.
+        try:
+            await self.on_initialize()
+        except Exception:
+            self.logger.exception("Startup failed during initialization")
+            await self._fail_startup("startup failure: initialization raised before service startup")
+            return False
+
+        self.logger.debug("Waiting for resources to initialize...")
+
+        # The database service starts as a wave of its own, and session tracking is created as soon
+        # as it is up: this guarantees a valid session_id exists before any handler can fire.
+        # Its wave runs migrations under their own, longer bound, so it waits for the migration
+        # budget on top of the normal startup budget (which covers the rest of its initialization).
+        # Bounding it by startup_timeout_seconds alone would let a short startup timeout cut every
+        # slow migration off, and a supervisor restart would re-run it forever.
+        db_startup_timeout = (
+            self.config.lifecycle.startup_timeout_seconds + self.config.database.migration_timeout_seconds
+        )
+        if not await self._start_wave([self.database_service], db_startup_timeout):
+            return False
+        try:
+            await self.session_manager.mark_orphaned_sessions()
+            await self.session_manager.create_session()
+        except Exception:
+            self.logger.exception("Failed to initialize session tracking")
+            await self._fail_startup("startup failure: session tracking initialization failed")
+            return False
+        self.ready_event.set()
+
+        # Each later wave's deps are ready before it begins, so _auto_wait_dependencies returns
+        # immediately.
+        type_to_instance = {type(c): c for c in self.children}
+        for wave_types in self._init_waves:
+            wave = [type_to_instance[t] for t in wave_types if t in type_to_instance]
+            wave = [c for c in wave if c is not self.database_service]
+            if wave and not await self._start_wave(wave):
+                return False
+
+        # Clean up stale once=True listeners from previous sessions. Safe to run here
+        # because: (a) CommandExecutor is ready, (b) session_id is set, and (c) the
+        # NOT EXISTS(... session_id = ?) guard prevents deletion of any listener that
+        # has current-session invocations still in the write queue.
+        await self.session_manager.cleanup_stale_once_listeners()
+        return True
 
     async def _start_wave(self, wave: list[Resource], timeout: float | None = None) -> bool:
         """Start one startup wave and wait for it, for ``timeout`` seconds.
@@ -506,8 +504,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         open, and the shutdown's telemetry reaches it.
         """
         self.record_fatal_reason(reason)
-        if self._bus_service is not None:
-            await self._bus_service.close_streams_unless_draining()
+        await self._bus_service.close_streams_unless_draining()
         await self.shutdown()
         self._raise_if_fatal_shutdown()
 
@@ -557,7 +554,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
         and named in one ERROR.
 
         The foundation stage then runs whatever happened in the stop stage, under its own fixed budget:
-        the session finalize, then the database drain and close, then the executor join.
+        the command executor's flush, then the session finalize, then the database drain and close, then the
+        worker-thread join.
         """
         # a raising stop stage must not cost the foundation stage its drain and finalize; the exception still propagates
         try:
@@ -567,12 +565,18 @@ class Hassette(HassetteAccessorsMixin, Resource):
         return merge_outcomes(stop_outcome, foundation_outcome)
 
     def _foundation_services(self) -> list[Resource]:
-        """The children the foundation stage stops, in its order: session, database, executor.
+        """The children the foundation stage stops, in its order: command executor, session, database, sync executor.
 
-        Each sets ``shutdown_hook_timeout_applies = False``; a new foundation service needs both.
+        The command executor stops first, after every service that submits to it has stopped in the stop stage,
+        so its flush persists their last records and the session finalize reads its final drop counters. Each
+        sets ``shutdown_hook_timeout_applies = False``; a new foundation service needs both.
         """
-        named = (self._session_manager, self._database_service, self._sync_executor_service)
-        return [service for service in named if service is not None]
+        return [
+            self._command_executor,
+            self._session_manager,
+            self._database_service,
+            self._sync_executor_service,
+        ]
 
     async def _run_stop_stage(self) -> ShutdownOutcome:
         """Stop every non-foundation child in dependency waves under the stop stage's deadline."""
@@ -598,7 +602,9 @@ class Hassette(HassetteAccessorsMixin, Resource):
         return await self._run_stage("stop", run_waves(), stage_children, deadline=self._shutdown_deadline)
 
     async def _run_foundation_stage(self) -> ShutdownOutcome:
-        """Finalize the session, then stop the database and the executor, under the fixed foundation budget.
+        """Flush the command executor, finalize the session, then stop the rest, under the fixed foundation budget.
+
+        The executor's flush is capped at ``EXECUTOR_FLUSH_TIMEOUT_SECONDS``, its share of the budget.
 
         Runs even when the stop stage timed out, so the session record gets the fatal reason and the
         database drains and closes. Executor threads that survive the join are named in one ERROR; under
@@ -606,13 +612,16 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """
         deadline = deadline_in(FOUNDATION_SHUTDOWN_BUDGET_SECONDS)
         services = self._foundation_services()
-        step = "session finalize"
+        executor, *after_finalize = services
+        step = f"{executor.class_name} shutdown"
 
         async def run_steps() -> ShutdownOutcome:
             nonlocal step
+            flush_deadline = min(deadline, deadline_in(EXECUTOR_FLUSH_TIMEOUT_SECONDS))
+            outcomes = [await shutdown_batch([executor], deadline=flush_deadline)]
+            step = "session finalize"
             await self._finalize_session()
-            outcomes: list[ShutdownOutcome] = []
-            for service in services:
+            for service in after_finalize:
                 step = f"{service.class_name} shutdown"
                 outcomes.append(await shutdown_batch([service], deadline=deadline))
             return merge_outcomes(*outcomes)
@@ -678,12 +687,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
         Capped at ``SESSION_FINALIZE_TIMEOUT_SECONDS``, the finalize's share of the foundation budget. A
         failure or timeout is logged, never raised.
         """
-        if self._session_manager is None:
-            return
         try:
-            counters = (
-                self._command_executor.get_drop_counters() if self._command_executor is not None else NO_DROP_COUNTERS
-            )
+            counters = self._command_executor.get_drop_counters()
         except Exception:
             self.logger.exception("Reading drop counters failed; finalizing the session with zeros")
             counters = NO_DROP_COUNTERS
@@ -706,8 +711,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """
         await super()._on_children_stopped()
         await handle_stop(self)
-        if self._event_stream_service is not None:
-            await self._event_stream_service.close_streams()
+        await self._event_stream_service.close_streams()
 
     async def _shutdown_body(self) -> ShutdownOutcome:
         """Run the root shutdown body: hooks/cleanup/children, then stream closing and terminal status.
@@ -728,23 +732,14 @@ class Hassette(HassetteAccessorsMixin, Resource):
         try:
             outcome = await super()._shutdown_body()
         finally:
-            # Restore whatever task factory (if any) was installed before run_forever() set
-            # its own -- an event loop that outlives this shutdown (an embedded caller, or a
-            # test suite reusing the loop across cases) must not keep routing create_task()
-            # through a closure over self.task_bucket, whose owner has now stopped.
-            if self._loop is not None:
-                self._loop.set_task_factory(self._previous_task_factory)
-                self._loop.set_exception_handler(self._previous_exception_handler)
-
             # Fallback for a shutdown body that raised before its own handle_stop(): otherwise the root is
             # already STOPPED and handle_stop() is a no-op. The event_streams_closed check only skips a
             # send that would be dropped anyway; the status is set directly below either way.
             if not self.event_streams_closed:
                 with suppress(Exception):
                     await handle_stop(self)
-            if self._event_stream_service is not None:
-                with suppress(OSError):
-                    await self._event_stream_service.close_streams()
+            with suppress(OSError):
+                await self._event_stream_service.close_streams()
             if self.status != ResourceStatus.STOPPED:
                 self.status = ResourceStatus.STOPPED
             mark_not_ready(self, "shutdown complete")
@@ -771,7 +766,6 @@ class Hassette(HassetteAccessorsMixin, Resource):
         except Exception:
             self.logger.warning("Tier 2 block IO guard uninstall raised during shutdown", exc_info=True)
         try:
-            if self._bus is not None:
-                self._bus.remove_all_listeners()
+            self._bus.remove_all_listeners()
         except Exception:
             self.logger.exception("Failed to remove bus listeners during shutdown")

@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, overload
 
 from whenever import SYSTEM_TZ, Instant, OffsetDateTime, PlainDateTime, ZonedDateTime
 
-from hassette.context import HASSETTE_INSTANCE
+from hassette.context import try_get_hassette
 from hassette.exceptions import HassetteNotInitializedError
 
 if TYPE_CHECKING:
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 def _current_clock() -> "Clock | None":
     """Return the clock of the ``Hassette`` instance in context, or ``None`` when there is none."""
-    instance = HASSETTE_INSTANCE.get(None)
+    instance = try_get_hassette()
     return None if instance is None else instance.clock
 
 

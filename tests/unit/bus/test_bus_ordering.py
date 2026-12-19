@@ -40,7 +40,6 @@ async def ordering_harness(
 ) -> "typing.AsyncIterator[HassetteHarness]":
     """Function-scoped harness for ordering tests — each test gets a clean Bus."""
     harness = hassette_harness(test_config)
-    harness.with_bus()
     await harness.start()
     try:
         yield harness

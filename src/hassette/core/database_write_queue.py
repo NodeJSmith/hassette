@@ -90,10 +90,10 @@ class WriteQueue:
     def start(self, maxsize: int) -> None:
         """Create the queue and start its worker.
 
-        The worker bypasses the loop's global task factory, so no ``TaskBucket`` tracks it. A bare
-        ``asyncio.create_task()`` falls through to the root Hassette bucket, whose ``cancel_all()`` runs before
-        wave-based child shutdown begins, killing the worker before the owner's ``on_shutdown()`` can drain the
-        queue. The owner stops it instead, through ``close()`` or ``force_close()``.
+        The worker bypasses the loop's task factory, so no ``TaskBucket`` tracks it. A bare
+        ``asyncio.create_task()`` would join the bucket named in the starting hook's context, and that bucket's
+        task-cancel stage could kill the worker before the owner drains the queue. The owner stops it instead,
+        through ``close()`` or ``force_close()``.
         """
         queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=maxsize)
         self.queue = queue

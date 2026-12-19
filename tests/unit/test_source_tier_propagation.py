@@ -61,7 +61,7 @@ async def framework_bus(
     The harness's internal bus parent is Hassette, which inherits
     Resource.source_tier='framework' — no mock override needed.
     """
-    async with hassette_harness(test_config).with_bus() as harness:
+    async with hassette_harness(test_config) as harness:
         bus = harness.hassette._bus
         assert bus is not None
         yield bus
@@ -73,7 +73,7 @@ async def app_bus(
     test_config: "HassetteConfig",
 ) -> "typing.AsyncIterator[Bus]":
     """Bus whose parent is an App (source_tier='app')."""
-    async with hassette_harness(test_config).with_bus() as harness:
+    async with hassette_harness(test_config) as harness:
         bus = harness.hassette._bus
         assert bus is not None
         bus.parent = make_mock_parent(source_tier="app", app_key="my_app", unique_name="MyApp.0")

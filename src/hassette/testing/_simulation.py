@@ -172,7 +172,7 @@ class SimulationMixin:
         self._validate_timeout(timeout)
         harness = self.require_harness()
 
-        stored = harness.state_proxy.states.get(entity_id) if harness.has_component("state_proxy") else None
+        stored = harness.state_proxy.states.get(entity_id)
 
         # Merge seeded attributes from StateProxy when not explicitly provided.
         if old_attrs is None or new_attrs is None:
@@ -235,11 +235,10 @@ class SimulationMixin:
         existing_attrs: dict[str, Any] = {}
         proxy_state: str = "unknown"
 
-        if harness.has_component("state_proxy"):
-            raw = harness.state_proxy.states.get(entity_id)
-            if raw is not None:
-                proxy_state = raw["state"]
-                existing_attrs = dict(raw.get("attributes", {}))
+        raw = harness.state_proxy.states.get(entity_id)
+        if raw is not None:
+            proxy_state = raw["state"]
+            existing_attrs = dict(raw.get("attributes", {}))
 
         current_state = state if state is not None else proxy_state
 

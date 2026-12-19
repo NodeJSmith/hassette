@@ -61,7 +61,7 @@ async def test_mock_executor_raises_when_scheduler_not_wired(
     test_config: "HassetteConfig",
 ) -> None:
     """HassetteHarness.mock_executor points at with_scheduler() when the scheduler was never wired."""
-    async with hassette_harness(test_config).with_bus() as harness:
+    async with hassette_harness(test_config) as harness:
         with pytest.raises(RuntimeError, match=r"with_scheduler\(\)"):
             _ = harness.mock_executor
 
@@ -71,7 +71,7 @@ async def test_app_load_completed_event_triggers_clear_with_live_job_ids(
     test_config: "HassetteConfig",
 ) -> None:
     """The listener registered in on_initialize() routes APP_LOAD_COMPLETED to the clear with every live job id."""
-    async with hassette_harness(test_config).with_scheduler() as harness:
+    async with hassette_harness(test_config) as harness:
         job = await harness.scheduler.run_in(lambda: None, delay=600, name="stale_timing_live_job")
         service = harness.scheduler_service
         clear = harness.mock_executor.clear_stale_job_timing

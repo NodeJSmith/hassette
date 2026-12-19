@@ -187,7 +187,7 @@ Hassette starts its internal components — database, WebSocket connection, bus,
 | `startup_timeout_seconds` | 30s | Each startup wave, from starting its services until all have initialized and are ready. Must be ≥ `app_startup_timeout_seconds`, since app readiness is part of a wave. The database wave also gets `database.migration_timeout_seconds` on top, so a slow migration isn't cut short. |
 | `app_startup_timeout_seconds` | 20s | A single app's `on_initialize`. A slow app times out individually without failing the whole wave budget. A timed-out `on_initialize` is cancelled and its instance shut down, without its own shutdown hooks. |
 | `shutdown_timeout_seconds` | 10s | Each shutdown hook: an app's `before_shutdown`, `on_shutdown` and `after_shutdown`, and each framework component's. |
-| `total_shutdown_timeout_seconds` | 45s | The entire shutdown. Must be more than the foundation stage's fixed 20 seconds. |
+| `total_shutdown_timeout_seconds` | 45s | The entire shutdown. Must be more than the foundation stage's fixed 25 seconds. |
 | `task_cancellation_timeout_seconds` | 5s | Waiting for cancelled tasks to finish before they are abandoned. |
 
 Apps that fetch external data or open slow connections in `on_initialize` are the common reason to raise `app_startup_timeout_seconds` — and `startup_timeout_seconds` with it:
@@ -202,8 +202,8 @@ The [`LifecycleConfig`][hassette.config.models.LifecycleConfig] API reference li
 
 Shutdown runs in two stages:
 
-1. **Stop stage.** Apps and every framework component except the database and the worker threads stop here. Apps stop concurrently, so a slow app never shortens another app's hooks. The stage gets `total_shutdown_timeout_seconds` minus the foundation stage's budget: 25 seconds by default.
-2. **Foundation stage.** The session record is finalized, the database drains and closes, and the worker threads join. This stage has a fixed 20-second budget (`FOUNDATION_SHUTDOWN_BUDGET_SECONDS`) and runs even when the stop stage ran out of time.
+1. **Stop stage.** Apps and every framework component except the telemetry writer, the database and the worker threads stop here. Apps stop concurrently, so a slow app never shortens another app's hooks. The stage gets `total_shutdown_timeout_seconds` minus the foundation stage's budget: 20 seconds by default.
+2. **Foundation stage.** The telemetry writer flushes the execution records the stopped components left, the session record is finalized, the database drains and closes, and the worker threads join. This stage has a fixed 25-second budget (`FOUNDATION_SHUTDOWN_BUDGET_SECONDS`) and runs even when the stop stage ran out of time.
 
 Each hook gets `shutdown_timeout_seconds`, or less when its stage has less time left. A hook that outlives its bound is cancelled. `AppSync`'s shutdown hooks (`before_shutdown_sync`, `on_shutdown_sync`, `after_shutdown_sync`) share the worker-thread pool, so when more of them run at once than there are workers, the wait for a thread counts against each hook's bound. When a stage runs out of time, Hassette stops waiting: it force-terminates whatever hasn't finished and logs one ERROR naming each component.
 

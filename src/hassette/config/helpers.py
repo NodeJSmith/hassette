@@ -25,8 +25,7 @@ def get_dev_mode() -> bool:
         True if developer mode is enabled, False otherwise.
     """
     with suppress(HassetteNotInitializedError):
-        curr_config = context.get_hassette_config()
-        return curr_config.dev_mode
+        return context.get_hassette().config.dev_mode
 
     enabled = False
     reason = None

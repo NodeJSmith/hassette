@@ -336,11 +336,8 @@ class IntegrationService(Resource):
         self._entities[instance][(declaration.key, declaration.platform)] = entity
         self.entity_revision += 1
         # Published inside the write job, so /ws clients receive entity messages in revision order (spec 159 D2).
-        # Without a web server (the app-testing harness) there is no RuntimeQueryService and no client to tell.
-        # The public accessor raises when the service isn't wired, so read the slot, which core/ owns.
-        runtime = self.hassette._runtime_query_service
-        if runtime is not None:
-            runtime.publish_entity_state(self.boot_id, self.entity_revision, instance, entity)
+        # With no /ws client connected the publish puts to no queue.
+        self.hassette.runtime_query_service.publish_entity_state(self.boot_id, self.entity_revision, instance, entity)
 
     async def dispatch_command(
         self, app_key: str, instance_name: str, key: str, platform: str, value: bool | None = None

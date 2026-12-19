@@ -13,7 +13,7 @@ from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.error_context import BusErrorContext
 from hassette.bus.listeners import MATCHED, Listener, Subscription
 from hassette.bus.router import Router
-from hassette.core.command_executor import spawn_error_handler
+from hassette.core.command_executor import CommandExecutor, spawn_error_handler
 from hassette.core.database_service import DatabaseService
 from hassette.core.dispatch_tracker import DISPATCH_IDLE_DEFAULT_TIMEOUT, DispatchTracker
 from hassette.core.duration_hold_adapters import (
@@ -56,7 +56,9 @@ _DISPATCH_SATURATION_WARN_RATE_LIMIT_SECS = 30.0
 class BusService(Service):
     """EventBus service that handles event dispatching and listener management."""
 
-    depends_on: ClassVar[list[type["Resource"]]] = [DatabaseService, SyncExecutorService]
+    depends_on: ClassVar[list[type["Resource"]]] = [DatabaseService, SyncExecutorService, CommandExecutor]
+    """``CommandExecutor`` is a start need: listeners register through its running write loop. It stops after this
+    service through the root's foundation stage."""
     required: ClassVar[bool] = True
 
     router: "Router"
@@ -347,11 +349,8 @@ class BusService(Service):
         payload = event.payload
         if not isinstance(payload, HassPayload) or payload.event_type != HASS_STATE_CHANGED_EVENT_TYPE:
             return
-        state_proxy = self.hassette.try_state_proxy()
-        if state_proxy is None:
-            return
         try:
-            await state_proxy.apply_state_change(typing.cast("RawStateChangeEvent", event))
+            await self.hassette.state_proxy.apply_state_change(typing.cast("RawStateChangeEvent", event))
         except Exception:
             self.logger.exception("Could not apply state change for %s to the state cache", payload.entity_id)
 
@@ -472,12 +471,8 @@ class BusService(Service):
         ]
 
     def read_entity_state(self, entity_id: str) -> "HassStateDict | None":
-        """Read entity state from StateProxy; returns None when StateProxy or the entity is unavailable."""
-        state_proxy = self.hassette.try_state_proxy()
-        if state_proxy is None:
-            self.logger.debug("read_entity_state: StateProxy not available for entity %s, skipping", entity_id)
-            return None
-        current_state = state_proxy.states.get(entity_id)
+        """Read entity state from StateProxy; returns None when the entity isn't in the cache."""
+        current_state = self.hassette.state_proxy.states.get(entity_id)
         if current_state is None:
             self.logger.debug("read_entity_state: entity %s not found in StateProxy, skipping", entity_id)
             return None

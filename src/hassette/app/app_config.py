@@ -119,5 +119,5 @@ class AppConfig(BaseSettings):
 def hassette_env_files() -> tuple[Path, ...]:
     """The ``.env`` files of the running Hassette config, or the default search outside of one."""
     with suppress(HassetteNotInitializedError):
-        return context.get_hassette_config().locations.env_files
+        return context.get_hassette().config.locations.env_files
     return resolve_locations(os.environ).env_files

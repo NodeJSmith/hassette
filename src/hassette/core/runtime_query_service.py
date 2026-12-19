@@ -86,7 +86,7 @@ class RuntimeQueryService(Resource):
     guarantee the capture handler is ready before WS broadcast wiring runs.
 
     AppHandler is deliberately absent from ``depends_on``: AppHandler and its ``AppRegistry``
-    are constructed before the Resource lifecycle starts (see ``Hassette.wire_services()``), so
+    are constructed with the root, before the Resource lifecycle starts (``Hassette.__init__``), so
     registry metadata (manifests, only-app filter) is safely queryable before apps bootstrap and
     the dashboard is not gated on app-bootstrap release. This also removes the guaranteed reverse
     shutdown ordering that a ``depends_on`` edge would otherwise provide, so every AppHandler read

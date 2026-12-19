@@ -29,7 +29,7 @@ async def hassette_with_bus(
     harness instead of sharing one across the module. Yields the raw `Hassette`
     instance rather than the `HassetteHarness` wrapper for direct access to `_bus`.
     """
-    async with hassette_harness(test_config).with_bus() as harness:
+    async with hassette_harness(test_config) as harness:
         yield cast("Hassette", harness.hassette)
 
 

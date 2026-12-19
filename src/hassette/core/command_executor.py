@@ -118,6 +118,9 @@ class CommandExecutor(Service):
 
     depends_on: ClassVar[list[type[Resource]]] = [DatabaseService]
     required: ClassVar[bool] = True
+    shutdown_hook_timeout_applies: ClassVar[bool] = False
+    """A foundation service: the root's foundation stage bounds its shutdown, so its final flush runs after every
+    submitter has stopped."""
 
     _write_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
     """Bounded queue of execution records pending DB persistence."""

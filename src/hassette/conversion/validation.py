@@ -90,7 +90,7 @@ def validate_state_registry(state_registry: StateRegistry) -> list[RegistryValid
             make_issue(
                 STATE_REGISTRY_NAME,
                 f"{STATE_REGISTRY_NAME} is empty — models package may not be imported. "
-                "Ensure hassette.models.states is imported before wire_services().",
+                "Ensure hassette.models.states is imported before Hassette(...) is built (create_core()).",
             )
         )
         return issues
@@ -133,7 +133,7 @@ def validate_type_registry(type_registry: TypeRegistry) -> list[RegistryValidati
             make_issue(
                 TYPE_REGISTRY_NAME,
                 f"{TYPE_REGISTRY_NAME} is empty — conversion module may not have loaded. "
-                "Ensure hassette.conversion is imported before wire_services().",
+                "Ensure hassette.conversion is imported before Hassette(...) is built (create_core()).",
             )
         )
         return issues

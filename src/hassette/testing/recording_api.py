@@ -525,7 +525,7 @@ class RecordingApi(Resource):
     ) -> None:
         super().__init__(hassette, parent=parent)
         # state_proxy may be injected directly (e.g. in unit tests) or resolved
-        # lazily from hassette._state_proxy (when created via App.add_child()).
+        # from the root's state_proxy (when created via App.add_child()).
         self._state_proxy_override = state_proxy
         self.calls = []
         self.notify_services = []
@@ -534,15 +534,10 @@ class RecordingApi(Resource):
 
     @property
     def _state_proxy(self) -> "StateProxy":
-        """Resolve the state proxy: injected override takes precedence, else hassette._state_proxy."""
+        """Resolve the state proxy: injected override takes precedence, else the root's."""
         if self._state_proxy_override is not None:
             return self._state_proxy_override
-        sp = self.hassette._state_proxy
-        if sp is None:
-            raise RuntimeError(
-                "RecordingApi: no StateProxy available. Ensure HassetteHarness is started with with_state_proxy()."
-            )
-        return sp
+        return self.hassette.state_proxy
 
     async def on_initialize(self) -> None:
         """Mark this resource ready. Called by Resource.initialize()."""

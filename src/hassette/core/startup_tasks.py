@@ -1,4 +1,4 @@
-"""One-time startup tasks that run while ``Hassette`` wires its services, never on a config reload."""
+"""One-time startup tasks ``create_core()`` runs before it builds the root, never on a config reload."""
 
 import logging
 
@@ -12,7 +12,7 @@ from hassette.utils.app_utils import app_startup_warnings, run_apps_pre_check
 def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:
     """Load ``.env`` files, validate app manifests, log the startup summary, and run the app precheck.
 
-    ``stacklevel=3`` on the summary lines attributes them to ``wire_services()``'s caller.
+    ``stacklevel=3`` on the summary lines attributes them to the caller of the function that called this one.
 
     Raises:
         AppPrecheckFailedError: If the app precheck fails and

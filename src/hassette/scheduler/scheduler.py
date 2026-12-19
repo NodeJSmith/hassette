@@ -656,7 +656,7 @@ class Scheduler(Resource):
 
         if isinstance(trigger, EntityTime):
             # Bind before first_run_time — an unbound EntityTime resolves to WAITING.
-            # read_entity_state absorbs every state-read failure and returns None.
+            # read_entity_state returns None for an entity the state cache doesn't hold.
             trigger.bind_state_reader(self.hassette.bus_service.read_entity_state)
 
         run_at = trigger.first_run_time(self.hassette.clock.now())

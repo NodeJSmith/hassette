@@ -1,7 +1,7 @@
 """The instance clock: what time it is, in which timezone, and how to sleep until a given time.
 
 Each ``Hassette`` owns one ``Clock`` (``Hassette.clock``). Code without a ``Hassette`` reference reaches it
-through ``hassette.utils.date_utils``, which resolves the instance from the ``HASSETTE_INSTANCE`` ContextVar.
+through ``hassette.utils.date_utils``, which resolves the current root from ``hassette.context``.
 Test harnesses pass a ``ManualClock`` (``hassette.testing``), whose time moves only when a test moves it.
 """
 

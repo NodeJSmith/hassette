@@ -82,7 +82,7 @@ class TestSubscriptionWiring:
         config = test_config_class(web_api={"port": unused_tcp_port_factory(), "run": True})
 
         async with (
-            hassette_harness(config).with_bus() as harness,
+            hassette_harness(config) as harness,
             initialized_runtime(harness) as (svc, broadcast_calls),
         ):
             listener_names = {sub.listener.identity.name for sub in svc._subscriptions}
@@ -125,7 +125,7 @@ class TestSubscriptionWiring:
         config = test_config_class(web_api={"port": unused_tcp_port_factory(), "run": True})
 
         async with (
-            hassette_harness(config).with_bus() as harness,
+            hassette_harness(config) as harness,
             initialized_runtime(harness) as (_svc, broadcast_calls),
         ):
             await harness.hassette.send_event(

@@ -72,7 +72,7 @@ async def test_app_harness_restores_globals_when_start_fails(tmp_path: Path) -> 
 
 async def test_bare_harness_restores_globals_when_start_fails(tmp_path: Path) -> None:
     before = _global_state()
-    harness = HassetteHarness(make_test_config(data_dir=tmp_path)).with_bus().with_scheduler().with_state_proxy()
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
 
     with _ha_state_fetch_fails():
         async with harness:
@@ -88,7 +88,7 @@ async def test_harness_closes_event_channel_when_bus_never_started(tmp_path: Pat
     is all that's needed. This replaces the child startup wait to fail before any child runs: a
     readiness timeout that lands ahead of the bus is too timing-dependent to produce from a boundary.
     """
-    harness = HassetteHarness(make_test_config(data_dir=tmp_path)).with_bus()
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
 
     async def fail_before_children_start(*_args: object, **_kwargs: object) -> None:
         raise TimeoutError("children never became ready")
@@ -112,8 +112,8 @@ async def test_overlapping_harnesses_leave_the_live_ones_loop_hooks_in_place(tmp
     """
     loop = asyncio.get_running_loop()
     before = LoopHooks.capture(loop)
-    first = HassetteHarness(make_test_config(data_dir=tmp_path / "first"), skip_global_set=True)
-    second = HassetteHarness(make_test_config(data_dir=tmp_path / "second"), skip_global_set=True)
+    first = HassetteHarness(make_test_config(data_dir=tmp_path / "first"))
+    second = HassetteHarness(make_test_config(data_dir=tmp_path / "second"))
     first_stopped = False
 
     try:
@@ -139,7 +139,7 @@ async def test_overlapping_harnesses_leave_the_live_ones_loop_hooks_in_place(tmp
 async def test_startup_failure_survives_a_teardown_failure(tmp_path: Path) -> None:
     """A teardown failure after a failed start is a note on the startup failure, not a replacement for it (#4692)."""
     before = _global_state()
-    harness = HassetteHarness(make_test_config(data_dir=tmp_path)).with_bus()
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
     real_shutdown = BusService.shutdown
 
     async def fail_before_children_start(*_args: object, **_kwargs: object) -> None:

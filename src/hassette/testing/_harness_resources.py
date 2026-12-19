@@ -1,52 +1,143 @@
-"""Resource subclasses the test harness runs in place of their production counterparts."""
+"""The test harness's root and the doubles it builds in place of services that touch the outside world.
 
-from collections.abc import Coroutine
-from typing import Any, TypeVar
+``HarnessHassette`` is a real ``Hassette``: it builds the whole production tree and starts it in production's
+startup waves. It overrides only the root's factory methods (``Hassette._build_*``), each returning a
+``Resource``-subclass double that does no outside I/O: no network, no file, no port. Every other service is the
+production one.
+"""
 
+import inspect
+import itertools
+import traceback
+from collections.abc import Callable, Coroutine
+from functools import partial
+from typing import Any, ClassVar, TypeVar, cast
+from unittest.mock import AsyncMock, MagicMock
+
+import aiohttp
+
+from hassette.bus.error_context import BusErrorContext
+from hassette.clock import Clock
+from hassette.commands import ExecuteJob, InvokeHandler
+from hassette.config import HassetteConfig
+from hassette.core.api_resource import ApiResource
+from hassette.core.command_executor import CommandExecutor, job_owner_bucket
 from hassette.core.core import Hassette
-from hassette.core.event_stream_service import EventStreamService
+from hassette.core.database_service import DatabaseService
+from hassette.core.failure_report import FailureSinkT
+from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import IntegrationService
 from hassette.core.integration_store import InstanceKey, StoredRow
 from hassette.core.state_proxy import StateProxy
+from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.web_api_service import WebApiService
+from hassette.core.web_ui_watcher import WebUiWatcherService
+from hassette.core.websocket_service import WebsocketService
+from hassette.exceptions import EntityNotFoundError, HassetteError
 from hassette.integration.declarations import Declaration, EntityState
-from hassette.resources.base import Resource
+from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
+from hassette.scheduler.error_context import SchedulerErrorContext
+from hassette.task_bucket.task_bucket import bucket_owner
+from hassette.testing._harness_support import harness_dispatch
+from hassette.testing._ws_mocks import mark_websocket_service_connected
+from hassette.testing.config import TEST_TOKEN
 
 T = TypeVar("T")
 
+OFFLINE_READ_TYPES: dict[str, Any] = {"get_states": [], "get_config": {}, "get_services": {}}
+"""What the offline websocket double answers each read message type with: an empty result."""
 
-class HarnessHassette(Hassette):
-    """Thin Hassette subclass for use in the test harness.
+OFFLINE_LIST_PATHS = ("states", "history/period", "logbook")
+"""REST paths (or prefixes) the offline ``ApiResource`` double answers with an empty list; other reads get ``{}``."""
 
-    Overrides these methods to make the harness lifecycle work:
-    - should_skip_dependency_check: prevents startup from blocking on unmet deps.
-    - wait_for_ready: returns True immediately so services do not deadlock during
-      harness-controlled startup.
-    - report_service_failure: reports the failure without routing it, so a required service failing in a
-      shared harness never latches a fatal reason or requests shutdown for the tests that follow.
+
+class OfflineHomeAssistantError(HassetteError):
+    """Raised when code under ``HassetteHarness`` writes to Home Assistant through the root ``Api``.
+
+    The harness is offline: its HA transport answers reads with empty results and refuses every write, so a
+    framework service that writes to Home Assistant fails the test instead of the write being swallowed. App code
+    under ``AppTestHarness`` writes through its ``RecordingApi`` and never reaches this.
     """
 
-    def should_skip_dependency_check(self) -> bool:
-        return True
 
-    async def wait_for_ready(self, resources: list[Resource] | Resource, timeout: float | None = None) -> bool:
-        """Immediately return True (no-op stub).
+def offline_write_error(what: str) -> OfflineHomeAssistantError:
+    """The error a write on the offline HA transport raises, naming the write and the builder for a real one."""
+    return OfflineHomeAssistantError(
+        f"{what} needs Home Assistant, but HassetteHarness is offline. Use with_api_mock() to send REST calls "
+        "to a local test server, or AppTestHarness, whose RecordingApi records an app's calls."
+    )
 
-        In the test harness, services call ``self.hassette.wait_for_ready()``
-        during ``on_initialize()``.  The harness controls the lifecycle
-        explicitly (``HassetteHarness.start()`` waits on real children via
-        the utility function), so dependency waits inside individual services
-        must be no-ops — allowing them to block would deadlock the startup
-        sequence.
 
-        Note: This no-op stub is NOT the right tool for testing startup
-        races (e.g., "what happens when a dependency is not yet ready?").
-        For startup race tests, use ``asyncio.Event`` as a gate and inject a
-        custom ``wait_for_ready`` side-effect. See
-        ``.claude/rules/regression-test-patterns.md`` for the recommended pattern using
-        ``AsyncMock(side_effect=lambda _: gate.wait())``.
+class HarnessHassette(Hassette):
+    """The root the test harness builds: production's tree, with doubles for the services that touch the outside.
+
+    The constructor stores which doubles to swap for a real service before it calls ``Hassette.__init__``, which is
+    what calls the factory methods. ``report_service_failure`` reports a failure without routing it, so a required
+    service failing in a harness never latches a fatal reason or requests shutdown.
+    """
+
+    def __init__(
+        self,
+        config: HassetteConfig,
+        *,
+        clock: Clock | None = None,
+        api_mock_url: str | None = None,
+        real_file_watcher: bool = False,
+        failure_sink: FailureSinkT | None = None,
+    ) -> None:
+        """Build the harness root.
+
+        Args:
+            config: The config of the instance under test.
+            clock: The instance clock.
+            api_mock_url: The REST URL of a local test server; when given, the root runs a real ``ApiResource``
+                against it instead of the offline double.
+            real_file_watcher: Run the real ``FileWatcherService`` instead of its parked double.
+            failure_sink: Receives each failure the root reports.
         """
-        return True
+        self._api_mock_url = api_mock_url
+        self._real_file_watcher = real_file_watcher
+        super().__init__(config, clock=clock)
+        self.failure_sink = failure_sink
+
+    def _build_database_service(self) -> DatabaseService:
+        return self.add_child(HarnessDatabaseService)
+
+    def _build_integration_service(self) -> IntegrationService:
+        return self.add_child(HarnessIntegrationService)
+
+    def _build_command_executor(self) -> CommandExecutor:
+        return self.add_child(HarnessCommandExecutor)
+
+    def _build_websocket_service(self) -> WebsocketService:
+        return self.add_child(HarnessWebsocketService)
+
+    def _build_file_watcher(self) -> FileWatcherService:
+        if self._real_file_watcher:
+            return super()._build_file_watcher()
+        return self.add_child(HarnessFileWatcherService)
+
+    def _build_web_ui_watcher(self) -> WebUiWatcherService:
+        return self.add_child(HarnessWebUiWatcherService)
+
+    def _build_api_resource(self) -> ApiResource:
+        if self._api_mock_url is not None:
+            return self.add_child(
+                ApiResource,
+                rest_url=self._api_mock_url,
+                headers_factory=lambda: {"Authorization": f"Bearer {TEST_TOKEN}"},
+            )
+        return self.add_child(OfflineApiResource)
+
+    def _build_state_proxy(self) -> StateProxy:
+        return self.add_child(HarnessStateProxy)
+
+    def _build_telemetry_query_service(self) -> TelemetryQueryService:
+        return self.add_child(HarnessTelemetryQueryService)
+
+    def _build_web_api_service(self) -> WebApiService:
+        return self.add_child(HarnessWebApiService)
 
     def report_service_failure(self, service: Service, exc: BaseException) -> None:
         """Report the failure without routing it: no fatal latch, no shutdown request.
@@ -55,6 +146,194 @@ class HarnessHassette(Hassette):
         report; only the routing is skipped.
         """
         self.report_failure(service, exc)
+
+
+class HarnessDatabaseService(DatabaseService):
+    """Database double: reports ready, opens no file, runs no SQL, and closes each write coroutine unrun.
+
+    A ``submit()`` returns ``None``, so ``SessionManager`` never gets a session id and ``try_session_id()`` returns
+    ``None``. Tests that assert on database rows use a real ``Hassette`` with a real database on a temp directory.
+    """
+
+    required: ClassVar[bool] = True
+
+    async def on_initialize(self) -> None:
+        mark_ready(self, reason="Harness database double (no file)")
+
+    async def serve(self) -> None:
+        await self.shutdown_event.wait()
+
+    async def on_shutdown(self) -> None:
+        pass
+
+    async def cleanup(self) -> None:
+        pass
+
+    async def submit(self, coro: Coroutine[Any, Any, Any]) -> Any:
+        coro.close()
+        return None
+
+    def enqueue(self, coro: Coroutine[Any, Any, Any]) -> bool:
+        coro.close()
+        return True
+
+    def enqueue_if_ready(self, make_coro: Callable[[], Coroutine[Any, Any, Any]]) -> bool:
+        make_coro().close()
+        return True
+
+
+class HarnessCommandExecutor(CommandExecutor):
+    """Command-executor double shared by the bus and the scheduler, as production shares the real one.
+
+    Each public method ``CommandExecutor`` defines is a mock built from the real method's spec, so tests can replace
+    ``side_effect``s and assert calls: an ``AsyncMock`` for a coroutine method, a ``MagicMock`` that wraps the real
+    one for a sync method (so sync members stay sync). ``execute`` runs each command's handler or job through
+    ``harness_dispatch``, the register methods return fresh ids, and ``enqueue_record`` persists nothing.
+    """
+
+    required: ClassVar[bool] = True
+
+    def __init__(self, hassette: Hassette, *, parent: Any = None) -> None:
+        super().__init__(hassette, parent=parent)
+        ids = itertools.count(1)
+
+        async def next_id(*_args: Any, **_kwargs: Any) -> int:
+            return next(ids)
+
+        for name, member in vars(CommandExecutor).items():
+            if name.startswith("_") or name in _LIFECYCLE_METHODS or not inspect.isfunction(member):
+                continue
+            bound = member.__get__(self)
+            if inspect.iscoroutinefunction(member):
+                setattr(self, name, AsyncMock(spec=bound))
+            elif name == "enqueue_record":
+                setattr(self, name, MagicMock(spec=bound))
+            else:
+                setattr(self, name, MagicMock(spec=bound, wraps=bound))
+        self.execute = AsyncMock(spec=CommandExecutor.execute.__get__(self), side_effect=self.dispatch)
+        for name in ("register_listener", "register_job", "upsert_app_manifest"):
+            cast("AsyncMock", getattr(self, name)).side_effect = next_id
+
+    async def serve(self) -> None:
+        mark_ready(self, reason="Harness command executor double")
+        await self.shutdown_event.wait()
+
+    async def dispatch(self, cmd: InvokeHandler | ExecuteJob) -> None:
+        """Run the command's handler or job and its error handler, reporting a failure to its owner."""
+        if isinstance(cmd, InvokeHandler):
+            invoker = cmd.listener.invoker
+            await harness_dispatch(
+                invoke_fn=lambda: invoker.invoke(cmd.event),
+                error_handler=invoker.error_handler or cmd.app_level_error_handler,
+                make_error_context=lambda exc: BusErrorContext(
+                    exception=exc,
+                    traceback="".join(traceback.format_exception(exc)),
+                    topic=cmd.topic,
+                    listener_name=repr(cmd.listener),
+                    event=cmd.event,
+                ),
+                report=partial(self.hassette.report_failure, bucket_owner(invoker.task_bucket)),
+            )
+            return
+        await harness_dispatch(
+            invoke_fn=cmd.callable,
+            error_handler=cmd.job.error_handler or cmd.app_level_error_handler,
+            make_error_context=lambda exc: SchedulerErrorContext(
+                exception=exc,
+                traceback="".join(traceback.format_exception(exc)),
+                job_name=cmd.job.name,
+                job_group=cmd.job.group,
+                args=cmd.job.args,
+                kwargs=dict(cmd.job.kwargs),
+            ),
+            report=partial(
+                self.hassette.report_failure,
+                bucket_owner(job_owner_bucket(cmd, fallback=self.hassette.task_bucket)),
+            ),
+        )
+
+
+_LIFECYCLE_METHODS = frozenset({"serve", "on_initialize", "on_shutdown", "before_shutdown", "after_shutdown", "cleanup"})
+"""``CommandExecutor`` methods ``HarnessCommandExecutor`` keeps real: its lifecycle hooks, not its commands."""
+
+
+class HarnessWebsocketService(WebsocketService):
+    """Websocket double: reports a live connection from initialization on, and never connects.
+
+    So the app bootstrap gate and ``StateProxy``'s initial sync proceed. Reads answer with empty results
+    (``OFFLINE_READ_TYPES``); every other message is a write and raises ``OfflineHomeAssistantError``.
+    """
+
+    required: ClassVar[bool] = True
+
+    async def on_initialize(self) -> None:
+        mark_websocket_service_connected(self, reason="Harness websocket double (offline)")
+
+    async def serve(self) -> None:
+        await self.shutdown_event.wait()
+
+    async def send_and_wait(self, *, retry_on_timeout: bool = True, on_resolve: Any = None, **data: Any) -> Any:
+        message_type = data.get("type")
+        if message_type in OFFLINE_READ_TYPES:
+            return OFFLINE_READ_TYPES[message_type]
+        raise offline_write_error(f"Websocket message {message_type!r}")
+
+    async def send_json(self, **data: Any) -> None:
+        raise offline_write_error(f"Websocket message {data.get('type')!r}")
+
+    async def send_fire_and_forget(self, on_resolve: Any, **data: Any) -> None:
+        raise offline_write_error(f"Websocket message {data.get('type')!r}")
+
+
+class OfflineApiResponse:
+    """The response the offline ``ApiResource`` double returns for a REST read: status 200 and an empty body."""
+
+    status = 200
+
+    def __init__(self, body: Any) -> None:
+        self._body = body
+
+    async def json(self, **_kwargs: Any) -> Any:
+        return self._body
+
+    async def text(self, **_kwargs: Any) -> str:
+        return ""
+
+    def release(self) -> None:
+        pass
+
+
+class OfflineApiResource(ApiResource):
+    """REST double: no session, reads answer with empty results, and any other method raises.
+
+    ``GET states/<entity_id>`` raises ``EntityNotFoundError``, as Home Assistant's 404 for an unknown entity does.
+    """
+
+    async def on_initialize(self) -> None:
+        mark_ready(self, reason="Harness API double (offline)")
+
+    async def on_shutdown(self) -> None:
+        pass
+
+    async def rest_request(
+        self,
+        method: str,
+        url: str,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        suppress_error_message: bool = False,
+        **kwargs: Any,
+    ) -> aiohttp.ClientResponse:
+        if method.upper() != "GET":
+            raise offline_write_error(f"REST {method.upper()} {url}")
+        path = url.strip("/")
+        if path.startswith("states/"):
+            raise EntityNotFoundError(f"{path}: no entity (HassetteHarness is offline)")
+        body: Any = [] if path.startswith(OFFLINE_LIST_PATHS) else {}
+        return cast("aiohttp.ClientResponse", OfflineApiResponse(body))
+
+    async def get_history_raw(self, *_args: Any, **_kwargs: Any) -> Any:
+        return []
 
 
 class HarnessStateProxy(StateProxy):
@@ -67,32 +346,6 @@ class HarnessStateProxy(StateProxy):
 
     async def _install_poll_job(self) -> None:
         self.poll_job = None
-
-
-class HarnessEventStreamService(EventStreamService):
-    """EventStreamService variant that suppresses close_streams() for test harness reuse.
-
-    Module-scoped fixtures share a single HarnessHassette across many tests. Some test
-    scenarios trigger ``hassette.shutdown()``, which normally closes the anyio memory streams
-    inside ``EventStreamService``. Closed streams cannot be reopened, so subsequent tests in
-    the same module would receive ``ClosedResourceError`` on every ``send_event`` call.
-
-    By making ``close_streams()`` a no-op here, the streams remain open for the
-    lifetime of the harness.  Explicit stream teardown is handled by
-    ``HassetteHarness.stop()``, which calls ``_close_streams_now()`` directly —
-    the only code path that should close streams in test context.
-
-    So a drain-loop exit under the harness closes only the bus's receive clone, which lives inside
-    ``BusService.serve()`` and closes when its loop ends: after a bus death, sends keep going into an
-    undrained channel instead of being dropped. Dead-bus tests use a real ``Hassette``.
-    """
-
-    async def close_streams(self) -> None:
-        """No-op in test context — streams are closed by HassetteHarness.stop() instead."""
-
-    async def _close_streams_now(self) -> None:
-        """Close streams unconditionally — bypasses the no-op override above."""
-        await super().close_streams()
 
 
 class HarnessIntegrationService(IntegrationService):
@@ -117,3 +370,52 @@ class HarnessIntegrationService(IntegrationService):
 
     async def persist_state(self, instance: InstanceKey, declaration: Declaration, state: EntityState) -> None:
         pass
+
+
+class HarnessTelemetryQueryService(TelemetryQueryService):
+    """Telemetry-query double: ready without touching the database, which the harness doesn't open."""
+
+    async def on_initialize(self) -> None:
+        mark_ready(self, reason="Harness telemetry query double (no database)")
+
+
+class HarnessWebApiService(WebApiService):
+    """Web API double: ready without resolving auth, and binds no port."""
+
+    required: ClassVar[bool] = True
+
+    async def on_initialize(self) -> None:
+        mark_ready(self, reason="Harness web API double (no port)")
+
+    async def serve(self) -> None:
+        await self.shutdown_event.wait()
+
+    async def before_shutdown(self) -> None:
+        pass
+
+    async def on_shutdown(self) -> None:
+        pass
+
+
+class HarnessFileWatcherService(FileWatcherService):
+    """File-watcher double: ready and parked, watching nothing. ``with_file_watcher()`` runs the real one."""
+
+    required: ClassVar[bool] = False
+
+    async def on_initialize(self) -> None:
+        mark_ready(self, reason="Harness file watcher double (not watching)")
+
+    async def serve(self) -> None:
+        await self.shutdown_event.wait()
+
+
+class HarnessWebUiWatcherService(WebUiWatcherService):
+    """Web UI watcher double: ready and parked, watching nothing."""
+
+    required: ClassVar[bool] = False
+
+    async def on_initialize(self) -> None:
+        mark_ready(self, reason="Harness web UI watcher double (not watching)")
+
+    async def serve(self) -> None:
+        await self.shutdown_event.wait()
