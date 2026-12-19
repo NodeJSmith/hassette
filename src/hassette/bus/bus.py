@@ -299,14 +299,14 @@ class Bus(Resource):
         in-session duplicate detection and resolution happens.
 
         On skip short-circuit (matching existing listener), returns the existing ``Listener`` so the caller can wrap it
-        in a ``Subscription``. Returns ``None`` on the proceed path (no existing, or replace after cancelling the old),
-        meaning the caller should register the new listener normally.
+        in a ``Subscription``. Returns ``None`` on the proceed path (no existing, or replace after unrouting the old),
+        meaning the caller should register the new listener normally (and, on replace, write the old's removed_at).
 
         Collision semantics:
         - No existing listener → register the key, return ``None`` (proceed).
         - Existing + ``if_exists="error"`` → raise ``DuplicateListenerError``.
-        - Existing + ``if_exists="replace"`` → cancel/remove the existing listener, register
-          the new key, return ``None`` (proceed).
+        - Existing + ``if_exists="replace"`` → remove the existing listener from routing, register the new key,
+          return ``None`` (proceed).
         - Existing + ``if_exists="skip"`` and configs match → return the existing listener
           (short-circuit; the caller does NOT register the new one).
         - Existing + ``if_exists="skip"`` and configs differ → raise ``ValueError`` listing
@@ -319,11 +319,11 @@ class Bus(Resource):
         if existing is not None:
             if if_exists == "replace":
                 self.logger.debug(
-                    "Replacing existing listener '%s' on topic '%s' (cancelling old, registering new)",
-                    listener.identity.name,
-                    listener.topic,
+                    "Replacing existing listener '%s' on topic '%s'", listener.identity.name, listener.topic
                 )
-                self.remove_listener(existing)
+                # Pop first so _on_listener_removed skips its spawned removed_at write; the caller awaits it instead.
+                self._registered_listeners.pop(natural_key)
+                self.bus_service.remove_listener(existing)
             elif if_exists == "skip" and existing.config_matches(listener):
                 return existing
             elif if_exists == "skip":
@@ -360,13 +360,12 @@ class Bus(Resource):
         it must not run for a never-awaited call — keeping it here, in the awaited coroutine, is what prevents that.
 
         On the skip short-circuit, returns a subscription wrapping the existing listener. On the replace path,
-        _resolve_collision has already cancelled the existing listener; if the new registration then fails, an ERROR is
-        logged so the now-open gap (no handler routed under this key) is observable before the exception propagates.
+        the old listener's removed_at write is awaited before the replacement's upsert claims the same row (as in
+        SchedulerService.remove_job); if the new registration then fails, an ERROR logs the now-open routing gap.
         """
-        # `is_replacing` must be captured BEFORE _resolve_collision runs: on the replace path it
-        # pops the existing key, so reading _registered_listeners afterward would always be False.
+        # Read before _resolve_collision runs: on the replace path it re-points the key to the new listener.
         natural_key = self._listener_natural_key(listener)
-        is_replacing = if_exists == "replace" and natural_key in self._registered_listeners
+        replaced = self._registered_listeners.get(natural_key) if if_exists == "replace" else None
 
         existing = self._resolve_collision(listener, if_exists=if_exists)
         if existing is not None:
@@ -376,6 +375,8 @@ class Bus(Resource):
         # Attached before the service sees the listener, so every removal path from here on reaches this bus.
         listener._on_removed = self._on_listener_removed
         try:
+            if replaced is not None and replaced.db_id is not None:
+                await self.bus_service.mark_listener_cancelled(replaced.db_id)
             await self.bus_service.add_listener(listener)
         except (Exception, asyncio.CancelledError):
             # _resolve_collision reserved natural_key before the await; drop it so a failed or cancelled add
@@ -384,7 +385,7 @@ class Bus(Resource):
             # back here: post-ready reconciliation retires it on the app's next successful start.
             if self._registered_listeners.get(natural_key) is listener:
                 self._registered_listeners.pop(natural_key, None)
-            if is_replacing:
+            if replaced is not None:
                 self.logger.error(
                     "Listener '%s' on topic '%s' failed to register after replacing (cancelling) the "
                     "existing listener — no handler is active for this key",
