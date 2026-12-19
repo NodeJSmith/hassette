@@ -33,8 +33,11 @@ def collect_failures(hassette: Hassette) -> Iterator[list[Failure]]:
 async def run_app(app: App) -> None:
     # Every resource, an App included, holds its Hassette as `.hassette`.
     with collect_failures(app.hassette):
-        await app.initialize()
-        await app.shutdown()
+        try:
+            await app.initialize()
+        finally:
+            # A failed initialize() doesn't shut the app down, so tasks it started would keep running.
+            await app.shutdown()
 
 
 # --8<-- [end:failure_sink]
