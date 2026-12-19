@@ -2,6 +2,8 @@
 
 import asyncio
 import time
+from collections.abc import Coroutine
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
 import pytest
@@ -322,7 +324,7 @@ async def test_shutdown_through_the_lifecycle_flushes_queued_records(
 
 
 async def test_records_left_after_the_flush_are_counted_as_shutdown_drops(
-    executor: CommandExecutor, initialized_db: tuple[DatabaseService, int], caplog: pytest.LogCaptureFixture
+    executor: CommandExecutor, initialized_db: tuple[DatabaseService, int]
 ) -> None:
     """When the flush's bound runs out, on_shutdown() counts what is still queued instead of losing it silently."""
     _db_service, session_id = initialized_db
@@ -334,7 +336,32 @@ async def test_records_left_after_the_flush_are_counted_as_shutdown_drops(
 
     assert executor._write_queue.empty()
     assert executor.get_drop_counters()[2] == 3
-    assert "3 records left unpersisted" in caplog.text
+
+
+async def test_batch_in_flight_when_the_flush_is_cancelled_is_counted_as_shutdown_drops(
+    executor: CommandExecutor, initialized_db: tuple[DatabaseService, int]
+) -> None:
+    """A batch the flush already dequeued, cancelled mid-write, counts as a shutdown drop and the cancel propagates."""
+    _db_service, session_id = initialized_db
+    entered = asyncio.Event()
+
+    async def blocked_submit(coro: Coroutine[Any, Any, None]) -> None:
+        coro.close()  # never awaited by this stub; close it so it isn't finalized unawaited
+        entered.set()
+        await asyncio.Event().wait()
+
+    executor.hassette.database_service.submit = blocked_submit  # pyright: ignore[reportAttributeAccessIssue]
+    for _ in range(2):
+        queue_record(executor, 1, session_id)
+
+    flush = asyncio.create_task(execution_pipeline.flush_queue(executor))
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    assert executor._write_queue.empty()
+    flush.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await flush
+
+    assert executor.get_drop_counters()[2] == 2
 
 
 async def test_execute_job_success_record_queued(executor: CommandExecutor) -> None:

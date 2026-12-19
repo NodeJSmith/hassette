@@ -21,7 +21,7 @@ from hassette.core import execution_pipeline, execution_record_builder
 from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.database_service import DatabaseService
 from hassette.core.execution_context import ExecutionContext, ExecutionMarker
-from hassette.core.execution_pipeline import RetryableBatch
+from hassette.core.execution_pipeline import RetryableBatch, count_flush_timeout_drops
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.loop_watchdog import WatchdogEvent
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
@@ -223,12 +223,7 @@ class CommandExecutor(Service):
                 break
             left += len(item.records) if isinstance(item, RetryableBatch) else 1
         if left:
-            self._dropped_shutdown += left
-            self.logger.error(
-                "Shutdown flush ran out of time: %d records left unpersisted (total shutdown drops: %d)",
-                left,
-                self._dropped_shutdown,
-            )
+            count_flush_timeout_drops(self, left)
 
     def get_drop_counters(self) -> tuple[int, int, int]:
         """Return (dropped_overflow, dropped_exhausted, dropped_shutdown) counters.
