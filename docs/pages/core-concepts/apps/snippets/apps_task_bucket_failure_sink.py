@@ -1,13 +1,14 @@
+# --8<-- [start:failure_sink]
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from hassette import Hassette
+from hassette import App, Hassette
 from hassette.resources.base import Resource
 
+# One collected failure: the resource that owned the work, and its exception.
 Failure = tuple[Resource, BaseException]
 
 
-# --8<-- [start:failure_sink]
 @contextmanager
 def collect_failures(hassette: Hassette) -> Iterator[list[Failure]]:
     failures: list[Failure] = []
@@ -27,6 +28,13 @@ def collect_failures(hassette: Hassette) -> Iterator[list[Failure]]:
     if failures:
         _owner, exc = failures[0]
         raise exc
+
+
+async def run_app(app: App) -> None:
+    # Every resource, an App included, holds its Hassette as `.hassette`.
+    with collect_failures(app.hassette):
+        await app.initialize()
+        await app.shutdown()
 
 
 # --8<-- [end:failure_sink]
