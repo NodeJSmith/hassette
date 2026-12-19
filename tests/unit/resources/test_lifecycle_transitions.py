@@ -28,6 +28,7 @@ import threading
 import pytest
 from hassette_wire import ResourceStatus
 
+from hassette.exceptions import ResourceFailedError
 from hassette.resources.lifecycle import (
     cancel,
     handle_crash,
@@ -313,6 +314,72 @@ async def test_start_joins_completed_initialization():
 
     assert calls == 1
     assert resource._init_task is first_task
+    await resource.shutdown()
+
+
+async def test_start_after_failed_first_attempt_reinitializes():
+    """A failed attempt is not current: the next start() runs a new attempt instead of joining it."""
+    hassette = make_mock_hassette(sealed=False)
+    resource = ConcreteResource(hassette)
+    calls = 0
+
+    async def _failing_then_ok() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("boom")
+
+    resource.on_initialize = _failing_then_ok  # pyright: ignore[reportAttributeAccessIssue]
+
+    first = start(resource)
+    assert first is not None
+    with pytest.raises(ResourceFailedError):
+        await first
+    failed_task = resource._init_task
+    assert failed_task is not None
+    assert failed_task.done()
+    assert resource.status == ResourceStatus.FAILED
+
+    second = start(resource)
+    assert second is not None
+    await asyncio.wait_for(second, timeout=1)
+
+    assert calls == 2
+    assert resource._init_task is not failed_task
+    await resource.shutdown()
+
+
+async def test_start_after_cancelled_first_attempt_reinitializes():
+    """A cancelled attempt is not current: the next start() runs a new attempt instead of joining it."""
+    hassette = make_mock_hassette(sealed=False)
+    resource = ConcreteResource(hassette)
+    calls = 0
+    entered = asyncio.Event()
+
+    async def _blocking_then_ok() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            entered.set()
+            await asyncio.Event().wait()
+
+    resource.on_initialize = _blocking_then_ok  # pyright: ignore[reportAttributeAccessIssue]
+
+    start(resource)
+    await asyncio.wait_for(entered.wait(), timeout=1)
+    cancelled_task = resource._init_task
+    assert cancelled_task is not None
+    cancel(resource)
+    with contextlib.suppress(asyncio.CancelledError):
+        await cancelled_task
+    assert cancelled_task.cancelled()
+
+    second = start(resource)
+    assert second is not None
+    await asyncio.wait_for(second, timeout=1)
+
+    assert calls == 2
+    assert resource._init_task is not cancelled_task
     await resource.shutdown()
 
 
