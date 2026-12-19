@@ -1,6 +1,7 @@
 """EventStreamService — owns the anyio memory channel for event routing."""
 
 import typing
+from enum import Enum
 
 from anyio import create_memory_object_stream
 from hassette_wire import LogLevel
@@ -13,6 +14,17 @@ if typing.TYPE_CHECKING:
 
     from hassette import Hassette
     from hassette.events import AnyEvent
+
+
+class ChannelState(Enum):
+    """Where the single-use event channel is in its life: it only ever moves forward."""
+
+    UNOPENED = "unopened"
+    """Built but not opened: the root hasn't run. Sends are dropped."""
+    OPEN = "open"
+    """Opened and not yet closed: sends are delivered."""
+    CLOSED = "closed"
+    """Closed for good, after the bus stopped draining or the root shut down. Sends are dropped."""
 
 
 class EventStreamService(Resource):
@@ -65,20 +77,14 @@ class EventStreamService(Resource):
         return receive
 
     @property
-    def event_streams_open(self) -> bool:
-        """Whether the streams are opened and not yet closed, so a send can be delivered.
-
-        Not the negation of ``event_streams_closed``: while unopened, both are false.
-        """
-        return self._streams is not None and not self.event_streams_closed
-
-    @property
-    def event_streams_closed(self) -> bool:
-        """Whether the streams were opened and have since closed. False while they are unopened."""
+    def channel_state(self) -> ChannelState:
+        """The channel's state, read from the stream pair itself rather than kept in a separate field."""
         if self._streams is None:
-            return False
+            return ChannelState.UNOPENED
         send, receive = self._streams
-        return send._closed and receive._closed  # pyright: ignore[reportPrivateUsage]
+        if send._closed and receive._closed:  # pyright: ignore[reportPrivateUsage]
+            return ChannelState.CLOSED
+        return ChannelState.OPEN
 
     async def send_event(self, event: "AnyEvent") -> None:
         """Send an event to the bus via the memory channel.
@@ -94,12 +100,16 @@ class EventStreamService(Resource):
         await send.send(event)
 
     async def close_streams(self) -> None:
-        """Close both streams. Called by Hassette._on_children_stopped() after all children have stopped.
+        """Close both streams, ending the channel for good: from then on every send is dropped.
 
-        Idempotent, and a no-op while the streams are unopened (Hassette.shutdown() finally block
-        calls this as a fallback on timeout paths).
+        Called by the bus when its drain loop ends or never ran (the dead-bus close, spec 134 D9), by
+        ``Hassette._on_children_stopped()`` after all children have stopped, and by
+        ``Hassette.shutdown()``'s fallback on timeout paths. A sender blocked on a full channel is released
+        once every receive stream is closed: the bus's receive clone closes as its drain loop exits, and
+        this closes the channel's own pair. anyio's memory-stream closes complete without yielding, so this
+        runs to completion on a cancelled task. Idempotent, and a no-op while the streams are unopened.
         """
-        if self._streams is None or self.event_streams_closed:
+        if self._streams is None or self.channel_state is ChannelState.CLOSED:
             return
         send, receive = self._streams
         await send.aclose()

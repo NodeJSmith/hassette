@@ -29,6 +29,8 @@ from tests.support.factories import make_execution_record
 
 from .conftest import init_executor, make_invocation
 
+pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+
 
 def make_job_record(
     job_id: int | None = 1,

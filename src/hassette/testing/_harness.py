@@ -29,6 +29,7 @@ from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
 from hassette.core.app_handler import AppHandler
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor, job_owner_bucket
+from hassette.core.event_stream_service import ChannelState
 from hassette.core.failure_report import describe_exception
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.scheduler_service import SchedulerService
@@ -562,6 +563,14 @@ class HassetteHarness:
 
     async def _shut_down_children_and_streams(self, shutdown_errors: list[Exception]) -> None:
         """Stop children, event streams, and exit stack, collecting errors as it goes."""
+        # A bus that never entered its drain loop (startup failed first) will never dispatch what was sent, so
+        # stop counting those events before teardown, as Hassette._fail_startup() does: otherwise the children's
+        # STOPPED events keep the bus busy and its shutdown waits out the dispatch-idle timeout. A no-op for a
+        # draining bus.
+        if self.hassette._bus_service is not None:
+            with collect_shutdown_errors(shutdown_errors):
+                await self.hassette._bus_service.close_streams_unless_draining()
+
         # Shut down in reverse order so dependents stop before their dependencies.
         for resource in reversed(self.hassette.children):
             with collect_shutdown_errors(shutdown_errors):
@@ -573,7 +582,7 @@ class HassetteHarness:
         # which prevents test-initiated hassette.shutdown() calls from closing streams prematurely.
         with collect_shutdown_errors(shutdown_errors):
             ess = self.hassette._event_stream_service
-            if isinstance(ess, HarnessEventStreamService) and not ess.event_streams_closed:
+            if isinstance(ess, HarnessEventStreamService) and ess.channel_state is ChannelState.OPEN:
                 await ess._close_streams_now()
 
         with collect_shutdown_errors(shutdown_errors):

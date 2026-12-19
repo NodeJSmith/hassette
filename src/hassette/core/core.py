@@ -46,7 +46,7 @@ from .block_io_guard import uninstall as uninstall_block_io_guard
 from .bus_service import BusService
 from .command_executor import CommandExecutor
 from .database_service import DatabaseService
-from .event_stream_service import EventStreamService
+from .event_stream_service import ChannelState, EventStreamService
 from .failure_report import FailureSinkT, deliver_failure, describe_exception
 from .file_watcher import FileWatcherService
 from .hassette_accessors import HassetteAccessorsMixin, service_not_wired_error
@@ -272,8 +272,9 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """
         if self._event_stream_service is None:
             raise service_not_wired_error("EventStreamService")
-        if not self._event_stream_service.event_streams_open:
-            self.logger.debug("send_event dropped: no open event channel (topic=%s)", event.topic)
+        state = self._event_stream_service.channel_state
+        if state is not ChannelState.OPEN:
+            self.logger.debug("send_event dropped: event channel %s (topic=%s)", state.value, event.topic)
             return
         # Counted from here until its owner (serve() after dispatch, or this sender if the send raises) finishes it,
         # so the bus's idle wait covers the channel transit.

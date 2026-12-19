@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from hassette.core.event_stream_service import EventStreamService
+from hassette.core.event_stream_service import ChannelState, EventStreamService
 from tests.support.helpers import settle
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -25,7 +25,7 @@ async def event_stream_service(mock_hassette) -> AsyncIterator[EventStreamServic
     try:
         yield service
     finally:
-        if not service.event_streams_closed:
+        if service.channel_state is ChannelState.OPEN:
             await service.close_streams()
 
 
@@ -40,14 +40,13 @@ async def test_send_and_receive(event_stream_service: EventStreamService) -> Non
 
 
 async def test_opened_streams_are_open_and_not_closed(event_stream_service: EventStreamService) -> None:
-    assert event_stream_service.event_streams_open is True
-    assert event_stream_service.event_streams_closed is False
+    assert event_stream_service.channel_state is ChannelState.OPEN
 
 
 async def test_close_streams_closes_both(event_stream_service: EventStreamService) -> None:
     """close_streams() closes both send and receive streams."""
     await event_stream_service.close_streams()
-    assert event_stream_service.event_streams_closed is True
+    assert event_stream_service.channel_state is ChannelState.CLOSED
 
 
 async def test_custom_buffer_size() -> None:

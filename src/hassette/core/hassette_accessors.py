@@ -2,6 +2,8 @@ import typing
 
 from hassette.utils.url_utils import build_rest_url, build_ws_url
 
+from .event_stream_service import ChannelState
+
 if typing.TYPE_CHECKING:
     import asyncio
 
@@ -117,7 +119,7 @@ class HassetteAccessorsMixin:
         """
         if self._event_stream_service is None:
             return True
-        return self._event_stream_service.event_streams_closed
+        return self._event_stream_service.channel_state is ChannelState.CLOSED
 
     @property
     def event_stream_service(self) -> "EventStreamService":

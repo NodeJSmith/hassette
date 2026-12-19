@@ -25,6 +25,7 @@ from hassette import context
 from hassette.config.config import HassetteConfig
 from hassette.config.models import AppsConfig
 from hassette.core.core import Hassette
+from hassette.core.event_stream_service import ChannelState
 from hassette.core.startup_tasks import run_startup_tasks
 from hassette.exceptions import AppPrecheckFailedError, FatalError
 from hassette.logging_ import HassetteQueueHandler, LogPersistenceHandler
@@ -66,7 +67,7 @@ async def wired_hassette(test_config: HassetteConfig) -> AsyncIterator[Hassette]
         yield instance
     finally:
         with suppress(ClosedResourceError):
-            if not stream_service.event_streams_closed:
+            if stream_service.channel_state is ChannelState.OPEN:
                 await stream_service.close_streams()
 
 

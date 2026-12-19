@@ -16,6 +16,8 @@ from tests.support.factories import make_hass_event, make_hassette_event, make_i
 
 from .conftest import drain_spawned_tasks, make_execute_job_cmd, make_executor, make_mock_cmd_listener
 
+pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+
 
 def pop_enqueued_record(executor: CommandExecutor) -> ExecutionRecord:
     """Pop the next queued write and narrow it to the ExecutionRecord a fresh execution enqueues."""

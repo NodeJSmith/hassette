@@ -685,7 +685,8 @@ class BusService(Service):
             self.dispatch_tracker.drain_stopped()
             if not self.stop_requested():
                 self.logger.warning("Event bus stopped unexpectedly; event sends are dropped from now on")
-            await self.close_event_streams()
+            # The dead-bus close: nothing will drain the channel again, so end it for good.
+            await self.hassette.event_stream_service.close_streams()
 
     async def close_streams_unless_draining(self) -> None:
         """Close the event streams if this bus's drain loop isn't running, for failed startup (spec 134 D9).
@@ -697,15 +698,4 @@ class BusService(Service):
         self.logger.debug("Event bus is not draining; closing the event channel before teardown")
         # Nothing will dispatch what was sent before the loop, so those events stop counting too.
         self.dispatch_tracker.drain_stopped()
-        await self.close_event_streams()
-
-    async def close_event_streams(self) -> None:
-        """End the event channel for good: the dead-bus close (spec 134 D9).
-
-        From then on every send is dropped, the shutdown's own status events included. A sender
-        blocked on a full channel is released once every receive stream is closed; ``serve()``'s
-        receive clone closes as its drain loop exits, and this closes the channel's own pair. anyio's
-        memory-stream closes complete without yielding, so this runs to completion on a cancelled task.
-        Idempotent.
-        """
         await self.hassette.event_stream_service.close_streams()

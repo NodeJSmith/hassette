@@ -15,6 +15,8 @@ from tests.support.factories import make_invoke_handler_cmd
 
 from .conftest import make_executor
 
+pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+
 
 def make_cmd_execute_job(source_tier: str, trigger_mode: str | None = None) -> MagicMock:
     """Build a minimal ExecuteJob-like mock."""

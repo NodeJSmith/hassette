@@ -53,7 +53,7 @@ def _drain(drain_forgotten_await_handles: None) -> None:
 class Recorded:
     """An app-owned Api whose recorder's repository and transport are mocks, plus what it recorded."""
 
-    def __init__(self) -> None:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.api = make_api()
         hassette: Any = self.api.hassette
         hassette.pipeline_counters = PipelineCounters()
@@ -62,13 +62,10 @@ class Recorded:
         hassette.database_service.enqueue = MagicMock(return_value=True)
         self.repository = MagicMock()
         """The recorder's repository, kept as a mock-typed reference for assertions."""
-        # ApiWriteRecorder.repository builds a fresh repository per access, so a per-call subclass pins
-        # one double for this recorder only (as executor_with_repository_double() does for the executor).
+        # ApiWriteRecorder.repository builds a fresh repository per access; pin this double for the test's scope.
         repository = self.repository
-        recorder_cls = type(
-            "_TestApiWriteRecorder", (ApiWriteRecorder,), {"repository": property(lambda _s: repository)}
-        )
-        self.recorder = recorder_cls(hassette)
+        monkeypatch.setattr(ApiWriteRecorder, "repository", property(lambda _self: repository))
+        self.recorder = ApiWriteRecorder(hassette)
         hassette.api_write_recorder = self.recorder
         self.api.record_writes_for(APP_KEY, INSTANCE)
         # Use the real transport methods, over a mocked connection.
@@ -96,8 +93,8 @@ class Recorded:
 
 
 @pytest.fixture
-def rec() -> Recorded:
-    return Recorded()
+def rec(monkeypatch: pytest.MonkeyPatch) -> Recorded:
+    return Recorded(monkeypatch)
 
 
 class TestWhatEachWriteRecords:

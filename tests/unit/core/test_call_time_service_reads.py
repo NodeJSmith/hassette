@@ -15,7 +15,7 @@ from hassette.config.config import HassetteConfig
 from hassette.core.api_write_recorder import ApiWriteRecorder
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.core import Hassette
-from hassette.core.event_stream_service import EventStreamService
+from hassette.core.event_stream_service import ChannelState, EventStreamService
 from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.scheduler.scheduler import Scheduler
 from tests.support.factories import make_hassette_event
@@ -37,8 +37,7 @@ class TestBuildingReadsNoService:
         hassette.wire_services()
         stream_service = hassette.event_stream_service
         assert stream_service._streams is None
-        assert stream_service.event_streams_open is False
-        assert stream_service.event_streams_closed is False
+        assert stream_service.channel_state is ChannelState.UNOPENED
         assert hassette.event_streams_closed is False
 
 
@@ -62,15 +61,14 @@ class TestOpeningStreams:
     async def test_close_is_a_noop_while_unopened(self, test_config: HassetteConfig) -> None:
         service = EventStreamService(Hassette(test_config))
         await service.close_streams()
-        assert service.event_streams_closed is False
+        assert service.channel_state is ChannelState.UNOPENED
 
     async def test_open_then_close_reads_closed(self, test_config: HassetteConfig) -> None:
         service = EventStreamService(Hassette(test_config))
         service.open_streams()
-        assert service.event_streams_open is True
+        assert service.channel_state is ChannelState.OPEN
         await service.close_streams()
-        assert service.event_streams_open is False
-        assert service.event_streams_closed is True
+        assert service.channel_state is ChannelState.CLOSED
 
     async def test_run_forever_opens_streams_before_reading_any_service(self, test_config: HassetteConfig) -> None:
         """A failure reading the executor, ``run_forever()``'s first service read, finds the streams already open."""
@@ -80,7 +78,7 @@ class TestOpeningStreams:
         try:
             with pytest.raises(RuntimeError, match="CommandExecutor"):
                 await hassette.run_forever()
-            assert hassette.event_stream_service.event_streams_open is True
+            assert hassette.event_stream_service.channel_state is ChannelState.OPEN
         finally:
             await cleanup_hassette_streams(hassette)
 

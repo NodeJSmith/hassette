@@ -29,6 +29,8 @@ from hassette.utils.execution import ExecutionResult
 from .conftest import init_executor, make_invocation
 from .test_command_executor import make_result
 
+pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+
 
 # Real InvokeHandler, unlike the shared make_invoke_handler_cmd() in tests/support/factories.py
 # which returns a MagicMock — build_record tests here assert on the constructed object's own

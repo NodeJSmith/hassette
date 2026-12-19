@@ -30,6 +30,7 @@ from ._fixtures_app_registry import make_app_instance, make_manifest_obj
 from ._fixtures_blocking_io import make_blocking_io_hassette, make_marker_executor
 from ._fixtures_bus_scheduler import attach_mock_scheduler, make_bus_service, make_scheduler_service
 from ._fixtures_command_executor import (
+    command_executor_repository_double,
     drain_spawned_tasks,
     init_executor,
     make_execute_job_cmd,
@@ -73,6 +74,7 @@ __all__ = [
     "assert_load_completed_count",
     "attach_mock_scheduler",
     "cleanup_disconnected",
+    "command_executor_repository_double",
     "drain_spawned_tasks",
     "failure_writes",
     "fake_set_status",

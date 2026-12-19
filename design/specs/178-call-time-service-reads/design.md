@@ -1,7 +1,7 @@
 # Design: Read services at call time, and open the event streams when the root runs
 
 **Date:** 2026-12-18
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4880
 **Parent:** design/specs/177-resource-construction-model/design.md
@@ -124,7 +124,7 @@ Homes for new state and behavior:
 
 - [x] Implementation and tests committed
 - [x] Docs — none needed: no `docs/pages` page covers these internals, and `send_event`'s new drop-before-run behavior is carried by the PR title and body. Internal docs updated: `.claude/rules/resource-lifecycle.md` (stream opening, the loop-local clone) and `.claude/rules/tests-unit-bus.md` (helpers patch `bus.hassette.bus_service`).
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - Test sites found by type-checking and running the suite, not from the Assumed lists: pyright over `tests/` plus the full suite turned up sites the lists missed (`tests/unit/core/test_shutdown_event_guard.py`, `tests/unit/bus/test_wait_for.py`, `tests/unit/bus/test_if_exists.py`, `tests/integration/test_core.py`, `tests/integration/test_event_stream_service.py`, `tests/pyright_probes/forgotten_await_probe.py`, and others).
@@ -133,6 +133,9 @@ Homes for new state and behavior:
 - The Summary lists `stream_handler=` among the arguments that set build order. It doesn't, so nothing was done about it.
 - The open-state check is `EventStreamService.event_streams_open` (opened and not closed). `Hassette.send_event` drops when it is false. `event_streams_closed` keeps meaning "was open, now closed", so the two are not complements while unopened, which their docstrings say. The second open raises `RuntimeError`, the same type the not-wired and not-open errors use.
 - `open_streams()` sits in `run_forever()` immediately after the `if not self._init_waves` wire_services guard, so an unwired root still gets the "call wire_services()" error.
-- The harness's `close_streams_unless_draining()` call before teardown was removed. It existed to close a bus receive clone that never entered its drain loop. That clone no longer exists before the loop starts, and `HarnessEventStreamService.close_streams()` is a no-op, so the call did nothing. The harness's own teardown (`_close_streams_now()`) still closes the channel, and `test_harness_closes_event_channel_when_bus_never_started` pins that outcome.
-- `BusService.close_event_streams()` stays as the named dead-bus close (spec 134 D9), even though it is now one call to `EventStreamService.close_streams()`. Its callers (`serve()`'s `finally`, `close_streams_unless_draining()`) read as the bus ending the channel.
+- The harness keeps its `close_streams_unless_draining()` call before teardown. The bus takes no receive clone before its drain loop, and `HarnessEventStreamService.close_streams()` is a no-op, so the call's stream close does nothing under the harness. It still runs `dispatch_tracker.drain_stopped()`, which forgets events counted before a drain loop that never ran. Without that, a failed harness start waits out the 2 s dispatch-idle timeout in `BusService.on_shutdown`. `test_harness_closes_event_channel_when_bus_never_started` pins that the bus is idle after teardown (ship-time challenge, Finding 1).
+- `BusService.close_event_streams()` was removed. Once the bus no longer held a clone it was a one-line wrapper, so `serve()`'s `finally` and `close_streams_unless_draining()` call `EventStreamService.close_streams()` directly, and that method's docstring now carries the dead-bus close's reasoning (spec 134 D9). This was chosen at the ship-time challenge (Finding 7), over the earlier call to keep it.
 - Integration tests on a root that "has run" use a local `opened_hassette` fixture in `tests/integration/test_core.py` rather than opening streams in the shared `hassette_instance` fixture, because tests that drive `run_forever()` on that fixture would hit the second-open error.
+- The channel's three states are a `ChannelState` enum (`UNOPENED`/`OPEN`/`CLOSED`) read through `EventStreamService.channel_state`, which replaced the service's `event_streams_open`/`event_streams_closed` booleans (ship-time challenge, Finding 3). The enum is still computed from the stream pair, so D2's "derived from the streams, not a separate field" holds. The root-level `Hassette.event_streams_closed` accessor stays as it was, since parent item 3 owns its unwired-root case. A dropped send's DEBUG line names the state (ship-time challenge, Finding 4).
+- Repository test doubles are monkeypatched on the class for the test's scope rather than built as per-instance subclasses (ship-time challenge, Finding 6). The command-executor test files opt in with `pytestmark = pytest.mark.usefixtures("command_executor_repository_double")`; the fixture returns one `MagicMock` per executor. The recorder's `rec` fixture patches `ApiWriteRecorder.repository` itself.
+- `tests/integration/websocket/test_reconnect.py` sets its raising `send_event` mock through `monkeypatch`. Plain assignment left it on the module-scoped harness root, where the harness's own shutdown status events then raised, and the unretrieved task failure surfaced in whichever later test on that worker ran a GC (seen once as a `test_single_reporter.py` failure in a full local run).

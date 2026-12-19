@@ -12,6 +12,8 @@ from tests.support.factories import make_invoke_handler_cmd
 
 from .conftest import drain_spawned_tasks, make_execute_job_cmd, make_executor, make_mock_cmd_listener
 
+pytestmark = pytest.mark.usefixtures("command_executor_repository_double")
+
 
 # dup-ignore-start: mirrors TestSchedulerErrorHandlerInvocation below — same test shapes
 # (recorder-list + async error_handler boilerplate, per-registration-vs-app-level precedence,

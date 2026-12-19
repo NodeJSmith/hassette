@@ -6,6 +6,8 @@ from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from hassette.commands import ExecuteJob
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_record import ExecutionRecord
@@ -19,19 +21,19 @@ COMMAND_EXECUTOR_CAPACITY_WARN_RATE_LIMIT_SECONDS = 30.0
 TEST_SESSION_ID = 42
 
 
-def executor_with_repository_double() -> CommandExecutor:
-    """A bare ``CommandExecutor`` whose ``repository`` returns the same ``MagicMock`` on every access.
+@pytest.fixture
+def command_executor_repository_double(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``CommandExecutor.repository`` return one ``MagicMock`` per executor for this test.
 
-    ``CommandExecutor.repository`` builds a fresh repository per access, so a patch on one access's
-    result wouldn't carry to the next. A per-call subclass pins one double for this instance only.
+    The real property builds a fresh repository per access, so a patch on one access's result wouldn't
+    carry to the next. Files whose tests build executors with ``make_executor``/``init_executor`` opt in
+    with ``pytestmark = pytest.mark.usefixtures("command_executor_repository_double")``.
     """
-    repository = MagicMock()
-    cls = type(
-        "_TestCommandExecutor",
-        (CommandExecutor,),
-        {"repository": property(lambda _self: repository), "required": CommandExecutor.required},
+    monkeypatch.setattr(
+        CommandExecutor,
+        "repository",
+        property(lambda self: self.__dict__.setdefault("_repository_double", MagicMock())),
     )
-    return cls.__new__(cls)
 
 
 def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
@@ -47,7 +49,7 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     hassette.database_service = MagicMock()
     hassette.session_id = TEST_SESSION_ID
     hassette.try_session_id.return_value = TEST_SESSION_ID
-    executor = executor_with_repository_double()
+    executor = CommandExecutor.__new__(CommandExecutor)
     executor._write_queue = asyncio.Queue(maxsize=1000)
     executor._dropped_overflow = 0
     executor._dropped_exhausted = 0
@@ -95,7 +97,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     ``test_command_executor_pipeline_queue.py``, ``test_command_executor_pipeline_persist.py``,
     and ``test_command_executor_pipeline_serve.py``.
     """
-    executor = executor_with_repository_double()
+    executor = CommandExecutor.__new__(CommandExecutor)
     executor._write_queue = asyncio.Queue(maxsize=queue_max)
     executor._dropped_overflow = 0
     executor._dropped_exhausted = 0

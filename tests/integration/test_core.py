@@ -7,6 +7,7 @@ from typing import ClassVar, cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from anyio import ClosedResourceError
 
 import hassette.core.block_io_guard as block_io_guard
 import hassette.core.core as core_module
@@ -100,8 +101,8 @@ async def test_event_streams_closed_reflects_state(opened_hassette: Hassette) ->
     assert opened_hassette.event_streams_closed is True, "Streams should close after aclose"
 
 
-async def test_send_blocked_on_full_channel_is_dropped_when_bus_closes_streams(opened_hassette: Hassette) -> None:
-    """A send waiting on a full channel returns, dropping its event, once the bus closes the streams."""
+async def test_send_blocked_on_full_channel_is_dropped_when_the_channel_closes(opened_hassette: Hassette) -> None:
+    """A send waiting on a full channel returns, dropping its event, once the channel closes."""
     streams = opened_hassette.event_stream_service._streams  # coordinator-internal: blocked-send count
     assert streams is not None
     send_stream, _ = streams
@@ -109,7 +110,7 @@ async def test_send_blocked_on_full_channel_is_dropped_when_bus_closes_streams(o
     blocked_send = asyncio.create_task(opened_hassette.send_event(make_hassette_event()))
     await wait_for(lambda: send_stream.statistics().tasks_waiting_send == 1, desc="send blocked on full channel")
 
-    await opened_hassette.bus_service.close_event_streams()
+    await opened_hassette.event_stream_service.close_streams()
 
     await asyncio.wait_for(blocked_send, timeout=1)
     assert opened_hassette.event_streams_closed is True
@@ -150,6 +151,41 @@ async def test_bus_drain_loop_closes_streams_on_a_requested_stop(opened_hassette
 
     await asyncio.wait_for(serve_task, timeout=1)
     assert opened_hassette.event_streams_closed is True
+
+
+async def test_bus_serve_on_a_closed_channel_raises(opened_hassette: Hassette) -> None:
+    """A drain loop that starts after a failed startup closed the channel fails at its clone, as before."""
+    await opened_hassette.event_stream_service.close_streams()
+
+    with pytest.raises(ClosedResourceError):
+        await opened_hassette.bus_service.serve()
+
+
+async def test_bus_drains_events_sent_before_its_loop_started(
+    opened_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Events sent once the streams open wait in the buffer, and the loop's own clone drains them."""
+    bus = opened_hassette.bus_service
+    receive = opened_hassette.event_stream_service.receive_stream
+    dispatched: list[object] = []
+
+    async def record(_topic: str, event: object) -> None:
+        dispatched.append(event)
+
+    monkeypatch.setattr(bus, "dispatch", record)
+    early = make_hassette_event()
+    await opened_hassette.send_event(early)
+    assert receive.statistics().open_receive_streams == 1, "no clone exists before the loop runs"
+
+    serve_task = asyncio.create_task(bus.serve())
+    await wait_for(lambda: dispatched == [early], desc="buffered event dispatched")
+    assert receive.statistics().open_receive_streams == 2, "the loop holds its own clone"
+
+    opened_hassette.shutdown_event.set()
+    bus.shutdown_event.set()
+    await opened_hassette.send_event(make_hassette_event())  # the loop checks for shutdown per event
+    await asyncio.wait_for(serve_task, timeout=1)
+    assert receive.statistics().open_receive_streams == 0, "the loop's clone closed with it"
 
 
 def test_loop_property_raises_when_not_started(hassette_instance: Hassette) -> None:

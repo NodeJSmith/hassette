@@ -101,6 +101,8 @@ async def test_harness_closes_event_channel_when_bus_never_started(tmp_path: Pat
             pytest.fail("harness should not have started")
 
     assert harness.hassette.event_streams_closed
+    # Events counted before a drain loop that never ran are forgotten, so teardown didn't wait on them.
+    assert harness.hassette.bus_service.is_dispatch_idle
 
 
 async def test_overlapping_harnesses_leave_the_live_ones_loop_hooks_in_place(tmp_path: Path) -> None:
