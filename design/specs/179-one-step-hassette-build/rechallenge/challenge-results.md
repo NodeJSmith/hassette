@@ -20,7 +20,7 @@ Synthesis notes:
 **Raised-by:** Synthesis
 **Converges:** Findings 3, 7, 8, 9
 **visibility:** presented
-**disposition:** pending
+**disposition:** applied
 
 **Why-it-matters:** D4 option C makes the loop's task factory and exception handler resolve their owner at call time. They use `CURRENT_BUCKET` first, then whatever root D5's instance slot names. The hooks are installed once per loop and never removed. Both critics, working independently, found that the slot's lifetime differs from the lifetime of the root the hooks should serve:
 - The slot outlives the root's shutdown (Finding 3).
@@ -63,7 +63,7 @@ Each finding proposes its own local patch: a stopped-root check in the hooks, co
 **Classification:** User-directed
 **Raised-by:** systems-architect
 **visibility:** presented
-**disposition:** pending
+**disposition:** applied
 
 **Why-it-matters:** `context.py` exports `HASSETTE_INSTANCE`, `HASSETTE_CONFIG`, `HASSETTE_SET_LOCATION`, `set_global_hassette` (which returns a `Token`), `set_global_hassette_config`, `get_hassette`, `get_hassette_config` (which falls back from the config slot to `get_hassette().config`), `use(var, value)` and `use_hassette_config`. D5 says the two vars become plain slots, and the migration notes point at "the `context.py` layer". It never says which names survive, so the build session would design this API mid-PR across 26 files.
 
@@ -114,7 +114,7 @@ Specific gaps:
 **Classification:** User-directed
 **Raised-by:** systems-architect, operational-resilience
 **visibility:** presented
-**disposition:** pending
+**disposition:** skipped
 
 **Why-it-matters:** Today `_shutdown_body` restores the previous factory and handler at the end of shutdown, so tasks created afterwards are plain. Under D4 C the hooks stay, and the instance slot still names the stopped root until the globals layer exits. For the harness that happens at `stop()`; for `create_core` it happens after `exit_after_run`. Until then:
 - Every new task with no `CURRENT_BUCKET` goes through `global_bucket.add(task, fallback=True)`, which logs "arrived after its owner stopped" and tracks the task in a dead bucket.
@@ -161,7 +161,7 @@ Related changes:
 **Classification:** User-directed
 **Raised-by:** systems-architect
 **visibility:** presented
-**disposition:** pending
+**disposition:** applied
 
 **Why-it-matters:** D1 and D2 delete `_harness_graph.py`, including its `COMPONENT_CLASS_MAP` and the consistency test against real `depends_on`. The harness still has to know three things:
 1. which services each `with_*` builder starts, which scopes the named error;
@@ -206,7 +206,7 @@ Item 1 is a builder-to-service map that needs an accessor override per service o
 **Classification:** User-directed
 **Raised-by:** operational-resilience
 **visibility:** presented
-**disposition:** pending
+**disposition:** applied
 
 **Why-it-matters:** Under one-step construction, about a dozen real services are built and never started: web API, integration, runtime query, telemetry query, logging, session, the file and UI watchers, the app handler and its coordinator. Harness `stop()` then calls `shutdown()` on every child and turns any error into an `ExceptionGroup` that fails the test. `coordinate_shutdown` has no never-started shortcut, so every `before_shutdown`/`on_shutdown`/`after_shutdown` hook runs.
 
@@ -253,7 +253,7 @@ The teardown order is a separate gap:
 **Classification:** User-directed
 **Raised-by:** operational-resilience
 **visibility:** presented
-**disposition:** pending
+**disposition:** applied
 
 **Why-it-matters:** `CommandExecutor` (level 1, after `DatabaseService`) now comes before `BusService` (level 2). The scheduler, state proxy, bootstrap coordinator, app handler, runtime query and web API services each move one level later. Startup gains one serial wave with its own readiness wait (`_start_wave`), and the dashboard comes up one wave later when HA is down. D2 records the shift but not its size, and the Build step measures suite time, not boot time. The critic's view is that the failure mode improves: an executor that fails to start now fails alone, with its own name, instead of in a joint report.
 
@@ -291,7 +291,7 @@ The teardown order is a separate gap:
 **Classification:** User-directed
 **Raised-by:** systems-architect
 **visibility:** presented
-**disposition:** pending
+**disposition:** skipped
 
 **Why-it-matters:** D5 A restores the previous slot values on exit without checking that the slot still holds this layer's root. Suppose root A starts (prev=None), root B starts (prev=A), then A stops and restores None. B is still live, but `active_tz()` falls back to the system timezone, `get_instance()` raises, and B's task-factory fallback has no root. ContextVar tokens failed loudly in this case (`ValueError`); plain save/restore fails silently. D4's table cell "Interleaved roots on one loop: Safe (the D5 slot decides)" overstates what C provides.
 
@@ -327,7 +327,7 @@ The teardown order is a separate gap:
 **Classification:** User-directed
 **Raised-by:** operational-resilience
 **visibility:** presented
-**disposition:** pending
+**disposition:** skipped
 
 **Why-it-matters:** ContextVar values travel into tasks and executor threads through `copy_context()` and survive `reset` in those copies. Plain slots do not. After an `AppTestHarness` inside a module harness stops, the slot points at the outer root. Code from the inner root that runs later and was never admitted to a bucket, such as a context-free callback or a late `active_tz()` call, then resolves to the outer root. Through D4's call-time lookup, its tasks and failures land in the outer root's bucket and sink, and can fail an unrelated outer test. A sync-executor thread that outlives the join (`core.py` already logs survivors) sees `None` after a harness stop. `owning_bucket` limits the damage: tasks admitted before the stop still report to the inner root. D5's table row "Nested harness: Restores the outer root" overstates the isolation.
 
@@ -362,7 +362,7 @@ The teardown order is a separate gap:
 **Classification:** User-directed
 **Raised-by:** operational-resilience
 **visibility:** presented
-**disposition:** pending
+**disposition:** skipped
 
 **Why-it-matters:** Audience assumption: embedders running hassette on a shared, long-lived loop. `make_task_factory` builds a plain `asyncio.Task` and ignores any factory installed before it. The exception handler is chained to `previous`; the factory is not. Today `_shutdown_body` restores the embedder's factory. D4 C deletes that restore, so an eager-task factory or an OpenTelemetry/Sentry context-propagating factory is dropped for the rest of the loop's life. D4's table row says the loop "keeps pass-through hooks", which is true for the handler but not for the factory.
 
@@ -398,7 +398,7 @@ The teardown order is a separate gap:
 **Classification:** User-directed
 **Raised-by:** operational-resilience
 **visibility:** presented
-**disposition:** pending
+**disposition:** applied
 
 **Why-it-matters:** The executor's `serve()` flushes its write queue only when its own shutdown event is set. The stop stage runs its waves one after another under one shared deadline. Today the executor stops in the same wave as the bus. With D2's edge it starts stopping only after the bus and scheduler waves finish. If a hung handler makes the bus's shutdown use up the stage deadline, `_run_stage` walks away and force-terminates the executor. `_force_terminal` runs no hooks, so the execution and invocation records queued during the hang are lost. Those are the records that would explain the hang. The walk-away ERROR names the force-terminated executor, but the lost records are not counted. Synthesis verified this path in the code (see the notes at the top).
 
@@ -434,7 +434,7 @@ The teardown order is a separate gap:
 **Classification:** User-directed
 **Raised-by:** systems-architect
 **visibility:** presented
-**disposition:** pending
+**disposition:** accepted
 
 **Why-it-matters:** The Summary, reworded by first-round Finding 11, says each resource sets its own logger's level and identity, which is "process-global by logger name and safe under one live root per process". D1 and D5 explicitly support a nested harness, which is two live roots. Building the inner root rewrites the outer root's logger levels and identities, and the inner root's exit doesn't restore them. The slots are restored; the logger state is not.
 
@@ -469,7 +469,7 @@ The teardown order is a separate gap:
 **Classification:** User-directed
 **Raised-by:** systems-architect
 **visibility:** presented
-**disposition:** pending
+**disposition:** applied
 
 **Why-it-matters:** `create_core`'s second-instance guard and `run_forever()`'s new check both read the instance slot, independently. A root started outside `create_core` gets "the slot isn't this root". So does a root started while another root is current, but the message doesn't tell that user that two live roots are unsupported. This guard is the ledger's only replacement for the isolation the ContextVars provided.
 
