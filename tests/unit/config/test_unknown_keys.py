@@ -1,5 +1,6 @@
 """Explicit locations that don't exist, keys that match no setting, ``config_dir`` set in a file, and reloads."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -271,6 +272,20 @@ class TestAccepted:
     )
     def test_process_env(self, cfg: Path, env: dict[str, str]) -> None:
         load(cfg, env=env)
+
+    @pytest.mark.parametrize("source", ["env", "dotenv"])
+    def test_app_definition_json_is_loaded(self, cfg: Path, source: str) -> None:
+        """``HASSETTE__APPS__<KEY>='{...}'`` defines the app, like the ``__FILENAME`` and whole-group forms."""
+        app = {"filename": "a.py", "class_name": "A", "config": {"instance_name": "a"}}
+        value = json.dumps(app)
+        if source == "env":
+            config = load(cfg, env={"HASSETTE__APPS__MY_APP": value})
+        else:
+            config = load(cfg, dotenv=f"HASSETTE__APPS__MY_APP='{value}'\n")
+
+        assert config.apps.apps == {"my_app": app}
+        config.set_validated_app_manifests()
+        assert config.apps.manifests["my_app"].class_name == "A"
 
     def test_unprefixed_dotenv_keys_are_ignored(self, cfg: Path) -> None:
         load(cfg, dotenv="MY_APP_SECRET=1\n")

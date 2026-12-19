@@ -5,6 +5,7 @@ Each class groups a logical subset of configuration fields. All inherit
 initialises them as sub-models, not independent settings roots.
 """
 
+import json
 import math
 import os
 from functools import partial
@@ -28,7 +29,12 @@ from pydantic.json_schema import SkipJsonSchema
 
 from hassette.config.build import default_apps_dir
 from hassette.config.classes import AppManifest, ExcludeExtrasMixin
-from hassette.config.helpers import DEFAULT_LOG_LEVEL, coerce_log_level, log_level_default_factory
+from hassette.config.helpers import (
+    DEFAULT_LOG_LEVEL,
+    coerce_log_level,
+    is_json_object,
+    log_level_default_factory,
+)
 from hassette.logging_ import RESERVED_EXTRA_LOGGER_NAMES, LogFormat
 from hassette.types.enums import BlockingIOBehavior
 from hassette.types.types import RawAppDict
@@ -533,7 +539,7 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
     @model_validator(mode="before")
     @classmethod
     def extract_app_definitions(cls, data: Any) -> Any:
-        """Separate app-definition dicts from known config fields."""
+        """Separate app definitions (dicts, or JSON-object strings from env vars) from known config fields."""
         if not isinstance(data, dict):
             return data
         data = dict(data)
@@ -555,8 +561,13 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
                         f"Rename the app in your configuration."
                     )
                 continue
-            if isinstance(data[key], dict):
-                app_defs[key] = data.pop(key)
+            value = data[key]
+            # An env var (process or .env) defines a whole app as one JSON object: HASSETTE__APPS__<KEY>='{...}'
+            if isinstance(value, str) and is_json_object(value):
+                value = json.loads(value)
+            if isinstance(value, dict):
+                del data[key]
+                app_defs[key] = value
         if app_defs:
             data["apps"] = app_defs
         return data

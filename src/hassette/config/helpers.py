@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from collections.abc import Iterable
@@ -119,3 +120,13 @@ def log_level_default_factory(data: dict[str, LogLevel | None]) -> LogLevel:
         The determined log level.
     """
     return coerce_log_level(data.get("log_level"), DEFAULT_LOG_LEVEL)
+
+
+def is_json_object(value: str | None) -> bool:
+    """Return whether `value` parses as JSON to an object (dict); empty or invalid JSON returns False."""
+    if not value:
+        return False
+    try:
+        return isinstance(json.loads(value), dict)
+    except ValueError:
+        return False
