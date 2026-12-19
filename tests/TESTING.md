@@ -1,28 +1,30 @@
 # Test Infrastructure Guide
 
-## Harness Builder API
+## The Harness
 
-`HassetteHarness` provides a fluent builder for composing test environments. Dependencies are resolved automatically at startup.
+`HassetteHarness` builds a whole `Hassette` root when it starts, makes it the current root until it stops, starts the
+tree through production's startup waves, and stops it through production's shutdown (spec 179). Doubles replace only
+the services that touch the outside world: the websocket (reports a connection), `ApiResource` (offline: reads answer
+empty, writes raise `OfflineHomeAssistantError`), the database and command executor (persist nothing), the web API
+service (no port bound), and the file and web-UI watchers. The doubles live in `src/hassette/testing/_harness_resources.py`.
 
 ```python
 from hassette.testing import HassetteHarness
 
-# Builder chains — bus and scheduler are auto-added because state_proxy depends on both
-async with HassetteHarness(config).with_state_proxy() as harness:
-    hassette = harness.hassette
+async with HassetteHarness(config) as harness:
+    hassette = harness.hassette  # raises HarnessNotStartedError before start()
 ```
 
-### Available components
+Two builders swap a double back for the real service:
 
-| Method                   | Component                            | Auto-pulls                        |
-| ------------------------ | ------------------------------------ | --------------------------------- |
-| `.with_bus()`            | Event bus + BusService               | —                                 |
-| `.with_scheduler()`      | SchedulerService + Scheduler         | —                                 |
-| `.with_api_mock()`       | Mock HTTP server + ApiResource + Api | —                                 |
-| `.with_state_proxy()`    | StateProxy                           | `bus`, `scheduler`                |
-| `.with_state_registry()` | STATE_REGISTRY + TYPE_REGISTRY       | —                                 |
-| `.with_file_watcher()`   | FileWatcherService                   | —                                 |
-| `.with_app_handler()`    | AppHandler                           | `bus`, `scheduler`, `state_proxy` |
+| Method                 | Effect                                                         |
+| ---------------------- | -------------------------------------------------------------- |
+| `.with_api_mock()`     | Real `ApiResource` against a local `SimpleTestServer` (`harness.api_mock`) |
+| `.with_file_watcher()` | Real `FileWatcherService`                                      |
+
+A test that needs another real service (the database, say) builds its root with the production factory method by
+patching the `HarnessHassette._build_*` override for the duration of `start()`; see
+`tests/integration/test_apps_selective_restart.py`.
 
 ## Choosing a Mock Strategy
 
@@ -43,9 +45,9 @@ Use when you need real event delivery, scheduling, or state propagation:
 ```python
 from hassette.testing import HassetteHarness
 
-async with HassetteHarness(config).with_bus().with_scheduler() as harness:
+async with HassetteHarness(config) as harness:
     hassette = harness.hassette
-    # Real bus, real scheduler — events flow end-to-end
+    # Real bus, real scheduler, real state proxy — events flow end-to-end
 ```
 
 ### `create_hassette_stub()` — MagicMock stub
@@ -125,21 +127,19 @@ async def cleanup_harness(request: pytest.FixtureRequest) -> None:
 Function-scoped fixtures (`hassette_with_app_handler_custom_config`) are
 excluded — they are recreated fresh for each test, so no cleanup is needed.
 
-`HassetteHarness.reset()` resets each active component independently:
+`HassetteHarness.reset()` resets each service independently:
 
 | Component      | Reset action                                              |
 | -------------- | --------------------------------------------------------- |
-| `app_handler`  | Stop/clear/re-bootstrap cycle via `reset_app_handler()`   |
 | `integration`  | Committed entities/owners cleared, entity revision zeroed via `reset_integration()`; runs before `app_handler` so re-bootstrapped apps commit onto a clean service |
+| `app_handler`  | Stop/clear/re-bootstrap cycle via `reset_app_handler()`, when the config has apps |
 | `state_proxy`  | Full shutdown/initialize cycle via `reset_state_proxy()`  |
 | `bus`          | All listeners removed via `remove_all_listeners()`        |
 | `scheduler`    | All jobs removed via `remove_all_jobs()`                  |
-| `api_mock`     | Expectations cleared via `SimpleTestServer.reset()`       |
+| `api_mock`     | Expectations cleared via `SimpleTestServer.reset()`, under `with_api_mock()` |
 
 Bus and Scheduler are siblings of StateProxy — not children of it. Resetting
-StateProxy does not clear bus listeners or scheduler jobs, so each component is
-always reset explicitly when active. The cost is negligible (one
-`remove_all_listeners()` + one `_remove_all_jobs()` call per test at most).
+StateProxy does not clear bus listeners or scheduler jobs, so each is reset explicitly.
 
 Reset functions are defined in `src/hassette/testing/_reset.py`.
 

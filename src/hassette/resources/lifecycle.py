@@ -463,8 +463,7 @@ def create_lifecycle_task(coro: "Coroutine[Any, Any, Any]", *, name: str) -> asy
 
     ``shutdown_batch()`` (operations.py) and ``gather_all()`` (core/app_lifecycle_instances.py) use it for
     each child shutdown they gather: those run after the parent's task-cancel stage, and a task arriving in
-    a bucket whose stage has finished is logged with a WARNING and, when that bucket came from the task's own
-    context, cancelled before it runs (``TaskBucket.add``).
+    a bucket whose stage has finished is logged with a WARNING and cancelled before it runs (``TaskBucket.add``).
     """
     loop = asyncio.get_running_loop()
     return asyncio.Task(coro, loop=loop, name=name)

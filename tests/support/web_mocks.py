@@ -430,7 +430,6 @@ def create_mock_runtime_query_service(
     svc._flush_scheduled = False
     svc.task_bucket = make_closing_task_bucket()
     svc.logger = MagicMock()
-    mock_hassette._runtime_query_service = svc
     mock_hassette.runtime_query_service = svc
     return svc
 

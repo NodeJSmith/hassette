@@ -24,6 +24,7 @@ from hassette.resources.base import Resource
 from hassette.resources.lifecycle import start
 from hassette.resources.service import Service
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome
+from hassette.task_bucket import install_loop_hooks
 from hassette.task_bucket.task_bucket import make_exception_handler
 from hassette.testing import wait_for
 from hassette.types.enums import ResourceRole
@@ -574,10 +575,11 @@ async def test_hook_awaiting_another_resources_initialize(hassette, sink, logs) 
 async def test_initialize_spawned_into_a_task_bucket(hassette, sink, logs) -> None:
     """A spawned ``initialize()`` nobody awaits reaches the bucket's exception handler as the type: one WARNING."""
     loop = asyncio.get_running_loop()
+    install_loop_hooks(loop)  # spawn() admits its task to the bucket through the loop's task factory
     owner = ConcreteResource(hassette)
     other = FailingHookResource(hassette)
     previous = loop.get_exception_handler()
-    loop.set_exception_handler(make_exception_handler(owner.task_bucket, previous))
+    loop.set_exception_handler(make_exception_handler(previous))
     try:
         task = owner.task_bucket.spawn(other.initialize(), name="spawned-initialize")
         await asyncio.wait([task])

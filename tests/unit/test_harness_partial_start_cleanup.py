@@ -1,35 +1,26 @@
-"""A harness whose startup fails partway must restore the process-global state it already changed (#4259).
+"""A harness's root is current only between start and stop, and a failed start restores the previous root (#4259).
 
-``HassetteHarness.start()`` swaps the loop's task factory and (for a bare harness) sets
-``HASSETTE_INSTANCE`` before it waits for readiness. When that wait fails,
-both ``AppTestHarness`` and a bare ``async with HassetteHarness(...)`` must still undo it, or the leak
-breaks later tests on the same worker.
-
-The failure comes from the HA API boundary: the fake API's state fetch raises, so StateProxy never
-reaches its initial state capability after every child (bus, scheduler, state proxy) has really
-started. That is the partial start the cleanup has to survive. On a loaded runner the shortened
-readiness timeout can instead expire while the children are still finishing startup; that is an
-equally partial start, so either timeout satisfies the tests.
+``HassetteHarness.start()`` makes its freshly built root current before it starts the tree and waits for the initial
+state capability. When that fails, both ``AppTestHarness`` and a bare ``async with HassetteHarness(...)`` must still
+restore the previous root, or the leak breaks later tests on the same worker (spec 179 D1, D5).
 """
 
 import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from hassette import context
 from hassette.app import App
-from hassette.core.bus_service import BusService
+from hassette.core.session_manager import SessionManager
+from hassette.core.state_proxy import StateProxy
+from hassette.exceptions import FatalError
 from hassette.testing import AppTestHarness, HassetteHarness, make_test_config
-from hassette.testing._harness_support import Timeouts
+from hassette.testing._harness_resources import HarnessHassette
 from hassette.testing.build_harness import build_harness
-from tests.support.task_buckets import LoopHooks
-
-# Long enough for real children to start on a slow CI runner, short enough to keep the test quick.
-READINESS_TIMEOUT_SECONDS = 1.0
 
 
 class _PartialStartApp(App):
@@ -37,66 +28,71 @@ class _PartialStartApp(App):
 
 
 @contextmanager
-def _ha_state_fetch_fails() -> Iterator[None]:
-    """Make the harness's fake HA API fail every state fetch, so initial-state readiness times out."""
-    original = HassetteHarness._install_default_mocks
-
-    def install_failing_api(self: HassetteHarness) -> None:
-        original(self)
-        self.hassette._api.get_states_raw.side_effect = ConnectionError("Home Assistant unreachable")  # pyright: ignore[reportOptionalMemberAccess, reportAttributeAccessIssue]
-
+def _initial_state_never_arrives() -> Iterator[None]:
+    """Start the whole tree, then fail the wait for StateProxy's initial state capability: a partial start."""
     with (
-        patch.object(HassetteHarness, "_install_default_mocks", install_failing_api),
-        patch.object(Timeouts, "WAIT_FOR_READY", READINESS_TIMEOUT_SECONDS),
-        pytest.raises(TimeoutError, match=r"initial state capability|did not become ready"),
+        patch.object(StateProxy, "wait_initial_state_capability", AsyncMock(return_value=False)),
+        pytest.raises(TimeoutError, match="initial state capability"),
     ):
         yield
 
 
-def _global_state() -> tuple[object, object]:
-    return (
-        asyncio.get_running_loop().get_task_factory(),
-        context.HASSETTE_INSTANCE.get(None),
-    )
+@contextmanager
+def _session_tracking_fails() -> Iterator[None]:
+    """Fail startup right after the database wave, before the bus's wave starts."""
+    with (
+        patch.object(SessionManager, "create_session", AsyncMock(side_effect=RuntimeError("no session row"))),
+        pytest.raises(FatalError, match="session tracking"),
+    ):
+        yield
 
 
-async def test_app_harness_restores_globals_when_start_fails(tmp_path: Path) -> None:
-    before = _global_state()
+async def test_app_harness_restores_the_previous_root_when_start_fails(tmp_path: Path) -> None:
+    before = context.try_get_hassette()
 
-    with _ha_state_fetch_fails():
+    with _initial_state_never_arrives():
         async with AppTestHarness(_PartialStartApp, config={}, tmp_path=tmp_path):
             pytest.fail("harness should not have started")
 
-    assert _global_state() == before
+    assert context.try_get_hassette() is before
 
 
-async def test_bare_harness_restores_globals_when_start_fails(tmp_path: Path) -> None:
-    before = _global_state()
+async def test_bare_harness_restores_the_previous_root_when_start_fails(tmp_path: Path) -> None:
+    before = context.try_get_hassette()
     harness = HassetteHarness(make_test_config(data_dir=tmp_path))
 
-    with _ha_state_fetch_fails():
+    with _initial_state_never_arrives():
         async with harness:
             pytest.fail("harness should not have started")
 
-    assert _global_state() == before
+    assert context.try_get_hassette() is before
+
+
+async def test_the_root_is_current_only_between_start_and_stop(tmp_path: Path) -> None:
+    before = context.try_get_hassette()
+
+    async with HassetteHarness(make_test_config(data_dir=tmp_path)) as harness:
+        assert context.get_hassette() is harness.hassette
+
+    assert context.try_get_hassette() is before
+
+
+async def test_a_nested_harness_hands_the_outer_root_back_when_it_stops(tmp_path: Path) -> None:
+    async with HassetteHarness(make_test_config(data_dir=tmp_path / "outer")) as outer:
+        async with HassetteHarness(make_test_config(data_dir=tmp_path / "inner")) as inner:
+            assert context.get_hassette() is inner.hassette
+        assert context.get_hassette() is outer.hassette
 
 
 async def test_harness_closes_event_channel_when_bus_never_started(tmp_path: Path) -> None:
     """A start that fails before the bus enters its drain loop leaves no event channel open.
 
-    The bus has taken no receive clone yet, so the harness's teardown closing the channel's own pair
-    is all that's needed. This replaces the child startup wait to fail before any child runs: a
-    readiness timeout that lands ahead of the bus is too timing-dependent to produce from a boundary.
+    The bus has taken no receive clone yet, so the failed startup closing the channel's own pair is all that's
+    needed.
     """
     harness = HassetteHarness(make_test_config(data_dir=tmp_path))
 
-    async def fail_before_children_start(*_args: object, **_kwargs: object) -> None:
-        raise TimeoutError("children never became ready")
-
-    with (
-        patch("hassette.testing._harness.start_children_and_wait", fail_before_children_start),
-        pytest.raises(TimeoutError, match="never became ready"),
-    ):
+    with _session_tracking_fails():
         async with harness:
             pytest.fail("harness should not have started")
 
@@ -105,61 +101,42 @@ async def test_harness_closes_event_channel_when_bus_never_started(tmp_path: Pat
     assert harness.hassette.bus_service.is_dispatch_idle
 
 
-async def test_overlapping_harnesses_leave_the_live_ones_loop_hooks_in_place(tmp_path: Path) -> None:
-    """A harness stopping while a later one on its loop still runs leaves that one's loop hooks installed.
-
-    Otherwise the later harness would stop collecting its unretrieved task failures.
-    """
+async def test_loop_hooks_stay_installed_and_are_not_wrapped_again(tmp_path: Path) -> None:
+    """The loop hooks name no root, so a stopped harness leaves them in place and the next one reuses them (D4)."""
     loop = asyncio.get_running_loop()
-    before = LoopHooks.capture(loop)
-    first = HassetteHarness(make_test_config(data_dir=tmp_path / "first"))
-    second = HassetteHarness(make_test_config(data_dir=tmp_path / "second"))
-    first_stopped = False
 
-    try:
-        await first.start()
-        try:
-            await second.start()
-            second_factory, second_handler = loop.get_task_factory(), loop.get_exception_handler()
-            await first.stop()
-            first_stopped = True
+    async with HassetteHarness(make_test_config(data_dir=tmp_path / "first")):
+        factory, handler = loop.get_task_factory(), loop.get_exception_handler()
 
-            assert loop.get_task_factory() is second_factory
-            assert loop.get_exception_handler() is second_handler
-        finally:
-            await second.stop()
-            if not first_stopped:
-                await first.stop()
-    finally:
-        # second.stop() puts back the stopped first harness's hooks; overlapping (non-nested) harnesses
-        # aren't supported, so put the loop's own hooks back.
-        before.restore(loop)
+    assert loop.get_task_factory() is factory
+    assert loop.get_exception_handler() is handler
+
+    async with HassetteHarness(make_test_config(data_dir=tmp_path / "second")):
+        assert loop.get_task_factory() is factory
+        assert loop.get_exception_handler() is handler
 
 
 async def test_startup_failure_survives_a_teardown_failure(tmp_path: Path) -> None:
     """A teardown failure after a failed start is a note on the startup failure, not a replacement for it (#4692)."""
-    before = _global_state()
+    before = context.try_get_hassette()
     harness = HassetteHarness(make_test_config(data_dir=tmp_path))
-    real_shutdown = BusService.shutdown
+    real_shutdown = HarnessHassette.shutdown
 
-    async def fail_before_children_start(*_args: object, **_kwargs: object) -> None:
-        raise TimeoutError("children never became ready")
-
-    async def shutdown_then_fail(self: BusService) -> None:
+    async def shutdown_then_fail(self: HarnessHassette) -> None:
         await real_shutdown(self)
-        raise RuntimeError("bus shutdown blew up")
+        raise RuntimeError("root shutdown blew up")
 
     with (
-        patch("hassette.testing._harness.start_children_and_wait", fail_before_children_start),
-        patch.object(BusService, "shutdown", shutdown_then_fail),
-        pytest.raises(TimeoutError, match="never became ready") as exc_info,
+        patch.object(HarnessHassette, "shutdown", shutdown_then_fail),
+        patch.object(StateProxy, "wait_initial_state_capability", AsyncMock(return_value=False)),
+        pytest.raises(TimeoutError, match="initial state capability") as exc_info,
     ):
         async with harness:
             pytest.fail("harness should not have started")
 
     notes = getattr(exc_info.value, "__notes__", [])
-    assert any("teardown also failed" in note and "bus shutdown blew up" in note for note in notes)
-    assert _global_state() == before
+    assert any("teardown also failed" in note and "root shutdown blew up" in note for note in notes)
+    assert context.try_get_hassette() is before
 
 
 async def test_build_harness_reloads_config_when_stop_fails(tmp_path: Path) -> None:

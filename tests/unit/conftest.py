@@ -57,7 +57,6 @@ from tests.support.mock_hassette import make_mock_hassette
 from tests.support.web_mocks import configure_ready_websocket_mock
 
 if TYPE_CHECKING:
-    from contextvars import Token
 
     from hassette import Hassette
 
@@ -156,7 +155,6 @@ def make_api() -> Api:
     proxy = StateProxy(make_mock_hassette(sealed=False), parent=None)
     proxy._cache_freshness = StateCacheFreshness.FRESH
     hassette_mock.state_proxy = proxy
-    hassette_mock.try_state_proxy = MagicMock(return_value=proxy)
 
     api = Api.__new__(Api)
     api.hassette = hassette_mock
@@ -273,37 +271,34 @@ def awaited_kwargs(method: object) -> Mapping[str, Any]:
 
 def make_domain_entity(
     api: Api, *, entity_id: str, state: str, entity_cls: type[EntityT], state_cls: type[StateModelT]
-) -> "tuple[EntityT, Token[Hassette]]":
-    """Create a domain entity wired to the given api via HASSETTE_INSTANCE context.
+) -> "tuple[EntityT, Hassette]":
+    """Create a domain entity and a stand-in root whose ``api`` is the given one.
 
-    The caller resets the returned token, normally by wrapping the result in ``entity_session``.
+    The entity resolves its api through the current root, so wrap the pair in ``entity_session``, which makes the
+    stand-in current.
     """
     hassette_mock = MagicMock()
     hassette_mock.api = api
-    token = context.HASSETTE_INSTANCE.set(hassette_mock)
 
     entity_state = state_cls.model_validate({"entity_id": entity_id, "state": state, "attributes": {}, "context": {}})
     entity = entity_cls(state=entity_state)
-    return entity, token
+    return entity, hassette_mock
 
 
-def make_light_entity(api: Api) -> "tuple[LightEntity, Token[Hassette]]":
-    """Create a ``light.kitchen`` LightEntity wired to the given api via HASSETTE_INSTANCE context."""
+def make_light_entity(api: Api) -> "tuple[LightEntity, Hassette]":
+    """Create a ``light.kitchen`` LightEntity and a stand-in root whose ``api`` is the given one."""
     return make_domain_entity(api, entity_id="light.kitchen", state="off", entity_cls=LightEntity, state_cls=LightState)
 
 
 @contextmanager
-def entity_session(entity_and_token: "tuple[EntityT, Token[Hassette]]") -> Iterator[EntityT]:
-    """Yield the entity from a (entity, token) pair and reset the context var on exit.
+def entity_session(entity_and_root: "tuple[EntityT, Hassette]") -> Iterator[EntityT]:
+    """Yield the entity from a (entity, root) pair with the stand-in root current, restoring the previous on exit.
 
-    Wraps the output of make_domain_entity / make_light_entity so tests don't repeat
-    the try/finally reset boilerplate.
+    Wraps the output of make_domain_entity / make_light_entity.
     """
-    entity, token = entity_and_token
-    try:
+    entity, root = entity_and_root
+    with context.use_hassette(lambda: root):
         yield entity
-    finally:
-        context.HASSETTE_INSTANCE.reset(token)
 
 
 def own_members(cls: type) -> dict[str, object]:

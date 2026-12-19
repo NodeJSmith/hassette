@@ -380,21 +380,8 @@ class RuntimeQueryService(Resource):
         return sorted(self.hassette.app_handler.registry.only_apps)
 
     def is_bootstrap_released(self) -> bool:
-        """Return whether app bootstrap has been released, tolerating an unwired coordinator.
-
-        ``app_bootstrap_coordinator`` is a lazily-wired ``Hassette`` attribute, like
-        ``app_handler``/``websocket_service``/``state_proxy`` elsewhere in this class — reading it
-        before it's wired (or after teardown) raises ``AttributeError``/``RuntimeError``. Shared by
-        both ``get_system_status()`` and ``collect_boot_issues()`` so the tolerance lives in one place.
-
-        Returns:
-            True when the bootstrap latch is open. False when the latch is closed or the
-            coordinator is not reachable.
-        """
-        try:
-            return self.hassette.app_bootstrap_coordinator.is_released()
-        except (AttributeError, RuntimeError):
-            return False
+        """Return whether the app bootstrap latch is open."""
+        return self.hassette.app_bootstrap_coordinator.is_released()
 
     def get_system_status(self) -> SystemStatusResponse:
         """Build the system status snapshot from in-memory state.

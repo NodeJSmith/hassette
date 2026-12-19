@@ -23,9 +23,8 @@ class SensorApp(App[SensorConfig]):
 
 
 async def test_cleanup_on_aenter_failure():
-    """If __aenter__ fails partway through, exit stack unwinds (no leaked ContextVar state)."""
-    # Capture the ContextVar state before
-    before = context.HASSETTE_INSTANCE.get(None)
+    """If __aenter__ fails partway through, the previous root is current again."""
+    before = context.try_get_hassette()
 
     class BrokenApp(App[SensorConfig]):
         async def on_initialize(self) -> None:
@@ -35,9 +34,8 @@ async def test_cleanup_on_aenter_failure():
         async with AppTestHarness(BrokenApp, config={"instance_name": "broken_app"}):
             pass  # Should not reach here
 
-    # ContextVar should be reset to its pre-test state
-    after = context.HASSETTE_INSTANCE.get(None)
-    assert after is before, f"ContextVar leaked: before={before!r}, after={after!r}"
+    after = context.try_get_hassette()
+    assert after is before, f"Root leaked: before={before!r}, after={after!r}"
 
 
 class InitFailureError(Exception):
@@ -127,14 +125,14 @@ async def test_initialize_hang_still_times_out(monkeypatch: pytest.MonkeyPatch):
 async def test_teardown_failure_does_not_mask_startup_failure(monkeypatch: pytest.MonkeyPatch):
     """A teardown step that raises after a failed startup becomes a note on the startup failure, not its replacement."""
     add_failing_teardown_step(monkeypatch)
-    before = context.HASSETTE_INSTANCE.get(None)
+    before = context.try_get_hassette()
 
     with pytest.raises(InitFailureError) as exc_info:
         async with AppTestHarness(InitFailsApp, config={"instance_name": "init_fails"}):
             pass
 
     assert any("OSError: teardown broke" in n for n in exc_info.value.__notes__), exc_info.value.__notes__
-    assert context.HASSETTE_INSTANCE.get(None) is before
+    assert context.try_get_hassette() is before
 
 
 async def test_teardown_failure_does_not_mask_test_body_failure(monkeypatch: pytest.MonkeyPatch):

@@ -11,9 +11,12 @@ context fallback? A weak mapping would be empty by the time the handler runs for
 
 ## Late Arrivals
 Does `TaskBucket.add()` still log a WARNING for a task arriving after `mark_shutdown_stage_finished()`, and call
-`task.cancel()` on it unless it is the task factory's no-context fallback admission (`fallback=True`), so the
-body of a task its own context chose never runs? It must not raise (code that creates a task during teardown
-can't handle an exception). Cancel only where a restart can happen: nothing sweeps late tasks later, and a running
-one could overlap the owner's restart. The root bucket never restarts in-process, so a fallback arrival there only
-warns; cancelling it would hand library tasks created at exit (uvicorn, anyio, aiohttp) an unasked-for
-`CancelledError`. `reset_for_restart()` only clears the flag.
+`task.cancel()` on it, so the body of a late task never runs? It must not raise (code that creates a task during
+teardown can't handle an exception). Nothing sweeps late tasks later, and a running one could overlap the owner's
+restart. `reset_for_restart()` only clears the flag.
+
+## Root-Agnostic Loop Hooks
+Do `make_task_factory` and `make_exception_handler` still name no `Hassette` (spec 179 D4)? The factory admits a
+task only when its context names a bucket and otherwise defers to the factory it wraps; the handler reports only a
+task with an owning bucket and otherwise defers to the handler it wraps. A hook that looked up "the current root"
+would follow the globals' lifetime, not the running root's, and `install_loop_hooks` never removes them.

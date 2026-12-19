@@ -1,8 +1,7 @@
 """Tests for contextvar propagation through TaskBucket.run_in_thread.
 
 Covers:
-- HASSETTE_INSTANCE is visible in the worker thread.
-- HASSETTE_CONFIG is visible in the worker thread.
+- The current root is visible in the worker thread.
 - CURRENT_BUCKET is visible in the worker thread.
 - CURRENT_EXECUTION_ID is visible in the worker thread.
 - SYNC_WORKER_HANDLE still works after the context-propagation change.
@@ -22,14 +21,8 @@ from tests.support.mock_hassette import make_mock_hassette
 
 @pytest.fixture
 def hassette_mock() -> Iterator[AsyncMock]:
-    hassette = make_mock_hassette()
-    token = ctx.HASSETTE_INSTANCE.set(hassette)
-    config_token = ctx.HASSETTE_CONFIG.set(hassette.config)
-    try:
+    with ctx.use_hassette(make_mock_hassette) as hassette:
         yield hassette
-    finally:
-        ctx.HASSETTE_CONFIG.reset(config_token)
-        ctx.HASSETTE_INSTANCE.reset(token)
 
 
 @pytest.fixture
@@ -48,19 +41,6 @@ async def test_hassette_instance_visible_in_worker(hassette_mock: AsyncMock, buc
 
     assert len(captured) == 1
     assert captured[0] is hassette_mock
-
-
-async def test_hassette_config_visible_in_worker(hassette_mock: AsyncMock, bucket: TaskBucket) -> None:
-    """get_hassette_config() returns the correct config inside run_in_thread."""
-    captured: list[object] = []
-
-    def read_config() -> None:
-        captured.append(ctx.get_hassette_config())
-
-    await bucket.run_in_thread(read_config)
-
-    assert len(captured) == 1
-    assert captured[0] is hassette_mock.config
 
 
 async def test_current_bucket_visible_in_worker(bucket: TaskBucket) -> None:

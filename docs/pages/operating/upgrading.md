@@ -92,6 +92,24 @@ hassette run --config-dir ~/.config/hassette/v0
 
 Docker users don't need to set `data_dir`. The image sets `HASSETTE__DATA_DIR=/data`, so the data path stays `/data` across major versions. Before a major upgrade, back up whatever is mounted at `/data`. In the compose file from [Docker Setup](../getting-started/docker/index.md), that is the `data` volume.
 
+## Building Hassette in One Step
+
+This applies when upgrading from 0.70 or earlier, if you embed Hassette in your own program or test with `hassette.testing`. `hassette run` and app code need no changes.
+
+**Embedding.** `Hassette(config)` now builds the whole service tree, and `wire_services()` is gone. Build and run the root through `create_core()`, which is now a context manager that makes the root current for the block:
+
+```python
+--8<-- "pages/operating/snippets/embed_create_core.py"
+```
+
+`run_forever()` raises `RootNotCurrentError` when its root isn't the current one, and the error names which cause it hit: no root is current, or another one is. The current root is one process-wide slot. `HASSETTE_INSTANCE`, `HASSETTE_CONFIG`, `use_hassette_config()`, `set_global_hassette()` and `get_hassette_config()` are gone. Read the root with `context.get_hassette()` and its config with `context.get_hassette().config`, and make a root current with `context.use_hassette(build)`.
+
+**Shutdown budget.** The command executor now stops in the final shutdown stage, after everything that submits work to it. That stage's fixed budget grew to 25 seconds, so `total_shutdown_timeout_seconds` must now be greater than 25.
+
+**`HassetteHarness`.** The harness builds a fresh root when it starts, starts every service through the same startup waves as `hassette run`, and stops it through the same shutdown. `harness.hassette` raises `HarnessNotStartedError` before `start()`. Delete the component builders (`with_bus()`, `with_scheduler()`, `with_state_proxy()`, `with_state_registry()`, `with_app_handler()` and the rest): every service is always there. `with_api_mock()` and `with_file_watcher()` remain. Pass a failure sink as `HassetteHarness(config, failure_sink=...)` instead of setting `harness.hassette.failure_sink`. Services that would reach Home Assistant are offline doubles: reads answer empty, and a write through the root `Api` raises `OfflineHomeAssistantError`.
+
+**`mock_executor`.** `harness.mock_executor` is now a `HarnessCommandExecutor` that the bus and the scheduler share, so its `execute` call count includes listener invocations as well as job runs. It has no object-level `reset_mock()`; reset the individual method you assert on, such as `harness.mock_executor.execute.reset_mock()`.
+
 ## App Cache Renamed to App Store
 
 This applies when upgrading from 0.68 or earlier. The app cache is now the [app store](../core-concepts/store/index.md). It stores values as JSON instead of pickling them, and it starts empty.

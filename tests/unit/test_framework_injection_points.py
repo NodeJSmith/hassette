@@ -1,7 +1,7 @@
 """Unit tests for framework injection points added for AppTestHarness.
 
 Tests targeted changes to core framework classes:
-1. context.set_global_hassette() returns Token[Hassette] | None
+1. HassetteHarness.stop() restores the previous root even when teardown raises
 2. App api_factory constructor parameter controls which Api subclass is created
 3. HassetteHarness.seed_state() acquires write lock with timeout and inserts state
 4. TaskBucket exception recorder list — install/uninstall semantics
@@ -12,23 +12,16 @@ import contextlib
 import gc
 import threading
 import weakref
-from contextvars import ContextVar, Token
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import ClassVar
 from unittest.mock import Mock, patch
 
 import pytest
-from fair_async_rlock import FairAsyncRLock
 
 import hassette.context as ctx_module
-import tests.unit.test_framework_injection_points as _this_module
 from hassette.api import Api
 from hassette.app import App, AppConfig
-from hassette.context import (
-    HASSETTE_INSTANCE as HASSETTE_INSTANCE,
-)
-from hassette.context import set_global_hassette
-from hassette.core.state_proxy import StateProxy
 from hassette.events import HassContextDict, HassStateDict
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
@@ -59,122 +52,39 @@ def build_mock_hassette():
     return hassette
 
 
-@pytest.fixture(autouse=False)
-def clean_hassette_context():
-    """Temporarily replace HASSETTE_INSTANCE with a fresh placeholder for tests.
+class TestHarnessTeardownRestoresTheRootOnError:
+    """Harness teardown restores the previous root even when teardown raises.
 
-    Since ContextVar has no way to "unset" once set, we use a module-level
-    patch approach: monkeypatch hassette.context to use temporary ContextVars
-    so tests run against a clean slate.
-    """
-    # Replace the module-level ContextVars with fresh ones
-    _orig_instance = ctx_module.HASSETTE_INSTANCE
-    _orig_location = ctx_module.HASSETTE_SET_LOCATION
-
-    _fresh_instance: ContextVar = ContextVar("HASSETTE_INSTANCE")
-    _fresh_location: ContextVar = ContextVar("HASSETTE_SET_LOCATION", default=None)
-
-    ctx_module.HASSETTE_INSTANCE = _fresh_instance  # pyright: ignore[reportAttributeAccessIssue]
-    ctx_module.HASSETTE_SET_LOCATION = _fresh_location  # pyright: ignore[reportAttributeAccessIssue]
-
-    # Also patch the name imported in the test module itself
-    _orig_test_instance = _this_module.HASSETTE_INSTANCE
-    _this_module.HASSETTE_INSTANCE = _fresh_instance  # pyright: ignore[reportAttributeAccessIssue]
-
-    yield _fresh_instance
-
-    # Restore originals
-    ctx_module.HASSETTE_INSTANCE = _orig_instance  # pyright: ignore[reportAttributeAccessIssue]
-    ctx_module.HASSETTE_SET_LOCATION = _orig_location  # pyright: ignore[reportAttributeAccessIssue]
-    _this_module.HASSETTE_INSTANCE = _orig_test_instance  # pyright: ignore[reportAttributeAccessIssue]
-
-
-class TestSetGlobalHassetteReturnsToken:
-    """set_global_hassette() returns a Token[Hassette] so callers can reset it."""
-
-    def test_returns_token_on_first_set(self, clean_hassette_context) -> None:
-        """Calling set_global_hassette with a new instance returns a Token."""
-        hassette = build_mock_hassette()
-        fresh_instance = clean_hassette_context  # the fresh ContextVar
-
-        result = set_global_hassette(hassette)
-
-        assert result is not None
-        assert isinstance(result, Token)
-
-        # Clean up: reset the ContextVar using the returned token
-        fresh_instance.reset(result)
-
-    def test_returned_token_can_reset_contextvar(self, clean_hassette_context) -> None:
-        """The returned token restores the ContextVar to its pre-set state."""
-        hassette = build_mock_hassette()
-        fresh_instance = clean_hassette_context
-
-        token = set_global_hassette(hassette)
-        assert token is not None
-
-        # After setting, the ContextVar holds hassette
-        assert fresh_instance.get(None) is hassette
-
-        # Resetting with the token clears the ContextVar
-        fresh_instance.reset(token)
-        assert fresh_instance.get(None) is None
-
-    def test_same_instance_returns_none(self, clean_hassette_context) -> None:
-        """When the same instance is already set, returns None (early-return path)."""
-        hassette = build_mock_hassette()
-        fresh_instance = clean_hassette_context
-
-        first_token = set_global_hassette(hassette)
-        assert first_token is not None
-
-        # Setting the same instance again returns None
-        second_result = set_global_hassette(hassette)
-        assert second_result is None
-
-        # Clean up
-        fresh_instance.reset(first_token)
-
-
-class TestHarnessTeardownClearsSingletonOnError:
-    """Harness teardown clears the global Hassette singleton even when teardown raises.
-
-    Regression for #1059. An exception escaping ``HassetteHarness.stop()`` before the contextvar
-    reset leaks HASSETTE_INSTANCE, so every later test sharing the process fails with "Hassette
-    instance is already set". The reset must run in a ``finally`` so it survives any escape.
+    Regression for #1059. An exception escaping ``HassetteHarness.stop()`` before the restore would leave a stopped
+    root current for every later test sharing the process. The restore runs in a ``finally``, so it survives any
+    escape.
     """
 
-    async def test_singleton_reset_runs_when_teardown_raises(
-        self, tmp_path: Path, clean_hassette_context, monkeypatch: pytest.MonkeyPatch
+    async def test_previous_root_is_restored_when_teardown_raises(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        fresh_instance = clean_hassette_context  # the isolated HASSETTE_INSTANCE ContextVar
-
-        config = make_test_config(data_dir=tmp_path)
-        harness = HassetteHarness(config)
+        before = ctx_module.try_get_hassette()
+        harness = HassetteHarness(make_test_config(data_dir=tmp_path))
 
         await harness.start()
-        # The harness set the global singleton on the isolated contextvar.
-        assert fresh_instance.get(None) is harness.hassette
+        assert ctx_module.get_hassette() is harness.hassette
 
         class _TeardownBoom(BaseException):
             """A BaseException bypasses stop()'s ``except Exception`` collectors, which would
-            otherwise stash the error and re-raise it as an ExceptionGroup only after the reset
+            otherwise stash the error and re-raise it as an ExceptionGroup only after the restore
             has already run. It escapes the teardown body mid-flight instead — the case the
             ``finally`` exists to cover.
             """
 
         async def _boom() -> None:
-            raise _TeardownBoom("forced teardown failure after children stopped")
+            raise _TeardownBoom("forced teardown failure after the root stopped")
 
-        # Inject an escape into the teardown body, after children are cleanly stopped. The
-        # ``finally`` around the reset must clear HASSETTE_INSTANCE regardless of the escape.
         monkeypatch.setattr(harness._exit_stack, "aclose", _boom)
 
         with pytest.raises(_TeardownBoom):
             await harness.stop()
 
-        # Core invariant: the singleton was reset despite the teardown failure.
-        assert fresh_instance.get(None) is None
+        assert ctx_module.try_get_hassette() is before
 
 
 class TestAppApiFactory:
@@ -241,23 +151,14 @@ class TestAppApiFactory:
 class TestHarnessSeedState:
     """HassetteHarness.seed_state() writes to the StateProxy cache under the lock."""
 
-    def make_harness_with_proxy(self, tmp_path: Path) -> tuple[HassetteHarness, StateProxy]:
-        """Build a HassetteHarness with a minimal StateProxy (no full lifecycle)."""
-        config = make_test_config(data_dir=tmp_path)
-        harness = HassetteHarness(config)
+    @pytest.fixture
+    async def harness(self, tmp_path: Path) -> AsyncIterator[HassetteHarness]:
+        async with HassetteHarness(make_test_config(data_dir=tmp_path)) as harness:
+            yield harness
 
-        # Install a minimal StateProxy directly on the mock hassette
-        proxy = object.__new__(StateProxy)
-        proxy.states = {}  # pyright: ignore[reportAttributeAccessIssue]
-        proxy.lock = FairAsyncRLock()  # pyright: ignore[reportAttributeAccessIssue]
-        proxy.hassette = harness.hassette  # pyright: ignore[reportAttributeAccessIssue]
-        harness.hassette._state_proxy = proxy
-
-        return harness, proxy
-
-    async def test_harness_seed_state_writes_to_proxy(self, tmp_path: Path) -> None:
+    async def test_harness_seed_state_writes_to_proxy(self, harness: HassetteHarness) -> None:
         """seed_state inserts a copy of the state dict into StateProxy.states."""
-        harness, proxy = self.make_harness_with_proxy(tmp_path)
+        proxy = harness.state_proxy
 
         state_dict: HassStateDict = {
             "entity_id": "light.kitchen",
@@ -270,14 +171,14 @@ class TestHarnessSeedState:
 
         await harness.seed_state("light.kitchen", state_dict)
 
-        assert "light.kitchen" in proxy.states  # pyright: ignore[reportAttributeAccessIssue]
-        stored = proxy.states["light.kitchen"]  # pyright: ignore[reportAttributeAccessIssue]
+        assert "light.kitchen" in proxy.states
+        stored = proxy.states["light.kitchen"]
         assert stored == state_dict
         assert stored is not state_dict
 
-    async def test_harness_seed_state_does_not_share_the_callers_dict(self, tmp_path: Path) -> None:
+    async def test_harness_seed_state_does_not_share_the_callers_dict(self, harness: HassetteHarness) -> None:
         """Editing a dict after seeding it changes nothing in the cache until it is seeded again."""
-        harness, proxy = self.make_harness_with_proxy(tmp_path)
+        proxy = harness.state_proxy
         state_dict: HassStateDict = {
             "entity_id": "light.kitchen",
             "state": "on",
@@ -286,7 +187,7 @@ class TestHarnessSeedState:
         }
 
         await harness.seed_state("light.kitchen", state_dict)
-        first = proxy.states["light.kitchen"]  # pyright: ignore[reportAttributeAccessIssue]
+        first = proxy.states["light.kitchen"]
         state_dict["state"] = "off"
         state_dict["attributes"]["brightness"] = 10
 
@@ -295,14 +196,14 @@ class TestHarnessSeedState:
 
         await harness.seed_state("light.kitchen", state_dict)
 
-        second = proxy.states["light.kitchen"]  # pyright: ignore[reportAttributeAccessIssue]
+        second = proxy.states["light.kitchen"]
         assert second["state"] == "off"
         assert second["attributes"]["brightness"] == 10
         assert second is not first
 
-    async def test_harness_seed_state_overwrites_existing(self, tmp_path: Path) -> None:
+    async def test_harness_seed_state_overwrites_existing(self, harness: HassetteHarness) -> None:
         """seed_state replaces any existing entry for the entity."""
-        harness, proxy = self.make_harness_with_proxy(tmp_path)
+        proxy = harness.state_proxy
 
         old_dict: HassStateDict = {
             "entity_id": "light.kitchen",
@@ -317,17 +218,17 @@ class TestHarnessSeedState:
             "context": TEST_CONTEXT,
         }
 
-        proxy.states["light.kitchen"] = old_dict  # pyright: ignore[reportAttributeAccessIssue]
+        proxy.states["light.kitchen"] = old_dict
         await harness.seed_state("light.kitchen", new_dict)
 
-        assert proxy.states["light.kitchen"] == new_dict  # pyright: ignore[reportAttributeAccessIssue]
+        assert proxy.states["light.kitchen"] == new_dict
 
-    async def test_harness_seed_state_acquires_lock(self, tmp_path: Path) -> None:
+    async def test_harness_seed_state_acquires_lock(self, harness: HassetteHarness) -> None:
         """seed_state acquires the write lock before writing."""
-        harness, proxy = self.make_harness_with_proxy(tmp_path)
+        proxy = harness.state_proxy
 
         lock_acquired = False
-        original_lock = proxy.lock  # pyright: ignore[reportAttributeAccessIssue]
+        original_lock = proxy.lock
 
         class _SpyLock:
             """Wrapper that records whether the lock was acquired."""
@@ -340,22 +241,20 @@ class TestHarnessSeedState:
             def release(self) -> None:
                 original_lock.release()
 
-        proxy.lock = _SpyLock()  # pyright: ignore[reportAttributeAccessIssue]
-
-        state_dict = sensor_temp_state()
-        await harness.seed_state("sensor.temp", state_dict)
+        with patch.object(proxy, "lock", _SpyLock()):
+            await harness.seed_state("sensor.temp", sensor_temp_state())
 
         assert lock_acquired, "seed_state must acquire the write lock"
 
-    async def test_harness_seed_state_timeout_on_locked_proxy(self, tmp_path: Path) -> None:
+    async def test_harness_seed_state_timeout_on_locked_proxy(self, harness: HassetteHarness) -> None:
         """seed_state raises TimeoutError when lock cannot be acquired within timeout."""
-        harness, proxy = self.make_harness_with_proxy(tmp_path)
+        proxy = harness.state_proxy
 
         lock_held = asyncio.Event()
         release_gate = asyncio.Event()
 
         async def _hold_lock() -> None:
-            async with proxy.lock:  # pyright: ignore[reportAttributeAccessIssue]
+            async with proxy.lock:
                 lock_held.set()
                 with contextlib.suppress(asyncio.CancelledError):
                     await release_gate.wait()
@@ -377,10 +276,8 @@ class TestHarnessSeedState:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
 
-    async def test_harness_seed_state_does_not_call_mark_ready(self, tmp_path: Path) -> None:
+    async def test_harness_seed_state_does_not_call_mark_ready(self, harness: HassetteHarness) -> None:
         """seed_state must NOT call mark_ready() — lifecycle is separate from seeding."""
-        harness, _proxy = self.make_harness_with_proxy(tmp_path)
-
         # mark_ready() is a module-level function (hassette.resources.lifecycle), not a
         # method — patch it at the call site (state_proxy.py) rather than reassigning an
         # instance attribute, since StateProxy calls the free function directly.

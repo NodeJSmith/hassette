@@ -11,7 +11,6 @@ import typing
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core.logging_service import LoggingService
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.events.hassette import HassetteServiceEvent, HassetteSimpleEvent
 from hassette.testing import wait_for
@@ -35,12 +34,6 @@ async def initialized_runtime(
     real WS client queue, so the real ``put_to_clients()`` path runs. The harness config needs
     ``web_api.run=True``: on_initialize() returns early without subscribing otherwise.
     """
-    # with_bus() doesn't call wire_services(), so hassette.logging_service is unset.
-    # on_initialize() only reads its capture_handler, so a constructed-but-uninitialized
-    # LoggingService is enough; it installs no logger handlers until its own on_initialize().
-    previous_logging_service = harness.hassette._logging_service
-    harness.hassette._logging_service = LoggingService(harness.hassette, stream_handler=None)
-
     svc = RuntimeQueryService(harness.hassette)
     queue = await svc.register_ws_client()
     broadcast_calls: list[dict] = []
@@ -57,7 +50,6 @@ async def initialized_runtime(
         # on_shutdown() sends every WS client queue a SHUTDOWN signal, which ends drain().
         await svc.on_shutdown()
         await asyncio.wait_for(drain_task, timeout=5)
-        harness.hassette._logging_service = previous_logging_service
 
 
 class TestSubscriptionWiring:

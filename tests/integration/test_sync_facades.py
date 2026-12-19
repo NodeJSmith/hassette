@@ -177,21 +177,17 @@ async def test_entity_sync_facade_delegates_to_call_service() -> None:
     """
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
         recorder = harness.api_recorder
-        # Point the entity's context api at the harness recorder, matching the make_*_entity
-        # wiring in the unit tests. Scoped to try/finally so harness teardown sees the original
-        # HASSETTE_INSTANCE restored — the entity calls must stay inside this block.
+        # Point the entity's api at the harness recorder through a stand-in current root, matching the
+        # make_*_entity wiring in the unit tests; the harness's root is current again after the block.
         hassette_stub = MagicMock()
         hassette_stub.api = recorder
-        token = context.HASSETTE_INSTANCE.set(hassette_stub)
-        try:
+        with context.use_hassette(lambda: hassette_stub):
             state = CoverState.model_validate(
                 {"entity_id": "cover.garage", "state": "open", "attributes": {}, "context": {}}
             )
             cover = CoverEntity(state=state)
             cover.sync.open_cover()
             cover.sync.set_cover_position(position=60)
-        finally:
-            context.HASSETTE_INSTANCE.reset(token)
 
         service_calls = {c.kwargs["service"]: c for c in recorder.calls if c.method == "call_service"}
 

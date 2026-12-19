@@ -5,7 +5,7 @@ test created each resource and whether it was properly cleaned up. Reports
 unclosed resources at session end with creation context (test name + stack).
 
 Tracked resource types:
-- EventStreamService (anyio memory streams)
+- EventStreamService (anyio memory streams, from ``open_streams()``)
 - MemoryObjectReceiveStream.clone() (cloned streams passed to BusService)
 - aiosqlite.Connection (database connections)
 - aiohttp.ClientSession (HTTP sessions for REST API and WebSocket)
@@ -62,7 +62,7 @@ class _TrackedResource:
 class ResourceTracker:
     def __init__(self) -> None:
         self.resources: dict[int, _TrackedResource] = {}
-        self._original_ess_init: typing.Any = None
+        self._original_ess_open: typing.Any = None
         self._original_ess_close: typing.Any = None
         self._original_recv_clone: typing.Any = None
         self._original_recv_aclose: typing.Any = None
@@ -114,26 +114,30 @@ class ResourceTracker:
         self._unpatch_thread_pool_executor()
 
     def _patch_event_stream_service(self) -> None:
-        self._original_ess_init = EventStreamService.__init__
+        self._original_ess_open = EventStreamService.open_streams
         self._original_ess_close = EventStreamService.close_streams
 
-        original_init = self._original_ess_init
+        original_open = self._original_ess_open
         original_close = self._original_ess_close
 
-        def patched_init(self_ess: typing.Any, *args: typing.Any, **kwargs: typing.Any) -> None:
-            original_init(self_ess, *args, **kwargs)
-            self.record_creation("EventStreamService", self_ess)
+        # The streams exist only from open_streams() (a built root that never runs holds none), so that is the
+        # creation to track; a repeated open is a no-op and isn't recorded again.
+        def patched_open(self_ess: typing.Any) -> None:
+            was_open = self_ess._streams is not None
+            original_open(self_ess)
+            if not was_open:
+                self.record_creation("EventStreamService", self_ess)
 
         async def patched_close(self_ess: typing.Any) -> None:
             await original_close(self_ess)
             self.record_close("EventStreamService", self_ess)
 
-        EventStreamService.__init__ = patched_init  # pyright: ignore[reportAttributeAccessIssue]
+        EventStreamService.open_streams = patched_open  # pyright: ignore[reportAttributeAccessIssue]
         EventStreamService.close_streams = patched_close  # pyright: ignore[reportAttributeAccessIssue]
 
     def _unpatch_event_stream_service(self) -> None:
-        if self._original_ess_init is not None:
-            EventStreamService.__init__ = self._original_ess_init  # pyright: ignore[reportAttributeAccessIssue]
+        if self._original_ess_open is not None:
+            EventStreamService.open_streams = self._original_ess_open  # pyright: ignore[reportAttributeAccessIssue]
         if self._original_ess_close is not None:
             EventStreamService.close_streams = self._original_ess_close  # pyright: ignore[reportAttributeAccessIssue]
 

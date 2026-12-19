@@ -1,20 +1,20 @@
 """Which bucket task failures are reported, to whom, and what a stopped bucket does with late work (spec 170 D4, D10).
 
-Each test installs ``make_task_factory`` and ``make_exception_handler`` on the running loop, as ``Hassette`` and
-the test harness do, with a ``make_mock_hassette()`` whose ``failure_sink`` collects the reported failures.
+Each test installs ``make_task_factory`` and ``make_exception_handler`` on the running loop, each wrapping the hook
+it replaces (as ``install_loop_hooks`` does), with a ``make_mock_hassette()`` whose ``failure_sink`` collects the
+reported failures.
 """
 
 import asyncio
 import logging
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
-from unittest.mock import Mock
 
 import pytest
 
 from hassette import context as ctx
-from hassette.core.sync_executor import SyncExecutor
-from hassette.task_bucket import TaskBucket, make_exception_handler, make_task_factory
+from hassette.task_bucket import make_exception_handler, make_task_factory
+from hassette.task_bucket.task_bucket import owning_bucket
 from hassette.testing._harness import collect_unretrieved_task_failures
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE
@@ -25,16 +25,14 @@ if TYPE_CHECKING:
 
 
 class Installed:
-    """The loop's root bucket, an owned child bucket, and the failures reported through the sink."""
+    """An owned bucket, the failures reported through the sink, and the contexts the replaced handler received."""
 
     def __init__(self) -> None:
         self.hassette = make_mock_hassette(sealed=False)
-        # Hassette is itself the owner of a task created with no bucket in context; report_failure logs on it.
         self.hassette.lifecycle_logger = logging.getLogger("hassette.test_failure_criterion")
         self.hassette.unique_name = "Hassette"
         self.failures: list[tuple[Resource, BaseException]] = []
         self.hassette.failure_sink = lambda owner, exc: self.failures.append((owner, exc))
-        self.root = TaskBucket(self.hassette, sync_executor=Mock(spec=SyncExecutor))
         self.owner = ConcreteResource(hassette=self.hassette)
         self.owned = self.owner.task_bucket
         self.previous_calls: list[dict[str, Any]] = []
@@ -50,8 +48,8 @@ async def installed() -> AsyncIterator[Installed]:
     def previous(_loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
         state.previous_calls.append(context)
 
-    loop.set_task_factory(make_task_factory(state.root))  # pyright: ignore[reportArgumentType]
-    loop.set_exception_handler(make_exception_handler(state.root, previous))
+    loop.set_task_factory(make_task_factory(previous_factory))  # pyright: ignore[reportArgumentType]
+    loop.set_exception_handler(make_exception_handler(previous))
     try:
         yield state
     finally:
@@ -76,16 +74,24 @@ async def test_unretrieved_failure_is_reported_with_the_owning_buckets_owner(ins
     assert str(exc) == "nobody awaited me"
 
 
-async def test_task_created_with_no_bucket_in_context_is_owned_by_hassette(installed: Installed) -> None:
+async def test_task_created_with_no_bucket_in_context_goes_to_the_replaced_handler(installed: Installed) -> None:
     task = asyncio.create_task(fail("rootless"))
     await asyncio.wait([task])
     del task
 
     await collect_unretrieved_task_failures()
 
-    [(owner, exc)] = installed.failures
-    assert owner is installed.hassette
-    assert str(exc) == "rootless"
+    assert installed.failures == []
+    [context] = installed.previous_calls
+    assert str(context["exception"]) == "rootless"
+
+
+@pytest.mark.usefixtures("installed")
+async def test_task_created_with_no_bucket_in_context_is_not_tracked() -> None:
+    task = asyncio.create_task(asyncio.sleep(0))
+
+    assert owning_bucket(task) is None
+    await task
 
 
 async def test_inherited_task_belongs_to_the_bucket_current_where_it_was_created(installed: Installed) -> None:

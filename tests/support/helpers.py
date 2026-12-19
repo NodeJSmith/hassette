@@ -772,5 +772,5 @@ def use_instance_clock(clock: Clock) -> Iterator[None]:
     For unit tests of code that resolves the clock or timezone through ``hassette.utils.date_utils`` without a
     harness.
     """
-    with context.use(context.HASSETTE_INSTANCE, SimpleNamespace(clock=clock)):  # pyright: ignore[reportArgumentType]
+    with context.use_hassette(lambda: SimpleNamespace(clock=clock)):  # pyright: ignore[reportArgumentType]
         yield

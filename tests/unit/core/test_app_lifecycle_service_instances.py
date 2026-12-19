@@ -33,7 +33,6 @@ from tests.support.factories import make_mock_parent
 from tests.support.helpers import noop
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.outcomes import AnyNameOutcomes
-from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE, stopped_fallback_task_factory
 
 from .conftest import (
     app_state_payloads,
@@ -554,21 +553,6 @@ class TestShutdownAll:
 
         app1.shutdown.assert_awaited_once()
         app2.shutdown.assert_awaited_once()
-
-    async def test_stops_apps_without_a_task_in_the_stopped_fallback_bucket(
-        self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """App stops run at exit, once the root's TaskBucket (the loop's fallback) has stopped, with no task there."""
-        app1 = make_mock_app_instance(instance_name="app1")
-        app2 = make_mock_app_instance(instance_name="app2")
-        set_registry_apps(mock_registry, {"app1": {"app1": app1}, "app2": {"app2": app2}})
-
-        with stopped_fallback_task_factory():
-            await lifecycle_service.shutdown_all()
-
-        app1.shutdown.assert_awaited_once()
-        app2.shutdown.assert_awaited_once()
-        assert LATE_ARRIVAL_MESSAGE not in caplog.text
 
     async def test_clears_registry(self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock) -> None:
         """Calls registry.clear_all() after shutdown."""

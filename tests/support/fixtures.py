@@ -62,6 +62,7 @@ async def hassette_with_sync_executor(
     async for harness in _run_module_harness(hassette_harness(test_config)):
         yield harness
 
+
 @pytest.fixture
 def sync_executor() -> Iterator[SyncExecutor]:
     """Standalone SyncExecutor with a real thread pool for tests that need run_in_thread."""
@@ -80,6 +81,7 @@ async def hassette_with_bus(
     async for harness in _run_module_harness(hassette_harness(test_config)):
         yield harness
 
+
 @pytest.fixture(scope="module")
 async def hassette_with_mock_api(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
@@ -89,6 +91,7 @@ async def hassette_with_mock_api(
         assert harness.api_mock is not None
         yield harness.hassette.api, harness.api_mock
 
+
 @pytest.fixture(scope="module")
 async def hassette_with_scheduler(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
@@ -96,6 +99,7 @@ async def hassette_with_scheduler(
 ) -> "AsyncIterator[HassetteHarness]":
     async for harness in _run_module_harness(hassette_harness(test_config)):
         yield harness
+
 
 @pytest.fixture(scope="module")
 async def hassette_with_file_watcher(
@@ -132,6 +136,7 @@ async def hassette_with_app_handler(
     async for harness in _run_module_harness(hassette_harness(test_config_with_apps)):
         yield harness
 
+
 @pytest.fixture
 async def hassette_with_app_handler_custom_config(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
@@ -154,6 +159,7 @@ async def hassette_with_state_proxy(
     async for harness in _run_module_harness(hassette_harness(test_config)):
         yield harness
 
+
 @pytest.fixture(scope="module")
 async def hassette_with_state_registry(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
@@ -161,6 +167,7 @@ async def hassette_with_state_registry(
 ) -> "AsyncIterator[HassetteHarness]":
     async for harness in _run_module_harness(hassette_harness(test_config)):
         yield harness
+
 
 def _load_and_shuffle_events(path: Path) -> list[AnyEvent]:
     """Load events from a JSONL file and shuffle with a seeded RNG."""

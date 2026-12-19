@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from hassette.resources.base import Resource
 
 
-async def reset_state_proxy(proxy: "StateProxy", *, require_initial_state_capability: bool = True) -> None:
+async def reset_state_proxy(proxy: "StateProxy") -> None:
     """Reset StateProxy to a clean state for testing.
 
     Performs a full shutdown/initialize cycle so that the proxy and its children
@@ -36,17 +36,14 @@ async def reset_state_proxy(proxy: "StateProxy", *, require_initial_state_capabi
 
     Args:
         proxy: The StateProxy instance to reset
-        require_initial_state_capability: When the websocket is connected, wait for the proxy's
-            initial state capability after re-initializing (raising ``TimeoutError`` if it never
-            arrives). Pass ``False`` to skip the wait.
 
+    Raises:
+        TimeoutError: If the websocket is connected and the initial state capability never arrives.
     """
     await proxy.shutdown()
     await proxy.initialize()
     generation = proxy.hassette.websocket_service.get_connected_generation()
     if generation is not None:
-        if not require_initial_state_capability:
-            return
         ready = await proxy.wait_initial_state_capability(timeout=WAIT_FOR_READY_TIMEOUT_SECONDS)
         if not ready:
             raise TimeoutError("Timed out waiting for StateProxy initial state capability during reset")

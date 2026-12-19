@@ -39,7 +39,7 @@ def warning_logger(bus: "Bus") -> typing.Iterator[MagicMock]:
 
 
 def use_cache(bus: "Bus", states: dict[str, typing.Any]) -> None:
-    bus.hassette.try_state_proxy = lambda: stub_state_proxy(states)  # pyright: ignore[reportAttributeAccessIssue]
+    bus.hassette.state_proxy = stub_state_proxy(states)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 @pytest.mark.parametrize("method", ["on_state_change", "on_attribute_change"])
@@ -88,15 +88,6 @@ async def test_no_warning(
 
     with mock_add_listener(bus):
         await register(bus, "on_state_change", entity_id)
-
-    warning_logger.warning.assert_not_called()
-
-
-async def test_no_warning_when_state_proxy_not_wired(bus: "Bus", warning_logger: MagicMock) -> None:
-    bus.hassette.try_state_proxy = lambda: None  # pyright: ignore[reportAttributeAccessIssue]
-
-    with mock_add_listener(bus):
-        await register(bus, "on_state_change", TYPO_ENTITY)
 
     warning_logger.warning.assert_not_called()
 

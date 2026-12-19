@@ -27,7 +27,6 @@ ENTITY_ID = "light.porch"
 @pytest.fixture
 def hassette() -> MagicMock:
     hassette = make_mock_hassette()
-    hassette.try_database_service.return_value = hassette.database_service
     return hassette
 
 

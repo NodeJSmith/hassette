@@ -134,14 +134,6 @@ async def test_failed_post_leaves_the_entity_unconfirmed() -> None:
     assert api_state_proxy(api).get_fresh_state("sensor.test") is None
 
 
-async def test_without_a_state_proxy_the_entity_is_read_and_no_write_is_noted() -> None:
-    api = make_api()
-    cast("MagicMock", api.hassette.try_state_proxy).return_value = None
-    requests = await set_state_answering_get(api, {"a": 1}, get=EntityNotFoundError("gone"))
-
-    assert [c.args[0] for c in requests] == ["GET", "POST"]
-
-
 def serve_writes(replies: list[dict[str, Any]], *, get: dict[str, Any] | None = None) -> AsyncMock:
     """A ``rest_request`` mock: each POST answers the next of ``replies``; a GET answers ``get`` (404 if None)."""
     queue = iter(replies)
@@ -243,14 +235,6 @@ async def test_delete_with_a_non_204_status_leaves_the_cache_alone() -> None:
         await api.delete_entity("sensor.test")
 
     assert api_state_proxy(api).states["sensor.test"] is cached
-
-
-async def test_delete_without_a_state_proxy_succeeds() -> None:
-    api = make_api()
-    cast("MagicMock", api.hassette.try_state_proxy).return_value = None
-    api.rest_request = rest_by_method(delete=MagicMock(status=HTTPStatus.NO_CONTENT))
-
-    await api.delete_entity("sensor.test")
 
 
 def post_attributes(api: Api) -> list[dict[str, Any]]:
