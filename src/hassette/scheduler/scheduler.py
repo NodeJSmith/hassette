@@ -164,9 +164,9 @@ class Scheduler(Resource):
         nothing (``SchedulerService`` persists ``removed_at``), and ``remove_all_jobs`` clears the
         indexes before removing, so a call on those paths finds nothing to prune.
 
-        Identity-checked: a stale ``Job`` can share a name
-        with a freshly re-registered live job (the upsert reuses the natural-key row), so an
-        unconditional pop keyed on name alone could silently unregister the live job.
+        Identity-checked: a stale ``Job`` can share a name with a freshly re-registered live job
+        (the upsert reuses the natural-key row), so an unconditional pop keyed on name alone could
+        silently unregister the live job.
         """
         if self._jobs_by_name.get(job.name) is job:
             del self._jobs_by_name[job.name]

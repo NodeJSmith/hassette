@@ -103,6 +103,7 @@ def attach_mock_scheduler(job: Job, scheduler: MagicMock | None = None) -> Magic
     ``Job.notify_removed`` reaches the owner through that back-reference, so the returned mock's
     ``_on_job_removed`` records every removal notice the service sends.
     """
-    scheduler = scheduler if scheduler is not None else MagicMock()
+    if scheduler is None:
+        scheduler = MagicMock()
     job._scheduler = cast("Scheduler", scheduler)
     return scheduler

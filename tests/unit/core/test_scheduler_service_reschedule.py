@@ -56,7 +56,7 @@ async def dispatch_with_trigger(
     *,
     next_returns: ZonedDateTime | _WaitingSentinel | None = None,
     next_raises: BaseException | None = None,
-    owner: MagicMock | None = None,
+    scheduler: MagicMock | None = None,
     **job_kwargs: Any,
 ) -> tuple[MagicMock, Job]:
     """Build an interval trigger + job on `svc`, mock run_job_with_guard, and dispatch it.
@@ -64,12 +64,12 @@ async def dispatch_with_trigger(
     Shared setup for dispatch_and_log() tests that only differ in what the trigger's
     next_run_time() returns/raises and (sometimes) the job's db_id. Returns (trigger_mock, job)
     so callers can assert on next_run_time()/run_job_with_guard call counts or resulting job
-    state, whichever the test needs. `owner`, when given, becomes the job's owning Scheduler.
+    state, whichever the test needs. `scheduler`, when given, becomes the job's owning Scheduler.
     """
     trig = make_interval_trigger(next_returns=next_returns, next_raises=next_raises)
     job = make_scheduled_job(trigger=trig, **job_kwargs)
-    if owner is not None:
-        attach_mock_scheduler(job, owner)
+    if scheduler is not None:
+        attach_mock_scheduler(job, scheduler)
     svc.run_job_with_guard = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
 
     await svc.dispatch_and_log(job)
@@ -275,22 +275,22 @@ class TestRemovalCallbacks:
         """
         svc = make_scheduler_service()
 
-        owner = MagicMock()
+        scheduler = MagicMock()
 
-        _trig, job = await dispatch_with_trigger(svc, next_returns=None, owner=owner)
+        _trig, job = await dispatch_with_trigger(svc, next_returns=None, scheduler=scheduler)
 
-        owner._on_job_removed.assert_not_called()
+        scheduler._on_job_removed.assert_not_called()
         assert job.schedule_status is ScheduleStatus.COMPLETED
 
     async def test_removal_callback_not_called_on_trigger_error(self) -> None:
         """Completion via trigger error is not removal — no callback fires."""
         svc = make_scheduler_service()
 
-        owner = MagicMock()
+        scheduler = MagicMock()
 
-        _trig, job = await dispatch_with_trigger(svc, next_raises=RuntimeError("oops"), owner=owner)
+        _trig, job = await dispatch_with_trigger(svc, next_raises=RuntimeError("oops"), scheduler=scheduler)
 
-        owner._on_job_removed.assert_not_called()
+        scheduler._on_job_removed.assert_not_called()
         assert job.schedule_status is ScheduleStatus.COMPLETED
         assert job.schedule_status_reason is ScheduleStatusReason.TRIGGER_ERROR
 
@@ -299,11 +299,11 @@ class TestRemovalCallbacks:
         svc = make_scheduler_service()
         future_time = Clock().now().add(seconds=60)
 
-        owner = MagicMock()
+        scheduler = MagicMock()
 
-        await dispatch_with_trigger(svc, next_returns=future_time, owner=owner)
+        await dispatch_with_trigger(svc, next_returns=future_time, scheduler=scheduler)
 
-        owner._on_job_removed.assert_not_called()
+        scheduler._on_job_removed.assert_not_called()
 
 
 class TestEnqueueThenRegisterUsesProtocol:

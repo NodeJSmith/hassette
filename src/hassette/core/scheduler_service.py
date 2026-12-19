@@ -283,9 +283,9 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         once this returns. Then marks the private ``_dequeued`` flag, removes any heap
         occurrence via ``_ScheduledJobQueue.remove_item_sync`` (no lock), kicks the
         scheduler when the job was actually heap-resident, and notifies the job's owning
-        ``Scheduler`` (``Job.notify_removed``) whether or not the job was on the heap (waiting,
-        completed, manual, or already popped by the serve loop) — to prevent dict leaks
-        in ``Scheduler._jobs_by_name``/``_jobs_by_group``.
+        ``Scheduler`` (``Job.notify_removed``) whether or not the job was on the heap
+        (waiting, completed, manual, or already popped by the serve loop) — to prevent dict
+        leaks in ``Scheduler._jobs_by_name``/``_jobs_by_group``.
 
         Every step here runs to completion with no ``await`` point, which is required so
         callers with no way to await a removal (``dequeue_job()``'s synchronous entry

@@ -130,11 +130,11 @@ class TestDequeueJobRemovalCallbacks:
         job = make_scheduled_job(owner_id="owner_a")
         svc._job_queue._queue.push(job)
 
-        owner = attach_mock_scheduler(job)
+        scheduler = attach_mock_scheduler(job)
 
         svc.dequeue_job(job)
 
-        owner._on_job_removed.assert_called_once_with(job)
+        scheduler._on_job_removed.assert_called_once_with(job)
 
     async def test_dequeue_job_fires_removal_callbacks_when_not_removed(self) -> None:
         """dequeue_job fires removal callback even when job was NOT in the heap.
@@ -145,11 +145,11 @@ class TestDequeueJobRemovalCallbacks:
         job = make_scheduled_job(owner_id="owner_b")
         # Do NOT push — simulate job already popped by serve loop
 
-        owner = attach_mock_scheduler(job)
+        scheduler = attach_mock_scheduler(job)
 
         svc.dequeue_job(job)
 
-        owner._on_job_removed.assert_called_once_with(job)
+        scheduler._on_job_removed.assert_called_once_with(job)
 
 
 class TestDequeueJobKick:
@@ -376,7 +376,7 @@ class TestRemoveJobsAfterSchedulerStopped:
             assert job.db_id is not None
             svc._jobs_by_id[job.db_id] = job
             await svc._job_queue.add(job)
-        owners = [attach_mock_scheduler(job) for job in jobs]
+        schedulers = [attach_mock_scheduler(job) for job in jobs]
         svc._executor.mark_job_removed = AsyncMock()
         svc.task_bucket = make_stopped_task_bucket()
 
@@ -385,8 +385,8 @@ class TestRemoveJobsAfterSchedulerStopped:
         assert svc._jobs_by_id == {}
         assert all(job._dequeued for job in jobs)
         assert list(svc._job_queue._queue) == []
-        for owner, job in zip(owners, jobs, strict=True):
-            owner._on_job_removed.assert_called_once_with(job)
+        for scheduler, job in zip(schedulers, jobs, strict=True):
+            scheduler._on_job_removed.assert_called_once_with(job)
         svc._executor.mark_job_removed.assert_not_awaited()
 
 

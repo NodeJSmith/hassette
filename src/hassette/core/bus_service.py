@@ -290,8 +290,8 @@ class BusService(Service):
     def remove_listeners_by_owner(self, owner: str) -> None:
         """Remove all listeners owned by a specific owner synchronously, notifying each one's owner.
 
-        On the shutdown path Bus.remove_all_listeners pre-clears _registered_listeners first, so the
-        callbacks find nothing to pop and skip the removed_at spawn.
+        On the shutdown path Bus.remove_all_listeners pre-clears _registered_listeners first, so the callbacks
+        find nothing to pop and skip the removed_at spawn.
         """
         removed = self.router.clear_owner(owner)
         for listener in removed:
