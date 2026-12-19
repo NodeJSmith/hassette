@@ -25,6 +25,7 @@ from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
 from hassette.core.app_handler import AppHandler
 from hassette.core.bus_service import BusService
 from hassette.core.core import Hassette
+from hassette.core.event_stream_service import ChannelState
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.sync_executor import SyncExecutor
 from hassette.core.sync_executor_service import SyncExecutorService
@@ -205,9 +206,7 @@ async def wired_hassette(isolated_hassette_context: object) -> AsyncIterator[Has
     yield h
     if h._sync_executor_service is not None and h._sync_executor_service.sync_executor.executor is not None:
         h._sync_executor_service.sync_executor.executor.shutdown(join_threads_or_timeout=False)
-    if h._bus_service is not None and not h._bus_service.stream._closed:
-        await h._bus_service.stream.aclose()
-    if h._event_stream_service is not None and not h._event_stream_service.event_streams_closed:
+    if h._event_stream_service is not None and h._event_stream_service.channel_state is ChannelState.OPEN:
         await h._event_stream_service.close_streams()
 
 

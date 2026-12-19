@@ -82,9 +82,9 @@ class HarnessEventStreamService(EventStreamService):
     ``HassetteHarness.stop()``, which calls ``_close_streams_now()`` directly —
     the only code path that should close streams in test context.
 
-    So a drain-loop exit under the harness (``BusService.close_event_streams()``) closes only the
-    bus's own receive clone: after a bus death, sends keep going into an undrained channel instead of
-    being dropped. Dead-bus tests use a real ``Hassette``.
+    So a drain-loop exit under the harness closes only the bus's receive clone, which lives inside
+    ``BusService.serve()`` and closes when its loop ends: after a bus death, sends keep going into an
+    undrained channel instead of being dropped. Dead-bus tests use a real ``Hassette``.
     """
 
     async def close_streams(self) -> None:

@@ -122,9 +122,6 @@ class CommandExecutor(Service):
     _write_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
     """Bounded queue of execution records pending DB persistence."""
 
-    repository: TelemetryRepository
-    """Repository for all telemetry SQL writes."""
-
     _dropped_overflow: int
     """Count of records dropped because the write queue was full."""
 
@@ -171,7 +168,6 @@ class CommandExecutor(Service):
     def __init__(self, hassette: "Hassette", *, parent: "Resource | None" = None) -> None:
         super().__init__(hassette, parent=parent)
         self._write_queue = asyncio.Queue(maxsize=hassette.config.database.telemetry_write_queue_max)
-        self.repository = TelemetryRepository(hassette.database_service)
         self._dropped_overflow = 0
         self._dropped_exhausted = 0
         self._dropped_shutdown = 0
@@ -188,6 +184,14 @@ class CommandExecutor(Service):
         that caused it. Published via atomic attribute assignment in ``bind_execution_context`` and
         cleared in ``unbind_execution_context``.
         """
+
+    @property
+    def repository(self) -> TelemetryRepository:
+        """Repository for all telemetry SQL writes, built on each access from the root's current database service.
+
+        Each access returns a new object, so a test double replaces the property rather than patching one result.
+        """
+        return TelemetryRepository(self.hassette.database_service)
 
     @property
     def config_log_level(self) -> LogLevel:

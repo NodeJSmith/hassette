@@ -8,7 +8,7 @@ backpressure policy, the stall watchdog, and queued ``pending_done`` draining on
 import asyncio
 import typing
 import unittest.mock
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -121,8 +121,7 @@ async def test_backpressure_policy_persisted_on_registration(
     Uses a real CommandExecutor + migrated DB (bus_harness uses a mock executor with no DB).
     """
     db_service, _ = initialized_db
-    stream = Mock()
-    bus_service = BusService(db_hassette, stream=stream, executor=real_executor, parent=db_hassette)
+    bus_service = BusService(db_hassette, executor=real_executor, parent=db_hassette)
 
     async def handler(event: object) -> None:
         pass
@@ -175,8 +174,7 @@ async def test_backpressure_policy_updated_on_replace_registration(
     Without that clause, the upsert would leave the old 'block' value in place.
     """
     db_service, _ = initialized_db
-    stream = Mock()
-    bus_service = BusService(db_hassette, stream=stream, executor=real_executor, parent=db_hassette)
+    bus_service = BusService(db_hassette, executor=real_executor, parent=db_hassette)
 
     async def handler(event: object) -> None:
         pass

@@ -8,6 +8,7 @@ the write queue, while app-tier records always pass through.
 
 from unittest.mock import patch
 
+import pytest
 from hassette_wire import ExecutionStatus
 
 from hassette.config.models import DatabaseConfig
@@ -15,6 +16,8 @@ from hassette.core.execution_pipeline import enqueue_record, should_persist_fram
 from hassette.core.execution_record import ExecutionRecord
 
 from .conftest import init_executor, make_invocation
+
+pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
 
 
 def _make_framework_record(

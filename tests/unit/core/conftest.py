@@ -36,6 +36,7 @@ from ._fixtures_command_executor import (
     make_executor,
     make_invocation,
     make_mock_cmd_listener,
+    patch_command_executor_repository,
 )
 from ._fixtures_telemetry import (
     ONCE_LISTENER_NAME,
@@ -98,6 +99,7 @@ __all__ = [
     "mock_hassette",
     "mock_manifest",
     "mock_registry",
+    "patch_command_executor_repository",
     "real_registry_service",
     "run_cleanup",
     "run_core_running_gate",

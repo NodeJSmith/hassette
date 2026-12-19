@@ -9,6 +9,8 @@ import asyncio
 import time
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 import hassette.resources.lifecycle as lifecycle_module
 from hassette.core.websocket_service import WebsocketService
 from hassette.exceptions import WebsocketClosedError
@@ -119,9 +121,13 @@ async def test_send_connection_lost_event_skips_before_first_connection(websocke
     assert disconnected_count == 0, "Expected no DISCONNECTED event before the first successful connection"
 
 
-async def test_send_connection_lost_event_self_suppressing(websocket_service: WebsocketService) -> None:
+async def test_send_connection_lost_event_self_suppressing(
+    websocket_service: WebsocketService, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """send_connection_lost_event does not propagate bus exceptions."""
-    websocket_service.hassette.send_event = AsyncMock(side_effect=RuntimeError("bus is down"))
+    # monkeypatch, not assignment: the root is the module-scoped harness's, and a raising send_event left on it
+    # fails that harness's own shutdown status events at module teardown.
+    monkeypatch.setattr(websocket_service.hassette, "send_event", AsyncMock(side_effect=RuntimeError("bus is down")))
     # The event fires only for an announced connection — simulate one so the send is attempted
     # and self-suppression is exercised.
     mark_websocket_service_connected(websocket_service, reason="test: make service ready so event fires")

@@ -25,6 +25,7 @@ from hassette import context
 from hassette.config.config import HassetteConfig
 from hassette.config.models import AppsConfig
 from hassette.core.core import Hassette
+from hassette.core.event_stream_service import ChannelState
 from hassette.core.startup_tasks import run_startup_tasks
 from hassette.exceptions import AppPrecheckFailedError, FatalError
 from hassette.logging_ import HassetteQueueHandler, LogPersistenceHandler
@@ -40,8 +41,8 @@ from tests.support.run_forever import stub_run_forever_collaborators
 
 TOTAL_SHUTDOWN_TIMEOUT_SECONDS = 0.5
 
-# wire_services() creates anyio memory streams that are closed explicitly in the
-# fixture teardown. However, pytest holds internal references to fixture results,
+# Tests that open the anyio memory streams leave them for the fixture teardown
+# to close explicitly. However, pytest holds internal references to fixture results,
 # so the Hassette object's refcount doesn't reach zero until a later GC cycle.
 # When GC finalizes it, anyio's MemoryObject.__del__ fires a ResourceWarning for
 # streams that were closed but whose owning object wasn't yet collected. This is
@@ -55,22 +56,18 @@ T = TypeVar("T")
 async def wired_hassette(test_config: HassetteConfig) -> AsyncIterator[Hassette]:
     """A fully-wired Hassette instance for accessor/delegation tests.
 
-    wire_services() creates three anyio memory streams. All are closed
-    explicitly below. See pytestmark for the ResourceWarning scoping.
+    Wiring allocates no streams; a test that opens them leaves them to be closed explicitly
+    below. See pytestmark for the ResourceWarning scoping.
     """
     test_config.reload()
     instance = Hassette(test_config)
     instance.wire_services()
-    bus_service = require_wired(instance._bus_service)
     stream_service = require_wired(instance._event_stream_service)
     try:
         yield instance
     finally:
         with suppress(ClosedResourceError):
-            if not bus_service.stream._closed:
-                await bus_service.stream.aclose()
-        with suppress(ClosedResourceError):
-            if not stream_service.event_streams_closed:
+            if stream_service.channel_state is ChannelState.OPEN:
                 await stream_service.close_streams()
 
 
@@ -295,6 +292,7 @@ class TestSendEventGuards:
     async def test_noop_when_streams_closed(self, wired_hassette: Hassette) -> None:
         """send_event() does not forward to the stream service once event streams are closed."""
         stream_service = require_wired(wired_hassette._event_stream_service)
+        stream_service.open_streams()
         await stream_service.close_streams()
         assert wired_hassette.event_streams_closed is True
 
@@ -533,6 +531,7 @@ class TestRootShutdown:
         hanging stop-stage child holds shutdown only that long.
         """
         hassette = wired_hassette
+        hassette.event_stream_service.open_streams()  # as run_forever() would, so the fallback close has work to do
         file_watcher = require_wired(hassette._file_watcher)
         monkeypatch.setattr(core_module, "FOUNDATION_SHUTDOWN_BUDGET_SECONDS", 0.2)
 

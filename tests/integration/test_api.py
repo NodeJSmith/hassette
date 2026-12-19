@@ -101,7 +101,7 @@ async def test_rest_request_uses_configured_timeout(hassette_with_mock_api: tupl
 
     mock_server.expect("GET", "/api/thing", "", status=200)
 
-    session = api_client._api_service._session
+    session = api_client.hassette.api_service._session
     assert session is not None
 
     original = api_client.hassette.config.rest_request_timeout_seconds
@@ -123,7 +123,7 @@ async def test_rest_request_per_call_timeout_overrides_config(hassette_with_mock
 
     mock_server.expect("GET", "/api/thing", "", status=200)
 
-    session = api_client._api_service._session
+    session = api_client.hassette.api_service._session
     assert session is not None
     override = aiohttp.ClientTimeout(total=1.5)
 
@@ -139,7 +139,7 @@ async def test_rest_request_propagates_timeout_error(
     """A request that times out at the aiohttp boundary surfaces as ResponseTimeoutError, not a silent hang."""
     api_client, _ = hassette_with_mock_api
 
-    session = api_client._api_service._session
+    session = api_client.hassette.api_service._session
     assert session is not None
     # Avoid exercising the real retry/backoff schedule in a fast unit-level check.
     monkeypatch.setattr(api_resource_module, "MAX_RETRY_ATTEMPTS", 1)

@@ -35,8 +35,7 @@ def _make_bus() -> Bus:
     bus._unique_name = "probe_bus"
     bus._error_handler = None
     bus.logger = MagicMock()
-    bus.bus_service = MagicMock()
-    bus.bus_service.add_listener = AsyncMock(return_value=1)
+    hassette_mock.bus_service.add_listener = AsyncMock(return_value=1)
     mock_parent = MagicMock()
     mock_parent.app_key = "probe_app"
     mock_parent.unique_name = "probe_app.0"
@@ -63,7 +62,7 @@ def _make_scheduler() -> Scheduler:
         job.mark_registered(1)
 
     mock_service.add_job = AsyncMock(side_effect=_add_job)
-    sched.scheduler_service = mock_service
+    hassette_mock.scheduler_service = mock_service
     mock_parent = MagicMock()
     mock_parent.app_key = "probe_app"
     mock_parent.source_tier = "app"
