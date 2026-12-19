@@ -4,7 +4,7 @@ import asyncio
 import time
 from unittest.mock import MagicMock
 
-from hassette.core.command_executor import ExecutionMarker
+from hassette.core.execution_context import ExecutionMarker
 from hassette.types.enums import BlockingIOBehavior
 
 

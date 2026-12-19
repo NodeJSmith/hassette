@@ -64,7 +64,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from hassette import Hassette
-    from hassette.core.command_executor import CommandExecutor, ExecutionMarker
+    from hassette.core.command_executor import CommandExecutor
+    from hassette.core.execution_context import ExecutionMarker
 
 # Base period of the in-loop tick and daemon poll, which each run every interval / _POLL_SUBDIVISIONS.
 # Must keep that period below lag_threshold_seconds, or a responsive loop can look stalled. A smaller

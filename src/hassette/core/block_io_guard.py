@@ -27,7 +27,8 @@ from hassette.utils.source_capture import find_caller_stack_frame
 
 if TYPE_CHECKING:
     from hassette import Hassette
-    from hassette.core.command_executor import CommandExecutor, ExecutionMarker
+    from hassette.core.command_executor import CommandExecutor
+    from hassette.core.execution_context import ExecutionMarker
 
 # Hardcoded fallback when neither per-app nor global config has a value set.
 DEFAULT_BLOCKING_IO_BEHAVIOR = BlockingIOBehavior.WARN

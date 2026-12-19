@@ -25,7 +25,7 @@ import time
 
 import pytest
 
-from hassette.core.command_executor import ExecutionContext, ExecutionMarker
+from hassette.core.execution_context import ExecutionContext, ExecutionMarker
 
 from .conftest import make_executor
 
