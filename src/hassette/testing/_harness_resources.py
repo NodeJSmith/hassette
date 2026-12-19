@@ -206,6 +206,29 @@ class HarnessCommandExecutor(CommandExecutor):
 
     required: ClassVar[bool] = True
 
+    # Declared so a type checker sees each replaced method as the mock it is (see ``__init__``).
+    execute: AsyncMock
+    register_listener: AsyncMock
+    register_job: AsyncMock
+    upsert_app_manifest: AsyncMock
+    mark_job_removed: AsyncMock
+    mark_job_status: AsyncMock
+    clear_stale_job_timing: AsyncMock
+    mark_listener_cancelled: AsyncMock
+    reconcile_registrations: AsyncMock
+    execute_handler: AsyncMock
+    execute_job: AsyncMock
+    invoke_error_handler: AsyncMock
+    enqueue_record: MagicMock
+    bind_execution_context: MagicMock
+    unbind_execution_context: MagicMock
+    handle_failed_result: MagicMock
+    log_timeout_rate_limited: MagicMock
+    record_blocking_event: MagicMock
+    get_drop_counters: MagicMock
+    get_filtered_count: MagicMock
+    get_error_handler_failures: MagicMock
+
     def __init__(self, hassette: Hassette, *, parent: Any = None) -> None:
         super().__init__(hassette, parent=parent)
         ids = itertools.count(1)

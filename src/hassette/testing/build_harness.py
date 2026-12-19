@@ -23,6 +23,11 @@ async def build_harness(harness: HassetteHarness) -> "AsyncIterator[HassetteHarn
     """
     try:
         await harness.start()
+    except BaseException:
+        # A failed start unwound itself, and a rejected one never touched the running root: nothing to stop.
+        harness.config.reload()
+        raise
+    try:
         yield harness
     finally:
         try:

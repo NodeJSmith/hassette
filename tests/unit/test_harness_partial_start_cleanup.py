@@ -1,8 +1,9 @@
 """A harness's root is current only between start and stop, and a failed start restores the previous root (#4259).
 
 ``HassetteHarness.start()`` makes its freshly built root current before it starts the tree and waits for the initial
-state capability. When that fails, both ``AppTestHarness`` and a bare ``async with HassetteHarness(...)`` must still
-restore the previous root, or the leak breaks later tests on the same worker (spec 179 D1, D5).
+state capability. When that fails, ``start()`` unwinds what it acquired itself, so ``AppTestHarness``, a bare
+``async with HassetteHarness(...)`` and a bare ``await harness.start()`` all restore the previous root, or the leak
+breaks later tests on the same worker (spec 179 D1, D5). A harness runs once.
 """
 
 import asyncio
@@ -157,3 +158,78 @@ async def test_build_harness_reloads_config_when_stop_fails(tmp_path: Path) -> N
             pass
 
     reload.assert_called_once_with(harness.config)
+
+
+async def test_bare_start_that_fails_partway_leaves_no_current_root(tmp_path: Path) -> None:
+    """``start()`` unwinds its own partial start, so a caller that never reaches ``stop()`` leaks nothing."""
+    before = context.try_get_hassette()
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+
+    with _initial_state_never_arrives():
+        await harness.start()
+
+    assert context.try_get_hassette() is before
+    assert harness.hassette.shutdown_event.is_set()
+
+
+async def test_a_rejected_nested_entry_leaves_the_outer_root_running_and_current(tmp_path: Path) -> None:
+    async with HassetteHarness(make_test_config(data_dir=tmp_path)) as harness:
+        with pytest.raises(RuntimeError, match="runs once"):
+            async with harness:
+                pytest.fail("a running harness should not be entered again")
+
+        assert context.get_hassette() is harness.hassette
+        assert not harness.hassette.shutdown_event.is_set()
+
+
+async def test_a_second_start_after_stop_raises(tmp_path: Path) -> None:
+    before = context.try_get_hassette()
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+    await harness.start()
+    await harness.stop()
+
+    with pytest.raises(RuntimeError, match="runs once"):
+        await harness.start()
+
+    assert context.try_get_hassette() is before
+
+
+async def test_a_second_start_after_a_failed_start_raises(tmp_path: Path) -> None:
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+
+    with _initial_state_never_arrives():
+        await harness.start()
+
+    with pytest.raises(RuntimeError, match="runs once"):
+        await harness.start()
+
+
+async def test_a_cancelled_stop_still_closes_the_mock_server(tmp_path: Path, unused_tcp_port: int) -> None:
+    """A cancellation during the root's shutdown still runs the mock server's cleanup, then propagates."""
+    before = context.try_get_hassette()
+    harness = HassetteHarness(make_test_config(data_dir=tmp_path), unused_tcp_port=unused_tcp_port).with_api_mock()
+    await harness.start()
+    port = harness.api_base_url.port
+    assert port is not None
+    real_shutdown = HarnessHassette.shutdown
+
+    async def cancelled_shutdown(self: HarnessHassette) -> None:
+        await real_shutdown(self)
+        raise asyncio.CancelledError
+
+    with patch.object(HarnessHassette, "shutdown", cancelled_shutdown), pytest.raises(asyncio.CancelledError):
+        await harness.stop()
+
+    assert context.try_get_hassette() is before
+    await _assert_port_is_free(port)
+
+
+async def _assert_port_is_free(port: int) -> None:
+    """Bind ``port`` the way a later harness's mock server would; it fails if the server was left running."""
+
+    async def ignore(_reader: asyncio.StreamReader, _writer: asyncio.StreamWriter) -> None:
+        return None
+
+    server = await asyncio.start_server(ignore, "127.0.0.1", port)
+    server.close()
+    await server.wait_closed()

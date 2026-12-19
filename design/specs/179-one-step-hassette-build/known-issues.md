@@ -67,7 +67,8 @@ Acceptance criteria:
 
 ## KI-004: Harness `stop()` after a failed restart re-runs the previous root's shutdown
 
-Status: open
+Status: resolved
+Resolved: PR #4897 review round 1. The harness is now single-use (a second `start()` raises), so no restart path exists; `start()` also builds its exit stack locally and commits it only after startup succeeds.
 Recorded: 2026-12-19 (4881)
 Source: ship-challenge
 Reason not fixed now: accepted-limitation

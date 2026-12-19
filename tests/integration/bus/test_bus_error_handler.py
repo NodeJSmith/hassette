@@ -71,6 +71,9 @@ async def test_no_handler_framework_default_behavior(running_harness: "HassetteH
     hassette = running_harness
     bus = hassette.bus
 
+    # The module-scoped harness's reset() must drop the app-level handlers earlier tests registered.
+    assert bus._error_handler is None
+
     completed = asyncio.Event()
 
     async def bad_handler(_event: AnyEvent) -> None:

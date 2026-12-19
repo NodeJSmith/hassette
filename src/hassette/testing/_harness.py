@@ -3,8 +3,8 @@ import contextlib
 import copy
 import logging
 import typing
+from collections.abc import Awaitable, Callable
 from typing import Any, cast
-from unittest.mock import AsyncMock
 
 from aiohttp import web
 from whenever import Instant, ZonedDateTime
@@ -14,9 +14,9 @@ from hassette import HassetteConfig, context
 from hassette.clock import Clock
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.failure_report import FailureSinkT, describe_exception
-from hassette.testing._harness_resources import HarnessHassette
+from hassette.testing._harness_resources import HarnessCommandExecutor, HarnessHassette
 from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors
-from hassette.testing._reset import reset_app_handler, reset_integration, reset_state_proxy
+from hassette.testing._reset import reset_app_handler, reset_error_handlers, reset_integration, reset_state_proxy
 from hassette.testing._server import SimpleTestServer
 from hassette.testing._time_control import ManualClock, advance_seconds
 
@@ -47,7 +47,11 @@ class HassetteHarness:
     production's startup waves; ``stop()`` stops it through production's shutdown and restores the previous root.
     Doubles replace only the services that touch the outside world: the websocket (reporting a live connection),
     the HA REST transport (offline unless ``with_api_mock()``), the database, the web API, and the file and web-UI
-    watchers (unless ``with_file_watcher()``). Every start builds a fresh root.
+    watchers (unless ``with_file_watcher()``).
+
+    A harness runs once. ``start()`` registers everything it acquires on one exit stack and unwinds it itself when
+    startup fails, so a failed start leaves nothing running and no root current; ``stop()`` unwinds the same stack
+    after a successful one. Starting a harness a second time, running or stopped, raises ``RuntimeError``.
     """
 
     def __init__(
@@ -77,8 +81,9 @@ class HassetteHarness:
         self._use_api_mock = False
         self._use_file_watcher = False
         self._hassette: HarnessHassette | None = None
-        self._root_scope: contextlib.ExitStack | None = None
-        self._exit_stack = contextlib.AsyncExitStack()  # the mock API server's cleanup
+        self._started = False
+        self._exit_stack: contextlib.AsyncExitStack | None = None  # set once start() succeeds; stop() closes it
+        self._teardown_errors: list[Exception] = []
         self._original_app_manifests: dict[str, AppManifest] = {}
 
     def with_api_mock(self) -> "HassetteHarness":
@@ -118,13 +123,13 @@ class HassetteHarness:
         return self.hassette.scheduler_service
 
     @property
-    def mock_executor(self) -> AsyncMock:
+    def mock_executor(self) -> HarnessCommandExecutor:
         """The command-executor double the bus and the scheduler share; its ``execute`` sees both's commands.
 
-        Typed as a mock because every public ``CommandExecutor`` method on it is one (see ``HarnessCommandExecutor``),
-        so tests can set ``side_effect`` and assert calls without a cast.
+        Every public ``CommandExecutor`` method on it is a mock (see ``HarnessCommandExecutor``), so tests can set
+        ``side_effect`` and assert calls on each method, such as ``mock_executor.execute.reset_mock()``.
         """
-        return cast("AsyncMock", self.hassette.command_executor)
+        return cast("HarnessCommandExecutor", self.hassette.command_executor)
 
     @property
     def integration_service(self) -> "IntegrationService":
@@ -181,13 +186,14 @@ class HassetteHarness:
         The integration service resets before the app handler: re-bootstrapped apps commit their
         declared entities and become owners, so they must land on an already-clean service. The app handler
         resets next: re-bootstrap registers fresh listeners/jobs, then the bus and scheduler resets clear any
-        stale test-added ones.
+        stale test-added ones, along with the app-level error handlers a test set through ``on_error()``.
         """
         reset_integration(self.integration_service)
         if self._original_app_manifests:
             await reset_app_handler(self.app_handler, self._original_app_manifests)
         await reset_state_proxy(self.state_proxy)
         self.bus.remove_all_listeners()
+        reset_error_handlers(self.bus, self.scheduler)
         await self.scheduler.remove_all_jobs()
         if self.api_mock is not None:
             self.api_mock.reset()
@@ -312,18 +318,7 @@ class HassetteHarness:
             lock.release()
 
     async def __aenter__(self) -> "HassetteHarness":
-        # Python skips __aexit__ when __aenter__ raises, so undo a partial start here, or the current root leaks to
-        # later tests. The startup failure stays the one raised: a teardown failure becomes a note on it.
-        try:
-            await self.start()
-        except BaseException as exc:
-            try:
-                await self.stop()
-            except Exception as teardown_exc:
-                failures = teardown_exc.exceptions if isinstance(teardown_exc, ExceptionGroup) else (teardown_exc,)
-                for failure in failures:
-                    add_note(exc, f"HassetteHarness teardown also failed: {describe_exception(failure)}")
-            raise
+        await self.start()
         return self
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
@@ -332,29 +327,47 @@ class HassetteHarness:
     async def start(self) -> "HassetteHarness":
         """Build a fresh root, make it current, and start its whole tree; wait for the initial state sync.
 
+        Everything acquired is registered on one exit stack that a failed start unwinds before it re-raises, so the
+        caller has nothing to stop. The startup failure stays the one raised: a teardown failure becomes a note on it.
+        A harness starts once.
+
         Raises:
-            RuntimeError: If the harness is already running, or the root shut down while starting.
+            RuntimeError: If the harness was already started (running or stopped), or the root shut down while
+                starting.
             FatalError: If a startup wave failed (the root has torn down).
             TimeoutError: If ``StateProxy``'s initial state capability didn't arrive in time.
         """
-        if self._root_scope is not None:
-            raise RuntimeError("HassetteHarness is already running; stop() it before starting again.")
+        if self._started:
+            state = "running" if self._exit_stack is not None else "stopped or failed to start"
+            raise RuntimeError(f"HassetteHarness runs once and this one is {state}; build a new harness.")
+        self._started = True
         # So pytest's caplog sees hassette's records even after a create_core() in this process turned it off.
         logging.getLogger(HASSETTE_LOGGER_NAME).propagate = True
-        if self._use_api_mock:
-            await self._start_api_mock_server()
-        self._root_scope = contextlib.ExitStack()
-        root = self._root_scope.enter_context(context.use_hassette(self._build_root))
-        self._hassette = root
-        root.event_stream_service.open_streams()
-        root.bind_loop()
-        if not await root.start_services():
-            raise RuntimeError("HassetteHarness: the root was shut down while it was starting")
-        if not await root.state_proxy.wait_initial_state_capability(timeout=Timeouts.WAIT_FOR_READY):
-            raise TimeoutError("Timed out waiting for StateProxy initial state capability")
-        self._original_app_manifests = {
-            key: manifest.model_copy(deep=True) for key, manifest in root.app_handler.registry.manifests.items()
-        }
+        stack = contextlib.AsyncExitStack()
+        errors: list[Exception] = []
+        try:
+            if self._use_api_mock:
+                await self._start_api_mock_server(stack, errors)
+            root = stack.enter_context(context.use_hassette(self._build_root))
+            self._hassette = root
+            stack.push_async_callback(self._shutdown_root, root, errors)
+            root.event_stream_service.open_streams()
+            root.bind_loop()
+            if not await root.start_services():
+                raise RuntimeError("HassetteHarness: the root was shut down while it was starting")
+            if not await root.state_proxy.wait_initial_state_capability(timeout=Timeouts.WAIT_FOR_READY):
+                raise TimeoutError("Timed out waiting for StateProxy initial state capability")
+            self._original_app_manifests = {
+                key: manifest.model_copy(deep=True) for key, manifest in root.app_handler.registry.manifests.items()
+            }
+        except BaseException as exc:
+            # The stack's callbacks collect their Exceptions into ``errors``; only a cancellation can escape.
+            await stack.aclose()
+            for failure in errors:
+                add_note(exc, f"HassetteHarness teardown also failed: {describe_exception(failure)}")
+            raise
+        self._teardown_errors = errors
+        self._exit_stack = stack
         return self
 
     def _build_root(self) -> HarnessHassette:
@@ -367,47 +380,57 @@ class HassetteHarness:
             failure_sink=self.failure_sink,
         )
 
-    async def _start_api_mock_server(self) -> None:
+    async def _start_api_mock_server(self, stack: contextlib.AsyncExitStack, errors: list[Exception]) -> None:
         mock_server = SimpleTestServer()
+        self.api_mock = mock_server
+        # Registered first so it unwinds last: assertion errors aren't masked by the other cleanup.
+        stack.push_async_callback(self._assert_mock_clean, mock_server, errors)
+
         app = web.Application()
         app.router.add_route("*", "/{tail:.*}", mock_server.handle_request)
 
         runner = web.AppRunner(app)
         await runner.setup()
-        self._exit_stack.push_async_callback(runner.cleanup)
+        stack.push_async_callback(self._collecting, errors, runner.cleanup)
 
         site = web.TCPSite(runner, self.api_base_url.host, self.api_base_url.port)
         await site.start()
-        self._exit_stack.push_async_callback(site.stop)
-        self.api_mock = mock_server
+        stack.push_async_callback(self._collecting, errors, site.stop)
+
+    @staticmethod
+    async def _collecting(errors: list[Exception], step: Callable[[], Awaitable[object]]) -> None:
+        """Run a teardown step, collecting its ``Exception`` so the steps after it still run."""
+        with collect_shutdown_errors(errors):
+            await step()
+
+    @staticmethod
+    async def _assert_mock_clean(mock_server: SimpleTestServer, errors: list[Exception]) -> None:
+        with collect_shutdown_errors(errors, exc_types=AssertionError):
+            mock_server.assert_clean()
+
+    @staticmethod
+    async def _shutdown_root(root: HarnessHassette, errors: list[Exception]) -> None:
+        with collect_shutdown_errors(errors):
+            await root.shutdown()
+        await collect_unretrieved_task_failures()
 
     async def stop(self) -> None:
         """Stop the root through production's shutdown, stop the mock server, and restore the previous root.
 
-        Tolerates a partial start. The previous root is restored even when a step raises.
+        Unwinds what ``start()`` registered, newest first, so a cancellation during one step still runs the rest
+        and then propagates. Does nothing on a harness that isn't running, including one whose ``start()`` failed
+        (it already unwound itself) or that was stopped before.
 
         Raises:
             ExceptionGroup: The failures teardown collected (including ``api_mock.assert_clean()``'s).
         """
-        shutdown_errors: list[Exception] = []
-        try:
-            if self._hassette is not None and self._root_scope is not None:
-                with collect_shutdown_errors(shutdown_errors):
-                    await self._hassette.shutdown()
-                await collect_unretrieved_task_failures()
-            with collect_shutdown_errors(shutdown_errors):
-                await self._exit_stack.aclose()
-            # Assert clean after all other cleanup, so assertion errors are not masked.
-            with collect_shutdown_errors(shutdown_errors, exc_types=AssertionError):
-                if self.api_mock is not None:
-                    self.api_mock.assert_clean()
-        finally:
-            if self._root_scope is not None:
-                self._root_scope.close()
-                self._root_scope = None
-
-        if shutdown_errors:
-            raise ExceptionGroup("errors during harness teardown", shutdown_errors)
+        stack, self._exit_stack = self._exit_stack, None
+        if stack is None:
+            return
+        await stack.aclose()
+        if self._teardown_errors:
+            errors, self._teardown_errors = self._teardown_errors, []
+            raise ExceptionGroup("errors during harness teardown", errors)
 
 
 async def collect_unretrieved_task_failures() -> None:

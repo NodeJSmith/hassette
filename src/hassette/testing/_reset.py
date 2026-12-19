@@ -14,12 +14,14 @@ from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 from hassette.types.enums import ACTIVE_STATUSES
 
 if TYPE_CHECKING:
+    from hassette.bus.bus import Bus
     from hassette.config.classes import AppManifest
     from hassette.core.app_handler import AppHandler
     from hassette.core.core import Hassette
     from hassette.core.integration_service import IntegrationService
     from hassette.core.state_proxy import StateProxy
     from hassette.resources.base import Resource
+    from hassette.scheduler.scheduler import Scheduler
 
 
 async def reset_state_proxy(proxy: "StateProxy") -> None:
@@ -189,3 +191,9 @@ async def reset_hassette_lifecycle(hassette: "Hassette", *, original_children: l
         hassette._status = ResourceStatus.RUNNING
 
     reset_resource_flags(hassette)
+
+
+def reset_error_handlers(bus: "Bus", scheduler: "Scheduler") -> None:
+    """Clear the app-level error handlers a test set through ``on_error()`` on ``bus`` and ``scheduler``."""
+    bus._error_handler = None
+    scheduler._error_handler = None

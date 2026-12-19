@@ -25,6 +25,7 @@ from hassette.events import HassContextDict, HassStateDict
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.testing import AppConfigurationError, HassetteHarness, make_test_config
+from hassette.testing._harness_resources import HarnessHassette
 from hassette.testing._harness_support import Timeouts
 from hassette.testing.app_harness import get_hermetic_subclass, make_hermetic_config
 from tests.support.mock_hassette import make_mock_hassette
@@ -75,10 +76,13 @@ class TestHarnessTeardownRestoresTheRootOnError:
             ``finally`` exists to cover.
             """
 
-        async def _boom() -> None:
+        real_shutdown = HarnessHassette.shutdown
+
+        async def _boom(self: HarnessHassette) -> None:
+            await real_shutdown(self)
             raise _TeardownBoom("forced teardown failure after the root stopped")
 
-        monkeypatch.setattr(harness._exit_stack, "aclose", _boom)
+        monkeypatch.setattr(HarnessHassette, "shutdown", _boom)
 
         with pytest.raises(_TeardownBoom):
             await harness.stop()

@@ -172,12 +172,17 @@ def make_mock_hassette(
     hassette.app_bootstrap_coordinator.wait_released = AsyncMock(return_value=True)
 
     # Runtime query service — its broadcasts are synchronous; a Mock records them without an unawaited coroutine.
+    # Its methods are created before seal() so a sealed mock records the calls instead of raising AttributeError.
     hassette.runtime_query_service = Mock()
+    hassette.runtime_query_service.publish_app_status = Mock(return_value=None)
+    hassette.runtime_query_service.publish_entity_state = Mock(return_value=None)
+    hassette.runtime_query_service.put_to_clients = Mock(return_value=None)
 
     # Database / session (wired by initialized_db after DB setup)
     hassette.session_id = None
     hassette.try_session_id = Mock(return_value=None)
     hassette.session_manager = Mock()
+    hassette.session_manager.write_lifecycle_row = Mock(return_value=None)
     hassette.database_service = Mock()
 
     # Telemetry drop counters — real, so counting code (synchronous) never leaves an unawaited AsyncMock call.

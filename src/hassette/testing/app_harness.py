@@ -214,10 +214,10 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     itself. Framework services' failures are logged, never raised.
 
     Note:
-        Holds no shared mutable state. Each harness synthesizes its own manifest
-        and passes it to the app constructor, so concurrent harnesses for the same
-        App class are independent — safe for sequential tests, xdist workers, and
-        concurrent use via asyncio.gather.
+        Holds no shared app state, so it is safe for sequential tests and across xdist workers.
+        Harnesses that overlap in one process (as under ``asyncio.gather``) share the most recently
+        started root, so free-function time reads such as ``date_utils.now()`` see that harness's
+        clock. See docs/pages/testing/concurrency.md ("Time Control and Concurrency").
     """
 
     def __init__(
@@ -302,10 +302,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         )
         self._harness = harness
 
-        # stop() is registered before start() so a start that fails partway (e.g. a readiness timeout) still
-        # stops what started and restores the previous root: stop() tolerates a partially started harness.
-        exit_stack.push_async_callback(harness.stop)
+        # A start that fails partway unwinds itself, so stop() is registered only once the harness is running.
         await harness.start()
+        exit_stack.push_async_callback(harness.stop)
 
         # synthesize_manifest is a pure function of its arguments and make_hermetic_config validates
         # only the config_dict it is given. Neither mutates the App class, so each harness owns its
