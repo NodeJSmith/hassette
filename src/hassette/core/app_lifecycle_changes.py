@@ -302,6 +302,8 @@ class AppChangeReconcilerMixin:
                 self.logger.error("Failed to reload instance %s of app %s:\n%s", name, app_key, get_short_traceback())
 
         valid = [name for name in restart.names if self._instance_in_config(app_key, name, app_manifest)]
+        # A removed name gets no create, so its capture pair is pruned here; a whole-app start prunes in its create.
+        self.registry.prune_stale_debug_capture(app_key, self.registry.configured_names(app_key))
         outcomes.begin_create_half(valid)
         await asyncio.gather(*(create_one(name) for name in valid))
 

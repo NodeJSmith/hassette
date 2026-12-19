@@ -112,6 +112,25 @@ async def test_starting_an_app_prunes_a_captured_name_outside_its_config(handler
     assert handler.registry.debug_captured_names(MULTI_KEY) == {"alpha"}
 
 
+async def test_removing_an_instance_block_ends_its_capture(handler: AppHandler) -> None:
+    """D8: a config change that drops one instance's block restarts only the changed names, and that path must still
+    drop the removed name's pair, or a later instance under that name would start captured with no warning.
+    """
+    original = multi_manifest([{"instance_name": "alpha"}, {"instance_name": "beta"}])
+    handler.lifecycle.set_apps_configs({MULTI_KEY: original})
+    await handler.lifecycle.start_app(MULTI_KEY)
+    handler.set_debug_capture(MULTI_KEY, None, enabled=True)
+    current = multi_manifest([{"instance_name": "alpha"}])
+    handler.lifecycle.set_apps_configs({MULTI_KEY: current})
+
+    await handler.lifecycle.apply_changes(
+        make_change_set(reload_apps={MULTI_KEY}), {MULTI_KEY: original}, {MULTI_KEY: current}
+    )
+
+    assert handler.registry.get(MULTI_KEY, "beta") is None
+    assert handler.registry.debug_captured_names(MULTI_KEY) == {"alpha"}
+
+
 async def stop_left_running(_app_key: str) -> None:
     """A stop that returns but fails to remove the instance."""
 

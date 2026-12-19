@@ -234,8 +234,8 @@ class AppStartStopMixin:
     def _prune_stopped_debug_capture(self, app_key: str) -> None:
         """Drop capture pairs whose name is neither configured nor running, such as a stopped orphan's (spec 148 D8).
 
-        No route or status read could reach such a pair. Called by the public stops only: a reload's stop is
-        followed by a start, which prunes the same way.
+        No route or status read could reach such a pair. Called by the public stops only: a reload's start half
+        prunes the same way, in ``_start_app_unlocked`` or the names-only branch of ``_start_for_restart``.
         """
         self.registry.prune_stale_debug_capture(app_key, self.registry.configured_names(app_key))
 
