@@ -5,6 +5,170 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.0](https://github.com/NodeJSmith/hassette/compare/v0.70.0...v0.71.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* Hassette no longer treats `last_updated` as a state's identity.
+    #### StateProxy
+    - Every `state_changed` event from the current connection is applied,
+    including one whose `last_updated` is equal to or older than the cached
+    one. Right after a sync commits, an entity can briefly read an older
+    value while queued events drain.
+    - A full re-sync replaces the cached state with the fetched one,
+    whatever the stamps.
+    #### Test harness
+    - `AppTestHarness.set_state` and simulated changes carry the harness
+    clock's time instead of the 1970 epoch, so a seeded state's age reads as
+    zero at seed time. An `immediate=True` duration listener registered
+    after seeding waits its full duration; call `advance_time` first if it
+    should fire at once.
+    - Repeated simulated or hand-built events for one entity are no longer
+    dropped when their stamps are equal.
+    - `EPOCH_TIMESTAMP` (`hassette.testing.app_harness`) and
+    `stamp_after_stored` are removed.
+    - `HassetteHarness.seed_state` stores a copy of the dict passed in;
+    editing that dict afterwards no longer changes the cache.
+* `AppTestHarness.freeze_time` is replaced by async `set_time`, which also fires due jobs. `advance_time` is now async: it fires and settles each due job and returns the number of job runs started. `trigger_due_jobs` is removed from `AppTestHarness` and `SchedulerService`. The harness clock is frozen at wall-now by default. `Once("HH:MM")` resolves when the job is scheduled, and `if_past="error"` raises from `schedule()` instead of the constructor. `date_utils.configure()` and the module-level timezone are removed. `time_since_last_*` on a state model built outside a Hassette instance now raises. See the migration table in the testing time-control docs.
+* The execution-mode guard's outcome enum `Outcome` is renamed to `GuardOutcome` in `hassette.types` (and `hassette.types.enums`). Code that imports it with `from hassette.types import Outcome` must import `GuardOutcome` instead; the enum's string values are unchanged.
+* `AppTestHarness` entry now raises the exception an app's `on_initialize` raised, with a note naming the app, instead of `TimeoutError`. Tests that expected `pytest.raises(TimeoutError)` for a failing `on_initialize` should expect the app's exception instead. `TimeoutError` now means only that `on_initialize` didn't finish in time.
+* lifecycle front doors raise `ResourceFailedError`, and each failure is reported once.
+    #### What changed
+    - `await resource.initialize()`, the task `start()` returns, `start()`'s
+    synchronous restart refusal, and `await resource.shutdown()` when its
+    coordinator fails now raise `ResourceFailedError` instead of the
+    original exception. A refusal's `RestartRefusedError` is its
+    `.original`.
+    - `start_children_and_wait()`, and therefore `HassetteHarness` setup
+    when a framework service fails, raises `ResourceFailedError` instead of
+    `RuntimeError`.
+    - `Hassette.report_failure()` no longer de-duplicates: reporting the
+    same ordinary exception twice logs two ERRORs. A `ResourceFailedError`
+    is logged as one WARNING with no sink entry.
+    - `handle_failed()` and `handle_crash()` only transition status and no
+    longer log the failure, and they are no longer exported from
+    `hassette.resources`; import them from `hassette.resources.lifecycle`.
+    They need the caller to report first, which makes them plumbing rather
+    than API.
+    #### What to do
+    - Replace `except SomeError` around a front door with `except
+    ResourceFailedError as exc` and check `exc.original`. For a refusal,
+    read `exc.original.outcome`.
+    - A custom `Resource`/`Service` that relied on
+    `handle_failed()`/`handle_crash()` for the ERROR line should call
+    `self.hassette.report_failure(self, exc)` first.
+* Task buckets no longer seal: `TaskBucketSealedError`, `TaskBucket.is_sealed`, `seal()` and `reopen()` are removed; check `TaskBucket.shutdown_stage_finished` instead, and `Job.submit()` on a stopped scheduler raises `SchedulerStoppedError`. `install_exception_recorder()`/`uninstall_exception_recorder()` and `PROTECT_TASK` are removed; set `Hassette.failure_sink` instead. `DrainError` is removed: `AppTestHarness` raises the app's failures when the block exits, so a test exercising a failure wraps the harness block in `pytest.raises`. Tasks started in `on_initialize` are now cancelled when the app stops. A raising `on_shutdown` now makes the stop `FAILED`. A bucket task's failure is reported only if nobody retrieved its exception. See the migration tables in the Task Bucket and Test Harness docs.
+* Hassette, hassette-wire and hassette-client now require Python 3.12 or later, and the `py3.11` Docker image tags are no longer published.
+* Entity wrappers' `.value` is now typed as the value type of the state model they wrap, not `str`. For example, `LightEntity.value` is `bool | None`, `NumberEntity.value` and `TimerListEntity.value` are `int | float | Decimal | None`, and string-state entities are `str | None`. Runtime behavior is unchanged; only the types the checker sees are different. Code that treated `entity.value` as a non-optional `str` (comparing `light.value == "on"`, or calling `entity.value.upper()`) now gets type errors. Compare against the real type (`light.value is True`) and handle `None` for unavailable or unknown states.
+* Generated models now follow Home Assistant 2026.12. `MediaPlayerStateValue.STANDBY` is removed (Home Assistant dropped the deprecated `standby` state; check for `OFF` or `IDLE` instead). `ClimateEntity.set_hvac_mode()` now requires `hvac_mode`, and `MediaPlayerEntity.select_sound_mode()` now requires `sound_mode`, matching Home Assistant, which now rejects those service calls without them.
+
+### Features
+
+* add timer_list model, generate enums for manual domains, and type entity values correctly ([#4632](https://github.com/NodeJSmith/hassette/issues/4632)) ([166b5f8](https://github.com/NodeJSmith/hassette/commit/166b5f8d5f54086c84bd8069ebedc879410a37f1))
+* export EntityState, EntityValue and Declaration from hassette.integration ([#4754](https://github.com/NodeJSmith/hassette/issues/4754)) ([a540173](https://github.com/NodeJSmith/hassette/commit/a54017395acbf0d65953f42980c9c6f229e1ce1a))
+* give each Hassette instance its own clock and drive the scheduler from it ([#4768](https://github.com/NodeJSmith/hassette/issues/4768)) ([957e6f5](https://github.com/NodeJSmith/hassette/commit/957e6f5072028dd343b1d9825e525ba04c13e4e0))
+* report each background failure once; harness collects them ([#4663](https://github.com/NodeJSmith/hassette/issues/4663)) ([13af7ba](https://github.com/NodeJSmith/hassette/commit/13af7bad1b22706c05e44014adfc1879d8dac7f9))
+* report each lifecycle failure once and raise it onward as ResourceFailedError ([#4674](https://github.com/NodeJSmith/hassette/issues/4674)) ([96702fd](https://github.com/NodeJSmith/hassette/commit/96702fd002491dacad3713ba84de04b12622de9a))
+* require Python 3.12 or later ([#4651](https://github.com/NodeJSmith/hassette/issues/4651)) ([364a395](https://github.com/NodeJSmith/hassette/commit/364a395bfdf164cb014d620519489788556ca621))
+* set_state merges attributes from the state cache ([#4823](https://github.com/NodeJSmith/hassette/issues/4823)) ([99a605a](https://github.com/NodeJSmith/hassette/commit/99a605af6df94f6516cea6a86d8cf46729c0a5c1))
+* update generated Home Assistant models to 2026.12 ([#4629](https://github.com/NodeJSmith/hassette/issues/4629)) ([4f4779c](https://github.com/NodeJSmith/hassette/commit/4f4779cae1ed5b85879ceaaf791ec79ed7e0a70d))
+
+
+### Bug Fixes
+
+* accept int values for person gps_accuracy and input_number initial, simplify air_quality unit type ([#4642](https://github.com/NodeJSmith/hassette/issues/4642)) ([c58789a](https://github.com/NodeJSmith/hassette/commit/c58789a738226432f85783d309de223863653a3f))
+* **deps:** update dependency cyclopts to &gt;=5.6,&lt;5.7 ([#4646](https://github.com/NodeJSmith/hassette/issues/4646)) ([4732627](https://github.com/NodeJSmith/hassette/commit/473262708534c27919ac4273f0cf92bb7ffc3fc2))
+* **deps:** update dependency cyclopts to &gt;=5.7,&lt;5.8 ([#4673](https://github.com/NodeJSmith/hassette/issues/4673)) ([50a65d9](https://github.com/NodeJSmith/hassette/commit/50a65d9db4108302518fff81c630e3a281488588))
+* detect a changed Every start anchor on if_exists="skip" re-registration ([#4640](https://github.com/NodeJSmith/hassette/issues/4640)) ([441ece5](https://github.com/NodeJSmith/hassette/commit/441ece54587f106029a5eddb8013c0e4b8bd7605))
+* drop a removed instance's debug capture when a config change removes its block ([#4888](https://github.com/NodeJSmith/hassette/issues/4888)) ([39aff27](https://github.com/NodeJSmith/hassette/commit/39aff27b4ea8029f53c8ebb8328a6cdb3578d02d))
+* keep concurrent hermetic app config builds from reading each other's input ([#4859](https://github.com/NodeJSmith/hassette/issues/4859)) ([9429feb](https://github.com/NodeJSmith/hassette/commit/9429feb5f61367e1f8ba15860f3bebd482f74c92)), refs [#1357](https://github.com/NodeJSmith/hassette/issues/1357)
+* keep the app store open until the app's jobs and listeners stop ([#4679](https://github.com/NodeJSmith/hassette/issues/4679)) ([ec65f95](https://github.com/NodeJSmith/hassette/commit/ec65f95d37ae84d5a1666f53a5599e67356c6d0e)), refs [#4677](https://github.com/NodeJSmith/hassette/issues/4677)
+* keep the harness startup failure and config reload when teardown also fails ([#4701](https://github.com/NodeJSmith/hassette/issues/4701)) ([9a5c479](https://github.com/NodeJSmith/hassette/commit/9a5c47933dfbd372a3dc0cf9883524d90ad94051))
+* pass keyword arguments through TaskBucket.post_to_loop to the callable ([#4665](https://github.com/NodeJSmith/hassette/issues/4665)) ([2a8187c](https://github.com/NodeJSmith/hassette/commit/2a8187c33ec8eb9e55a5671c8ce8522e7f6d9c5f))
+* propagate shutdown coordinator cancellation while it cancels a pending start ([#4627](https://github.com/NodeJSmith/hassette/issues/4627)) ([b34c8b4](https://github.com/NodeJSmith/hassette/commit/b34c8b4a75384261ea4ba6d8d90bc726c74ea294))
+* raise a clear TypeError for custom converters missing a value parameter or return annotation ([#4874](https://github.com/NodeJSmith/hassette/issues/4874)) ([157283e](https://github.com/NodeJSmith/hassette/commit/157283ec1fe1961972be9813e95aa46faa231bf2))
+* raise an app's startup exception from AppTestHarness instead of a readiness timeout ([#4683](https://github.com/NodeJSmith/hassette/issues/4683)) ([21f6b6a](https://github.com/NodeJSmith/hassette/commit/21f6b6a78d744d6fca5197b6f7147aa594ad4b9b))
+* raise when a parallel guard reaches ExecutionModeGuard.run ([#4772](https://github.com/NodeJSmith/hassette/issues/4772)) ([ed7648e](https://github.com/NodeJSmith/hassette/commit/ed7648e24d03e091d4dd66517a77540318a7a932))
+* reject list filters combined with a listener or job ID ([#4871](https://github.com/NodeJSmith/hassette/issues/4871)) ([f4bf233](https://github.com/NodeJSmith/hassette/commit/f4bf233b5b2474f7f39d1f2a5ecff75bc16017c0))
+* reject non-http(s) base_url schemes so wss:// can't downgrade to plaintext WebSocket ([#4715](https://github.com/NodeJSmith/hassette/issues/4715)) ([498bc71](https://github.com/NodeJSmith/hassette/commit/498bc713f3ce1cfc90f81ee8ac28cca88172aeba))
+* replace orjson with meteorjson to fix three security advisories ([#4710](https://github.com/NodeJSmith/hassette/issues/4710)) ([cddfb10](https://github.com/NodeJSmith/hassette/commit/cddfb10ba549afde5a82f6d20ba3004ea6a4d84b)), refs [#4709](https://github.com/NodeJSmith/hassette/issues/4709)
+* report a non-string timezone as a config error instead of a TypeError ([#4857](https://github.com/NodeJSmith/hassette/issues/4857)) ([a6e0c26](https://github.com/NodeJSmith/hassette/commit/a6e0c26b51c9840d00b93d0455fc31e1e0b437ce))
+* resolve app_config_cls for apps that also inherit a generic mixin ([#4794](https://github.com/NodeJSmith/hassette/issues/4794)) ([5c0600a](https://github.com/NodeJSmith/hassette/commit/5c0600aeba995eaf81181f565fadb7d1b7e03d9b))
+* route a duration hold predicate that raises on a cancel event to the app's error handler ([#4810](https://github.com/NodeJSmith/hassette/issues/4810)) ([45f1c2a](https://github.com/NodeJSmith/hassette/commit/45f1c2afa934fe74bdaae4b1e68a3e46babc2f10))
+* serve the SPA shell instead of a 500 for over-long URL path segments ([#4740](https://github.com/NodeJSmith/hassette/issues/4740)) ([f37a97f](https://github.com/NodeJSmith/hassette/commit/f37a97f386fcfcb4393be01f7730d3139ac8bbc2))
+* stop dropping state changes that share a last_updated stamp ([#4779](https://github.com/NodeJSmith/hassette/issues/4779)) ([1069518](https://github.com/NodeJSmith/hassette/commit/1069518387642ab86f7175991792101c726e0f15))
+* stop the CLI from sending the server's own token to whatever answers its port ([#4684](https://github.com/NodeJSmith/hassette/issues/4684)) ([22558ab](https://github.com/NodeJSmith/hassette/commit/22558ab05857c37c7187098d694b817cfc91f7e4))
+
+
+### Performance Improvements
+
+* **bus:** build conversion error details only when parameter conversion fails ([#4800](https://github.com/NodeJSmith/hassette/issues/4800)) ([0afc357](https://github.com/NodeJSmith/hassette/commit/0afc3577818a79797b37091d7598717252e39ca5))
+
+
+### Refactoring
+
+* build the default app store key in one place ([#4798](https://github.com/NodeJSmith/hassette/issues/4798)) ([69eac70](https://github.com/NodeJSmith/hassette/commit/69eac70748d803b68b9278751febbd5d9f1fc989))
+* building a Bus or Scheduler no longer registers with shared services ([#4889](https://github.com/NodeJSmith/hassette/issues/4889)) ([e19614e](https://github.com/NodeJSmith/hassette/commit/e19614e241f9586ff1fa1558f533ef7e7075a2f1))
+* check Integration's closed phase in one place ([#4750](https://github.com/NodeJSmith/hassette/issues/4750)) ([39a6898](https://github.com/NodeJSmith/hassette/commit/39a6898e23f283e4f6b307070258d6757fc97a2c))
+* **cli:** tidy small hygiene nits in CLI command modules ([#4824](https://github.com/NodeJSmith/hassette/issues/4824)) ([1b6190b](https://github.com/NodeJSmith/hassette/commit/1b6190bff332ab96d0a207e8c4e2356390a2c586))
+* derive status-event readiness from the resource itself ([#4650](https://github.com/NodeJSmith/hassette/issues/4650)) ([25a372e](https://github.com/NodeJSmith/hassette/commit/25a372e4d09c873a038083918af65382b781a24f))
+* issue and renew the session cookie through one helper ([#4748](https://github.com/NodeJSmith/hassette/issues/4748)) ([aa9aec5](https://github.com/NodeJSmith/hassette/commit/aa9aec5810cef9d20e187d51d1a5a5e7382a7be0))
+* merge check_value's identical switch and binary sensor branches ([#4746](https://github.com/NodeJSmith/hassette/issues/4746)) ([389ef5c](https://github.com/NodeJSmith/hassette/commit/389ef5cb7268bab3f0fd4cd623e2188f09f1e7d5))
+* move exception reconstruction machinery into hassette.exceptions ([#4767](https://github.com/NodeJSmith/hassette/issues/4767)) ([588258b](https://github.com/NodeJSmith/hassette/commit/588258b8f74fbd19f60c9be003d991e4069b70e1))
+* move TOML overlay and normalization helpers out of the app manifest module ([#4864](https://github.com/NodeJSmith/hassette/issues/4864)) ([6266ad3](https://github.com/NodeJSmith/hassette/commit/6266ad34495908be8bee0fa2447a0b6dc7346bdd))
+* read AppConfig's framework fields from model_fields instead of a module constant ([#4816](https://github.com/NodeJSmith/hassette/issues/4816)) ([9aa76e9](https://github.com/NodeJSmith/hassette/commit/9aa76e963428a48a5a556954515961c0530b9c0f))
+* read instance name through INSTANCE_NAME_KEY in duplicate-name check ([#4685](https://github.com/NodeJSmith/hassette/issues/4685)) ([41f4515](https://github.com/NodeJSmith/hassette/commit/41f4515536ad3d15faa4f273b1c3d5b20919e993))
+* remove unreachable scheduler-snapshot fallback from job enrichment ([#4758](https://github.com/NodeJSmith/hassette/issues/4758)) ([e6c6bfe](https://github.com/NodeJSmith/hassette/commit/e6c6bfe315dd64611e5d8706117f2c1332b4b71f))
+* rename execution-mode guard's Outcome enum to GuardOutcome ([#4707](https://github.com/NodeJSmith/hassette/issues/4707)) ([d1f95f4](https://github.com/NodeJSmith/hassette/commit/d1f95f4041688d4ebd5bb7facfcc2c9aa90ce550))
+* **scheduler:** remove HeapQueue's unused __len__ and is_empty ([#4671](https://github.com/NodeJSmith/hassette/issues/4671)) ([5d9fbb3](https://github.com/NodeJSmith/hassette/commit/5d9fbb3cac6c99e335b260414a40849f6c8a84a7))
+* send every Api write through one recorded send step ([#4815](https://github.com/NodeJSmith/hassette/issues/4815)) ([a586df4](https://github.com/NodeJSmith/hassette/commit/a586df4412a96d1dc93682a891c4147604ba3251))
+* share friendly_name, context and state-change builders in testing factories ([#4706](https://github.com/NodeJSmith/hassette/issues/4706)) ([85d5e16](https://github.com/NodeJSmith/hassette/commit/85d5e1662a77212926e8700459dfaafb2208080d))
+* share JSON-value and apps-prefix parsing in config unknown-key checks ([#4869](https://github.com/NodeJSmith/hassette/issues/4869)) ([b382316](https://github.com/NodeJSmith/hassette/commit/b3823168a4e7f45244e7fa931c89a9b3d3a01dec))
+* **testing:** derive helper domains from the dispatch table and drop dead harness code ([#4708](https://github.com/NodeJSmith/hassette/issues/4708)) ([fd21ab2](https://github.com/NodeJSmith/hassette/commit/fd21ab2d4d612ba416260a6a597dee97cf3494c6))
+* **testing:** make TimeControlMixin.require_harness a type-checking-only declaration ([#4724](https://github.com/NodeJSmith/hassette/issues/4724)) ([18184d7](https://github.com/NodeJSmith/hassette/commit/18184d767a98462aa17757aac33d1cf0d16b7526))
+* **testing:** remove unreachable loop-watchdog install from HassetteHarness ([#4717](https://github.com/NodeJSmith/hassette/issues/4717)) ([56ba887](https://github.com/NodeJSmith/hassette/commit/56ba887c55ce1a1abd9a66c5278587a448bd49aa))
+* tidy annotations, naming and docstrings in task_bucket ([#4686](https://github.com/NodeJSmith/hassette/issues/4686)) ([24c803b](https://github.com/NodeJSmith/hassette/commit/24c803b75fa7e0bda2a8dba1adde442d4b7108ec))
+* tidy readability in hassette.utils helpers ([#4733](https://github.com/NodeJSmith/hassette/issues/4733)) ([fd95725](https://github.com/NodeJSmith/hassette/commit/fd9572550c0c8534f1cd8b055b5f1587666206ed))
+* unquote runtime asyncio annotations in execution_mode ([#4760](https://github.com/NodeJSmith/hassette/issues/4760)) ([6d1963f](https://github.com/NodeJSmith/hassette/commit/6d1963ff47cf68f82d1e50567d4d0b5398477a5e))
+* **web:** set the apps router prefix once and tidy route literals ([#4756](https://github.com/NodeJSmith/hassette/issues/4756)) ([f26c990](https://github.com/NodeJSmith/hassette/commit/f26c990010473fa244987b510cdfbce6fff9f00e))
+
+
+### Documentation
+
+* clarify how state factories relate to the harness and what the sync facade covers ([#4780](https://github.com/NodeJSmith/hassette/issues/4780)) ([8f45af0](https://github.com/NodeJSmith/hassette/commit/8f45af07e39a76c12a652c6e836200cdd87a701e))
+* clarify task-bucket spawn, late tasks, GC timing and add a failure-sink example ([#4702](https://github.com/NodeJSmith/hassette/issues/4702)) ([d1733ca](https://github.com/NodeJSmith/hassette/commit/d1733ca566d34fc0775c19ed75feb30324031caf))
+* correct forwarded keys and add accent-light check in service-call recipe ([#4752](https://github.com/NodeJSmith/hassette/issues/4752)) ([795a1d3](https://github.com/NodeJSmith/hassette/commit/795a1d3ada6882714c0eaeff98ff7355cd54875c))
+* correct validate_init_method docstring to match its actual check ([#4812](https://github.com/NodeJSmith/hassette/issues/4812)) ([c5cfd8a](https://github.com/NodeJSmith/hassette/commit/c5cfd8a662675dfad13736cdade199948eb53be6))
+* describe blocked and waiting apps in hassette status boot_issues ([#4757](https://github.com/NodeJSmith/hassette/issues/4757)) ([8b83933](https://github.com/NodeJSmith/hassette/commit/8b83933cf068f5fb2f05219a11ae5bbd5af18a44))
+* describe error-handler shutdown behaviour in one place ([#4675](https://github.com/NodeJSmith/hassette/issues/4675)) ([c6720df](https://github.com/NodeJSmith/hassette/commit/c6720dfe1afa5ce85fe4940a9c0df16db1747b0e))
+* describe when each Topic fires in its docstring ([#4728](https://github.com/NodeJSmith/hassette/issues/4728)) ([8d38281](https://github.com/NodeJSmith/hassette/commit/8d3828107f9253c6c58ecfcd43dae64fde028c39))
+* document startup without Home Assistant and condense the operating page ([#4818](https://github.com/NodeJSmith/hassette/issues/4818)) ([7a4567e](https://github.com/NodeJSmith/hassette/commit/7a4567ecde788bd1cf4eb6cd879a4ecb720a74fd))
+* document that StateManager.get() returns None when a state fails to convert ([#4669](https://github.com/NodeJSmith/hassette/issues/4669)) ([f287e94](https://github.com/NodeJSmith/hassette/commit/f287e94b09a6a97d170991b90667b175e73a5fa0))
+* explain how to leave a developer setting unset in hassette.toml ([#4615](https://github.com/NodeJSmith/hassette/issues/4615)) ([c1d9302](https://github.com/NodeJSmith/hassette/commit/c1d930254866d062422221d7cb6a15a7a6453c4b))
+* explain hung time advances and simulate_event timestamps ([#4850](https://github.com/NodeJSmith/hassette/issues/4850)) ([7b5c296](https://github.com/NodeJSmith/hassette/commit/7b5c2964923814354dc8fe5a7f90a812d9fe82a3))
+* explain the hysteresis variation in the sensor threshold recipe with a separate recovery threshold ([#4743](https://github.com/NodeJSmith/hassette/issues/4743)) ([d9aae93](https://github.com/NodeJSmith/hassette/commit/d9aae9319685d4fcd7e32bcf6fec707b6769ceee))
+* explain the Topic enum before the operating guide uses it ([#4647](https://github.com/NodeJSmith/hassette/issues/4647)) ([1d6390d](https://github.com/NodeJSmith/hassette/commit/1d6390da0f141bfab9333138d7ec2609ebc3143c))
+* explain where an explicit store_key puts the store file ([#4638](https://github.com/NodeJSmith/hassette/issues/4638)) ([ba0dc30](https://github.com/NodeJSmith/hassette/commit/ba0dc3056ddbcb548724423b2a6f6f892da44396))
+* fix time-control examples and fill example gaps on testing pages ([#4635](https://github.com/NodeJSmith/hassette/issues/4635)) ([3d2a064](https://github.com/NodeJSmith/hassette/commit/3d2a064631c629b489bdeaf16c90d3db5061a3f8))
+* get_history without end_time covers one day after start_time ([#4865](https://github.com/NodeJSmith/hassette/issues/4865)) ([a478413](https://github.com/NodeJSmith/hassette/commit/a478413ca9e65e8a8cd0aa2de5133e9fc4448759))
+* move the system internals pages out of the app-author docs ([#4795](https://github.com/NodeJSmith/hassette/issues/4795)) ([d961ded](https://github.com/NodeJSmith/hassette/commit/d961ded8c72dfa93ddcc4d108898fb448fc31ac3))
+* name AppSync's sync lifecycle hooks in the migration pitfalls ([#4622](https://github.com/NodeJSmith/hassette/issues/4622)) ([cf0f4f2](https://github.com/NodeJSmith/hassette/commit/cf0f4f23dbed4a4cf03d577b2e0240f7359e2684))
+* note that run_every first fires one interval after registration ([#4619](https://github.com/NodeJSmith/hassette/issues/4619)) ([f7cfd0a](https://github.com/NodeJSmith/hassette/commit/f7cfd0a6904fa1d52474c3110c17f168056c2fa6))
+* note that the Python client's listen() follows redirects on its WebSocket handshake ([#4718](https://github.com/NodeJSmith/hassette/issues/4718)) ([ece5d35](https://github.com/NodeJSmith/hassette/commit/ece5d35f41d89aef6bf7a7c9c0fd6363ce3e3a6c))
+* remove repo-only paths and stale wording from hassette.testing docstrings ([#4712](https://github.com/NodeJSmith/hassette/issues/4712)) ([b03ac14](https://github.com/NodeJSmith/hassette/commit/b03ac14d84eda5cee8ea6c7dc8f893bf1744256d))
+* say that startup failures also produce boot-issue errors ([#4680](https://github.com/NodeJSmith/hassette/issues/4680)) ([9b9e732](https://github.com/NodeJSmith/hassette/commit/9b9e732b19e84f2b474d86e4050fd718db68671b))
+* say the app startup timeout covers all three init hooks ([#4862](https://github.com/NodeJSmith/hassette/issues/4862)) ([dff9db2](https://github.com/NodeJSmith/hassette/commit/dff9db2829948f1e2c843cb2188f1c9f40ac44fc))
+* say what the state value means for timestamp-state and zone models ([#4617](https://github.com/NodeJSmith/hassette/issues/4617)) ([9a57d4b](https://github.com/NodeJSmith/hassette/commit/9a57d4b025928791f0a6655778c78bf7ee2bfd79))
+* show an app attaching a custom service with add_child in the internals guide ([#4846](https://github.com/NodeJSmith/hassette/issues/4846)) ([486ca18](https://github.com/NodeJSmith/hassette/commit/486ca189afee54f3221c7a5e7669037cf1d04ee2))
+* show how to fix a handler that fires too often ([#4879](https://github.com/NodeJSmith/hassette/issues/4879)) ([2fcde03](https://github.com/NodeJSmith/hassette/commit/2fcde030dd628cabd01c03868a303638e4df2560))
+* show how to send factory-built events with simulate_event ([#4775](https://github.com/NodeJSmith/hassette/issues/4775)) ([918583b](https://github.com/NodeJSmith/hassette/commit/918583b68b410967d476944cd987e33f43dc8c52))
+* show one-decimal durations in execution detail timeout/cancel examples ([#4691](https://github.com/NodeJSmith/hassette/issues/4691)) ([46671d8](https://github.com/NodeJSmith/hassette/commit/46671d851f2b40a24b6d55b870823149eebd0f26))
+* show start and timezone in the AppTestHarness constructor snippet ([#4813](https://github.com/NodeJSmith/hassette/issues/4813)) ([921129e](https://github.com/NodeJSmith/hassette/commit/921129eb426ea0f36fb7c112182f510bbe97e0c6))
+* show where off_delay_seconds goes when testing the motion-lights recipe ([#4730](https://github.com/NodeJSmith/hassette/issues/4730)) ([4eff608](https://github.com/NodeJSmith/hassette/commit/4eff6081b2e4827dd66c2fb27fd48da723a17f22))
+* trim restated typing and basic-usage text from the store page ([#4796](https://github.com/NodeJSmith/hassette/issues/4796)) ([e8ae2e0](https://github.com/NodeJSmith/hassette/commit/e8ae2e011bc9db79caf102883c5d73bc465e97ad))
+* use the err % column label on the Handlers page ([#4666](https://github.com/NodeJSmith/hassette/issues/4666)) ([f6d2be4](https://github.com/NodeJSmith/hassette/commit/f6d2be4cdf8f6c5ced6cc6118563b8e346a5c818))
+
 ## [0.70.0](https://github.com/NodeJSmith/hassette/compare/v0.69.0...v0.70.0) (2026-12-04)
 
 
