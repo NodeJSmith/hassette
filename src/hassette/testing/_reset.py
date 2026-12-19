@@ -14,15 +14,17 @@ from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 from hassette.types.enums import ACTIVE_STATUSES
 
 if TYPE_CHECKING:
+    from hassette.bus.bus import Bus
     from hassette.config.classes import AppManifest
     from hassette.core.app_handler import AppHandler
     from hassette.core.core import Hassette
     from hassette.core.integration_service import IntegrationService
     from hassette.core.state_proxy import StateProxy
     from hassette.resources.base import Resource
+    from hassette.scheduler.scheduler import Scheduler
 
 
-async def reset_state_proxy(proxy: "StateProxy", *, require_initial_state_capability: bool = True) -> None:
+async def reset_state_proxy(proxy: "StateProxy") -> None:
     """Reset StateProxy to a clean state for testing.
 
     Performs a full shutdown/initialize cycle so that the proxy and its children
@@ -36,17 +38,14 @@ async def reset_state_proxy(proxy: "StateProxy", *, require_initial_state_capabi
 
     Args:
         proxy: The StateProxy instance to reset
-        require_initial_state_capability: When the websocket is connected, wait for the proxy's
-            initial state capability after re-initializing (raising ``TimeoutError`` if it never
-            arrives). Pass ``False`` to skip the wait.
 
+    Raises:
+        TimeoutError: If the websocket is connected and the initial state capability never arrives.
     """
     await proxy.shutdown()
     await proxy.initialize()
     generation = proxy.hassette.websocket_service.get_connected_generation()
     if generation is not None:
-        if not require_initial_state_capability:
-            return
         ready = await proxy.wait_initial_state_capability(timeout=WAIT_FOR_READY_TIMEOUT_SECONDS)
         if not ready:
             raise TimeoutError("Timed out waiting for StateProxy initial state capability during reset")
@@ -192,3 +191,9 @@ async def reset_hassette_lifecycle(hassette: "Hassette", *, original_children: l
         hassette._status = ResourceStatus.RUNNING
 
     reset_resource_flags(hassette)
+
+
+def reset_error_handlers(bus: "Bus", scheduler: "Scheduler") -> None:
+    """Clear the app-level error handlers a test set through ``on_error()`` on ``bus`` and ``scheduler``."""
+    bus._error_handler = None
+    scheduler._error_handler = None

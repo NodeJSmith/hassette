@@ -6,16 +6,14 @@ from typing import ClassVar
 from hassette import Hassette
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
-from hassette.utils.service_utils import topological_levels, topological_sort
+from hassette.utils.service_utils import topological_levels
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
 async def test_coordinator_uses_topological_sort(hassette_instance: Hassette) -> None:
-    """Coordinator's stored init_order and init_waves match the pure-function output."""
+    """Coordinator's stored init_waves match the pure-function output."""
     child_types = list(dict.fromkeys(type(c) for c in hassette_instance.children))
-    expected_order = topological_sort(child_types)
     expected_waves = topological_levels(child_types)
-    assert hassette_instance._init_order == expected_order  # coordinator-internal: pins wiring
     assert hassette_instance._init_waves == expected_waves  # coordinator-internal: pins wiring
 
 

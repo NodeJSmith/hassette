@@ -1,7 +1,6 @@
 """Registration-time WARNING for literal entity IDs that match no cached entity (#2891)."""
 
 import typing
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -14,16 +13,14 @@ from .conftest import mock_add_listener
 if typing.TYPE_CHECKING:
     from hassette.bus.bus import Bus
 
+UseCache = typing.Callable[[dict[str, typing.Any]], None]
+
 KNOWN_ENTITY = "binary_sensor.motion_backyard"
 TYPO_ENTITY = "binary_sensor.motion_backyrd"
 
 
 async def handler(event) -> None:
     pass
-
-
-def stub_state_proxy(states: dict[str, typing.Any]) -> SimpleNamespace:
-    return SimpleNamespace(states=states, has_cache_entries=bool(states))
 
 
 async def register(bus: "Bus", method: str, entity_id: str) -> Subscription:
@@ -38,15 +35,21 @@ def warning_logger(bus: "Bus") -> typing.Iterator[MagicMock]:
         yield logger
 
 
-def use_cache(bus: "Bus", states: dict[str, typing.Any]) -> None:
-    bus.hassette.try_state_proxy = lambda: stub_state_proxy(states)  # pyright: ignore[reportAttributeAccessIssue]
+@pytest.fixture
+def use_cache(bus: "Bus", monkeypatch: pytest.MonkeyPatch) -> UseCache:
+    """Replace the root StateProxy's cache contents for one test."""
+
+    def use(states: dict[str, typing.Any]) -> None:
+        monkeypatch.setattr(bus.hassette.state_proxy, "states", states)
+
+    return use
 
 
 @pytest.mark.parametrize("method", ["on_state_change", "on_attribute_change"])
 async def test_unknown_literal_entity_warns_once_with_suggestion(
-    bus: "Bus", warning_logger: MagicMock, method: str
+    bus: "Bus", warning_logger: MagicMock, use_cache: UseCache, method: str
 ) -> None:
-    use_cache(bus, {KNOWN_ENTITY: {}, "light.kitchen": {}})
+    use_cache({KNOWN_ENTITY: {}, "light.kitchen": {}})
 
     with mock_add_listener(bus):
         sub = await register(bus, method, TYPO_ENTITY)
@@ -61,8 +64,10 @@ async def test_unknown_literal_entity_warns_once_with_suggestion(
     assert kwargs["extra"] == {"app": "test_app", "listener": "door_when_empty", "entity_id": TYPO_ENTITY}
 
 
-async def test_unknown_entity_without_close_match_omits_suggestion(bus: "Bus", warning_logger: MagicMock) -> None:
-    use_cache(bus, {"light.kitchen": {}})
+async def test_unknown_entity_without_close_match_omits_suggestion(
+    bus: "Bus", warning_logger: MagicMock, use_cache: UseCache
+) -> None:
+    use_cache({"light.kitchen": {}})
 
     with mock_add_listener(bus):
         await register(bus, "on_state_change", "switch.zzz_unrelated_thing")
@@ -81,10 +86,15 @@ async def test_unknown_entity_without_close_match_omits_suggestion(bus: "Bus", w
     ],
 )
 async def test_no_warning(
-    bus: "Bus", warning_logger: MagicMock, entity_id: str, states: dict[str, typing.Any], source_tier: str
+    bus: "Bus",
+    warning_logger: MagicMock,
+    use_cache: UseCache,
+    entity_id: str,
+    states: dict[str, typing.Any],
+    source_tier: str,
 ) -> None:
     bus.parent = make_mock_parent(app_key="test_app", source_tier=source_tier)  # pyright: ignore[reportArgumentType]
-    use_cache(bus, states)
+    use_cache(states)
 
     with mock_add_listener(bus):
         await register(bus, "on_state_change", entity_id)
@@ -92,18 +102,11 @@ async def test_no_warning(
     warning_logger.warning.assert_not_called()
 
 
-async def test_no_warning_when_state_proxy_not_wired(bus: "Bus", warning_logger: MagicMock) -> None:
-    bus.hassette.try_state_proxy = lambda: None  # pyright: ignore[reportAttributeAccessIssue]
-
-    with mock_add_listener(bus):
-        await register(bus, "on_state_change", TYPO_ENTITY)
-
-    warning_logger.warning.assert_not_called()
-
-
 @pytest.mark.parametrize("method", ["on_state_change", "on_attribute_change"])
-async def test_no_warning_until_registration_is_awaited(bus: "Bus", warning_logger: MagicMock, method: str) -> None:
-    use_cache(bus, {KNOWN_ENTITY: {}})
+async def test_no_warning_until_registration_is_awaited(
+    bus: "Bus", warning_logger: MagicMock, use_cache: UseCache, method: str
+) -> None:
+    use_cache({KNOWN_ENTITY: {}})
 
     if method == "on_state_change":
         pending = bus.on_state_change(TYPO_ENTITY, handler=handler, name="door_when_empty")

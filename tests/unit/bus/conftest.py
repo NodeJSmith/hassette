@@ -22,22 +22,21 @@ async def hassette_with_bus(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
     test_config: "HassetteConfig",
 ) -> "typing.AsyncIterator[Hassette]":
-    """Variant of tests.support.fixtures.hassette_with_bus scoped to function instead of module.
+    """Variant of tests.support.fixtures.running_harness scoped to function instead of module.
 
     Bus unit tests mutate listener state per-test (e.g. `bus.parent`, direct
     `add_listener` patching in `mock_add_listener`), so each test needs its own
     harness instead of sharing one across the module. Yields the raw `Hassette`
     instance rather than the `HassetteHarness` wrapper for direct access to `_bus`.
     """
-    async with hassette_harness(test_config).with_bus() as harness:
+    async with hassette_harness(test_config) as harness:
         yield cast("Hassette", harness.hassette)
 
 
 @pytest.fixture
 def bus(hassette_with_bus: "Hassette") -> "Bus":
     """Return the Bus resource with a mock parent that has an app_key."""
-    bus = hassette_with_bus._bus
-    assert bus is not None, "hassette_with_bus was built without a Bus"
+    bus = hassette_with_bus.bus
     bus.parent = make_mock_parent(app_key="test_app", source_tier="app")
     return bus
 

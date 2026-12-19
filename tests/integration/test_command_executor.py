@@ -2,6 +2,8 @@
 
 import asyncio
 import time
+from collections.abc import Coroutine
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
 import pytest
@@ -11,6 +13,7 @@ from hassette.commands import ExecuteJob
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
+from hassette.core.execution_pipeline import RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
 from hassette.exceptions import DependencyError, HassetteError
@@ -299,6 +302,66 @@ async def test_flush_queue_on_shutdown(executor: CommandExecutor, initialized_db
     assert executor._write_queue.empty()
 
     assert await count_rows(db_service.db, "executions", listener_id=listener_id) == 2
+
+
+async def test_shutdown_through_the_lifecycle_flushes_queued_records(
+    db_hassette: AsyncMock, initialized_db: tuple[DatabaseService, int]
+) -> None:
+    """A started executor stopped by ``shutdown()`` persists every queued record before its serve task is cancelled."""
+    db_service, session_id = initialized_db
+    db_hassette.children = [db_service]
+    exc = CommandExecutor(db_hassette, parent=db_hassette)
+    await exc.initialize()
+    listener_id = await exc.register_listener(make_listener_registration())
+    for _ in range(3):
+        queue_record(exc, listener_id, session_id, duration_ms=5.0)
+
+    await exc.shutdown()
+
+    assert exc._write_queue.empty()
+    assert await count_rows(db_service.db, "executions", listener_id=listener_id) == 3
+    assert exc.get_drop_counters()[2] == 0
+
+
+async def test_records_left_after_the_flush_are_counted_as_shutdown_drops(
+    executor: CommandExecutor, initialized_db: tuple[DatabaseService, int]
+) -> None:
+    """When the flush's bound runs out, on_shutdown() counts what is still queued instead of losing it silently."""
+    _db_service, session_id = initialized_db
+    queue_record(executor, 1, session_id)
+    retry = [make_execution_record(listener_id=1, session_id=session_id, execution_id=None) for _ in range(2)]
+    executor._write_queue.put_nowait(RetryableBatch(records=retry))
+
+    await executor.on_shutdown()
+
+    assert executor._write_queue.empty()
+    assert executor.get_drop_counters()[2] == 3
+
+
+async def test_batch_in_flight_when_the_flush_is_cancelled_is_counted_as_shutdown_drops(
+    executor: CommandExecutor, initialized_db: tuple[DatabaseService, int]
+) -> None:
+    """A batch the flush already dequeued, cancelled mid-write, counts as a shutdown drop and the cancel propagates."""
+    _db_service, session_id = initialized_db
+    entered = asyncio.Event()
+
+    async def blocked_submit(coro: Coroutine[Any, Any, None]) -> None:
+        coro.close()  # never awaited by this stub; close it so it isn't finalized unawaited
+        entered.set()
+        await asyncio.Event().wait()
+
+    executor.hassette.database_service.submit = blocked_submit  # pyright: ignore[reportAttributeAccessIssue]
+    for _ in range(2):
+        queue_record(executor, 1, session_id)
+
+    flush = asyncio.create_task(execution_pipeline.flush_queue(executor))
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    assert executor._write_queue.empty()
+    flush.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await flush
+
+    assert executor.get_drop_counters()[2] == 2
 
 
 async def test_execute_job_success_record_queued(executor: CommandExecutor) -> None:

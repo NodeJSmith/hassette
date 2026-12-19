@@ -1,3 +1,9 @@
+"""Integration tests for TaskBucket.
+
+Tests that create a task with plain ``asyncio.create_task`` do it inside ``use_task_bucket``: the loop's task
+factory admits only a task whose context names a bucket.
+"""
+
 import asyncio
 import concurrent.futures
 import contextlib
@@ -5,6 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
+from hassette import context as ctx
 from hassette.task_bucket import TaskBucket
 from hassette.testing._harness import collect_unretrieved_task_failures
 
@@ -20,8 +27,8 @@ async def sleeper():
 
 async def test_cancel_all_cancels_cooperative_tasks(bucket: TaskBucket):
     """cancel_all cooperatively stops tracked tasks."""
-    cooperative_task = asyncio.create_task(sleeper(), name="cooperative")
-    # factory should auto-register; no explicit bucket.add/spawn needed
+    with ctx.use_task_bucket(bucket):
+        cooperative_task = asyncio.create_task(sleeper(), name="cooperative")
     await asyncio.sleep(0)  # let it start
 
     assert len(bucket) >= 1, f"bucket should track at least one task, tracks {len(bucket)}"
@@ -53,7 +60,8 @@ async def test_unretrieved_crash_reaches_the_failure_sink(bucket: TaskBucket):
     hassette.failure_sink = lambda _owner, exc: reported.append(exc)
 
     try:
-        crashing_task = asyncio.create_task(boom(task_started), name="exploder")
+        with ctx.use_task_bucket(bucket):
+            crashing_task = asyncio.create_task(boom(task_started), name="exploder")
         await task_started.wait()
         await asyncio.wait([crashing_task])
         del crashing_task
@@ -77,7 +85,8 @@ async def stubborn(event: asyncio.Event):
 async def test_stubborn_task_survives_cancel_all(bucket: TaskBucket):
     """Tasks that ignore cancellation finish on their own terms after cancel_all."""
     stubborn_task_finished = asyncio.Event()
-    stubborn_task_handle = asyncio.create_task(stubborn(stubborn_task_finished), name="stubborn")
+    with ctx.use_task_bucket(bucket):
+        stubborn_task_handle = asyncio.create_task(stubborn(stubborn_task_finished), name="stubborn")
 
     assert len(bucket) >= 1, f"bucket should track at least one task, tracks {len(bucket)}"
 
@@ -91,18 +100,18 @@ async def test_stubborn_task_survives_cancel_all(bucket: TaskBucket):
     assert not stubborn_task_handle.cancelled()
 
 
-async def test_factory_tracks_rogue_create_task(bucket: TaskBucket):
-    """Task factory picks up plain asyncio.create_task usage."""
+async def test_factory_tracks_create_task_in_a_bucket_context(bucket: TaskBucket):
+    """The task factory admits a plain asyncio.create_task made where a bucket is current."""
     rogue_task_started = asyncio.Event()
 
     async def rogue():
         bucket.post_to_loop(rogue_task_started.set)
         await asyncio.sleep(10)
 
-    rogue_task_handle = asyncio.create_task(rogue(), name="rogue")
+    with ctx.use_task_bucket(bucket):
+        rogue_task_handle = asyncio.create_task(rogue(), name="rogue")
     await asyncio.sleep(0)
     await rogue_task_started.wait()
-    # No direct bucket.add; rely on factory
     assert len(bucket) >= 1, f"bucket should track at least one task, tracks {len(bucket)}"
 
     await bucket.cancel_all()
@@ -173,7 +182,8 @@ async def test_pending_task_names_returns_sorted_deterministic_snapshot(bucket: 
 async def test_cancel_all_returns_names_still_pending(bucket: TaskBucket):
     """cancel_all() returns the deterministic names of tasks still pending after its bounded wait."""
     stubborn_finished = asyncio.Event()
-    stubborn_task = asyncio.create_task(stubborn(stubborn_finished), name="stubborn-evidence")
+    with ctx.use_task_bucket(bucket):
+        stubborn_task = asyncio.create_task(stubborn(stubborn_finished), name="stubborn-evidence")
 
     await asyncio.sleep(0)
 

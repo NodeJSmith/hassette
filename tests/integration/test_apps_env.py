@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from hassette import context
 from hassette.testing import HassetteHarness, build_harness, wait_for
 from tests.support.app_staging_helpers import (
     ENV_CUSTOM_FILENAME,
@@ -46,8 +45,7 @@ async def test_import_dot_env_files_makes_values_visible_during_app_import(
         toml_file=staged.toml_file, env_files=[staged.env_file], scratch_dir=tmp_path / "data"
     )
     config = app_import_config(import_dot_env_files=True)
-    with context.use_hassette_config(config):
-        run_hassette_startup_tasks(config)
+    run_hassette_startup_tasks(config)
 
     mod = sys.modules.get(f"{staged.pkg_name}.env_reader_app")
     assert mod is not None, "Expected app module to be imported during precheck"
@@ -77,8 +75,7 @@ async def test_import_dot_env_files_disabled_not_visible_during_app_import(
         toml_file=staged.toml_file, env_files=[staged.env_file], scratch_dir=tmp_path / "data"
     )
     config = app_import_config(import_dot_env_files=False)
-    with context.use_hassette_config(config):
-        run_hassette_startup_tasks(config)
+    run_hassette_startup_tasks(config)
 
     mod = sys.modules.get(f"{staged.pkg_name}.env_reader_app")
     assert mod is not None, "Expected app module to be imported during precheck"
@@ -104,7 +101,7 @@ async def test_app_config_can_read_from_os_environ(monkeypatch: pytest.MonkeyPat
     app_settings_config = build_config_class(toml_file=staged.toml_file, env_files=[], scratch_dir=tmp_path / "data")
     config = app_settings_config(import_dot_env_files=False)
 
-    async with build_harness(HassetteHarness(config).with_app_handler().with_scheduler()) as harness:
+    async with build_harness(HassetteHarness(config)) as harness:
         await wait_for(
             lambda: (
                 harness.hassette.app_handler.get("env_reader") is not None
@@ -146,7 +143,7 @@ async def test_app_config_reads_hassette_env_files_without_import_dot_env_files(
     config = custom_env_config(import_dot_env_files=False)
     run_hassette_startup_tasks(config)
 
-    async with build_harness(HassetteHarness(config).with_app_handler().with_scheduler()) as harness:
+    async with build_harness(HassetteHarness(config)) as harness:
         await wait_for(
             lambda: getattr(harness.hassette.app_handler.get("env_reader"), "seen", None) == "from_custom_env",
             timeout=2,
@@ -181,10 +178,9 @@ async def test_app_config_sees_custom_env_file_when_import_dot_env_files_true(
         toml_file=staged.toml_file, env_files=[staged.env_file], scratch_dir=tmp_path / "data"
     )
     config = custom_env_config(import_dot_env_files=True)
-    with context.use_hassette_config(config):
-        run_hassette_startup_tasks(config)
+    run_hassette_startup_tasks(config)
 
-    async with build_harness(HassetteHarness(config).with_app_handler().with_scheduler()) as harness:
+    async with build_harness(HassetteHarness(config)) as harness:
         await wait_for(
             lambda: (
                 harness.hassette.app_handler.get("env_reader") is not None

@@ -6,7 +6,7 @@ own Hassette automations.
 
 Private (`_`-prefixed) modules in this package (``_harness``, ``_simulation``,
 ``_time_control``, ``_sync_facade``, ``_reset``, ``_server``, ``_ws_mocks``,
-``_factories``, ``_harness_graph``, ``_harness_resources``, ``_harness_support``,
+``_factories``, ``_harness_resources``, ``_harness_support``,
 ``_integration_simulation``)
 are implementation details that Tier 1 symbols transitively depend on. They
 ship in the wheel because the public API needs them at runtime, but they are
@@ -26,7 +26,9 @@ from ._factories import make_sensor_state_dict as make_sensor_state_dict
 from ._factories import make_state_dict as make_state_dict
 from ._factories import make_switch_state_dict as make_switch_state_dict
 from ._factories import make_typed_state as make_typed_state
+from ._harness import HarnessNotStartedError as HarnessNotStartedError
 from ._harness import HassetteHarness as HassetteHarness
+from ._harness_resources import OfflineHomeAssistantError as OfflineHomeAssistantError
 from ._harness_support import wait_for as wait_for
 from ._time_control import ManualClock as ManualClock
 from .api_call import ApiCall as ApiCall
@@ -46,8 +48,10 @@ __all__ = [
     "DrainFailure",
     "DrainTimeout",
     "EventCapture",
+    "HarnessNotStartedError",
     "HassetteHarness",
     "ManualClock",
+    "OfflineHomeAssistantError",
     "RecordingApi",
     "build_harness",
     "create_call_service_event",

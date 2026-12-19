@@ -241,6 +241,11 @@ async def flush_queue(executor: "CommandExecutor") -> None:
 
     try:
         await persist_batch(executor, records, shutdown=True)
+    except asyncio.CancelledError:
+        # The flush bound ran out mid-write and the serve task was cancelled. The batch is already off the queue, so
+        # on_shutdown() can't see it; count it here, where it is still in scope.
+        count_flush_timeout_drops(executor, len(records))
+        raise
     except Exception:  # broad: best-effort shutdown flush must not abort shutdown; count the drop and return
         drop_count = len(records)
         executor._dropped_shutdown += drop_count
@@ -491,3 +496,13 @@ async def emit_completion_events(
             await executor.hassette.send_event(exec_event)
     except Exception:  # broad: completion events are best-effort; records are already persisted, so never raise
         executor.logger.debug("Failed to emit completion events — ignoring", exc_info=True)
+
+
+def count_flush_timeout_drops(executor: "CommandExecutor", count: int) -> None:
+    """Count ``count`` records the shutdown flush ran out of time to persist as shutdown drops, and log them."""
+    executor._dropped_shutdown += count
+    executor.logger.error(
+        "Shutdown flush ran out of time: %d records left unpersisted (total shutdown drops: %d)",
+        count,
+        executor._dropped_shutdown,
+    )

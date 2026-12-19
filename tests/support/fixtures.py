@@ -1,4 +1,3 @@
-import asyncio
 import json
 import os
 import random
@@ -12,11 +11,10 @@ import pytest
 import tomli_w
 
 from hassette.core import file_watcher as file_watcher_module
-from hassette.core.core import Hassette
 from hassette.core.startup_tasks import run_startup_tasks
 from hassette.core.sync_executor import SyncExecutor
 from hassette.events import AnyEvent, HassStateDict, RawStateChangeEvent, create_event_from_hass
-from hassette.testing import HassetteHarness
+from hassette.testing import HassetteHarness, build_harness
 from hassette.testing.config import TEST_SYNC_EXECUTOR_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.factories import make_sync_executor
 
@@ -30,44 +28,13 @@ if TYPE_CHECKING:
     from hassette.testing._server import SimpleTestServer
 
 
-async def _start_module_harness(harness: HassetteHarness, request: pytest.FixtureRequest) -> HassetteHarness:
-    """Start *harness* and register synchronous teardown via ``request.addfinalizer()``.
+async def _run_module_harness(harness: HassetteHarness) -> "AsyncIterator[HassetteHarness]":
+    """Run *harness* for a module-scoped fixture, then stop it and reload its config.
 
-    Every module-scoped harness fixture below shares this shape instead of the
-    ``async with harness: yield harness`` pattern used elsewhere in this file, for the
-    same reason documented in full in ``tests/integration/conftest.py::hassette_instance``:
-    pytest-asyncio resumes a ``yield``-based async-generator fixture's teardown by creating
-    a brand-new Task on the shared (session-scoped) event loop. If a test running against
-    this harness triggers a real ``hassette.shutdown()``, the loop's task factory -- installed by
-    ``HassetteHarness.start()`` and still pointing at this harness's root TaskBucket, whose owner
-    has stopped -- routes that very Task into the stopped bucket before ``HassetteHarness.stop()``
-    (which restores the previous loop hooks in its own ``finally`` block) ever gets a chance to run.
-    Because that loop is shared for the rest of the pytest-xdist worker's session, later tests on
-    the worker would inherit the stopped instance's task factory and exception handler.
-
-    A synchronous ``request.addfinalizer()`` callback sidesteps this: it restores the task
-    factory that ``HassetteHarness.start()`` saved *before* calling ``loop.run_until_complete()``,
-    so that call's own internal Task creation (via ``ensure_future()``) is safe, and only then
-    drives ``harness.stop()`` plus the config reload. The exception handler stays installed until
-    ``stop()`` has collected unretrieved task failures, then ``stop()`` restores it.
+    pytest-asyncio resumes the teardown in a different Task from the setup; the harness's stop runs from any Task.
     """
-    await harness.start()
-    loop = asyncio.get_running_loop()
-
-    def _teardown() -> None:
-        # Order matters: restore the task factory before anything that might create a new
-        # Task, including run_until_complete()'s own ensure_future() call. The exception handler stays
-        # installed so stop()'s collection of unretrieved task failures still reaches the harness; stop()
-        # restores it afterwards.
-        loop.set_task_factory(harness._previous_task_factory)
-        loop.run_until_complete(harness.stop())
-        harness.config.reload()
-
-    # PT021: request.addfinalizer() instead of `yield` is deliberate here, not the usual
-    # missed-convention case that rule flags -- see the docstring above for why a `yield`
-    # based async-generator fixture deadlocks for this specific fixture family.
-    request.addfinalizer(_teardown)
-    return harness
+    async with build_harness(harness) as started:
+        yield started
 
 
 @pytest.fixture(scope="module")
@@ -87,17 +54,16 @@ def hassette_harness(
 
 
 @pytest.fixture(scope="module")
-async def hassette_with_sync_executor(
+async def running_harness(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
     test_config: "HassetteConfig",
-    request: pytest.FixtureRequest,
-) -> HassetteHarness:
-    """Harness with the sync executor wired, but no bus/scheduler/app components.
+) -> "AsyncIterator[HassetteHarness]":
+    """A running harness on ``test_config``, shared by the module; the autouse ``cleanup_harness`` resets it per test.
 
-    TaskBucket.run_in_thread delegates to SyncExecutor.submit(), so any
-    test that dispatches a sync handler through the bare task bucket needs it.
+    Every service is built and started, so one fixture serves bus, scheduler, state and sync-executor tests alike.
     """
-    return await _start_module_harness(hassette_harness(test_config).with_sync_executor(), request)
+    async for harness in _run_module_harness(hassette_harness(test_config)):
+        yield harness
 
 
 @pytest.fixture
@@ -111,32 +77,13 @@ def sync_executor() -> Iterator[SyncExecutor]:
 
 
 @pytest.fixture(scope="module")
-async def hassette_with_bus(
-    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config: "HassetteConfig",
-    request: pytest.FixtureRequest,
-) -> HassetteHarness:
-    return await _start_module_harness(hassette_harness(test_config).with_bus(), request)
-
-
-@pytest.fixture(scope="module")
 async def hassette_with_mock_api(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
     test_config: "HassetteConfig",
 ) -> "AsyncIterator[tuple[Api, SimpleTestServer]]":
-    async with hassette_harness(test_config).with_api_mock().with_state_registry() as harness:
-        assert harness.hassette.api is not None
+    async with hassette_harness(test_config).with_api_mock() as harness:
         assert harness.api_mock is not None
         yield harness.hassette.api, harness.api_mock
-
-
-@pytest.fixture(scope="module")
-async def hassette_with_scheduler(
-    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config: "HassetteConfig",
-    request: pytest.FixtureRequest,
-) -> HassetteHarness:
-    return await _start_module_harness(hassette_harness(test_config).with_bus().with_scheduler(), request)
 
 
 @pytest.fixture(scope="module")
@@ -144,8 +91,7 @@ async def hassette_with_file_watcher(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
     test_config_class: "type[HassetteConfig]",
     tmp_path_factory: pytest.TempPathFactory,
-    request: pytest.FixtureRequest,
-) -> HassetteHarness:
+) -> "AsyncIterator[HassetteHarness]":
     """Harness with the file watcher running against a config tree this module owns.
 
     Tests here change watched paths to trigger events, so every watched path lives under a temp dir:
@@ -162,23 +108,18 @@ async def hassette_with_file_watcher(
         model_config = test_config_class.model_config.copy() | {"toml_file": [toml_path], "env_file": []}
 
     config = FileWatcherTestConfig()
-    patcher = patch.multiple(file_watcher_module, DEBOUNCE_MILLISECONDS=1, STEP_MILLISECONDS=5)
-    patcher.start()
-    # PT021: not `yield`, for the reason in _start_module_harness. Registered before the harness's
-    # finalizer, so the constants stay patched until after it runs.
-    request.addfinalizer(patcher.stop)  # noqa: PT021
-    return await _start_module_harness(hassette_harness(config).with_bus().with_file_watcher().with_api_mock(), request)
+    with patch.multiple(file_watcher_module, DEBOUNCE_MILLISECONDS=1, STEP_MILLISECONDS=5):
+        async for harness in _run_module_harness(hassette_harness(config).with_file_watcher().with_api_mock()):
+            yield harness
 
 
 @pytest.fixture(scope="module")
 async def hassette_with_app_handler(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
     test_config_with_apps,
-    request: pytest.FixtureRequest,
-) -> HassetteHarness:
-    return await _start_module_harness(
-        hassette_harness(test_config_with_apps).with_app_handler().with_scheduler(), request
-    )
+) -> "AsyncIterator[HassetteHarness]":
+    async for harness in _run_module_harness(hassette_harness(test_config_with_apps)):
+        yield harness
 
 
 @pytest.fixture
@@ -186,33 +127,8 @@ async def hassette_with_app_handler_custom_config(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
     test_config_with_temp_path: "HassetteConfig",
 ) -> "AsyncIterator[HassetteHarness]":
-    async with hassette_harness(test_config_with_temp_path).with_app_handler().with_scheduler() as harness:
+    async with hassette_harness(test_config_with_temp_path) as harness:
         yield harness
-
-
-@pytest.fixture(scope="module")
-async def hassette_with_state_proxy(
-    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config: "HassetteConfig",
-    request: pytest.FixtureRequest,
-) -> HassetteHarness:
-    """Module-scoped HassetteHarness fixture with state proxy.
-
-    Uses module scope for 5-10x performance improvement.
-    State is reset between tests by the autouse cleanup_harness fixture.
-    """
-    return await _start_module_harness(
-        hassette_harness(test_config).with_state_proxy().with_state_registry().with_scheduler(), request
-    )
-
-
-@pytest.fixture(scope="module")
-async def hassette_with_state_registry(
-    hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-    test_config: "HassetteConfig",
-    request: pytest.FixtureRequest,
-) -> HassetteHarness:
-    return await _start_module_harness(hassette_harness(test_config).with_bus().with_state_registry(), request)
 
 
 def _load_and_shuffle_events(path: Path) -> list[AnyEvent]:
@@ -294,10 +210,5 @@ def hass_state_dicts(state_change_events: list[RawStateChangeEvent]) -> list[Has
 
 
 def run_hassette_startup_tasks(config: "HassetteConfig") -> None:
-    """Run Hassette's one-time startup tasks without wiring services.
-
-    Creates a bare Hassette (no I/O side effects — only field init and logging
-    setup) and calls run_startup_tasks() with its logger. The instance is intentionally
-    discarded; wire_services() is not called.
-    """
-    run_startup_tasks(config, Hassette(config).logger)
+    """Run Hassette's one-time startup tasks without building a root."""
+    run_startup_tasks(config, getLogger("hassette"))

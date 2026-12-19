@@ -84,12 +84,11 @@ def make_mock_hassette(
         - ``.app_bootstrap_coordinator.is_released``: :class:`~unittest.mock.Mock` returning ``True``
         - ``.app_bootstrap_coordinator.wait_released``: :class:`~unittest.mock.AsyncMock` returning
             ``True``
-        - ``._runtime_query_service``: ``None`` (wired at runtime by the framework)
+        - ``.runtime_query_service``: :class:`~unittest.mock.Mock` (its ``publish_*`` broadcasts are synchronous)
         - ``.session_id``: ``None``
-        - ``.session_manager``: ``None``, so a lifecycle row is a counted drop; set a real ``SessionManager`` to write
+        - ``.session_manager``: :class:`~unittest.mock.Mock`, so a lifecycle row is recorded, not written; set a real
+            ``SessionManager`` to write
         - ``.database_service``: :class:`~unittest.mock.Mock` (the restart path enqueues a retire step on it)
-        - ``.try_database_service``: :class:`~unittest.mock.Mock` returning ``None``, so a bus built on the mock
-            records no listener near-misses; set its ``return_value`` to a real ``DatabaseService`` to record
         - ``.pipeline_counters``: a real :class:`~hassette.core.pipeline_counters.PipelineCounters`
         - ``.wait_for_ready``: :class:`~unittest.mock.AsyncMock` returning ``True``
         - ``.children``: ``[]``
@@ -172,15 +171,19 @@ def make_mock_hassette(
     hassette.app_bootstrap_coordinator.is_released = Mock(return_value=True)
     hassette.app_bootstrap_coordinator.wait_released = AsyncMock(return_value=True)
 
-    # Runtime query service — None by default; set_runtime_query_service() wires it at runtime
-    hassette._runtime_query_service = None
+    # Runtime query service — its broadcasts are synchronous; a Mock records them without an unawaited coroutine.
+    # Its methods are created before seal() so a sealed mock records the calls instead of raising AttributeError.
+    hassette.runtime_query_service = Mock()
+    hassette.runtime_query_service.publish_app_status = Mock(return_value=None)
+    hassette.runtime_query_service.publish_entity_state = Mock(return_value=None)
+    hassette.runtime_query_service.put_to_clients = Mock(return_value=None)
 
     # Database / session (wired by initialized_db after DB setup)
     hassette.session_id = None
     hassette.try_session_id = Mock(return_value=None)
-    hassette.session_manager = None
+    hassette.session_manager = Mock()
+    hassette.session_manager.write_lifecycle_row = Mock(return_value=None)
     hassette.database_service = Mock()
-    hassette.try_database_service = Mock(return_value=None)
 
     # Telemetry drop counters — real, so counting code (synchronous) never leaves an unawaited AsyncMock call.
     hassette.pipeline_counters = PipelineCounters()

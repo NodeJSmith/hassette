@@ -44,7 +44,6 @@ from tests.support.bare_hassette import (
     wait_for_web_api_ready,
 )
 from tests.support.helpers import make_addrinfo, patch_loop_getaddrinfo
-from tests.support.task_buckets import LoopHooks
 
 STARTUP_EVENT_TIMEOUT = 5
 HEALTH_ENDPOINT = "/api/health"
@@ -210,73 +209,64 @@ class TestInitialStateSyncBeforeApps:
                 }
             ),
         )
+        config.set_validated_app_manifests()
 
-        hassette = Hassette(config)
-        loop = asyncio.get_running_loop()
-        previous_loop_hooks = LoopHooks.capture(loop)
-        # See wire_hassette_without_ha in tests/support/bare_hassette.py for why capturing our own Token here
-        # (instead of relying on wire_services()'s internal, unexposed set_global_hassette() call)
-        # is both necessary and valid in this plain-coroutine test body.
-        instance_token = hassette_context.set_global_hassette(hassette)
-        hassette.wire_services()
+        with hassette_context.use_hassette(lambda: Hassette(config)) as hassette:
+            connection_attempted = asyncio.Event()
+            release_connection = asyncio.Event()
+            keep_ws_alive = asyncio.Event()
+            state_proxy_subscribed = asyncio.Event()
+            load_cache_entered = asyncio.Event()
 
-        connection_attempted = asyncio.Event()
-        release_connection = asyncio.Event()
-        keep_ws_alive = asyncio.Event()
-        state_proxy_subscribed = asyncio.Event()
-        load_cache_entered = asyncio.Event()
+            async def delayed_serve() -> None:
+                hassette.websocket_service.set_connection_state(ConnectionState.CONNECTING)
+                connection_attempted.set()
+                await release_connection.wait()
+                hassette.websocket_service._connected_generation = 1  # pyright: ignore[reportPrivateUsage]  # test-only readiness simulation
+                hassette.websocket_service.set_connection_state(ConnectionState.CONNECTED)
+                await hassette.websocket_service.send_connection_established_event()
+                hassette.websocket_service._connected_event.set()  # pyright: ignore[reportPrivateUsage]  # coordinator-internal
+                # Mirrors mark_connected(): notifying connected observers starts StateProxy's initial sync.
+                await hassette.websocket_service.connected_observers.notify(1)
+                await keep_ws_alive.wait()
 
-        async def delayed_serve() -> None:
-            hassette.websocket_service.set_connection_state(ConnectionState.CONNECTING)
-            connection_attempted.set()
-            await release_connection.wait()
-            hassette.websocket_service._connected_generation = 1  # pyright: ignore[reportPrivateUsage]  # test-only readiness simulation
-            hassette.websocket_service.set_connection_state(ConnectionState.CONNECTED)
-            await hassette.websocket_service.send_connection_established_event()
-            hassette.websocket_service._connected_event.set()  # pyright: ignore[reportPrivateUsage]  # coordinator-internal
-            # Mirrors mark_connected(): notifying connected observers starts StateProxy's initial sync.
-            await hassette.websocket_service.connected_observers.notify(1)
-            await keep_ws_alive.wait()
+            async def load_states() -> list[dict]:
+                load_cache_entered.set()
+                return [make_light_state_dict("light.office", "on")]
 
-        async def load_states() -> list[dict]:
-            load_cache_entered.set()
-            return [make_light_state_dict("light.office", "on")]
+            hassette.websocket_service.serve = delayed_serve  # pyright: ignore[reportAttributeAccessIssue]
+            hassette.api.get_states_raw = AsyncMock(side_effect=load_states)
+            original_start_event_intake = hassette.state_proxy.start_event_intake
 
-        hassette.websocket_service.serve = delayed_serve  # pyright: ignore[reportAttributeAccessIssue]
-        hassette.api.get_states_raw = AsyncMock(side_effect=load_states)
-        original_start_event_intake = hassette.state_proxy.start_event_intake
+            async def tracked_start_event_intake() -> None:
+                await original_start_event_intake()
+                state_proxy_subscribed.set()
 
-        async def tracked_start_event_intake() -> None:
-            await original_start_event_intake()
-            state_proxy_subscribed.set()
+            hassette.state_proxy.start_event_intake = tracked_start_event_intake  # pyright: ignore[reportAttributeAccessIssue]
 
-        hassette.state_proxy.start_event_intake = tracked_start_event_intake  # pyright: ignore[reportAttributeAccessIssue]
+            run_task = asyncio.create_task(hassette.run_forever())
+            try:
+                await asyncio.wait_for(connection_attempted.wait(), timeout=STARTUP_EVENT_TIMEOUT)
+                await asyncio.wait_for(state_proxy_subscribed.wait(), timeout=STARTUP_EVENT_TIMEOUT)
 
-        run_task = asyncio.create_task(hassette.run_forever())
-        try:
-            await asyncio.wait_for(connection_attempted.wait(), timeout=STARTUP_EVENT_TIMEOUT)
-            await asyncio.wait_for(state_proxy_subscribed.wait(), timeout=STARTUP_EVENT_TIMEOUT)
+                with pytest.raises(TimeoutError):
+                    await asyncio.wait_for(load_cache_entered.wait(), timeout=1)
+                assert hassette.app_handler.registry.get("state_reader") is None
 
-            with pytest.raises(TimeoutError):
-                await asyncio.wait_for(load_cache_entered.wait(), timeout=1)
-            assert hassette.app_handler.registry.get("state_reader") is None
+                release_connection.set()
 
-            release_connection.set()
+                await wait_for(
+                    lambda: (app := hassette.app_handler.registry.get("state_reader")) is not None and app.is_ready(),
+                    timeout=WEBAPI_READY_TIMEOUT,
+                    desc="state-reading app ready",
+                )
+                await asyncio.wait_for(load_cache_entered.wait(), timeout=STARTUP_EVENT_TIMEOUT)
+                hassette.api.get_states_raw.assert_awaited_once()
 
-            await wait_for(
-                lambda: (app := hassette.app_handler.registry.get("state_reader")) is not None and app.is_ready(),
-                timeout=WEBAPI_READY_TIMEOUT,
-                desc="state-reading app ready",
-            )
-            await asyncio.wait_for(load_cache_entered.wait(), timeout=STARTUP_EVENT_TIMEOUT)
-            hassette.api.get_states_raw.assert_awaited_once()
-
-            app = hassette.app_handler.registry.get("state_reader")
-            assert app is not None
-            assert app.is_ready()
-        finally:
-            release_connection.set()
-            keep_ws_alive.set()
-            await teardown_bare_hassette(
-                hassette, run_task, loop, previous_loop_hooks=previous_loop_hooks, instance_token=instance_token
-            )
+                app = hassette.app_handler.registry.get("state_reader")
+                assert app is not None
+                assert app.is_ready()
+            finally:
+                release_connection.set()
+                keep_ws_alive.set()
+                await teardown_bare_hassette(hassette, run_task)

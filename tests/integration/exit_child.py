@@ -98,7 +98,7 @@ async def play_run(keep: list[object]) -> None:
 async def main() -> None:
     core = SimpleNamespace()
     keep: list[object] = []
-    server.create_core = lambda _config: core  # pyright: ignore[reportAttributeAccessIssue]
+    server.create_core = lambda _config: contextlib.nullcontext(core)  # pyright: ignore[reportAttributeAccessIssue]
     server.serve = lambda _core: play_run(keep)  # pyright: ignore[reportAttributeAccessIssue]
     await server.run(None)  # pyright: ignore[reportArgumentType]
 

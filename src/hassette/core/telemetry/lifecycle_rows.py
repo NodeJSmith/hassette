@@ -12,7 +12,6 @@ The details models are the only place the ``details`` JSON keys are defined. The
 fields, so readers tolerate a missing key and rows carry no version.
 """
 
-import logging
 import typing
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -20,7 +19,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from hassette.core.pipeline_counters import PipelineCounter
 from hassette.types.enums import BlockReason, ConnectionState
 from hassette.utils.exception_utils import failure_type_name
 
@@ -28,7 +26,6 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.core.app_registry import StatusChange
 
-LOGGER = logging.getLogger(__name__)
 
 LifecycleKind = Literal["app", "connection", "block"]
 """The ``kind`` column, one per row source; ``026.sql`` constrains it to these."""
@@ -143,16 +140,6 @@ def app_change(change: "StatusChange") -> LifecycleChange:
 def record_lifecycle_change(hassette: "Hassette", build: Callable[[], LifecycleChange]) -> None:
     """Hand ``build`` to the session manager's writer, which builds and queues the row; never raises.
 
-    The writer counts and warns about every row it drops, a failed build included. The one drop it can't see is
-    a Hassette with no session manager wired (``hassette.session_manager`` raises), which happens only in tests
-    and harnesses: that drop is counted here and logged at DEBUG, since there is no writer holding pacing state.
+    The writer counts and warns about every row it drops, a failed build included.
     """
-    try:
-        session_manager = hassette.session_manager
-    except Exception:
-        session_manager = None
-    if session_manager is None:
-        hassette.pipeline_counters.increment(PipelineCounter.LIFECYCLE_ROWS_DROPPED)
-        LOGGER.debug("No session manager wired; dropping lifecycle row")
-        return
-    session_manager.write_lifecycle_row(build)
+    hassette.session_manager.write_lifecycle_row(build)

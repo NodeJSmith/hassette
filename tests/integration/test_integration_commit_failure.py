@@ -29,7 +29,7 @@ INSTANCE_NAME = "integration_commit"
 async def harness(
     hassette_harness: "Callable[[HassetteConfig], HassetteHarness]", test_config_with_apps: "HassetteConfig"
 ) -> "AsyncIterator[HassetteHarness]":
-    async with hassette_harness(test_config_with_apps).with_app_handler().with_scheduler().with_integration() as h:
+    async with hassette_harness(test_config_with_apps) as h:
         yield h
 
 

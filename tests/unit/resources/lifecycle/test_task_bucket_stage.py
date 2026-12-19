@@ -7,29 +7,19 @@ arrives after the flag is cancelled at admission; and the next accepted initiali
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
-from unittest.mock import Mock
 
 import pytest
 
-from hassette.core.sync_executor import SyncExecutor
-from hassette.task_bucket import TaskBucket, make_task_factory
+from hassette.task_bucket import TaskBucket, install_loop_hooks
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE
 from tests.unit.resources.conftest import ConcreteResource
 
 
 @pytest.fixture(autouse=True)
-async def task_factory() -> AsyncIterator[None]:
-    """Install the bucket-tracking task factory, as ``Hassette`` does; ``spawn()`` registers through it."""
-    loop = asyncio.get_running_loop()
-    previous = loop.get_task_factory()
-    root = TaskBucket(make_mock_hassette(), sync_executor=Mock(spec=SyncExecutor))
-    loop.set_task_factory(make_task_factory(root))  # pyright: ignore[reportArgumentType]
-    try:
-        yield
-    finally:
-        loop.set_task_factory(previous)
+async def loop_hooks() -> None:
+    """Install the bucket-tracking loop hooks, as ``Hassette`` does; ``spawn()`` registers through the factory."""
+    install_loop_hooks(asyncio.get_running_loop())
 
 
 class HookObservingResource(ConcreteResource):
@@ -153,28 +143,3 @@ async def test_a_task_a_child_starts_in_the_finished_bucket_is_cancelled_before_
     assert LATE_ARRIVAL_MESSAGE in caplog.text
     assert late.cancelled()
     assert child.ran == []
-
-
-async def test_late_task_admission_cancels_unless_it_is_the_factory_fallback(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """A late arrival chosen by its own context is cancelled; a root-fallback admission warns and keeps running."""
-    bucket = TaskBucket(make_mock_hassette(), sync_executor=Mock(spec=SyncExecutor))
-    bucket.mark_shutdown_stage_finished()
-    gate = asyncio.Event()
-    own = asyncio.Task(gate.wait(), name="own-context")
-    fallback = asyncio.Task(gate.wait(), name="root-fallback")
-
-    with caplog.at_level(logging.WARNING):
-        bucket.add(own)
-        bucket.add(fallback, fallback=True)
-    await asyncio.sleep(0)
-
-    try:
-        assert own.cancelling() == 1
-        assert not fallback.cancelling()
-        assert not fallback.done()
-        assert caplog.text.count(LATE_ARRIVAL_MESSAGE) == 2
-    finally:
-        gate.set()
-        await asyncio.gather(own, fallback, return_exceptions=True)

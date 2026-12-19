@@ -32,12 +32,6 @@ A blocking call made directly in a handler — `requests.get(...)`, a database d
 
 The call runs on Hassette's dedicated sync-handler thread pool, not Python's default executor. Sync handlers and `AppSync` hooks share that pool. `lifecycle.sync_executor_max_workers` sets its size ([Sync-handler pool](../../operating/index.md#sync-handler-pool)).
 
-`run_in_thread` runs the call in a copy of the caller's context, so the thread reads the app's clock and timezone.
-
-!!! warning "Threads you start yourself have no Hassette instance"
-
-    A thread started directly with `threading.Thread`, or a library's own callback thread, has no Hassette instance in its context. Code there that reads the current time through that context, such as a state's `time_since_last_change`, raises `HassetteNotInitializedError`. Timestamps parsed there come out in the system timezone instead of the configured one. `self.now()` and the scheduler's `.sync` facade still work, since they read the app's clock directly. Start such threads through `run_in_thread`, or run their target with `contextvars.copy_context().run(...)`.
-
 ## Normalizing Sync/Async Callables
 
 ??? note "Advanced: make_async_adapter"
@@ -127,7 +121,7 @@ Shutdown cancels the bucket's tasks repeatedly until none remain, so a task crea
 Tasks that exit within that window are gone. Tasks that don't are logged and their names are recorded as evidence that the app's teardown did not fully complete. See [Instances that need a restart](../../operating/index.md#instances-that-need-a-restart) for what that evidence means for restarting the app. Python task cancellation is cooperative, so a task that ignores it stays alive past the bounded wait.
 
 !!! warning "A task that arrives after the bucket's cancel stage is cancelled before it runs"
-    Once shutdown has finished cancelling the bucket's tasks, a task that arrives, such as one started by a bus or scheduler callback that was still running, is logged at `WARNING` and cancelled before it runs. (This covers tasks your app's own code starts; they carry the app's bucket. A task created with no bucket in context during process exit is only warned about.) To do work at stop, `await` it in `on_shutdown`. In a callback that can outlive the app, check `self.task_bucket.shutdown_stage_finished` and skip the work when it is true.
+    Once shutdown has finished cancelling the bucket's tasks, a task that arrives, such as one started by a bus or scheduler callback that was still running, is logged at `WARNING` and cancelled before it runs. This covers tasks the app's own code starts, since they carry the app's bucket. A task created with no bucket in context isn't tracked, cancelled or reported by Hassette. Work done at stop belongs in `on_shutdown`, awaited there. A callback that can outlive the app checks `self.task_bucket.shutdown_stage_finished` and skips the work when it is true.
 
 ### Error handlers during shutdown
 

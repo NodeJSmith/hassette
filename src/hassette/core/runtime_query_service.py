@@ -86,7 +86,7 @@ class RuntimeQueryService(Resource):
     guarantee the capture handler is ready before WS broadcast wiring runs.
 
     AppHandler is deliberately absent from ``depends_on``: AppHandler and its ``AppRegistry``
-    are constructed before the Resource lifecycle starts (see ``Hassette.wire_services()``), so
+    are constructed with the root, before the Resource lifecycle starts (``Hassette.__init__``), so
     registry metadata (manifests, only-app filter) is safely queryable before apps bootstrap and
     the dashboard is not gated on app-bootstrap release. This also removes the guaranteed reverse
     shutdown ordering that a ``depends_on`` edge would otherwise provide, so every AppHandler read
@@ -380,26 +380,11 @@ class RuntimeQueryService(Resource):
         return sorted(self.hassette.app_handler.registry.only_apps)
 
     def is_bootstrap_released(self) -> bool:
-        """Return whether app bootstrap has been released, tolerating an unwired coordinator.
-
-        ``app_bootstrap_coordinator`` is a lazily-wired ``Hassette`` attribute, like
-        ``app_handler``/``websocket_service``/``state_proxy`` elsewhere in this class — reading it
-        before it's wired (or after teardown) raises ``AttributeError``/``RuntimeError``. Shared by
-        both ``get_system_status()`` and ``collect_boot_issues()`` so the tolerance lives in one place.
-
-        Returns:
-            True when the bootstrap latch is open. False when the latch is closed or the
-            coordinator is not reachable.
-        """
-        try:
-            return self.hassette.app_bootstrap_coordinator.is_released()
-        except (AttributeError, RuntimeError):
-            return False
+        """Return whether the app bootstrap latch is open."""
+        return self.hassette.app_bootstrap_coordinator.is_released()
 
     def get_system_status(self) -> SystemStatusResponse:
         """Build the system status snapshot from in-memory state.
-
-        An unreachable ``AppHandler`` (not yet wired, or torn down) reports ``app_count=0`` instead of raising.
 
         Returns:
             The status response, with ``status`` set to ``ok`` when Home Assistant is connected and
@@ -412,11 +397,7 @@ class RuntimeQueryService(Resource):
 
         entity_count = len(self.hassette.state_proxy.states)
 
-        try:
-            snapshot = self.hassette.app_handler.get_status_snapshot()
-            app_count = snapshot.total_count
-        except (AttributeError, RuntimeError):
-            app_count = 0
+        app_count = self.hassette.app_handler.get_status_snapshot().total_count
 
         pending_wait_for_count = self.hassette.bus_service.pending_wait_for_count
 

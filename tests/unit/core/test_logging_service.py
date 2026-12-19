@@ -20,7 +20,6 @@ from hassette.logging_ import (
 )
 from tests.support.log_factories import make_log_record, make_recording_log_capture_handler
 from tests.support.mock_hassette import make_mock_hassette
-from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE, stopped_fallback_task_factory
 
 EXTRA_LOGGER_NAME = "my_app.notify"
 
@@ -314,22 +313,6 @@ class TestLoggingServiceOnShutdown:
         listener_thread = queue_listener._thread  # pyright: ignore[reportAttributeAccessIssue]
         if listener_thread is not None:
             assert not listener_thread.is_alive()
-
-    async def test_on_shutdown_stops_listener_without_a_task_in_the_stopped_fallback_bucket(
-        self, track_service: TrackService, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """The QueueListener stops at exit, once the root's TaskBucket (the loop's fallback) has stopped, with no
-        task created there.
-        """
-        svc = track_service(await make_initialized_logging_service())
-        queue_listener = svc._queue_listener
-        assert queue_listener is not None
-
-        with patch.object(queue_listener, "stop", wraps=queue_listener.stop) as stop, stopped_fallback_task_factory():
-            await svc.on_shutdown()
-
-        stop.assert_called_once()
-        assert LATE_ARRIVAL_MESSAGE not in caplog.text
 
     async def test_on_shutdown_sets_capture_handler_shutting_down(self, track_service: TrackService) -> None:
         """capture_handler.shutting_down is set to True during shutdown."""

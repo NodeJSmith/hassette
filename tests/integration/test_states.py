@@ -29,10 +29,10 @@ class TestStatesDomainAccessors:
     """Tests for domain-specific properties."""
 
     async def test_lights_returns_light_states(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """Lights property returns DomainStates[LightState] containing only lights."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add mixed entity types
         light1_dict = make_light_state_dict("light.bedroom", "on", brightness=150)
@@ -67,10 +67,10 @@ class TestStatesDomainAccessors:
         assert "sensor.temp" not in light_ids
 
     async def test_sensors_returns_sensor_states(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """Sensors property returns DomainStates[SensorState] containing only sensors."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add sensor states
         sensor1 = make_sensor_state_dict("sensor.temperature", "22.5", unit_of_measurement="°C")
@@ -93,10 +93,10 @@ class TestStatesDomainAccessors:
         assert "sensor.humidity" in sensor_ids
 
     async def test_switches_returns_switch_states(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """Switches property returns DomainStates[SwitchState] containing only switches."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add switch states
         switch1 = make_switch_state_dict("switch.outlet1", "on")
@@ -122,11 +122,9 @@ class TestStatesDomainAccessors:
 class TestStatesGenericAccess:
     """Tests for generic state access methods."""
 
-    async def test_get_states_with_model(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
-    ) -> None:
+    async def test_get_states_with_model(self, running_harness: "HassetteHarness", state_manager: StateManager) -> None:
         """get_states() returns DomainStates for the specified model."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add light
         light = make_light_state_dict("light.test", "on", brightness=200)
@@ -150,10 +148,10 @@ class TestDomainStates:
     """Tests for DomainStates helper class."""
 
     async def test_value_with_decimals_does_not_lose_precision(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """Test that state values with decimals do not lose precision when converted."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add a sensor state with a decimal value
         old_sensor_dict = make_state_dict("input_number.test_value", "22.1")
@@ -170,10 +168,10 @@ class TestDomainStates:
         assert second_read.value == 22.5
 
     async def test_states_are_cached_until_changed(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """Test that state objects are cached until the state changes."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add a sensor state with a decimal value
         old_state_dict = make_state_dict("input_number.test_value", "22.1")
@@ -204,11 +202,9 @@ class TestDomainStates:
             "State object should be replaced after state change"
         )
 
-    async def test_iteration_over_domain(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
-    ) -> None:
+    async def test_iteration_over_domain(self, running_harness: "HassetteHarness", state_manager: StateManager) -> None:
         """DomainStates.items() yields (entity_id, state) pairs."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add lights
         for i in range(3):
@@ -226,11 +222,9 @@ class TestDomainStates:
 
         assert len(collected) >= 3
 
-    async def test_len_of_domain(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
-    ) -> None:
+    async def test_len_of_domain(self, running_harness: "HassetteHarness", state_manager: StateManager) -> None:
         """len(DomainStates) returns count of entities in domain."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add exactly 2 sensors
         sensor1 = make_sensor_state_dict("sensor.test_1", "10")
@@ -244,10 +238,10 @@ class TestDomainStates:
         assert len(sensors) >= 2
 
     async def test_get_with_matching_domain(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """DomainStates.get() returns state if domain matches."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add light
         light = make_light_state_dict("light.test", "on", brightness=100)
@@ -264,10 +258,10 @@ class TestDomainStates:
         assert hasattr(result.attributes, "brightness"), "LightState should have brightness attribute"
 
     async def test_get_with_wrong_domain_raises_value_error(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """DomainStates.get() returns None if entity domain doesn't match."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add sensor
         sensor = make_sensor_state_dict("sensor.test", "25")
@@ -292,10 +286,10 @@ class TestStatesIntegration:
     """Integration tests combining StateProxy and StateManager."""
 
     async def test_proxy_stores_base_states_accessors_convert(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """StateProxy stores BaseState, States accessors convert to domain-specific types."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
         proxy = hassette.state_proxy
 
         # Add various entity types
@@ -337,10 +331,10 @@ class TestStatesIntegration:
         )
 
     async def test_states_reflects_proxy_updates(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """States accessors reflect live updates from StateProxy."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         light_manager = state_manager.light
 
@@ -365,10 +359,10 @@ class TestStatesIntegration:
         assert dynamic_light.attributes.brightness == 150
 
     async def test_domain_filtering_across_updates(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """Domain accessors correctly filter across multiple updates."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add multiple entity types
         entities = [
@@ -416,10 +410,10 @@ class TestStatesIntegration:
         assert "light.test_1" not in sensor_ids
 
     async def test_lazy_iteration_with_caching(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """Test that yield_items returns the correct items lazily."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Add multiple entity types
         entities = [
@@ -449,10 +443,10 @@ class TestStateManagerGenericAccess:
     """Tests for StateManager.get() generic access method."""
 
     async def test_get_registered_domain_returns_typed_state(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """get() returns domain-specific type for registered domains."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         light_dict = make_light_state_dict("light.bedroom", "on", brightness=150)
         await send_and_wait(hassette, "light.bedroom", None, light_dict)
@@ -466,10 +460,10 @@ class TestStateManagerGenericAccess:
         assert result.attributes.brightness == 150
 
     async def test_get_unregistered_domain_returns_base_state(
-        self, hassette_with_state_proxy: "HassetteHarness", state_manager: StateManager
+        self, running_harness: "HassetteHarness", state_manager: StateManager
     ) -> None:
         """get() returns BaseState for unregistered domains."""
-        hassette = hassette_with_state_proxy
+        hassette = running_harness
 
         # Manually inject state for unregistered domain
         test_dict = make_state_dict("test.test_entity", "test_value")

@@ -24,9 +24,9 @@ if TYPE_CHECKING:
     from hassette.testing import HassetteHarness
 
 
-async def test_predicate_failure_enqueues_error_record(hassette_with_bus: "HassetteHarness") -> None:
+async def test_predicate_failure_enqueues_error_record(running_harness: "HassetteHarness") -> None:
     """A raising predicate produces an ExecutionRecord with status='error'."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
     executor = mock_bus_executor(hassette)
 
@@ -56,9 +56,9 @@ async def test_predicate_failure_enqueues_error_record(hassette_with_bus: "Hasse
     assert record.trigger_origin != SYNTHETIC_ORIGIN
 
 
-async def test_predicate_failure_invokes_per_listener_error_handler(hassette_with_bus: "HassetteHarness") -> None:
+async def test_predicate_failure_invokes_per_listener_error_handler(running_harness: "HassetteHarness") -> None:
     """A raising predicate routes to the per-listener on_error handler."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
     executor = mock_bus_executor(hassette)
 
@@ -98,9 +98,9 @@ async def test_predicate_failure_invokes_per_listener_error_handler(hassette_wit
     assert ctx.execution_id == record.execution_id
 
 
-async def test_predicate_failure_invokes_app_level_error_handler(hassette_with_bus: "HassetteHarness") -> None:
+async def test_predicate_failure_invokes_app_level_error_handler(running_harness: "HassetteHarness") -> None:
     """When no per-listener handler exists, predicate failure routes to the app-level handler."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
     executor = mock_bus_executor(hassette)
 
@@ -132,9 +132,9 @@ async def test_predicate_failure_invokes_app_level_error_handler(hassette_with_b
     assert isinstance(ctx.exception, RuntimeError)
 
 
-async def test_predicate_failure_does_not_crash_sibling_listeners(hassette_with_bus: "HassetteHarness") -> None:
+async def test_predicate_failure_does_not_crash_sibling_listeners(running_harness: "HassetteHarness") -> None:
     """A raising predicate on one listener does not prevent sibling listeners from firing."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
 
     sibling_ran = asyncio.Event()
@@ -157,9 +157,9 @@ async def test_predicate_failure_does_not_crash_sibling_listeners(hassette_with_
     await asyncio.wait_for(sibling_ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
-async def test_predicate_failure_no_error_handler_still_records(hassette_with_bus: "HassetteHarness") -> None:
+async def test_predicate_failure_no_error_handler_still_records(running_harness: "HassetteHarness") -> None:
     """When no error handler is registered, predicate failure still records but doesn't crash."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
     executor = mock_bus_executor(hassette)
 
@@ -186,14 +186,14 @@ async def test_predicate_failure_no_error_handler_still_records(hassette_with_bu
     executor.invoke_error_handler.assert_not_called()
 
 
-async def test_glob_listener_predicate_failure_recorded_once(hassette_with_bus: "HassetteHarness") -> None:
+async def test_glob_listener_predicate_failure_recorded_once(running_harness: "HassetteHarness") -> None:
     """A glob-registered listener's predicate failure is recorded exactly once across expanded routes.
 
     State-changed events expand to three routes (entity, domain-glob, base). A glob listener
     matches on multiple routes — without dedup, the predicate would raise and record once per
     matching route.
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
     executor = mock_bus_executor(hassette)
 

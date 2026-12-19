@@ -61,9 +61,8 @@ class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
     def hassette(self) -> "Hassette":
         """Get the Hassette instance for this entity.
 
-        Resolved at call time from the active Hassette context, not stored on the entity.
-        An entity used after the context that created it is torn down (a different thread,
-        a reset ContextVar, app shutdown) raises ``RuntimeError``.
+        Resolved at call time from the current root (``hassette.context``), not stored on the entity.
+        An entity used when no root is current raises ``HassetteNotInitializedError``.
         """
         return context.get_hassette()
 

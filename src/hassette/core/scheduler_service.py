@@ -7,6 +7,7 @@ from whenever import ZonedDateTime
 
 from hassette.bus import Bus
 from hassette.core.bus_service import BusService
+from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.registration import ScheduledJobRegistration
 from hassette.core.scheduler_dispatch import SchedulerDispatchMixin
@@ -23,14 +24,15 @@ from hassette.utils.serialization import safe_json_serialize
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
-    from hassette.core.command_executor import CommandExecutor
     from hassette.scheduler.classes import Job
 
 
 class SchedulerService(SchedulerDispatchMixin, Service):
     """Service that manages scheduled jobs."""
 
-    depends_on: ClassVar[list[type[Resource]]] = [DatabaseService, SyncExecutorService, BusService]
+    depends_on: ClassVar[list[type[Resource]]] = [DatabaseService, SyncExecutorService, BusService, CommandExecutor]
+    """``CommandExecutor`` is a start need: jobs register through its running write loop. It stops after this service
+    through the root's foundation stage."""
     required: ClassVar[bool] = True
 
     bus: Bus

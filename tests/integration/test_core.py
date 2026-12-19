@@ -3,7 +3,7 @@ import inspect
 import threading
 import typing
 from types import SimpleNamespace
-from typing import ClassVar, cast
+from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -272,46 +272,36 @@ async def test_run_forever_starts_and_shuts_down(hassette_instance: Hassette) ->
     assert hassette_instance.loop_thread_id == threading.get_ident(), "Thread ID does not match"
 
 
-async def test_run_forever_restores_prior_task_factory_on_shutdown(hassette_instance: Hassette) -> None:
-    """run_forever() installs its own task factory and loop exception handler; a real shutdown must restore
-    whatever was installed before it, not leave the loop routing every later create_task() and unretrieved
-    task failure through this stopped instance.
-
-    An embedded caller (or a test suite reusing the same event loop across cases, as
-    ``tests/integration/conftest.py::hassette_instance``'s own docstring documents) would otherwise
-    keep tracking every later task in this instance's stopped bucket, with a late-arrival WARNING each.
+async def test_run_forever_chains_the_prior_task_factory_and_leaves_it_called(hassette_instance: Hassette) -> None:
+    """run_forever() wraps the loop's existing task factory rather than replacing it, and never removes the
+    wrapper: a task with no bucket in context still goes through the prior factory after the root stops (D4).
     """
     stub_run_forever_collaborators(hassette_instance, stub_shutdown=False)
-
     loop = asyncio.get_running_loop()
+    built_by_prior: list[str] = []
 
-    def sentinel_factory(loop, coro):  # distinguishable stand-in for "whatever was there before"
-        return asyncio.Task(coro, loop=loop)
+    def prior_factory(loop: asyncio.AbstractEventLoop, coro: Any, **kwargs: Any) -> "asyncio.Task[Any]":
+        built_by_prior.append(getattr(coro, "__name__", "?"))
+        return asyncio.Task(coro, loop=loop, **kwargs)  # kwargs-forward-ok: asyncio's task-factory convention
 
-    def sentinel_handler(loop, context):  # distinguishable stand-in for the exception handler before
-        loop.default_exception_handler(context)
-
-    loop.set_task_factory(sentinel_factory)
-    loop.set_exception_handler(sentinel_handler)
-
-    with patch("hassette.core.core.start"):
-        task = asyncio.create_task(hassette_instance.run_forever())
-        # coordinator-internal
-        await wait_for(lambda: hassette_instance._loop is not None, desc="run_forever installed its own factory")
-        assert loop.get_task_factory() is not sentinel_factory, "run_forever() should have installed its own factory"
-
-        hassette_instance.shutdown_event.set()
-        await task
-
+    previous = loop.get_task_factory()
+    loop.set_task_factory(prior_factory)
     try:
-        assert loop.get_task_factory() is sentinel_factory, (
-            "shutdown should have restored the factory that was installed before run_forever()"
-        )
-        assert loop.get_exception_handler() is sentinel_handler, (
-            "shutdown should have restored the exception handler that was installed before run_forever()"
-        )
+        with patch("hassette.core.core.start"):
+            task = asyncio.create_task(hassette_instance.run_forever())
+            await wait_for(lambda: hassette_instance.ready_event.is_set(), desc="run_forever started")
+            hassette_instance.shutdown_event.set()
+            await task
+
+        async def after_stop() -> None:
+            pass
+
+        await asyncio.create_task(after_stop())
+
+        assert loop.get_task_factory() is not prior_factory, "run_forever() wraps the prior factory"
+        assert "after_stop" in built_by_prior, "a no-context task still goes through the prior factory"
     finally:
-        loop.set_exception_handler(None)
+        loop.set_task_factory(previous)
 
 
 async def test_run_forever_waits_for_migration_longer_than_startup_timeout(hassette_instance: Hassette) -> None:

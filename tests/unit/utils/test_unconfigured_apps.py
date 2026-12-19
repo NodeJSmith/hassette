@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from hassette import context
 from hassette.config.classes import instance_name_reason
 from hassette.config.config import HassetteConfig
 from hassette.testing import make_test_config
@@ -36,8 +35,7 @@ def app_dir(tmp_path: Path) -> Path:
 def make_config(tmp_path: Path, app_dir: Path, **apps: object) -> HassetteConfig:
     """A config reading `app_dir`, manifests validated; `apps` go into ``[hassette.apps]`` as written."""
     config = make_test_config(data_dir=tmp_path, apps={"directory": app_dir, **apps})
-    with context.use_hassette_config(config):
-        config.set_validated_app_manifests()
+    config.set_validated_app_manifests()
     return config
 
 

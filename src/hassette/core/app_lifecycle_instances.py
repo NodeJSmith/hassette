@@ -204,19 +204,15 @@ class AppInstanceLifecycleMixin:
         change = self.registry.set_status(app_key, instance_name, to, app=app, error=error, needs_restart=needs_restart)
         if change is None:
             return
-        # Without a web server (the app-testing harness, web API disabled) there is no client to tell.
-        # The public accessor raises when the service isn't wired, so read the slot, which core/ owns.
-        runtime = self.hassette._runtime_query_service
-        if runtime is not None:
-            try:
-                runtime.publish_app_status(change)
-            except Exception:
-                self.logger.exception(
-                    "Failed to publish the %s change for app '%s' (%s) to /ws clients; its status is recorded",
-                    to,
-                    instance_name,
-                    change.class_name,
-                )
+        try:
+            self.hassette.runtime_query_service.publish_app_status(change)
+        except Exception:
+            self.logger.exception(
+                "Failed to publish the %s change for app '%s' (%s) to /ws clients; its status is recorded",
+                to,
+                instance_name,
+                change.class_name,
+            )
         # Before the send, so a failed send can't cost the lifecycle row; the writer never raises.
         record_app_change(self.hassette, change)
         try:

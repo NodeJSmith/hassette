@@ -10,6 +10,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from hassette import Hassette, HassetteConfig, context
+from hassette.core.startup_tasks import run_startup_tasks
 from hassette.exceptions import ConfigError, FatalError
 from hassette.resources.lifecycle import request_shutdown
 from hassette.server import (
@@ -38,6 +40,12 @@ def make_mock_core_and_config(
     return mock_core, mock_config
 
 
+async def serve_built_core(config: Any) -> None:
+    """Serve the core ``create_core()`` builds, inside its block, as ``run()`` does."""
+    with create_core(config) as core:
+        await serve(core)
+
+
 @contextmanager
 def patch_hassette_and_signal_registration(
     mock_core: MagicMock,
@@ -47,7 +55,8 @@ def patch_hassette_and_signal_registration(
 ) -> Iterator[tuple[MagicMock, MagicMock, MagicMock]]:
     """Patch everything serve() touches for signal registration.
 
-    Patches ``hassette.server.Hassette`` (returning ``mock_core``), the running loop's
+    Patches ``hassette.server.Hassette`` (returning ``mock_core``), ``create_core()``'s logging setup and startup
+    tasks (which a mock config can't drive), the running loop's
     ``add_signal_handler`` (SIGTERM), ``signal.pthread_sigmask`` (SIGINT blocking), and
     ``threading.Thread`` (the SIGINT-wait thread). The ``Thread`` mock's ``.start()`` is a
     no-op, so the real ``sigwait()``-based thread never actually runs during unit tests —
@@ -63,6 +72,8 @@ def patch_hassette_and_signal_registration(
         patch.object(loop, "add_signal_handler", side_effect=add_signal_handler_side_effect),
         patch("hassette.server.signal.pthread_sigmask", side_effect=pthread_sigmask_side_effect) as mock_sigmask,
         patch("hassette.server.threading.Thread") as mock_thread_cls,
+        patch("hassette.server.enable_basic_logging"),
+        patch("hassette.server.run_startup_tasks"),
     ):
         yield mock_hassette_cls, mock_thread_cls, mock_sigmask
 
@@ -77,7 +88,7 @@ async def test_server_registers_sigterm_handler() -> None:
         registered_handlers[registered_sig] = (callback, args)
 
     with patch_hassette_and_signal_registration(mock_core, add_signal_handler_side_effect=fake_add_signal_handler):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     assert signal.SIGTERM in registered_handlers, "SIGTERM handler was not registered"
     callback, args = registered_handlers[signal.SIGTERM]
@@ -97,7 +108,7 @@ async def test_sigterm_handler_triggers_shutdown_event() -> None:
         registered_handlers[registered_sig] = (callback, args)
 
     with patch_hassette_and_signal_registration(mock_core, add_signal_handler_side_effect=fake_add_signal_handler):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     callback, args = registered_handlers[signal.SIGTERM]
     callback(*args)
@@ -109,7 +120,7 @@ async def test_server_continues_when_sigterm_handler_unsupported() -> None:
     mock_core, mock_config = make_mock_core_and_config()
 
     with patch_hassette_and_signal_registration(mock_core, add_signal_handler_side_effect=NotImplementedError):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     mock_core.run_forever.assert_awaited_once()
 
@@ -125,7 +136,7 @@ async def test_server_blocks_sigint_before_spawning_the_wait_thread() -> None:
     mock_core, mock_config = make_mock_core_and_config()
 
     with patch_hassette_and_signal_registration(mock_core) as (_, mock_thread_cls, mock_sigmask):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     mock_sigmask.assert_called_once_with(signal.SIG_BLOCK, {signal.SIGINT})
     mock_thread_cls.assert_called_once()
@@ -138,7 +149,7 @@ async def test_server_starts_sigint_wait_thread_as_daemon() -> None:
     loop = asyncio.get_running_loop()
 
     with patch_hassette_and_signal_registration(mock_core) as (_, mock_thread_cls, _):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     _, kwargs = mock_thread_cls.call_args
     assert kwargs["target"] is _sigint_wait_loop
@@ -160,7 +171,7 @@ async def test_server_continues_when_sigint_handling_unsupported() -> None:
         mock_thread_cls,
         _,
     ):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     mock_thread_cls.assert_not_called()
     mock_core.run_forever.assert_awaited_once()
@@ -248,7 +259,7 @@ async def test_server_checks_the_token_before_creating_hassette() -> None:
     mock_config.require_token.side_effect = ConfigError("HA token is required")
 
     with patch("hassette.server.Hassette") as mock_hassette, pytest.raises(ConfigError, match="HA token is required"):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     mock_hassette.assert_not_called()
 
@@ -258,7 +269,7 @@ async def test_server_proceeds_when_token_is_set() -> None:
     mock_core, mock_config = make_mock_core_and_config()
 
     with patch_hassette_and_signal_registration(mock_core):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     mock_core.run_forever.assert_awaited_once()
 
@@ -268,9 +279,74 @@ async def test_server_passes_config_to_hassette() -> None:
     mock_core, mock_config = make_mock_core_and_config()
 
     with patch_hassette_and_signal_registration(mock_core) as (mock_hassette_cls, _, _):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
-    mock_hassette_cls.assert_called_once_with(config=mock_config)
+    mock_hassette_cls.assert_called_once()
+    assert mock_hassette_cls.call_args.args == (mock_config,)
+
+
+def test_create_core_refuses_a_second_root_before_touching_logging(test_config: HassetteConfig) -> None:
+    """A second ``create_core`` while a root is current raises and leaves logging and the current root alone."""
+    live_root = MagicMock()
+    with (
+        context.use_hassette(lambda: live_root),
+        patch("hassette.server.enable_basic_logging") as mock_logging,
+        patch("hassette.server.run_startup_tasks") as mock_startup,
+        patch("hassette.server.Hassette") as mock_hassette,
+        pytest.raises(RuntimeError, match="already current"),
+        create_core(test_config),
+    ):
+        pass
+
+    mock_logging.assert_not_called()
+    mock_startup.assert_not_called()
+    mock_hassette.assert_not_called()
+
+
+def test_create_core_runs_startup_tasks_with_no_root_current(test_config: HassetteConfig) -> None:
+    """The startup tasks run before the root is built, with no root current."""
+    seen: list[object] = []
+
+    def record_current(*args: Any) -> None:
+        seen.append(context.try_get_hassette())
+        run_startup_tasks(*args)
+
+    with (
+        patch("hassette.server.enable_basic_logging"),
+        patch("hassette.server.run_startup_tasks", side_effect=record_current),
+        create_core(test_config) as core,
+    ):
+        assert isinstance(core, Hassette)
+        assert context.try_get_hassette() is core
+
+    assert seen == [None]
+    assert context.try_get_hassette() is None
+
+
+def test_create_core_leaves_no_root_current_when_the_build_raises() -> None:
+    """A root whose construction raises is never made current, and the exception propagates."""
+    with (
+        patch("hassette.server.enable_basic_logging"),
+        patch("hassette.server.run_startup_tasks"),
+        patch("hassette.server.Hassette", side_effect=ValueError("bad config")),
+        pytest.raises(ValueError, match="bad config"),
+        create_core(MagicMock()),
+    ):
+        pass
+
+    assert context.try_get_hassette() is None
+
+
+def test_create_core_restores_no_current_root_when_the_block_raises(test_config: HassetteConfig) -> None:
+    """Leaving the block by an exception drops the root from the current slot."""
+    with (
+        patch("hassette.server.enable_basic_logging"),
+        pytest.raises(KeyError),
+        create_core(test_config),
+    ):
+        raise KeyError("block failed")
+
+    assert context.try_get_hassette() is None
 
 
 @contextmanager
@@ -287,7 +363,7 @@ async def test_serve_never_runs_the_exit_check() -> None:
     """In-process callers of serve() (these tests) never cancel the loop's tasks or arm the watchdog."""
     mock_core, mock_config = make_mock_core_and_config()
     with patch_hassette_and_signal_registration(mock_core), patch_exit_halves() as (mock_watchdog, mock_cancel):
-        await serve(create_core(mock_config))
+        await serve_built_core(mock_config)
 
     mock_watchdog.assert_not_called()
     mock_cancel.assert_not_awaited()

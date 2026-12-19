@@ -28,8 +28,6 @@ from hassette.models.states import ClimateState, CoverState, LockState
 from tests.unit.conftest import entity_session, make_api, make_domain_entity, make_light_entity
 
 if TYPE_CHECKING:
-    from contextvars import Token
-
     from hassette import Hassette
     from hassette.api.api import Api
 
@@ -40,19 +38,19 @@ LOCK_ENTITY_ID = "lock.front_door"
 # Entity construction helpers
 
 
-def make_cover_entity(api: "Api") -> "tuple[CoverEntity, Token[Hassette]]":
+def make_cover_entity(api: "Api") -> "tuple[CoverEntity, Hassette]":
     return make_domain_entity(
         api, entity_id=COVER_ENTITY_ID, state="closed", entity_cls=CoverEntity, state_cls=CoverState
     )
 
 
-def make_climate_entity(api: "Api") -> "tuple[ClimateEntity, Token[Hassette]]":
+def make_climate_entity(api: "Api") -> "tuple[ClimateEntity, Hassette]":
     return make_domain_entity(
         api, entity_id=CLIMATE_ENTITY_ID, state="heat", entity_cls=ClimateEntity, state_cls=ClimateState
     )
 
 
-def make_lock_entity(api: "Api") -> "tuple[LockEntity, Token[Hassette]]":
+def make_lock_entity(api: "Api") -> "tuple[LockEntity, Hassette]":
     return make_domain_entity(api, entity_id=LOCK_ENTITY_ID, state="locked", entity_cls=LockEntity, state_cls=LockState)
 
 

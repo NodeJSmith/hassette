@@ -3,13 +3,11 @@
 import asyncio
 import contextlib
 
-import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome
 from tests.support.helpers import SHORT_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
-from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE, stopped_fallback_task_factory
 from tests.unit.resources.conftest import ConcreteResource
 
 from .conftest import (
@@ -203,29 +201,3 @@ async def test_a_cleanup_cut_at_its_cap_is_failed_not_timed_out():
     assert outcome.is_restart_safe is True
     assert outcome.reason is not None
     assert "cleanup() timed out" in outcome.reason
-
-
-async def test_shutdown_children_creates_no_task_in_root_bucket_used_as_global_factory_bucket(
-    caplog: pytest.LogCaptureFixture,
-):
-    """Child shutdowns don't land in the parent's own TaskBucket when it is also the event loop's
-    global task-factory fallback bucket -- the arrangement ``Hassette.run_forever()`` uses for the
-    root resource (``loop.set_task_factory(make_task_factory(self.task_bucket))``).
-
-    ``_run_task_bucket_shutdown_stage()`` finishes the parent's own bucket before
-    ``_shutdown_children()`` runs, so a child-shutdown task created implicitly through the loop
-    (``asyncio.gather()`` over bare coroutines) would land in that stopped bucket with a late-arrival
-    WARNING per child. ``shutdown_batch()`` wraps each in ``create_lifecycle_task()`` to avoid it.
-    """
-    hassette = make_mock_hassette(sealed=False)
-    parent = SimpleParent(hassette)
-    child = parent.add_child(ShutdownCounter)
-
-    with stopped_fallback_task_factory(parent.task_bucket):
-        await parent.initialize()
-        outcome = await parent.shutdown()
-
-    assert outcome.is_restart_safe is True, f"expected a clean outcome, got {outcome}"
-    assert child.shutdown_count == 1, "child's on_shutdown must have actually run"
-    assert child.status == ResourceStatus.STOPPED
-    assert LATE_ARRIVAL_MESSAGE not in caplog.text

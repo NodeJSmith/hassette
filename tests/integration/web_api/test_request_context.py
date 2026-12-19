@@ -1,9 +1,9 @@
-"""Request handlers see the Hassette context under a real uvicorn server (#2478).
+"""Request handlers see the current root under a real uvicorn server (#2478, spec 179 D5).
 
-uvicorn starts every request task in an empty ``contextvars.Context``, so the
-``HASSETTE_INSTANCE``/``HASSETTE_CONFIG`` contextvars set at startup never reach a handler on
-their own. In-process transports (``ASGITransport``) run the app in the test's own context, where
-the harness has already set them, so only a real server reproduces the gap.
+uvicorn starts every request task in an empty ``contextvars.Context`` (and runs sync routes on a worker thread),
+so a root held in a ``ContextVar`` never reached a handler. The current root is a plain module-level slot, so it
+does. In-process transports (``ASGITransport``) run the app in the test's own context, so only a real server
+exercises this.
 """
 
 from collections.abc import Iterator
@@ -16,7 +16,6 @@ from fastapi.routing import APIRoute
 
 from hassette import context
 from hassette.exceptions import HassetteNotInitializedError
-from hassette.web.request_context import HassetteContextMiddleware
 from tests.support.uvicorn import start_uvicorn_server, stop_uvicorn_server
 
 ASYNC_PROBE_PATH = "/api/test-probe/context-async"
@@ -24,18 +23,15 @@ SYNC_PROBE_PATH = "/api/test-probe/context-sync"
 
 
 def read_context(hassette: MagicMock) -> dict[str, bool]:
-    """Report whether the ambient context resolves to the app's Hassette instance and config.
+    """Report whether the current root is the app's Hassette.
 
-    A missing context is reported as data rather than raised, so the test fails on a readable
+    A missing root is reported as data rather than raised, so the test fails on a readable
     assertion instead of an opaque 500.
     """
     try:
-        return {
-            "instance": context.get_hassette() is hassette,
-            "config": context.get_hassette_config() is hassette.config,
-        }
+        return {"instance": context.get_hassette() is hassette}
     except HassetteNotInitializedError:
-        return {"instance": False, "config": False}
+        return {"instance": False}
 
 
 def add_probe_routes(app: FastAPI, hassette: MagicMock) -> None:
@@ -59,16 +55,12 @@ def add_probe_routes(app: FastAPI, hassette: MagicMock) -> None:
 @pytest.fixture
 def live_server_url(app: FastAPI, mock_hassette: MagicMock) -> Iterator[str]:
     add_probe_routes(app, mock_hassette)
-    server, thread, port = start_uvicorn_server(app)
-    try:
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        stop_uvicorn_server(server, thread)
-
-
-def test_context_middleware_is_outermost(app: FastAPI) -> None:
-    """Guards against a later ``add_middleware`` call wrapping it; Starlette puts the last-added first."""
-    assert app.user_middleware[0].cls is HassetteContextMiddleware
+    with context.use_hassette(lambda: mock_hassette):
+        server, thread, port = start_uvicorn_server(app)
+        try:
+            yield f"http://127.0.0.1:{port}"
+        finally:
+            stop_uvicorn_server(server, thread)
 
 
 @pytest.mark.parametrize("path", [ASYNC_PROBE_PATH, SYNC_PROBE_PATH], ids=["async-route", "sync-route"])
@@ -77,4 +69,4 @@ async def test_request_handler_sees_hassette_context(live_server_url: str, path:
         response = await client.get(path)
 
     assert response.status_code == 200
-    assert response.json() == {"instance": True, "config": True}
+    assert response.json() == {"instance": True}

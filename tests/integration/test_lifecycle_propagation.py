@@ -24,14 +24,14 @@ class TestHassetteShutdownSinglePass:
     _run_post_hook_shutdown_stage() with timeout enforcement.
     """
 
-    async def test_child_on_shutdown_called_once(self, hassette_with_bus: "HassetteHarness") -> None:
+    async def test_child_on_shutdown_called_once(self, running_harness: "HassetteHarness") -> None:
         """Bus.on_shutdown() fires exactly once per shutdown — shutdown_completed prevents double-call.
 
         Tests the child directly (not via hassette.shutdown()) because the module-scoped
-        hassette_with_bus fixture cannot survive a full hassette shutdown (event streams
+        running_harness fixture cannot survive a full hassette shutdown (event streams
         close permanently). Full parent→child propagation is covered by system tests.
         """
-        hassette = hassette_with_bus
+        hassette = running_harness
         bus = hassette.bus
         assert bus is not None
 
@@ -56,9 +56,9 @@ class TestHassetteShutdownSinglePass:
             # shutdown_completed=True, so its bus.shutdown() no-ops and flakes (#1073).
             await bus.initialize()
 
-    async def test_shutdown_then_initialize_resets_flag(self, hassette_with_bus: "HassetteHarness") -> None:
+    async def test_shutdown_then_initialize_resets_flag(self, running_harness: "HassetteHarness") -> None:
         """After shutdown + initialize, the resource can be shut down again."""
-        hassette = hassette_with_bus
+        hassette = running_harness
         bus = hassette.bus
         assert bus is not None
 
@@ -76,9 +76,9 @@ class TestHassetteShutdownSinglePass:
         # Restore for other tests
         await bus.initialize()
 
-    async def test_shutdown_completed_flag_blocks_repeated_hooks(self, hassette_with_bus: "HassetteHarness") -> None:
+    async def test_shutdown_completed_flag_blocks_repeated_hooks(self, running_harness: "HassetteHarness") -> None:
         """The shutdown_completed flag prevents on_shutdown from running a second time."""
-        hassette = hassette_with_bus
+        hassette = running_harness
         bus = hassette.bus
         assert bus is not None
 
@@ -134,7 +134,7 @@ class TestCloseStreamsAfterChildrenStopped:
         assert "close_streams" in source, "_on_children_stopped should call close_streams()"
         assert "super()" in source, "_on_children_stopped should call super()"
 
-    async def test_children_stopped_before_on_children_stopped_hook(self, hassette_with_bus: "HassetteHarness") -> None:
+    async def test_children_stopped_before_on_children_stopped_hook(self, running_harness: "HassetteHarness") -> None:
         """In the post-hook shutdown stage, children's handle_stop() fires before the
         _on_children_stopped hook.
 
@@ -143,7 +143,7 @@ class TestCloseStreamsAfterChildrenStopped:
         shutdown. The ordering guarantee (children STOPPED -> _on_children_stopped) is
         verified by inspecting the shutdown stage's source code structure.
         """
-        hassette = hassette_with_bus
+        hassette = running_harness
         bus = hassette.bus
         assert bus is not None
 

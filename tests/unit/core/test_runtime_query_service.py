@@ -3,7 +3,7 @@
 import asyncio
 from pathlib import Path
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock, Mock, PropertyMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from hassette_wire import AppStatus, ExecutionCompletedData, ExecutionStatus, ResourceStatus, SystemStatusResponse
@@ -129,8 +129,8 @@ class TestDependencyDecoupling:
 class TestPreBootstrapAppState:
     """Registry metadata is queryable and app counts are zero before AppHandler bootstraps apps.
 
-    AppHandler and its AppRegistry are constructed before the Resource lifecycle starts (see
-    ``Hassette.wire_services()``), so these reads must be safe even though AppHandler has not
+    AppHandler and its AppRegistry are constructed with the root, before the Resource lifecycle starts, so these
+    reads must be safe even though AppHandler has not
     finished (or even started) app bootstrap.
     """
 
@@ -359,38 +359,6 @@ class TestConcurrentAppHandlerTeardown:
         assert wire_flag["reason"] == "1 task still pending"
         assert wire_flag["pending_tasks"] == ["StuckApp.poll"]
         assert isinstance(wire_flag["flagged_at"], float)
-
-
-class TestUnwiredBootstrapCoordinator:
-    """The class docstring promises every cross-resource read tolerates teardown/unwired state.
-
-    ``app_bootstrap_coordinator`` is a lazily-wired ``Hassette`` property that raises
-    ``RuntimeError`` when the slot hasn't been set yet (see ``hassette_accessors.py``'s
-    ``service_not_wired_error``) — mirroring how ``websocket_service``/``app_handler`` raise.
-    Simulated here via ``PropertyMock`` on the mock's per-instance class (the documented way to
-    mock a property with ``unittest.mock``), since attribute *access* itself must raise, not a
-    method call on the accessed object.
-    """
-
-    def test_get_system_status_tolerates_unwired_bootstrap_coordinator(self, runtime: RuntimeQueryService) -> None:
-        type(runtime.hassette).app_bootstrap_coordinator = PropertyMock(side_effect=RuntimeError("not wired"))  # pyright: ignore[reportAttributeAccessIssue]
-
-        status = runtime.get_system_status()
-
-        assert status.bootstrap_released is False
-
-    def test_collect_boot_issues_tolerates_unwired_bootstrap_coordinator(
-        self, runtime: RuntimeQueryService, tmp_path: Path
-    ) -> None:
-        registry = AppRegistry()
-        manifest = create_app_manifest("unwired", tmp_path)
-        registry.set_manifests({manifest.app_key: manifest})
-        runtime.hassette.app_handler.registry = registry
-        type(runtime.hassette).app_bootstrap_coordinator = PropertyMock(side_effect=RuntimeError("not wired"))  # pyright: ignore[reportAttributeAccessIssue]
-
-        issues = runtime.collect_boot_issues()
-
-        assert any(issue.label == "Apps pending on Home Assistant" for issue in issues)
 
 
 class TestCompletionPayloadEnrichment:

@@ -31,7 +31,6 @@ from hassette.testing import wait_for
 from .conftest import (
     HA_CONTAINER_NAME,
     HA_TOKEN,
-    in_own_context,
     make_web_system_config,
     startup_context,
     wait_for_ha_ready,
@@ -428,9 +427,9 @@ async def test_declared_entities_survive_a_hassette_restart_and_follow_declarati
                 await remove_entry(ha, created_entries.pop())
 
         try:
-            declared = await in_own_context(declare_and_drive)
-            await in_own_context(lambda: restart_with_state(declared))
-            await in_own_context(lambda: drop_the_switch(declared))
+            declared = await declare_and_drive()
+            await restart_with_state(declared)
+            await drop_the_switch(declared)
         finally:
             for entry_id in created_entries:
                 await remove_entry(ha, entry_id)

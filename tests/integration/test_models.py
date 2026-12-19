@@ -74,9 +74,7 @@ def all_models():
     return all_classes
 
 
-def test_all_domains_registered(
-    hassette_with_state_proxy: "HassetteHarness", all_models: dict[str, type[states.BaseState]]
-):
+def test_all_domains_registered(running_harness: "HassetteHarness", all_models: dict[str, type[states.BaseState]]):
     """Test that all state models are registered in the state registry."""
     registered_domains = [str(x.domain) for x in STATE_REGISTRY.registry]
     missing_domains: list[str] = []

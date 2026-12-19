@@ -1,31 +1,23 @@
-"""Unit tests for Hassette two-phase construction lifecycle guards."""
+"""A built but not yet running Hassette root: its accessors, streams and loop binding."""
 
 import pytest
 
 from hassette.core.core import Hassette
 
+# Accessors for the registries the root holds directly, which are not resource children.
+REGISTRY_ACCESSORS = frozenset({"state_registry", "type_registry"})
 
-class TestRunForeverWithoutWireServices:
-    """run_forever() must raise RuntimeError when wire_services() has not been called."""
 
-    async def test_run_forever_without_wire_services_raises(self, test_config) -> None:
-        """Bare Hassette(config) without wire_services() must raise RuntimeError."""
+class TestEventStreamsBeforeRun:
+    """A built root's event streams are unopened until it runs, so they don't read as closed."""
+
+    def test_event_streams_are_not_closed_before_run(self, test_config) -> None:
         h = Hassette(test_config)
-        with pytest.raises(RuntimeError, match="call wire_services\\(\\) before run_forever\\(\\)"):
-            await h.run_forever()
+        assert h.event_streams_closed is False
 
 
-class TestEventStreamsClosedBeforeWiring:
-    """event_streams_closed returns True when _event_stream_service is None."""
-
-    def test_event_streams_closed_before_wiring(self, test_config) -> None:
-        """Bare Hassette(config) without wire_services() must report event streams as closed."""
-        h = Hassette(test_config)
-        assert h.event_streams_closed is True
-
-
-class TestServiceAccessorGuards:
-    """Service accessors raise a RuntimeError naming the missing service before wiring."""
+class TestServiceAccessors:
+    """``Hassette(config)`` builds the whole tree, so every service accessor answers at once (spec 179)."""
 
     @pytest.mark.parametrize(
         ("accessor", "service"),
@@ -37,7 +29,6 @@ class TestServiceAccessorGuards:
             ("state_proxy", "StateProxy"),
             ("api", "Api"),
             ("states", "StateManager"),
-            ("session_id", "SessionManager"),
             ("session_manager", "SessionManager"),
             ("event_stream_service", "EventStreamService"),
             ("sync_executor_service", "SyncExecutorService"),
@@ -52,21 +43,17 @@ class TestServiceAccessorGuards:
             ("type_registry", "TypeRegistry"),
         ],
     )
-    def test_accessor_before_wiring_names_service(self, test_config, accessor: str, service: str) -> None:
-        """Reading a service accessor before wire_services() names the service and the startup fix."""
-        h = Hassette(test_config)
-        with pytest.raises(RuntimeError, match=service) as exc_info:
-            getattr(h, accessor)
-        assert "wire_services()" in str(exc_info.value)
+    def test_accessor_answers_on_a_built_root(self, test_config, accessor: str, service: str) -> None:
+        root = Hassette(test_config)
+        instance = getattr(root, accessor)
+
+        assert type(instance).__name__ == service
+        assert getattr(root, accessor) is instance
+        if accessor not in REGISTRY_ACCESSORS:
+            assert instance in root.children
 
 
-class TestNonRaisingAccessors:
-    """loop_thread_id and try_state_proxy() return None before wiring instead of raising."""
-
-    def test_loop_thread_id_is_none_before_run_forever(self, test_config) -> None:
-        """loop_thread_id is None until run_forever() captures the loop thread ident."""
+class TestLoopThreadId:
+    def test_loop_thread_id_is_none_before_the_loop_is_bound(self, test_config) -> None:
+        """loop_thread_id is None until bind_loop() captures the loop thread ident."""
         assert Hassette(test_config).loop_thread_id is None
-
-    def test_try_state_proxy_is_none_before_wiring(self, test_config) -> None:
-        """try_state_proxy() returns None before wiring rather than raising."""
-        assert Hassette(test_config).try_state_proxy() is None

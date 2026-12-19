@@ -331,7 +331,7 @@ async def test_harness_reset_keeps_re_bootstrapped_apps_entities_and_ownership(
         module_name="integration_commit_app",
     )
     config = build_config_class(toml_file=staged.toml_file, env_files=[], scratch_dir=tmp_path / "data")()
-    async with hassette_harness(config).with_app_handler().with_integration() as harness:
+    async with hassette_harness(config) as harness:
         service = harness.integration_service
 
         await harness.reset()

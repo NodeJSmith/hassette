@@ -296,7 +296,7 @@ class StateManager(Resource):
 
     @property
     def _state_proxy(self) -> StateReader:
-        """Access the underlying state proxy (as a StateReader) via the public, wiring-checked accessor."""
+        """Access the underlying state proxy (as a StateReader) via the root's public accessor."""
         return self.hassette.state_proxy
 
     def _domain_states_for(

@@ -1,81 +1,85 @@
-import inspect
-from collections.abc import Generator
+"""The process's current ``Hassette`` root and the per-task context values.
+
+The current root is one plain module-level slot, not a ``ContextVar``: one live root runs per process, and a plain
+slot reads the same from every Task, thread and ``contextvars.Context`` (uvicorn's request contexts, a finalizer
+driving a harness's stop). ``use_hassette()`` is the only writer. ``create_core()`` and the test harness enter it
+around building their root; the current root is the most recently entered one still active, so a nested harness
+hands the outer root back on exit, and roots that exit out of order still leave the right one current.
+"""
+
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from contextvars import ContextVar, Token
-from logging import getLogger
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from hassette.exceptions import HassetteNotInitializedError
+from hassette.exceptions import HassetteNotInitializedError, RootNotCurrentError
 
 if TYPE_CHECKING:
-    from hassette import Hassette, HassetteConfig, TaskBucket
-
-LOGGER = getLogger(__name__)
+    from hassette import Hassette, TaskBucket
 
 CURRENT_BUCKET: ContextVar["TaskBucket | None"] = ContextVar("CURRENT_BUCKET", default=None)
 CURRENT_EXECUTION_ID: ContextVar[str | None] = ContextVar("CURRENT_EXECUTION_ID", default=None)
 """UUIDv7 set for the duration of each handler/job execution. Spawned sub-tasks inherit a snapshot
 of this value at creation time; the snapshot is NOT cleared when the originating execution ends."""
-HASSETTE_INSTANCE: ContextVar["Hassette"] = ContextVar("HASSETTE_INSTANCE")
-HASSETTE_SET_LOCATION: ContextVar[str | None] = ContextVar("HASSETTE_SET_LOCATION", default=None)
-HASSETTE_CONFIG: ContextVar["HassetteConfig"] = ContextVar("HASSETTE_CONFIG")
 
 T = TypeVar("T")
+RootT = TypeVar("RootT", bound="Hassette")
 
-
-def set_global_hassette(hassette: "Hassette") -> "Token[Hassette] | None":
-    """Set the global Hassette instance.
-
-    Returns the Token from ContextVar.set() so the caller can later reset the
-    ContextVar (e.g., test harnesses that need to undo the context after teardown).
-    Returns None when the same instance is already set (early-return path — no token
-    is produced because no set() call was made).
-
-    Raises RuntimeError if a different Hassette instance is already set.
-    """
-    current_instance = HASSETTE_INSTANCE.get(None)
-    if current_instance is hassette:
-        return None  # already set to the same instance
-
-    if current_instance is not None:
-        extra_msg = f"Set at {HASSETTE_SET_LOCATION.get()}" if HASSETTE_SET_LOCATION.get() else ""
-        raise RuntimeError(f"Hassette instance is already set. {extra_msg}".rstrip())
-
-    # Capture where this was first set
-    frame = inspect.currentframe()
-    caller = frame.f_back if frame is not None else None
-    if caller is not None:
-        info = inspect.getframeinfo(caller)
-        where = f"{info.filename}:{info.lineno} in {info.function}"
-    else:
-        where = "<unknown location>"
-
-    HASSETTE_SET_LOCATION.set(where)
-    return HASSETTE_INSTANCE.set(hassette)
-
-
-def set_global_hassette_config(config: "HassetteConfig") -> None:
-    """Set the global HassetteConfig instance. This can be overridden using the `use` context manager."""
-    if HASSETTE_CONFIG.get(None) is not None:
-        raise RuntimeError("HassetteConfig is already set in context.")
-    HASSETTE_CONFIG.set(config)
+_active_roots: "list[Hassette]" = []
+"""Every root inside a ``use_hassette()`` block, oldest first; the last is the current root."""
 
 
 def get_hassette() -> "Hassette":
-    """Get the current Hassette instance from context."""
-    try:
-        return HASSETTE_INSTANCE.get()
-    except LookupError as exc:
-        raise HassetteNotInitializedError("No Hassette instance found in context.") from exc
+    """Return the current ``Hassette`` root.
+
+    Raises:
+        HassetteNotInitializedError: If no root is current.
+    """
+    if not _active_roots:
+        raise HassetteNotInitializedError("No Hassette instance is current; build one with create_core().")
+    return _active_roots[-1]
 
 
-def get_hassette_config() -> "HassetteConfig":
-    """Get the current Hassette configuration from context."""
+def try_get_hassette() -> "Hassette | None":
+    """Return the current ``Hassette`` root, or ``None`` when no root is current."""
+    return _active_roots[-1] if _active_roots else None
+
+
+@contextmanager
+def use_hassette(build: Callable[[], RootT]) -> Generator[RootT, Any, Any]:
+    """Run ``build``, make its result the current root for the block, and drop it from the active roots on exit.
+
+    ``build`` runs while the previous root is still current, so it should read no global. On exit, from whichever
+    Task, thread or context it runs in, the most recently entered root still active becomes current again. That
+    holds when overlapping roots (concurrent test harnesses) exit out of order, though while they overlap every one
+    of them reads the newest as current: one live root per process.
+    """
+    root = build()
+    _active_roots.append(root)
     try:
-        return HASSETTE_CONFIG.get()
-    except LookupError:
-        LOGGER.debug("HassetteConfig not found in context, attempting to get from Hassette instance.")
-        return get_hassette().config
+        yield root
+    finally:
+        _active_roots.remove(root)
+
+
+def require_current(root: "Hassette") -> None:
+    """Raise ``RootNotCurrentError`` unless ``root`` is the current root, naming which cause it hit.
+
+    Raises:
+        RootNotCurrentError: If no root is current, or another root is.
+    """
+    current = try_get_hassette()
+    if current is root:
+        return
+    if current is None:
+        raise RootNotCurrentError(
+            "This Hassette is not the current root: no root is current. "
+            "Build and run it through create_core(), which makes it current."
+        )
+    raise RootNotCurrentError(
+        "This Hassette is not the current root: another Hassette is current. "
+        "Only one live Hassette runs per process; stop the other before running this one."
+    )
 
 
 @contextmanager
@@ -86,13 +90,6 @@ def use(var: ContextVar[T], value: T) -> Generator[None, Any, Any]:
         yield
     finally:
         var.reset(token)
-
-
-@contextmanager
-def use_hassette_config(config: "HassetteConfig") -> Generator[None, Any, Any]:
-    """Temporarily set the global HassetteConfig within a block."""
-    with use(HASSETTE_CONFIG, config):
-        yield
 
 
 @contextmanager

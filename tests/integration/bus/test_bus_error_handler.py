@@ -13,9 +13,9 @@ if TYPE_CHECKING:
     from hassette.testing import HassetteHarness
 
 
-async def test_app_level_error_handler_called_on_failure(hassette_with_bus: "HassetteHarness") -> None:
+async def test_app_level_error_handler_called_on_failure(running_harness: "HassetteHarness") -> None:
     """App-level handler registered via bus.on_error() is called when a listener raises."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
 
     errors = ErrorCollector()
@@ -36,9 +36,9 @@ async def test_app_level_error_handler_called_on_failure(hassette_with_bus: "Has
     assert ctx.topic == "test.app_level"
 
 
-async def test_per_listener_error_handler_wins(hassette_with_bus: "HassetteHarness") -> None:
+async def test_per_listener_error_handler_wins(running_harness: "HassetteHarness") -> None:
     """Per-registration on_error= takes precedence over the app-level handler."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
 
     app_level = ErrorCollector()
@@ -66,10 +66,13 @@ async def test_per_listener_error_handler_wins(hassette_with_bus: "HassetteHarne
     assert not app_level.contexts, "App-level handler should not be called when per-listener wins"
 
 
-async def test_no_handler_framework_default_behavior(hassette_with_bus: "HassetteHarness") -> None:
+async def test_no_handler_framework_default_behavior(running_harness: "HassetteHarness") -> None:
     """When no error handler is registered, listener failure does not crash the harness."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
+
+    # The module-scoped harness's reset() must drop the app-level handlers earlier tests registered.
+    assert bus._error_handler is None
 
     completed = asyncio.Event()
 
@@ -87,9 +90,9 @@ async def test_no_handler_framework_default_behavior(hassette_with_bus: "Hassett
     await wait_for(lambda: len(hassette.bus.task_bucket) == 0, desc="bus tasks drained")
 
 
-async def test_multiple_listeners_different_handlers(hassette_with_bus: "HassetteHarness") -> None:
+async def test_multiple_listeners_different_handlers(running_harness: "HassetteHarness") -> None:
     """Multiple listeners on the same bus can have different per-registration error handlers."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
 
     errors_a = ErrorCollector()
@@ -114,9 +117,9 @@ async def test_multiple_listeners_different_handlers(hassette_with_bus: "Hassett
     errors_b.single(TypeError)
 
 
-async def test_on_error_registered_after_listeners_still_works(hassette_with_bus: "HassetteHarness") -> None:
+async def test_on_error_registered_after_listeners_still_works(running_harness: "HassetteHarness") -> None:
     """on_error() registered AFTER listeners is resolved at dispatch time — it still fires."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
 
     errors = ErrorCollector()
@@ -139,9 +142,9 @@ async def test_on_error_registered_after_listeners_still_works(hassette_with_bus
     assert "late registration test" in str(ctx.exception)
 
 
-async def test_on_error_after_multiple_listeners_applies_to_all(hassette_with_bus: "HassetteHarness") -> None:
+async def test_on_error_after_multiple_listeners_applies_to_all(running_harness: "HassetteHarness") -> None:
     """on_error() registered after multiple listeners applies to all of them (lazy resolution)."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
 
     errors = ErrorCollector(expected=2)
@@ -167,9 +170,9 @@ async def test_on_error_after_multiple_listeners_applies_to_all(hassette_with_bu
     assert exception_types == {ValueError, TypeError}
 
 
-async def test_on_call_service_error_handler(hassette_with_bus: "HassetteHarness") -> None:
+async def test_on_call_service_error_handler(running_harness: "HassetteHarness") -> None:
     """on_call_service with on_error= routes handler exceptions to the error handler."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
 
     errors = ErrorCollector()

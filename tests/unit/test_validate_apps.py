@@ -5,7 +5,6 @@ from typing import Any
 
 import pytest
 
-from hassette import context
 from hassette.config.config import HassetteConfig
 from hassette.core.app_registry import AppRegistry
 from hassette.exceptions import ConfigError
@@ -80,8 +79,7 @@ class TestValidateApps:
             apps={"my_app": {"filename": "my_app.py", "class_name": "MyApp", "config": {"instance_name": "my_app"}}},
         )
 
-        with context.use_hassette_config(config):
-            config.set_validated_app_manifests()
+        config.set_validated_app_manifests()
         results = config.apps.manifests
 
         assert results["my_app"].app_dir == app_dir, (
@@ -108,8 +106,7 @@ class TestValidateApps:
             },
         )
 
-        with context.use_hassette_config(config):
-            config.set_validated_app_manifests()
+        config.set_validated_app_manifests()
         results = config.apps.manifests
 
         assert results["my_app"].app_dir == custom_dir, (
@@ -139,8 +136,7 @@ class TestValidateApps:
             },
         )
 
-        with context.use_hassette_config(config):
-            config.set_validated_app_manifests()
+        config.set_validated_app_manifests()
         result = config.apps.manifests
 
         # Only valid_app should remain - this is the important functional test
@@ -182,7 +178,7 @@ class TestValidateApps:
             apps={app_key: {"filename": "my_app.py", "class_name": "MyApp", "config": {"instance_name": "my_app"}}},
         )
 
-        with context.use_hassette_config(config), pytest.raises(ValueError, match=reason) as exc_info:
+        with pytest.raises(ValueError, match=reason) as exc_info:
             config.set_validated_app_manifests()
 
         message = str(exc_info.value)
@@ -198,8 +194,7 @@ class TestValidateApps:
             apps={app_key: {"filename": "my_app.py", "class_name": "MyApp", "config": {"instance_name": "my_app"}}},
         )
 
-        with context.use_hassette_config(config):
-            config.set_validated_app_manifests()
+        config.set_validated_app_manifests()
 
         assert app_key in config.apps.manifests, f"Expected {app_key!r} in manifests, got {list(config.apps.manifests)}"
 
@@ -208,7 +203,7 @@ class TestValidateApps:
     ) -> list[str]:
         """Validate `apps` and return the messages of every WARNING the config module logged."""
         config = self.make_config(tmp_path, directory=app_dir, apps=apps)
-        with context.use_hassette_config(config), caplog.at_level("WARNING", logger="hassette.config.config"):
+        with caplog.at_level("WARNING", logger="hassette.config.config"):
             config.set_validated_app_manifests()
         return [record.message for record in caplog.records]
 
@@ -279,8 +274,7 @@ class TestValidateApps:
         apps = make_two_apps(store_key_one="shared-key", store_key_two="shared-key", shared_one=True, shared_two=True)
         config = self.make_config(tmp_path, directory=app_dir, apps=apps)
 
-        with context.use_hassette_config(config):
-            config.set_validated_app_manifests()
+        config.set_validated_app_manifests()
 
         assert all(manifest.store_shared for manifest in config.apps.manifests.values())
 
@@ -297,8 +291,7 @@ class TestValidateApps:
         """`display_name` in config is carried onto the manifest and the API summary; unset, it is the app key."""
         config = self.make_my_app_config(tmp_path, app_dir, **extra)
 
-        with context.use_hassette_config(config):
-            config.set_validated_app_manifests()
+        config.set_validated_app_manifests()
         manifest = config.apps.manifests["my_app"]
         summary = app_summary_from(AppRegistry().build_manifest_info("my_app", manifest))
 
@@ -318,8 +311,7 @@ class TestValidateApps:
         """`description` in config survives cleaning onto the manifest and the API summary; unset, it is None."""
         config = self.make_my_app_config(tmp_path, app_dir, **extra)
 
-        with context.use_hassette_config(config):
-            config.set_validated_app_manifests()
+        config.set_validated_app_manifests()
         manifest = config.apps.manifests["my_app"]
         summary = app_summary_from(AppRegistry().build_manifest_info("my_app", manifest))
 
@@ -330,7 +322,7 @@ class TestValidateApps:
         """A configured description with a line break fails validation instead of being silently dropped."""
         config = self.make_my_app_config(tmp_path, app_dir, description="line one\nline two")
 
-        with context.use_hassette_config(config), pytest.raises(ConfigError, match="single line"):
+        with pytest.raises(ConfigError, match="single line"):
             config.set_validated_app_manifests()
 
     def test_validate_apps_warns_on_partial_store_shared_opt_in(

@@ -85,6 +85,6 @@ def test_concurrent_increments_sum_correctly() -> None:
 
 
 def test_hassette_owns_a_registry_from_construction(tmp_path: Path) -> None:
-    """Hassette sets pipeline_counters in __init__, before wire_services()."""
+    """Hassette sets pipeline_counters in __init__."""
     hassette = Hassette(make_test_config(data_dir=tmp_path))
     assert isinstance(hassette.pipeline_counters, PipelineCounters)

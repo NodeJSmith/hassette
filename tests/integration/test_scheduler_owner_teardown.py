@@ -27,7 +27,7 @@ async def test_job_removal_callback_fires_during_and_after_owner_teardown(
     test_config: "HassetteConfig",
     via_shutdown: bool,
 ) -> None:
-    async with hassette_harness(test_config).with_bus().with_scheduler() as harness:
+    async with hassette_harness(test_config) as harness:
         scheduler = harness.scheduler
         job = await scheduler.run_in(noop, 3600, name="teardown_job", group="teardown_group")
         assert job.db_id is not None

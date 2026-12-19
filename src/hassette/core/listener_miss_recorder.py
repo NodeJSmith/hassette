@@ -126,12 +126,9 @@ class ListenerMissRecorder:
     def reporter_for(self, listener: "Listener") -> "DropReporter | None":
         """The reporter to bind to ``listener``, or None for a listener whose near-misses aren't recorded.
 
-        Only registered app listeners record: framework listeners and ones without a ``db_id`` don't, and nothing
-        records when no ``DatabaseService`` is wired.
+        Only registered app listeners record: framework listeners and ones without a ``db_id`` don't.
         """
         if listener.identity.source_tier != APP_SOURCE_TIER or listener.db_id is None:
-            return None
-        if self.hassette.try_database_service() is None:
             return None
         return partial(self.record, listener)
 

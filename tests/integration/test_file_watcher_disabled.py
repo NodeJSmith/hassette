@@ -30,6 +30,6 @@ async def test_harness_starts_with_file_watcher_disabled(
         file_watcher={"watch_files": False},
     )
 
-    async with hassette_harness(config).with_bus().with_file_watcher().with_api_mock() as harness:
+    async with hassette_harness(config).with_file_watcher().with_api_mock() as harness:
         assert harness.file_watcher.is_ready()
         assert harness.file_watcher.is_running()

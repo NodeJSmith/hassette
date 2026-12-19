@@ -46,14 +46,14 @@ class _SchedulerErrorCollector:
 
 
 @pytest.fixture
-def scheduler(hassette_with_scheduler: "HassetteHarness") -> "Scheduler":
+def scheduler(running_harness: "HassetteHarness") -> "Scheduler":
     """Return the Scheduler resource for the running Hassette harness."""
-    return hassette_with_scheduler.scheduler
+    return running_harness.scheduler
 
 
-async def test_app_level_error_handler_called_on_job_failure(hassette_with_scheduler: "HassetteHarness") -> None:
+async def test_app_level_error_handler_called_on_job_failure(running_harness: "HassetteHarness") -> None:
     """App-level handler registered via scheduler.on_error() is called when a job raises."""
-    hassette = hassette_with_scheduler
+    hassette = running_harness
     scheduler = hassette.scheduler
 
     errors = _SchedulerErrorCollector(hassette)
@@ -68,9 +68,9 @@ async def test_app_level_error_handler_called_on_job_failure(hassette_with_sched
     assert str(ctx.exception) == "job failed"
 
 
-async def test_per_job_error_handler_wins(hassette_with_scheduler: "HassetteHarness") -> None:
+async def test_per_job_error_handler_wins(running_harness: "HassetteHarness") -> None:
     """Per-registration on_error= on the job takes precedence over the app-level handler."""
-    hassette = hassette_with_scheduler
+    hassette = running_harness
     scheduler = hassette.scheduler
 
     app_level = _SchedulerErrorCollector(hassette)
@@ -88,9 +88,9 @@ async def test_per_job_error_handler_wins(hassette_with_scheduler: "HassetteHarn
     assert not app_level.contexts, "App-level handler should not be called when per-job handler wins"
 
 
-async def test_no_handler_framework_default(hassette_with_scheduler: "HassetteHarness") -> None:
+async def test_no_handler_framework_default(running_harness: "HassetteHarness") -> None:
     """When no error handler is registered, job failure does not crash the harness."""
-    hassette = hassette_with_scheduler
+    hassette = running_harness
     scheduler = hassette.scheduler
 
     ran = asyncio.Event()
@@ -106,9 +106,9 @@ async def test_no_handler_framework_default(hassette_with_scheduler: "HassetteHa
     await settle()
 
 
-async def test_error_context_contains_args_kwargs(hassette_with_scheduler: "HassetteHarness") -> None:
+async def test_error_context_contains_args_kwargs(running_harness: "HassetteHarness") -> None:
     """SchedulerErrorContext carries the args and kwargs the job was scheduled with."""
-    hassette = hassette_with_scheduler
+    hassette = running_harness
     scheduler = hassette.scheduler
 
     errors = _SchedulerErrorCollector(hassette)

@@ -92,6 +92,44 @@ hassette run --config-dir ~/.config/hassette/v0
 
 Docker users don't need to set `data_dir`. The image sets `HASSETTE__DATA_DIR=/data`, so the data path stays `/data` across major versions. Before a major upgrade, back up whatever is mounted at `/data`. In the compose file from [Docker Setup](../getting-started/docker/index.md), that is the `data` volume.
 
+## Building Hassette in One Step
+
+This applies when upgrading from 0.70 or earlier. Each item below starts with who it affects: `hassette run` deployments, embedders (programs that run Hassette from their own Python code instead of `hassette run`), or test-harness users (anyone testing with `hassette.testing`).
+
+**Import-time reads in apps.** Affects `hassette run` deployments and embedders. Hassette now imports your app modules during the startup precheck, before any root is current. A module that calls `HassetteConfig.get_config()`, `Hassette.get_instance()` or `date_utils.now()` at import time raises `HassetteNotInitializedError`, which fails the precheck, and Hassette won't start unless `allow_startup_if_app_precheck_fails` is set. Import-time timezone conversions, such as parsing a state model at module level, use the system timezone instead of your configured one. Move these reads into `on_initialize`.
+
+**Embedding.** Affects embedders. `Hassette(config)` now builds the whole service tree, and `wire_services()` is gone. Build and run the root through `create_core()`, which is now a context manager that makes the root current for the block:
+
+```python
+--8<-- "pages/operating/snippets/embed_create_core.py"
+```
+
+`run_forever()` raises `RootNotCurrentError` when its root isn't the current one. The error names which cause it hit: no root is current, or another one is. The current root is one process-wide slot. `create_core()` raises `RuntimeError` while another root is current, including a test harness's root that hasn't been stopped.
+
+These globals are gone:
+
+- `HASSETTE_INSTANCE`
+- `HASSETTE_CONFIG`
+- `use_hassette_config()`
+- `set_global_hassette()`
+- `get_hassette_config()`
+
+Read the root with `context.get_hassette()` and its config with `context.get_hassette().config`. Build a root to run only through `create_core()`. `context.use_hassette(build)` also makes a root current, but it is for tests and custom harnesses. It skips the startup tasks (`.env` loading, app manifest validation, the app precheck and console logging), so a root built that way starts with no apps.
+
+**Tasks created outside an app.** Affects `hassette run` deployments and embedders. A task created with no task bucket in context, such as one a library starts from its own callback, is no longer tracked by Hassette. It isn't cancelled at shutdown. If it fails without anyone retrieving the exception, the failure goes to asyncio's log rather than Hassette's failure telemetry. Spawn work that needs shutdown cancellation and failure reporting through the owning task bucket. In an app, call `self.task_bucket.spawn(...)`. Framework and embedder code calls `task_bucket.spawn(...)` on the owning resource. See [Task Bucket](../core-concepts/apps/task-bucket.md).
+
+**Shutdown budget.** Affects `hassette run` deployments and embedders. The command executor now stops in the final shutdown stage, after everything that submits work to it. That stage's fixed budget grew to 25 seconds, so `total_shutdown_timeout_seconds` must now be greater than 25. A configured value of 25 or less is rejected at startup. Raise it above 25 before upgrading; the default is 45 seconds.
+
+**`HassetteHarness`.** Affects test-harness users. The harness builds a fresh root when it starts. It starts every service through the same startup waves as `hassette run` and stops it through the same shutdown. `harness.hassette` raises `HarnessNotStartedError` before `start()`. A harness starts once: a second `start()`, whether the first is still running, stopped or failed, raises `RuntimeError`. A fixture that restarted one harness builds a new one for each start instead. A `start()` that fails cleans up what it had started, so there is nothing to stop afterwards. Every service is always there, so delete these:
+
+- The component builders: `with_bus()`, `with_scheduler()`, `with_state_proxy()`, `with_state_registry()`, `with_app_handler()` and the rest.
+- `has_component()`.
+- The `skip_global_set=` argument.
+
+`with_api_mock()` and `with_file_watcher()` remain; call them before `start()`. A fixture that replaced a service by writing a private attribute, such as `harness.hassette._state_proxy = mock`, now writes it on a root that is already running, so the real service keeps running. Drop those writes and use the public accessors. Harnesses that run at the same time (under `asyncio.gather()`) now share one current root, the most recently started one. Free-function time reads such as `date_utils.now()` see that harness's clock. Each harness's scheduler and `self.now()` still use its own ([Concurrency](../testing/concurrency.md#time-control-and-concurrency)). Pass a failure sink as `HassetteHarness(config, failure_sink=...)` instead of setting `harness.hassette.failure_sink`. Services that would reach Home Assistant are offline doubles. List reads answer empty, and a single-entity state read raises `EntityNotFoundError` as Home Assistant's 404 would. A write through the root `Api` raises `OfflineHomeAssistantError`.
+
+**`mock_executor`.** Affects test-harness users. `harness.mock_executor` is now a `HarnessCommandExecutor` that the bus and the scheduler share, so its `execute` call count includes listener invocations as well as job runs. It has no object-level `reset_mock()`; reset the individual method you assert on, such as `harness.mock_executor.execute.reset_mock()`.
+
 ## App Cache Renamed to App Store
 
 This applies when upgrading from 0.68 or earlier. The app cache is now the [app store](../core-concepts/store/index.md). It stores values as JSON instead of pickling them, and it starts empty.

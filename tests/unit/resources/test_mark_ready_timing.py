@@ -33,7 +33,7 @@ from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import IntegrationService
 from hassette.core.logging_service import LoggingService
 from hassette.core.runtime_query_service import RuntimeQueryService
-from hassette.core.scheduler_service import SchedulerService, _ScheduledJobQueue
+from hassette.core.scheduler_service import SchedulerService
 from hassette.core.session_manager import SessionManager
 from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor_service import SyncExecutorService
@@ -45,12 +45,22 @@ from hassette.integration.integration import Integration
 from hassette.integration.sync import IntegrationSyncFacade
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
+from hassette.scheduler.job_queue import _ScheduledJobQueue
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.sync import SchedulerSyncFacade
 from hassette.scheduler.sync_convenience import SchedulerSyncConvenience
 from hassette.state_manager.state_manager import StateManager
 from hassette.task_bucket.task_bucket import TaskBucket
-from hassette.testing._harness_resources import HarnessHassette
+from hassette.testing._harness_resources import (
+    HarnessCommandExecutor,
+    HarnessDatabaseService,
+    HarnessFileWatcherService,
+    HarnessHassette,
+    HarnessTelemetryQueryService,
+    HarnessWebApiService,
+    HarnessWebUiWatcherService,
+    OfflineApiResource,
+)
 from hassette.testing.recording_api import RecordingApi
 from tests.support.ready_timing import assert_marks_ready_in, find_mark_ready_classes
 
@@ -92,6 +102,14 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     WebApiService: ("on_initialize",),
     WebUiWatcherService: ("on_initialize", "serve"),
     WebsocketService: ("on_initialize",),
+    # Harness doubles: nothing to run, so ready as soon as they initialize (the executor double, in serve).
+    HarnessCommandExecutor: ("serve",),
+    HarnessDatabaseService: ("on_initialize",),
+    HarnessFileWatcherService: ("on_initialize",),
+    HarnessTelemetryQueryService: ("on_initialize",),
+    HarnessWebApiService: ("on_initialize",),
+    HarnessWebUiWatcherService: ("on_initialize",),
+    OfflineApiResource: ("on_initialize",),
 }
 
 # Resource subclasses that never call mark_ready(self), and who marks them ready instead. Matched by identity:

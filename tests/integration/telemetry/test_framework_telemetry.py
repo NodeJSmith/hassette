@@ -69,7 +69,7 @@ async def framework_hassette(premigrated_db_path: Path) -> AsyncIterator[MagicMo
 
 async def test_framework_listener_registers_with_source_tier(harness_config: HassetteConfig) -> None:
     """Framework listener via Bus.on() on a framework Resource → source_tier='framework' in DB."""
-    async with HassetteHarness(harness_config).with_bus() as harness:
+    async with HassetteHarness(harness_config) as harness:
 
         async def test_handler(event: MagicMock) -> None:
             pass
@@ -253,7 +253,7 @@ async def test_reconciliation_excludes_framework_app_key(framework_hassette: Mag
 
 async def test_telemetry_query_service_exists(harness_config: HassetteConfig) -> None:
     """TelemetryQueryService can be instantiated (filtering tested in DB tests)."""
-    async with HassetteHarness(harness_config).with_bus() as harness:
+    async with HassetteHarness(harness_config) as harness:
         # Create telemetry query service
         query_service = TelemetryQueryService(harness.hassette, parent=harness.hassette)
 

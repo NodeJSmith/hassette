@@ -6,12 +6,18 @@ import os
 import signal
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from logging import getLogger
 
-from hassette import Hassette, HassetteConfig
+from hassette import Hassette, HassetteConfig, context, startup_clock
+from hassette.const import HASSETTE_LOGGER_NAME
+from hassette.core.startup_tasks import run_startup_tasks
 from hassette.exceptions import AppPrecheckFailedError, ConfigError
+from hassette.logging_ import enable_basic_logging
 from hassette.resources.lifecycle import request_shutdown
 from hassette.task_bucket.interruptible_executor import log_thread_running_at_shutdown
+from hassette.utils.version_utils import get_version
 
 LOGGER = getLogger(__name__)
 
@@ -192,13 +198,43 @@ def _sigint_wait_loop(core: Hassette, loop: asyncio.AbstractEventLoop, sigint_se
         _handle_sigint_signal(core, loop, sigint_seen)
 
 
-def create_core(config: HassetteConfig) -> Hassette:
-    """Check the config and build the wired ``Hassette`` core a server run drives."""
+@contextmanager
+def create_core(config: HassetteConfig) -> Iterator[Hassette]:
+    """Build the ``Hassette`` root a server run drives, and make it the current root for the block.
+
+    On enter, in order: check the config (token, directories), refuse a second live root (before logging is
+    touched, so a refused call leaves the live root's handlers alone), set up console logging, log the startup
+    banner, run the one-time startup tasks (``.env`` loading, manifest validation, the app precheck) with no root
+    current, build the root, and make it current. On exit the previous root is restored, including when a step
+    above raised.
+
+    Raises:
+        ConfigError: If the config has no token.
+        RuntimeError: If another root is already current (one live ``Hassette`` per process).
+        AppPrecheckFailedError: If the app precheck fails and startup isn't allowed past it.
+    """
     config.require_token()
     config.ensure_directories()
-    core = Hassette(config=config)
-    core.wire_services()
-    return core
+    if context.try_get_hassette() is not None:
+        raise RuntimeError("A Hassette instance is already current; only one live Hassette runs per process.")
+    stream_handler = enable_basic_logging(
+        config.logging.log_level,
+        log_format=config.logging.log_format,
+        extra_loggers=config.logging.extra_loggers,
+    )
+    logger = getLogger(HASSETTE_LOGGER_NAME)
+    logger.info(
+        "Starting Hassette v%s... (%.2fs since hassette import)", get_version(), startup_clock.seconds_since_import()
+    )
+    if config.timezone:
+        logger.info("Using configured timezone: %s", config.timezone)
+
+    def build() -> Hassette:
+        run_startup_tasks(config, logger)
+        return Hassette(config, stream_handler=stream_handler)
+
+    with context.use_hassette(build) as core:
+        yield core
 
 
 async def serve(core: Hassette) -> None:
@@ -227,11 +263,14 @@ async def serve(core: Hassette) -> None:
 
 
 async def run(config: HassetteConfig) -> None:
-    """``hassette run``'s coroutine: serve the configured core, then run the exit check on either path."""
-    core = create_core(config)
-    try:
-        await serve(core)
-    except BaseException as exc:
-        await exit_after_run(exc)
-        raise
-    await exit_after_run(None)
+    """``hassette run``'s coroutine: serve the configured core, then run the exit check on either path.
+
+    Both run inside ``create_core()``'s block, so the exit check still sees the current root.
+    """
+    with create_core(config) as core:
+        try:
+            await serve(core)
+        except BaseException as exc:
+            await exit_after_run(exc)
+            raise
+        await exit_after_run(None)

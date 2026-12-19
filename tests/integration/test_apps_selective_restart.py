@@ -1,6 +1,8 @@
 import asyncio
 import typing
 from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -9,8 +11,10 @@ from hassette.core.app_lifecycle_common import ActionOutcomes
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.core.app_registry import AppRegistry
 from hassette.core.command_executor import CommandExecutor
+from hassette.core.core import Hassette
 from hassette.core.database_service import DatabaseService
-from hassette.testing import HassetteHarness, wait_for
+from hassette.testing import HassetteHarness, make_test_config, wait_for
+from hassette.testing._harness_resources import HarnessHassette
 from tests.support.app_manifests import make_test_app_manifest
 from tests.support.factories import (
     make_change_set,
@@ -23,11 +27,9 @@ from tests.support.helpers import noop
 class TestPerInstanceSelectiveRestart:
     """Selective per-instance restart on config change and via reload_instance() (#796).
 
-    Uses a fresh ``AppLifecycleService`` + ``AppRegistry`` so the ``multi_instance`` manifest
-    here never touches the shared ``hassette_with_app_handler`` registry that ``TestApps``
-    asserts app counts against. Reuses that fixture's already-wired ``Hassette`` instance
-    (rather than constructing a second ``HassetteHarness``) because only one harness may hold
-    the process-global Hassette context at a time — see ``real_db_lifecycle`` below.
+    Uses a fresh ``AppLifecycleService`` + ``AppRegistry`` on its own harness, so the ``multi_instance`` manifest
+    here never touches the shared ``hassette_with_app_handler`` registry that ``TestApps`` asserts app counts
+    against.
     """
 
     MULTI_INSTANCE_APP_KEY = "multi_instance"
@@ -43,47 +45,29 @@ class TestPerInstanceSelectiveRestart:
 
     @pytest.fixture
     async def real_db_lifecycle(
-        self, hassette_with_app_handler: HassetteHarness
+        self, tmp_path: Path
     ) -> typing.AsyncIterator[tuple[AppLifecycleService, CommandExecutor, DatabaseService]]:
-        """A fresh ``AppLifecycleService`` wired to a real DB-backed ``CommandExecutor``.
+        """A fresh ``AppLifecycleService`` on a harness whose database and command executor are the real ones.
 
-        ``HassetteHarness`` normally mocks ``CommandExecutor`` entirely for bus/scheduler/
-        app-handler components (see ``harness.py`` ``_start_bus``/``_start_scheduler``/
-        ``_start_app_handler``) — listener/job registrations never persist to a real
-        database. Swapping in a real ``CommandExecutor`` (backed by a real ``DatabaseService``)
-        on the module-scoped harness's ``Hassette`` lets ``reconcile_app_registrations()`` run
-        its real reconciliation SQL, which the DB-survival test below needs to observe. The
-        swap is restored in the ``finally`` block so ``TestApps``'s other tests keep seeing the
-        harness's normal mock.
-
-        A second, independently-constructed ``HassetteHarness``/``Hassette`` was tried first but
-        collides on the process-global Hassette context (``context.set_global_hassette``) while
-        this module's own ``hassette_with_app_handler`` harness is still alive — only one
-        ``Hassette`` instance may hold that context at a time.
+        ``HassetteHarness`` builds database and command-executor doubles that persist nothing. Building this
+        harness's root with the production factories for those two lets ``reconcile_app_registrations()`` run its
+        real reconciliation SQL, which the DB-survival tests below need to observe.
         """
-        hassette = hassette_with_app_handler.hassette
-        original_command_executor = hassette._command_executor
-        original_database_service = hassette._database_service
-
-        db_service = DatabaseService(hassette, parent=hassette)
-        await db_service.on_initialize()
-        hassette._database_service = db_service
-
-        executor = CommandExecutor(hassette, parent=hassette)
-        await executor.on_initialize()
-        hassette._command_executor = executor
-
-        registry = AppRegistry()
-        lifecycle = AppLifecycleService(hassette, parent=None, registry=registry)
-
+        with (
+            patch.object(HarnessHassette, "_build_database_service", Hassette._build_database_service),
+            patch.object(HarnessHassette, "_build_command_executor", Hassette._build_command_executor),
+        ):
+            harness = HassetteHarness(make_test_config(data_dir=tmp_path))
+            await harness.start()
         try:
-            yield lifecycle, executor, db_service
+            hassette = harness.hassette
+            lifecycle = AppLifecycleService(hassette, parent=None, registry=AppRegistry())
+            try:
+                yield lifecycle, hassette.command_executor, hassette.database_service
+            finally:
+                await lifecycle.shutdown_all()
         finally:
-            await lifecycle.shutdown_all()
-            await executor.on_shutdown()
-            await db_service.on_shutdown()
-            hassette._command_executor = original_command_executor
-            hassette._database_service = original_database_service
+            await harness.stop()
 
     async def test_selective_restart_reloads_only_changed_instance(
         self, real_db_lifecycle: tuple[AppLifecycleService, CommandExecutor, DatabaseService]

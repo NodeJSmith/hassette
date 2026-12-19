@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def websocket_service(hassette_with_bus: "HassetteHarness") -> WebsocketService:
+def websocket_service(running_harness: "HassetteHarness") -> WebsocketService:
     """Create a fresh websocket service instance for each test."""
-    hassette = hassette_with_bus.hassette
+    hassette = running_harness.hassette
     return WebsocketService(hassette, parent=hassette)

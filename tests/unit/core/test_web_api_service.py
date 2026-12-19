@@ -13,12 +13,13 @@ import pytest
 import uvicorn
 from httpx2 import ASGITransport, AsyncClient
 
+from hassette import context as ctx
 from hassette.config.models import WebApiConfig
 from hassette.core.core import Hassette
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.web_api_service import WebApiService
 from hassette.exceptions import FatalError
-from hassette.task_bucket import make_task_factory
+from hassette.task_bucket import install_loop_hooks
 from hassette.web.auth.tokens import TOKEN_FILENAME
 from hassette.web.auth.trusted_proxies import EMPTY_TRUSTED_PROXY_SET
 from tests.conftest import TestConfig as HassetteTestConfig  # aliased so pytest does not collect it
@@ -33,12 +34,9 @@ def _make_web_api_service(
     config = HassetteTestConfig(web_api=web_api_config, data_dir=tmp_path, **logging_kwargs)
     hassette = Hassette(config)
 
-    # WebApiService.__init__ creates its Scheduler child (self.add_child(Scheduler)), which
-    # needs hassette.scheduler_service — only wired by the full wire_services() sequence, not
-    # by Hassette(config) alone. Patch Scheduler for the duration of construction so
-    # on_initialize() doesn't need a fully-wired SchedulerService either; this isolates
-    # WebApiService's own wiring logic from Scheduler's internals, which are covered by
-    # dedicated scheduler test suites elsewhere.
+    # WebApiService.__init__ creates its Scheduler child (self.add_child(Scheduler)). Patch Scheduler
+    # for the duration of construction so on_initialize() doesn't need a running SchedulerService; this
+    # isolates WebApiService's own wiring logic from Scheduler's internals, covered by the scheduler suites.
     with patch("hassette.core.web_api_service.Scheduler") as mock_scheduler_cls:
         mock_scheduler_cls.return_value.run_every = AsyncMock()
         return WebApiService(hassette)
@@ -223,17 +221,14 @@ class TestCancelDuringStartup:
 
     async def test_bucket_cancel_ends_a_hung_startup(self, service: WebApiService) -> None:
         """The startup task joins the service's bucket, so the bucket's cancel stage ends a hung startup."""
-        loop = asyncio.get_running_loop()
-        previous_factory = loop.get_task_factory()
-        loop.set_task_factory(make_task_factory(service.task_bucket))
-        try:
-            with gated_uvicorn_startup() as gate:
+        install_loop_hooks(asyncio.get_running_loop())
+        with gated_uvicorn_startup() as gate:
+            # serve() runs in its service's bucket context in production (the serve wrapper spawns it there)
+            with ctx.use_task_bucket(service.task_bucket):
                 serve_task = await cancel_serve_during_startup(service, gate)
-                assert not serve_task.done()
+            assert not serve_task.done()
 
-                pending = await service.task_bucket.cancel_all(timeout=1)
-        finally:
-            loop.set_task_factory(previous_factory)
+            pending = await service.task_bucket.cancel_all(timeout=1)
 
         assert pending == ()
         assert serve_task.cancelled()

@@ -197,12 +197,6 @@ class TestDrops:
 
         assert db_hassette.pipeline_counters.get(DROPPED) == 1
 
-    async def test_missing_session_manager_is_counted_not_raised(self, db_hassette: MagicMock) -> None:
-        """The mock's ``session_manager`` is None, standing in for an accessor with no service wired."""
-        record_app_change(db_hassette, change())
-
-        assert db_hassette.pipeline_counters.get(DROPPED) == 1
-
     async def test_a_change_that_fails_to_build_is_counted_not_raised(
         self, db_hassette: MagicMock, manager: SessionManager
     ) -> None:

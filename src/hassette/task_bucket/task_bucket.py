@@ -28,6 +28,8 @@ _CROSS_THREAD_SPAWN_TIMEOUT_SECONDS = 10.0
 _OWNER_ATTR = "_hassette_bucket"
 # asyncio's default task-name prefix; the task factory replaces such names with the coroutine's name.
 _ASYNCIO_DEFAULT_TASK_NAME_PREFIX = "Task-"
+# Attribute marking the loop hooks install_loop_hooks() installs, so a loop that has them isn't wrapped twice.
+_HOOKS_MARKER_ATTR = "_hassette_loop_hook"
 
 T = TypeVar("T")
 P = ParamSpec("P")
@@ -131,20 +133,13 @@ class TaskBucket(Resource):
         """
         return tuple(sorted(t.get_name() for t in self.pending_tasks()))
 
-    def add(self, task: asyncio.Task[Any], *, fallback: bool = False) -> None:
+    def add(self, task: asyncio.Task[Any]) -> None:
         """Track ``task`` until it finishes.
 
         A task arriving after the owner's shutdown stage finished means some callback outlived its stopped
-        owner. It is tracked and logged with a WARNING. When this bucket was chosen by the task's own context
-        (``spawn()``, or ``CURRENT_BUCKET`` naming it) the task is also cancelled before its first step, so its
-        body never runs and nothing is left running to overlap a restart (the task factory doesn't start tasks
-        eagerly). A task that is already running when added gets a cancellation request.
-
-        ``fallback=True`` marks a task no bucket claimed: the task factory admitted it to the root bucket only
-        because ``CURRENT_BUCKET`` was unset. It still warns when late but is not cancelled. Restart safety
-        matters only for buckets that restart, and the root never restarts in-process (one ``Hassette`` per
-        process), while library tasks created at exit (uvicorn, anyio, aiohttp, or a ``create_task`` inside
-        ``wait_for_ready`` during a late app init) would otherwise get a ``CancelledError`` nobody asked for.
+        owner. It is tracked, logged with a WARNING, and cancelled before its first step, so its body never runs
+        and nothing is left running to overlap a restart (the task factory doesn't start tasks eagerly). A task
+        that is already running when added gets a cancellation request.
 
         Failures aren't observed here; see the class docstring. Admission also records this bucket as the task's
         owner (``owning_bucket`` reads it), so a late arrival still names its bucket. A task added to a second
@@ -152,12 +147,12 @@ class TaskBucket(Resource):
         """
         setattr(task, _OWNER_ATTR, self)
         if self._shutdown_stage_finished:
-            outcome = "no bucket claimed it, so it is left running" if fallback else "cancelled before it runs"
             self.logger.warning(
-                "[%s] task %s arrived after its owner stopped; %s", self.unique_name, task.get_name(), outcome
+                "[%s] task %s arrived after its owner stopped; cancelled before it runs",
+                self.unique_name,
+                task.get_name(),
             )
-            if not fallback:
-                task.cancel()
+            task.cancel()
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -426,30 +421,42 @@ def _close_coro(coro: CoroLikeT[Any]) -> None:
         close()
 
 
-def make_task_factory(
-    global_bucket: TaskBucket,
-) -> Callable[..., asyncio.Task[Any]]:
-    """Build an event-loop task factory that tracks every new task in a task bucket.
+TaskFactoryT = Callable[..., "asyncio.Future[Any]"]
+ExceptionHandlerT = Callable[[asyncio.AbstractEventLoop, dict[str, Any]], object]
+
+
+def make_task_factory(previous: TaskFactoryT | None) -> Callable[..., "asyncio.Future[Any]"]:
+    """Build an event-loop task factory that tracks each task whose context names a task bucket.
+
+    The factory names no ``Hassette``: a task whose context has ``CURRENT_BUCKET`` set is built as a plain
+    ``asyncio.Task`` and admitted to that bucket; every other task is built by ``previous`` (the factory installed
+    before this one), or as a plain ``asyncio.Task`` when there was none, and no bucket tracks it. Hassette's own
+    work always runs in a bucket context (lifecycle hooks under ``use_task_bucket``, ``spawn()``), so the tasks
+    left untracked are ones Hassette didn't start: pytest's, an embedder's, a library's.
 
     Args:
-        global_bucket: Fallback bucket for tasks created outside any bucket context.
+        previous: The loop's task factory before this one was installed, or ``None``.
 
     Returns:
-        A factory for ``loop.set_task_factory()`` that adds each task to the current
-        context's bucket, or to ``global_bucket`` (as a fallback admission, see ``TaskBucket.add``) when no
-        bucket is active. Only the former cancels a late arrival.
+        A factory for ``loop.set_task_factory()``, carrying the marker ``install_loop_hooks()`` checks.
     """
 
-    def factory(loop: asyncio.AbstractEventLoop, coro: CoroLikeT, **kwargs: Any) -> asyncio.Task[Any]:
-        """A task factory that assigns tasks to the current context's bucket, or a global bucket.
+    def factory(loop: asyncio.AbstractEventLoop, coro: CoroLikeT, **kwargs: Any) -> "asyncio.Future[Any]":
+        """Admit the task to its context's bucket, or hand it to the previous factory.
 
         Python 3.14 changed create_task() to forward **kwargs (including ``name``)
         to the task factory. We pop ``name`` and apply it after construction so the
         auto-naming fallback still works for callers that don't pass one.
         """
+        # `is not None`, not truthiness: a bucket's truthiness must not call `__len__`
+        current_bucket = ctx.CURRENT_BUCKET.get()
+        if current_bucket is None:
+            if previous is not None:
+                return previous(loop, coro, **kwargs)  # kwargs-forward-ok: asyncio's task-factory convention
+            return asyncio.Task(coro, loop=loop, **kwargs)  # kwargs-forward-ok: asyncio's task-factory convention
         explicit_name = kwargs.pop("name", None)
         # kwargs is whatever asyncio's event loop decides to pass a task factory -- a stdlib
-        # calling convention this code doesn't control (see docstring above).
+        # calling convention this code doesn't control.
         # Pass loop=loop explicitly: this factory can run from foreign-thread contexts (e.g. anyio's
         # to_thread.run_sync) where there is no running loop to infer.
         task: asyncio.Task[Any] = asyncio.Task(coro, loop=loop, **kwargs)  # kwargs-forward-ok: see comment above
@@ -459,15 +466,10 @@ def make_task_factory(
             # getattr fallback avoids AttributeError on some coroutines/generators
             name = getattr(coro, "__name__", type(coro).__name__)
             task.set_name(name)
-
-        # `is not None`, not truthiness: a bucket's truthiness must not call `__len__`
-        current_bucket = ctx.CURRENT_BUCKET.get()
-        if current_bucket is not None:
-            current_bucket.add(task)
-        else:
-            global_bucket.add(task, fallback=True)
+        current_bucket.add(task)
         return task
 
+    setattr(factory, _HOOKS_MARKER_ATTR, True)
     return factory
 
 
@@ -476,57 +478,70 @@ def bucket_owner(bucket: TaskBucket) -> Resource:
     return bucket.parent if bucket.parent is not None else bucket.hassette
 
 
-def owning_bucket(task: asyncio.Task[Any], global_bucket: TaskBucket) -> TaskBucket:
-    """The bucket that owns ``task``: the one that admitted it, else the one current in its context.
+def owning_bucket(task: asyncio.Task[Any]) -> TaskBucket | None:
+    """The bucket that owns ``task``: the one that admitted it, else the one current in its context, else ``None``.
 
     ``TaskBucket.add`` records the owner as an attribute on the task. It is an attribute, not a weak mapping,
     because the handler can run for a task collected through a reference cycle, when a weak entry is already
-    gone. Only a task no bucket admitted falls back to the bucket in its own context, then to ``global_bucket``.
-    An explicit ``create_task(context=...)`` makes the context disagree with the admitting bucket, which is why
-    admission decides.
+    gone. Only a task no bucket admitted (a lifecycle task, one made on a foreign thread) falls back to the bucket
+    in its own context. An explicit ``create_task(context=...)`` makes the context disagree with the admitting
+    bucket, which is why admission decides.
     """
     admitted = getattr(task, _OWNER_ATTR, None)
     if admitted is not None:
         return admitted
-    bucket = task.get_context().get(ctx.CURRENT_BUCKET)
-    return bucket if bucket is not None else global_bucket
+    return task.get_context().get(ctx.CURRENT_BUCKET)
 
 
 def make_exception_handler(
-    global_bucket: TaskBucket,
-    previous: Callable[[asyncio.AbstractEventLoop, dict[str, Any]], object] | None,
+    previous: ExceptionHandlerT | None,
 ) -> Callable[[asyncio.AbstractEventLoop, dict[str, Any]], None]:
-    """Build a loop exception handler that reports unretrieved task failures through the failure channel.
+    """Build a loop exception handler that reports unretrieved bucket-task failures through the failure channel.
 
     asyncio calls a loop's exception handler for a task whose exception nobody retrieved, when the task is
     garbage-collected (0-2 loop turns after it ends, unless something still references it). That is the
     only failure criterion for bucket tasks: an exception an awaiter retrieved was handled.
 
     Args:
-        global_bucket: The bucket the paired task factory falls back to; it owns tasks no bucket admitted and
-            whose context names none.
         previous: The handler this one replaces, or ``None`` for asyncio's default.
 
     Returns:
-        A handler for ``loop.set_exception_handler()``. A context whose ``future`` is a task with an
-        ``exception`` is reported with the owning bucket's owner; every other context goes to ``previous``,
-        or to ``loop.default_exception_handler`` when there was none.
+        A handler for ``loop.set_exception_handler()``. A task failure whose task has an owning bucket is reported
+        to that bucket's ``Hassette`` with the bucket's owner; every other context (a task no bucket owns, a
+        non-task error) goes to ``previous``, or to ``loop.default_exception_handler`` when there was none.
     """
 
     def handler(loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
         task = context.get("future")
         exc = context.get("exception")
         if isinstance(task, asyncio.Task) and isinstance(exc, BaseException):
-            bucket = owning_bucket(task, global_bucket)
-            note = f"task {task.get_name()!r} in {bucket.unique_name} ended with an exception nobody retrieved"
-            bucket.hassette.report_failure(bucket_owner(bucket), exc, note=note)
-            return
+            bucket = owning_bucket(task)
+            if bucket is not None:
+                note = f"task {task.get_name()!r} in {bucket.unique_name} ended with an exception nobody retrieved"
+                bucket.hassette.report_failure(bucket_owner(bucket), exc, note=note)
+                return
         if previous is not None:
             previous(loop, context)
         else:
             loop.default_exception_handler(context)
 
+    setattr(handler, _HOOKS_MARKER_ATTR, True)
     return handler
+
+
+def install_loop_hooks(loop: asyncio.AbstractEventLoop) -> None:
+    """Install the bucket-tracking task factory and exception handler on ``loop``, once.
+
+    Each hook wraps the one installed before it. Neither names a ``Hassette``, so they are never removed: a later
+    root on the same loop finds them in place, and a loop that outlives every root keeps calling the hooks it had
+    before. A loop whose hooks already carry the marker is left alone, so the hooks never wrap themselves.
+    """
+    factory = loop.get_task_factory()
+    if not getattr(factory, _HOOKS_MARKER_ATTR, False):
+        loop.set_task_factory(make_task_factory(factory))  # pyright: ignore[reportArgumentType]
+    handler = loop.get_exception_handler()
+    if not getattr(handler, _HOOKS_MARKER_ATTR, False):
+        loop.set_exception_handler(make_exception_handler(handler))
 
 
 def _create_task_bucket(hassette: "Hassette", owner: Resource) -> TaskBucket:

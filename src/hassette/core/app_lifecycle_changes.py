@@ -248,13 +248,7 @@ class AppChangeReconcilerMixin:
 
     def _queue_retire_unconfigured_instances(self) -> None:
         """Ask the database to retire removed names' rows now, leaving a dropped request to the hourly sweep."""
-        try:
-            database = self.hassette.database_service
-        except RuntimeError:
-            # The accessor raises only when no DatabaseService is wired (a test harness); there are no rows to retire.
-            self.logger.debug("DatabaseService not wired; no removed instance's rows to retire")
-            return
-        if not database.enqueue_retire_unconfigured_instances():
+        if not self.hassette.database_service.enqueue_retire_unconfigured_instances():
             self.logger.warning(
                 "Dropped the queued retire of removed instances' rows; the next retention cycle does it"
             )

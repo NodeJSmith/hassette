@@ -2,7 +2,7 @@
 
 Covers:
 - Executor is constructed in on_initialize (survives re-initialization)
-- Service is registered in wire_services() and reachable via hassette.sync_executor_service
+- Service is built with the root and reachable via hassette.sync_executor_service
 - depends_on=[] (leaf dependency — no DB or other service required)
 - BusService, SchedulerService, AppHandler declare depends_on=[SyncExecutorService]
 - Dependency graph validation still passes after registration
@@ -14,18 +14,14 @@ Saturation warnings, shutdown-interruption, and config-driven behavior tests liv
 test_sync_executor_service_saturation.py.
 """
 
-from collections.abc import AsyncIterator
-from contextvars import ContextVar
 from typing import ClassVar
 
 import pytest
 
-import hassette.context as ctx_module
 from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
 from hassette.core.app_handler import AppHandler
 from hassette.core.bus_service import BusService
 from hassette.core.core import Hassette
-from hassette.core.event_stream_service import ChannelState
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.sync_executor import SyncExecutor
 from hassette.core.sync_executor_service import SyncExecutorService
@@ -179,107 +175,25 @@ class TestDependencyGraph:
         assert len(SyncExecutorService.depends_on) == 0
 
 
-# wire_services() registration and hassette.sync_executor_service property
+class TestBuiltWithTheRoot:
+    """``Hassette(config)`` builds the service and a ``SyncExecutor`` every ``TaskBucket`` holds from birth."""
 
+    def test_the_root_builds_the_service(self) -> None:
+        h = Hassette(make_sync_executor_config())
+        assert isinstance(h.sync_executor_service, SyncExecutorService)
 
-@pytest.fixture(autouse=False)
-def isolated_hassette_context(monkeypatch: pytest.MonkeyPatch):
-    """Swap HASSETTE_INSTANCE and HASSETTE_CONFIG for fresh ContextVars.
-
-    wire_services() sets both globals; using fresh ContextVars per test prevents
-    bleed between tests running in the same process.  monkeypatch restores them
-    automatically after the test.
-    """
-    fresh_instance: ContextVar = ContextVar("HASSETTE_INSTANCE")
-    fresh_config: ContextVar = ContextVar("HASSETTE_CONFIG")
-    monkeypatch.setattr(ctx_module, "HASSETTE_INSTANCE", fresh_instance)
-    monkeypatch.setattr(ctx_module, "HASSETTE_CONFIG", fresh_config)
-    return fresh_instance
-    # monkeypatch auto-restores both ContextVars after the test.
-
-
-@pytest.fixture
-async def wired_hassette(isolated_hassette_context: object) -> AsyncIterator[Hassette]:  # noqa: ARG001
-    config = make_sync_executor_config()
-    h = Hassette(config)
-    h.wire_services()
-    yield h
-    if h._sync_executor_service is not None and h._sync_executor_service.sync_executor.executor is not None:
-        h._sync_executor_service.sync_executor.executor.shutdown(join_threads_or_timeout=False)
-    if h._event_stream_service is not None and h._event_stream_service.channel_state is ChannelState.OPEN:
-        await h._event_stream_service.close_streams()
-
-
-class TestWireServicesRegistration:
-    """Tests that call wire_services().
-
-    Each test uses the isolated_hassette_context fixture to avoid ContextVar bleed.
-    """
-
-    def test_sync_executor_service_registered_after_wire_services(self, wired_hassette: Hassette) -> None:
-        """After wire_services(), _sync_executor_service is populated."""
-        assert wired_hassette._sync_executor_service is not None
-        assert isinstance(wired_hassette._sync_executor_service, SyncExecutorService)
-
-    def test_sync_executor_service_property_returns_service(self, wired_hassette: Hassette) -> None:
-        """hassette.sync_executor_service returns the SyncExecutorService instance."""
-        svc = wired_hassette.sync_executor_service
-        assert isinstance(svc, SyncExecutorService)
-
-    def test_sync_executor_service_property_raises_before_wire_services(self) -> None:
-        """hassette.sync_executor_service raises RuntimeError before wire_services()."""
-        config = make_sync_executor_config()
-        h = Hassette(config)
-        with pytest.raises(RuntimeError, match="wire_services"):
-            _ = h.sync_executor_service
-
-    def test_task_bucket_sync_executor_wired_after_wire_services(self, wired_hassette: Hassette) -> None:
-        """Hassette's own TaskBucket has _sync_executor set (wired in __init__, not wire_services())."""
-        assert wired_hassette.task_bucket._sync_executor is wired_hassette.sync_executor
-
-    def test_child_task_buckets_get_sync_executor_from_factory(self, wired_hassette: Hassette) -> None:
-        """Children created after wire_services() get _sync_executor via the TaskBucket factory."""
-        bus_svc = wired_hassette._bus_service
-        assert bus_svc is not None
-        assert bus_svc.task_bucket._sync_executor is wired_hassette.sync_executor
-
-    def test_wire_services_graph_validates_without_error(self, wired_hassette: Hassette) -> None:
-        """wire_services() completes without ValueError from the dependency graph validator."""
-        # Should not raise — SyncExecutorService is a leaf, graph stays acyclic.
-        # wire_services() already called by the fixture; reaching here means no ValueError.
-        assert wired_hassette._sync_executor_service is not None
-
-
-class TestSyncExecutorWiredFromBirth:
-    """TC#1/TC#2: SyncExecutor exists before wire_services(), and every TaskBucket has
-    _sync_executor set from birth — no post-hoc patching, no exception suppression.
-    """
-
-    def test_sync_executor_available_before_wire_services(self) -> None:
-        """hassette.sync_executor is a SyncExecutor instance immediately after __init__,
-        before wire_services() runs (TC#1). The pool is None until on_initialize().
-        """
-        config = make_sync_executor_config()
-        h = Hassette(config)
+    def test_the_executor_has_no_pool_until_the_service_initializes(self) -> None:
+        h = Hassette(make_sync_executor_config())
         assert isinstance(h.sync_executor, SyncExecutor)
         assert h.sync_executor.executor is None
 
-    def test_hassette_task_bucket_wired_before_wire_services(self) -> None:
-        """Hassette's own TaskBucket has _sync_executor set immediately after __init__,
-        before wire_services() runs — no post-hoc patch is needed or present.
-        """
-        config = make_sync_executor_config()
-        h = Hassette(config)
+    def test_the_roots_task_bucket_holds_the_executor(self) -> None:
+        h = Hassette(make_sync_executor_config())
         assert h.task_bucket._sync_executor is h.sync_executor
 
-    def test_child_task_bucket_wired_from_birth_without_wire_services(self) -> None:
-        """A child resource's TaskBucket is wired by the factory at construction time,
-        even without wire_services() ever running (TC#2 — wired from birth, no post-hoc patch).
-        """
-        config = make_sync_executor_config()
-        h = Hassette(config)
-        child = h.add_child(SyncExecutorService)
-        assert child.task_bucket._sync_executor is h.sync_executor
+    def test_a_child_task_bucket_holds_the_executor(self) -> None:
+        h = Hassette(make_sync_executor_config())
+        assert h.bus_service.task_bucket._sync_executor is h.sync_executor
 
 
 class TestShutdownOrderingRegression:

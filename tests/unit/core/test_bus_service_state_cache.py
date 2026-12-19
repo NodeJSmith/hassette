@@ -22,7 +22,7 @@ def proxy() -> Mock:
 @pytest.fixture
 def bus_service(proxy: Mock) -> BusService:
     hassette = make_mock_hassette(sealed=False)
-    hassette.try_state_proxy = Mock(return_value=proxy)
+    hassette.state_proxy = proxy
     service, _ = make_bus_service_with_mock_executor(hassette)
     return service
 
@@ -42,14 +42,6 @@ async def test_state_changed_event_is_applied(bus_service: BusService, proxy: Mo
 )
 async def test_other_events_are_not_applied(bus_service: BusService, proxy: Mock, event) -> None:
     await bus_service.apply_to_state_cache(event)
-
-    proxy.apply_state_change.assert_not_awaited()
-
-
-async def test_no_state_proxy_is_skipped(bus_service: BusService, proxy: Mock) -> None:
-    bus_service.hassette.try_state_proxy = Mock(return_value=None)  # pyright: ignore[reportAttributeAccessIssue]
-
-    await bus_service.apply_to_state_cache(light_on_event())
 
     proxy.apply_state_change.assert_not_awaited()
 

@@ -48,11 +48,18 @@ SYNC_EXECUTOR_JOIN_TIMEOUT_SECONDS = 10.0
 """Fixed join-or-interrupt budget for sync-handler worker threads at shutdown (HA's
 ``EXECUTOR_SHUTDOWN_TIMEOUT``)."""
 
+EXECUTOR_FLUSH_TIMEOUT_SECONDS = SHUTDOWN_DRAIN_TIMEOUT_SECONDS
+"""Cap on the command executor's final flush of queued execution records at shutdown, the first step of the
+foundation stage: the database write-queue drain's cap, the step that persists what the flush hands it."""
+
 FOUNDATION_SHUTDOWN_BUDGET_SECONDS = (
-    SESSION_FINALIZE_TIMEOUT_SECONDS + SHUTDOWN_DRAIN_TIMEOUT_SECONDS + SYNC_EXECUTOR_JOIN_TIMEOUT_SECONDS
+    EXECUTOR_FLUSH_TIMEOUT_SECONDS
+    + SESSION_FINALIZE_TIMEOUT_SECONDS
+    + SHUTDOWN_DRAIN_TIMEOUT_SECONDS
+    + SYNC_EXECUTOR_JOIN_TIMEOUT_SECONDS
 )
-"""Fixed budget of the foundation shutdown stage, the sum of its sequential steps' caps: the session
-finalize, the write-queue drain, and the executor join. The stop stage gets
+"""Fixed budget of the foundation shutdown stage, the sum of its sequential steps' caps: the command
+executor's flush, the session finalize, the write-queue drain, and the worker-thread join. The stop stage gets
 ``total_shutdown_timeout_seconds`` minus this."""
 
 
@@ -320,9 +327,9 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     around it) may run before it is cancelled. A hook gets less when its stage has less time left."""
 
     total_shutdown_timeout_seconds: float = Field(default=45, gt=FOUNDATION_SHUTDOWN_BUDGET_SECONDS)
-    """Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (database and
-    worker threads) keeps a fixed budget; everything else stops within the rest, and so does each runtime
-    app stop or reload. Your supervisor's stop grace period must exceed this."""
+    """Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (command executor flush,
+    session finalize, database and worker threads) keeps a fixed budget; everything else stops within the rest, and
+    so does each runtime app stop or reload. Your supervisor's stop grace period must exceed this."""
 
     sync_executor_max_workers: int = Field(default_factory=lambda: min(32, (os.cpu_count() or 1) + 4), ge=1)
     """Maximum threads in the dedicated pool that runs sync handlers. Defaults to min(32, CPU count + 4)."""

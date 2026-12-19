@@ -401,7 +401,6 @@ class TestServiceInfoExtension:
         mock_hassette = MagicMock()
         mock_hassette.websocket_service = mock_child
         mock_hassette.websocket_service.is_ready.return_value = True
-        mock_hassette._websocket_service = mock_child
         mock_hassette.state_proxy.states = {}
         mock_hassette.state_proxy.is_ready.return_value = True
         mock_hassette.children = [mock_child, mock_failed_child]

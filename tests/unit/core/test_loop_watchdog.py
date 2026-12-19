@@ -28,7 +28,7 @@ import pytest
 from hassette_wire import StackFrame
 
 from hassette.core import loop_watchdog as loop_watchdog_module
-from hassette.core.command_executor import ExecutionMarker
+from hassette.core.execution_context import ExecutionMarker
 from hassette.core.loop_watchdog import WATCHDOG_INTERVAL_SECONDS, LoopWatchdog, WatchdogEvent
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.types.enums import BlockingIOBehavior

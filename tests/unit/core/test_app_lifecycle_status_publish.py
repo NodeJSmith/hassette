@@ -76,7 +76,7 @@ async def test_publishes_each_change_before_the_row_and_the_bus_send(
 async def test_a_publish_failure_does_not_stop_the_change_landing(
     real_registry_service: AppLifecycleService, steps: list[tuple[str, object]]
 ) -> None:
-    real_registry_service.hassette._runtime_query_service = MagicMock(
+    cast("MagicMock", real_registry_service.hassette).runtime_query_service = MagicMock(
         publish_app_status=MagicMock(side_effect=RuntimeError("publish broke"))
     )
     app = make_app_instance(APP_KEY, "main")
@@ -85,18 +85,6 @@ async def test_a_publish_failure_does_not_stop_the_change_landing(
     await real_registry_service.set_app_status(APP_KEY, "main", ResourceStatus.STARTING)
 
     assert real_registry_service.registry.get_status(APP_KEY, "main") is ResourceStatus.STARTING
-    assert [step for step, _ in steps] == ["row", "send"]
-
-
-async def test_no_runtime_query_service_sends_nothing_to_clients(
-    real_registry_service: AppLifecycleService, steps: list[tuple[str, object]]
-) -> None:
-    real_registry_service.hassette._runtime_query_service = None
-    app = make_app_instance(APP_KEY, "main")
-
-    await real_registry_service.set_app_status(APP_KEY, "main", ResourceStatus.NOT_STARTED, app=app)
-    await real_registry_service.set_app_status(APP_KEY, "main", ResourceStatus.STARTING)
-
     assert [step for step, _ in steps] == ["row", "send"]
 
 

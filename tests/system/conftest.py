@@ -10,7 +10,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import IO, Any, NoReturn, TypeVar
@@ -29,10 +29,10 @@ from hassette.config.config import HassetteConfig
 from hassette.config.models import AppsConfig, LifecycleConfig, WebApiConfig
 from hassette.events import Event, RawStateChangeEvent
 from hassette.scheduler import Scheduler
+from hassette.server import create_core
 from hassette.testing import wait_for
 from hassette.types.types import RawAppDict
 from hassette.utils.app_utils import find_unconfigured_app_classes, suggested_app_key
-from tests.support.task_buckets import LoopHooks
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,6 @@ _STARTUP_ERROR_KEY = pytest.StashKey[str]()
 SHUTDOWN_TIMEOUT = LifecycleConfig.model_fields["total_shutdown_timeout_seconds"].default
 
 EventT = TypeVar("EventT", bound=Event[Any])
-T = TypeVar("T")
 
 
 class SystemTestConfig(HassetteConfig):
@@ -238,10 +237,7 @@ def dashboard_ready_without_apps(hassette: Hassette) -> bool:
     """
     try:
         return (
-            hassette.session_id > 0
-            and hassette.websocket_service.is_ready()
-            and hassette._web_api_service is not None  # pyright: ignore[reportPrivateUsage]
-            and hassette._web_api_service.is_ready()  # pyright: ignore[reportPrivateUsage]
+            hassette.session_id > 0 and hassette.websocket_service.is_ready() and hassette._web_api_service.is_ready()  # pyright: ignore[reportPrivateUsage]
         )
     except RuntimeError:
         return False
@@ -254,7 +250,7 @@ async def startup_context(
     *,
     ready_check: Callable[[Hassette], bool] = session_ready,
 ) -> AsyncIterator[Hassette]:
-    """Run Hassette.run_forever() in a background task until ready, then yield for assertions.
+    """Build the root through ``create_core`` (startup tasks included), run it until ready, and yield it.
 
     Args:
         config: The HassetteConfig to use when constructing the Hassette instance.
@@ -270,29 +266,21 @@ async def startup_context(
     Raises:
         TimeoutError: If Hassette does not reach the ready state within ``timeout`` seconds.
     """
-    hassette = Hassette(config)
-    hassette.wire_services()
     loop = asyncio.get_running_loop()
-    # Capture the loop hooks before run_forever() installs its own (a task factory routing every new task
-    # through this instance's TaskBucket, and an exception handler reporting to this instance). Restored
-    # unconditionally below, as HassetteHarness and tests/integration/conftest.py::hassette_instance do: a
-    # shutdown that times out or gets force-cancelled can leave both pointing at this stopped instance on
-    # the shared session loop.
-    previous_loop_hooks = LoopHooks.capture(loop)
-    task = asyncio.create_task(hassette.run_forever())
-    try:
-        deadline = loop.time() + timeout
-        while not ready_check(hassette):
-            if task.done():
-                await task  # re-raises any startup exception immediately
-                raise RuntimeError("Hassette exited during startup without reaching running state")
-            if loop.time() > deadline:
-                task.cancel()
-                raise TimeoutError(f"Hassette did not reach running state within {timeout}s")
-            await asyncio.sleep(0.1)
-        yield hassette
-    finally:
+    with create_core(config) as hassette:
+        task = asyncio.create_task(hassette.run_forever())
         try:
+            deadline = loop.time() + timeout
+            while not ready_check(hassette):
+                if task.done():
+                    await task  # re-raises any startup exception immediately
+                    raise RuntimeError("Hassette exited during startup without reaching running state")
+                if loop.time() > deadline:
+                    task.cancel()
+                    raise TimeoutError(f"Hassette did not reach running state within {timeout}s")
+                await asyncio.sleep(0.1)
+            yield hassette
+        finally:
             hassette.shutdown_event.set()
             try:
                 await asyncio.wait_for(task, timeout=SHUTDOWN_TIMEOUT)
@@ -304,18 +292,6 @@ async def startup_context(
                 with contextlib.suppress(Exception):
                     await hassette.shutdown()
             await asyncio.sleep(0)
-        finally:
-            previous_loop_hooks.restore(loop)
-
-
-async def in_own_context(phase: Callable[[], Coroutine[Any, Any, T]]) -> T:
-    """Run ``phase`` in its own task and return its result, for a test that starts hassette more than once.
-
-    ``wire_services`` sets the ``HASSETTE_INSTANCE`` and ``HASSETTE_CONFIG`` context vars, which refuse a second
-    instance in the same context. A task runs in a copy of its creator's context, so each startup's vars stay in
-    that copy.
-    """
-    return await asyncio.create_task(phase())
 
 
 @asynccontextmanager
@@ -400,10 +376,9 @@ def get_scheduler(hassette: Hassette) -> Scheduler:
         hassette: A running Hassette instance, e.g. the one yielded by ``startup_context()``.
 
     Returns:
-        The Scheduler the instance wired up during ``wire_services()``.
+        The root's Scheduler, built with the root.
     """
     scheduler = hassette._scheduler  # pyright: ignore[reportPrivateUsage]
-    assert scheduler is not None, "Hassette.wire_services() has not created the scheduler"
     return scheduler
 
 

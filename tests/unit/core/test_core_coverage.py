@@ -2,9 +2,9 @@
 
 Targets branches not already exercised by test_hassette_lifecycle.py (unit) and
 tests/integration/test_core.py (integration): run_startup_tasks() precheck/env-file
-branches, on_initialize() timeout warnings, send_event()'s guard branches,
-_shutdown_children()'s exception branches and exit stages, _on_children_stopped(), and several
-one-line accessors/helpers.
+branches, on_initialize() timeout warnings, send_event() after the streams close,
+_shutdown_children()'s exception branches and exit stages, _on_children_stopped(), and the session
+finalize.
 """
 
 import asyncio
@@ -12,7 +12,7 @@ import queue
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
-from typing import TypeVar, cast
+from typing import cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -49,26 +49,23 @@ TOTAL_SHUTDOWN_TIMEOUT_SECONDS = 0.5
 # a CPython GC nondeterminism issue, not a real leak — the streams ARE closed.
 pytestmark = pytest.mark.filterwarnings("ignore::ResourceWarning:anyio")
 
-T = TypeVar("T")
-
 
 @pytest.fixture
-async def wired_hassette(test_config: HassetteConfig) -> AsyncIterator[Hassette]:
-    """A fully-wired Hassette instance for accessor/delegation tests.
+async def built_hassette(test_config: HassetteConfig) -> AsyncIterator[Hassette]:
+    """A built Hassette root, current for the test, for accessor/delegation and ``run_forever()`` tests.
 
-    Wiring allocates no streams; a test that opens them leaves them to be closed explicitly
+    Building allocates no streams; a test that opens them leaves them to be closed explicitly
     below. See pytestmark for the ResourceWarning scoping.
     """
     test_config.reload()
-    instance = Hassette(test_config)
-    instance.wire_services()
-    stream_service = require_wired(instance._event_stream_service)
-    try:
-        yield instance
-    finally:
-        with suppress(ClosedResourceError):
-            if stream_service.channel_state is ChannelState.OPEN:
-                await stream_service.close_streams()
+    with context.use_hassette(lambda: Hassette(test_config)) as instance:
+        stream_service = instance.event_stream_service
+        try:
+            yield instance
+        finally:
+            with suppress(ClosedResourceError):
+                if stream_service.channel_state is ChannelState.OPEN:
+                    await stream_service.close_streams()
 
 
 class TestUrlProperties:
@@ -85,37 +82,37 @@ class TestUrlProperties:
 
 class TestGetInstance:
     def test_get_instance_returns_context_hassette(
-        self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
+        self, built_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """get_instance() delegates to context.get_hassette()."""
-        monkeypatch.setattr(context, "get_hassette", Mock(return_value=wired_hassette))
-        assert Hassette.get_instance() is wired_hassette
+        monkeypatch.setattr(context, "get_hassette", Mock(return_value=built_hassette))
+        assert Hassette.get_instance() is built_hassette
 
 
 class TestDropCountersAndErrorHandlerFailures:
-    def test_get_drop_counters_delegates_to_command_executor(self, wired_hassette: Hassette) -> None:
+    def test_get_drop_counters_delegates_to_command_executor(self, built_hassette: Hassette) -> None:
         """get_drop_counters() returns exactly what command_executor.get_drop_counters() returns."""
-        command_executor = require_wired(wired_hassette._command_executor)
+        command_executor = built_hassette.command_executor
         command_executor.get_drop_counters = Mock(return_value=(1, 2, 3))
-        assert wired_hassette.get_drop_counters() == (1, 2, 3)
+        assert built_hassette.get_drop_counters() == (1, 2, 3)
 
-    def test_get_error_handler_failures_delegates_to_command_executor(self, wired_hassette: Hassette) -> None:
+    def test_get_error_handler_failures_delegates_to_command_executor(self, built_hassette: Hassette) -> None:
         """get_error_handler_failures() returns exactly what command_executor.get_error_handler_failures() returns."""
-        command_executor = require_wired(wired_hassette._command_executor)
+        command_executor = built_hassette.command_executor
         command_executor.get_error_handler_failures = Mock(return_value=5)
-        assert wired_hassette.get_error_handler_failures() == 5
+        assert built_hassette.get_error_handler_failures() == 5
 
 
 class TestGetLogDropCounters:
-    def test_returns_zero_before_logging_service_wired(self, test_config: HassetteConfig) -> None:
-        """Both counters return 0 when _logging_service is None (pre-wiring)."""
+    def test_returns_zero_before_logging_service_starts(self, test_config: HassetteConfig) -> None:
+        """Both counters return 0 on a built root whose logging service hasn't started."""
         hassette = Hassette(test_config)
         assert hassette.get_log_queue_drops() == 0
         assert hassette.get_db_write_queue_drops() == 0
 
-    async def test_db_write_queue_drops_from_persistence_handler(self, wired_hassette: Hassette) -> None:
+    async def test_db_write_queue_drops_from_persistence_handler(self, built_hassette: Hassette) -> None:
         """get_db_write_queue_drops() forwards real persistence-handler DB queue drops."""
-        logging_service = require_wired(wired_hassette._logging_service)
+        logging_service = built_hassette.logging_service
         db_service = Mock()
         db_service.insert_log_records = Mock(return_value=object())
         db_service.enqueue = Mock(return_value=False)
@@ -127,34 +124,34 @@ class TestGetLogDropCounters:
         await asyncio.sleep(0)
 
         logging_service.persistence_handler = handler
-        assert wired_hassette.get_db_write_queue_drops() == 1
+        assert built_hassette.get_db_write_queue_drops() == 1
 
-    def test_log_queue_drops_from_queue_handler(self, wired_hassette: Hassette) -> None:
+    def test_log_queue_drops_from_queue_handler(self, built_hassette: Hassette) -> None:
         """get_log_queue_drops() forwards real log-queue drops, not DB write drops."""
-        logging_service = require_wired(wired_hassette._logging_service)
+        logging_service = built_hassette.logging_service
         handler = HassetteQueueHandler(queue.Queue(maxsize=1))
         handler.enqueue(make_log_record(name="hassette", msg="first"))
         handler.enqueue(make_log_record(name="hassette", msg="dropped"))
 
         logging_service._queue_handler = handler
-        assert wired_hassette.get_log_queue_drops() == 1
-        assert wired_hassette.get_db_write_queue_drops() == 0
+        assert built_hassette.get_log_queue_drops() == 1
+        assert built_hassette.get_db_write_queue_drops() == 0
 
 
 class TestIsLogPersistenceActive:
-    def test_returns_false_before_logging_service_wired(self, test_config: HassetteConfig) -> None:
-        """is_log_persistence_active() is False when _logging_service is None (pre-wiring)."""
+    def test_returns_false_before_logging_service_starts(self, test_config: HassetteConfig) -> None:
+        """is_log_persistence_active() is False on a built root whose logging service hasn't started."""
         hassette = Hassette(test_config)
         assert hassette.is_log_persistence_active() is False
 
-    def test_forwards_logging_service_persistence_active(self, wired_hassette: Hassette) -> None:
+    def test_forwards_logging_service_persistence_active(self, built_hassette: Hassette) -> None:
         """is_log_persistence_active() forwards the logging service's persistence_active."""
-        logging_service = require_wired(wired_hassette._logging_service)
-        assert wired_hassette.is_log_persistence_active() is False
+        logging_service = built_hassette.logging_service
+        assert built_hassette.is_log_persistence_active() is False
 
         logging_service.persistence_handler = Mock()
         logging_service._queue_listener = Mock()
-        assert wired_hassette.is_log_persistence_active() is True
+        assert built_hassette.is_log_persistence_active() is True
 
 
 class TestStartupTasksEnvFiles:
@@ -230,9 +227,9 @@ class TestStartupTasksAppPrecheck:
 
 
 class TestRunForeverEdgeCases:
-    async def test_skips_loop_watchdog_when_disabled(self, wired_hassette: Hassette) -> None:
+    async def test_skips_loop_watchdog_when_disabled(self, built_hassette: Hassette) -> None:
         """run_forever() never installs the loop watchdog when watchdog_enabled is False."""
-        hassette = wired_hassette
+        hassette = built_hassette
         stub_run_forever_collaborators(hassette)
 
         with (
@@ -247,9 +244,9 @@ class TestRunForeverEdgeCases:
 
         assert hassette._loop_watchdog is None
 
-    async def test_cancelled_during_shutdown_wait_converts_to_graceful_shutdown(self, wired_hassette: Hassette) -> None:
+    async def test_cancelled_during_shutdown_wait_converts_to_graceful_shutdown(self, built_hassette: Hassette) -> None:
         """run_forever() catches CancelledError while waiting for shutdown and completes without raising."""
-        hassette = wired_hassette
+        hassette = built_hassette
         stubs = stub_run_forever_collaborators(hassette)
 
         with patch("hassette.core.core.start"):
@@ -265,10 +262,10 @@ class TestRunForeverEdgeCases:
         stubs.shutdown.assert_awaited()
 
     async def test_unexpected_exception_during_shutdown_wait_is_logged_and_shuts_down(
-        self, wired_hassette: Hassette
+        self, built_hassette: Hassette
     ) -> None:
         """run_forever() logs (not raises) an unexpected exception from shutdown_event.wait()."""
-        hassette = wired_hassette
+        hassette = built_hassette
         stubs = stub_run_forever_collaborators(hassette)
         hassette.shutdown_event.wait = AsyncMock(side_effect=RuntimeError("event loop primitive broke"))
         error_mock = Mock()
@@ -283,34 +280,28 @@ class TestRunForeverEdgeCases:
 
 
 class TestSendEventGuards:
-    async def test_raises_before_event_stream_service_wired(self, test_config: HassetteConfig) -> None:
-        """send_event() raises RuntimeError naming EventStreamService when unwired."""
-        hassette = Hassette(test_config)
-        with pytest.raises(RuntimeError, match="EventStreamService"):
-            await hassette.send_event(Mock(topic="test.topic"))
-
-    async def test_noop_when_streams_closed(self, wired_hassette: Hassette) -> None:
+    async def test_noop_when_streams_closed(self, built_hassette: Hassette) -> None:
         """send_event() does not forward to the stream service once event streams are closed."""
-        stream_service = require_wired(wired_hassette._event_stream_service)
+        stream_service = built_hassette.event_stream_service
         stream_service.open_streams()
         await stream_service.close_streams()
-        assert wired_hassette.event_streams_closed is True
+        assert built_hassette.event_streams_closed is True
 
         send_event_mock = AsyncMock()
         stream_service.send_event = send_event_mock
 
-        await wired_hassette.send_event(Mock(topic="test.topic"))
+        await built_hassette.send_event(Mock(topic="test.topic"))
 
         send_event_mock.assert_not_awaited()
 
 
 class TestShutdownChildren:
-    async def test_records_child_shutdown_failed_and_continues_siblings(self, wired_hassette: Hassette) -> None:
+    async def test_records_child_shutdown_failed_and_continues_siblings(self, built_hassette: Hassette) -> None:
         """_shutdown_children() makes the outcome INCOMPLETE with a reason naming the failed child, but
         still awaits every sibling's shutdown.
         """
-        hassette = wired_hassette
-        file_watcher = require_wired(hassette._file_watcher)
+        hassette = built_hassette
+        file_watcher = hassette._file_watcher
         for child in hassette.children:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         stub_shutdown(file_watcher, AsyncMock(side_effect=RuntimeError("child broke")))
@@ -324,13 +315,13 @@ class TestShutdownChildren:
             if child is not file_watcher:
                 shutdown_mock(child).assert_awaited_once()
 
-    async def test_merges_child_outcome_when_shutdown_raises(self, wired_hassette: Hassette) -> None:
+    async def test_merges_child_outcome_when_shutdown_raises(self, built_hassette: Hassette) -> None:
         """When a child's ``shutdown()`` call raises, its own already-stored ``shutdown_outcome`` (stored by
         ``_run_shutdown_coordinator()``'s ``except Exception`` branch before it re-raises) is merged first,
         so its reason wins over the generic "shutdown raised".
         """
-        hassette = wired_hassette
-        file_watcher = require_wired(hassette._file_watcher)
+        hassette = built_hassette
+        file_watcher = hassette._file_watcher
         for child in hassette.children:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         stub_shutdown(file_watcher, AsyncMock(side_effect=RuntimeError("coordinator boom")))
@@ -343,12 +334,12 @@ class TestShutdownChildren:
         assert result.result is ShutdownResult.INCOMPLETE
         assert result.reason == "FileWatcherService's shutdown coordinator raised RuntimeError"
 
-    async def test_stop_stage_expiry_force_terminates_unfinished_children(self, wired_hassette: Hassette) -> None:
+    async def test_stop_stage_expiry_force_terminates_unfinished_children(self, built_hassette: Hassette) -> None:
         """When the stop stage's deadline passes, the root walks away: each unfinished stop-stage child is
         force-terminated and named in the stage's ERROR, and the outcome is INCOMPLETE.
         """
-        hassette = wired_hassette
-        file_watcher = require_wired(hassette._file_watcher)
+        hassette = built_hassette
+        file_watcher = hassette._file_watcher
 
         stub_child_shutdowns(hassette)
         stub_shutdown(file_watcher, hang)
@@ -367,15 +358,15 @@ class TestShutdownChildren:
         assert "Shutdown stop stage" in str(exc)
         assert file_watcher.class_name in str(exc)
 
-    async def test_foundation_stage_runs_after_stop_stage_expiry(self, wired_hassette: Hassette) -> None:
+    async def test_foundation_stage_runs_after_stop_stage_expiry(self, built_hassette: Hassette) -> None:
         """A stop stage that times out still leaves the foundation stage to run: the session is finalized,
         and the database and the executor shut down.
         """
-        hassette = wired_hassette
-        db = require_wired(hassette._database_service)
-        session_manager = require_wired(hassette._session_manager)
-        app_handler = require_wired(hassette._app_handler)
-        executor_service = require_wired(hassette._sync_executor_service)
+        hassette = built_hassette
+        db = hassette.database_service
+        session_manager = hassette.session_manager
+        app_handler = hassette.app_handler
+        executor_service = hassette.sync_executor_service
 
         stub_child_shutdowns(hassette)
         stub_shutdown(app_handler, hang)
@@ -391,25 +382,25 @@ class TestShutdownChildren:
         shutdown_mock(executor_service).assert_awaited_once()
 
     async def test_foundation_services_are_exactly_the_children_that_opt_out_of_the_hook_timeout(
-        self, wired_hassette: Hassette
+        self, built_hassette: Hassette
     ) -> None:
         """Foundation membership is declared twice: in ``_foundation_services()`` and by each class's
         ``shutdown_hook_timeout_applies = False``. The two must name the same children.
         """
-        hassette = wired_hassette
+        hassette = built_hassette
         foundation = {id(service) for service in hassette._foundation_services()}
 
         for child in hassette.children:
             assert (id(child) in foundation) == (not child.shutdown_hook_timeout_applies), child.class_name
 
     async def test_foundation_stage_runs_when_the_stop_stage_raises(
-        self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
+        self, built_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A stop stage that raises still leaves the foundation stage to run."""
-        hassette = wired_hassette
-        db = require_wired(hassette._database_service)
-        session_manager = require_wired(hassette._session_manager)
-        executor_service = require_wired(hassette._sync_executor_service)
+        hassette = built_hassette
+        db = hassette.database_service
+        session_manager = hassette.session_manager
+        executor_service = hassette.sync_executor_service
         for child in hassette.children:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         monkeypatch.setattr(hassette, "_run_stop_stage", AsyncMock(side_effect=RuntimeError("stage bookkeeping")))
@@ -421,10 +412,10 @@ class TestShutdownChildren:
         shutdown_mock(db).assert_awaited_once()
         shutdown_mock(executor_service).assert_awaited_once()
 
-    async def test_foundation_services_are_not_stopped_in_the_stop_stage(self, wired_hassette: Hassette) -> None:
+    async def test_foundation_services_are_not_stopped_in_the_stop_stage(self, built_hassette: Hassette) -> None:
         """The session, database and executor stop only after every stop-stage child has finished."""
-        hassette = wired_hassette
-        session_manager = require_wired(hassette._session_manager)
+        hassette = built_hassette
+        session_manager = hassette.session_manager
         order: list[str] = []
 
         def recorder(name: str) -> AsyncMock:
@@ -444,12 +435,12 @@ class TestShutdownChildren:
         assert order[-len(tail) :] == tail
 
     async def test_foundation_stage_expiry_force_terminates_the_unfinished_steps(
-        self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
+        self, built_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A foundation step that outlives the foundation budget is walked away from and force-terminated."""
-        hassette = wired_hassette
-        db = require_wired(hassette._database_service)
-        executor_service = require_wired(hassette._sync_executor_service)
+        hassette = built_hassette
+        db = hassette.database_service
+        executor_service = hassette.sync_executor_service
         monkeypatch.setattr(core_module, "FOUNDATION_SHUTDOWN_BUDGET_SECONDS", 0.3)
 
         stub_child_shutdowns(hassette)
@@ -462,10 +453,10 @@ class TestShutdownChildren:
         force_terminal_mock(executor_service).assert_called_once()
 
     async def test_surviving_executor_threads_are_named_in_an_error(
-        self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
+        self, built_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Executor threads still alive after the join are named in one ERROR."""
-        hassette = wired_hassette
+        hassette = built_hassette
         for child in hassette.children:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         monkeypatch.setattr(hassette.sync_executor, "surviving_threads", lambda: ["hassette-sync_0"])
@@ -475,12 +466,12 @@ class TestShutdownChildren:
 
         log_error.assert_any_call("Sync executor threads still running after the shutdown join: %s", "hassette-sync_0")
 
-    async def test_foundation_stage_survives_a_raising_session_finalize(self, wired_hassette: Hassette) -> None:
+    async def test_foundation_stage_survives_a_raising_session_finalize(self, built_hassette: Hassette) -> None:
         """A finalize that raises (a full or detached write queue) still leaves the drain, close and join to run."""
-        hassette = wired_hassette
-        db = require_wired(hassette._database_service)
-        session_manager = require_wired(hassette._session_manager)
-        executor_service = require_wired(hassette._sync_executor_service)
+        hassette = built_hassette
+        db = hassette.database_service
+        session_manager = hassette.session_manager
+        executor_service = hassette.sync_executor_service
         for child in hassette.children:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         session_manager.finalize_session = AsyncMock(side_effect=TimeoutError("queue full"))
@@ -491,13 +482,13 @@ class TestShutdownChildren:
         shutdown_mock(executor_service).assert_awaited_once()
 
     async def test_session_finalize_is_capped_at_its_share_of_the_foundation_budget(
-        self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
+        self, built_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A finalize that hangs is cut off at its own cap, leaving the rest of the foundation stage its time."""
-        hassette = wired_hassette
-        db = require_wired(hassette._database_service)
-        session_manager = require_wired(hassette._session_manager)
-        executor_service = require_wired(hassette._sync_executor_service)
+        hassette = built_hassette
+        db = hassette.database_service
+        session_manager = hassette.session_manager
+        executor_service = hassette.sync_executor_service
         monkeypatch.setattr(core_module, "SESSION_FINALIZE_TIMEOUT_SECONDS", 0.1)
 
         stub_child_shutdowns(hassette)
@@ -512,9 +503,9 @@ class TestShutdownChildren:
 
 
 class TestRootShutdown:
-    async def test_normal_shutdown_sets_stopped_and_completed(self, wired_hassette: Hassette) -> None:
+    async def test_normal_shutdown_sets_stopped_and_completed(self, built_hassette: Hassette) -> None:
         """shutdown() sets shutdown_completed and STOPPED status on the ordinary (non-timeout) path."""
-        hassette = wired_hassette
+        hassette = built_hassette
         for child in hassette.children:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
 
@@ -525,14 +516,14 @@ class TestRootShutdown:
         assert hassette.shutdown_outcome == ShutdownOutcome()
 
     async def test_stop_stage_deadline_is_total_minus_foundation_budget(
-        self, wired_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
+        self, built_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The root's stop-stage deadline is total_shutdown_timeout_seconds minus the foundation budget, and a
         hanging stop-stage child holds shutdown only that long.
         """
-        hassette = wired_hassette
+        hassette = built_hassette
         hassette.event_stream_service.open_streams()  # as run_forever() would, so the fallback close has work to do
-        file_watcher = require_wired(hassette._file_watcher)
+        file_watcher = hassette._file_watcher
         monkeypatch.setattr(core_module, "FOUNDATION_SHUTDOWN_BUDGET_SECONDS", 0.2)
 
         stub_child_shutdowns(hassette)
@@ -555,11 +546,11 @@ class TestRootShutdown:
 
 
 class TestFinalizeSessionCounterFallback:
-    async def test_falls_back_to_zero_counters_when_get_drop_counters_raises(self, wired_hassette: Hassette) -> None:
+    async def test_falls_back_to_zero_counters_when_get_drop_counters_raises(self, built_hassette: Hassette) -> None:
         """_finalize_session() finalizes the session with (0, 0, 0) if get_drop_counters() raises."""
-        hassette = wired_hassette
-        session_manager = require_wired(hassette._session_manager)
-        command_executor = require_wired(hassette._command_executor)
+        hassette = built_hassette
+        session_manager = hassette.session_manager
+        command_executor = hassette.command_executor
         command_executor.get_drop_counters = Mock(side_effect=RuntimeError("counters unavailable"))
         session_manager.finalize_session = AsyncMock()
 
@@ -569,10 +560,10 @@ class TestFinalizeSessionCounterFallback:
 
 
 class TestOnChildrenStopped:
-    async def test_emits_stopped_event_and_closes_streams(self, wired_hassette: Hassette) -> None:
+    async def test_emits_stopped_event_and_closes_streams(self, built_hassette: Hassette) -> None:
         """_on_children_stopped() calls handle_stop() then closes event streams."""
-        hassette = wired_hassette
-        stream_service = require_wired(hassette._event_stream_service)
+        hassette = built_hassette
+        stream_service = hassette.event_stream_service
         original_close = stream_service.close_streams
         close_streams_mock = AsyncMock()
         stream_service.close_streams = close_streams_mock
@@ -613,31 +604,6 @@ class TestRaiseIfFatalShutdown:
         hassette._raise_if_fatal_shutdown()  # must not raise
 
 
-class TestWiredAccessorsReturnBackingAttribute:
-    def test_accessors_return_their_private_backing_attribute(self, wired_hassette: Hassette) -> None:
-        """Each service accessor returns exactly the private attribute wire_services() set, once wired.
-
-        session_id is exercised separately (via test_hassette_lifecycle.py's before-wiring raise
-        and integration tests that create a real session) — wire_services() alone does not create
-        a session, so accessing it here would raise "Session ID is not initialized".
-        """
-        hassette = wired_hassette
-        assert hassette.states is hassette._states
-        assert hassette.state_registry is hassette._state_registry
-        assert hassette.type_registry is hassette._type_registry
-        assert hassette.app_handler is hassette._app_handler
-        assert hassette.api_service is hassette._api_service
-        assert hassette.session_manager is hassette._session_manager
-        assert hassette.event_stream_service is hassette._event_stream_service
-        assert hassette.bus is hassette._bus
-
-
-class TestTryStateProxy:
-    def test_returns_real_proxy_once_wired(self, wired_hassette: Hassette) -> None:
-        """try_state_proxy() returns the actual StateProxy instance once wire_services() has run."""
-        assert wired_hassette.try_state_proxy() is wired_hassette._state_proxy
-
-
 async def hang(*_args, **_kwargs) -> None:
     """Stand-in for a shutdown step that never finishes."""
     await asyncio.sleep(1000)
@@ -648,12 +614,6 @@ def stub_child_shutdowns(hassette: Hassette) -> None:
     for child in hassette.children:
         stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         child._force_terminal = Mock()
-
-
-def require_wired(service: T | None) -> T:
-    """Narrow a service ``wire_services()`` sets, failing the test if it is still unwired."""
-    assert service is not None
-    return service
 
 
 def stub_shutdown(resource: Resource, stub: Callable[..., Awaitable[object]]) -> None:

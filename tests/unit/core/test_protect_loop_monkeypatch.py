@@ -33,7 +33,7 @@ from hassette.core.block_io_guard import (
     is_installed,
     uninstall,
 )
-from hassette.core.command_executor import ExecutionMarker
+from hassette.core.execution_context import ExecutionMarker
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.types.enums import BlockingIOBehavior
 from tests.support.mock_hassette import make_mock_hassette

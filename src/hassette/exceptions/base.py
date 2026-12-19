@@ -118,5 +118,13 @@ class HassetteNotInitializedError(RuntimeError, HassetteError):
     """Exception raised when Hassette is not initialized in the current context."""
 
 
+class RootNotCurrentError(RuntimeError, HassetteError):
+    """Raised by ``Hassette.run_forever()`` when the root it runs is not the current one.
+
+    The current root is the one ``create_core()`` (or the test harness) put in the instance slot. A root run
+    outside them would parse timestamps in the system timezone and read default config, so it refuses to run.
+    """
+
+
 class UnableToConvertValueError(HassetteError):
     """Raised when a raw value cannot be converted from one type to another via the TypeRegistry."""

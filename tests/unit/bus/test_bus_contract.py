@@ -38,7 +38,6 @@ async def contract_harness(
 ) -> "typing.AsyncIterator[HassetteHarness]":
     """Function-scoped harness for contract tests."""
     harness = hassette_harness(test_config)
-    harness.with_bus()
     await harness.start()
     try:
         yield harness

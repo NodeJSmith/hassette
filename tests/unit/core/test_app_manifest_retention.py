@@ -5,7 +5,7 @@ import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, PropertyMock
+from unittest.mock import MagicMock
 
 import aiosqlite
 import pytest
@@ -239,22 +239,6 @@ async def test_removed_app_still_running_without_telemetry_is_not_pruned(
     await run_cleanup(db, retention_service)
 
     assert await manifest_exists(db, REMOVED_APP)
-
-
-async def test_unwired_app_handler_falls_back_to_config_keys(
-    db: aiosqlite.Connection, retention_service: DatabaseService, mock_hassette_for_db: MagicMock, tmp_path: Path
-) -> None:
-    manifest = create_app_manifest("kept", tmp_path)
-    mock_hassette_for_db.config.apps.manifests = {manifest.app_key: manifest}
-    # The accessor is a property that raises when unwired; patch it on the mock's own class.
-    type(mock_hassette_for_db).app_handler = PropertyMock(side_effect=RuntimeError("AppHandler not wired"))
-    await insert_manifest(db, manifest.app_key)
-    await insert_manifest(db, REMOVED_APP)
-
-    await run_cleanup(db, retention_service)
-
-    assert await manifest_exists(db, manifest.app_key)
-    assert not await manifest_exists(db, REMOVED_APP)
 
 
 async def test_configured_app_keeps_its_unretired_registrations(

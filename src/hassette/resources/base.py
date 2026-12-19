@@ -333,7 +333,6 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
 
         Early-returns when:
         - ``depends_on`` is empty (no declared deps)
-        - ``hassette.should_skip_dependency_check()`` returns True (test harness bypass)
 
         Raises:
             RuntimeError: If no matching child is found for a declared dep type, or if
@@ -342,8 +341,6 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         On shutdown during wait, calls ``mark_not_ready()`` and returns without raising.
         """
         if not self.depends_on:
-            return
-        if self.hassette.should_skip_dependency_check():
             return
 
         # App-level depends_on is not yet supported (#581).

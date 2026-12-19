@@ -1,6 +1,6 @@
 # Concurrency & pytest-xdist
 
-Each harness keeps its own state: its own app manifest and its own virtual clock. This page covers how drain failures surface. It explains why harnesses don't interfere with each other. It also shows how tests run in parallel under `pytest-xdist`.
+Each harness keeps its own app manifest and its own virtual clock. This page covers how drain failures surface, what concurrent harnesses share, and how tests run in parallel under `pytest-xdist`.
 
 ## DrainFailure Exception Hierarchy
 
@@ -22,7 +22,7 @@ Harness startup timeouts raise `TimeoutError`, not a `DrainFailure` subclass. A 
 
 ## Time Control and Concurrency
 
-Each harness owns its own virtual clock (see [Time Control](time-control.md)). Code running inside a harness reads that harness's clock, so concurrent harnesses can sit at different times and advance independently. No lock guards time control.
+Each harness owns its own virtual clock (see [Time Control](time-control.md)), and its scheduler and its apps' `self.now()` read that clock. Free-function time reads (`date_utils.now()`, the timezone used to parse state timestamps) read the current root instead. One root is current per process: while harnesses overlap, as under `asyncio.gather()`, every one of them sees the most recently started harness as current. So concurrent harnesses that sit at different times disagree on free-function reads. When a test depends on those reads, run its harnesses one after another, or keep them at the same virtual time.
 
 ## Parallel Test Suites (pytest-xdist)
 

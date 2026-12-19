@@ -26,9 +26,7 @@ ENTITY_ID = "light.porch"
 
 @pytest.fixture
 def hassette() -> MagicMock:
-    hassette = make_mock_hassette()
-    hassette.try_database_service.return_value = hassette.database_service
-    return hassette
+    return make_mock_hassette()
 
 
 def registered(source_tier: str = "app", db_id: int | None = 7):
@@ -65,9 +63,6 @@ class TestReporterFor:
         self, hassette: MagicMock, source_tier: str, db_id: int | None
     ) -> None:
         assert ListenerMissRecorder(hassette).reporter_for(registered(source_tier, db_id)) is None
-
-    def test_no_database_records_nothing(self) -> None:
-        assert ListenerMissRecorder(make_mock_hassette()).reporter_for(registered()) is None
 
 
 class TestRecord:

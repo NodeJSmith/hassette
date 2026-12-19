@@ -43,9 +43,9 @@ GLOB_ENTITIES = ["sensor.kitchen", "light.kitchen", "light.living_room", "sensor
 
 
 @pytest.fixture
-def bus(hassette_with_bus: "HassetteHarness") -> "Bus":
+def bus(running_harness: "HassetteHarness") -> "Bus":
     """Return the Bus resource for the running Hassette harness."""
-    return hassette_with_bus.bus
+    return running_harness.bus
 
 
 @pytest.mark.parametrize(
@@ -209,16 +209,16 @@ async def test_on_call_service_handles_mapping_predicates(bus: "Bus") -> None:
     assert listener.full_predicate(wrong_service_event) is False
 
 
-async def test_once_listener_removed(hassette_with_bus: "HassetteHarness") -> None:
+async def test_once_listener_removed(running_harness: "HassetteHarness") -> None:
     """Listeners registered with once=True are removed after the first invocation."""
-    hassette = hassette_with_bus
+    hassette = running_harness
 
     received_payloads: list[int] = []
     first_invocation = asyncio.Event()
 
     async def handler(event: Event[SimpleNamespace]) -> None:
         received_payloads.append(event.payload.value)
-        hassette_with_bus.task_bucket.post_to_loop(first_invocation.set)
+        running_harness.task_bucket.post_to_loop(first_invocation.set)
 
     await hassette.bus.on(topic="custom.once", handler=handler, once=True, name="custom_once")
 
@@ -234,13 +234,13 @@ async def test_once_listener_removed(hassette_with_bus: "HassetteHarness") -> No
     assert received_payloads == [1], f"Expected handler to fire once with payload 1, got {received_payloads}"
 
 
-async def test_once_listener_fires_exactly_once_under_rapid_dispatch(hassette_with_bus: "HassetteHarness") -> None:
+async def test_once_listener_fires_exactly_once_under_rapid_dispatch(running_harness: "HassetteHarness") -> None:
     """Two rapid events must not cause a once=True handler to fire twice.
 
     Regression test for the double-fire race: dispatch spawns tasks per listener,
     and without a _fired guard, both tasks invoke the handler before either removes it.
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
 
     call_count = 0
 
@@ -265,14 +265,14 @@ async def test_once_listener_fires_exactly_once_under_rapid_dispatch(hassette_wi
     assert call_count == 1, f"once=True handler should fire exactly once, fired {call_count} times"
 
 
-async def test_bus_background_tasks_cleanup(hassette_with_bus: "HassetteHarness") -> None:
+async def test_bus_background_tasks_cleanup(running_harness: "HassetteHarness") -> None:
     """Bus cleans up background tasks after a once handler completes."""
-    hassette = hassette_with_bus
+    hassette = running_harness
 
     event_received = asyncio.Event()
 
     async def handler(_event: Event[SimpleNamespace]) -> None:
-        hassette_with_bus.task_bucket.post_to_loop(event_received.set)
+        running_harness.task_bucket.post_to_loop(event_received.set)
 
     await hassette.bus.on(topic="custom.cleanup", handler=handler, once=True, name="custom_cleanup")
 
@@ -284,16 +284,16 @@ async def test_bus_background_tasks_cleanup(hassette_with_bus: "HassetteHarness"
     assert len(hassette.bus.task_bucket) == 0, f"Expected no leftover bus tasks, found {len(hassette.bus.task_bucket)}"
 
 
-async def test_bus_uses_kwargs(hassette_with_bus: "HassetteHarness") -> None:
+async def test_bus_uses_kwargs(running_harness: "HassetteHarness") -> None:
     """Handlers receive configured args and kwargs when invoked."""
-    hassette = hassette_with_bus
+    hassette = running_harness
 
     formatted_messages: list[str] = []
     event_processed = asyncio.Event()
 
     def handler(event: Event[SimpleNamespace], suffix: str) -> None:
         formatted_messages.append(f"Value: {event.payload.value}{suffix}")
-        hassette_with_bus.task_bucket.post_to_loop(event_processed.set)
+        running_harness.task_bucket.post_to_loop(event_processed.set)
 
     await hassette.bus.on(topic="custom.args", handler=handler, kwargs={"suffix": "!"}, name="custom_args")
 
@@ -344,23 +344,23 @@ async def assert_glob_matching(
 
 @pytest.mark.parametrize(("entity_id", "expected"), GLOB_CASES)
 async def test_state_change_handles_globs(
-    hassette_with_bus: "HassetteHarness", entity_id: str, expected: str | set[str]
+    running_harness: "HassetteHarness", entity_id: str, expected: str | set[str]
 ) -> None:
     """Bus matches state change with glob patterns correctly."""
-    await assert_glob_matching(hassette_with_bus, entity_id, expected, use_attribute=False)
+    await assert_glob_matching(running_harness, entity_id, expected, use_attribute=False)
 
 
 @pytest.mark.parametrize(("entity_id", "expected"), GLOB_CASES)
 async def test_attribute_change_handles_globs(
-    hassette_with_bus: "HassetteHarness", entity_id: str, expected: str | set[str]
+    running_harness: "HassetteHarness", entity_id: str, expected: str | set[str]
 ) -> None:
     """Bus matches attribute change topics with glob patterns correctly."""
-    await assert_glob_matching(hassette_with_bus, entity_id, expected, use_attribute=True)
+    await assert_glob_matching(running_harness, entity_id, expected, use_attribute=True)
 
 
-async def test_listener_registration_spawns_background_task(hassette_with_bus: "HassetteHarness") -> None:
+async def test_listener_registration_spawns_background_task(running_harness: "HassetteHarness") -> None:
     """All listeners spawn a background task to persist via executor (#547)."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     bus = hassette.bus
     assert bus is not None
 
@@ -377,9 +377,9 @@ async def test_listener_registration_spawns_background_task(hassette_with_bus: "
     assert listener.db_id > 0
 
 
-async def test_can_subscribe_to_all_state_change_events(hassette_with_bus: "HassetteHarness") -> None:
+async def test_can_subscribe_to_all_state_change_events(running_harness: "HassetteHarness") -> None:
     """Bus can subscribe to all state change events."""
-    hassette = hassette_with_bus
+    hassette = running_harness
 
     expected = {"sensor.kitchen", "light.living_room", "switch.garage"}
     received_entity_ids: list[str] = []
@@ -388,7 +388,7 @@ async def test_can_subscribe_to_all_state_change_events(hassette_with_bus: "Hass
     def handler(event: RawStateChangeEvent) -> None:
         received_entity_ids.append(event.payload.entity_id)
         if set(received_entity_ids) == expected:
-            hassette_with_bus.task_bucket.post_to_loop(events_processed.set)
+            running_harness.task_bucket.post_to_loop(events_processed.set)
 
     await hassette.bus.on_state_change(entity_id="*", handler=handler, name="all_state_changes")
 
@@ -403,13 +403,13 @@ async def test_can_subscribe_to_all_state_change_events(hassette_with_bus: "Hass
     assert actual == expected, f"Expected handler to receive {expected}, got {actual}"
 
 
-async def test_dispatch_calls_executor(hassette_with_bus: "HassetteHarness") -> None:
+async def test_dispatch_calls_executor(running_harness: "HassetteHarness") -> None:
     """_dispatch() delegates to the executor for app-owned listeners (db_id set)."""
-    hassette = hassette_with_bus
+    hassette = running_harness
     event_handled = asyncio.Event()
 
     def handler(_event: AnyEvent) -> None:
-        hassette_with_bus.task_bucket.post_to_loop(event_handled.set)
+        running_harness.task_bucket.post_to_loop(event_handled.set)
 
     await hassette.bus.on(topic="custom.exec_test", handler=handler, name="exec_test")
 
@@ -425,13 +425,13 @@ async def test_dispatch_calls_executor(hassette_with_bus: "HassetteHarness") -> 
     last_invoke_handler(execute)
 
 
-async def test_dispatch_non_app_listener_routes_through_executor(hassette_with_bus: "HassetteHarness") -> None:
+async def test_dispatch_non_app_listener_routes_through_executor(running_harness: "HassetteHarness") -> None:
     """All listeners (including those with no app_key) route through CommandExecutor.
 
     Since the registration gate was removed (#547), all listeners are DB-registered
     regardless of app_key, so listener_id is set.
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     event_handled = asyncio.Event()
 
     def handler(_event: AnyEvent) -> None:
@@ -444,13 +444,13 @@ async def test_dispatch_non_app_listener_routes_through_executor(hassette_with_b
     assert last_invoke_handler(execute).listener_id is not None
 
 
-async def test_dispatch_handler_exception_routed_through_executor(hassette_with_bus: "HassetteHarness") -> None:
+async def test_dispatch_handler_exception_routed_through_executor(running_harness: "HassetteHarness") -> None:
     """Handler exceptions are captured by CommandExecutor, not propagated or silently dropped.
 
     The unified dispatch path passes all invocations through the executor regardless of
     whether the listener has been registered (db_id set or not).
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     error_raised = asyncio.Event()
 
     def failing_handler(_event: AnyEvent) -> None:
@@ -465,13 +465,13 @@ async def test_dispatch_handler_exception_routed_through_executor(hassette_with_
     last_invoke_handler(execute)
 
 
-async def test_debounced_dispatch_coalesces_events_through_executor(hassette_with_bus: "HassetteHarness") -> None:
+async def test_debounced_dispatch_coalesces_events_through_executor(running_harness: "HassetteHarness") -> None:
     """Debounced app-owned listener coalesces rapid events and routes through CommandExecutor.
 
     This tests the full pipeline: _dispatch -> HandlerInvoker.dispatch -> rate_limiter.call ->
     debounce delay -> Delivery.invoke -> CommandExecutor.execute(InvokeHandler).
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     event_handled = asyncio.Event()
 
     def handler(_event: AnyEvent) -> None:
@@ -489,13 +489,13 @@ async def test_debounced_dispatch_coalesces_events_through_executor(hassette_wit
     assert last_invoke_handler(execute).listener_id is not None
 
 
-async def test_throttled_dispatch_drops_events_through_executor(hassette_with_bus: "HassetteHarness") -> None:
+async def test_throttled_dispatch_drops_events_through_executor(running_harness: "HassetteHarness") -> None:
     """Throttled app-owned listener fires once and drops subsequent events within the window.
 
     This tests the full pipeline: _dispatch -> HandlerInvoker.dispatch -> rate_limiter.call ->
     throttle check -> Delivery.invoke -> CommandExecutor.execute(InvokeHandler).
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     event_handled = asyncio.Event()
 
     def handler(_event: AnyEvent) -> None:
@@ -513,14 +513,14 @@ async def test_throttled_dispatch_drops_events_through_executor(hassette_with_bu
     assert last_invoke_handler(execute).listener_id is not None
 
 
-async def test_internal_dispatch_with_debounce_coalesces_events(hassette_with_bus: "HassetteHarness") -> None:
+async def test_internal_dispatch_with_debounce_coalesces_events(running_harness: "HassetteHarness") -> None:
     """Non-app listener (db_id=None) with debounce coalesces rapid events.
 
     The unified dispatch path routes all listeners through CommandExecutor, so execute() IS
     called once (for the coalesced event). The debounce behavior is unchanged — only one
     handler invocation fires regardless of how many rapid events arrive.
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     call_count = 0
     event_handled = asyncio.Event()
 
@@ -542,14 +542,14 @@ async def test_internal_dispatch_with_debounce_coalesces_events(hassette_with_bu
     execute.assert_called_once()
 
 
-async def test_internal_dispatch_with_throttle_drops_events(hassette_with_bus: "HassetteHarness") -> None:
+async def test_internal_dispatch_with_throttle_drops_events(running_harness: "HassetteHarness") -> None:
     """Non-app listener (db_id=None) with throttle fires once and drops subsequent events.
 
     The unified dispatch path routes all listeners through CommandExecutor, so execute() IS
     called for the one event that passes the throttle. Subsequent events are dropped by the
     throttle before reaching the executor.
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     call_count = 0
     event_handled = asyncio.Event()
 
@@ -571,7 +571,7 @@ async def test_internal_dispatch_with_throttle_drops_events(hassette_with_bus: "
 
 
 async def test_internal_dispatch_with_debounce_routes_through_executor(
-    hassette_with_bus: "HassetteHarness",
+    running_harness: "HassetteHarness",
 ) -> None:
     """Debounced non-app handler exceptions are captured by CommandExecutor.
 
@@ -579,7 +579,7 @@ async def test_internal_dispatch_with_debounce_routes_through_executor(
     handler invocation are recorded as execution records (status='error') by the executor,
     not logged by a silent error-absorbing wrapper.
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     error_raised = asyncio.Event()
 
     def failing_handler(_event: AnyEvent) -> None:
@@ -598,12 +598,12 @@ async def test_internal_dispatch_with_debounce_routes_through_executor(
     execute.assert_called_once()
 
 
-async def test_cancel_during_debounce_prevents_handler_fire(hassette_with_bus: "HassetteHarness") -> None:
+async def test_cancel_during_debounce_prevents_handler_fire(running_harness: "HassetteHarness") -> None:
     """Cancelling a rate limiter during the debounce sleep window prevents the handler from firing.
 
     Uses the asyncio.Event gate pattern from regression-test-patterns.md.
     """
-    hassette = hassette_with_bus
+    hassette = running_harness
     handler_fired = False
 
     def handler(_event: AnyEvent) -> None:

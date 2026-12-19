@@ -217,7 +217,6 @@ def bus_service_on(db_svc: DatabaseService, sync_executor: SyncExecutor) -> BusS
     hassette = make_mock_hassette(sealed=False)
     hassette.sync_executor = sync_executor
     hassette.database_service = db_svc
-    hassette.try_database_service.return_value = db_svc
     service, _ = make_bus_service_with_mock_executor(hassette)
     service.task_bucket = make_task_bucket()
     return service

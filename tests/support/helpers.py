@@ -6,7 +6,7 @@ import pkgutil
 import socket
 import textwrap
 from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager, contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager
 from io import StringIO
 from logging import WARNING, Logger, getLogger
 from pathlib import Path
@@ -595,13 +595,8 @@ def make_delivery(
 
 
 async def cleanup_hassette_streams(instance: Hassette) -> None:
-    """Close the event streams in test teardown, tolerating a half-wired instance.
-
-    Swallows the not-wired error an unwired root raises; the close itself is idempotent and a no-op
-    on unopened streams.
-    """
-    with suppress(Exception):
-        await instance.event_stream_service.close_streams()
+    """Close the event streams in test teardown; the close is idempotent and a no-op on unopened streams."""
+    await instance.event_stream_service.close_streams()
 
 
 def fill_event_channel(instance: Hassette) -> None:
@@ -772,5 +767,5 @@ def use_instance_clock(clock: Clock) -> Iterator[None]:
     For unit tests of code that resolves the clock or timezone through ``hassette.utils.date_utils`` without a
     harness.
     """
-    with context.use(context.HASSETTE_INSTANCE, SimpleNamespace(clock=clock)):  # pyright: ignore[reportArgumentType]
+    with context.use_hassette(lambda: SimpleNamespace(clock=clock)):  # pyright: ignore[reportArgumentType]
         yield

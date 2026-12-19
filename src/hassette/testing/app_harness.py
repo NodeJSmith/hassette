@@ -30,7 +30,6 @@ import pydantic
 from pydantic import BaseModel
 from whenever import Instant, ZonedDateTime
 
-from hassette import context
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.app.utils import get_app_config_class
@@ -54,7 +53,6 @@ from hassette.testing.config import make_test_config
 from hassette.testing.recording_api import RECORD_TYPE_TO_DOMAIN, RecordingApi
 
 if TYPE_CHECKING:
-    from hassette import Hassette
     from hassette.events import HassStateDict
 
 LOGGER = getLogger(__name__)
@@ -216,10 +214,10 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     itself. Framework services' failures are logged, never raised.
 
     Note:
-        Holds no shared mutable state. Each harness synthesizes its own manifest
-        and passes it to the app constructor, so concurrent harnesses for the same
-        App class are independent — safe for sequential tests, xdist workers, and
-        concurrent use via asyncio.gather.
+        Holds no shared app state, so it is safe for sequential tests and across xdist workers.
+        Harnesses that overlap in one process (as under ``asyncio.gather``) share the most recently
+        started root, so free-function time reads such as ``date_utils.now()`` see that harness's
+        clock. See docs/pages/testing/concurrency.md ("Time Control and Concurrency").
     """
 
     def __init__(
@@ -297,37 +295,16 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
         app_config_cls = get_app_config_class(self._app_cls)
 
-        # skip_global_set=True: the ContextVar is set below via context.use() so its reset is always registered.
-        harness = (
-            HassetteHarness(
-                hassette_config,
-                clock=ManualClock(self._start, tz=hassette_config.timezone),
-                skip_global_set=True,
-            )
-            .with_bus()
-            .with_scheduler()
-            .with_state_proxy()
-            .with_state_registry()
-            .with_integration()
+        harness = HassetteHarness(
+            hassette_config,
+            clock=ManualClock(self._start, tz=hassette_config.timezone),
+            failure_sink=self._collect_failure,
         )
         self._harness = harness
-        harness.hassette.failure_sink = self._collect_failure
 
-        # Set the global hassette ContextVar before anything starts, so serve(), its dispatches and every
-        # timestamp parsed at startup resolve this instance's clock and timezone. Entered before stop() is
-        # registered, so the reset unwinds after stop() and teardown still resolves the instance.
-        # context.use(), not set_global_hassette(): the latter returns None when the same instance is already
-        # set (e.g., nested harnesses), which would silently skip the reset; context.use() always sets and
-        # always registers the reset.
-        exit_stack.enter_context(
-            context.use(context.HASSETTE_INSTANCE, cast("Hassette", harness.hassette))  # pyright: ignore[reportArgumentType]
-        )
-
-        # stop() is registered before start() so a start that fails
-        # partway (e.g. a readiness timeout) still restores the task factory and
-        # watchdog it already changed — stop() tolerates a partially started harness.
-        exit_stack.push_async_callback(harness.stop)
+        # A start that fails partway unwinds itself, so stop() is registered only once the harness is running.
         await harness.start()
+        exit_stack.push_async_callback(harness.stop)
 
         # synthesize_manifest is a pure function of its arguments and make_hermetic_config validates
         # only the config_dict it is given. Neither mutates the App class, so each harness owns its
@@ -338,7 +315,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         # The manifest is passed per instance, so its app_key is authoritative for
         # the test and no class-level attribute is touched.
         app = self._app_cls(
-            hassette=harness.hassette,  # pyright: ignore[reportArgumentType]
+            hassette=harness.hassette,
             app_config=validated_config,
             app_key=manifest.app_key,
             app_manifest=manifest,
@@ -350,7 +327,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
         # Attach the app as a child of the harness Hassette
         harness.hassette.children.append(app)
-        app.parent = harness.hassette  # pyright: ignore[reportAttributeAccessIssue]
+        app.parent = harness.hassette
 
         self._app = app
 

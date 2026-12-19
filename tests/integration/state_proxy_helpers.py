@@ -27,8 +27,7 @@ def build_state_proxy(*, poll: bool = False) -> StateProxy:
     hassette.send_event = AsyncMock()
     hassette.api = Mock()
     hassette.api.get_states_raw = AsyncMock(return_value=[])
-    hassette._websocket_service = Mock()
-    hassette.websocket_service = hassette._websocket_service
+    hassette.websocket_service = Mock()
     configure_ready_websocket_mock(hassette.websocket_service, generation=1)
     proxy_cls = StateProxy if poll else HarnessStateProxy
     proxy = proxy_cls(hassette, parent=hassette)

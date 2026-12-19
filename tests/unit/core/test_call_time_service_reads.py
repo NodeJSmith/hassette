@@ -18,6 +18,7 @@ from hassette.core.command_executor import CommandExecutor
 from hassette.core.core import Hassette
 from hassette.core.event_stream_service import ChannelState, EventStreamService
 from hassette.core.telemetry.repository import TelemetryRepository
+from hassette.exceptions import RootNotCurrentError
 from hassette.scheduler.scheduler import Scheduler
 from tests.support.factories import make_hassette_event
 from tests.support.helpers import cleanup_hassette_streams
@@ -25,17 +26,16 @@ from tests.support.helpers import cleanup_hassette_streams
 
 class TestBuildingReadsNoService:
     @pytest.mark.parametrize("resource_cls", [Api, Bus, Scheduler, CommandExecutor])
-    def test_resource_builds_on_an_unwired_root(self, test_config: HassetteConfig, resource_cls: type) -> None:
-        """Every service slot is unwired, so reading one at construction would raise."""
+    def test_resource_builds_on_a_fresh_root(self, test_config: HassetteConfig, resource_cls: type) -> None:
+        """A resource builds on a freshly built root without reading any service at construction."""
         hassette = Hassette(test_config)
         resource_cls(hassette, parent=hassette)
 
-    def test_api_write_recorder_builds_on_an_unwired_root(self, test_config: HassetteConfig) -> None:
+    def test_api_write_recorder_builds_on_a_fresh_root(self, test_config: HassetteConfig) -> None:
         ApiWriteRecorder(Hassette(test_config))
 
-    async def test_wiring_allocates_no_streams(self, test_config: HassetteConfig) -> None:
+    async def test_building_allocates_no_streams(self, test_config: HassetteConfig) -> None:
         hassette = Hassette(test_config)
-        hassette.wire_services()
         stream_service = hassette.event_stream_service
         assert stream_service._streams is None
         assert stream_service.channel_state is ChannelState.UNOPENED
@@ -46,7 +46,6 @@ class TestOpeningStreams:
     async def test_second_open_raises(self, test_config: HassetteConfig) -> None:
         """The channel is single-use: a second open would replace the pair a bus may be draining."""
         hassette = Hassette(test_config)
-        hassette.wire_services()
         hassette.event_stream_service.open_streams()
         try:
             with pytest.raises(RuntimeError, match="already opened"):
@@ -71,24 +70,19 @@ class TestOpeningStreams:
         await service.close_streams()
         assert service.channel_state is ChannelState.CLOSED
 
-    async def test_run_forever_opens_streams_before_reading_any_service(self, test_config: HassetteConfig) -> None:
-        """A failure reading the executor, ``run_forever()``'s first service read, finds the streams already open."""
+    async def test_run_forever_refuses_a_root_that_is_not_current(self, test_config: HassetteConfig) -> None:
+        """The current-root check comes first, so a refused run opens no streams (spec 179 D5)."""
         hassette = Hassette(test_config)
-        hassette.wire_services()
-        hassette._command_executor = None  # the read right after the open raises
-        try:
-            with pytest.raises(RuntimeError, match="CommandExecutor"):
-                await hassette.run_forever()
-            assert hassette.event_stream_service.channel_state is ChannelState.OPEN
-        finally:
-            await cleanup_hassette_streams(hassette)
+
+        with pytest.raises(RootNotCurrentError, match="no root is current"):
+            await hassette.run_forever()
+        assert hassette.event_stream_service.channel_state is ChannelState.UNOPENED
 
 
 class TestSendBeforeOpen:
     async def test_send_before_open_is_dropped(self, test_config: HassetteConfig) -> None:
         """Dropped like a send after the close: forwarding it to the unopened service would raise."""
         hassette = Hassette(test_config)
-        hassette.wire_services()
 
         await hassette.send_event(make_hassette_event())
 

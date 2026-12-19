@@ -42,7 +42,7 @@ class ApiEntityDataMixin:
     logger: "logging.Logger"
 
     if typing.TYPE_CHECKING:
-
+        # dup-ignore-start: overrides and stubs must repeat Api.rest_request's signature
         async def rest_request(
             self,
             method: str,
@@ -52,6 +52,7 @@ class ApiEntityDataMixin:
             suppress_error_message: bool = False,
             **kwargs: Any,
         ) -> aiohttp.ClientResponse:
+            # dup-ignore-end
             """Type-checking stub for :meth:`Api.rest_request`, which sends a REST request to Home Assistant."""
             ...
 
@@ -375,9 +376,9 @@ class ApiEntityDataMixin:
             except EntityNotFoundError:
                 return post_with({})
 
-        proxy = self.hassette.try_state_proxy()
-        freshness = proxy.cache_freshness if proxy is not None else None
-        cached = proxy.get_fresh_state(entity_id) if proxy is not None else None
+        proxy = self.hassette.state_proxy
+        freshness = proxy.cache_freshness
+        cached = proxy.get_fresh_state(entity_id)
         # The write records what the caller asked for; the request sends the merged attributes.
         write = ApiWrite(
             kind="set_state",
@@ -390,11 +391,10 @@ class ApiEntityDataMixin:
         # arrived, and a stale cache may lack attributes that changed while the connection was down.
         # Mark the entity before sending, after the lookup above: a write that raises with an unknown outcome may
         # still have applied, and the next set_state must not merge from a cache that hasn't seen it.
-        sent = proxy.note_write_sent(entity_id) if proxy is not None else None
+        sent = proxy.note_write_sent(entity_id)
         reply = await self.send_write(write, prepare=None if cached is not None else read_then_post)
 
-        if proxy is not None and sent is not None:
-            proxy.note_own_write(entity_id, reply, sent)
+        proxy.note_own_write(entity_id, reply, sent)
         self.logger.debug(
             "set_state wrote %s",
             entity_id,
@@ -492,9 +492,8 @@ class ApiEntityDataMixin:
         """
         # A delete is a write like set_state: mark the entity first, so an event for an earlier write that lands
         # after the eviction below can't put the deleted entity's attributes back in front of a later set_state.
-        proxy = self.hassette.try_state_proxy()
-        if proxy is not None:
-            proxy.note_write_sent(entity_id)
+        proxy = self.hassette.state_proxy
+        proxy.note_write_sent(entity_id)
         response = await self.send_write(
             ApiWrite(
                 kind="delete_entity",
@@ -507,8 +506,7 @@ class ApiEntityDataMixin:
         if response.status != HTTPStatus.NO_CONTENT:
             raise RuntimeError(f"Failed to delete entity {entity_id}: {response.status} - {response.reason}")
         # Drop it from the state cache now, so a set_state that recreates it doesn't merge the deleted attributes.
-        if proxy is not None:
-            await proxy.evict_deleted_entity(entity_id)
+        await proxy.evict_deleted_entity(entity_id)
 
 
 def state_path(entity_id: str) -> str:

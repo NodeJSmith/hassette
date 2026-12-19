@@ -1,7 +1,6 @@
 """Shared fixtures for bus integration tests."""
 
 import asyncio
-import typing
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -9,7 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from hassette.bus import duration_timer
-from hassette.resources.lifecycle import mark_ready
 from hassette.testing import HassetteHarness
 
 if TYPE_CHECKING:
@@ -34,19 +32,12 @@ REMAINING_FIRE_TIMEOUT = 4.0  # wait for the timer to fire after the remaining ~
 
 @pytest.fixture
 async def bus_harness(test_config) -> AsyncIterator[tuple[HassetteHarness, "Hassette", "Bus"]]:
-    """Fresh harness with bus + state_proxy for bus integration tests.
-
-    Marks the state proxy ready. State is seeded via harness.seed_state().
-    The api mock returns an empty state list so load_cache succeeds without HTTP.
-    """
-    harness = HassetteHarness(test_config, skip_global_set=False)
-    harness.with_bus().with_scheduler().with_state_proxy().with_state_registry()
+    """A fresh started harness for bus integration tests; seed state with ``harness.seed_state()``."""
+    harness = HassetteHarness(test_config)
 
     await harness.start()
 
-    mark_ready(harness.state_proxy, reason="bus_harness: mark ready for test")
-
-    hassette = typing.cast("Hassette", harness.hassette)
+    hassette = harness.hassette
     bus = harness.bus
 
     try:

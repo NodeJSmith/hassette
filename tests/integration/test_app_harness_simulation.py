@@ -220,24 +220,9 @@ async def test_once_resolves_against_the_registration_time():
         assert job.next_run == ZonedDateTime(2026, 4, 7, 5, 0, tz=CHICAGO)
 
 
-async def test_concurrent_harnesses_each_see_their_own_clock():
-    """Each harness resolves its own instance's clock (#1342)."""
-    other_start = Instant.from_utc(2030, 1, 1, 0, 0)
-    seen: dict[str, Instant] = {}
-
-    async def run(name: str, start: Instant) -> None:
-        async with AppTestHarness(SimTestApp, config={"instance_name": name}, start=start):
-            await asyncio.sleep(0)
-            seen[name] = date_utils.now().to_instant()
-
-    await asyncio.gather(run("a", START), run("b", other_start))
-
-    assert seen == {"a": START, "b": other_start}
-
-
 async def test_advancing_a_system_clock_raises(tmp_path):
     """A harness on wall time can't be advanced."""
-    async with HassetteHarness(make_test_config(data_dir=tmp_path), clock=Clock()).with_scheduler() as harness:
+    async with HassetteHarness(make_test_config(data_dir=tmp_path), clock=Clock()) as harness:
         with pytest.raises(TypeError, match="ManualClock"):
             await harness.advance_time(seconds=1)
 

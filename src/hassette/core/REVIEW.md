@@ -1,11 +1,17 @@
 # REVIEW.md — core/
 
 ## Constructor-Injection Ordering
-`wire_services()` in `src/hassette/core/core.py` constructs all children before
-`topological_sort()` determines init order, so `depends_on` ordering is handled
+`Hassette.__init__` in `src/hassette/core/core.py` constructs all children before
+`topological_levels()` determines the startup waves, so `depends_on` ordering is handled
 automatically. But some children receive constructor-injected instances (e.g.
 `executor=self._command_executor`). When a new child is added that takes an
-injected instance, is that instance constructed before the child that receives it?
+injected instance, is that instance constructed before the child that receives it? Does the receiver
+declare the injected service in `depends_on` only when it needs it started first or running until its own
+stop, never just because it holds the object?
+
+## Test Doubles
+A new service that does outside I/O (network, files, a port) starts in every `HassetteHarness` root. Does it
+get a factory method on `Hassette` (`_build_*`) and a double in `src/hassette/testing/_harness_resources.py`?
 
 ## Bootstrap Latch Semantics
 `AppBootstrapCoordinator` in `src/hassette/core/app_bootstrap_coordinator.py` opens

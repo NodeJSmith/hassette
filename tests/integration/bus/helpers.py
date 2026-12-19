@@ -249,7 +249,7 @@ async def send_through_mock_executor(
     """Reset the bus executor mock, send events on ``topic``, and wait for dispatch.
 
     Returns the executor's ``execute`` mock for the caller's assertions. The ``reset_mock()`` runs
-    after the caller registers its listener and before any event is sent: ``hassette_with_bus`` is
+    after the caller registers its listener and before any event is sent: ``running_harness`` is
     module-scoped, so without it ``execute`` would still carry calls from earlier tests in the file.
 
     Sends one event, or ``BURST_PAYLOADS`` back to back when ``burst`` is set (debounce/throttle

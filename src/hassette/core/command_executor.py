@@ -7,8 +7,8 @@ import traceback
 import typing
 from collections.abc import Awaitable, Callable
 from contextvars import Token
-from dataclasses import asdict, dataclass, fields
-from typing import ClassVar, Literal
+from dataclasses import asdict, fields
+from typing import ClassVar
 
 import structlog.contextvars
 import uuid_utils
@@ -20,7 +20,8 @@ from hassette.context import CURRENT_EXECUTION_ID
 from hassette.core import execution_pipeline, execution_record_builder
 from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.database_service import DatabaseService
-from hassette.core.execution_pipeline import RetryableBatch
+from hassette.core.execution_context import ExecutionContext, ExecutionMarker
+from hassette.core.execution_pipeline import RetryableBatch, count_flush_timeout_drops
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.loop_watchdog import WatchdogEvent
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
@@ -45,66 +46,6 @@ _TIMEOUT_WARN_SUPPRESS_SECS = 60.0
 _TIMEOUT_WARN_CACHE_MAX = 1000
 
 
-@dataclass(frozen=True, kw_only=True)
-class ExecutionContext:
-    """Correlation fields identifying one handler or job execution.
-
-    Built at the call site (``execute_handler``/``execute_job``) and passed whole to
-    ``CommandExecutor.bind_execution_context``, which binds every field as a structlog
-    contextvar. A new correlation field is added here and bound there; callers that don't
-    set it are unaffected. ``unbind_execution_context`` unbinds every field by name.
-
-    An empty ``app_key`` is normalized to ``None`` on construction, so every consumer sees
-    the same value.
-    """
-
-    app_key: str | None
-    instance_name: str | None
-    execution_kind: Literal["handler", "job"] | None = None
-    listener_id: int | None = None
-    job_id: int | None = None
-
-    def __post_init__(self) -> None:
-        if not self.app_key:
-            object.__setattr__(self, "app_key", None)
-
-
-@dataclass(frozen=True)
-class ExecutionMarker:
-    """Immutable snapshot of the execution currently holding the loop thread.
-
-    Published to ``CommandExecutor.current_execution`` via a single atomic attribute
-    assignment so an off-loop watchdog thread can read it without a lock. A separate OS
-    thread cannot read another thread's ``ContextVar``, so the blocking-IO watchdog reads
-    this plain attribute instead of ``CURRENT_EXECUTION_ID``. Frozen (immutable) so a reader
-    can never observe a half-mutated marker — replacement is always a whole-object rebind.
-
-    Single-slot semantics: the marker reflects the most recent ``bind_execution_context``
-    that has not yet been unbound. While the loop thread is *frozen* by a blocking call no
-    interleaving occurs, so the marker usually names the execution that froze it. But a handler
-    that yields (``await``) and is then displaced by another execution leaves a stale marker:
-    the loop is responsive across the ``await``, yet a later synchronous block by the *displacing*
-    execution (or by framework code) makes the single slot name the wrong owner. ``task_id`` guards
-    against this — a reader compares it against the task actually running on the loop during the
-    freeze and refuses to attribute when they differ (see ``LoopWatchdog`` and the Tier 2 guard).
-
-    ``started_at`` is ``time.monotonic()`` (process-wide, readable across threads) for measuring
-    how long the execution has held the loop. ``task_id`` is ``id(asyncio.current_task())`` captured
-    at bind — the identity of the asyncio Task that owns this execution.
-    """
-
-    app_key: str | None
-    instance_name: str | None
-    execution_id: str
-    started_at: float
-    task_id: int | None = None
-    """``id()`` of the owning ``asyncio.Task``, or ``None`` if bound outside a task."""
-    listener_id: int | None = None
-    """Listener row id when the execution is a bus handler, else ``None``."""
-    job_id: int | None = None
-    """Scheduled-job row id when the execution is a job, else ``None``."""
-
-
 class CommandExecutor(Service):
     """Executes handler invocations and scheduled jobs, persisting execution records to SQLite.
 
@@ -113,11 +54,15 @@ class CommandExecutor(Service):
         serve(): drains the write queue in batches until shutdown, then flushes remaining records.
 
     Records are queued immediately after each execution and persisted in batches by serve().
-    On shutdown, flush_queue() persists any remaining records before returning.
+    On shutdown, ``before_shutdown()`` lets serve() see the shutdown and run flush_queue() before the base class
+    cancels it; records still queued when the flush's bound runs out are counted as shutdown drops.
     """
 
     depends_on: ClassVar[list[type[Resource]]] = [DatabaseService]
     required: ClassVar[bool] = True
+    shutdown_hook_timeout_applies: ClassVar[bool] = False
+    """A foundation service: the root's foundation stage bounds its shutdown, so its final flush runs after every
+    submitter has stopped."""
 
     _write_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
     """Bounded queue of execution records pending DB persistence."""
@@ -257,6 +202,28 @@ class CommandExecutor(Service):
                         self.logger.exception(
                             "drain_and_persist failed (timer flush) — records from this batch may be dropped"
                         )
+
+    async def before_shutdown(self) -> None:
+        """Wait for serve() to notice the shutdown and flush the queue, so the base class's cancel finds it done.
+
+        ``Service`` cancels the serve task right after this hook. Without the wait, that cancel lands before serve()
+        gets a loop turn to see ``shutdown_event``, and the final flush never runs. ``asyncio.wait`` doesn't cancel
+        the serve task if this hook's own bound runs out; the base class's cancel does that.
+        """
+        if self._serve_task is not None and not self._serve_task.done():
+            await asyncio.wait([self._serve_task])
+
+    async def on_shutdown(self) -> None:
+        """Count the records the flush didn't reach (its bound ran out) as shutdown drops, and log them."""
+        left = 0
+        while True:
+            try:
+                item = self._write_queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            left += len(item.records) if isinstance(item, RetryableBatch) else 1
+        if left:
+            count_flush_timeout_drops(self, left)
 
     def get_drop_counters(self) -> tuple[int, int, int]:
         """Return (dropped_overflow, dropped_exhausted, dropped_shutdown) counters.
