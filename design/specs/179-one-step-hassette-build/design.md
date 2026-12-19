@@ -1,7 +1,7 @@
 # Design: Build `Hassette` in one step, and have the test harness build a real one
 
 **Date:** 2026-12-19
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4881, #2715
 **Parent:** design/specs/177-resource-construction-model/design.md
@@ -17,9 +17,9 @@ The change:
 - `Hassette.__init__(config, *, clock=None, stream_handler=None)` builds the whole service tree and validates it: duplicate child types, the `depends_on` graph, init waves, and `validate_registries`. It writes no context globals, installs no logging handlers, and runs no startup tasks. Each resource still sets its own logger's level and identity, which is process-global by logger name. Nested roots (a harness inside a harness) share those loggers, so the inner root's levels persist after it stops; that is accepted (re-challenge Finding 11), since restoring them would mean per-logger save and restore in every resource, for log noise only. `wire_services()` and its "must be called first" guard in `run_forever()` are removed; `run_forever()` instead checks that the instance slot names this root (D5). Every service slot is non-optional. `service_not_wired_error` and every not-wired guard are deleted, and so is `should_skip_dependency_check` (production always returned `False`). The two private `_runtime_query_service` reads (`src/hassette/core/integration_service.py`, `src/hassette/core/app_lifecycle_instances.py`) become public `runtime_query_service` reads with no `None` check.
 - `create_core` becomes a context manager in `src/hassette/server.py`. On enter, in this order:
   1. the config checks (`require_token`, `ensure_directories`);
-  2. basic logging, whose handler goes to the constructor;
-  3. the startup banner;
-  4. the second-instance guard;
+  2. the second-instance guard;
+  3. basic logging, whose handler goes to the constructor;
+  4. the startup banner;
   5. the startup tasks run, with no root current (nothing they run reads a global: manifest validation parses no `AppConfig`, and the precheck only imports app modules);
   6. the root is constructed;
   7. the instance slot is set.
@@ -160,7 +160,7 @@ The three gaps differ. `BusService` and `SchedulerService` submit every command 
 | Restore code left | Shared, needs compare-and-restore for interleaved roots | Two copies | None | None |
 | Interleaved or nested roots on one loop | Safe only with compare-and-restore | Harness copy safe | Unsafe: the slot's lifetime differs from the root's (re-challenge Findings 3, 7, 8) | Safe: the hooks name no root |
 | Tasks created after a root's shutdown | Plain (restored) | Plain (restored) | Routed into the stopped root's bucket with a late-arrival WARNING until the globals layer exits | Plain unless their context names a bucket |
-| An embedder's loop after the root stops | Restored | Restored | Its task factory is lost | Its task factory is chained and still called |
+| An embedder's loop after the root stops | Restored | Restored | Its task factory is lost | Its task factory is chained and still called for tasks created outside a bucket context; bucket tasks are built as plain `asyncio.Task`, as on main |
 | A no-context task's unretrieved failure | Root's failure channel | Root's failure channel | Root's failure channel | asyncio's log (or the previous handler); not in telemetry |
 | Production change | One extracted method pair | None | Hooks read at call time; no restore | Fallback admission deleted; hooks take no root; no restore |
 | What peers do | HA binds the loop in the root's constructor | none known | HA's runner sets its exception handler once and never restores it | HA installs no task factory and sets its handler once; its tasks are tracked by creation through `hass`, as hassette's are through `spawn()` and bucket context |
@@ -168,7 +168,7 @@ The three gaps differ. `BusService` and `SchedulerService` submit every command 
 **Recommendation:** D, because it deletes the reason the hooks need a target instead of managing that target's lifetime. Hassette's own work always runs in a bucket context, so the fallback only ever caught tasks that aren't hassette's, and HA tracks nothing beyond what it creates.
 **Pick A instead if** you want the loop left exactly as found when the root stops, at the cost of compare-and-restore in the shared path. **Pick B instead if** you want this PR's production diff limited to construction. **Pick C instead if** a per-loop registry of running roots, keeping the fallback, is worth its state.
 **Reversibility:** easy
-**Ratified:** Chose D (root-agnostic hooks: the factory admits only tasks whose context names a bucket and chains the factory installed before it, the handler reports only tasks with an owning bucket, both installed once per loop behind a marker and never removed, the root-fallback admission deleted, plus a shared `Hassette` method that records the loop and thread id) over A, B and C. A was ratified first, then C after the sketch challenge (Finding 5) showed a shared restore needs compare-and-restore for interleaved roots. The re-challenge (Finding 1, converging Findings 3, 7, 8 and 9) showed that C's call-time lookup through D5's slot follows the globals' lifetime, not the running root's, so D removes the lookup instead of guarding it, over a per-loop registry of running roots. The cost: an unretrieved failure in a task with no bucket context (pytest's, an embedder's, or one created from `run_forever`'s top-level body) goes to asyncio's log or the previous handler rather than hassette's failure channel and telemetry, and such tasks aren't cancelled at root shutdown.
+**Ratified:** Chose D (root-agnostic hooks: the factory admits only tasks whose context names a bucket and chains the factory installed before it for tasks created outside a bucket context, the handler reports only tasks with an owning bucket, both installed once per loop behind a marker and never removed, the root-fallback admission deleted, plus a shared `Hassette` method that records the loop and thread id) over A, B and C. A was ratified first, then C after the sketch challenge (Finding 5) showed a shared restore needs compare-and-restore for interleaved roots. The re-challenge (Finding 1, converging Findings 3, 7, 8 and 9) showed that C's call-time lookup through D5's slot follows the globals' lifetime, not the running root's, so D removes the lookup instead of guarding it, over a per-loop registry of running roots. The cost: an unretrieved failure in a task with no bucket context (pytest's, an embedder's, or one created from `run_forever`'s top-level body) goes to asyncio's log or the previous handler rather than hassette's failure channel and telemetry, and such tasks aren't cancelled at root shutdown.
 
 ### D5: Do the root globals stay ContextVars? (supersedes part of parent D2)
 
@@ -219,7 +219,7 @@ The readers are few: `date_utils.active_tz()` (the instance's clock), `Hassette.
 - [x] Raw task creation in `src/` (`asyncio.create_task`, `ensure_future`, `loop.create_task`; 24 sites today) audited for D4: each runs inside a bucket context, or is awaited by its creator. Any that is neither moves to `spawn()`, and the audit result is recorded under the calls below.
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - Executor flush cap `EXECUTOR_FLUSH_TIMEOUT_SECONDS = 5.0` (`src/hassette/config/models.py`), added to `FOUNDATION_SHUTDOWN_BUDGET_SECONDS` (now 25 s): it matches `SHUTDOWN_DRAIN_TIMEOUT_SECONDS`, the database drain that persists what the flush hands it. The flush step's deadline is the earlier of the stage deadline and the cap.
@@ -241,4 +241,6 @@ The readers are few: `date_utils.active_tz()` (the instance's clock), `Hassette.
 - `test_concurrent_harnesses_each_see_their_own_clock` (#1342's per-task clock isolation, two `AppTestHarness` under `asyncio.gather`) is deleted: two live roots at once are unsupported under D5's single slot, and that test is exactly that case. Sequential and nested harnesses still each see their own clock.
 - D5's slot is held as a list of active roots (the last is current) rather than one value with each block saving its predecessor. Each `use_hassette()` exit removes its own root, so overlapping roots that exit out of order (the #567 concurrent `AppTestHarness` tests under `asyncio.gather`) no longer leave a stopped root current for every later test on the worker; `nox -s dev`'s `--dist loadscope` order surfaced exactly that leak. It drops one of D5's two accepted limitations at no cost to the other: while roots overlap, all of them still read the newest as current. A root autouse fixture (`_no_leaked_current_root`, `tests/conftest.py`) fails any test that leaves a different root current than it found.
 - The executor's final flush is an explicit shutdown step (ship-time challenge Finding 1): `CommandExecutor.before_shutdown()` waits for `serve()` to see `shutdown_event` and run `flush_queue()`, so `Service`'s cancel of the serve task no longer lands first and loses the queue (a probe through the production `shutdown()` path persisted 0 of 3 queued records before the fix). `on_shutdown()` counts whatever the flush's bound left queued as shutdown drops, logged at ERROR, so the session finalize reports them. The race predates this branch; it mattered here because the foundation stage exists for that flush.
+- `create_core` runs the second-instance guard before basic logging, not after the banner (ship-time challenge Finding 10): `enable_basic_logging` replaces the `hassette` logger's handlers, so a refused second call made after it would have clobbered the live root's logging. Unit tests in `tests/unit/core/test_server.py` pin the refusal (logging untouched), startup tasks seeing no current root, and no root left current when the build or the block raises.
+- An embedder's previously installed task factory sees only tasks created outside a bucket context (ship-time challenge Finding 14, accepted as KI-001): bucket tasks are built directly as `asyncio.Task` and admitted to their bucket, as on main. D4's table row and Ratified text now say so.
 - The system suite's `startup_context` builds its root through `create_core`, so system tests run the production startup tasks (manifest validation, `.env` loading, the app precheck) that `wire_services()` used to run. Integration tests that build a bare root (`running_bare_hassette`, the state-sync-before-apps test) call `config.set_validated_app_manifests()` before building, as the harness does.
