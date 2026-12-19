@@ -318,7 +318,7 @@ class Bus(Resource):
                 )
                 # Pop first so _on_listener_removed skips its spawned removed_at write; the caller awaits it instead.
                 self._registered_listeners.pop(natural_key)
-                self.bus_service.remove_listener(existing)
+                self.hassette.bus_service.remove_listener(existing)
             elif if_exists == "skip" and existing.config_matches(listener):
                 return existing
             elif if_exists == "skip":
