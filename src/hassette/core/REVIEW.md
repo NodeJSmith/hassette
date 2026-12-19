@@ -26,8 +26,9 @@ send first, or add an `await` ahead of the report? Does anything on the path fro
 Only `BusService` knows whether the event channel is still drained: its drain loop closes the streams
 on every exit, and `Hassette._fail_startup()` asks it via `close_streams_unless_draining()`. Does new
 code close the streams, or decide whether to, from the bus's status, `stop_requested()`, or another
-stand-in for "is the bus draining"? Does a new direct `EventStreamService.send_event()` caller handle
-`ClosedResourceError`/`BrokenResourceError` the way `Hassette.send_event()` does, and count the send
+stand-in for "is the bus draining"? The channel opens only when the root runs (`Hassette.run_forever()`
+calls `open_streams()`), so does a new direct `EventStreamService.send_event()` caller check
+`channel_state` first and handle `ClosedResourceError`/`BrokenResourceError` the way `Hassette.send_event()` does, and count the send
 with the bus's `DispatchTracker.inbound_started(event)` (`src/hassette/core/dispatch_tracker.py`) so `await_dispatch_idle()`
 waits for it? When such a send raises, does it finish the count only after winning `claim_inbound()`,
 since anyio can raise `CancelledError` for a send it already queued?
