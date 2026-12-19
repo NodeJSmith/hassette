@@ -64,6 +64,12 @@ class EventStreamService(Resource):
         buffer_size = self.hassette.config.hassette_event_buffer_size
         self._streams = create_memory_object_stream["AnyEvent"](buffer_size)
 
+    def require_open_streams(self) -> "tuple[MemoryObjectSendStream[AnyEvent], MemoryObjectReceiveStream[AnyEvent]]":
+        """The opened stream pair. Raises ``RuntimeError`` if the streams haven't been opened."""
+        if self._streams is None:
+            raise RuntimeError(f"{type(self).__name__}: event streams are not open; call open_streams() first")
+        return self._streams
+
     @property
     def receive_stream(self) -> "MemoryObjectReceiveStream[AnyEvent]":
         """The receive end of the event stream, for BusService to clone.
@@ -71,9 +77,7 @@ class EventStreamService(Resource):
         Raises:
             RuntimeError: The streams haven't been opened.
         """
-        if self._streams is None:
-            raise RuntimeError(f"{type(self).__name__}: event streams are not open; call open_streams() first")
-        _, receive = self._streams
+        _, receive = self.require_open_streams()
         return receive
 
     @property
@@ -99,9 +103,7 @@ class EventStreamService(Resource):
             ClosedResourceError: The streams are already closed.
             BrokenResourceError: The streams closed while this send waited on a full channel.
         """
-        if self._streams is None:
-            raise RuntimeError(f"{type(self).__name__}: event streams are not open; call open_streams() first")
-        send, _ = self._streams
+        send, _ = self.require_open_streams()
         await send.send(event)
 
     async def close_streams(self) -> None:

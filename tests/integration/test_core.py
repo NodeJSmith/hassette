@@ -97,15 +97,12 @@ async def test_event_streams_closed_reflects_state(opened_hassette: Hassette) ->
     """event_streams_closed mirrors the underlying stream lifecycle."""
     assert opened_hassette.event_streams_closed is False, "Streams should start open"
     await opened_hassette.event_stream_service.close_streams()
-    await asyncio.sleep(0)  # allow state to propagate
     assert opened_hassette.event_streams_closed is True, "Streams should close after aclose"
 
 
 async def test_send_blocked_on_full_channel_is_dropped_when_the_channel_closes(opened_hassette: Hassette) -> None:
     """A send waiting on a full channel returns, dropping its event, once the channel closes."""
-    streams = opened_hassette.event_stream_service._streams  # coordinator-internal: blocked-send count
-    assert streams is not None
-    send_stream, _ = streams
+    send_stream, _ = opened_hassette.event_stream_service.require_open_streams()  # for the blocked-send count
     fill_event_channel(opened_hassette)
     blocked_send = asyncio.create_task(opened_hassette.send_event(make_hassette_event()))
     await wait_for(lambda: send_stream.statistics().tasks_waiting_send == 1, desc="send blocked on full channel")

@@ -58,7 +58,7 @@ def bus(hassette_with_bus: "HassetteHarness") -> "Bus":
     ],
 )
 async def test_on_registers_listener_and_supports_unsubscribe(
-    bus: "Bus", once: bool, debounce: float | None, throttle: float | None
+    bus: "Bus", once: bool, debounce: float | None, throttle: float | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Bus.on wraps handlers, normalises predicates, and wires subscription cleanup."""
 
@@ -67,39 +67,33 @@ async def test_on_registers_listener_and_supports_unsubscribe(
 
     add_listener_mock = AsyncMock()
     remove_listener_mock = Mock()
-    original_service = bus.hassette._bus_service
-    original_remove = bus.remove_listener
-    bus.hassette._bus_service = Mock(add_listener=add_listener_mock)
-    bus.remove_listener = remove_listener_mock
+    monkeypatch.setattr(bus.hassette, "_bus_service", Mock(add_listener=add_listener_mock))
+    monkeypatch.setattr(bus, "remove_listener", remove_listener_mock)
 
-    try:
-        subscription = await bus.on(
-            topic="demo.topic",
-            handler=handler,
-            where=[lambda _: True],
-            kwargs={"suffix": "!"},
-            once=once,
-            debounce=debounce,
-            throttle=throttle,
-            name="demo_topic",
-        )
+    subscription = await bus.on(
+        topic="demo.topic",
+        handler=handler,
+        where=[lambda _: True],
+        kwargs={"suffix": "!"},
+        once=once,
+        debounce=debounce,
+        throttle=throttle,
+        name="demo_topic",
+    )
 
-        assert isinstance(subscription, Subscription)
-        add_listener_mock.assert_called_once()
-        listener = add_listener_mock.call_args.args[0]
+    assert isinstance(subscription, Subscription)
+    add_listener_mock.assert_called_once()
+    listener = add_listener_mock.call_args.args[0]
 
-        assert listener.topic == "demo.topic"
-        assert listener.invoker.orig_handler is handler
-        assert inspect.iscoroutinefunction(listener.invoker.async_handler)
-        assert listener.invoker.kwargs == {"suffix": "!"}
-        assert listener.options.once is once
-        assert isinstance(listener.predicate, AllOf)
+    assert listener.topic == "demo.topic"
+    assert listener.invoker.orig_handler is handler
+    assert inspect.iscoroutinefunction(listener.invoker.async_handler)
+    assert listener.invoker.kwargs == {"suffix": "!"}
+    assert listener.options.once is once
+    assert isinstance(listener.predicate, AllOf)
 
-        subscription.unsubscribe()
-        remove_listener_mock.assert_called_once_with(listener)
-    finally:
-        bus.hassette._bus_service = original_service
-        bus.remove_listener = original_remove
+    subscription.unsubscribe()
+    remove_listener_mock.assert_called_once_with(listener)
 
 
 async def test_on_state_change_builds_predicates(bus: "Bus") -> None:

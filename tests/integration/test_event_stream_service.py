@@ -40,6 +40,7 @@ async def test_send_and_receive(event_stream_service: EventStreamService) -> Non
 
 
 async def test_opened_streams_are_open(event_stream_service: EventStreamService) -> None:
+    """Once opened, the channel reads OPEN until close_streams() ends it."""
     assert event_stream_service.channel_state is ChannelState.OPEN
 
 

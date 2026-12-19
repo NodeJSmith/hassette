@@ -606,9 +606,7 @@ async def cleanup_hassette_streams(instance: Hassette) -> None:
 
 def fill_event_channel(instance: Hassette) -> None:
     """Queue events until the event channel's buffer is full, without waiting for a receiver."""
-    streams = instance.event_stream_service._streams  # coordinator-internal: no public non-blocking send
-    assert streams is not None, "the event streams are not open"
-    send_stream, _ = streams
+    send_stream, _ = instance.event_stream_service.require_open_streams()  # no public non-blocking send
     while True:
         try:
             send_stream.send_nowait(make_hassette_event())

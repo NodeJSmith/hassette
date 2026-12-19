@@ -422,8 +422,9 @@ class Bus(Resource):
     def _spawn_mark_cancelled(self, listener: "Listener") -> None:
         """Spawn ``mark_listener_cancelled`` on the BusService task bucket (outlives this Bus) if ``db_id`` is set."""
         if listener.db_id is not None:
-            self.hassette.bus_service.task_bucket.spawn(
-                self.hassette.bus_service.mark_listener_cancelled(listener.db_id),
+            bus_service = self.hassette.bus_service
+            bus_service.task_bucket.spawn(
+                bus_service.mark_listener_cancelled(listener.db_id),
                 name="bus:mark_listener_cancelled",
             )
 
