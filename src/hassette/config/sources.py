@@ -7,6 +7,7 @@ config's inputs, and anchor relative paths: values from a file are relative to t
 directory, values from the process env and init kwargs to the working directory.
 """
 
+import json
 import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from logging import getLogger
@@ -31,6 +32,7 @@ from hassette.config.classes import (
     is_path_annotation,
     model_annotation,
 )
+from hassette.config.helpers import is_json_object
 from hassette.config.locations import anchored, local_overlay_paths
 from hassette.config.models import AppsConfig
 from hassette.exceptions import ConfigError
@@ -151,8 +153,11 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
     for key, value in data.items():
         info = model.model_fields.get(key)
         if info is None:
-            if model is AppsConfig and isinstance(value, dict):  # [hassette.apps.my_app]
-                out[key] = anchor_paths(AppManifest, value, base)
+            if model is AppsConfig:
+                if isinstance(value, str) and is_json_object(value):  # HASSETTE__APPS__MY_APP='{...}'
+                    value = json.loads(value)
+                if isinstance(value, dict):  # [hassette.apps.my_app]
+                    out[key] = anchor_paths(AppManifest, value, base)
             continue
         if is_path_annotation(info.annotation):
             if value == "":  # unset, as an empty env var is (env_ignore_empty), not Path(".") in the working directory
