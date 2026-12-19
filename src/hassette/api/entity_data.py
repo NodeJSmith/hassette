@@ -26,7 +26,6 @@ if typing.TYPE_CHECKING:
 
     from hassette import Api, Hassette
     from hassette.api.writes import WireRequest, WsRequest
-    from hassette.core.api_resource import ApiResource
     from hassette.events import HassStateDict
     from hassette.exceptions import CommandRejectedError
     from hassette.models.entities import EntityT
@@ -41,7 +40,6 @@ class ApiEntityDataMixin:
     hassette: "Hassette"
     parent: "Resource | None"
     logger: "logging.Logger"
-    _api_service: "ApiResource"
 
     if typing.TYPE_CHECKING:
 
@@ -230,7 +228,7 @@ class ApiEntityDataMixin:
         if "," in entity_id:
             raise ValueError("Entity ID should not contain commas. Use `get_histories` for multiple entities.")
 
-        entries = await self._api_service.get_history_raw(
+        entries = await self.hassette.api_service.get_history_raw(
             entity_id=entity_id,
             start_time=start_time,
             end_time=end_time,
@@ -272,7 +270,7 @@ class ApiEntityDataMixin:
         """
         entity_id = ",".join(entity_ids)
 
-        entries = await self._api_service.get_history_raw(
+        entries = await self.hassette.api_service.get_history_raw(
             entity_id=entity_id,
             start_time=start_time,
             end_time=end_time,

@@ -6,6 +6,8 @@ from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from hassette.commands import ExecuteJob
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_record import ExecutionRecord
@@ -19,8 +21,37 @@ COMMAND_EXECUTOR_CAPACITY_WARN_RATE_LIMIT_SECONDS = 30.0
 TEST_SESSION_ID = 42
 
 
+def repository_double(executor: CommandExecutor) -> MagicMock:
+    """Return this executor's repository double, creating it on first access."""
+    return vars(executor).setdefault("_repository_double", MagicMock())
+
+
+REPOSITORY_DOUBLE = property(repository_double)
+"""Stands in for ``CommandExecutor.repository`` while ``patch_command_executor_repository`` is active."""
+
+
+@pytest.fixture
+def patch_command_executor_repository(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``CommandExecutor.repository`` return one ``MagicMock`` per executor for this test.
+
+    The real property builds a fresh repository per access, so a patch on one access's result wouldn't
+    carry to the next. Files whose tests build executors with ``make_executor``/``init_executor`` opt in
+    with ``pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")``; both helpers fail
+    without it.
+    """
+    monkeypatch.setattr(CommandExecutor, "repository", REPOSITORY_DOUBLE)
+
+
+def require_repository_double() -> None:
+    """Fail loudly when a test builds an executor without ``patch_command_executor_repository`` active."""
+    assert CommandExecutor.repository is REPOSITORY_DOUBLE, (
+        'add pytestmark = pytest.mark.usefixtures("patch_command_executor_repository") to this test module'
+    )
+
+
 def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     """Build a CommandExecutor with all dependencies mocked out."""
+    require_repository_double()
     hassette = MagicMock()
     hassette.config.database.telemetry_write_queue_max = 1000
     hassette.config.logging.command_executor = "DEBUG"
@@ -44,7 +75,6 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     executor._timeout_warn_timestamps = {}
     executor._clock = time.monotonic
     executor.current_execution = None
-    executor.repository = MagicMock()
     executor.hassette = hassette
     executor.logger = MagicMock()
 
@@ -81,6 +111,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     ``test_command_executor_pipeline_queue.py``, ``test_command_executor_pipeline_persist.py``,
     and ``test_command_executor_pipeline_serve.py``.
     """
+    require_repository_double()
     executor = CommandExecutor.__new__(CommandExecutor)
     executor._write_queue = asyncio.Queue(maxsize=queue_max)
     executor._dropped_overflow = 0
@@ -93,8 +124,6 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     executor._timeout_warn_timestamps = {}
     executor._clock = time.monotonic
     executor.current_execution = None
-    executor.repository = MagicMock()
-    executor.repository.persist_batch = MagicMock()
     executor.hassette = MagicMock()
     executor.hassette.session_id = TEST_SESSION_ID
     executor.hassette.try_session_id.return_value = TEST_SESSION_ID

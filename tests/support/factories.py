@@ -341,7 +341,6 @@ def make_scheduler(
     # mark_job_removed() (an AsyncMock) — see make_closing_task_bucket() for why it closes
     # rather than runs it.
     mock_service.task_bucket = make_closing_task_bucket()
-    scheduler.scheduler_service = mock_service
     scheduler._jobs_by_name = {}
     scheduler._jobs_by_group = {}
     scheduler._entity_time_subs = {}
@@ -352,6 +351,7 @@ def make_scheduler(
     hassette_mock = MagicMock()
     hassette_mock.config.logging.scheduler_service = "INFO"
     hassette_mock.clock = Clock()
+    hassette_mock.scheduler_service = mock_service
     scheduler.hassette = hassette_mock
 
     return scheduler
@@ -416,12 +416,11 @@ def make_bus_service_with_mock_executor(
     """Build a BusService wired to a mocked command executor and a stubbed task bucket.
 
     Returns the service and its executor mock, whose ``register_listener`` is an ``AsyncMock``
-    returning ``registration_id``. The event stream is a bare ``MagicMock`` — the service never
-    reads it unless ``serve()`` runs.
+    returning ``registration_id``.
     """
     executor = MagicMock()
     executor.register_listener = AsyncMock(return_value=registration_id)
-    service = BusService(hassette, stream=MagicMock(), executor=executor, parent=hassette)
+    service = BusService(hassette, executor=executor, parent=hassette)
     service.task_bucket = make_closing_task_bucket()
     return service, executor
 

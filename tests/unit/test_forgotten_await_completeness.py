@@ -381,15 +381,14 @@ class TestAnnotationOriginGuard:
 
 
 def _make_bus() -> Bus:
-    """Minimal Bus with mocked bus_service.add_listener."""
+    """Minimal Bus with the root's mocked bus_service.add_listener."""
     hassette_mock = MagicMock()
     bus = Bus.__new__(Bus)
     bus.hassette = hassette_mock
     bus._unique_name = "test_bus"
     bus._error_handler = None
     bus.logger = MagicMock()
-    bus.bus_service = MagicMock()
-    bus.bus_service.add_listener = AsyncMock(return_value=1)
+    bus.hassette.bus_service.add_listener = AsyncMock(return_value=1)
     bus.parent = make_mock_parent()
     return bus
 
@@ -428,7 +427,7 @@ def _bus_call(method_name: str):
 
 
 def _make_scheduler() -> Scheduler:
-    """Minimal Scheduler with mocked scheduler_service.add_job."""
+    """Minimal Scheduler with the root's mocked scheduler_service.add_job."""
     hassette_mock = MagicMock()
     hassette_mock.config.logging.scheduler_service = "INFO"
     hassette_mock.clock = Clock()
@@ -444,7 +443,7 @@ def _make_scheduler() -> Scheduler:
         job.mark_registered(1)
 
     mock_service.add_job = AsyncMock(side_effect=_add_job)
-    sched.scheduler_service = mock_service
+    hassette_mock.scheduler_service = mock_service
     sched.parent = make_mock_parent()
     return sched
 

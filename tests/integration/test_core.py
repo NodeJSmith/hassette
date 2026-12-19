@@ -7,6 +7,7 @@ from typing import ClassVar, cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from anyio import ClosedResourceError
 
 import hassette.core.block_io_guard as block_io_guard
 import hassette.core.core as core_module
@@ -85,43 +86,49 @@ def test_constructor_registers_background_services(hassette_instance: Hassette) 
     assert hassette_instance.api is not None
 
 
-async def test_event_streams_closed_reflects_state(hassette_instance: Hassette) -> None:
+@pytest.fixture
+def opened_hassette(hassette_instance: Hassette) -> Hassette:
+    """``hassette_instance`` with its event streams open, as ``run_forever()`` leaves them."""
+    hassette_instance.event_stream_service.open_streams()
+    return hassette_instance
+
+
+async def test_event_streams_closed_reflects_state(opened_hassette: Hassette) -> None:
     """event_streams_closed mirrors the underlying stream lifecycle."""
-    assert hassette_instance.event_streams_closed is False, "Streams should start open"
-    await hassette_instance.event_stream_service.close_streams()
-    await asyncio.sleep(0)  # allow state to propagate
-    assert hassette_instance.event_streams_closed is True, "Streams should close after aclose"
+    assert opened_hassette.event_streams_closed is False, "Streams should start open"
+    await opened_hassette.event_stream_service.close_streams()
+    assert opened_hassette.event_streams_closed is True, "Streams should close after aclose"
 
 
-async def test_send_blocked_on_full_channel_is_dropped_when_bus_closes_streams(hassette_instance: Hassette) -> None:
-    """A send waiting on a full channel returns, dropping its event, once the bus closes the streams."""
-    send_stream = hassette_instance.event_stream_service._send_stream  # coordinator-internal: blocked-send count
-    fill_event_channel(hassette_instance)
-    blocked_send = asyncio.create_task(hassette_instance.send_event(make_hassette_event()))
+async def test_send_blocked_on_full_channel_is_dropped_when_the_channel_closes(opened_hassette: Hassette) -> None:
+    """A send waiting on a full channel returns, dropping its event, once the channel closes."""
+    send_stream, _ = opened_hassette.event_stream_service.require_open_streams()  # for the blocked-send count
+    fill_event_channel(opened_hassette)
+    blocked_send = asyncio.create_task(opened_hassette.send_event(make_hassette_event()))
     await wait_for(lambda: send_stream.statistics().tasks_waiting_send == 1, desc="send blocked on full channel")
 
-    await hassette_instance.bus_service.close_event_streams()
+    await opened_hassette.event_stream_service.close_streams()
 
     await asyncio.wait_for(blocked_send, timeout=1)
-    assert hassette_instance.event_streams_closed is True
+    assert opened_hassette.event_streams_closed is True
 
 
-async def test_failed_startup_close_leaves_a_draining_bus_streams_open(hassette_instance: Hassette) -> None:
+async def test_failed_startup_close_leaves_a_draining_bus_streams_open(opened_hassette: Hassette) -> None:
     """The boot-time close skips a bus whose drain loop is running, so its teardown telemetry still arrives."""
-    bus = hassette_instance.bus_service
+    bus = opened_hassette.bus_service
     bus._draining = True  # coordinator-internal: stands in for a running drain loop
     await bus.close_streams_unless_draining()
-    assert hassette_instance.event_streams_closed is False
+    assert opened_hassette.event_streams_closed is False
 
     bus._draining = False  # coordinator-internal: the loop has ended
     await bus.close_streams_unless_draining()
-    assert hassette_instance.event_streams_closed is True
+    assert opened_hassette.event_streams_closed is True
 
 
-async def test_failed_startup_close_forgets_events_sent_before_the_drain_loop(hassette_instance: Hassette) -> None:
+async def test_failed_startup_close_forgets_events_sent_before_the_drain_loop(opened_hassette: Hassette) -> None:
     """Events counted before a drain loop that never ran won't be dispatched, so they don't keep the bus busy."""
-    bus = hassette_instance.bus_service
-    await hassette_instance.send_event(make_hassette_event())
+    bus = opened_hassette.bus_service
+    await opened_hassette.send_event(make_hassette_event())
     assert not bus.is_dispatch_idle
 
     await bus.close_streams_unless_draining()
@@ -129,18 +136,55 @@ async def test_failed_startup_close_forgets_events_sent_before_the_drain_loop(ha
     assert bus.is_dispatch_idle
 
 
-async def test_bus_drain_loop_closes_streams_on_a_requested_stop(hassette_instance: Hassette) -> None:
+async def test_bus_drain_loop_closes_streams_on_a_requested_stop(opened_hassette: Hassette) -> None:
     """Every drain-loop exit closes the streams, a requested stop included: nothing would deliver a later event."""
-    bus = hassette_instance.bus_service
+    bus = opened_hassette.bus_service
     serve_task = asyncio.create_task(bus.serve())
     await wait_for(lambda: bus._draining, desc="bus drain loop running")  # coordinator-internal
 
-    hassette_instance.shutdown_event.set()  # a requested stop: process shutdown, not a bus failure
+    opened_hassette.shutdown_event.set()  # a requested stop: process shutdown, not a bus failure
     bus.shutdown_event.set()
-    await hassette_instance.send_event(make_hassette_event())  # the loop checks for shutdown per event
+    # serve() checks for shutdown only after receiving an event, so send one more to wake it.
+    await opened_hassette.send_event(make_hassette_event())
 
     await asyncio.wait_for(serve_task, timeout=1)
-    assert hassette_instance.event_streams_closed is True
+    assert opened_hassette.event_streams_closed is True
+
+
+async def test_bus_serve_on_a_closed_channel_raises(opened_hassette: Hassette) -> None:
+    """A drain loop that starts after a failed startup closed the channel fails at its clone."""
+    await opened_hassette.event_stream_service.close_streams()
+
+    with pytest.raises(ClosedResourceError):
+        await opened_hassette.bus_service.serve()
+
+
+async def test_bus_drains_events_sent_before_its_loop_started(
+    opened_hassette: Hassette, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Events sent once the streams open wait in the buffer, and the loop's own clone drains them."""
+    bus = opened_hassette.bus_service
+    receive = opened_hassette.event_stream_service.receive_stream
+    dispatched: list[object] = []
+
+    async def record(_topic: str, event: object) -> None:
+        dispatched.append(event)
+
+    monkeypatch.setattr(bus, "dispatch", record)
+    early = make_hassette_event()
+    await opened_hassette.send_event(early)
+    assert receive.statistics().open_receive_streams == 1, "no clone exists before the loop runs"
+
+    serve_task = asyncio.create_task(bus.serve())
+    await wait_for(lambda: dispatched == [early], desc="buffered event dispatched")
+    assert receive.statistics().open_receive_streams == 2, "the loop holds its own clone"
+
+    opened_hassette.shutdown_event.set()
+    bus.shutdown_event.set()
+    # serve() checks for shutdown only after receiving an event, so send one more to wake it.
+    await opened_hassette.send_event(make_hassette_event())
+    await asyncio.wait_for(serve_task, timeout=1)
+    assert receive.statistics().open_receive_streams == 0, "the loop's clone closed with it"
 
 
 def test_loop_property_raises_when_not_started(hassette_instance: Hassette) -> None:
@@ -156,12 +200,12 @@ async def test_loop_property_returns_running_loop(hassette_instance: Hassette) -
     assert hassette_instance.loop is running_loop, "loop property should return the configured loop"
 
 
-async def test_send_event_writes_to_stream(hassette_instance: Hassette) -> None:
+async def test_send_event_writes_to_stream(opened_hassette: Hassette) -> None:
     """send_event pushes the event onto the internal stream."""
     payload = SimpleNamespace(topic="topic.demo", value=123)
-    await hassette_instance.send_event(cast("Event", payload))
+    await opened_hassette.send_event(cast("Event", payload))
 
-    received_event = await hassette_instance.event_stream_service.receive_stream.receive()
+    received_event = await opened_hassette.event_stream_service.receive_stream.receive()
     assert received_event is payload, "send_event should push the event object"
     assert received_event.topic == "topic.demo", "event should carry its topic"
 

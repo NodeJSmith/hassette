@@ -169,7 +169,7 @@ async def test_removal_after_owner_teardown_writes_nothing(bus: "Bus", via_shutd
 
     async def mock_add(listener: "Listener") -> int:
         listener.mark_registered(5)
-        bus.bus_service.router.add_route(listener.topic, listener)
+        bus.hassette.bus_service.router.add_route(listener.topic, listener)
         return 5
 
     async def mock_mark_cancelled(db_id: int) -> None:
@@ -211,15 +211,15 @@ async def test_callback_no_op_when_key_already_gone(bus: "Bus") -> None:
     # Spy on spawn to prove the no-op path schedules no task — the only thing it could spawn
     # here is mark_listener_cancelled. Restore after so the patch can't leak if the fixture
     # scope ever changes.
-    original_spawn = bus.bus_service.task_bucket.spawn
+    original_spawn = bus.hassette.bus_service.task_bucket.spawn
     spawn_spy = MagicMock()
-    bus.bus_service.task_bucket.spawn = spawn_spy
+    bus.hassette.bus_service.task_bucket.spawn = spawn_spy
     try:
         # This must be a no-op: no crash, and no cancelled_at spawn for an already-gone key.
         invoke_removal_callback(bus, listener)
         spawn_spy.assert_not_called()
     finally:
-        bus.bus_service.task_bucket.spawn = original_spawn
+        bus.hassette.bus_service.task_bucket.spawn = original_spawn
 
 
 # late removal of a replaced listener keeps the replacement tracked

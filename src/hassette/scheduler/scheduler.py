@@ -85,7 +85,7 @@ from hassette.exceptions import SchedulerNameRequiredError
 from hassette.execution_mode import resolve_execution_mode
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
-from hassette.types import SchedulerServiceProtocol, TriggerProtocol
+from hassette.types import TriggerProtocol
 from hassette.types.types import IfExistsPolicy
 from hassette.utils.await_guard import guard_await
 from hassette.utils.func_utils import callable_name, callable_stable_name, is_async_callable
@@ -116,9 +116,6 @@ class Scheduler(Resource):
     single ``guard_await`` lives in ``add_job``.
     """
 
-    scheduler_service: SchedulerServiceProtocol
-    """The scheduler service instance."""
-
     sync: SchedulerSyncFacade
     """Synchronous facade for scheduling jobs from sync code (e.g. ``AppSync`` hooks)."""
 
@@ -146,7 +143,6 @@ class Scheduler(Resource):
         super().__init__(hassette, parent=parent)
         if self.parent is None:
             raise RuntimeError("Scheduler requires a parent Resource for telemetry identity (app_key/source_tier)")
-        self.scheduler_service = self.hassette.scheduler_service
         self._jobs_by_name = {}
         self._jobs_by_group = {}
         self._error_handler = None
@@ -295,7 +291,7 @@ class Scheduler(Resource):
                 # same DB row via the natural key. Spawning here would let the new upsert
                 # reach the write queue first, and the old job's removed_at write would then
                 # land on the live row. detach_self lets a self-replacing job's in-flight run finish.
-                await self.scheduler_service.remove_job(existing, detach_self=True)
+                await self.hassette.scheduler_service.remove_job(existing, detach_self=True)
             elif if_exists == "skip":
                 changed_fields = existing.diff_fields(job)
                 if not changed_fields:
@@ -312,19 +308,19 @@ class Scheduler(Resource):
 
         self._jobs_by_name[job.name] = job
         job._scheduler = self
-        job._scheduler_service = self.scheduler_service
+        job._scheduler_service = self.hassette.scheduler_service
 
         if job.group is not None:
             self._jobs_by_group.setdefault(job.group, set()).add(job)
 
         job.set_app_error_handler_resolver(lambda: self._error_handler)
         try:
-            await self.scheduler_service.add_job(job)
+            await self.hassette.scheduler_service.add_job(job)
         except Exception:
             try:
                 # Unified removal undoes the partial registration (registry, heap, name/group indexes
                 # via the removal callback, removed_at if a row was written).
-                await self.scheduler_service.remove_job(job)
+                await self.hassette.scheduler_service.remove_job(job)
             except Exception:
                 self.logger.exception("Rollback of failed registration for %s also failed", job)
             raise
@@ -358,7 +354,7 @@ class Scheduler(Resource):
                 f"remove_job() called with a job belonging to a different scheduler "
                 f"(job owner: {job._scheduler}, this scheduler: {self})"
             )
-        self.scheduler_service.dequeue_job(job)
+        self.hassette.scheduler_service.dequeue_job(job)
 
     def remove_all_jobs(self) -> asyncio.Future[None]:
         """Remove all jobs for the owner of this scheduler.
@@ -374,7 +370,7 @@ class Scheduler(Resource):
         for sub in self._entity_time_subs.values():
             sub.cancel()
         self._entity_time_subs.clear()
-        return self.scheduler_service.remove_jobs(jobs)
+        return self.hassette.scheduler_service.remove_jobs(jobs)
 
     def remove_group(self, group: str) -> None:
         """Remove all jobs in the given group.
@@ -758,9 +754,9 @@ class Scheduler(Resource):
         # isinstance (not `is WAITING`) so pyright narrows next_run to ZonedDateTime in the elif.
         if isinstance(next_run, _WaitingSentinel):
             if job.schedule_status is not ScheduleStatus.WAITING:
-                await self.scheduler_service.reschedule_job(job, next_run)
+                await self.hassette.scheduler_service.reschedule_job(job, next_run)
         elif next_run != job.next_run:
-            await self.scheduler_service.reschedule_job(job, next_run)
+            await self.hassette.scheduler_service.reschedule_job(job, next_run)
 
     def run_in(
         self,

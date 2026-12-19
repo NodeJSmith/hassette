@@ -22,7 +22,7 @@ from hassette.types.enums import ConnectionState
 from tests.support.websocket_mocks import awaited_future
 
 if TYPE_CHECKING:
-    from hassette.core.api_resource import ApiResource
+    from hassette import Hassette
 
 
 def last_sent_payload(fake_ws: ClientWebSocketResponse) -> dict[str, Any]:
@@ -95,7 +95,7 @@ async def test_api_ws_send_json_checks_external_readiness() -> None:
     ws_conn = MagicMock()
     ws_conn.is_connected = False
     ws_conn.send_json = AsyncMock()
-    api._api_service = cast("ApiResource", SimpleNamespace(ws_conn=ws_conn))
+    api.hassette = cast("Hassette", SimpleNamespace(api_service=SimpleNamespace(ws_conn=ws_conn)))
 
     with pytest.raises(CommandNotSentError):
         await api.ws_send_json(type="ping")
@@ -109,7 +109,7 @@ async def test_api_ws_send_and_wait_checks_external_readiness() -> None:
     ws_conn = MagicMock()
     ws_conn.is_connected = False
     ws_conn.send_and_wait = AsyncMock()
-    api._api_service = cast("ApiResource", SimpleNamespace(ws_conn=ws_conn))
+    api.hassette = cast("Hassette", SimpleNamespace(api_service=SimpleNamespace(ws_conn=ws_conn)))
 
     with pytest.raises(CommandNotSentError):
         await api.ws_send_and_wait(type="ping")

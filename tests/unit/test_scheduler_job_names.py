@@ -215,8 +215,8 @@ class TestIfExistsReplace:
             call_order.append(f"add_job:{job.name}")
             raise RuntimeError("simulated new-registration failure")
 
-        scheduler.scheduler_service.mark_job_removed = AsyncMock(side_effect=_tracking_mark_job_removed)
-        scheduler.scheduler_service.add_job = AsyncMock(side_effect=_failing_add_job)
+        scheduler.hassette.scheduler_service.mark_job_removed = AsyncMock(side_effect=_tracking_mark_job_removed)
+        scheduler.hassette.scheduler_service.add_job = AsyncMock(side_effect=_failing_add_job)
 
         new_job = make_scheduled_job(name="sensor_check", job=fn_new)
 
@@ -237,7 +237,7 @@ class TestIfExistsReplace:
 
         # Rollback ran for the failed new job specifically (identity, not just name),
         # through the unified removal operation.
-        cast("Mock", scheduler.scheduler_service).remove_job.assert_any_call(new_job)
+        cast("Mock", scheduler.hassette.scheduler_service).remove_job.assert_any_call(new_job)
 
     async def test_rollback_removes_generic_job_after_post_persist_failure(self) -> None:
         """Generic (non-EntityTime, non-replace) rollback path: a plain registration whose
@@ -253,7 +253,7 @@ class TestIfExistsReplace:
             job.mark_registered(42)  # simulates persist + registry insertion succeeding
             raise RuntimeError("simulated enqueue failure")
 
-        scheduler.scheduler_service.add_job = AsyncMock(side_effect=_persist_then_fail)
+        scheduler.hassette.scheduler_service.add_job = AsyncMock(side_effect=_persist_then_fail)
 
         job = make_scheduled_job(name="flaky_job", job=fn, group="monitors")
 
@@ -263,7 +263,7 @@ class TestIfExistsReplace:
         assert job.db_id == 42
         assert "flaky_job" not in scheduler._jobs_by_name
         assert job not in scheduler._jobs_by_group.get("monitors", set())
-        service = cast("Mock", scheduler.scheduler_service)
+        service = cast("Mock", scheduler.hassette.scheduler_service)
         service.remove_job.assert_awaited_once_with(job)
         service.mark_job_removed.assert_awaited_once_with(42)
 
@@ -277,13 +277,13 @@ class TestIfExistsReplace:
             job.mark_registered(42)
             raise ValueError("simulated registration failure")
 
-        scheduler.scheduler_service.add_job = AsyncMock(side_effect=_persist_then_fail)
-        scheduler.scheduler_service.mark_job_removed = AsyncMock(side_effect=RuntimeError("write queue down"))
+        scheduler.hassette.scheduler_service.add_job = AsyncMock(side_effect=_persist_then_fail)
+        scheduler.hassette.scheduler_service.mark_job_removed = AsyncMock(side_effect=RuntimeError("write queue down"))
 
         with pytest.raises(ValueError, match="simulated registration failure"):
             await scheduler.add_job(make_scheduled_job(name="flaky_job"))
 
-        cast("Mock", scheduler.scheduler_service).mark_job_removed.assert_awaited_once_with(42)
+        cast("Mock", scheduler.hassette.scheduler_service).mark_job_removed.assert_awaited_once_with(42)
 
 
 class TestSchedulerNameRequired:

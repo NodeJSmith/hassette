@@ -29,6 +29,8 @@ from hassette.core.command_executor import ExecutionContext, ExecutionMarker
 
 from .conftest import make_executor
 
+pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
+
 # Deterministic invariant guard (no timing) — the marker is cross-thread readable
 # while bound and cleared on unbind. This is the stable guarantee the daemon watchdog inherits.
 

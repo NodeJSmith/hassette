@@ -29,6 +29,7 @@ from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
 from hassette.core.app_handler import AppHandler
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor, job_owner_bucket
+from hassette.core.event_stream_service import ChannelState
 from hassette.core.failure_report import describe_exception
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.scheduler_service import SchedulerService
@@ -562,9 +563,10 @@ class HassetteHarness:
 
     async def _shut_down_children_and_streams(self, shutdown_errors: list[Exception]) -> None:
         """Stop children, event streams, and exit stack, collecting errors as it goes."""
-        # A bus that never entered its drain loop (startup failed first) never closes its receive
-        # clone itself. Close it before teardown, as Hassette._fail_startup() does; a draining bus
-        # keeps its streams open, so this is a no-op after a normal start.
+        # A bus that never entered its drain loop (startup failed first) will never dispatch what was sent, so
+        # stop counting those events before teardown, as Hassette._fail_startup() does: otherwise the children's
+        # STOPPED events keep the bus busy and its shutdown waits out the dispatch-idle timeout. A no-op for a
+        # draining bus.
         if self.hassette._bus_service is not None:
             with collect_shutdown_errors(shutdown_errors):
                 await self.hassette._bus_service.close_streams_unless_draining()
@@ -580,7 +582,7 @@ class HassetteHarness:
         # which prevents test-initiated hassette.shutdown() calls from closing streams prematurely.
         with collect_shutdown_errors(shutdown_errors):
             ess = self.hassette._event_stream_service
-            if isinstance(ess, HarnessEventStreamService) and not ess.event_streams_closed:
+            if isinstance(ess, HarnessEventStreamService) and ess.channel_state is ChannelState.OPEN:
                 await ess._close_streams_now()
 
         with collect_shutdown_errors(shutdown_errors):
@@ -631,6 +633,8 @@ class HassetteHarness:
         # Use HarnessEventStreamService so that test-initiated hassette.shutdown() calls do not
         # close the anyio streams and break subsequent tests sharing this module-scoped fixture.
         self.hassette._event_stream_service = self.hassette.add_child(HarnessEventStreamService)
+        # The harness's counterpart of run_forever()'s first step: open before any child can send a status event.
+        self.hassette._event_stream_service.open_streams()
 
         async def _stub_execute(cmd: Any) -> None:
             if isinstance(cmd, InvokeHandler):
@@ -649,9 +653,7 @@ class HassetteHarness:
 
         mock_executor = make_stub_executor(_stub_execute, register_method="register_listener")
         mock_executor.reconcile_registrations = AsyncMock()
-        self.hassette._bus_service = self.hassette.add_child(
-            BusService, stream=self.hassette._event_stream_service.receive_stream.clone(), executor=mock_executor
-        )
+        self.hassette._bus_service = self.hassette.add_child(BusService, executor=mock_executor)
         self.hassette._bus = self.hassette.add_child(Bus)
 
     async def _start_scheduler(self) -> None:

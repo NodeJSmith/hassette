@@ -203,7 +203,6 @@ if typing.TYPE_CHECKING:
     from hassette_wire import ApiWriteKind
 
     from hassette import Hassette
-    from hassette.core.api_resource import ApiResource
     from hassette.core.api_write_recorder import ApiWriteHandle
     from hassette.events import HassStateDict
     from hassette.models.states import BaseState
@@ -222,15 +221,11 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
     helpers: HelperClient
     """Client for CRUD operations on Home Assistant helper entities."""
 
-    _api_service: "ApiResource"
-    """Internal API service instance."""
-
     _write_owner: tuple[str, str] | None
     """``(app_key, instance_name)`` of the app whose writes this Api records; None records nothing."""
 
     def __init__(self, hassette: "Hassette", *, parent: Resource | None = None) -> None:
         super().__init__(hassette, parent=parent)
-        self._api_service = self.hassette.api_service
         # helpers must be constructed before sync — ApiSyncFacade.__init__ reads
         # self._api.helpers to wire its own nested HelperClientSyncFacade.
         self.helpers = self.add_child(HelperClient, api=self)
@@ -304,14 +299,14 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
             OutcomeUnknownError: If no response arrived (``ResponseTimeoutError``) or the
                 connection dropped while waiting (``ResponseLostError``).
         """
-        if not self._api_service.ws_conn.is_connected:
+        if not self.hassette.api_service.ws_conn.is_connected:
             if record is not None:
                 record.resolve("not_sent")
             raise CommandNotSentError(WS_NOT_CONNECTED_MESSAGE)
         # From here the pending-reply entry owns the record: the transport resolves it from the reply, the
         # connection's end, or as not_sent when the frame never went out.
         on_resolve = record.resolve if record is not None else None
-        return await self._api_service.ws_conn.send_and_wait(
+        return await self.hassette.api_service.ws_conn.send_and_wait(
             retry_on_timeout=retry_on_timeout, on_resolve=on_resolve, **data
         )
 
@@ -328,15 +323,15 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         Raises:
             CommandNotSentError: If the connection isn't established or the write failed.
         """
-        if not self._api_service.ws_conn.is_connected:
+        if not self.hassette.api_service.ws_conn.is_connected:
             if record is not None:
                 record.resolve("not_sent")
             raise CommandNotSentError(WS_NOT_CONNECTED_MESSAGE)
         if record is None:
-            await self._api_service.ws_conn.send_json(**data)
+            await self.hassette.api_service.ws_conn.send_json(**data)
         else:
             # The pending-reply entry owns the record, including not_sent when the frame never goes out.
-            await self._api_service.ws_conn.send_fire_and_forget(record.resolve, **data)
+            await self.hassette.api_service.ws_conn.send_fire_and_forget(record.resolve, **data)
 
     # dup-ignore-start: send_write signature restated in the write hosts' stubs
     async def send_write(
@@ -452,7 +447,7 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         Returns:
             The response from the API.
         """
-        return await self._api_service.rest_request(
+        return await self.hassette.api_service.rest_request(
             method, url, params=params, data=data, suppress_error_message=suppress_error_message, **kwargs
         )
 

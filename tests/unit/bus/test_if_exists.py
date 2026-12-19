@@ -142,7 +142,7 @@ async def test_registration_cancelled_mid_add_rolls_back_registry_key(bus: "Bus"
         return 1
 
     # Block at the DB boundary so the real BusService.add_listener runs up to its executor await.
-    register = cast("MagicMock", bus.bus_service._executor.register_listener)
+    register = cast("MagicMock", bus.hassette.bus_service._executor.register_listener)
     register.side_effect = blocking_register
     task = asyncio.create_task(bus.on(topic="test.topic", handler=handler_a, name="my_listener"))
     await asyncio.wait_for(entered.wait(), timeout=1)
@@ -153,7 +153,7 @@ async def test_registration_cancelled_mid_add_rolls_back_registry_key(bus: "Bus"
         await task
 
     assert key not in bus._registered_listeners
-    assert bus.bus_service.router.get_topic_listeners("test.topic") == []
+    assert bus.hassette.bus_service.router.get_topic_listeners("test.topic") == []
 
     register.side_effect = None
     register.return_value = 1
@@ -174,7 +174,7 @@ async def test_replace_then_add_listener_fails_propagates(bus: "Bus") -> None:
     async def failing_add(_listener) -> int:
         raise RuntimeError("db down")
 
-    bus.bus_service.add_listener = failing_add  # pyright: ignore[reportAttributeAccessIssue]
+    bus.hassette.bus_service.add_listener = failing_add  # pyright: ignore[reportAttributeAccessIssue]
     with pytest.raises(RuntimeError, match="db down"):
         await bus.on(topic="test.topic", handler=handler_b, name="my_listener", if_exists="replace")
 
@@ -202,7 +202,7 @@ async def test_failed_registration_does_not_evict_concurrent_replace(bus: "Bus")
             raise RuntimeError("A failed")
         return 1  # Second registration (B): succeed.
 
-    bus.bus_service.add_listener = AsyncMock(side_effect=add_side_effect)
+    bus.hassette.bus_service.add_listener = AsyncMock(side_effect=add_side_effect)
 
     # Task A reserves the key, then suspends inside add_listener on the gate.
     task_a = asyncio.create_task(bus.on(topic="test.topic", handler=handler_a, name="my_listener"))
@@ -357,8 +357,8 @@ async def test_replace_db_id_preserved(bus: "Bus") -> None:
         listener.mark_registered(42)  # same db_id from upsert
         return 42
 
-    original = bus.bus_service.add_listener
-    bus.bus_service.add_listener = mock_add
+    original = bus.hassette.bus_service.add_listener
+    bus.hassette.bus_service.add_listener = mock_add
     try:
         sub1 = await bus.on(topic="test.topic", handler=handler_a, name="my_listener")
         assert sub1.listener.db_id == 42
@@ -367,7 +367,7 @@ async def test_replace_db_id_preserved(bus: "Bus") -> None:
         # New listener gets same db_id (upsert row-id preservation)
         assert sub2.listener.db_id == 42
     finally:
-        bus.bus_service.add_listener = original
+        bus.hassette.bus_service.add_listener = original
 
 
 # cancel path spawns mark_listener_cancelled
