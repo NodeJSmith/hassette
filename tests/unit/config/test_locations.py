@@ -228,7 +228,7 @@ class TestRelativePaths:
 
         config = HassetteConfig(environ={}, config_file=[], env_file=env)
 
-        assert config.apps.apps["my_app"]["app_dir"] == tmp_path / "cfg" / "sub"
+        assert config.apps.apps["my_app"].get("app_dir") == tmp_path / "cfg" / "sub"
 
     def test_process_env_and_init_paths_are_relative_to_cwd(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
