@@ -141,6 +141,8 @@ def test_enum_options_become_a_tuple() -> None:
         (NUMERIC, True),
         (NUMERIC, "5"),
         (NUMERIC, float("nan")),
+        (NUMERIC, float("inf")),
+        pytest.param(NUMERIC, 10**5000, id="numeric-int-too-long-to-store-as-text"),
         (ENUM, "c"),
         (TIMESTAMP, "2026-01-01T00:00:00Z"),
         (DATE, Instant.now()),
@@ -165,6 +167,7 @@ def test_check_value_accepts_and_normalizes() -> None:
     assert check_value(SWITCH, None) is None
     assert check_value(NUMERIC, 5) == 5
     assert check_value(NUMERIC, 2.5) == 2.5
+    assert check_value(NUMERIC, 10**400) == 10**400  # beyond float range, still a finite int
     assert check_value(ENUM, "b") == "b"
     assert check_value(DATE, Date(2026, 1, 2)) == Date(2026, 1, 2)
     assert check_value(STRING, "hello") == "hello"
