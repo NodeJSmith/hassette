@@ -14,7 +14,6 @@ from hassette_wire import LogLevel
 from hassette.app.app import DEBUG_CAPTURE_ENDS
 from hassette.bus import Bus
 from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
-from hassette.core.app_change_detector import ChangeSet
 from hassette.core.app_lifecycle_common import AppAdmissionMode
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.core.app_registry import AppRegistry
@@ -28,7 +27,6 @@ from hassette.types import Topic
 if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
     from hassette.app.app import App
-    from hassette.config.classes import AppManifest
     from hassette.schemas.app_outcomes import InstanceOutcome
 
 
@@ -246,12 +244,3 @@ class AppHandler(Service):
     async def start_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
         """Start a single instance by key and name — delegates to lifecycle service."""
         return await self.lifecycle.start_instance(app_key, instance_name)
-
-    async def apply_changes(
-        self,
-        changes: ChangeSet,
-        original_config: dict[str, "AppManifest"],
-        current_config: dict[str, "AppManifest"],
-    ) -> None:
-        """Apply detected changes — delegates to lifecycle service."""
-        await self.lifecycle.apply_changes(changes, original_config, current_config)
