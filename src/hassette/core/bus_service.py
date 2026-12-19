@@ -42,8 +42,6 @@ from hassette.utils.warn_pacer import WarnPacer
 if typing.TYPE_CHECKING:
     from collections.abc import Callable
 
-    from anyio.streams.memory import MemoryObjectReceiveStream
-
     from hassette import Hassette
     from hassette.core.command_executor import CommandExecutor
     from hassette.events.hass.raw import HassStateDict
@@ -61,9 +59,6 @@ class BusService(Service):
     depends_on: ClassVar[list[type["Resource"]]] = [DatabaseService, SyncExecutorService]
     required: ClassVar[bool] = True
 
-    stream: "MemoryObjectReceiveStream[AnyEvent]"
-    """Stream to receive events from."""
-
     router: "Router"
     """Router to manage event listeners."""
 
@@ -71,12 +66,10 @@ class BusService(Service):
         self,
         hassette: "Hassette",
         *,
-        stream: "MemoryObjectReceiveStream[AnyEvent]",
         executor: "CommandExecutor",
         parent: "Resource | None" = None,
     ) -> None:
         super().__init__(hassette, parent=parent)
-        self.stream = stream
         self._executor = executor
         self.router = Router()
         # Dispatch tracking for deterministic drain in test harnesses.
@@ -657,13 +650,16 @@ class BusService(Service):
         Every exit closes the event streams before the serve wrapper reports (spec 134 D9): once this
         loop ends nothing can ever deliver another event, so a later send is dropped instead of waiting
         on a channel nothing drains.
+
+        The receive clone exists only while this loop runs: it is taken here, with no yielding await
+        before ``_draining`` is set, so a bus that never reached its loop has no clone to close.
         """
         try:
-            async with self.stream:
+            async with self.hassette.event_stream_service.receive_stream.clone() as stream:
                 mark_ready(self, reason="Stream opened")
                 self._draining = True
                 self.dispatch_tracker.drain_started()
-                async for event in self.stream:
+                async for event in stream:
                     owns_count = self.dispatch_tracker.claim_inbound(event)
                     if self.shutdown_event.is_set():
                         active_timers = self._duration_hold.duration_timers_active
@@ -704,13 +700,12 @@ class BusService(Service):
         await self.close_event_streams()
 
     async def close_event_streams(self) -> None:
-        """Close this bus's receive clone and the channel's own streams, waking every blocked sender.
+        """End the event channel for good: the dead-bus close (spec 134 D9).
 
-        It lives on the bus rather than on ``EventStreamService`` because a sender blocked on a full
-        channel is released only once every receive stream is closed, and only the bus holds this
-        clone. From then on every send is dropped, the shutdown's own status events included. anyio's
+        From then on every send is dropped, the shutdown's own status events included. A sender
+        blocked on a full channel is released once every receive stream is closed; ``serve()``'s
+        receive clone closes as its drain loop exits, and this closes the channel's own pair. anyio's
         memory-stream closes complete without yielding, so this runs to completion on a cancelled task.
         Idempotent.
         """
-        self.stream.close()
         await self.hassette.event_stream_service.close_streams()

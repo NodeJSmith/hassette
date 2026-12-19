@@ -16,7 +16,7 @@ class TestSendEventAfterStreamsClosed:
         try:
             assert h._bus_service is not None
             assert h._event_stream_service is not None
-            await h._bus_service.stream.aclose()
+            h._event_stream_service.open_streams()
             await h._event_stream_service.close_streams()
             assert h.event_streams_closed is True
 
@@ -29,6 +29,7 @@ class TestSendEventAfterStreamsClosed:
         h = Hassette(test_config)
         h.wire_services()
         try:
+            h.event_stream_service.open_streams()
             assert h.event_streams_closed is False
             await h.send_event(SimpleNamespace(topic="test.guard"))  # pyright: ignore[reportArgumentType]
         finally:

@@ -11,8 +11,7 @@ def make_bus() -> Bus:
     """Create a Bus with mocked internals, bypassing Resource.__init__."""
     bus = Bus.__new__(Bus)
     bus.hassette = MagicMock()
-    bus.bus_service = MagicMock()
-    bus.bus_service.add_listener = AsyncMock(return_value=1)
+    bus.hassette.bus_service.add_listener = AsyncMock(return_value=1)
     bus.logger = MagicMock()
     bus.task_bucket = MagicMock()
     bus.task_bucket.make_async_adapter = MagicMock(side_effect=lambda fn: fn)

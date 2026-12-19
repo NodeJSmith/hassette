@@ -38,8 +38,8 @@ async def test_bus_on_state_change_captures_test_file_source(bus: "Bus") -> None
         pass
 
     add_listener_mock = AsyncMock()
-    original_service = bus.bus_service
-    bus.bus_service = Mock(add_listener=add_listener_mock)
+    original_service = bus.hassette._bus_service
+    bus.hassette._bus_service = Mock(add_listener=add_listener_mock)
 
     try:
         await bus.on_state_change("light.kitchen", handler=my_handler, name="source_capture_test")
@@ -59,7 +59,7 @@ async def test_bus_on_state_change_captures_test_file_source(bus: "Bus") -> None
             f"registration_source should contain the method call, got: {listener.identity.registration_source}"
         )
     finally:
-        bus.bus_service = original_service
+        bus.hassette._bus_service = original_service
 
 
 async def test_bus_on_captures_test_file_source(bus: "Bus") -> None:
@@ -69,8 +69,8 @@ async def test_bus_on_captures_test_file_source(bus: "Bus") -> None:
         pass
 
     add_listener_mock = AsyncMock()
-    original_service = bus.bus_service
-    bus.bus_service = Mock(add_listener=add_listener_mock)
+    original_service = bus.hassette._bus_service
+    bus.hassette._bus_service = Mock(add_listener=add_listener_mock)
 
     try:
         await bus.on(topic="test.topic", handler=my_handler, name="bus_on_source_test")
@@ -83,7 +83,7 @@ async def test_bus_on_captures_test_file_source(bus: "Bus") -> None:
             f"source_location should point to this test file, got: {listener.identity.source_location}"
         )
     finally:
-        bus.bus_service = original_service
+        bus.hassette._bus_service = original_service
 
 
 async def test_scheduler_schedule_captures_test_file_source(scheduler: "Scheduler") -> None:
@@ -93,8 +93,8 @@ async def test_scheduler_schedule_captures_test_file_source(scheduler: "Schedule
         pass
 
     add_job_mock = AsyncMock(return_value=None)
-    original_service = scheduler.scheduler_service
-    scheduler.scheduler_service = Mock(add_job=add_job_mock)
+    original_service = scheduler.hassette._scheduler_service
+    scheduler.hassette._scheduler_service = Mock(add_job=add_job_mock)
 
     try:
         trigger = Every(hours=1)
@@ -109,4 +109,4 @@ async def test_scheduler_schedule_captures_test_file_source(scheduler: "Schedule
         )
         assert job.registration_source, "registration_source should not be empty"
     finally:
-        scheduler.scheduler_service = original_service
+        scheduler.hassette._scheduler_service = original_service

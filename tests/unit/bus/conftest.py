@@ -44,7 +44,7 @@ def bus(hassette_with_bus: "Hassette") -> "Bus":
 
 @contextlib.contextmanager
 def mock_add_listener(bus: "Bus") -> Generator[Mock]:
-    """Replace bus.bus_service.add_listener with an AsyncMock, restoring on exit.
+    """Replace the root's bus_service.add_listener with an AsyncMock, restoring on exit.
 
     Default return is 1 (a fake db_id). Unlike the real add_listener, this does NOT call
     listener.mark_registered, so listeners stay at db_id=None and removal paths take the
@@ -52,12 +52,12 @@ def mock_add_listener(bus: "Bus") -> Generator[Mock]:
     inline mock that calls mark_registered (see test_once_listener_tracking.py).
     """
     mock = AsyncMock(return_value=1)
-    original = bus.bus_service.add_listener
-    bus.bus_service.add_listener = mock
+    original = bus.hassette.bus_service.add_listener
+    bus.hassette.bus_service.add_listener = mock
     try:
         yield mock
     finally:
-        bus.bus_service.add_listener = original
+        bus.hassette.bus_service.add_listener = original
 
 
 def listener_key(
@@ -75,13 +75,13 @@ def capture_bus_spawns(
     add_listener: "Callable[[Listener], Coroutine[Any, Any, int]] | None" = None,
     mark_listener_cancelled: "Callable[[int], Coroutine[Any, Any, None]] | None" = None,
 ) -> Generator[list[Coroutine[Any, Any, Any]]]:
-    """Capture coroutines passed to `bus.bus_service.task_bucket.spawn`, optionally swapping collaborators.
+    """Capture coroutines passed to `bus.hassette.bus_service.task_bucket.spawn`, optionally swapping collaborators.
 
     Yields the list the captured coroutines are appended to; the test awaits them itself to run the
     spawned work (e.g. `mark_listener_cancelled`). `add_listener` / `mark_listener_cancelled` replace
-    the matching `bus.bus_service` attribute when given. All three are restored on exit.
+    the matching `bus.hassette.bus_service` attribute when given. All three are restored on exit.
     """
-    service = bus.bus_service
+    service = bus.hassette.bus_service
     original_add = service.add_listener
     original_mark = service.mark_listener_cancelled
     original_spawn = service.task_bucket.spawn

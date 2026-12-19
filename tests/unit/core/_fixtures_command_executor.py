@@ -19,6 +19,21 @@ COMMAND_EXECUTOR_CAPACITY_WARN_RATE_LIMIT_SECONDS = 30.0
 TEST_SESSION_ID = 42
 
 
+def executor_with_repository_double() -> CommandExecutor:
+    """A bare ``CommandExecutor`` whose ``repository`` returns the same ``MagicMock`` on every access.
+
+    ``CommandExecutor.repository`` builds a fresh repository per access, so a patch on one access's
+    result wouldn't carry to the next. A per-call subclass pins one double for this instance only.
+    """
+    repository = MagicMock()
+    cls = type(
+        "_TestCommandExecutor",
+        (CommandExecutor,),
+        {"repository": property(lambda _self: repository), "required": CommandExecutor.required},
+    )
+    return cls.__new__(cls)
+
+
 def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     """Build a CommandExecutor with all dependencies mocked out."""
     hassette = MagicMock()
@@ -32,7 +47,7 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     hassette.database_service = MagicMock()
     hassette.session_id = TEST_SESSION_ID
     hassette.try_session_id.return_value = TEST_SESSION_ID
-    executor = CommandExecutor.__new__(CommandExecutor)
+    executor = executor_with_repository_double()
     executor._write_queue = asyncio.Queue(maxsize=1000)
     executor._dropped_overflow = 0
     executor._dropped_exhausted = 0
@@ -44,7 +59,6 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     executor._timeout_warn_timestamps = {}
     executor._clock = time.monotonic
     executor.current_execution = None
-    executor.repository = MagicMock()
     executor.hassette = hassette
     executor.logger = MagicMock()
 
@@ -81,7 +95,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     ``test_command_executor_pipeline_queue.py``, ``test_command_executor_pipeline_persist.py``,
     and ``test_command_executor_pipeline_serve.py``.
     """
-    executor = CommandExecutor.__new__(CommandExecutor)
+    executor = executor_with_repository_double()
     executor._write_queue = asyncio.Queue(maxsize=queue_max)
     executor._dropped_overflow = 0
     executor._dropped_exhausted = 0
@@ -93,8 +107,6 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     executor._timeout_warn_timestamps = {}
     executor._clock = time.monotonic
     executor.current_execution = None
-    executor.repository = MagicMock()
-    executor.repository.persist_batch = MagicMock()
     executor.hassette = MagicMock()
     executor.hassette.session_id = TEST_SESSION_ID
     executor.hassette.try_session_id.return_value = TEST_SESSION_ID

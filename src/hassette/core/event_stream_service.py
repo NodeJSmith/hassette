@@ -18,20 +18,21 @@ if typing.TYPE_CHECKING:
 class EventStreamService(Resource):
     """Owns the anyio memory channel that routes events from producers to the bus.
 
-    This is a Resource (no background task). It creates the send/receive streams
-    at construction time and tears them down on shutdown.
+    This is a Resource (no background task). Building it allocates nothing: the root opens the
+    streams with ``open_streams()`` as the first step of running, before any status event can be
+    sent, and they are closed on shutdown. The channel is single-use, so it is unopened, open, or
+    closed, and never reopened.
     """
 
-    _send_stream: "MemoryObjectSendStream[AnyEvent]"
-    _receive_stream: "MemoryObjectReceiveStream[AnyEvent]"
+    _streams: "tuple[MemoryObjectSendStream[AnyEvent], MemoryObjectReceiveStream[AnyEvent]] | None"
+    """The channel's send and receive ends; ``None`` until ``open_streams()``."""
 
     def __init__(self, hassette: "Hassette", *, parent: "Resource | None" = None) -> None:
         super().__init__(hassette, parent=parent)
-        buffer_size = hassette.config.hassette_event_buffer_size
-        self._send_stream, self._receive_stream = create_memory_object_stream["AnyEvent"](buffer_size)
+        self._streams = None
 
     async def on_initialize(self) -> None:
-        """Signal readiness — streams are created synchronously in __init__."""
+        """Signal readiness — the root opened the streams before any resource started."""
         mark_ready(self, reason="EventStreamService initialized")
 
     @property
@@ -39,32 +40,67 @@ class EventStreamService(Resource):
         """Log level for this service, shared with the bus via ``logging.bus_service`` in the config."""
         return self.hassette.config.logging.bus_service
 
+    def open_streams(self) -> None:
+        """Create the channel's send and receive streams, sized by ``hassette_event_buffer_size``.
+
+        Raises:
+            RuntimeError: The streams were already opened. The channel is single-use, so a second
+                open would replace the pair a bus may still be draining.
+        """
+        if self._streams is not None:
+            raise RuntimeError(f"{type(self).__name__}: event streams were already opened; they are single-use")
+        buffer_size = self.hassette.config.hassette_event_buffer_size
+        self._streams = create_memory_object_stream["AnyEvent"](buffer_size)
+
     @property
     def receive_stream(self) -> "MemoryObjectReceiveStream[AnyEvent]":
-        """The receive end of the event stream, for BusService to clone."""
-        return self._receive_stream
+        """The receive end of the event stream, for BusService to clone.
+
+        Raises:
+            RuntimeError: The streams haven't been opened.
+        """
+        if self._streams is None:
+            raise RuntimeError(f"{type(self).__name__}: event streams are not open; call open_streams() first")
+        _, receive = self._streams
+        return receive
+
+    @property
+    def event_streams_open(self) -> bool:
+        """Whether the streams are opened and not yet closed, so a send can be delivered.
+
+        Not the negation of ``event_streams_closed``: while unopened, both are false.
+        """
+        return self._streams is not None and not self.event_streams_closed
+
+    @property
+    def event_streams_closed(self) -> bool:
+        """Whether the streams were opened and have since closed. False while they are unopened."""
+        if self._streams is None:
+            return False
+        send, receive = self._streams
+        return send._closed and receive._closed  # pyright: ignore[reportPrivateUsage]
 
     async def send_event(self, event: "AnyEvent") -> None:
         """Send an event to the bus via the memory channel.
 
         Raises:
+            RuntimeError: The streams haven't been opened.
             ClosedResourceError: The streams are already closed.
             BrokenResourceError: The streams closed while this send waited on a full channel.
         """
-        await self._send_stream.send(event)
-
-    @property
-    def event_streams_closed(self) -> bool:
-        """Check if both streams are closed."""
-        return self._send_stream._closed and self._receive_stream._closed  # pyright: ignore[reportPrivateUsage]
+        if self._streams is None:
+            raise RuntimeError(f"{type(self).__name__}: event streams are not open; call open_streams() first")
+        send, _ = self._streams
+        await send.send(event)
 
     async def close_streams(self) -> None:
         """Close both streams. Called by Hassette._on_children_stopped() after all children have stopped.
 
-        Idempotent — safe to call multiple times (Hassette.shutdown() finally block
+        Idempotent, and a no-op while the streams are unopened (Hassette.shutdown() finally block
         calls this as a fallback on timeout paths).
         """
-        if self.event_streams_closed:
+        if self._streams is None or self.event_streams_closed:
             return
-        await self._send_stream.aclose()
-        await self._receive_stream.aclose()
+        send, receive = self._streams
+        await send.aclose()
+        await receive.aclose()

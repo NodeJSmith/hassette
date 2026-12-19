@@ -21,6 +21,7 @@ def mock_hassette():
 async def event_stream_service(mock_hassette) -> AsyncIterator[EventStreamService]:
     """Create an EventStreamService with default buffer size, cleaned up after test."""
     service = EventStreamService(mock_hassette, parent=mock_hassette)
+    service.open_streams()
     try:
         yield service
     finally:
@@ -38,8 +39,8 @@ async def test_send_and_receive(event_stream_service: EventStreamService) -> Non
     assert event.topic == "test.topic"
 
 
-async def test_event_streams_closed_is_false_initially(event_stream_service: EventStreamService) -> None:
-    """Streams start open."""
+async def test_opened_streams_are_open_and_not_closed(event_stream_service: EventStreamService) -> None:
+    assert event_stream_service.event_streams_open is True
     assert event_stream_service.event_streams_closed is False
 
 
@@ -53,6 +54,7 @@ async def test_custom_buffer_size() -> None:
     """Buffer size is read from config, not hardcoded."""
     hassette = make_mock_hassette(sealed=False, hassette_event_buffer_size=3)
     service = EventStreamService(hassette, parent=hassette)
+    service.open_streams()
 
     try:
         # Fill the buffer (3 events)
@@ -81,6 +83,7 @@ async def test_default_buffer_size() -> None:
     """Default buffer size of 1000 is used when config is not explicitly set."""
     hassette = make_mock_hassette(sealed=False, hassette_event_buffer_size=1000)
     service = EventStreamService(hassette, parent=hassette)
+    service.open_streams()
 
     try:
         # Should be able to send 1000 events without blocking

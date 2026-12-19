@@ -595,21 +595,20 @@ def make_delivery(
 
 
 async def cleanup_hassette_streams(instance: Hassette) -> None:
-    """Close event streams and the bus service's cloned receive stream.
+    """Close the event streams in test teardown, tolerating a half-wired instance.
 
-    The test-teardown twin of ``BusService.close_event_streams()``, tolerating a half-wired instance
-    and logging nothing. Both underlying close operations are idempotent, so no pre-check is needed —
-    suppress(Exception) alone handles the not-yet-wired and already-closed cases.
+    Swallows the not-wired error an unwired root raises; the close itself is idempotent and a no-op
+    on unopened streams.
     """
     with suppress(Exception):
         await instance.event_stream_service.close_streams()
-    with suppress(Exception):
-        await instance.bus_service.stream.aclose()
 
 
 def fill_event_channel(instance: Hassette) -> None:
     """Queue events until the event channel's buffer is full, without waiting for a receiver."""
-    send_stream = instance.event_stream_service._send_stream  # coordinator-internal: no public non-blocking send
+    streams = instance.event_stream_service._streams  # coordinator-internal: no public non-blocking send
+    assert streams is not None, "the event streams are not open"
+    send_stream, _ = streams
     while True:
         try:
             send_stream.send_nowait(make_hassette_event())

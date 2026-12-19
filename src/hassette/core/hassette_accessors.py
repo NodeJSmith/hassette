@@ -111,7 +111,10 @@ class HassetteAccessorsMixin:
 
     @property
     def event_streams_closed(self) -> bool:
-        """Check if the event streams are closed."""
+        """Whether the event streams were opened and have since closed.
+
+        False while they are unopened (the root hasn't run), and true while the service is unwired.
+        """
         if self._event_stream_service is None:
             return True
         return self._event_stream_service.event_streams_closed

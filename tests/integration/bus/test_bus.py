@@ -67,9 +67,9 @@ async def test_on_registers_listener_and_supports_unsubscribe(
 
     add_listener_mock = AsyncMock()
     remove_listener_mock = Mock()
-    original_service = bus.bus_service
+    original_service = bus.hassette._bus_service
     original_remove = bus.remove_listener
-    bus.bus_service = Mock(add_listener=add_listener_mock)
+    bus.hassette._bus_service = Mock(add_listener=add_listener_mock)
     bus.remove_listener = remove_listener_mock
 
     try:
@@ -98,7 +98,7 @@ async def test_on_registers_listener_and_supports_unsubscribe(
         subscription.unsubscribe()
         remove_listener_mock.assert_called_once_with(listener)
     finally:
-        bus.bus_service = original_service
+        bus.hassette._bus_service = original_service
         bus.remove_listener = original_remove
 
 

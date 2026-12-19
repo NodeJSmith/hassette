@@ -119,7 +119,7 @@ async def test_on_topic_has_no_scope(bus: "Bus") -> None:
 
 async def test_registered_description_covers_scope_and_filters(bus: "Bus") -> None:
     sub = await bus.on_state_change("light.kitchen", handler=handler, changed_to="on", name="description")
-    registration = bus.bus_service.build_registration(sub.listener)
+    registration = bus.hassette.bus_service.build_registration(sub.listener)
 
     assert registration.human_description is not None
     assert "light.kitchen" in registration.human_description

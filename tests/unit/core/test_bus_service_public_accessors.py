@@ -21,10 +21,9 @@ from tests.support.mock_hassette import make_mock_hassette
 def bus_service() -> BusService:
     """Construct a BusService backed by mocks, ready for accessor tests."""
     hassette = make_mock_hassette()
-    stream = MagicMock()
     executor = MagicMock()
     executor.execute = AsyncMock()
-    return BusService(hassette, stream=stream, executor=executor)
+    return BusService(hassette, executor=executor)
 
 
 def test_fresh_service_is_idle_with_nothing_pending(bus_service: BusService) -> None:

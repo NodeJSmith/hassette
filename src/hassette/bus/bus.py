@@ -122,7 +122,6 @@ if typing.TYPE_CHECKING:
     from collections.abc import Sequence
 
     from hassette import Hassette
-    from hassette.core.bus_service import BusService
     from hassette.types import ChangeType, HandlerType, Predicate
     from hassette.types.types import BusErrorHandlerType
 
@@ -139,8 +138,6 @@ def _require_name(name: str | None, handler: "HandlerType", topic: str) -> None:
 class Bus(Resource):
     """Individual event bus instance for a specific owner (e.g., App or Service)."""
 
-    bus_service: "BusService"
-
     sync: BusSyncFacade
     """Synchronous facade for registering listeners from sync code (e.g. ``AppSync`` hooks)."""
 
@@ -148,7 +145,6 @@ class Bus(Resource):
         super().__init__(hassette, parent=parent)
         if self.parent is None:
             raise RuntimeError("Bus requires a parent Resource for telemetry identity (app_key/source_tier)")
-        self.bus_service = self.hassette.bus_service
         self._registered_listeners: dict[tuple[str, str | None, str, str], Listener] = {}
         self._error_handler: BusErrorHandlerType | None = None
         self.sync = self.add_child(BusSyncFacade, bus=self)
@@ -376,7 +372,7 @@ class Bus(Resource):
         # Attached before the service sees the listener, so every removal path from here on reaches this bus.
         listener._on_removed = self._on_listener_removed
         try:
-            await self.bus_service.add_listener(listener)
+            await self.hassette.bus_service.add_listener(listener)
         except (Exception, asyncio.CancelledError):
             # _resolve_collision reserved natural_key before the await; drop it so a failed or cancelled add
             # doesn't leave a phantom key that blocks retries. Guard on identity: a concurrent replace may
@@ -419,15 +415,15 @@ class Bus(Resource):
         current = self._registered_listeners.get(natural_key)
         if current is listener:
             self._registered_listeners.pop(natural_key, None)
-        self.bus_service.remove_listener(listener)
+        self.hassette.bus_service.remove_listener(listener)
         if current is None or current is listener:
             self._spawn_mark_cancelled(listener)
 
     def _spawn_mark_cancelled(self, listener: "Listener") -> None:
         """Spawn ``mark_listener_cancelled`` on the BusService task bucket (outlives this Bus) if ``db_id`` is set."""
         if listener.db_id is not None:
-            self.bus_service.task_bucket.spawn(
-                self.bus_service.mark_listener_cancelled(listener.db_id),
+            self.hassette.bus_service.task_bucket.spawn(
+                self.hassette.bus_service.mark_listener_cancelled(listener.db_id),
                 name="bus:mark_listener_cancelled",
             )
 
@@ -437,11 +433,11 @@ class Bus(Resource):
         # check (_registered_listeners.get(natural_key) is listener) fails and no removed_at write is spawned on clean
         # shutdown (shutdown maps to retired_at via reconciliation, not removed_at).
         self._registered_listeners.clear()
-        self.bus_service.remove_listeners_by_owner(self.owner_id)
+        self.hassette.bus_service.remove_listeners_by_owner(self.owner_id)
 
     def get_listeners(self) -> list["Listener"]:
         """Get all listeners owned by this bus's owner."""
-        return self.bus_service.get_listeners_by_owner(self.owner_id)
+        return self.hassette.bus_service.get_listeners_by_owner(self.owner_id)
 
     async def emit(self, topic: str, data: object) -> None:
         """Broadcast data to all subscribers of the given topic.
@@ -1775,7 +1771,7 @@ class Bus(Resource):
             subscription.cancel()
             raise RuntimeError("listener db_id was None after registration — listener has been cancelled")
         self._wait_for_futures[db_id] = fut
-        self.bus_service.wait_for_started()
+        self.hassette.bus_service.wait_for_started()
 
         if len(self._wait_for_futures) == WAIT_FOR_PENDING_WARNING_THRESHOLD:
             self.logger.warning(
@@ -1796,6 +1792,6 @@ class Bus(Resource):
             return event
         finally:
             self._wait_for_futures.pop(db_id, None)
-            self.bus_service.wait_for_finished()
+            self.hassette.bus_service.wait_for_finished()
             if not subscription.listener.is_cancelled:
                 subscription.cancel()

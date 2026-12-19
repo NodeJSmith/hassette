@@ -562,13 +562,6 @@ class HassetteHarness:
 
     async def _shut_down_children_and_streams(self, shutdown_errors: list[Exception]) -> None:
         """Stop children, event streams, and exit stack, collecting errors as it goes."""
-        # A bus that never entered its drain loop (startup failed first) never closes its receive
-        # clone itself. Close it before teardown, as Hassette._fail_startup() does; a draining bus
-        # keeps its streams open, so this is a no-op after a normal start.
-        if self.hassette._bus_service is not None:
-            with collect_shutdown_errors(shutdown_errors):
-                await self.hassette._bus_service.close_streams_unless_draining()
-
         # Shut down in reverse order so dependents stop before their dependencies.
         for resource in reversed(self.hassette.children):
             with collect_shutdown_errors(shutdown_errors):
@@ -631,6 +624,8 @@ class HassetteHarness:
         # Use HarnessEventStreamService so that test-initiated hassette.shutdown() calls do not
         # close the anyio streams and break subsequent tests sharing this module-scoped fixture.
         self.hassette._event_stream_service = self.hassette.add_child(HarnessEventStreamService)
+        # The harness's counterpart of run_forever()'s first step: open before any child can send a status event.
+        self.hassette._event_stream_service.open_streams()
 
         async def _stub_execute(cmd: Any) -> None:
             if isinstance(cmd, InvokeHandler):
@@ -649,9 +644,7 @@ class HassetteHarness:
 
         mock_executor = make_stub_executor(_stub_execute, register_method="register_listener")
         mock_executor.reconcile_registrations = AsyncMock()
-        self.hassette._bus_service = self.hassette.add_child(
-            BusService, stream=self.hassette._event_stream_service.receive_stream.clone(), executor=mock_executor
-        )
+        self.hassette._bus_service = self.hassette.add_child(BusService, executor=mock_executor)
         self.hassette._bus = self.hassette.add_child(Bus)
 
     async def _start_scheduler(self) -> None:

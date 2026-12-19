@@ -81,12 +81,12 @@ async def test_bare_harness_restores_globals_when_start_fails(tmp_path: Path) ->
     assert _global_state() == before
 
 
-async def test_harness_closes_bus_stream_when_bus_never_started(tmp_path: Path) -> None:
-    """A start that fails before the bus enters its drain loop must still close the bus's stream clone.
+async def test_harness_closes_event_channel_when_bus_never_started(tmp_path: Path) -> None:
+    """A start that fails before the bus enters its drain loop leaves no event channel open.
 
-    Only a drain loop closes that clone on its own, so this replaces the child startup wait to fail
-    before any child runs: a readiness timeout that lands ahead of the bus is too timing-dependent
-    to produce from a boundary.
+    The bus has taken no receive clone yet, so the harness's teardown closing the channel's own pair
+    is all that's needed. This replaces the child startup wait to fail before any child runs: a
+    readiness timeout that lands ahead of the bus is too timing-dependent to produce from a boundary.
     """
     harness = HassetteHarness(make_test_config(data_dir=tmp_path)).with_bus()
 
@@ -100,8 +100,7 @@ async def test_harness_closes_bus_stream_when_bus_never_started(tmp_path: Path) 
         async with harness:
             pytest.fail("harness should not have started")
 
-    bus_stream = harness.hassette._bus_service.stream  # pyright: ignore[reportOptionalMemberAccess]
-    assert bus_stream._closed
+    assert harness.hassette.event_streams_closed
 
 
 async def test_overlapping_harnesses_leave_the_live_ones_loop_hooks_in_place(tmp_path: Path) -> None:

@@ -205,8 +205,6 @@ async def wired_hassette(isolated_hassette_context: object) -> AsyncIterator[Has
     yield h
     if h._sync_executor_service is not None and h._sync_executor_service.sync_executor.executor is not None:
         h._sync_executor_service.sync_executor.executor.shutdown(join_threads_or_timeout=False)
-    if h._bus_service is not None and not h._bus_service.stream._closed:
-        await h._bus_service.stream.aclose()
     if h._event_stream_service is not None and not h._event_stream_service.event_streams_closed:
         await h._event_stream_service.close_streams()
 

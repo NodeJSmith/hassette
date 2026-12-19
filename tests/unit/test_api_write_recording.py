@@ -1,6 +1,6 @@
 """Each named Api write records one row at send and resolves it by one owner (spec 149 D1, D3, D4, D8).
 
-The transport is mocked at ``Api._api_service.ws_conn`` (WebSocket) or ``rest_request`` (REST), and the
+The transport is mocked at the root's ``api_service.ws_conn`` (WebSocket) or ``rest_request`` (REST), and the
 recorder's repository is a mock, so these tests pin what each write records and which outcome each failure
 maps to, not the SQL.
 """
@@ -60,10 +60,15 @@ class Recorded:
         hassette.config.lifecycle.command_executor_capacity_warn_rate_limit_seconds = 30.0
         hassette.try_session_id.return_value = 7
         hassette.database_service.enqueue = MagicMock(return_value=True)
-        self.recorder = ApiWriteRecorder(hassette)
         self.repository = MagicMock()
         """The recorder's repository, kept as a mock-typed reference for assertions."""
-        self.recorder.repository = self.repository
+        # ApiWriteRecorder.repository builds a fresh repository per access, so a per-call subclass pins
+        # one double for this recorder only (as executor_with_repository_double() does for the executor).
+        repository = self.repository
+        recorder_cls = type(
+            "_TestApiWriteRecorder", (ApiWriteRecorder,), {"repository": property(lambda _s: repository)}
+        )
+        self.recorder = recorder_cls(hassette)
         hassette.api_write_recorder = self.recorder
         self.api.record_writes_for(APP_KEY, INSTANCE)
         # Use the real transport methods, over a mocked connection.
@@ -74,8 +79,7 @@ class Recorded:
         self.ws.send_and_wait = AsyncMock(return_value={"context": {"id": "ctx-1"}})
         self.ws.send_json = AsyncMock()
         self.ws.send_fire_and_forget = AsyncMock()
-        self.api._api_service = MagicMock()
-        self.api._api_service.ws_conn = self.ws
+        hassette.api_service.ws_conn = self.ws
 
     @property
     def rows(self) -> list[ApiWriteRow]:

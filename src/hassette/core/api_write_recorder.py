@@ -150,9 +150,16 @@ class ApiWriteRecorder:
 
     def __init__(self, hassette: "Hassette") -> None:
         self.hassette = hassette
-        self.repository = TelemetryRepository(hassette.database_service)
         self.logger = LOGGER
         self.drop_warn_pacer = WarnPacer()
+
+    @property
+    def repository(self) -> TelemetryRepository:
+        """Repository for ``api_writes`` rows, built on each access from the root's current database service.
+
+        Each access returns a new object, so a test double replaces the property rather than patching one result.
+        """
+        return TelemetryRepository(self.hassette.database_service)
 
     def begin(
         self,

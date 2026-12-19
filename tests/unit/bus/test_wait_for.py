@@ -58,12 +58,12 @@ def wait_for_add_listener_mock(bus: "Bus") -> "Iterator[tuple[list[Listener], as
         ready.set()
         return db_id
 
-    original = bus.bus_service.add_listener
-    bus.bus_service.add_listener = mock_add
+    original = bus.hassette.bus_service.add_listener
+    bus.hassette.bus_service.add_listener = mock_add
     try:
         yield registered, ready
     finally:
-        bus.bus_service.add_listener = original
+        bus.hassette.bus_service.add_listener = original
 
 
 async def _await_registration(ready: asyncio.Event) -> None:
@@ -375,7 +375,7 @@ async def test_pending_count_is_aggregated_on_bus_service(bus: "Bus", caplog: py
     The pre-seeded count stands in for wait_for calls pending on other apps' Bus instances, none of
     which crossed its own per-Bus threshold.
     """
-    bus_service = bus.bus_service
+    bus_service = bus.hassette.bus_service
     max_dispatches = bus.hassette.config.lifecycle.max_concurrent_dispatches
     threshold = max(1, max_dispatches * 4 // 5)
     assert threshold < max_dispatches
@@ -425,10 +425,10 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
         spawned_coros.append(coro)
         return MagicMock()
 
-    original_mark = bus.bus_service.mark_listener_cancelled
-    original_spawn = bus.bus_service.task_bucket.spawn
-    bus.bus_service.mark_listener_cancelled = mock_mark_cancelled
-    bus.bus_service.task_bucket.spawn = capture_spawn
+    original_mark = bus.hassette.bus_service.mark_listener_cancelled
+    original_spawn = bus.hassette.bus_service.task_bucket.spawn
+    bus.hassette.bus_service.mark_listener_cancelled = mock_mark_cancelled
+    bus.hassette.bus_service.task_bucket.spawn = capture_spawn
 
     try:
         with wait_for_add_listener_mock(bus) as (registered, ready):
@@ -457,8 +457,8 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
             "from the real dispatch removal and again from wait_for's own cleanup"
         )
     finally:
-        bus.bus_service.mark_listener_cancelled = original_mark
-        bus.bus_service.task_bucket.spawn = original_spawn
+        bus.hassette.bus_service.mark_listener_cancelled = original_mark
+        bus.hassette.bus_service.task_bucket.spawn = original_spawn
 
 
 async def test_wait_for_removes_future_from_registry_on_completion(bus: "Bus") -> None:

@@ -199,19 +199,15 @@ class Hassette(HassetteAccessorsMixin, Resource):
 
         self._sync_executor_service = self.add_child(SyncExecutorService)
 
-        # private background services — EventStreamService FIRST (BusService needs receive_stream at construction)
+        # private background services
         self._event_stream_service = self.add_child(EventStreamService)
         self._database_service = self.add_child(DatabaseService)
         self._integration_service = self.add_child(IntegrationService)
         self._api_write_recorder = ApiWriteRecorder(self)
         self._logging_service = self.add_child(LoggingService, stream_handler=self._basic_stream_handler)
         self._command_executor = self.add_child(CommandExecutor)
-        self._bus_service = self.add_child(
-            BusService, stream=self._event_stream_service.receive_stream.clone(), executor=self._command_executor
-        )
+        self._bus_service = self.add_child(BusService, executor=self._command_executor)
         self._scheduler_service = self.add_child(SchedulerService, executor=self._command_executor)
-
-        # Resources below have Bus/Scheduler children — must come after _bus_service/_scheduler_service
         self._session_manager = self.add_child(SessionManager, database_service=self._database_service)
         self._websocket_service = self.add_child(WebsocketService)
         self._file_watcher = self.add_child(FileWatcherService)
@@ -268,15 +264,16 @@ class Hassette(HassetteAccessorsMixin, Resource):
         return context.get_hassette()
 
     async def send_event(self, event: "AnyEvent") -> None:
-        """Send an event to the event bus, dropping it once the event streams are closed.
+        """Send an event to the event bus, dropping it when no open channel can deliver it.
 
-        A send already waiting on a full channel when the streams close is released and dropped too
-        (spec 134 D9).
+        The channel is open from the start of ``run_forever()`` until the bus closes it at shutdown.
+        A send before the streams open or after they close is dropped with a DEBUG log, and so is a
+        send already waiting on a full channel when the streams close (spec 134 D9).
         """
         if self._event_stream_service is None:
             raise service_not_wired_error("EventStreamService")
-        if self.event_streams_closed:
-            self.logger.debug("send_event dropped: streams closed (topic=%s)", event.topic)
+        if not self._event_stream_service.event_streams_open:
+            self.logger.debug("send_event dropped: no open event channel (topic=%s)", event.topic)
             return
         # Counted from here until its owner (serve() after dispatch, or this sender if the send raises) finishes it,
         # so the bus's idle wait covers the channel transit.
@@ -331,6 +328,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """Start Hassette and run until shutdown signal is received."""
         if not self._init_waves:
             raise RuntimeError("call wire_services() before run_forever()")
+        # Before anything that can send a status event, so every resource's STARTING event reaches the buffer.
+        self.event_stream_service.open_streams()
         executor = self.command_executor
         self._loop = asyncio.get_running_loop()
         self._loop_thread_id = threading.get_ident()

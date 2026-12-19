@@ -74,7 +74,7 @@ class TestRegisterEntryPoint:
     async def test_register_does_not_touch_heap(self) -> None:
         """register() never calls scheduler_service.enqueue_job (no heap entry)."""
         scheduler = make_scheduler()
-        service = cast("Mock", scheduler.scheduler_service)
+        service = cast("Mock", scheduler.hassette.scheduler_service)
         service.enqueue_job = AsyncMock()
         await scheduler.register(noop, name="register_does_not_touch_heap")
         service.enqueue_job.assert_not_called()
@@ -114,13 +114,13 @@ class TestRegisterEntryPoint:
         scheduler = make_scheduler()
         captured: list = []
 
-        original_add_job = scheduler.scheduler_service.add_job
+        original_add_job = scheduler.hassette.scheduler_service.add_job
 
         async def _capturing_add_job(job: Job) -> None:
             await original_add_job(job)
             captured.append(job)
 
-        scheduler.scheduler_service.add_job = _capturing_add_job
+        scheduler.hassette.scheduler_service.add_job = _capturing_add_job
         job = await scheduler.register(noop, name="register_persists_manual_trigger_metadata")
         assert captured == [job]
         # Manual jobs have no trigger object at all — the DB-facing trigger_type/label/detail
@@ -147,7 +147,7 @@ class TestRemoveGroup:
         job2 = await scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
         scheduler.remove_group("morning")
         # Verify dequeue_job was called for each member
-        calls = cast("Mock", scheduler.scheduler_service).dequeue_job.call_args_list
+        calls = cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_args_list
         dequeued_jobs = {c.args[0] for c in calls}
         assert job1 in dequeued_jobs
         assert job2 in dequeued_jobs
@@ -176,7 +176,7 @@ class TestRemoveGroup:
         await scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
         scheduler.remove_group("morning")
         # dequeue_job called twice
-        assert cast("Mock", scheduler.scheduler_service).dequeue_job.call_count == 2
+        assert cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_count == 2
 
     async def test_remove_group_reaches_service_with_registered_jobs(self) -> None:
         """remove_group delegates every group member (with its assigned db_id) to the
@@ -199,7 +199,7 @@ class TestRemoveGroup:
 
         scheduler.remove_group("morning")
 
-        calls = cast("Mock", scheduler.scheduler_service).dequeue_job.call_args_list
+        calls = cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_args_list
         dequeued_jobs = {c.args[0] for c in calls}
         assert {job1, job2} <= dequeued_jobs
 
@@ -212,7 +212,7 @@ class TestRemoveGroup:
         scheduler = make_scheduler()
 
         # Override add_job to skip mark_registered so db_id stays None
-        scheduler.scheduler_service.add_job = AsyncMock()
+        scheduler.hassette.scheduler_service.add_job = AsyncMock()
 
         await scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
         await scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
@@ -220,7 +220,7 @@ class TestRemoveGroup:
         scheduler.remove_group("morning")
 
         # task_bucket.spawn must NOT be called (no db_ids set)
-        cast("Mock", scheduler.scheduler_service).task_bucket.spawn.assert_not_called()
+        cast("Mock", scheduler.hassette.scheduler_service).task_bucket.spawn.assert_not_called()
 
 
 class TestListJobs:
@@ -469,15 +469,15 @@ class TestRemoveJob:
 
         # First removal
         scheduler.remove_job(job)
-        first_spawn_count = cast("Mock", scheduler.scheduler_service).task_bucket.spawn.call_count
-        first_dequeue_count = cast("Mock", scheduler.scheduler_service).dequeue_job.call_count
+        first_spawn_count = cast("Mock", scheduler.hassette.scheduler_service).task_bucket.spawn.call_count
+        first_dequeue_count = cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_count
 
         # Second removal — must be a no-op
         scheduler.remove_job(job)
-        assert cast("Mock", scheduler.scheduler_service).task_bucket.spawn.call_count == first_spawn_count, (
+        assert cast("Mock", scheduler.hassette.scheduler_service).task_bucket.spawn.call_count == first_spawn_count, (
             "No additional DB write on second removal"
         )
-        assert cast("Mock", scheduler.scheduler_service).dequeue_job.call_count == first_dequeue_count, (
+        assert cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_count == first_dequeue_count, (
             "No additional dequeue on second removal"
         )
 
@@ -511,7 +511,7 @@ class TestRemoveJob:
 
         job = await scheduler.schedule(noop, Every(hours=1), name="job1")
         scheduler.remove_job(job)
-        cast("Mock", scheduler.scheduler_service).dequeue_job.assert_called_once_with(job)
+        cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.assert_called_once_with(job)
 
     async def test_remove_job_dequeued_set_by_dequeue_job(self) -> None:
         """job._dequeued is False when dequeue_job runs (set True afterward by SchedulerService)."""
@@ -519,13 +519,13 @@ class TestRemoveJob:
 
         dequeued_state_during_dequeue: list[bool] = []
 
-        original_dequeue = scheduler.scheduler_service.dequeue_job
+        original_dequeue = scheduler.hassette.scheduler_service.dequeue_job
 
         def capturing_dequeue(job):
             dequeued_state_during_dequeue.append(job._dequeued)
             return original_dequeue(job)
 
-        scheduler.scheduler_service.dequeue_job = capturing_dequeue
+        scheduler.hassette.scheduler_service.dequeue_job = capturing_dequeue
 
         job = await scheduler.schedule(noop, Every(hours=1), name="job1")
         scheduler.remove_job(job)
@@ -632,6 +632,6 @@ class TestDbIdSetImmediately:
         await scheduler.add_job(job)
 
         assert job.db_id is not None, "db_id must be set after add_job returns (no spawn)"
-        assert cast("Mock", scheduler.scheduler_service).add_job.await_count == 1, (
+        assert cast("Mock", scheduler.hassette.scheduler_service).add_job.await_count == 1, (
             "add_job must be awaited exactly once"
         )

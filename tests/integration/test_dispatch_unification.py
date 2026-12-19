@@ -62,8 +62,7 @@ async def test_framework_listener_registration(
     registration as a background task. We await the returned task to verify the DB write.
     """
     db_service, _ = initialized_db
-    stream = MagicMock()
-    bus_service = BusService(db_hassette, stream=stream, executor=executor, parent=db_hassette)
+    bus_service = BusService(db_hassette, executor=executor, parent=db_hassette)
 
     async def dummy_handler(event: object) -> None:
         pass
