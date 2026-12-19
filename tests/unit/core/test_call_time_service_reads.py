@@ -5,6 +5,7 @@ D2: a send before the streams open is dropped like one after they close.
 D3: ``CommandExecutor`` and ``ApiWriteRecorder`` build their repository from the root on each access.
 """
 
+from collections.abc import Callable
 from unittest.mock import Mock
 
 import pytest
@@ -85,30 +86,35 @@ class TestOpeningStreams:
 
 class TestSendBeforeOpen:
     async def test_send_before_open_is_dropped(self, test_config: HassetteConfig) -> None:
-        """Dropped like a send after the close: nothing raises and nothing reaches the stream service."""
+        """Dropped like a send after the close: forwarding it to the unopened service would raise."""
         hassette = Hassette(test_config)
         hassette.wire_services()
-        forward = Mock(side_effect=AssertionError("forwarded to an unopened channel"))
-        hassette.event_stream_service.send_event = forward
 
         await hassette.send_event(make_hassette_event())
 
-        forward.assert_not_called()
+        assert hassette.event_stream_service.channel_state is ChannelState.UNOPENED
+
+
+def build_command_executor(hassette: Hassette) -> CommandExecutor:
+    return CommandExecutor(hassette, parent=hassette)
 
 
 class TestRepositoryReadAtCallTime:
-    @pytest.mark.parametrize("owner_cls", [CommandExecutor, ApiWriteRecorder])
+    @pytest.mark.parametrize("build_owner", [build_command_executor, ApiWriteRecorder])
     def test_each_access_reads_the_roots_current_database_service(
-        self, owner_cls: type[CommandExecutor | ApiWriteRecorder]
+        self,
+        test_config: HassetteConfig,
+        monkeypatch: pytest.MonkeyPatch,
+        build_owner: Callable[[Hassette], CommandExecutor | ApiWriteRecorder],
     ) -> None:
-        hassette = Mock()
-        owner = object.__new__(owner_cls)
-        owner.hassette = hassette
+        hassette = Hassette(test_config)
+        owner = build_owner(hassette)
 
         first_db, second_db = Mock(), Mock()
-        hassette.database_service = first_db
+        # The root's read-only database_service accessor reads this slot, so swapping the slot swaps the service.
+        monkeypatch.setattr(hassette, "_database_service", first_db)
         first = owner.repository
-        hassette.database_service = second_db
+        monkeypatch.setattr(hassette, "_database_service", second_db)
         second = owner.repository
 
         assert isinstance(first, TelemetryRepository)
