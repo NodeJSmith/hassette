@@ -17,6 +17,7 @@ from hassette.resources.shutdown_deadline import elapsed_since
 from hassette.types.types import CoroLikeT
 from hassette.utils.func_utils import is_async_callable
 from hassette.utils.loop_guard import guard_not_in_event_loop
+from hassette.utils.source_capture import CALLER_REGISTRATION_SOURCE, capture_registration_source
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -317,7 +318,9 @@ class TaskBucket(Resource):
 
         The ``run_sync`` sibling for a plain callable, such as a registration method
         (``lambda: bus.on_state_change(...)``), in Home Assistant's ``run_callback_threadsafe`` shape. The call
-        runs in the calling thread's context, so ``CURRENT_INVOCATION`` reaches it.
+        runs in the calling thread's context, so ``CURRENT_INVOCATION`` reaches it. The caller's registration
+        source is captured here, on the calling thread, and passed in ``CALLER_REGISTRATION_SOURCE``: on the loop
+        thread the stack no longer holds the caller's frames.
 
         Args:
             fn: The zero-argument callable to run on the loop.
@@ -340,12 +343,26 @@ class TaskBucket(Resource):
                 fut.set_result(fn())
             except Exception as exc:  # broad: delivered to the waiting thread, which re-raises it
                 fut.set_exception(exc)
+            except BaseException as exc:
+                # Also ends the loop's callback (KeyboardInterrupt, SystemExit), but the thread mustn't wait out its
+                # timeout for a result that will never come.
+                fut.set_exception(exc)
+                raise
 
-        self.hassette.loop.call_soon_threadsafe(call)
+        token = CALLER_REGISTRATION_SOURCE.set(capture_registration_source())
+        try:
+            self.hassette.loop.call_soon_threadsafe(call)
+        finally:
+            CALLER_REGISTRATION_SOURCE.reset(token)
         try:
             return fut.result(timeout=timeout_seconds)
         finally:
             fut.cancel()
+
+    def in_loop_thread(self) -> bool:
+        """Whether the caller is on the event loop's thread, or no loop thread is recorded yet."""
+        loop_thread_id = self.hassette.loop_thread_id
+        return loop_thread_id is None or threading.get_ident() == loop_thread_id
 
     async def run_on_loop_thread(self, fn: Callable[..., R], *args: Any, **kwargs: Any) -> R:
         """Run a synchronous function on the main event loop thread.

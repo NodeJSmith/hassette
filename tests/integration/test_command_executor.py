@@ -499,7 +499,7 @@ async def test_failed_row_write_keeps_the_id_and_reports_once(
     reg = make_listener_registration()
 
     listener_id = registered_listener_id(executor, reg)
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
 
     db_hassette.report_failure.assert_called_once()
     assert str(listener_id) in db_hassette.report_failure.call_args.kwargs["note"]
@@ -530,7 +530,7 @@ async def test_concurrent_registrations_do_not_raise(
 
         assert len(set(ids)) == batch_size
         assert all(isinstance(id_, int) and id_ > 0 for id_ in ids), f"All IDs must be positive ints, got: {ids}"
-        await drain_db_writes(db_hassette)
+        await drain_db_writes(db_hassette.database_service)
         assert await count_rows(db_service.db, "listeners") == batch_size
         db_hassette.report_failure.assert_not_called()
     finally:
@@ -574,7 +574,7 @@ async def test_fk_preserved_across_restart(
     assert listener_id > 0
 
     # Create an execution history row (its FK needs the listener row written first)
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     await db_service.db.execute(
         "INSERT INTO executions (kind, listener_id, session_id, execution_start_ts, duration_ms, status)"
         " VALUES ('handler', ?, ?, ?, ?, ?)",
@@ -584,7 +584,7 @@ async def test_fk_preserved_across_restart(
 
     # Simulate restart: re-register with same natural key (upsert)
     new_id = registered_listener_id(executor, reg)
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
 
     # Must return the SAME ID — FK reference in executions is preserved
     assert new_id == listener_id, (
@@ -631,7 +631,7 @@ async def test_restart_reuses_the_stored_row_id(
     job_reg = make_job_registration(source_tier=source_tier, app_key=app_key, instance_name=instance_name)
     listener_id = registered_listener_id(executor, reg)
     job_id = executor.register_job(job_reg)
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
 
     restarted = await restarted_executor(db_hassette)
     try:
@@ -650,7 +650,7 @@ async def test_restart_never_reuses_a_deleted_rows_id(
     db_service, _session_id = initialized_db
     kept = registered_listener_id(executor, make_listener_registration(topic="topic.kept"))
     deleted = registered_listener_id(executor, make_listener_registration(topic="topic.deleted"))
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
     assert deleted > kept
     await db_service.db.execute("DELETE FROM listeners WHERE id = ?", (deleted,))
     await db_service.db.commit()
@@ -683,7 +683,7 @@ async def test_reconciliation_ordering(
     )
     id_a = registered_listener_id(executor, reg_a)
     id_b = registered_listener_id(executor, reg_b)
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
 
     # Create history for id_b (so it gets retired, not deleted)
     await db_service.db.execute(

@@ -313,9 +313,15 @@ class Scheduler(Resource):
         Args:
             job: The job to remove.
 
+        Safe from any thread: called off the loop (a sync job removing itself), it runs on the loop thread and waits
+        there, since releasing the job's guard cancels tasks and resolves futures.
+
         Raises:
             ValueError: If the job belongs to a different scheduler instance.
         """
+        if not self.task_bucket.in_loop_thread():
+            self.task_bucket.run_callback_sync(lambda: self.remove_job(job))
+            return
         if job._dequeued:
             return  # idempotent — already removed
         if job._scheduler is not self:
@@ -331,8 +337,11 @@ class Scheduler(Resource):
         Passes this scheduler's own ``_jobs_by_name`` values to
         ``SchedulerService.remove_jobs()`` rather than scanning the full registry by owner
         string, which would only find heap-resident jobs and miss waiting, completed, and
-        manual jobs that never have a heap entry.
+        manual jobs that never have a heap entry. Safe from any thread, as ``remove_job``.
         """
+        if not self.task_bucket.in_loop_thread():
+            self.task_bucket.run_callback_sync(self.remove_all_jobs)
+            return
         jobs = list(self._jobs_by_name.values())
         self._jobs_by_name.clear()
         self._jobs_by_group.clear()

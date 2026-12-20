@@ -57,7 +57,7 @@ async def test_listener_registration_persists_correct_app_key(
     assert listener_id is not None
     assert listener_id > 0
 
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     cursor = await db_service.db.execute(
         "SELECT app_key, instance_name FROM listeners WHERE id = ?",
         (listener_id,),
@@ -86,7 +86,7 @@ async def test_listener_registration_persists_mode(
     )
     listener_id = executor.register_listener(reg)
 
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     cursor = await db_service.db.execute("SELECT mode FROM listeners WHERE id = ?", (listener_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -113,7 +113,7 @@ async def test_listener_mode_updates_on_reregistration(
 
     # Same natural key -> same row preserved, mode updated in place.
     assert second_id == first_id
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     cursor = await db_service.db.execute("SELECT mode FROM listeners WHERE id = ?", (first_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -139,7 +139,7 @@ async def test_listener_handler_method_and_once_update_on_reregistration(
     )
 
     assert second_id == first_id
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     cursor = await db_service.db.execute("SELECT handler_method, once FROM listeners WHERE id = ?", (first_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -162,7 +162,7 @@ async def test_job_registration_persists_correct_app_key(
     assert job_id is not None
     assert job_id > 0
 
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     cursor = await db_service.db.execute(
         "SELECT app_key, instance_name FROM scheduled_jobs WHERE id = ?",
         (job_id,),
@@ -288,7 +288,7 @@ async def test_job_registration_persists_mode(
     assert job_id is not None
     assert job_id > 0
 
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     cursor = await db_service.db.execute(
         "SELECT mode FROM scheduled_jobs WHERE id = ?",
         (job_id,),
@@ -318,7 +318,7 @@ async def test_job_mode_updates_on_reregistration(
 
     # Same natural key → same row preserved, mode updated in place.
     assert second_id == first_id
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     cursor = await db_service.db.execute("SELECT mode FROM scheduled_jobs WHERE id = ?", (first_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -344,7 +344,7 @@ async def test_group_persisted_at_registration(
     assert job_id is not None
     assert job_id > 0
 
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
     cursor = await db_service.db.execute(
         'SELECT "group" FROM scheduled_jobs WHERE id = ?',
         (job_id,),
@@ -429,7 +429,7 @@ async def test_add_job_persists_jittered_timing(
     assert job.db_id is not None
     assert job.next_run is not None
     assert job.fire_at is not None
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
     cursor = await db_service.db.execute(
         "SELECT next_run, fire_at, jitter FROM scheduled_jobs WHERE id = ?",
         (job.db_id,),
@@ -463,7 +463,7 @@ async def test_bus_replace_keeps_replacement_row_active(
     await asyncio.gather(*db_hassette.bus_service.task_bucket.pending_tasks())
 
     assert second.listener.db_id == first.listener.db_id
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
     cursor = await db_service.db.execute("SELECT removed_at FROM listeners WHERE id = ?", (second.listener.db_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -482,7 +482,7 @@ async def test_cancel_then_reregister_leaves_the_listener_row_live(
 
     executor.mark_listener_cancelled(listener_id)
     assert executor.register_listener(reg) == listener_id
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
 
     cursor = await db_service.db.execute("SELECT removed_at FROM listeners WHERE id = ?", (listener_id,))
     row = await cursor.fetchone()
@@ -502,7 +502,7 @@ async def test_remove_then_reregister_leaves_the_job_row_live(
 
     executor.mark_job_removed(job_id)
     assert executor.register_job(reg) == job_id
-    await drain_db_writes(executor.hassette)
+    await drain_db_writes(executor.hassette.database_service)
 
     cursor = await db_service.db.execute("SELECT removed_at FROM scheduled_jobs WHERE id = ?", (job_id,))
     row = await cursor.fetchone()

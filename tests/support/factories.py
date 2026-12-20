@@ -290,6 +290,8 @@ def make_scheduler(
     _TestScheduler.parent = property(lambda _self: mock_parent)  # pyright: ignore[reportAttributeAccessIssue]
 
     scheduler = _TestScheduler.__new__(_TestScheduler)
+    # Tests call it from the loop thread, so removals run inline instead of hopping through run_callback_sync.
+    scheduler.task_bucket = MagicMock(in_loop_thread=MagicMock(return_value=True))
 
     mock_service = Mock()
 

@@ -41,7 +41,7 @@ async def test_app_load_completed_clears_timing_of_unregistered_job(
     live_job.app_key = "my_app"
     scheduler_service.add_job(live_job, scheduler_service.build_registration(live_job))
     assert live_job.db_id is not None
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
     live_timing = await fetch_timing(db_service, live_job.db_id)
     assert live_timing[0] is not None
 

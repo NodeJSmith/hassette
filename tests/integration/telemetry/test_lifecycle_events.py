@@ -29,8 +29,9 @@ from hassette.core.telemetry.lifecycle_rows import (
 from hassette.exceptions import ResourceFailedError
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types.enums import BlockReason, ConnectionState
+from tests.support.helpers import drain_db_writes
 
-from .helpers import DbFixture, drain_db_writes
+from .helpers import DbFixture
 
 DROPPED = PipelineCounter.LIFECYCLE_ROWS_DROPPED
 

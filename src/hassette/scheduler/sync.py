@@ -279,6 +279,9 @@ class SchedulerSyncFacade(SchedulerSyncConvenience):
         Args:
             job: The job to remove.
 
+        Safe from any thread: called off the loop (a sync job removing itself), it runs on the loop thread and waits
+        there, since releasing the job's guard cancels tasks and resolves futures.
+
         Raises:
             ValueError: If the job belongs to a different scheduler instance.
         """
@@ -290,7 +293,7 @@ class SchedulerSyncFacade(SchedulerSyncConvenience):
         Passes this scheduler's own ``_jobs_by_name`` values to
         ``SchedulerService.remove_jobs()`` rather than scanning the full registry by owner
         string, which would only find heap-resident jobs and miss waiting, completed, and
-        manual jobs that never have a heap entry.
+        manual jobs that never have a heap entry. Safe from any thread, as ``remove_job``.
         """
         return self._scheduler.remove_all_jobs()
 

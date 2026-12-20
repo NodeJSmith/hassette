@@ -415,11 +415,14 @@ class BusSyncFacade(BusSyncEventShortcuts):
 
         BusService.remove_listener also fires _on_listener_removed, which only queues the write while the key still
         maps to the listener, so popping the key first here avoids a double write.
+
+        Safe from any thread: called off the loop (a sync handler cancelling its subscription), it runs on the loop
+        thread and waits there, since releasing the guard cancels tasks and resolves futures.
         """
         return self._bus.remove_listener(listener)
 
     def remove_all_listeners(self) -> None:
-        """Remove all listeners owned by this bus's owner."""
+        """Remove all listeners owned by this bus's owner. Safe from any thread, as ``remove_listener``."""
         return self._bus.remove_all_listeners()
 
     def get_listeners(self) -> list["Listener"]:

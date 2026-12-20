@@ -135,7 +135,7 @@ async def test_backpressure_policy_persisted_on_registration(
     )
     reg_drop = bus_service.build_registration(drop_listener)
     real_executor.register_listener(reg_drop)
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -154,7 +154,7 @@ async def test_backpressure_policy_persisted_on_registration(
     )
     reg_block = bus_service.build_registration(block_listener)
     real_executor.register_listener(reg_block)
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -190,7 +190,7 @@ async def test_backpressure_policy_updated_on_replace_registration(
     )
     reg_first = bus_service.build_registration(first)
     real_executor.register_listener(reg_first)
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -210,7 +210,7 @@ async def test_backpressure_policy_updated_on_replace_registration(
     )
     reg_second = bus_service.build_registration(second)
     real_executor.register_listener(reg_second)
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",

@@ -76,7 +76,7 @@ async def test_framework_listener_registration(
     )
     reg = bus_service.build_registration(listener)
     executor.register_listener(reg)
-    await drain_db_writes(db_hassette)
+    await drain_db_writes(db_hassette.database_service)
 
     # Verify the DB row
     cursor = await db_service.db.execute(

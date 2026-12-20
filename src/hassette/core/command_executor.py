@@ -560,22 +560,22 @@ class CommandExecutor(Service):
             The row id, or ``None`` when the write queue isn't up. Then no id is allocated and the missing write is
             reported once.
         """
-        if not self.write_queue_open(f"listener {registration.name!r} of {registration.app_key}"):
+        if not self.write_queue_open_or_report(f"listener {registration.name!r} of {registration.app_key}"):
             return None
         row_id = self.registration_ids.listener_id(registration)
         self.queue_row_write(
-            self.repository.register_listener(registration, row_id),
+            lambda: self.repository.register_listener(registration, row_id),
             f"listener {registration.name!r} of {registration.app_key} (id={row_id})",
         )
         return row_id
 
     def register_job(self, registration: ScheduledJobRegistration) -> int | None:
         """Return the scheduled_jobs row id for ``registration`` and queue its upsert; see ``register_listener``."""
-        if not self.write_queue_open(f"job {registration.job_name!r} of {registration.app_key}"):
+        if not self.write_queue_open_or_report(f"job {registration.job_name!r} of {registration.app_key}"):
             return None
         row_id = self.registration_ids.job_id(registration)
         self.queue_row_write(
-            self.repository.register_job(registration, row_id),
+            lambda: self.repository.register_job(registration, row_id),
             f"job {registration.job_name!r} of {registration.app_key} (id={row_id})",
         )
         return row_id
@@ -585,15 +585,17 @@ class CommandExecutor(Service):
 
         With no write queue the removal still stands in memory; the skipped write is reported once.
         """
-        if self.write_queue_open(f"removal of listener id={db_id}"):
-            self.queue_row_write(self.repository.mark_listener_cancelled(db_id), f"removal of listener id={db_id}")
+        if self.write_queue_open_or_report(f"removal of listener id={db_id}"):
+            self.queue_row_write(
+                lambda: self.repository.mark_listener_cancelled(db_id), f"removal of listener id={db_id}"
+            )
 
     def mark_job_removed(self, db_id: int) -> None:
         """Queue setting ``removed_at`` on the scheduled_jobs row, in issue order; see ``mark_listener_cancelled``."""
-        if self.write_queue_open(f"removal of job id={db_id}"):
-            self.queue_row_write(self.repository.mark_job_removed(db_id), f"removal of job id={db_id}")
+        if self.write_queue_open_or_report(f"removal of job id={db_id}"):
+            self.queue_row_write(lambda: self.repository.mark_job_removed(db_id), f"removal of job id={db_id}")
 
-    def write_queue_open(self, what: str) -> bool:
+    def write_queue_open_or_report(self, what: str) -> bool:
         """Whether ``hassette.db``'s write queue takes writes; when it doesn't, report the skipped row write once."""
         write_queue = self.hassette.database_service.write_queue
         if write_queue.is_open:
@@ -605,12 +607,17 @@ class CommandExecutor(Service):
         )
         return False
 
-    def queue_row_write(self, write: "Coroutine[typing.Any, typing.Any, None]", what: str) -> None:
-        """Queue a registration-row write that is never dropped, reporting a failure with ``what`` in the note."""
+    def queue_row_write(self, make_write: "Callable[[], Coroutine[typing.Any, typing.Any, None]]", what: str) -> None:
+        """Queue a registration-row write that is never dropped, reporting a failure with ``what`` in the note.
+
+        The write's coroutine is created only when the worker runs it, so a write abandoned at shutdown leaves no
+        never-awaited coroutine behind. The failure is reported here, rather than by the queue's worker, so the
+        note names the listener or job.
+        """
 
         async def write_or_report() -> None:
             try:
-                await write
+                await make_write()
             except Exception as exc:  # broad: any write failure is reported once and the registration stands
                 self.hassette.report_failure(self, exc, note=f"the row write for {what} failed")
 

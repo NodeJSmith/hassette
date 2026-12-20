@@ -46,7 +46,7 @@ def warn_if_unknown_entity(
 ) -> None:
     """Log one WARNING when an app listener watches a literal entity ID missing from the state cache.
 
-    Called only after the listener is registered, so an un-awaited or rejected registration stays silent.
+    Called only after the listener is registered, so a rejected registration stays silent.
 
     Never raises and never blocks registration. Stays silent for glob patterns, framework-tier
     owners, and an empty or not-yet-loaded cache, where absence is not evidence of a typo.

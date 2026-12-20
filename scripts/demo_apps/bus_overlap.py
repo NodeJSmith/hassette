@@ -54,14 +54,14 @@ class BusOverlapDemo(App[BusOverlapDemoConfig]):
             self.topics[mode] = topic
             self.started[mode.value] = 0
             self.completed[mode.value] = 0
-            await self.bus.on(
+            self.bus.on(
                 topic=topic,
                 handler=self.make_handler(mode),
                 mode=mode,
                 name=f"bus_overlap_{mode.value}",
             )
 
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.drive_burst,
             seconds=self.app_config.drive_every_seconds,
             mode=ExecutionMode.PARALLEL,

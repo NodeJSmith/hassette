@@ -65,7 +65,7 @@ _UNWRAPPED_SYNC_METHODS = frozenset(
         "register_job",
         "mark_listener_cancelled",
         "mark_job_removed",
-        "write_queue_open",
+        "write_queue_open_or_report",
         "queue_row_write",
     }
 )

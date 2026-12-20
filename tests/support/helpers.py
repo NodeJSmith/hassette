@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from hassette_wire import SourceTier
 
     from hassette.bus.bus import Bus
+    from hassette.core.database_service import DatabaseService
     from hassette.events import AnyEvent, HassStateDict
     from hassette.execution_mode import ExecutionModeGuard
     from hassette.types.types import BusErrorHandlerType, HandlerType, Predicate
@@ -171,14 +172,14 @@ async def register_job_row(repo: TelemetryRepository, registration: ScheduledJob
     return row_id
 
 
-async def drain_db_writes(hassette: "Hassette") -> None:
+async def drain_db_writes(database_service: "DatabaseService") -> None:
     """Wait until every ``hassette.db`` write queued so far has run.
 
     Registration queues its row write and returns, so a test that reads a ``listeners`` or
     ``scheduled_jobs`` row right after registering calls this first. The write queue is FIFO,
     so an awaited no-op submitted now finishes only after every earlier write.
     """
-    await hassette.database_service.submit(async_noop())
+    await database_service.submit(async_noop())
 
 
 async def settle(seconds: float = SETTLE_SECONDS) -> None:
@@ -307,7 +308,6 @@ def write_test_app_with_decorator(
 
     content = f'''
 from hassette import App, AppConfig
-from tests.support.helpers import register_listener_row, register_job_row
 
 class {class_name}Config(AppConfig):
     """Config for {class_name}."""{config_fields_str}

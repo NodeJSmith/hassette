@@ -380,7 +380,13 @@ class Bus(Resource):
 
         BusService.remove_listener also fires _on_listener_removed, which only queues the write while the key still
         maps to the listener, so popping the key first here avoids a double write.
+
+        Safe from any thread: called off the loop (a sync handler cancelling its subscription), it runs on the loop
+        thread and waits there, since releasing the guard cancels tasks and resolves futures.
         """
+        if not self.task_bucket.in_loop_thread():
+            self.task_bucket.run_callback_sync(lambda: self.remove_listener(listener))
+            return
         natural_key = self._listener_natural_key(listener)
         current = self._registered_listeners.get(natural_key)
         if current is listener:
@@ -395,7 +401,10 @@ class Bus(Resource):
             self.hassette.bus_service.mark_listener_cancelled(listener.db_id)
 
     def remove_all_listeners(self) -> None:
-        """Remove all listeners owned by this bus's owner."""
+        """Remove all listeners owned by this bus's owner. Safe from any thread, as ``remove_listener``."""
+        if not self.task_bucket.in_loop_thread():
+            self.task_bucket.run_callback_sync(self.remove_all_listeners)
+            return
         # Pre-clear is load-bearing: it must run before remove_listeners_by_owner so _on_listener_removed's identity
         # check (_registered_listeners.get(natural_key) is listener) fails and no removed_at write is queued on clean
         # shutdown (shutdown maps to retired_at via reconciliation, not removed_at).

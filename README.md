@@ -28,8 +28,8 @@ class MotionLightsConfig(AppConfig):
 class MotionLights(App[MotionLightsConfig]):
     async def on_initialize(self):
         cfg = self.app_config
-        await self.bus.on_state_change(cfg.motion_sensor, changed_to="on", handler=self.lights_on, name="motion_on")
-        await self.bus.on_state_change(
+        self.bus.on_state_change(cfg.motion_sensor, changed_to="on", handler=self.lights_on, name="motion_on")
+        self.bus.on_state_change(
             cfg.motion_sensor, changed_to="off", duration=120, handler=self.lights_off, name="motion_off"
         )
 

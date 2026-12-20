@@ -1,16 +1,17 @@
 """Integration tests for the Bus/Scheduler/Api synchronous facades.
 
-``AppSync`` runs its lifecycle hooks in a worker thread. Because the bus,
-scheduler, and api write methods are ``async``, a sync hook cannot await them
-directly. ``self.bus.sync``, ``self.scheduler.sync``, and ``self.api.sync``
-bridge the gap by running each coroutine on the event loop via
-``task_bucket.run_sync``.
+``AppSync`` runs its lifecycle hooks in a worker thread. ``self.bus.sync`` and ``self.scheduler.sync`` run each
+registration on the event loop through ``task_bucket.run_callback_sync``; ``self.api.sync`` drives the Api's
+coroutines there through ``task_bucket.run_sync``.
 
-These tests confirm registration works from ``on_initialize_sync`` (the handle
-passes ``asyncio.iscoroutine`` and ``run_sync`` drives it to completion), and
-that calling a facade from inside the event loop fails fast.
+These tests confirm registration works from ``on_initialize_sync`` and records the caller's own line as its source,
+that removal from a worker thread releases guards on the loop thread, and that calling a facade from inside the
+event loop fails fast.
 """
 
+import asyncio
+import threading
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,9 +21,12 @@ from hassette.app.app import AppSync
 from hassette.app.app_config import AppConfig
 from hassette.events import RawStateChangeEvent
 from hassette.events.base import AnyEvent
+from hassette.execution_mode import ExecutionModeGuard
 from hassette.models.entities.cover import CoverEntity
 from hassette.models.states import CoverState
 from hassette.testing import AppTestHarness
+
+THIS_FILE = str(Path(__file__).resolve())
 
 
 class SyncFacadeConfig(AppConfig):
@@ -197,3 +201,36 @@ async def test_entity_sync_facade_delegates_to_call_service() -> None:
 
         assert "set_cover_position" in service_calls, f"Expected set_cover_position, got {sorted(service_calls)}"
         assert service_calls["set_cover_position"].kwargs.get("position") == 60
+
+
+async def test_sync_facade_registrations_record_the_callers_line() -> None:
+    """A listener and a job registered through the sync facades record the app's own line as their source."""
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        listener = next(lst for lst in harness.app.bus.get_listeners() if lst.identity.name == "sync_temp")
+        job = next(j for j in harness.app.scheduler.list_jobs() if j.name == "sync_delayed")
+
+        assert listener.identity.source_location.startswith(THIS_FILE)
+        assert job.source_location.startswith(THIS_FILE)
+
+
+async def test_removal_from_a_worker_thread_releases_guards_on_the_loop_thread() -> None:
+    """Removing a listener or a job from a worker thread releases its guard on the loop thread."""
+    loop_thread = threading.get_ident()
+    release_threads: list[int] = []
+    original_release = ExecutionModeGuard.release
+
+    def recording_release(guard: ExecutionModeGuard, pending_done: set[asyncio.Future[None]]) -> None:
+        release_threads.append(threading.get_ident())
+        original_release(guard, pending_done)
+
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        listener = next(lst for lst in harness.app.bus.get_listeners() if lst.identity.name == "sync_temp")
+        job = next(j for j in harness.app.scheduler.list_jobs() if j.name == "sync_delayed")
+
+        with patch.object(ExecutionModeGuard, "release", recording_release):
+            await asyncio.to_thread(harness.app.bus.remove_listener, listener)
+            await asyncio.to_thread(job.remove)
+
+        assert release_threads == [loop_thread, loop_thread]
+        assert listener not in harness.app.bus.get_listeners()
+        assert job not in harness.app.scheduler.list_jobs()
