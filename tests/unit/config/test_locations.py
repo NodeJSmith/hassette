@@ -216,6 +216,20 @@ class TestRelativePaths:
 
         assert config.data_dir == tmp_path / "cfg" / "data"
 
+    def test_per_app_json_env_value_anchors_app_dir_to_the_env_file(
+        self, tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An app defined as one JSON env value anchors its relative ``app_dir`` like the table form does."""
+        monkeypatch.chdir(tmp_path_factory.mktemp("elsewhere"))
+        env = write(
+            tmp_path / "cfg" / ".env",
+            'HASSETTE__APPS__MY_APP=\'{"filename": "x.py", "class_name": "X", "app_dir": "sub"}\'\n',
+        )
+
+        config = HassetteConfig(environ={}, config_file=[], env_file=env)
+
+        assert config.apps.apps["my_app"].get("app_dir") == tmp_path / "cfg" / "sub"
+
     def test_process_env_and_init_paths_are_relative_to_cwd(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

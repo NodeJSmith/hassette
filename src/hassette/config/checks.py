@@ -18,6 +18,7 @@ from pydantic_settings import BaseSettings, EnvSettingsSource
 
 from hassette.config.build import ENVIRONMENT_SOURCE, ConfigBuild, EnvKey
 from hassette.config.classes import AppManifest, is_mapping_annotation, model_annotation
+from hassette.config.helpers import is_json_object
 from hassette.config.locations import ENV_NESTED_DELIMITER, SETTINGS_ENV_PREFIX, ConfigLocations, is_config_dir_env
 from hassette.config.models import AppsConfig
 from hassette.exceptions import ConfigError
@@ -299,13 +300,3 @@ def field_names(model: type[BaseModel]) -> Iterator[str]:
     """Yield every accepted spelling (field name and string aliases) of each field on `model`."""
     for name, info in model.model_fields.items():
         yield from field_spellings(name, info)
-
-
-def is_json_object(value: str | None) -> bool:
-    """Return whether `value` parses as JSON to an object (dict); empty or invalid JSON returns False."""
-    if not value:
-        return False
-    try:
-        return isinstance(json.loads(value), dict)
-    except ValueError:
-        return False
