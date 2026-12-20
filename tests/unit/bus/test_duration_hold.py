@@ -21,9 +21,11 @@ from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.listeners import EntityWatch, Listener, Subscription
 from hassette.bus.router import Router
 from hassette.clock import Clock
-from hassette.core.duration_hold_adapters import compute_elapsed, make_synthetic_state_event
+from hassette.core.duration_hold_adapters import compute_elapsed, make_synthetic_state_event, strip_old_state
+from hassette.events.hass.hass import RawStateChangeEvent
 from hassette.events.hass.raw import HassStateDict
-from hassette.testing import make_state_dict
+from hassette.events.metadata import stamp_websocket_generation
+from hassette.testing import create_state_change_event, make_state_dict
 from tests.support.factories import make_mock_event, make_mock_executor
 from tests.support.helpers import create_listener, make_delivery, make_task_bucket
 
@@ -611,6 +613,30 @@ class TestComputeElapsed:
         result = compute_elapsed_for(state)
         # Should be approximately 5 seconds (within 1s tolerance for test timing)
         assert 4.0 <= result <= 10.0
+
+
+class TestStripOldState:
+    def test_copy_drops_old_state_and_keeps_every_other_field(self) -> None:
+        """strip_old_state clears old_state and copies the rest, including websocket_generation and topic."""
+        event = create_state_change_event(entity_id="light.kitchen", old_value="off", new_value="on")
+        stamp_websocket_generation(event, 7)
+
+        stripped = strip_old_state(event)
+
+        assert isinstance(stripped, RawStateChangeEvent)
+        assert stripped is not event
+        assert stripped.payload.data.old_state is None
+        assert stripped.payload.data.new_state is event.payload.data.new_state
+        assert stripped.websocket_generation == 7
+        assert stripped.topic == event.topic
+        assert stripped.payload.context == event.payload.context
+        assert stripped.payload.event_id == event.payload.event_id
+        assert event.payload.data.old_state is not None, "the original event must not be mutated"
+
+    def test_event_without_old_state_returned_unchanged(self) -> None:
+        """strip_old_state returns the same event when old_state is already None."""
+        event = create_state_change_event(entity_id="light.kitchen", old_value=None, new_value="on")
+        assert strip_old_state(event) is event
 
 
 class TestRecheckNearMisses:
