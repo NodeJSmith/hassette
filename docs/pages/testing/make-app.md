@@ -33,13 +33,13 @@ This test calls `lights_on` on the `MotionLights` app from [Write Your First Tes
 | `app.store` | The real store, on disk in a temp directory, open for the block |
 | `app.task_bucket` | Real: `spawn` and `run_in_thread` run their work |
 | `app.logger` | The app's real logger; check its output with pytest's `caplog` |
-| `app.now()` | A clock frozen at `start` (default: when the block began) |
+| `app.now()` | A clock frozen at `start=` (default: when the block began), in `timezone=` (default: the system timezone) |
 
 The mocks are autospecced: each one has the real class's methods and signatures. A misspelled method raises `AttributeError`, and a call the real method would reject raises `TypeError`, such as `run_in` without `name=`. Methods you `await` in production are async mocks, so `await app.bus.on_state_change(...)` works and `assert_awaited_once_with` checks it.
 
 ## Control What the App Reads
 
-Set a mock's `return_value` before calling the method. A state read through `self.states` takes a typed state, built with the [factories](factories.md):
+Set a mock's `return_value` before calling the method. A state read through `self.states` takes a typed state, built with the [factories](factories.md). The imports for these fragments are in the full test below.
 
 ```python
 --8<-- "pages/testing/snippets/make-app/make_app_stub_reads.py:stub_state"
@@ -65,11 +65,13 @@ To replace a mock outright, assign your own: `app.bus = my_bus`. The app's metho
 
 `store=` writes values into the app's store before the block runs, as on `AppTestHarness`. The store is real, so it saves and reads values the same way it does in production.
 
-An `AppSync` app's sync methods run off the event loop in production, and `self.store.sync` refuses to run on it. Call them through `asyncio.to_thread` in the test:
+This section applies to apps that subclass `AppSync`, which write their hooks and methods as plain `def`s ([Synchronous Apps](../core-concepts/apps/index.md#synchronous-apps)). Their sync methods run off the event loop in production, and `self.store.sync` raises if called on it. Call them through `asyncio.to_thread` in the test:
 
 ```python
---8<-- "pages/testing/snippets/make-app/make_app_store.py:store"
+--8<-- "pages/testing/snippets/make-app/make_app_store.py"
 ```
+
+The stored count starts at 4, so `count_visit` returns 5 and writes it back.
 
 Pass `tmp_path=` to keep the app's data in a directory you own, for example to check what a second app instance reads from the first one's store.
 

@@ -12,7 +12,6 @@ class VisitCounter(AppSync[AppConfig]):
 
 
 async def test_counts_from_the_stored_value():
-    # --8<-- [start:store]
     async with make_app(
         VisitCounter, {"instance_name": "visits"}, store={"visits": 4}
     ) as app:
@@ -20,4 +19,3 @@ async def test_counts_from_the_stored_value():
 
         assert visits == 5
         assert await app.store.get("visits") == 5
-    # --8<-- [end:store]
