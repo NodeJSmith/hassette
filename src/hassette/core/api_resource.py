@@ -4,7 +4,6 @@ import logging
 import typing
 from asyncio import CancelledError
 from collections.abc import Callable
-from contextlib import AsyncExitStack
 from http import HTTPStatus
 from typing import Any, ClassVar
 
@@ -58,9 +57,6 @@ RETRYABLE_CLIENT_ERROR_STATUSES = frozenset({HTTPStatus.REQUEST_TIMEOUT, HTTPSta
 class ApiResource(Resource):
     depends_on: ClassVar[list[type[Resource]]] = []
 
-    _stack: AsyncExitStack
-    """Async context stack for managing resources."""
-
     _session: aiohttp.ClientSession | None
     """HTTP client session for making requests."""
 
@@ -76,7 +72,6 @@ class ApiResource(Resource):
         headers_factory: Callable[[], dict[str, str]] | None = None,
     ) -> None:
         super().__init__(hassette, parent=parent)
-        self._stack = AsyncExitStack()
         self._session = None
         self._session_rest_url = ""
         self._rest_url_override: str | None = rest_url
@@ -88,13 +83,16 @@ class ApiResource(Resource):
         rest_url = self._rest_url_override if self._rest_url_override is not None else self.rest_url
         headers = self._headers_factory() if self._headers_factory is not None else self.headers
         self._session_rest_url = rest_url
-        await self._stack.__aenter__()
-        self._session = await self._stack.enter_async_context(aiohttp.ClientSession(headers=headers, base_url=rest_url))
+        if self._session is not None:
+            await self._session.close()
+        self._session = aiohttp.ClientSession(headers=headers, base_url=rest_url)
         mark_ready(self, reason="API session initialized")
 
     async def on_shutdown(self) -> None:
         """Close the HTTP session, pausing briefly when SSL verification is on so TLS transports can finish closing."""
-        await self._stack.aclose()
+        if self._session is not None:
+            await self._session.close()
+            self._session = None
         await asyncio.sleep(_SSL_SHUTDOWN_DELAY if self.hassette.config.verify_ssl else 0)
 
     @property
