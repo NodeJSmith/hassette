@@ -102,9 +102,8 @@ def test_removed_endpoint_fails() -> None:
 def test_removed_webhook_fails() -> None:
     """A webhook present in the release and removed at HEAD is blocked.
 
-    This is a components-scoped finding (``webhook-removed``, ``section: "components"``) — oasdiff
-    reports no ``operation``/``path`` for it at all, unlike every other fixture here. It exists to
-    prove the check doesn't crash on a finding shaped like this.
+    Since oasdiff 1.46.0 ``webhook-removed`` is reported per operation (``section: "paths"``,
+    location ``POST webhook:<name>``) rather than as a components-scoped finding.
     """
     assert _run("removed_webhook") != 0
 
@@ -169,17 +168,16 @@ def test_removed_response_property_passes_when_listed_in_ignore_file(tmp_path: P
 
 
 def test_removed_webhook_passes_when_listed_in_ignore_file(tmp_path: Path) -> None:
-    """A components-scoped deliberate break (no operation/path) also passes once ignored.
+    """A removed webhook passes once its ignore line is listed.
 
-    Proves ``format_ignore_line``'s ``components <description>`` form — used when a finding has no
-    operation/path — actually suppresses the finding via ``--err-ignore``, not just the
-    ``METHOD /path <description>`` form the other ignore test covers.
+    Proves ``format_ignore_line``'s per-operation webhook form (``POST webhook:<name> <description>``,
+    oasdiff 1.46.0+) actually suppresses the finding via ``--err-ignore``.
     """
     d = FIXTURES / "removed_webhook"
     findings = _oasdiff_findings(d / "release.json", d / "head.json")
     blocking = select_forward_blocking_findings(findings, HTTP_CONTRACT)
     assert blocking, f"expected a blocking finding in:\n{findings}"
-    assert format_ignore_line(blocking[0]).startswith("components "), blocking[0]
+    assert format_ignore_line(blocking[0]).startswith("POST webhook:newPet "), blocking[0]
 
     ignore_file = tmp_path / "wire_compat_ignore.txt"
     ignore_file.write_text(format_ignore_line(blocking[0]) + "\n")
