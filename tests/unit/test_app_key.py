@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 from hassette.app.app import App
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 from tests.support.mock_hassette import make_mock_hassette
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 class TestAppKey:
     def test_app_key_is_per_instance(self) -> None:
         """Each instance reports the app_key it was constructed with."""
-        app = make_app()
+        app = make_bare_app()
 
         assert app.app_key == "kitchen_lights"
 
@@ -32,8 +32,10 @@ class TestAppKey:
         """
         hassette = make_mock_hassette(sealed=False)
 
-        app_a = make_app(hassette=hassette, instance_name="blocking_io_lab", app_key="blocking_io_lab")
-        app_b = make_app(hassette=hassette, instance_name="blocking_io_lab_ignore", app_key="blocking_io_lab_ignore")
+        app_a = make_bare_app(hassette=hassette, instance_name="blocking_io_lab", app_key="blocking_io_lab")
+        app_b = make_bare_app(
+            hassette=hassette, instance_name="blocking_io_lab_ignore", app_key="blocking_io_lab_ignore"
+        )
 
         # Mimic the factory writing the shared ClassVar for the last section loaded.
         # App has no app_manifest in its own __dict__ by default, so deleting (not

@@ -12,7 +12,7 @@ from hassette.core.app_handler import AppHandler
 from hassette.core.app_registry import AppRegistry
 from hassette.logging_ import LogIdentityFilter
 from tests.support.app_registry_helpers import seed_failed, seed_running
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 
 from .conftest import make_app_instance, make_manifest_obj
 
@@ -124,7 +124,7 @@ class TestToggle:
         assert handler.registry.debug_captured_names(APP_KEY) == {"beta"}
 
     def test_instance_on_reapplies_a_running_instance_at_once(self, handler: AppHandler) -> None:
-        app = make_app(instance_name="alpha", app_key=APP_KEY)
+        app = make_bare_app(instance_name="alpha", app_key=APP_KEY)
         seed_running(handler.registry, APP_KEY, app)
 
         handler.set_debug_capture(APP_KEY, "alpha", enabled=True)
@@ -140,7 +140,7 @@ class TestToggle:
 
     def test_repeating_a_state_repairs_a_live_instance_whose_flag_drifted(self, handler: AppHandler) -> None:
         """The App's flag is a mirror: a repeat request re-applies it even though the registry says nothing changed."""
-        app = make_app(instance_name="alpha", app_key=APP_KEY)
+        app = make_bare_app(instance_name="alpha", app_key=APP_KEY)
         seed_running(handler.registry, APP_KEY, app)
         handler.set_debug_capture(APP_KEY, "alpha", enabled=True)
         app.set_debug_capture(False)

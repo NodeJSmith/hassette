@@ -22,7 +22,7 @@ from hassette.config.classes import AppManifest
 from hassette.resources.base import Resource
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
 from hassette.store import AsyncStore
-from tests.support.factories import make_app, make_sync_executor
+from tests.support.factories import make_bare_app, make_sync_executor
 from tests.support.fixtures import TEST_SYNC_EXECUTOR_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -42,21 +42,21 @@ def _make_manifest(tmp_path: Path, *, app_key: str = "kitchen_lights", store_key
 class TestStoreKey:
     def test_default_store_key_uses_app_key_and_instance_name(self, tmp_path: Path) -> None:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
-        app = make_app(hassette=hassette, instance_name="porch")
+        app = make_bare_app(hassette=hassette, instance_name="porch")
 
         assert app.store_key == "kitchen_lights/porch"
 
     def test_manifest_store_key_overrides_default(self, tmp_path: Path) -> None:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
         manifest = _make_manifest(tmp_path, store_key="custom")
-        app = make_app(hassette=hassette, app_manifest=manifest)
+        app = make_bare_app(hassette=hassette, app_manifest=manifest)
 
         assert app.store_key == "custom"
 
     def test_manifest_without_store_key_falls_back_to_default(self, tmp_path: Path) -> None:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
         manifest = _make_manifest(tmp_path, store_key="")
-        app = make_app(hassette=hassette, instance_name="porch", app_manifest=manifest)
+        app = make_bare_app(hassette=hassette, instance_name="porch", app_manifest=manifest)
 
         assert app.store_key == "kitchen_lights/porch"
 
@@ -78,8 +78,8 @@ class TestUnnamedConstruction:
 class TestInstanceScopedStoreDirectories:
     def test_different_instance_names_get_different_store_directories(self, tmp_path: Path) -> None:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
-        app0 = make_app(hassette=hassette, instance_name="porch")
-        app1 = make_app(hassette=hassette, instance_name="garage")
+        app0 = make_bare_app(hassette=hassette, instance_name="porch")
+        app1 = make_bare_app(hassette=hassette, instance_name="garage")
 
         assert isinstance(app0.store, AsyncStore)
         assert isinstance(app1.store, AsyncStore)
@@ -92,7 +92,7 @@ class TestStoreClosesAfterChildren:
     @pytest.fixture
     def app(self, tmp_path: Path) -> App:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
-        app = make_app(hassette=hassette)
+        app = make_bare_app(hassette=hassette)
         app.store.close = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
         app.store.force_close = Mock()  # pyright: ignore[reportAttributeAccessIssue]
         return app
@@ -172,7 +172,7 @@ class TestAppSyncStoreInitialization:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
         svc = make_sync_executor()
         hassette.sync_executor = svc
-        app = make_app(cls=AppSync, hassette=hassette)
+        app = make_bare_app(cls=AppSync, hassette=hassette)
         assert isinstance(app.store, AsyncStore)
         app.store.initialize = AsyncMock(wraps=app.store.initialize)  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -190,21 +190,21 @@ class TestDefaultStoreTtlResolution:
             default_store_ttl = 60
 
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
-        app = make_app(cls=TtlApp, app_key="ttl_app", hassette=hassette)
+        app = make_bare_app(cls=TtlApp, app_key="ttl_app", hassette=hassette)
 
         assert isinstance(app.store, AsyncStore)
         assert app.store.default_ttl == 60
 
     def test_global_config_ttl_is_fallback(self, tmp_path: Path) -> None:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False, default_store_ttl=120)
-        app = make_app(hassette=hassette)
+        app = make_bare_app(hassette=hassette)
 
         assert isinstance(app.store, AsyncStore)
         assert app.store.default_ttl == 120
 
     def test_no_ttl_set_anywhere_is_none(self, tmp_path: Path) -> None:
         hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
-        app = make_app(hassette=hassette)
+        app = make_bare_app(hassette=hassette)
 
         assert isinstance(app.store, AsyncStore)
         assert app.store.default_ttl is None

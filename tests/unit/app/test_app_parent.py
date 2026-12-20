@@ -3,12 +3,12 @@
 import pytest
 
 from hassette import App, AppConfig
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 from tests.support.mock_hassette import make_mock_hassette
 
 
 def test_app_has_no_parent() -> None:
-    assert make_app().parent is None
+    assert make_bare_app().parent is None
 
 
 def test_app_rejects_parent_argument() -> None:

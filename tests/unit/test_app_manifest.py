@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from hassette.app.app import App
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 from tests.support.helpers import create_app_manifest
 
 
@@ -20,7 +20,7 @@ class TestAppManifest:
         """Each instance reports the manifest it was constructed with."""
         manifest = create_app_manifest("kitchen", app_dir=tmp_path)
 
-        app = make_app(instance_name="kitchen", app_key="my_app_kitchen", app_manifest=manifest)
+        app = make_bare_app(instance_name="kitchen", app_key="my_app_kitchen", app_manifest=manifest)
 
         assert app.app_manifest is manifest
 
@@ -31,8 +31,8 @@ class TestAppManifest:
         manifest_a = create_app_manifest("a", app_dir=tmp_path)
         manifest_b = create_app_manifest("b", app_dir=tmp_path)
 
-        app_a = make_app(instance_name="a", app_key="my_app_a", app_manifest=manifest_a)
-        app_b = make_app(instance_name="b", app_key="my_app_b", app_manifest=manifest_b)
+        app_a = make_bare_app(instance_name="a", app_key="my_app_a", app_manifest=manifest_a)
+        app_b = make_bare_app(instance_name="b", app_key="my_app_b", app_manifest=manifest_b)
 
         # Clobber a shared class attr with a value matching neither instance, so the
         # assertions below fail if an instance read falls through to the class.

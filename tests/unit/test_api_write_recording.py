@@ -34,7 +34,7 @@ from hassette.models.entities import LightEntity
 from hassette.models.helpers import CreateInputBooleanParams, UpdateInputBooleanParams
 from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.testing import make_light_state_dict, make_state_dict
-from tests.support.factories import make_app, make_sync_executor
+from tests.support.factories import make_bare_app, make_sync_executor
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.conftest import api_state_proxy, json_response, make_api, rest_by_method
 
@@ -689,7 +689,7 @@ class TestDrops:
 
 
 def test_app_turns_on_recording_for_its_own_api() -> None:
-    app = make_app(app_key=APP_KEY, instance_name=INSTANCE)
+    app = make_bare_app(app_key=APP_KEY, instance_name=INSTANCE)
 
     assert app.api._write_owner == (APP_KEY, INSTANCE)
 
