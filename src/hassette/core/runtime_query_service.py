@@ -60,6 +60,9 @@ SEVERITY_ERR: Final = "err"
 WS_EVENT_CONNECTIVITY: Final = "connectivity"
 WS_EVENT_ENTITY_STATE_CHANGED: Final = "entity_state_changed"
 WS_EVENT_APP_STATUS_CHANGED: Final = "app_status_changed"
+WS_EVENT_SERVICE_STATUS: Final = "service_status"
+WS_EVENT_APPS_CHANGED: Final = "apps_changed"
+WS_EVENT_EXECUTION_COMPLETED: Final = "execution_completed"
 
 SERVICE_ROLE_PATH = "payload.data.role"
 
@@ -244,7 +247,7 @@ class RuntimeQueryService(Resource):
             ready=data.ready,
             ready_phase=data.ready_phase,
         )
-        self.build_and_broadcast("service_status", payload)
+        self.build_and_broadcast(WS_EVENT_SERVICE_STATUS, payload)
 
     async def on_apps_changed(self) -> None:
         """Broadcast a refetch signal after a full app load/reload pass.
@@ -253,7 +256,7 @@ class RuntimeQueryService(Resource):
         ``AppsChangedData`` — so this handler declares no ``event`` parameter;
         ``ParameterInjector`` only injects what a handler's signature actually asks for.
         """
-        self.build_and_broadcast("apps_changed", AppsChangedData())
+        self.build_and_broadcast(WS_EVENT_APPS_CHANGED, AppsChangedData())
 
     async def on_ws_connected(self) -> None:
         """Broadcast a ``connectivity`` message reporting the Home Assistant connection as up."""
@@ -331,7 +334,7 @@ class RuntimeQueryService(Resource):
         self._pending_completions = []
 
         if completions:
-            self.broadcast_envelope("execution_completed", [c.model_dump() for c in completions])
+            self.broadcast_envelope(WS_EVENT_EXECUTION_COMPLETED, [c.model_dump() for c in completions])
 
     def overlay_manifest_rows(self, db_rows: list[dict[str, Any]]) -> list[AppManifestInfo]:
         """Overlay DB-persisted ``app_manifests`` rows with live runtime state.
