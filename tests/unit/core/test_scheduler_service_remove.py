@@ -6,6 +6,7 @@ all before they return.
 """
 
 import asyncio
+from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -27,6 +28,11 @@ def make_heap_service() -> SchedulerService:
     svc._job_queue = queue
     svc._executor.mark_job_removed = MagicMock()
     return svc
+
+
+def removal_writes(svc: SchedulerService) -> MagicMock:
+    """The ``mark_job_removed`` mock ``make_heap_service`` installs on the executor."""
+    return cast("MagicMock", svc._executor.mark_job_removed)
 
 
 class TestScheduledJobQueueAddRejectsMissingFireAt:
@@ -128,7 +134,7 @@ class TestRemoveJobPersistence:
 
         svc.remove_job(job)
 
-        svc._executor.mark_job_removed.assert_called_once_with(5)
+        removal_writes(svc).assert_called_once_with(5)
 
     def test_no_write_without_db_id(self) -> None:
         svc = make_heap_service()
@@ -137,7 +143,7 @@ class TestRemoveJobPersistence:
 
         svc.remove_job(job)
 
-        svc._executor.mark_job_removed.assert_not_called()
+        removal_writes(svc).assert_not_called()
 
     def test_remove_for_replace_writes_no_removed_at(self) -> None:
         """The replacement's upsert claims the same row, so the old job's removal writes nothing."""
@@ -148,7 +154,7 @@ class TestRemoveJobPersistence:
 
         svc.remove_for_replace(job)
 
-        svc._executor.mark_job_removed.assert_not_called()
+        removal_writes(svc).assert_not_called()
         assert 6 not in svc._jobs_by_id
         assert job not in list(svc._job_queue._queue)
 
@@ -190,13 +196,17 @@ class TestRemoveJobs:
         assert list(svc._job_queue._queue) == []
         for scheduler, job in zip(schedulers, jobs, strict=True):
             scheduler._on_job_removed.assert_called_once_with(job)
-        assert [c.args for c in svc._executor.mark_job_removed.call_args_list] == [(7,), (8,)]
+        assert [c.args for c in removal_writes(svc).call_args_list] == [(7,), (8,)]
 
     async def test_cancels_every_invocation_before_returning(self) -> None:
         """Every job's running invocation is cancelled by the time remove_jobs returns."""
         svc = make_heap_service()
         jobs = [make_scheduled_job(name="first", db_id=7), make_scheduled_job(name="second", db_id=8)]
-        invocation = asyncio.create_task(asyncio.Event().wait())
+
+        async def run_forever() -> None:
+            await asyncio.Event().wait()
+
+        invocation = asyncio.create_task(run_forever())
         jobs[1].guard.current_task = invocation
 
         svc.remove_jobs(jobs)

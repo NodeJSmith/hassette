@@ -90,7 +90,7 @@ class TestOnInternalDirectNameCheck:
         bypassing the public on()/on_state_change() wrappers that normally catch this first.
         """
         with pytest.raises(ListenerNameRequiredError):
-            await bus._on_internal(topic="test.topic", handler=handler_a, name=None)
+            bus._on_internal(topic="test.topic", handler=handler_a, name=None)
 
 
 class TestOnCallServiceWhereVariants:

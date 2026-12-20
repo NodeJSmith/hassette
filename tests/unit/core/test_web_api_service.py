@@ -38,7 +38,7 @@ def _make_web_api_service(
     # for the duration of construction so on_initialize() doesn't need a running SchedulerService; this
     # isolates WebApiService's own wiring logic from Scheduler's internals, covered by the scheduler suites.
     with patch("hassette.core.web_api_service.Scheduler") as mock_scheduler_cls:
-        mock_scheduler_cls.return_value.run_every = AsyncMock()
+        mock_scheduler_cls.return_value.run_every = MagicMock()
         return WebApiService(hassette)
 
 
@@ -317,7 +317,7 @@ class TestTrustedProxyRefreshScheduling:
         await service.on_initialize()
 
         mock_scheduler = cast("MagicMock", service.scheduler)
-        mock_scheduler.run_every.assert_awaited_once()
+        mock_scheduler.run_every.assert_called_once()
         call = mock_scheduler.run_every.call_args
         assert call.args[0] == service._refresh_trusted_proxies
         assert call.kwargs["name"] == "web_api_trusted_proxy_refresh"
@@ -345,7 +345,7 @@ class TestTrustedProxyRefreshScheduling:
 
         assert service.is_ready()
         assert service._trusted_proxies.hostname_entries["caddy"] == frozenset()
-        cast("MagicMock", service.scheduler).run_every.assert_awaited_once()
+        cast("MagicMock", service.scheduler).run_every.assert_called_once()
 
     async def test_reinitialize_during_dns_outage_keeps_previous_resolution(
         self, unused_tcp_port_factory, tmp_path
@@ -400,7 +400,7 @@ class TestTokenResolution:
         assert service._resolved_auth_token is None
         assert not (tmp_path / TOKEN_FILENAME).exists()
         assert service._trusted_proxies is EMPTY_TRUSTED_PROXY_SET
-        cast("MagicMock", service.scheduler).run_every.assert_not_awaited()
+        cast("MagicMock", service.scheduler).run_every.assert_not_called()
 
 
 class TestSchedulerServiceDependency:

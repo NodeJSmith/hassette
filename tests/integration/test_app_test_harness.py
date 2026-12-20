@@ -477,7 +477,7 @@ async def test_simulate_fires_handler(
 
     class SimulateApp(App[SensorConfig]):
         async def on_initialize(self) -> None:
-            await getattr(self.bus, bus_method)(handler=self.on_event, name=bus_method)
+            getattr(self.bus, bus_method)(handler=self.on_event, name=bus_method)
 
         async def on_event(self) -> None:
             calls.append(True)

@@ -109,7 +109,7 @@ class TestLoggingConfig:
 
     def test_extra_loggers_rejects_py_warnings(self):
         """py.warnings is already managed by Hassette's logging setup — reconfiguring its level
-        via extra_loggers would silently break HassetteForgottenAwaitWarning capture.
+        via extra_loggers would silently break captured-warning routing.
         """
         with pytest.raises(ValidationError, match=r"py\.warnings"):
             LoggingConfig(extra_loggers=("py.warnings",))

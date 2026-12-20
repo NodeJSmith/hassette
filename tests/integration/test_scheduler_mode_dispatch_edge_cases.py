@@ -109,6 +109,8 @@ async def test_trigger_error_runs_current_fire_then_completes_job() -> None:
                 job=self.task,
                 trigger=trigger,  # pyright: ignore[reportArgumentType]
                 name="bad_trigger_job",
+                app_key=self.app_key,
+                instance_name=self.instance_name,
             )
             self.scheduler.add_job(job)
 

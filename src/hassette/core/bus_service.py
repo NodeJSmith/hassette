@@ -261,10 +261,10 @@ class BusService(Service):
     def mark_listener_cancelled(self, db_id: int) -> None:
         """Persist durable removal state for a listener by setting ``removed_at`` in the DB.
 
-        Delegates to ``CommandExecutor.mark_listener_cancelled``. Called from the bus cancel
-        path (``Subscription.cancel`` → ``Bus.remove_listener``, ``replace``'s cancel-old
-        step, or a once-listener firing) so that a replaced or cancelled listener's removal
-        is observable in telemetry, mirroring ``SchedulerService.mark_job_removed``.
+        Delegates to ``CommandExecutor.mark_listener_cancelled``, which queues the write in issue order. Called from
+        the bus cancel path (``Subscription.cancel`` → ``Bus.remove_listener``, or a once-listener firing) so that a
+        cancelled listener's removal is observable in telemetry, mirroring ``SchedulerService.mark_job_removed``. A
+        replaced listener gets no such write: the replacement's upsert reuses its row.
 
         Args:
             db_id: The ``id`` of the ``listeners`` row to mark as removed.
@@ -285,7 +285,7 @@ class BusService(Service):
         """Remove all listeners owned by a specific owner synchronously, notifying each one's owner.
 
         On the shutdown path Bus.remove_all_listeners pre-clears _registered_listeners first, so the callbacks
-        find nothing to pop and skip the removed_at spawn.
+        find nothing to pop and queue no removed_at write.
         """
         removed = self.router.clear_owner(owner)
         for listener in removed:

@@ -8,6 +8,7 @@ from hassette_wire import ScheduleStatus
 from whenever import ZonedDateTime
 
 from hassette.clock import Clock
+from hassette.core.registration import ScheduledJobRegistration
 from hassette.exceptions import SchedulerNameRequiredError
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
@@ -116,7 +117,7 @@ class TestRegisterEntryPoint:
 
         original_add_job = scheduler.hassette.scheduler_service.add_job
 
-        def _capturing_add_job(job: Job, registration: object) -> None:
+        def _capturing_add_job(job: Job, registration: ScheduledJobRegistration) -> None:
             original_add_job(job, registration)
             captured.append(job)
 
@@ -225,9 +226,7 @@ class TestJobsByGroupMaintenance:
     async def test_removal_callback_removes_from_group(self) -> None:
         """The removal callback removes the job from _jobs_by_group."""
         scheduler = make_scheduler()
-        job = scheduler.schedule(
-            noop, Every(hours=1), group="morning", name="removal_removes_from_group"
-        )
+        job = scheduler.schedule(noop, Every(hours=1), group="morning", name="removal_removes_from_group")
         assert job in scheduler._jobs_by_group["morning"]
         # Simulate callback-based removal (as if scheduler_service called _on_job_removed)
         scheduler._on_job_removed(job)

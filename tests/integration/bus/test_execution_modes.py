@@ -279,7 +279,7 @@ async def test_cancelling_queued_listener_releases_pending(
     assert guard.current_task is None
 
     # Unblocking the (now cancelled) first invocation must not start the dropped queued factories.
-    # release_guard() must resolve the parked completion futures for the dropped queued triggers, so
+    # The release must resolve the parked completion futures for the dropped queued triggers, so
     # await_dispatch_idle() returns instead of hanging on outer dispatch tasks that never run.
     release_first.set()
     await harness.bus_service.await_dispatch_idle()

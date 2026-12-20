@@ -9,8 +9,6 @@ Verifies:
 - convenience methods forward mode= to schedule()
 """
 
-import asyncio
-
 import pytest
 from hassette_wire import ExecutionMode, ScheduleStatus
 from whenever import SYSTEM_TZ, ZonedDateTime
@@ -232,13 +230,13 @@ class TestConvenienceMethodModeForwarding:
 
     async def test_omitted_mode_default_is_parallel_for_framework(self, running_harness) -> None:
         """Omitting mode= on the framework-tier harness scheduler gives PARALLEL."""
-        jobs = await asyncio.gather(
+        jobs = [
             running_harness.scheduler.run_every(noop, seconds=60, name="fw_j1"),
             running_harness.scheduler.run_daily(noop, at="04:00", name="fw_j2"),
             running_harness.scheduler.run_cron(noop, "0 0 * * *", name="fw_j3"),
             running_harness.scheduler.run_minutely(noop, name="fw_j4"),
             running_harness.scheduler.run_hourly(noop, name="fw_j5"),
-        )
+        ]
         for job in jobs:
             assert job.mode is ExecutionMode.PARALLEL, (
                 f"{job.name} expected PARALLEL (framework default), got {job.mode}"

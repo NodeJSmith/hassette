@@ -37,6 +37,7 @@ if typing.TYPE_CHECKING:
 
 T = typing.TypeVar("T")
 
+
 class AppInstanceLifecycleMixin:
     """Per-instance initialization, shutdown, needs-restart flagging, and state events for ``AppLifecycleService``."""
 

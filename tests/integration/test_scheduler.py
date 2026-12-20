@@ -242,7 +242,7 @@ class _GroupApp(App[_ExhaustionConfig]):
         self.scheduler.run_every(lambda: None, hours=3, name="g3", group="morning")
 
 
-async def _schedule_once_in_group(app: Any) -> None:
+def _schedule_once_in_group(app: Any) -> None:
     app.scheduler.run_once(
         app.task,
         at=ZonedDateTime(2030, 6, 15, 7, 0, 0, tz=SYSTEM_TZ),

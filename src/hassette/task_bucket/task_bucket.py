@@ -338,7 +338,7 @@ class TaskBucket(Resource):
                 return
             try:
                 fut.set_result(fn())
-            except BaseException as exc:  # broad: delivered to the waiting thread, which re-raises it
+            except Exception as exc:  # broad: delivered to the waiting thread, which re-raises it
                 fut.set_exception(exc)
 
         self.hassette.loop.call_soon_threadsafe(call)

@@ -100,5 +100,3 @@ async def test_no_warning(
         await register(bus, "on_state_change", entity_id)
 
     warning_logger.warning.assert_not_called()
-
-

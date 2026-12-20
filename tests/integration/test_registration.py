@@ -173,10 +173,10 @@ async def test_job_registration_persists_correct_app_key(
     assert row[1] == "instance_3", f"Expected instance_name='instance_3', got {row[1]!r}"
 
 
-async def test_listener_with_app_key_spawns_combined_task(db_hassette: AsyncMock) -> None:
+async def test_listener_with_app_key_registers_its_row(db_hassette: AsyncMock) -> None:
     """add_listener with app_key registers the listener in DB inline and inserts the route.
 
-    DB registration is now awaited inline (not spawned). Route insertion is synchronous.
+    Both happen synchronously, inside the add_listener call.
     """
     bus_service, executor_mock = make_bus_service_with_mock_executor(db_hassette, registration_id=99)
 
@@ -184,14 +184,14 @@ async def test_listener_with_app_key_spawns_combined_task(db_hassette: AsyncMock
 
     bus_service.add_listener(listener, bus_service.build_registration(listener))
 
-    # DB registration is awaited inline — executor.register_listener must be called once.
+    # executor.register_listener must be called once.
     executor_mock.register_listener.assert_called_once()
 
 
-async def test_job_with_app_key_spawns_combined_task(db_hassette: AsyncMock) -> None:
+async def test_job_with_app_key_registers_its_row(db_hassette: AsyncMock) -> None:
     """add_job with app_key registers the job in DB inline, then enqueues it.
 
-    DB registration and enqueue are now awaited inline (not spawned).
+    Both happen synchronously, inside the add_job call.
     """
     scheduler_service, executor_mock = make_scheduler_service_with_mock_executor(db_hassette, registration_id=55)
 
@@ -199,7 +199,7 @@ async def test_job_with_app_key_spawns_combined_task(db_hassette: AsyncMock) -> 
 
     scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
-    # DB registration is awaited inline — executor.register_job must be called once.
+    # executor.register_job must be called once.
     executor_mock.register_job.assert_called_once()
     reg_arg = executor_mock.register_job.call_args.args[0]
     assert reg_arg.app_key == "my_app"
@@ -207,10 +207,10 @@ async def test_job_with_app_key_spawns_combined_task(db_hassette: AsyncMock) -> 
     assert reg_arg.mode == "single"
 
 
-async def test_listener_with_empty_app_key_spawns_db_registration(db_hassette: AsyncMock) -> None:
+async def test_listener_with_empty_app_key_registers_its_row(db_hassette: AsyncMock) -> None:
     """Listeners with empty app_key (non-App owners) are registered in DB inline.
 
-    DB registration is awaited inline regardless of app_key. Route insertion is synchronous.
+    The row is registered regardless of app_key, synchronously with the route insertion.
     """
     bus_service, executor_mock = make_bus_service_with_mock_executor(db_hassette, registration_id=10)
 
@@ -218,14 +218,14 @@ async def test_listener_with_empty_app_key_spawns_db_registration(db_hassette: A
 
     bus_service.add_listener(listener, bus_service.build_registration(listener))
 
-    # DB registration is awaited inline — executor.register_listener must be called once.
+    # executor.register_listener must be called once.
     executor_mock.register_listener.assert_called_once()
 
 
 async def test_listener_with_app_key_triggers_registration(db_hassette: AsyncMock) -> None:
     """Listeners with non-empty app_key trigger executor.register_listener inline.
 
-    DB registration is awaited inline; the route is inserted synchronously after.
+    The row is registered and the route inserted synchronously.
     """
     bus_service, executor_mock = make_bus_service_with_mock_executor(db_hassette, registration_id=7)
 
@@ -468,3 +468,43 @@ async def test_bus_replace_keeps_replacement_row_active(
     row = await cursor.fetchone()
     assert row is not None
     assert row[0] is None, "the live replacement's row was tombstoned by the replaced listener's removed_at write"
+
+
+async def test_cancel_then_reregister_leaves_the_listener_row_live(
+    executor: CommandExecutor,
+    initialized_db: tuple[DatabaseService, int],
+) -> None:
+    """A cancel's removed_at write lands before the re-registration's upsert, so the row ends live."""
+    db_service, _ = initialized_db
+    reg = make_listener_registration()
+    listener_id = executor.register_listener(reg)
+    assert listener_id is not None
+
+    executor.mark_listener_cancelled(listener_id)
+    assert executor.register_listener(reg) == listener_id
+    await drain_db_writes(executor.hassette)
+
+    cursor = await db_service.db.execute("SELECT removed_at FROM listeners WHERE id = ?", (listener_id,))
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] is None
+
+
+async def test_remove_then_reregister_leaves_the_job_row_live(
+    executor: CommandExecutor,
+    initialized_db: tuple[DatabaseService, int],
+) -> None:
+    """A job removal's removed_at write lands before the re-registration's upsert, so the row ends live."""
+    db_service, _ = initialized_db
+    reg = make_job_registration()
+    job_id = executor.register_job(reg)
+    assert job_id is not None
+
+    executor.mark_job_removed(job_id)
+    assert executor.register_job(reg) == job_id
+    await drain_db_writes(executor.hassette)
+
+    cursor = await db_service.db.execute("SELECT removed_at FROM scheduled_jobs WHERE id = ?", (job_id,))
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] is None

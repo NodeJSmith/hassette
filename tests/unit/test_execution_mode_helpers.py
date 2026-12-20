@@ -452,8 +452,10 @@ class TestRunThroughGuard:
             guard, spawn, pending_done, invoke_queued=invoke_queued, hang_guard_timeout=HANG_GUARD_TIMEOUT_SECONDS
         )
 
-        # Release + drain.
-        guard.detach()
+        # Release by hand (what ``guard.release`` does, minus its own drain), then drain.
+        detached = guard.detach()
+        assert detached is not None
+        detached.cancel()
         drain_pending_done(pending_done)
 
         # Both futures should now be resolved; second_task should complete.

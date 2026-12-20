@@ -4,7 +4,7 @@ import asyncio
 import inspect
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import pytest
 
@@ -65,7 +65,7 @@ async def test_on_registers_listener_and_supports_unsubscribe(
     async def handler(_event):
         await asyncio.sleep(0)
 
-    add_listener_mock = AsyncMock()
+    add_listener_mock = Mock()
     remove_listener_mock = Mock()
     monkeypatch.setattr(bus.hassette, "_bus_service", Mock(add_listener=add_listener_mock))
     monkeypatch.setattr(bus, "remove_listener", remove_listener_mock)

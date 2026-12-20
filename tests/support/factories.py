@@ -306,7 +306,8 @@ def make_scheduler(
 
     def _remove_job(job: Job) -> bool:
         """Mirrors the real removal at the mock boundary: marks the job removed, fires _on_job_removed when
-        wired, and queues removed_at through mark_job_removed when the job has a db_id."""
+        wired, and queues removed_at through mark_job_removed when the job has a db_id.
+        """
         _remove_from_live_state(job)
         if job.db_id is not None:
             mock_service.mark_job_removed(job.db_id)
@@ -617,12 +618,12 @@ def make_app(
     return cls(hassette, app_config=AppConfig(instance_name=instance_name), app_key=app_key, **kwargs)
 
 
-def make_probe_app(schedule_fn: Callable[[Any], Awaitable[Any]], *, counter: bool = False) -> type[Any]:
+def make_probe_app(schedule_fn: Callable[[Any], object], *, counter: bool = False) -> type[Any]:
     """Build a throwaway ``App`` subclass that records whether its scheduled job ran, and when.
 
     ``on_initialize`` resets the probe (bool ``fired``, or int ``fired_count`` with ``counter=True``, plus
     ``fired_at``, the app's ``now()`` at each run), then
-    awaits ``schedule_fn(app)``, the one per-test difference, which schedules the job against ``app.task``::
+    calls ``schedule_fn(app)``, the one per-test difference, which schedules the job against ``app.task``::
 
         _OnceApp = make_probe_app(lambda app: app.scheduler.run_once(app.task, at=when, name="once_job"))
 
@@ -636,7 +637,7 @@ def make_probe_app(schedule_fn: Callable[[Any], Awaitable[Any]], *, counter: boo
             else:
                 self.fired = False
             self.fired_at: list[ZonedDateTime] = []
-            await schedule_fn(self)
+            schedule_fn(self)
 
         async def task(self) -> None:
             self.fired_at = [*self.fired_at, self.now()]

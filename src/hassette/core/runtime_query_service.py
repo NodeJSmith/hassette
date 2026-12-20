@@ -147,9 +147,7 @@ class RuntimeQueryService(Resource):
             )
         )
         self._subscriptions.append(
-            self.bus.on_websocket_connected(
-                handler=self.on_ws_connected, name=f"{RQS_LISTENER_PREFIX}on_ws_connected"
-            )
+            self.bus.on_websocket_connected(handler=self.on_ws_connected, name=f"{RQS_LISTENER_PREFIX}on_ws_connected")
         )
         self._subscriptions.append(
             self.bus.on_websocket_disconnected(

@@ -35,7 +35,7 @@ def make_bus_service(
     svc.hassette.config.logging.all_hassette_events = False
     svc._executor = MagicMock()
     svc._executor.execute = AsyncMock()
-    svc._executor.register_listener = AsyncMock(return_value=0)
+    svc._executor.register_listener = MagicMock(return_value=0)
     svc.logger = MagicMock()
     svc._config_resolver = lambda: config_timeout
     svc._event_filter = EventFilter(

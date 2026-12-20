@@ -9,7 +9,7 @@ make_scheduler()'s mocked scheduler_service.add_job() which never touches the he
 """
 
 from typing import cast
-from unittest.mock import AsyncMock
+from unittest.mock import MagicMock
 
 from hassette_wire import ScheduleStatus
 
@@ -26,7 +26,7 @@ async def test_schedule_with_unresolvable_entity_time_builds_waiting_job(patched
     # returning None here (entity absent from the cache) simulates the unresolvable case.
     patched_scheduler.hassette.bus_service.read_entity_state = lambda entity_id: None  # noqa: ARG005
     # _add_job_and_watch_entity awaits this to register the reconciliation listener.
-    patched_scheduler.hassette.bus.on_state_change = AsyncMock(return_value=object())
+    patched_scheduler.hassette.bus.on_state_change = MagicMock(return_value=object())
 
     job = patched_scheduler.schedule(
         noop,
@@ -47,7 +47,7 @@ async def test_schedule_with_resolvable_entity_time_builds_scheduled_job(patched
         return cast("HassStateDict", make_state_dict(entity_id, "2030-01-01T07:00:00-05:00"))
 
     patched_scheduler.hassette.bus_service.read_entity_state = read_entity_state
-    patched_scheduler.hassette.bus.on_state_change = AsyncMock(return_value=object())
+    patched_scheduler.hassette.bus.on_state_change = MagicMock(return_value=object())
 
     job = patched_scheduler.schedule(
         noop,

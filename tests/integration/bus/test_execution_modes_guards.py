@@ -21,7 +21,7 @@ from hassette.events import RawStateChangeEvent
 from hassette.schemas.live_counts import LiveCounts
 from hassette.testing import wait_for
 from hassette.types import Topic
-from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener, drain_db_writes
 
 from .helpers import ENTITY, fire, make_gated_handler, pump_event_loop, seed
 
@@ -135,6 +135,7 @@ async def test_backpressure_policy_persisted_on_registration(
     )
     reg_drop = bus_service.build_registration(drop_listener)
     real_executor.register_listener(reg_drop)
+    await drain_db_writes(db_hassette)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -153,6 +154,7 @@ async def test_backpressure_policy_persisted_on_registration(
     )
     reg_block = bus_service.build_registration(block_listener)
     real_executor.register_listener(reg_block)
+    await drain_db_writes(db_hassette)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -188,6 +190,7 @@ async def test_backpressure_policy_updated_on_replace_registration(
     )
     reg_first = bus_service.build_registration(first)
     real_executor.register_listener(reg_first)
+    await drain_db_writes(db_hassette)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -207,6 +210,7 @@ async def test_backpressure_policy_updated_on_replace_registration(
     )
     reg_second = bus_service.build_registration(second)
     real_executor.register_listener(reg_second)
+    await drain_db_writes(db_hassette)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -477,11 +481,8 @@ async def test_queued_trigger_pending_done_resolved_on_release(
 
     Complements ``test_cancelling_queued_listener_releases_pending`` (in
     ``test_execution_modes.py``) with an explicit assertion that the ``pending_done`` set is empty
-    after release — i.e. release_guard() drains the unresolved futures so outer dispatch tasks
-    unwind rather than hanging.
-
-    This pins the drain behaviour in ``HandlerInvoker.release_guard`` before the
-    bus migration touches that method.
+    after release, and that the bus goes idle with no dispatch task left parked: the released run's
+    done-callback resolves the futures, so outer dispatch tasks unwind rather than hanging.
     """
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
@@ -520,14 +521,13 @@ async def test_queued_trigger_pending_done_resolved_on_release(
     sub.cancel()
     await wait_for(lambda: len(guard.pending) == 0 and guard.current_task is None)
 
-    # Unblock the (now cancelled) first invocation.
-    release_first.set()
-    await harness.bus_service.await_dispatch_idle()
+    # The cancelled first run unwinds without its gate, so the bus settles before release_first is ever set.
+    await asyncio.wait_for(harness.bus_service.await_dispatch_idle(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-    # The drain must have resolved every pending_done future — none should remain.
     assert len(sub.listener.invoker.pending_done) == 0, (
-        "release_guard() must drain all pending_done futures so outer dispatch tasks unwind"
+        "release must resolve every pending_done future so outer dispatch tasks unwind"
     )
+    release_first.set()
 
 
 async def test_handler_cancelling_own_subscription_is_cancelled(
@@ -535,9 +535,8 @@ async def test_handler_cancelling_own_subscription_is_cancelled(
 ) -> None:
     """A non-parallel handler that cancels its own subscription is cancelled mid-run.
 
-    ``Listener.cancel()`` spawns ``release_guard()`` from the handler's context, so the release
-    carries the invocation's context — it must still cancel the in-flight handler rather than
-    detach it the way a scheduler job replacing itself is detached.
+    ``Listener.cancel()`` releases the guard synchronously from inside the handler. It must still cancel the
+    in-flight handler rather than leave it running the way a scheduler job replacing itself is left.
     """
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")

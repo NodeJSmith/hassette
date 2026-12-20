@@ -71,6 +71,8 @@ Breaking change. Registering a listener or a job no longer takes `await`.
 **What changed:**
 
 - Every `Bus` registration method (`on`, `on_state_change`, `on_attribute_change`, `on_call_service`, the other `on_*` methods, `add_listener`), every `Scheduler` scheduling method (`schedule`, `register`, `add_job`, `run_in`, `run_once`, `run_every`, `run_minutely`, `run_hourly`, `run_daily`, `run_cron`), `remove_all_jobs()` (now returns `None` instead of a `Future`), and the integration `add_button`, `add_switch`, `add_sensor` and `add_binary_sensor` methods are plain calls. They return their `Subscription`, `Job` or entity handle directly, and `await` on them raises `TypeError`. `db_id` is set when the call returns; the telemetry row behind it is queued, not yet written. `bus.wait_for(...)` is unchanged and still awaited.
+- A telemetry row write that fails no longer fails your app's startup. Hassette logs one error naming the listener or job, and the registration keeps routing events or firing. Its run history isn't recorded until the next restart writes the row.
+- A `Job` you build yourself and pass to `self.scheduler.add_job()` needs `app_key` and `instance_name` set (`app_key=self.app_key, instance_name=self.instance_name`). Without them `add_job()` raises `ValueError` at the call. The test harness used to let such a job through.
 - The forgotten-`await` guard is gone: `HassetteForgottenAwaitWarning`, `ForgottenAwaitBehavior`, and the `forgotten_await_behavior` setting (global and per app) no longer exist. Remove the setting from `hassette.toml` and from any `AppConfig` that sets it. `self.api.call_service`, `fire_event`, `set_state`, `turn_on`, `turn_off`, `toggle` and `notify` are still `async` and need `await`.
 
 **How to migrate:**

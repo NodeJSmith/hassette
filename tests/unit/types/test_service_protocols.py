@@ -20,14 +20,10 @@ if TYPE_CHECKING:
 
 # Protocol member inventories
 
-_SCHEDULER_SERVICE_PROTOCOL_MEMBERS = [
-    "task_bucket",
-    "add_job",
-    "dequeue_job",
-    "mark_job_removed",
-    "remove_job",
-    "submit_job",
-]
+# Read from the protocol itself, so a member added to or removed from it can't drift from this test.
+_SCHEDULER_SERVICE_PROTOCOL_MEMBERS = sorted(
+    name for name in vars(ht.SchedulerServiceProtocol) if not name.startswith("_") and name != "task_bucket"
+)
 
 _STATE_READER_MEMBERS = [
     "get_state",
@@ -56,7 +52,7 @@ class TestSchedulerServiceProtocolConformance:
             "SchedulerService (via Resource) is missing 'task_bucket' annotation required by SchedulerServiceProtocol"
         )
 
-    @pytest.mark.parametrize("member", [m for m in _SCHEDULER_SERVICE_PROTOCOL_MEMBERS if m != "task_bucket"])
+    @pytest.mark.parametrize("member", _SCHEDULER_SERVICE_PROTOCOL_MEMBERS)
     def test_scheduler_service_has_member(self, member: str) -> None:
         assert hasattr(SchedulerService, member), (
             f"SchedulerService is missing '{member}' required by SchedulerServiceProtocol"

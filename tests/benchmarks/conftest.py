@@ -12,7 +12,6 @@ from types import SimpleNamespace
 from typing import Any, Protocol
 
 import pytest
-from fair_async_rlock import FairAsyncRLock
 from pytest_benchmark.fixture import BenchmarkFixture
 from whenever import TimeDelta
 
@@ -63,7 +62,7 @@ def make_job_queue(jobs: list[Job]) -> _ScheduledJobQueue:
     """Build a ``_ScheduledJobQueue`` holding ``jobs``, without a ``Hassette`` instance.
 
     Bypasses ``Resource.__init__`` (which needs a running ``Hassette``) and installs only what the
-    queue operations touch: the lock, the heap, a logger whose DEBUG calls are filtered out, and a
+    queue operations touch: the heap, a logger whose DEBUG calls are filtered out, and a
     ``hassette`` stand-in carrying the wall clock that ``pop_due_and_peek_next`` reads.
     Each call builds a new heap, so mutating one queue never affects another built from the same jobs.
     """
@@ -71,7 +70,6 @@ def make_job_queue(jobs: list[Job]) -> _ScheduledJobQueue:
     for job in jobs:
         heap.push(job)
     queue = _ScheduledJobQueue.__new__(_ScheduledJobQueue)
-    queue._lock = FairAsyncRLock()
     queue._queue = heap
     queue.logger = QUIET_LOGGER
     queue.hassette = SimpleNamespace(clock=Clock())  # pyright: ignore[reportAttributeAccessIssue]

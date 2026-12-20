@@ -101,5 +101,3 @@ async def test_subscription_has_no_registration_task(
     sub = bus.on(topic="test.contract.no_task", handler=handler_contract, name="no_task_test")
 
     assert not hasattr(sub, "registration_task"), "Subscription must not have registration_task field"
-
-

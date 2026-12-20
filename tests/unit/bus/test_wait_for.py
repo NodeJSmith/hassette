@@ -36,13 +36,13 @@ if typing.TYPE_CHECKING:
 
 
 @contextlib.contextmanager
-def wait_for_add_listener_mock(bus: "Bus") -> "Iterator[tuple[list[Listener], asyncio.Event]]":
+def wait_for_add_listener_mock(
+    bus: "Bus", *, assign_db_id: bool = True
+) -> "Iterator[tuple[list[Listener], asyncio.Event]]":
     """Stub bus_service.add_listener with real db_id assignment + a registration-completed gate.
 
-    Unlike `conftest.mock_add_listener` (which always returns a fake db_id without calling
-    `mark_registered`), wait_for asserts `listener.db_id is not None` immediately after
-    registration — it needs a mock that actually marks the listener registered. `ready` is set
-    each time a registration completes so tests can deterministically await "the task has
+    With ``assign_db_id`` False the listener stays without a ``db_id``, as when the database's write queue is down.
+    `ready` is set each time a registration completes so tests can deterministically await "the task has
     reached its blocking wait" instead of racing a bare `asyncio.sleep(0)` (see
     regression-test-patterns.md's guidance on startup races).
     """
@@ -51,7 +51,8 @@ def wait_for_add_listener_mock(bus: "Bus") -> "Iterator[tuple[list[Listener], as
     counter = itertools.count(1)
 
     def mock_add(listener: "Listener", _registration: object) -> None:
-        listener.mark_registered(next(counter))
+        if assign_db_id:
+            listener.mark_registered(next(counter))
         registered.append(listener)
         ready.set()
 
@@ -84,6 +85,31 @@ async def test_wait_for_resolves_on_matching_event(bus: "Bus") -> None:
 
         result = await asyncio.wait_for(task, timeout=1)
         assert result is event
+
+
+async def test_wait_for_without_a_db_id_resolves_on_matching_event(bus: "Bus") -> None:
+    """A wait_for whose listener got no db_id (no write queue) still resolves on its event."""
+    with wait_for_add_listener_mock(bus, assign_db_id=False) as (registered, ready):
+        task = asyncio.create_task(bus.wait_for("test.topic", timeout=1))
+        await _await_registration(ready)
+        assert registered[0].db_id is None
+
+        event = make_hassette_event(topic="test.topic")
+        await _fire(registered[0], event)
+
+        assert await asyncio.wait_for(task, timeout=1) is event
+
+
+async def test_wait_for_without_a_db_id_is_cancelled_by_removal(bus: "Bus") -> None:
+    """Removing a wait_for listener that got no db_id cancels its pending future."""
+    with wait_for_add_listener_mock(bus, assign_db_id=False) as (registered, ready):
+        task = asyncio.create_task(bus.wait_for("test.topic", timeout=5, name="no_db_id_cancel"))
+        await _await_registration(ready)
+
+        registered[0].notify_removed()
+
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, timeout=1)
 
 
 async def test_wait_for_dispatches_through_real_async_path(bus: "Bus") -> None:

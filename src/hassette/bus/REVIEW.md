@@ -9,19 +9,16 @@ When any of these three definitions changes, do the other two still match?
 
 ## Removal Path Parity
 `Bus.remove_listener()` and the `_on_listener_removed()` callback in
-`src/hassette/bus/bus.py` share the `mark_listener_cancelled` DB spawn, guarded
+`src/hassette/bus/bus.py` both queue the `mark_listener_cancelled` row write, guarded
 by the identity check `_registered_listeners.get(natural_key) is listener` (which
 `remove_all_listeners`' pre-clear makes fail) to avoid double-writes. Does a concurrent once-fire during
-shutdown still produce exactly one `removed_at`/`retired_at` write per listener,
-or can the timing window allow both paths to write?
+shutdown still produce exactly one `removed_at`/`retired_at` write per listener?
 
-## Guard Release After the Owner Stopped
-`Listener.cancel()` spawns `release_guard()` via `task_bucket.spawn()` in
-`src/hassette/bus/listeners.py`, unless the owner's bucket reports
-`shutdown_stage_finished`, when the release is skipped (the stage already cancelled the
-guard's work). Does any change skip the release while the owner is still running (for
-example by checking `shutdown_event`, which is set before the owner's shutdown hooks), or
-regress the drain of the dispatch tasks `DispatchTracker` counts?
+## Guard Release on Cancel
+`Listener.cancel()` in `src/hassette/bus/listeners.py` releases the guard synchronously through
+`invoker.release_guard()`, which cancels the in-flight handler even when the handler itself called
+`cancel()`. Does any change defer the release, or regress the resolution of the `pending_done`
+futures that the dispatch tasks `DispatchTracker` counts are parked on?
 
 ## Backpressure vs Execution Mode Telemetry
 `backpressure` gates at the dispatch semaphore in

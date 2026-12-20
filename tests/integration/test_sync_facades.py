@@ -130,8 +130,7 @@ async def test_scheduler_sync_facade_raises_inside_event_loop():
 async def test_api_sync_facade_fires_service_from_sync_init() -> None:
     """A service fired via self.api.sync in on_initialize_sync is recorded by RecordingApi.
 
-    The RegistrationHandle passes ``asyncio.iscoroutine`` and
-    ``task_bucket.run_sync`` drives it to completion, so the call reaches
+    ``task_bucket.run_sync`` drives the Api method's coroutine to completion, so the call reaches
     RecordingApi and is appended to api_recorder.calls.
     """
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:

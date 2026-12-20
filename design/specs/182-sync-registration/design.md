@@ -383,3 +383,16 @@ HA's `hass.services.async_call` is a plain `async def`, and HA relies on Python'
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+- `wait_for` futures are keyed by the listener's in-memory `listener_id`, not the listener object: it is 1:1 with the listener and hashable, and the `Listener` dataclass isn't.
+- `Scheduler.remove_all_jobs()` returns `None` (it returned a future): removal is synchronous, so there is nothing to wait for. The codemod strips `await` on it and the docs say so.
+- `run_callback_sync` withdraws a call the loop hasn't started when the thread's wait times out, so D11's "`TimeoutError` but still registered" case can't happen; D11's timeout stands unchanged.
+- Validate-first runs `listener_key()` / `job_key()` inside `build_registration`, so `stored_instance_name`'s `ValueError` raises before any state changes. No rollback path remains; the old rollback tests became "a rejected registration changes nothing" tests (`test_if_exists.py`, `test_scheduler_job_names.py`).
+- The null-FK retry in `try_insert_execution_row` is deleted: the `executions` CHECK made that retry always fail, so D8's first-drop ERROR replaces the WARNING/ERROR pair.
+- Scheduler removal no longer skips when the owner's task-cancel stage has finished: release is synchronous and spawns nothing, so there is nothing to skip.
+- Walk-away cleanup (`remove_instance_registrations`) is synchronous, so `WALK_AWAY_CLEANUP_TIMEOUT_SECONDS` and its `fail_after` are deleted.
+- The D10 codemod is a committed tool (`tools/strip_registration_await.py`); the upgrade guide points users at it for their own apps.
+- `_ScheduledJobQueue` lost its lock and every method is sync, so the test that stepped `pop_due_and_peek_next` by hand to prove it never suspends is deleted: a plain function can't suspend.
+- Entity-time tests that injected a state change inside an awaited `add_job` or `on_state_change` are deleted with the registration window they pinned; the dispatch re-enqueue test now injects its change at dispatch's last await before re-enqueueing (`persist_schedule_status`).
+- `SchedulerServiceProtocol`'s conformance test reads its member list from the protocol instead of a hand-kept copy that drifted.
+- A `Job` built by hand and passed to `Scheduler.add_job` without `app_key` / `instance_name` now raises `ValueError` at the call (validate-first). Production already raised on it at the awaited row write; only the harness's stub executor let it through before. `add_job` doesn't backfill identity from its scheduler: that would be a new feature, outside this change.
+- The scheduler's job-removal shutdown hook no longer waits for runs to settle (D9), so a job slow to handle cancellation can't time that hook out; the owner's task-cancel stage settles it. `test_parallel_mode_shutdown.py` now pins that the hook finishes, the outcome is restart-safe with nothing left running, and the other job is still cancelled.

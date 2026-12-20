@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
 import pytest
-from hassette_wire import ExecutionStatus
+from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.commands import ExecuteJob
 from hassette.core import execution_pipeline
@@ -17,7 +17,9 @@ from hassette.core.execution_pipeline import RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
 from hassette.core.registration import ListenerRegistration
+from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.exceptions import DependencyError, HassetteError
+from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX
 from hassette.utils.execution import ExecutionResult
 from tests.support.factories import (
     make_execution_record,
@@ -35,6 +37,9 @@ from .conftest import (
     pop_execution_record,
     pop_user_timeout_error_record,
 )
+
+SPIKE_SCALE_BURST = 8_000
+"""About the registration burst the 2026-12-20 spike measured (8334 writes), far past the test queue's capacity."""
 
 
 def registered_listener_id(executor: CommandExecutor, registration: ListenerRegistration | None = None) -> int:
@@ -477,6 +482,28 @@ async def test_registration_without_a_write_queue_returns_no_id_and_reports(
     assert db_hassette.report_failure.call_count == 2
     assert exc.registration_ids.listener_ids == {}
     assert exc.registration_ids.job_ids == {}
+    assert (exc.registration_ids.next_listener_id, exc.registration_ids.next_job_id) == (1, 1)
+
+
+async def test_failed_row_write_keeps_the_id_and_reports_once(
+    executor: CommandExecutor,
+    db_hassette: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A row write that fails on the worker is reported once, and the registration keeps its id."""
+
+    async def fail_write(_repo: TelemetryRepository, _registration: ListenerRegistration, _row_id: int) -> None:
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(TelemetryRepository, "register_listener", fail_write)
+    reg = make_listener_registration()
+
+    listener_id = registered_listener_id(executor, reg)
+    await drain_db_writes(db_hassette)
+
+    db_hassette.report_failure.assert_called_once()
+    assert str(listener_id) in db_hassette.report_failure.call_args.kwargs["note"]
+    assert registered_listener_id(executor, reg) == listener_id
 
 
 async def test_concurrent_registrations_do_not_raise(
@@ -508,6 +535,26 @@ async def test_concurrent_registrations_do_not_raise(
         db_hassette.report_failure.assert_not_called()
     finally:
         await db_service.on_shutdown()
+
+
+async def test_registration_burst_past_capacity_drops_nothing_and_withdraws_no_awaited_write(
+    executor: CommandExecutor,
+    db_hassette: AsyncMock,
+    initialized_db: tuple[DatabaseService, int],
+) -> None:
+    """A spike-scale burst of registration rows lands in full, and an awaited write issued behind it still runs."""
+    db_service, _session_id = initialized_db
+    assert db_hassette.config.database.telemetry_write_queue_max < SPIKE_SCALE_BURST
+
+    for i in range(SPIKE_SCALE_BURST):
+        executor.register_listener(make_listener_registration(topic=f"burst.{i}"))
+
+    async def count_listeners() -> int:
+        return await count_rows(db_service.db, "listeners")
+
+    # submit() raises TimeoutError if it's withdrawn before the worker starts it.
+    assert await db_service.submit(count_listeners()) == SPIKE_SCALE_BURST
+    db_hassette.report_failure.assert_not_called()
 
 
 async def test_fk_preserved_across_restart(
@@ -559,6 +606,60 @@ async def test_fk_preserved_across_restart(
     assert len(rows) == 1
     assert rows[0][0] == listener_id
     # dup-ignore-end
+
+
+async def restarted_executor(db_hassette: AsyncMock) -> CommandExecutor:
+    """A second ``CommandExecutor`` on the same database, loading its ids from the rows the first one wrote."""
+    exc = CommandExecutor(db_hassette, parent=db_hassette)
+    await exc.on_initialize()
+    return exc
+
+
+@pytest.mark.parametrize(
+    ("source_tier", "app_key", "instance_name"),
+    [("app", "test_app", "test_instance"), ("framework", f"{FRAMEWORK_APP_KEY_PREFIX}BusService", None)],
+)
+async def test_restart_reuses_the_stored_row_id(
+    executor: CommandExecutor,
+    db_hassette: AsyncMock,
+    source_tier: SourceTier,
+    app_key: str,
+    instance_name: str | None,
+) -> None:
+    """After a restart, registering an existing natural key returns its stored row id, framework rows included."""
+    reg = make_listener_registration(source_tier=source_tier, app_key=app_key, instance_name=instance_name)
+    job_reg = make_job_registration(source_tier=source_tier, app_key=app_key, instance_name=instance_name)
+    listener_id = registered_listener_id(executor, reg)
+    job_id = executor.register_job(job_reg)
+    await drain_db_writes(db_hassette)
+
+    restarted = await restarted_executor(db_hassette)
+    try:
+        assert restarted.register_listener(reg) == listener_id
+        assert restarted.register_job(job_reg) == job_id
+    finally:
+        await restarted.on_shutdown()
+
+
+async def test_restart_never_reuses_a_deleted_rows_id(
+    executor: CommandExecutor,
+    db_hassette: AsyncMock,
+    initialized_db: tuple[DatabaseService, int],
+) -> None:
+    """A new key after a restart gets an id above every id the table ever used, including deleted rows'."""
+    db_service, _session_id = initialized_db
+    kept = registered_listener_id(executor, make_listener_registration(topic="topic.kept"))
+    deleted = registered_listener_id(executor, make_listener_registration(topic="topic.deleted"))
+    await drain_db_writes(db_hassette)
+    assert deleted > kept
+    await db_service.db.execute("DELETE FROM listeners WHERE id = ?", (deleted,))
+    await db_service.db.commit()
+
+    restarted = await restarted_executor(db_hassette)
+    try:
+        assert registered_listener_id(restarted, make_listener_registration(topic="topic.new")) > deleted
+    finally:
+        await restarted.on_shutdown()
 
 
 async def test_reconciliation_ordering(
