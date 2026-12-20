@@ -46,9 +46,9 @@ A plain callable in the `Annotated` metadata position is the simplest form — H
 --8<-- "pages/core-concepts/bus/snippets/dependency-injection/custom_extractor_converter.py"
 ```
 
-`extract_timestamp` returns an ISO string. `convert_to_datetime` converts that string to a `datetime`. The `LastChanged` type alias bundles both into a reusable annotation. Any handler parameter typed as `LastChanged` receives a `datetime` with no inline parsing.
+`extract_timestamp` returns an ISO string. `convert_to_datetime` converts that string to a `datetime`. The `LastChanged` type alias bundles both into a reusable annotation. Any handler parameter typed as `LastChanged` receives a `datetime` with no inline parsing. `convert_to_datetime` is there to show the converter hook. The type registry converts this ISO string to a `datetime` on its own.
 
-Hassette converts standard scalar types (`int`, `float`, `bool`, `str`) automatically — no converter needed for those. `AnnotationDetails.converter` handles conversions specific to a single extractor — types the built-in registry doesn't cover. See [State Conversion](../states/conversion.md) for the full type registry.
+Hassette's type registry converts common types automatically, so those need no converter. It turns strings into `int`, `float` and `bool`. It also turns ISO strings into `datetime`, `date`, `time` and the `whenever` date/time types. `AnnotationDetails.converter` covers one extractor's own parsing rules, or a target type the registry lacks. See [State Conversion](../states/conversion.md) for the full type registry.
 
 ## See Also
 
