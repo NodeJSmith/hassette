@@ -349,6 +349,7 @@ class Bus(Resource):
         old listener is unrouted and the replacement's upsert claims the same row, so no ``removed_at`` is written
         for the old one.
         """
+        self.task_bucket.require_loop_thread("Bus registration", "self.bus.sync")
         registration = self.hassette.bus_service.build_registration(listener)
         existing = self._resolve_collision(listener, if_exists=if_exists)
         if existing is not None:

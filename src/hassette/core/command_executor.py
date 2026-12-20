@@ -600,7 +600,8 @@ class CommandExecutor(Service):
     def write_queue_open_or_report(self, what: str) -> bool:
         """Whether ``hassette.db``'s write queue takes writes; when it doesn't, report the skipped row write.
 
-        Not a pure check: a closed queue reports a failure as a side effect, deduplicated by ``report_failure``.
+        Not a pure check: a closed queue reports a failure as a side effect, once per skipped write
+        (``report_failure`` doesn't deduplicate).
         """
         write_queue = self.hassette.database_service.write_queue
         if write_queue.is_open:

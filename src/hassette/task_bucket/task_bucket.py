@@ -368,6 +368,25 @@ class TaskBucket(Resource):
             # Withdraws a call the loop hasn't started (see set_running_or_notify_cancel); a no-op otherwise.
             fut.cancel()
 
+    def require_loop_thread(self, what: str, facade: str) -> None:
+        """Raise unless the caller is on the event loop's thread (or no loop thread is recorded yet).
+
+        Registration mutates loop-owned state, so a call from a worker thread must go through the sync facade, which
+        hops onto the loop.
+
+        Args:
+            what: What was called, such as ``Bus registration``.
+            facade: The facade to name in the error, such as ``self.bus.sync``.
+
+        Raises:
+            RuntimeError: The caller is on another thread.
+        """
+        if not self.in_loop_thread():
+            raise RuntimeError(
+                f"{what} was called off the event loop thread. "
+                f"From a sync handler or another thread, call it through {facade} instead."
+            )
+
     def in_loop_thread(self) -> bool:
         """Whether the caller is on the event loop's thread, or no loop thread is recorded yet.
 

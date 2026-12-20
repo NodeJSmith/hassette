@@ -234,3 +234,37 @@ async def test_removal_from_a_worker_thread_releases_guards_on_the_loop_thread()
         assert release_threads == [loop_thread, loop_thread]
         assert listener not in harness.app.bus.get_listeners()
         assert job not in harness.app.scheduler.list_jobs()
+
+
+@pytest.mark.parametrize(
+    ("register", "facade"),
+    [
+        pytest.param(
+            lambda app: app.bus.on_state_change("sensor.other", handler=app.on_temp, name="off_thread"),
+            "self.bus.sync",
+            id="bus",
+        ),
+        pytest.param(
+            lambda app: app.scheduler.run_in(app.delayed_task, 30, name="off_thread"),
+            "self.scheduler.sync",
+            id="scheduler",
+        ),
+        pytest.param(
+            lambda app: app.integration.add_sensor("off_thread", name="Off thread"),
+            "self.integration.sync",
+            id="integration",
+        ),
+    ],
+)
+async def test_direct_registration_from_a_worker_thread_raises(register, facade: str) -> None:
+    """A direct registration call off the loop thread raises and names the facade, and registers nothing."""
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        app = harness.app
+        listeners_before = list(app.bus.get_listeners())
+        jobs_before = list(app.scheduler.list_jobs())
+
+        with pytest.raises(RuntimeError, match=rf"off the event loop thread.*{facade.replace('.', r'\.')}"):
+            await asyncio.to_thread(register, app)
+
+        assert list(app.bus.get_listeners()) == listeners_before
+        assert list(app.scheduler.list_jobs()) == jobs_before

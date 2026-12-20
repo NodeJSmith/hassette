@@ -380,9 +380,11 @@ class Integration(Resource):
         """Return ``key`` if it is valid and not yet declared, and the declaration window is open.
 
         Raises:
+            RuntimeError: Called off the event loop thread; threads declare through ``self.integration.sync``.
             IntegrationDeclarationClosedError: The window is closed.
             ValueError: The key is invalid or already declared on this instance.
         """
+        self.task_bucket.require_loop_thread("Integration declaration", "self.integration.sync")
         valid = validate_key(key, platform)
         if self._phase is not Phase.DECLARING:
             raise IntegrationDeclarationClosedError(valid, platform)

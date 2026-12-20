@@ -264,6 +264,7 @@ class Scheduler(Resource):
         source_location and registration_source are captured in the public def (user
         frame is live there) and threaded here for telemetry backfill.
         """
+        self.task_bucket.require_loop_thread("Scheduler registration", "self.scheduler.sync")
         # Empty string is the "not set" sentinel (Job fields default to "").
         if not job.source_location:
             job.source_location = source_location

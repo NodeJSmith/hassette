@@ -87,7 +87,8 @@ _WRAPPED_SYNC_METHODS = frozenset(
 """Synchronous ``CommandExecutor`` methods safe to run for real in the double: they write no database row.
 
 Every synchronous public method is in exactly one of this set and ``_UNWRAPPED_SYNC_METHODS``; the double raises on
-one in neither, so a new database writer can't run for real unnoticed."""
+one in neither, so a new public database writer can't run for real unnoticed. A private helper is covered only by
+the public method that calls it, so one that writes must be reached only from ``_UNWRAPPED_SYNC_METHODS``."""
 
 
 class OfflineHomeAssistantError(HassetteError):
@@ -232,8 +233,9 @@ class HarnessCommandExecutor(CommandExecutor):
     Each public method ``CommandExecutor`` defines is a mock built from the real method's spec, so tests can replace
     ``side_effect``s and assert calls: an ``AsyncMock`` for a coroutine method, a ``MagicMock`` that wraps the real
     one for a sync method (so sync members stay sync). ``execute`` runs each command's handler or job through
-    ``harness_dispatch``, the register methods return fresh increasing ids, and the methods that would write a row
-    (``enqueue_record``, the register and removal methods) persist nothing. It loads no stored ids at startup.
+    ``harness_dispatch``, the register methods return ids by production's rule (the same natural key keeps its id),
+    and the methods that would write a row (``enqueue_record``, the register and removal methods) persist nothing.
+    It loads no stored ids at startup.
     """
 
     required: ClassVar[bool] = True
@@ -265,9 +267,6 @@ class HarnessCommandExecutor(CommandExecutor):
         super().__init__(hassette, parent=parent)
         ids = itertools.count(1)
 
-        def next_id(*_args: Any, **_kwargs: Any) -> int:
-            return next(ids)
-
         async def next_id_async(*_args: Any, **_kwargs: Any) -> int:
             return next(ids)
 
@@ -293,8 +292,9 @@ class HarnessCommandExecutor(CommandExecutor):
                     "add it to the one that says whether its real body writes to the database"
                 )
         self.execute = AsyncMock(spec=CommandExecutor.execute.__get__(self), side_effect=self.dispatch)
-        self.register_listener.side_effect = next_id
-        self.register_job.side_effect = next_id
+        # Ids follow production's rule (same key, same id) from the double's own unloaded RegistrationIds.
+        self.register_listener.side_effect = self.registration_ids.row_id_for_listener
+        self.register_job.side_effect = self.registration_ids.row_id_for_job
         self.upsert_app_manifest.side_effect = next_id_async
 
     async def on_initialize(self) -> None:

@@ -18,7 +18,7 @@ from logging import Logger
 
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
-from hassette.core.telemetry.insert_params import stored_instance_name
+from hassette.core.telemetry.insert_params import job_insert_params, listener_insert_params, stored_instance_name
 
 if typing.TYPE_CHECKING:
     import aiosqlite
@@ -60,6 +60,8 @@ class RegistrationIds:
         """Return the id of the row ``registration`` upserts, allocating one for a key never stored."""
         key = listener_key(registration)
         if (existing := self.listener_ids.get(key)) is not None:
+            # A re-registration re-arms the missing-row ERROR, so a later, separate loss of the row is logged too.
+            self.reported_missing.discard(("listener_id", existing))
             return existing
         row_id = self.listener_ids[key] = self.next_listener_id
         self.next_listener_id += 1
@@ -69,6 +71,8 @@ class RegistrationIds:
         """Return the id of the row ``registration`` upserts, allocating one for a key never stored."""
         key = job_key(registration)
         if (existing := self.job_ids.get(key)) is not None:
+            # A re-registration re-arms the missing-row ERROR, as in row_id_for_listener.
+            self.reported_missing.discard(("job_id", existing))
             return existing
         row_id = self.job_ids[key] = self.next_job_id
         self.next_job_id += 1
@@ -86,30 +90,23 @@ class RegistrationIds:
             return
         self.reported_missing.add((fk_field, row_id))
         logger.error(
-            "Dropping executions of %s=%s: its registration row is missing (its row write failed). "
-            "Further drops for it are counted, not logged",
+            "Dropping executions of %s=%s: its registration row is missing "
+            "(never written, or deleted after registration). Further drops for it are counted, not logged",
             fk_field,
             row_id,
         )
 
 
 def listener_key(registration: ListenerRegistration) -> ListenerKey:
-    """The natural key ``registration``'s row is stored under, normalized as ``listener_insert_params`` stores it."""
-    return (
-        registration.app_key,
-        stored_instance_name(registration.app_key, registration.instance_name, registration.source_tier),
-        registration.name or "",
-        registration.topic,
-    )
+    """The natural key ``registration``'s row is stored under, read from ``listener_insert_params``."""
+    params = listener_insert_params(registration)
+    return (params["app_key"], params["instance_name"], params["name"], params["topic"])
 
 
 def job_key(registration: ScheduledJobRegistration) -> JobKey:
-    """The natural key ``registration``'s row is stored under, normalized as ``job_insert_params`` stores it."""
-    return (
-        registration.app_key,
-        stored_instance_name(registration.app_key, registration.instance_name, registration.source_tier),
-        registration.job_name,
-    )
+    """The natural key ``registration``'s row is stored under, read from ``job_insert_params``."""
+    params = job_insert_params(registration)
+    return (params["app_key"], params["instance_name"], params["job_name"])
 
 
 def require_storable_key(registration: ListenerRegistration | ScheduledJobRegistration) -> None:
