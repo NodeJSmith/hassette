@@ -1,7 +1,7 @@
 # Design: Synchronous registration
 
 **Date:** 2026-12-20
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4909
 **Prior art:** design/research/2026-12-20-sync-registration/research.md
@@ -380,7 +380,7 @@ HA's `hass.services.async_call` is a plain `async def`, and HA relies on Python'
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - `wait_for` futures are keyed by the listener's in-memory `listener_id`, not the listener object: it is 1:1 with the listener and hashable, and the `Listener` dataclass isn't.
