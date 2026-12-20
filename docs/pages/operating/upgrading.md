@@ -66,13 +66,13 @@ A release with no Breaking Changes section needs no changes to your app code.
 
 ## Registration Is Now Synchronous
 
-Breaking change. Registering a listener or a job no longer takes `await`.
+This applies when upgrading from 0.70 or earlier. Registering a listener or a job no longer takes `await`.
 
 **What changed:**
 
 - Every `Bus` registration method (`on`, `on_state_change`, `on_attribute_change`, `on_call_service`, the other `on_*` methods, `add_listener`), every `Scheduler` scheduling method (`schedule`, `register`, `add_job`, `run_in`, `run_once`, `run_every`, `run_minutely`, `run_hourly`, `run_daily`, `run_cron`), `remove_all_jobs()` (now returns `None` instead of a `Future`), and the integration `add_button`, `add_switch`, `add_sensor` and `add_binary_sensor` methods are plain calls. They return their `Subscription`, `Job` or entity handle directly, and `await` on them raises `TypeError`. `db_id` is set when the call returns; the telemetry row behind it is queued, not yet written. `bus.wait_for(...)` is unchanged and still awaited.
 - A telemetry row write that fails no longer fails your app's startup. Hassette logs one error naming the listener or job, and the registration keeps routing events or firing. Its run history isn't recorded until the next restart writes the row.
-- A `Job` you build yourself and pass to `self.scheduler.add_job()` needs `app_key` and `instance_name` set (`app_key=self.app_key, instance_name=self.instance_name`). Without them `add_job()` raises `ValueError` at the call. The test harness used to let such a job through.
+- A `Job` you build yourself and pass to `self.scheduler.add_job()` needs `app_key` and `instance_name` set (`app_key=self.app_key, instance_name=self.instance_name`). Without `instance_name`, `add_job()` raises `ValueError` at the call; without `app_key`, the job's run history is recorded under no app. The test harness used to let such a job through.
 - Replacing a job (`if_exists="replace"`) no longer waits for the old job's running invocation to finish. The old run is cancelled, and its cancellation can still be unwinding when the replacement's first run starts.
 - Registering from a thread (an `AppSync` app, or a sync facade such as `self.bus.sync`) hops to the event loop and waits for the call there. If the loop is blocked for longer than `lifecycle.run_sync_timeout_seconds`, the call raises `TimeoutError`; a call that hadn't started by then is withdrawn, so nothing is registered.
 - Calling a registration method directly from a thread (`self.bus.on_state_change(...)` in a sync handler, say) raises `RuntimeError` naming the facade to use, such as `self.bus.sync`. Registration changes state the event loop owns, so threads go through the `.sync` facades.
@@ -80,13 +80,18 @@ Breaking change. Registering a listener or a job no longer takes `await`.
 
 **How to migrate:**
 
-1. From a Hassette checkout, run the codemod over your apps (and tests), or download `tools/strip_registration_await.py` from the release tag and run it the same way:
+1. Run the codemod over your apps and their tests. It's a single file that needs only Python. Download it from the tag of the release you're upgrading to (replace `<version>`, for example `v0.71.0`):
 
     ```bash
-    uv run python tools/strip_registration_await.py path/to/apps
+    curl -O https://raw.githubusercontent.com/NodeJSmith/hassette/<version>/tools/strip_registration_await.py
+    python strip_registration_await.py path/to/apps path/to/tests
     ```
 
+    It removes `await` from registration calls and renames mock assertions on them (`bus.on_state_change.assert_awaited_once_with(...)` becomes `assert_called_once_with(...)`, `await_count` becomes `call_count`). Python code blocks in Markdown files under those paths are rewritten too. It edits files in place, so commit first. Given a project root, it skips hidden directories such as `.venv`.
+
 2. Run Pyright. The codemod skips aliased receivers (`b = self.bus; await b.on(...)`) and registrations passed to `asyncio.gather`; Pyright reports each as an awaitable-type error.
+
+3. Fix test doubles that mock registration as async. Pyright doesn't catch these. An `AsyncMock()` standing in for `self.bus` or `self.scheduler` makes every registration return a coroutine instead of a `Subscription` or `Job`. Build it with `create_autospec(Bus, instance=True)` and `create_autospec(Scheduler, instance=True)` instead: registration methods become plain mocks, and the methods that are still async (`bus.emit`, `bus.wait_for`) stay `AsyncMock`. Replace any `AsyncMock` assigned straight to a registration method (`scheduler.run_in = AsyncMock(return_value=job)`) with `MagicMock`.
 
 **New symptom for a forgotten `await` on a service call:** nothing names your app anymore. The call silently does nothing, and Python later logs `RuntimeWarning: coroutine '...' was never awaited` through the `py.warnings` logger. Enable Pyright's `reportUnusedCoroutine` to catch it as you type; see [Troubleshooting](../troubleshooting.md#enabling-pyright).
 
