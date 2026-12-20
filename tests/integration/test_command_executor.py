@@ -469,8 +469,8 @@ async def test_registration_without_a_write_queue_returns_no_id_and_reports(
 ) -> None:
     """register_listener()/register_job() return None and report once each when the DB write queue isn't open.
 
-    Registration no longer waits for the database: it hands out the id in memory and queues the row write, so with
-    no write queue there is nothing to queue and no id is allocated.
+    Registration allocates the id in memory and queues the row write, so with no write queue there is nothing to
+    queue and no id is allocated.
     """
     db_service = DatabaseService(db_hassette, parent=db_hassette)  # never initialized: its write queue is closed
     db_hassette.database_service = db_service
@@ -511,9 +511,7 @@ async def test_back_to_back_registrations_get_distinct_ids_and_rows(
 ) -> None:
     """N registrations issued back to back get distinct ids, and every row lands without OperationalError.
 
-    Regression: concurrent callers once each called db.execute() + db.commit() directly on the same aiosqlite
-    connection, causing 'cannot start a transaction within a transaction' OperationalError. Row writes now queue
-    in issue order on the DatabaseService worker.
+    Row writes queue in issue order on the DatabaseService worker, so no two share an open transaction.
     """
     db_service = DatabaseService(db_hassette, parent=db_hassette)
     await db_service.on_initialize()

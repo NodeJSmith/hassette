@@ -358,8 +358,8 @@ async def test_attribute_change_handles_globs(
     await assert_glob_matching(running_harness, entity_id, expected, use_attribute=True)
 
 
-async def test_listener_registration_spawns_background_task(running_harness: "HassetteHarness") -> None:
-    """All listeners spawn a background task to persist via executor (#547)."""
+async def test_listener_registration_sets_db_id(running_harness: "HassetteHarness") -> None:
+    """Every listener gets its db_id at registration (#547)."""
     hassette = running_harness
     bus = hassette.bus
     assert bus is not None
@@ -612,7 +612,7 @@ async def test_cancel_during_debounce_prevents_handler_fire(running_harness: "Ha
 
     hassette.bus.on(topic="custom.cancel_debounce", handler=handler, debounce=0.5, name="cancel_debounce")
 
-    # Wait until listener appears in the router (registration is async + DB-backed)
+    # Wait until the listener appears in the router
     topic = "custom.cancel_debounce"
 
     def listener_ready() -> bool:

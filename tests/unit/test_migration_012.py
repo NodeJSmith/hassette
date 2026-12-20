@@ -176,7 +176,7 @@ class TestRemovedRowsExcludedFromActiveViews:
 
 class TestReRegistrationClearsLegacyUnknown:
     def test_upsert_clears_legacy_unknown_reason(self, tmp_path: Path) -> None:
-        """Re-registering via the same ON CONFLICT upsert shape as await register_job_row(repository, )
+        """Re-registering via the same ON CONFLICT upsert shape as ``register_job_row()``
         overwrites schedule_status and schedule_status_reason, clearing the legacy placeholder.
         """
         db_path = _pre_migration_db(tmp_path)

@@ -161,9 +161,6 @@ def format_signature_and_call(func: ast.FunctionDef | ast.AsyncFunctionDef) -> t
 # When adding such wording to Bus/Scheduler/Api, add a matching pattern here.
 
 
-# Async docstrings use distinct "must be awaited" phrasings; order in desync_docstring is load-bearing.
-
-
 def desync_docstring(doc: str) -> str:
     """Strip async-specific phrasing from a docstring copied onto a synchronous facade.
 

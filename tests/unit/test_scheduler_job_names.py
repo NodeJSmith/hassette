@@ -35,7 +35,7 @@ class TestJobNameUniqueness:
         scheduler.add_job(job)
         assert "ephemeral" in scheduler._jobs_by_name
 
-        # Simulate callback-based removal (as fired by scheduler_service.dequeue_job)
+        # Simulate callback-based removal (as fired by scheduler_service.remove_job)
         scheduler._on_job_removed(job)
         assert "ephemeral" not in scheduler._jobs_by_name
 

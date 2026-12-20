@@ -171,18 +171,6 @@ def pick_caller_frame(frames: list[inspect.FrameInfo], limit: int | None) -> ins
     return frames[-1] if frames else None
 
 
-def capture_source_location(*, frames_to_skip: int = 0, limit: int | None = DEFAULT_FRAME_LIMIT) -> str:
-    """Capture only the ``"<file>:<lineno>"`` of the calling frame — no file read, no AST parse.
-
-    The cheap path for call sites with no DB-record telemetry (api fire-and-forget
-    methods, ``add_listener``): they need only warning attribution and would
-    discard the ``registration_source`` snippet that
-    ``capture_registration_source`` computes.
-    """
-    filename, lineno = find_caller_frame(frames_to_skip=frames_to_skip, limit=limit)
-    return f"{filename}:{lineno}"
-
-
 def capture_registration_source(
     *, frames_to_skip: int = 0, limit: int | None = DEFAULT_FRAME_LIMIT
 ) -> tuple[str, str | None]:

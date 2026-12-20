@@ -185,7 +185,6 @@ async def test_listener_with_app_key_registers_its_row(db_hassette: AsyncMock) -
 
     bus_service.add_listener(listener, bus_service.build_registration(listener))
 
-    # executor.register_listener must be called once.
     executor_mock.register_listener.assert_called_once()
 
 
@@ -200,7 +199,6 @@ async def test_job_with_app_key_registers_its_row(db_hassette: AsyncMock) -> Non
 
     scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
-    # executor.register_job must be called once.
     executor_mock.register_job.assert_called_once()
     reg_arg = executor_mock.register_job.call_args.args[0]
     assert reg_arg.app_key == "my_app"
@@ -219,7 +217,6 @@ async def test_listener_with_empty_app_key_registers_its_row(db_hassette: AsyncM
 
     bus_service.add_listener(listener, bus_service.build_registration(listener))
 
-    # executor.register_listener must be called once.
     executor_mock.register_listener.assert_called_once()
 
 
@@ -248,7 +245,7 @@ async def test_job_with_empty_app_key_skips_registration(db_hassette: AsyncMock)
 
     scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
-    # executor.register_job is always called — empty app_key is no longer a skip signal.
+    # An empty app_key still registers a row.
     executor_mock.register_job.assert_called_once()
     reg_arg = executor_mock.register_job.call_args.args[0]
     assert reg_arg.app_key == ""

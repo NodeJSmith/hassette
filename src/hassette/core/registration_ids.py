@@ -48,7 +48,6 @@ class RegistrationIds:
             self.listener_ids = {(row[1], row[2], row[3], row[4]): row[0] for row in await cursor.fetchall()}
         async with db.execute("SELECT id, app_key, instance_name, job_name FROM scheduled_jobs") as cursor:
             self.job_ids = {(row[1], row[2], row[3]): row[0] for row in await cursor.fetchall()}
-        sequences: dict[str, int] = {}
         async with db.execute(
             "SELECT name, seq FROM sqlite_sequence WHERE name IN ('listeners', 'scheduled_jobs')"
         ) as cursor:

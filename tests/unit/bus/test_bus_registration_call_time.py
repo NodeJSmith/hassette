@@ -73,9 +73,6 @@ def test_source_location_threaded_via_on_state_change(bus: "Bus") -> None:
         assert sub.listener.identity.source_location, "source_location must be non-empty"
 
 
-# Fix 1 — omitted name= raises TypeError at call time; name="" raises ListenerNameRequiredError
-
-
 @pytest.mark.parametrize(
     "call",
     [
@@ -117,7 +114,7 @@ def test_source_location_threaded_via_on_state_change(bus: "Bus") -> None:
     ],
 )
 def test_primary_omitted_name_raises_type_error_at_call_time(bus: "Bus", call) -> None:
-    """Every Shape A primary without name= raises TypeError at call time (name has no default).
+    """Every primary on_* method without name= raises TypeError at call time (name has no default).
 
     The error is raised before any listener is built or registered.
     """
@@ -147,7 +144,7 @@ def test_primary_omitted_name_raises_type_error_at_call_time(bus: "Bus", call) -
     ],
 )
 def test_primary_empty_name_raises_listener_name_required_at_call_time(bus: "Bus", call) -> None:
-    """Every Shape A primary with name="" raises ListenerNameRequiredError at call time.
+    """Every primary on_* method with name="" raises ListenerNameRequiredError at call time.
 
     The error is raised before any listener is built or registered.
     """

@@ -1,12 +1,10 @@
 """Shared fixtures for tests/unit/."""
 
 import asyncio
-import collections.abc
 import inspect
 import logging
 import logging.handlers
 import queue
-import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -313,40 +311,15 @@ def own_members(cls: type) -> dict[str, object]:
 
 
 def public_async_methods(cls: type) -> set[str]:
-    """Return public async/Coroutine-returning method names cls defines itself or via its mixins.
+    """Return public ``async def`` method names cls defines itself or via its mixins.
 
     Uses ``own_members(cls)`` (not ``inspect.getmembers``) so that ``Resource`` lifecycle methods
     inherited by both ``Api`` and ``RecordingApi`` do NOT appear in the comparison.
-
-    Uses OR semantics: matches both classic ``async def`` methods and plain ``def`` methods
-    whose ``-> Coroutine[...]`` return annotation identifies them as de-asynced (design/071).
-    ``getattr(..., "__origin__", None)`` is required — non-generic return types have no
-    ``__origin__``, and a bare attribute access would raise AttributeError.
     """
-
-    def _is_async_or_coroutine(member: object) -> bool:
-        if inspect.iscoroutinefunction(member):
-            return True
-        # Inspect the raw return annotation, not get_type_hints(member): get_type_hints
-        # evaluates EVERY annotation, so one TYPE_CHECKING-only parameter name (e.g.
-        # HandlerType) raises NameError and would silently drop a valid coroutine method
-        # from the parity comparison.
-        ann = getattr(member, "__annotations__", {})
-        ret = ann.get("return")
-        if ret is None:
-            return False
-        if isinstance(ret, str):
-            mod = sys.modules.get(getattr(member, "__module__", ""))
-            if mod is None:
-                return False
-            try:
-                ret = eval(ret, vars(mod))  # noqa: S307 — resolving module annotation
-            except Exception:
-                return False
-        return getattr(ret, "__origin__", None) is collections.abc.Coroutine
-
     return {
-        name for name, member in own_members(cls).items() if not name.startswith("_") and _is_async_or_coroutine(member)
+        name
+        for name, member in own_members(cls).items()
+        if not name.startswith("_") and inspect.iscoroutinefunction(member)
     }
 
 

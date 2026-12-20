@@ -76,9 +76,6 @@ def test_source_location_preserved_when_already_set() -> None:
     )
 
 
-# TypeError on add_job("not-a-job") — synchronous, at call time
-
-
 def test_add_job_wrong_type_raises_typeerror_synchronously() -> None:
     """add_job('not-a-job') raises TypeError at call time."""
     scheduler = make_scheduler()

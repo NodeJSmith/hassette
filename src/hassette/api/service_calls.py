@@ -1,7 +1,7 @@
 """Service-call and event-firing methods of :class:`~hassette.api.api.Api`."""
 
 import typing
-from collections.abc import Mapping  # Coroutine is needed at runtime for annotation inspection
+from collections.abc import Mapping
 from enum import StrEnum
 from logging import Logger
 from typing import Any, Literal, overload

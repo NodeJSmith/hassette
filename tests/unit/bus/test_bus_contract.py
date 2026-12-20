@@ -2,12 +2,6 @@
 
 These tests verify the core architectural contract: registration is synchronous —
 db_id is set and the listener is routable before on_state_change() / on() returns.
-
-Tests:
-- sub.listener.db_id is a valid integer immediately after on() returns
-- Listener is routable only after DB registration completes (db_id set before route insertion)
-- Router methods are synchronous plain def (no async, no FairAsyncRLock)
-- DB failure propagates out of on() — fails app startup rather than degrading silently
 """
 
 import typing
@@ -18,7 +12,6 @@ from hassette.events.base import AnyEvent
 
 if typing.TYPE_CHECKING:
     from hassette.bus import Bus
-    from hassette.core.bus_service import BusService
     from hassette.testing import HassetteHarness
 
 
@@ -46,19 +39,13 @@ def bus(contract_harness: "HassetteHarness") -> "Bus":
     return contract_harness.bus
 
 
-@pytest.fixture
-def bus_service(contract_harness: "HassetteHarness") -> "BusService":
-    """The BusService from the contract harness."""
-    return contract_harness.bus_service
-
-
 async def test_db_id_set_immediately_after_on_returns(
     bus: "Bus",
 ) -> None:
     """sub.listener.db_id is a valid integer immediately after on() returns.
 
-    Under synchronous registration, the DB INSERT is awaited inline before
-    returning to the caller. No background task, no deferred future to await.
+    Registration allocates the id in memory before returning to the caller;
+    nothing is left to await.
     """
     sub = bus.on(topic="test.contract.immediate_db_id", handler=handler_contract, name="immediate_test")
 
@@ -95,8 +82,7 @@ async def test_subscription_has_no_registration_task(
 ) -> None:
     """Subscription has no registration_task field.
 
-    The registration_task completion signal is removed. db_id is the only
-    identifier and is set synchronously before on() returns.
+    db_id is the only registration identifier, and it is set before on() returns.
     """
     sub = bus.on(topic="test.contract.no_task", handler=handler_contract, name="no_task_test")
 

@@ -95,7 +95,7 @@ async def test_run_job_calls_executor(running_harness: HassetteHarness) -> None:
     executor.execute.reset_mock()
 
     scheduled_job = running_harness.scheduler.run_in(target, delay=1, name="run_job_calls_executor_run_in")
-    # db_id is now set immediately after await run_in returns; override for this test
+    # run_in sets db_id before it returns; override it for this test
     scheduled_job.mark_registered(99)
 
     await running_harness.advance_time(seconds=1)
@@ -135,7 +135,7 @@ async def test_job_registration_sets_db_id(running_harness: HassetteHarness) -> 
     """Adding a job triggers register_job() and sets job.db_id immediately on return.
 
     All jobs go through DB registration regardless of app_key (#547).
-    With async registration, db_id is set before run_in() returns — no polling needed.
+    db_id is set before run_in() returns, so no polling is needed.
     """
     db_id = 99
 
@@ -156,7 +156,7 @@ async def test_job_registration_sets_db_id(running_harness: HassetteHarness) -> 
 
         scheduled_job = scheduler.run_in(target, delay=1, name="job_registration_sets_db_id_run_in")
 
-        assert scheduled_job.db_id is not None, "job.db_id should be set immediately after await run_in() returns"
+        assert scheduled_job.db_id is not None, "job.db_id should be set when run_in() returns"
         assert scheduled_job.db_id == db_id, f"Expected db_id={db_id}, got {scheduled_job.db_id}"
 
         scheduled_job.remove()
@@ -386,11 +386,11 @@ async def test_job_remove_via_back_reference_persists_removed_at(running_harness
     async def target() -> None:
         running_harness.task_bucket.post_to_loop(job_done.set)
 
-    # Schedule a job; async registration sets db_id inline before run_in returns.
+    # Schedule a job; registration sets db_id before run_in returns.
     scheduled_job = running_harness.scheduler.run_in(
         target, delay=10, name="job_cancel_via_back_reference_persists_c_run_in"
     )
-    assert scheduled_job.db_id is not None, "db_id should be set by async registration"
+    assert scheduled_job.db_id is not None, "db_id should be set by registration"
     registered_db_id = scheduled_job.db_id
 
     # Cancel via the back-reference (job.remove() → scheduler.remove_job())
@@ -421,7 +421,7 @@ async def test_remove_before_db_id_set_does_not_raise(running_harness: HassetteH
         pass
 
     # Override register_job to return None so db_id stays None — tests the defensive cancel guard.
-    # With async registration db_id is normally always set; this covers the edge case where
+    # Registration normally always sets db_id; this covers the edge case where
     # a DB failure or mock returns None.
     # The harness sets a side_effect on register_job (auto-incrementing counter) which takes
     # precedence over return_value. Clear it so the mock returns None, then RESTORE it after —

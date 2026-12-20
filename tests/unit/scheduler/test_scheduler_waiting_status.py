@@ -25,7 +25,7 @@ async def test_schedule_with_unresolvable_entity_time_builds_waiting_job(patched
     # schedule() rebinds EntityTime's state reader to hassette.bus_service.read_entity_state —
     # returning None here (entity absent from the cache) simulates the unresolvable case.
     patched_scheduler.hassette.bus_service.read_entity_state = lambda entity_id: None  # noqa: ARG005
-    # _add_job_and_watch_entity awaits this to register the reconciliation listener.
+    # _add_job_and_watch_entity calls this to register the reconciliation listener.
     patched_scheduler.hassette.bus.on_state_change = MagicMock(return_value=object())
 
     job = patched_scheduler.schedule(
