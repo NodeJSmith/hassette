@@ -214,6 +214,11 @@ class TestAppsConfig:
         assert "my_app" in cfg.apps
         assert cfg.warn_unconfigured is False
 
+    def test_json_object_string_app_def_extracted(self):
+        """A JSON-object string under an unknown key is decoded and extracted as an app definition."""
+        cfg = AppsConfig.model_validate({"my_app": '{"filename": "f.py", "class_name": "C"}'})
+        assert cfg.apps == {"my_app": {"filename": "f.py", "class_name": "C"}}
+
     @pytest.mark.parametrize("derived", ["apps", "manifests"])
     @pytest.mark.parametrize("value", [{}, {"x": {"filename": "f.py", "class_name": "C"}}, "text"])
     def test_derived_field_input_rejected(self, derived: str, value: Any):
