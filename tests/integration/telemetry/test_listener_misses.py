@@ -28,8 +28,9 @@ from tests.support.factories import (
     make_bus_service_with_mock_executor,
     make_listener_registration,
 )
-from tests.support.helpers import create_listener, make_task_bucket, register_listener_row
+from tests.support.helpers import create_listener, make_task_bucket
 from tests.support.mock_hassette import make_mock_hassette
+from tests.support.registration_rows import register_listener_row
 
 from .helpers import DbFixture, commit_returning_id, insert_listener
 

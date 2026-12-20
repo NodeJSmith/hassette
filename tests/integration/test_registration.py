@@ -29,7 +29,8 @@ from tests.support.factories import (
     make_scheduled_job,
     make_scheduler_service_with_mock_executor,
 )
-from tests.support.helpers import drain_db_writes, noop
+from tests.support.helpers import noop
+from tests.support.registration_rows import drain_db_writes
 
 from .conftest import make_mock_job
 

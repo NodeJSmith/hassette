@@ -21,7 +21,8 @@ from hassette.events import RawStateChangeEvent
 from hassette.schemas.live_counts import LiveCounts
 from hassette.testing import wait_for
 from hassette.types import Topic
-from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener, drain_db_writes
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
+from tests.support.registration_rows import drain_db_writes
 
 from .helpers import ENTITY, fire, make_gated_handler, pump_event_loop, seed
 

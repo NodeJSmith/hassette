@@ -267,6 +267,7 @@ class TestShutdownInstanceEntryDeadline:
         assert "app was force-terminated; work may still be running" in reason
         assert app_state_payloads(event_capture, ResourceStatus.STOPPED) == []
 
+    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_a_timed_out_hook_reports_failed_without_walking_away(
         self,
         real_registry_service: AppLifecycleService,

@@ -21,7 +21,8 @@ from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.telemetry.repository import TelemetryRepository
 from tests.support.factories import make_mock_listener
-from tests.support.helpers import create_listener, drain_db_writes
+from tests.support.helpers import create_listener
+from tests.support.registration_rows import drain_db_writes
 
 from .conftest import execute_job_and_pop_record, invoke_cmd, pop_execution_record
 

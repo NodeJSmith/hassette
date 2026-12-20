@@ -12,7 +12,7 @@ from hassette.scheduler.triggers import Every
 from hassette.testing import HassetteHarness, wait_for
 from hassette.types.enums import Topic
 from tests.support.factories import make_job_registration, make_scheduled_job
-from tests.support.helpers import drain_db_writes
+from tests.support.registration_rows import drain_db_writes
 
 if typing.TYPE_CHECKING:
     from collections.abc import Callable

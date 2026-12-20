@@ -27,7 +27,7 @@ from tests.support.factories import (
     make_listener_registration,
     make_mock_listener,
 )
-from tests.support.helpers import drain_db_writes
+from tests.support.registration_rows import drain_db_writes
 from tests.support.sql import count_rows
 
 from .conftest import (

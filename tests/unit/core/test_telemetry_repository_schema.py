@@ -27,7 +27,7 @@ from tests.support.factories import (
     make_job_registration,
     make_listener_registration,
 )
-from tests.support.helpers import register_job_row, register_listener_row
+from tests.support.registration_rows import register_job_row, register_listener_row
 
 
 # dup-ignore-start: pytest test function signature — Python has no way to share a function

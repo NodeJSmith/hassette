@@ -13,7 +13,7 @@ from hassette.core.telemetry.insert_params import execution_insert_params
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.core.telemetry.repository import TelemetryRepository
 from tests.support.factories import make_execution_record
-from tests.support.helpers import registration_ids_for
+from tests.support.registration_rows import registration_ids_for
 
 from .helpers import (
     DbFixture,

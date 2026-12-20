@@ -25,8 +25,8 @@ from hassette.core.database_service import DatabaseService
 from hassette.core.execution_record import ExecutionRecord
 from tests.integration.telemetry.helpers import open_db_with_session
 from tests.support.factories import make_execution_record, make_listener_registration
-from tests.support.helpers import drain_db_writes
 from tests.support.mock_hassette import make_mock_hassette
+from tests.support.registration_rows import drain_db_writes
 
 from .conftest import RunAsync, record_throughput
 

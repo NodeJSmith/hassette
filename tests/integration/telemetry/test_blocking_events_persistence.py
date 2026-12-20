@@ -22,7 +22,7 @@ from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.loop_watchdog import WatchdogEvent
 from hassette.utils.stack_frames import decode_frames
-from tests.support.helpers import drain_db_writes
+from tests.support.registration_rows import drain_db_writes
 
 from .helpers import DbFixture, fetch_blocking_events, running_command_executor
 

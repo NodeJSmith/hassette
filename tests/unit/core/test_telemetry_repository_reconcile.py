@@ -8,7 +8,7 @@ from hassette.core.telemetry.repository import (
     TelemetryRepository,
 )
 from tests.support.factories import DEFAULT_TEST_APP_KEY, make_job_registration, make_listener_registration
-from tests.support.helpers import register_job_row, register_listener_row
+from tests.support.registration_rows import register_job_row, register_listener_row
 from tests.support.sql import insert_execution_row
 
 from .conftest import (

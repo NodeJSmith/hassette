@@ -28,10 +28,6 @@ from hassette.clock import Clock
 from hassette.config.checks import APP_ENTRY_KEYS
 from hassette.config.classes import AppManifest
 from hassette.core.core import Hassette
-from hassette.core.pipeline_counters import PipelineCounters
-from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
-from hassette.core.registration_ids import RegistrationIds
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.events import RawStateChangeEvent
 from hassette.events.hassette import HassetteFileWatcherEvent
 from hassette.execution_mode import run_through_guard
@@ -50,7 +46,6 @@ if TYPE_CHECKING:
     from hassette_wire import SourceTier
 
     from hassette.bus.bus import Bus
-    from hassette.core.database_service import DatabaseService
     from hassette.events import AnyEvent, HassStateDict
     from hassette.execution_mode import ExecutionModeGuard
     from hassette.types.types import BusErrorHandlerType, HandlerType, Predicate
@@ -149,37 +144,6 @@ async def block_until_cancelled(self: Any) -> None:  # noqa: ARG001 - named to m
     is bound as an instance method via the normal descriptor protocol.
     """
     await asyncio.Event().wait()
-
-
-async def registration_ids_for(repo: TelemetryRepository) -> RegistrationIds:
-    """A ``RegistrationIds`` loaded from ``repo``'s database, as ``CommandExecutor`` loads it at startup."""
-    ids = RegistrationIds(PipelineCounters())
-    await ids.load(repo._db_service.db)
-    return ids
-
-
-async def register_listener_row(repo: TelemetryRepository, registration: ListenerRegistration) -> int:
-    """Upsert ``registration``'s ``listeners`` row under the id production would give it, and return that id."""
-    row_id = (await registration_ids_for(repo)).row_id_for_listener(registration)
-    await repo.register_listener(registration, row_id)
-    return row_id
-
-
-async def register_job_row(repo: TelemetryRepository, registration: ScheduledJobRegistration) -> int:
-    """Upsert ``registration``'s ``scheduled_jobs`` row under the id production would give it, and return that id."""
-    row_id = (await registration_ids_for(repo)).row_id_for_job(registration)
-    await repo.register_job(registration, row_id)
-    return row_id
-
-
-async def drain_db_writes(database_service: "DatabaseService") -> None:
-    """Wait until every ``hassette.db`` write queued so far has run.
-
-    Registration queues its row write and returns, so a test that reads a ``listeners`` or
-    ``scheduled_jobs`` row right after registering calls this first. The write queue is FIFO,
-    so an awaited no-op submitted now finishes only after every earlier write.
-    """
-    await database_service.submit(async_noop())
 
 
 async def settle(seconds: float = SETTLE_SECONDS) -> None:

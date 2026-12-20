@@ -87,6 +87,11 @@ The authoritative registry is `SHARED_FACTORIES` in `tools/check_test_factories.
 - `first_json_record_containing(stream, text)` — parse the first JSON log record whose raw line contains `text`
 - `prime_guard(guard, spawn, pending_done, *, invoke_queued=None, hang_guard_timeout=10.0)` — start one running invocation through an `ExecutionModeGuard`, optionally park a queued one behind it; returns `PrimedGuard(gate, running_task, queued_task)` with the deterministic waits already completed
 
+`tests/support/registration_rows.py` — `listeners`/`scheduled_jobs` rows and write draining:
+
+- `registration_ids_for(repo)`, `register_listener_row(repo, reg)`, `register_job_row(repo, reg)` — row ids as production allocates them
+- `drain_db_writes(database_service)` — wait until every queued `hassette.db` write has run
+
 `tests/support/scheduler_dispatch_helpers.py` — dispatch scheduled jobs by hand from `AppTestHarness` tests:
 
 - `get_job_by_name(harness, name)`, `dispatch_at_fire_time(harness, job)`, `scheduler_service_for(harness)`

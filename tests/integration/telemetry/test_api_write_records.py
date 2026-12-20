@@ -16,7 +16,7 @@ from hassette.core.api_write_recorder import ApiWriteHandle, ApiWriteRecorder
 from hassette.core.database_service import DatabaseService
 from hassette.core.session_manager import SessionManager
 from hassette.core.telemetry.query_service import TelemetryQueryService
-from tests.support.helpers import drain_db_writes
+from tests.support.registration_rows import drain_db_writes
 
 from .helpers import DbFixture, commit_returning_id, insert_listener
 

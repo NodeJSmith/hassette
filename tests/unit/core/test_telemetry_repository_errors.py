@@ -22,7 +22,7 @@ from tests.support.factories import (
     make_job_registration,
     make_listener_registration,
 )
-from tests.support.helpers import register_job_row, register_listener_row, registration_ids_for
+from tests.support.registration_rows import register_job_row, register_listener_row, registration_ids_for
 
 # Row id far beyond anything the test fixtures insert, so it reliably violates the FK constraint.
 NONEXISTENT_FK_ID = 99999
