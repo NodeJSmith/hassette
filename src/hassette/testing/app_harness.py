@@ -331,9 +331,12 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         """Tear down (LIFO), then raise the app's collected failures; see the class docstring."""
-        failures, self._failures = self._failures, None
-        if failures is not None:
-            await failures.finish(exc)
+        if self._failures is not None:
+            await self._failures.finish(exc)
+
+    def app_failures(self) -> list[BaseException]:
+        """The collected failures owned by the app under test, in arrival order; still readable after exit."""
+        return [] if self._failures is None else self._failures.app_failures()
 
     @property
     def app(self) -> AppType:

@@ -308,9 +308,7 @@ async def run_the_serve_failing_app(failures: list[BaseException]) -> None:
     async with AppTestHarness(OwnsServeRaisingServiceApp, config={"instance_name": "owns_serve"}) as harness:
         service = next(c for c in harness.app.children if isinstance(c, ServeRaisingService))
         await wait_for(lambda: service.status == ResourceStatus.FAILED, desc="the service's serve() to fail")
-        collector = harness._failures
-        assert collector is not None
-        failures.extend(collector.app_failures())
+        failures.extend(harness.app_failures())
 
 
 async def test_a_services_serve_failure_is_reported_once_and_raised_on_exit() -> None:
