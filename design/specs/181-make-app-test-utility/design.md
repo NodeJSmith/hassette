@@ -1,7 +1,7 @@
 # Design: `make_app`, a lifecycle-free app builder for unit tests
 
 **Date:** 2026-12-20
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #1331
 **Prior art:** design/research/2026-12-04-harness-lifecycle-arrangement/research.md, design/research/2026-12-19-per-app-collaborator-test-seams/prior-art.md
@@ -226,7 +226,7 @@ What autospec does catch: `scheduler.run_in(fn, 5)` without the required `name=`
 
 - [x] Implementation and tests committed
 - [x] Docs (`docs/pages/testing/make-app.md`, persona and accuracy reviewed)
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 - [ ] PR opened as a draft (it waits on #4909's async/sync rework), its body ending in one `BREAKING CHANGE:` footer: `App.__init__` no longer accepts `parent`; apps are always top-level resources, so drop the argument. The body also says the marked methods now report as coroutine functions, so a framework method passed as a callback is awaited and `create_autospec` of these classes returns `AsyncMock`s.
 
 D8 (removing `App.__init__`'s `parent`) lands as its own commit in this PR, separate from the `make_app` commits.
