@@ -276,11 +276,11 @@ class SchedulerSyncFacade(SchedulerSyncConvenience):
         Must NOT call ``job.remove()`` internally — that delegates back here and
         would cause infinite recursion.
 
-        Args:
-            job: The job to remove.
-
         Safe from any thread: called off the loop (a sync job removing itself), it runs on the loop thread and waits
         there, since releasing the job's guard cancels tasks and resolves futures.
+
+        Args:
+            job: The job to remove.
 
         Raises:
             ValueError: If the job belongs to a different scheduler instance.
