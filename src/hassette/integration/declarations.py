@@ -32,6 +32,14 @@ ENTITY_CATEGORIES: frozenset[str] = frozenset({"config", "diagnostic"})
 """Home Assistant's entity categories: ``config`` for a control that changes the device's setup or maintains it,
 ``diagnostic`` for a reading or control that only helps diagnose it."""
 
+HA_MAX_STATE_LENGTH = 255
+"""Home Assistant's limit on a state string's length (``MAX_LENGTH_STATE_STATE``)."""
+MAX_NUMERIC_INT = 10**HA_MAX_STATE_LENGTH - 1
+"""The largest int a numeric sensor takes: the most that prints in ``HA_MAX_STATE_LENGTH`` characters. Compared by
+value because ``str()`` on a huge int can raise, depending on the interpreter's int-to-str digit limit."""
+MIN_NUMERIC_INT = -(10 ** (HA_MAX_STATE_LENGTH - 1) - 1)
+"""The smallest int a numeric sensor takes; one digit fewer than the maximum, to leave room for the minus sign."""
+
 AWARE_TYPES = (Instant, ZonedDateTime, OffsetDateTime)
 """The ``whenever`` types a timestamp sensor accepts; each is normalized to an ``Instant``."""
 
@@ -300,8 +308,14 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
     if shape is SensorShape.NUMERIC:
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise ValueError(f"numeric sensor {key!r} takes an int or float, got {value!r}")
-        if not math.isfinite(value):
+        # Every int is finite, and math.isfinite raises OverflowError on an int beyond float range.
+        if isinstance(value, float) and not math.isfinite(value):
             raise ValueError(f"numeric sensor {key!r} takes a finite number, got {value!r}")
+        if isinstance(value, int) and not MIN_NUMERIC_INT <= value <= MAX_NUMERIC_INT:
+            raise ValueError(
+                f"numeric sensor {key!r} takes an int of at most {HA_MAX_STATE_LENGTH} characters "
+                f"(Home Assistant's state length limit, sign included), got one of {value.bit_length()} bits"
+            )
         return value
     if shape is SensorShape.ENUM:
         if not isinstance(value, str) or value not in (declaration.options or ()):

@@ -141,6 +141,11 @@ def test_enum_options_become_a_tuple() -> None:
         (NUMERIC, True),
         (NUMERIC, "5"),
         (NUMERIC, float("nan")),
+        (NUMERIC, float("inf")),
+        pytest.param(NUMERIC, 10**255, id="numeric-int-256-characters"),
+        pytest.param(NUMERIC, -(10**254), id="numeric-int-256-characters-with-sign"),
+        pytest.param(NUMERIC, 10**400, id="numeric-int-past-float-range"),
+        pytest.param(NUMERIC, 10**5000, id="numeric-int-far-past-the-limit"),
         (ENUM, "c"),
         (TIMESTAMP, "2026-01-01T00:00:00Z"),
         (DATE, Instant.now()),
@@ -157,6 +162,20 @@ def test_check_value_rejects_values_the_declaration_rejects(declaration: Declara
 def test_button_has_no_state() -> None:
     with pytest.raises(ValueError, match="no state"):
         check_value(BUTTON, None)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [10**254, 10**255 - 1, -(10**254 - 1)],
+    ids=["255-digits", "255-nines", "255-characters-with-sign"],
+)
+def test_check_value_accepts_ints_up_to_the_state_length(value: int) -> None:
+    assert check_value(NUMERIC, value) == value
+
+
+def test_fits_is_false_for_an_int_past_the_state_length() -> None:
+    assert fits(NUMERIC, 10**255 - 1)
+    assert not fits(NUMERIC, 10**255)
 
 
 def test_check_value_accepts_and_normalizes() -> None:
