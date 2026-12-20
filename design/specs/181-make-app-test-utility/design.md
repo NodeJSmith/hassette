@@ -224,8 +224,8 @@ What autospec does catch: `scheduler.run_in(fn, 5)` without the required `name=`
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs (`docs/pages/testing/make-app.md`, persona and accuracy reviewed)
 - [ ] Ship-time challenge
 
 D8 (removing `App.__init__`'s `parent`) lands as its own commit in this PR, separate from the `make_app` commits.
