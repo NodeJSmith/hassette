@@ -559,8 +559,8 @@ class CommandExecutor(Service):
         A write that fails on the worker is reported once, naming the listener; the listener keeps its id.
 
         Returns:
-            The row id, or ``None`` when the write queue isn't up. Then no id is allocated and the missing write is
-            reported once.
+            The row id, or ``None`` when the write queue isn't up. Then no id is allocated and this skipped
+            write is reported.
         """
         if not self.write_queue_open_or_report(f"listener {registration.name!r} of {registration.app_key}"):
             return None
@@ -585,7 +585,7 @@ class CommandExecutor(Service):
     def mark_listener_cancelled(self, db_id: int) -> None:
         """Queue setting ``removed_at`` on the listeners row, in issue order; see ``register_listener``.
 
-        With no write queue the removal still stands in memory; the skipped write is reported once.
+        With no write queue the removal still stands in memory; each skipped write is reported.
         """
         if self.write_queue_open_or_report(f"removal of listener id={db_id}"):
             self.queue_row_write(
