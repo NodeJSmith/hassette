@@ -17,7 +17,6 @@ these guards; this file owns the cross-class canonical constant and completeness
 import collections.abc
 import gc
 import inspect
-import sys
 from unittest.mock import AsyncMock, MagicMock, create_autospec
 
 import pytest
@@ -33,6 +32,7 @@ from hassette.models import entities
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every as _Every
+from tests.support.await_marks import NO_ANNOTATION, resolve_return_annotation, unmarked_awaitable_defs
 from tests.support.factories import make_mock_parent
 from tests.support.helpers import noop
 from tests.unit.conftest import make_api, own_members
@@ -230,19 +230,7 @@ def _is_detected(cls: type, name: str) -> bool:
         return False
     if inspect.iscoroutinefunction(method):
         return True
-    annotations = getattr(method, "__annotations__", {})
-    return_ann = annotations.get("return")
-    if return_ann is None:
-        return False
-    if isinstance(return_ann, str):
-        module = sys.modules.get(getattr(method, "__module__", cls.__module__))
-        if module is None:
-            return False
-        try:
-            return_ann = eval(return_ann, vars(module))  # noqa: S307 — resolving module annotation
-        except Exception:
-            return False
-    return getattr(return_ann, "__origin__", None) is collections.abc.Coroutine
+    return getattr(resolve_return_annotation(method), "__origin__", None) is collections.abc.Coroutine
 
 
 # Canonical list completeness/disjointness guard
@@ -325,38 +313,22 @@ class TestCompletenessGuard:
         )
 
 
-def returns_coroutine(cls: type, name: str) -> bool:
-    """Whether ``name`` on ``cls`` is a plain ``def`` whose return annotation is ``Coroutine[...]``."""
-    method = inspect.getattr_static(cls, name, None)
-    if not inspect.isfunction(method):
-        return False
-    return_ann = method.__annotations__.get("return")
-    # Most of these modules annotate in strings (TYPE_CHECKING-only names), so match the text instead of evaluating.
-    if isinstance(return_ann, str):
-        return return_ann.startswith(("Coroutine[", "collections.abc.Coroutine["))
-    return getattr(return_ann, "__origin__", None) is collections.abc.Coroutine
-
-
 class TestAwaitableMark:
-    """Every public plain ``def`` that returns a coroutine is marked with ``inspect.markcoroutinefunction``.
+    """Every public plain ``def`` that returns an awaitable is marked with ``inspect.markcoroutinefunction``.
 
     The mark is what lets ``create_autospec`` (and ``hassette.testing.make_app``'s doubles) make an awaitable
-    ``AsyncMock`` for these methods. ``RegistrationHandle``'s docstring requires the ``Coroutine[...]`` return
-    annotation on every such method, so the annotation identifies them.
+    ``AsyncMock`` for these methods. ``unmarked_awaitable_defs`` reads the return annotation: ``Coroutine``,
+    ``Awaitable`` or ``RegistrationHandle``, or none at all. ``tests/integration/test_make_app.py`` runs the same
+    check over every class ``make_app`` doubles, so a new sub-client is covered without being listed here.
     """
 
     @pytest.mark.parametrize("cls", [Bus, Scheduler, Api, Integration, *ENTITY_CLASSES], ids=lambda c: c.__name__)
-    def test_every_coroutine_returning_def_is_marked(self, cls: type) -> None:
-        unmarked = sorted(
-            name
-            for name in dir(cls)
-            if not name.startswith("_")
-            and returns_coroutine(cls, name)
-            and not inspect.iscoroutinefunction(inspect.getattr_static(cls, name))
-        )
+    def test_every_awaitable_returning_def_is_marked(self, cls: type) -> None:
+        unmarked = unmarked_awaitable_defs(cls)
         assert not unmarked, (
-            f"{cls.__name__} has plain defs returning a coroutine without @inspect.markcoroutinefunction: "
-            f"{unmarked}. Mark each one where it is defined, so autospec doubles of it can be awaited."
+            f"{cls.__name__} has plain defs returning an awaitable (or with no return annotation) without "
+            f"@inspect.markcoroutinefunction: {unmarked}. Mark each one where it is defined, so autospec doubles "
+            f"of it can be awaited."
         )
 
     @pytest.mark.parametrize(
@@ -392,22 +364,11 @@ class TestAnnotationOriginGuard:
     )
     def test_return_annotation_origin_is_coroutine(self, cls: type, method_name: str) -> None:
         """Return annotation __origin__ must be collections.abc.Coroutine."""
-        m = getattr(cls, method_name)
-        ann = getattr(m, "__annotations__", {})
-        ret = ann.get("return")
-        assert ret is not None, (
+        ret = resolve_return_annotation(getattr(cls, method_name))
+        assert ret is not NO_ANNOTATION, (
             f"{cls.__name__}.{method_name} has no return annotation.  Annotate it as -> Coroutine[Any, Any, T]."
         )
-        if isinstance(ret, str):
-            # The method's own module, not cls's: Api methods are defined on mixins in sibling modules.
-            mod = sys.modules.get(m.__module__)
-            assert mod is not None
-            try:
-                ret = eval(ret, vars(mod))  # noqa: S307 — resolving module annotation
-            except Exception as exc:
-                raise AssertionError(
-                    f"{cls.__name__}.{method_name} return annotation {ret!r} could not be resolved: {exc}"
-                ) from exc
+        assert not isinstance(ret, str), f"{cls.__name__}.{method_name} return annotation {ret!r} could not be resolved"
         origin = getattr(ret, "__origin__", None)
         assert origin is collections.abc.Coroutine, (
             f"{cls.__name__}.{method_name} return annotation __origin__ is {origin!r}, "

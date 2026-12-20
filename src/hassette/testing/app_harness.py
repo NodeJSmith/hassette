@@ -277,28 +277,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         """Execute all setup steps, registering teardown callbacks as we go."""
         harness = await start_harness(scope, tmp_path=self._tmp_path, start=self._start, timezone=self._timezone)
         self._harness = harness
-        app_config_cls = get_app_config_class(self._app_cls)
-
-        # synthesize_manifest is a pure function of its arguments and make_hermetic_config validates
-        # only the config_dict it is given. Neither mutates the App class, so each harness owns its
-        # own per-instance manifest.
-        manifest = synthesize_manifest(self._app_cls, self._config_dict.get("instance_name"))
-        validated_config = make_hermetic_config(self._app_cls, app_config_cls, self._config_dict)
-
-        # The manifest is passed per instance, so its app_key is authoritative for
-        # the test and no class-level attribute is touched. As under AppFactory, the app has no parent and isn't
-        # one of the root's children; the exit stack below shuts it down.
-        app = self._app_cls(
-            hassette=harness.hassette,
-            app_config=validated_config,
-            app_key=manifest.app_key,
-            app_manifest=manifest,
-            _api_cls=RecordingApi,
+        app = await construct_app(
+            harness, self._app_cls, self._config_dict, store=self._store_seed, api_cls=RecordingApi
         )
-
-        if self._store_seed:
-            await seed_store(app.store.db_path, app.store.default_ttl, self._store_seed)
-
         self._app = app
 
         # Registered last so it unwinds first (LIFO): the app shuts down before harness.stop() runs.
@@ -521,6 +502,39 @@ class AppTestScope:
         primary = next((f for f in failures if not isinstance(f, Exception)), failures[0])
         attach_failure_notes(primary, [f for f in failures if f is not primary])
         raise primary
+
+
+async def construct_app(
+    harness: HassetteHarness,
+    app_cls: type[AppType],
+    config: Mapping[str, Any],
+    *,
+    store: Mapping[str, Any] | None = None,
+    api_cls: type[Resource] | None = None,
+) -> AppType:
+    """Build ``app_cls`` on the harness's root for a test, as ``AppFactory`` does in production, without starting it.
+
+    Synthesizes the per-instance manifest, validates ``config`` hermetically against the app's config class, and
+    writes ``store`` into the app's store file. ``api_cls`` replaces the app's ``Api`` child (``AppTestHarness``
+    passes ``RecordingApi``). Neither step touches the App class, so each call owns its manifest. As under
+    ``AppFactory``, the app has no parent and isn't one of the root's children, so the root never starts it.
+
+    Raises:
+        AppConfigurationError: ``config`` fails validation, or has no valid ``instance_name``.
+    """
+    config_dict = dict(config)
+    manifest = synthesize_manifest(app_cls, config_dict.get("instance_name"))
+    app_config = make_hermetic_config(app_cls, get_app_config_class(app_cls), config_dict)
+    app = app_cls(
+        hassette=harness.hassette,
+        app_config=app_config,
+        app_key=manifest.app_key,
+        app_manifest=manifest,
+        _api_cls=api_cls,
+    )
+    if store:
+        await seed_store(app.store.db_path, app.store.default_ttl, store)
+    return app
 
 
 async def start_harness(

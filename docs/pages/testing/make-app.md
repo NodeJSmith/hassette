@@ -77,10 +77,18 @@ Pass `tmp_path=` to keep the app's data in a directory you own, for example to c
 
 ## When the Block Exits
 
-The store closes, the app's tasks are cancelled, and a temp directory `make_app` created is removed. A task the app spawned that raised, and that nothing awaited, fails the test, as it does under `AppTestHarness`. If the block itself raised, that exception is the one the test sees.
+The app's tasks are cancelled, the store closes, and a temp directory `make_app` created is removed. A task the app spawned that raised fails the test, as it does under `AppTestHarness`, provided nothing still holds a reference to it. If the block itself raised, that exception is the one the test sees, with the task failures attached as notes.
+
+A failed task that something still holds, such as `self._task = self.task_bucket.spawn(...)`, isn't reported. Await it in the test to see its failure. A task that catches `CancelledError` and keeps running outlives the block; a warning in the log names it.
 
 !!! warning "Don't run the app's lifecycle"
     `start`, `shutdown` and `cleanup` act on the app's real framework children, which `make_app` builds but never starts, not on the mocks. To test `on_shutdown`, call it directly: `await app.on_shutdown()`. To test startup or shutdown behavior end to end, use [`AppTestHarness`](harness.md).
+
+## Limits
+
+- **One block at a time.** `hassette.utils.date_utils.now()` and the instance timezone read the newest open `make_app` or `AppTestHarness` block. In overlapping blocks, app code calling them in the older block sees the newer block's clock. `app.now()` always reads its own. Nest or overlap blocks only when no code under test reads the clock that way.
+- **A missing `await` isn't reported.** In production, `self.bus.on_state_change(...)` without `await` raises a `HassetteForgottenAwaitWarning`. The mocks only leave Python's "coroutine was never awaited" `RuntimeWarning`, so check registrations with `assert_awaited_once_with`, which fails when the call was never awaited.
+- **The mocks are shaped like the classes, not the instances.** `app.states` isn't an instance of `StateManager`, and `app.bus.logger`, `app.api.hassette` and other attributes set in `__init__` raise `AttributeError`. Assign a value first if the code under test reads one: `app.bus.logger = logging.getLogger("test")`.
 
 ## Type Checkers
 

@@ -19,17 +19,14 @@ from unittest.mock import NonCallableMagicMock, create_autospec
 from whenever import Instant, ZonedDateTime
 
 from hassette.app.app import App
-from hassette.app.utils import get_app_config_class
 from hassette.models.states import BaseState
 from hassette.resources.base import Resource
 from hassette.state_manager import StateManager
 from hassette.state_manager.state_manager import DomainStates
 from hassette.testing.app_harness import (
     AppTestScope,
-    make_hermetic_config,
-    seed_store,
+    construct_app,
     start_harness,
-    synthesize_manifest,
 )
 
 AppType = TypeVar("AppType", bound=App)
@@ -61,8 +58,14 @@ async def make_app(
     ``cleanup``: they act on the app's real, unstarted children, not the doubles. Call ``on_shutdown`` directly to
     test it, or use ``AppTestHarness`` for lifecycle behavior.
 
-    Failures: a task the app spawned that raised, and wasn't awaited, fails the test when the block exits, as under
-    ``AppTestHarness``.
+    Failures: a task the app spawned that raised fails the test when the block exits, as under ``AppTestHarness``,
+    provided nothing still holds a reference to it. A failed task the app or the test still holds
+    (``self._task = spawn(...)``) isn't reported; await it to see its failure. A task that ignores cancellation is
+    still running after the block, with a warning logged naming it.
+
+    One block at a time: ``hassette.utils.date_utils.now()`` and the instance timezone read the newest open block's
+    root, so overlapping blocks (two ``make_app`` blocks, or ``make_app`` inside an ``AppTestHarness`` block) see
+    the wrong clock. ``app.now()`` always reads its own.
 
     Args:
         app_cls: The App subclass to build.
@@ -106,14 +109,7 @@ async def build_app(
     """Start the root, build the app on it, open its store and swap in the doubles; teardown goes on ``scope``."""
     harness = await start_harness(scope, tmp_path=tmp_path, start=start, timezone=timezone)
 
-    config_dict = dict(config)
-    manifest = synthesize_manifest(app_cls, config_dict.get("instance_name"))
-    app_config = make_hermetic_config(app_cls, get_app_config_class(app_cls), config_dict)
-    # As under AppFactory, the app has no parent and isn't one of the root's children, so the root never starts it.
-    app = app_cls(harness.hassette, app_config=app_config, app_key=manifest.app_key, app_manifest=manifest)
-
-    if store:
-        await seed_store(app.store.db_path, app.store.default_ttl, store)
+    app = await construct_app(harness, app_cls, config, store=store)
     await app.store.initialize()
     scope.exit_stack.push_async_callback(app.store.close)
 
@@ -148,11 +144,12 @@ class StatesDouble:
 
     ``states.light``, ``states.numeric_sensor`` and ``states[MyState]`` each return an autospec of ``DomainStates``,
     the same one on every access, so ``app.states.light.get.return_value = ...`` sticks. Every other attribute is
-    the ``StateManager`` autospec's.
+    the ``StateManager`` autospec's, the mock API (``mock_calls``, ``assert_not_called``) included, and
+    ``reset_mock`` also resets the domain doubles.
 
     Which names are domains, and which raise, is decided by the app's real (unstarted) ``StateManager``: an unknown
     domain raises ``AttributeError`` and a non-state class raises ``TypeError``, as in production, with no copy
-    of its rules here.
+    of its rules here. It isn't an instance of ``StateManager``, and private names always raise ``AttributeError``.
     """
 
     def __init__(self, real: StateManager) -> None:
@@ -163,10 +160,19 @@ class StatesDouble:
         self._models: dict[type[BaseState], NonCallableMagicMock] = {}
 
     def __getattr__(self, name: str) -> Any:
+        # Private names are never domains, and looking one up before __init__ has run (copy, pickle) would recurse.
+        if name.startswith("_"):
+            raise AttributeError(name)
         if name in self._domains:
             return self._domains[name]
-        # Raises AttributeError for a name the real StateManager doesn't have, an unregistered domain included.
-        if isinstance(getattr(self._real, name), DomainStates):
+        try:
+            is_domain = isinstance(getattr(self._real, name), DomainStates)
+        except AttributeError:
+            # The real manager rejects an unknown domain, and also the mock API (mock_calls, assert_not_called).
+            if not hasattr(self._mock, name):
+                raise
+            is_domain = False
+        if is_domain:
             self._domains[name] = create_autospec(DomainStates, instance=True)
             return self._domains[name]
         return getattr(self._mock, name)
@@ -176,3 +182,9 @@ class StatesDouble:
             self._real[model]  # raises TypeError for a class that isn't a BaseState subclass
             self._models[model] = create_autospec(DomainStates, instance=True)
         return self._models[model]
+
+    def reset_mock(self, **kwargs: Any) -> None:
+        """Reset the ``StateManager`` autospec and every domain double handed out so far."""
+        self._mock.reset_mock(**kwargs)
+        for double in (*self._domains.values(), *self._models.values()):
+            double.reset_mock(**kwargs)

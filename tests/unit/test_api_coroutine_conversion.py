@@ -11,14 +11,17 @@ Covers:
 import gc
 import inspect
 import warnings
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from hassette.api.api import Api
+from hassette.core.sync_executor import SyncExecutor
 from hassette.exceptions import HassetteForgottenAwaitWarning
 from hassette.models.services import ServiceResponse
+from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.utils.await_guard import RegistrationHandle
+from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.conftest import make_api
 from tests.unit.test_forgotten_await_completeness import CANONICAL_PROTECTED
 
@@ -51,6 +54,23 @@ def test_converted_method_is_plain_def(method_name: str) -> None:
     assert not method.__code__.co_flags & inspect.CO_COROUTINE, (
         f"Api.{method_name} must be a plain def (not async def) after conversion, but its code object is a coroutine."
     )
+
+
+async def test_marked_method_passed_as_a_callback_is_awaited_on_the_loop(sync_executor: SyncExecutor) -> None:
+    """A marked method used as a job or handler (``run_in(self.api.turn_on, ...)``) is awaited, not threaded.
+
+    Without the mark, ``make_async_adapter`` ran the plain def in the thread pool, and the coroutine it returned
+    was dropped unawaited.
+    """
+    api = make_api()
+    api.call_service = AsyncMock()
+    bucket = TaskBucket(make_mock_hassette(), sync_executor=sync_executor)
+    adapted = bucket.make_async_adapter(api.turn_on)
+    with patch.object(bucket, "run_in_thread", AsyncMock()) as run_in_thread, warnings.catch_warnings():
+        warnings.simplefilter("error")  # a dropped coroutine would warn "was never awaited"
+        await adapted("light.kitchen")
+    run_in_thread.assert_not_awaited()
+    api.call_service.assert_awaited_once()
 
 
 # Annotation-origin guard lives in tests/unit/test_forgotten_await_completeness.py::TestAnnotationOriginGuard.

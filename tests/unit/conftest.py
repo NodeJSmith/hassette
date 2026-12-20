@@ -7,7 +7,6 @@ import inspect
 import logging
 import logging.handlers
 import queue
-import sys
 import threading
 import time
 import warnings
@@ -50,6 +49,7 @@ from hassette.resources.base import Resource
 from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolExecutor
 from hassette.testing import make_state_dict
 from hassette.testing.config import TEST_TOKEN
+from tests.support.await_marks import resolve_return_annotation
 from tests.support.factories import make_mock_parent
 from tests.support.helpers import use_instance_clock
 from tests.support.log_factories import RecordingLogCaptureHandler
@@ -330,24 +330,7 @@ def public_async_methods(cls: type) -> set[str]:
     def _is_async_or_coroutine(member: object) -> bool:
         if inspect.iscoroutinefunction(member):
             return True
-        # Inspect the raw return annotation, not get_type_hints(member): get_type_hints
-        # evaluates EVERY annotation, so one TYPE_CHECKING-only parameter name (e.g.
-        # HandlerType) raises NameError and would silently drop a valid coroutine method
-        # from the parity comparison. Follows the same approach as
-        # tests/unit/test_forgotten_await_completeness.py::_is_detected — keep them in sync.
-        ann = getattr(member, "__annotations__", {})
-        ret = ann.get("return")
-        if ret is None:
-            return False
-        if isinstance(ret, str):
-            mod = sys.modules.get(getattr(member, "__module__", ""))
-            if mod is None:
-                return False
-            try:
-                ret = eval(ret, vars(mod))  # noqa: S307 — resolving module annotation
-            except Exception:
-                return False
-        return getattr(ret, "__origin__", None) is collections.abc.Coroutine
+        return getattr(resolve_return_annotation(member), "__origin__", None) is collections.abc.Coroutine
 
     return {
         name for name, member in own_members(cls).items() if not name.startswith("_") and _is_async_or_coroutine(member)

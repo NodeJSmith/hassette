@@ -1,21 +1,31 @@
 """``hassette.testing.make_app``: a real app, doubles for its collaborators, no lifecycle (spec 181)."""
 
 import asyncio
+import copy
 import logging
+from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock
+from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock, call
 
 import pytest
 from hassette_wire import ResourceStatus
 from whenever import Instant
 
 from hassette import App, AppConfig, AppSync
+from hassette.api import Api
+from hassette.bus import Bus
+from hassette.integration import Integration
 from hassette.models.states import LightState
+from hassette.resources.base import Resource
+from hassette.scheduler import Scheduler
 from hassette.store import AsyncStore
 from hassette.testing import AppConfigurationError, make_app
+from hassette.utils import date_utils
+from tests.support.await_marks import unmarked_awaitable_defs
 
 START = Instant.from_utc(2026, 1, 2, 3, 4, 5)
 CONFIG = {"instance_name": "lights"}
+DOUBLED = {"api": Api, "bus": Bus, "scheduler": Scheduler, "integration": Integration}
 
 
 class LightsConfig(AppConfig):
@@ -121,6 +131,55 @@ async def test_sync_facades_and_helpers_are_specced() -> None:
         assert isinstance(app.api.sync.helpers, NonCallableMagicMock)
 
 
+def walk_doubles(real: Resource, double: object, path: str) -> Iterator[tuple[str, Resource, object]]:
+    """``(path, real, double)`` for ``real`` and every child resource under it, each paired with its double.
+
+    A child is found through the public attribute of its parent that holds it, the way app code reaches it. This
+    looks through ``dir`` (properties included), not ``vars`` as ``autospec_child`` does, so a child exposed some
+    other way shows up here without a matching double. A child no public attribute holds fails outright.
+    """
+    yield path, real, double
+    for child in real.children:
+        names = [name for name in dir(real) if not name.startswith("_") and getattr(real, name, None) is child]
+        assert names, f"{path} has a {type(child).__name__} child that no public attribute holds"
+        yield from walk_doubles(child, getattr(double, names[0]), f"{path}.{names[0]}")
+
+
+async def test_every_child_resource_has_a_specced_double_with_its_awaitables_marked() -> None:
+    async with make_app(SyncLightsApp, CONFIG) as app:
+        for attr, cls in DOUBLED.items():
+            # app.children still holds the real collaborators the doubles replaced.
+            real = next(child for child in app.children if type(child) is cls)
+            for path, real_child, double in walk_doubles(real, getattr(app, attr), f"app.{attr}"):
+                assert isinstance(double, NonCallableMagicMock), path
+                assert isinstance(double, type(real_child)), path
+                assert not unmarked_awaitable_defs(type(real_child)), path
+
+
+async def test_states_has_the_mock_api() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        app.states.get("light.kitchen")
+        assert app.states.mock_calls == [call.get("light.kitchen")]  # pyright: ignore[reportAttributeAccessIssue]
+        app.states.get.assert_called_once_with("light.kitchen")  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_states_reset_mock_also_resets_the_domain_doubles() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        app.states.get("light.kitchen")
+        app.states.light.get("light.kitchen")
+        app.states[LightState].get("light.kitchen")
+        app.states.reset_mock()  # pyright: ignore[reportAttributeAccessIssue]
+        app.states.get.assert_not_called()  # pyright: ignore[reportAttributeAccessIssue]
+        app.states.light.get.assert_not_called()  # pyright: ignore[reportAttributeAccessIssue]
+        app.states[LightState].get.assert_not_called()  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_states_can_be_copied() -> None:
+    # copy probes private names on an instance __init__ hasn't run on; they must raise, not recurse.
+    async with make_app(LightsApp, CONFIG) as app:
+        assert copy.copy(app.states) is not app.states
+
+
 async def test_assigned_double_replaces_the_default() -> None:
     async with make_app(LightsApp, CONFIG) as app:
         api = MagicMock()
@@ -147,6 +206,11 @@ async def test_clock_is_frozen_at_start() -> None:
         assert first.to_instant() == START
 
 
+async def test_date_utils_reads_the_frozen_clock_inside_the_block() -> None:
+    async with make_app(LightsApp, CONFIG, start=START, timezone="UTC"):
+        assert date_utils.now().to_instant() == START
+
+
 async def test_store_is_real_seeded_and_closed_on_exit() -> None:
     async with make_app(LightsApp, CONFIG, store={"count": 3}) as app:
         assert await app.store.get("count") == 3
@@ -166,6 +230,38 @@ async def test_tmp_path_holds_the_store_and_is_kept(tmp_path: Path) -> None:
         assert await app.store.get("kept") == 1
 
 
+async def test_tasks_are_cancelled_before_the_store_closes() -> None:
+    started = asyncio.Event()
+    written: list[bool] = []
+
+    async def write_on_cancel(app: LightsApp) -> None:
+        try:
+            started.set()
+            await asyncio.Event().wait()
+        finally:
+            await app.store.set("cancelled", True)
+            written.append(True)
+
+    async with make_app(LightsApp, CONFIG) as app:
+        app.task_bucket.spawn(write_on_cancel(app), name="write_on_cancel")
+        await asyncio.wait_for(started.wait(), timeout=1)
+    assert written == [True]
+
+
+async def test_tasks_are_cancelled_even_after_the_test_reassigns_task_bucket() -> None:
+    started = asyncio.Event()
+
+    async def forever() -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    async with make_app(LightsApp, CONFIG) as app:
+        task = app.task_bucket.spawn(forever(), name="forever")
+        await asyncio.wait_for(started.wait(), timeout=1)
+        app.task_bucket = MagicMock()
+    assert task.cancelled()
+
+
 async def test_task_bucket_runs_work_and_is_cancelled_on_exit() -> None:
     started = asyncio.Event()
 
@@ -180,8 +276,11 @@ async def test_task_bucket_runs_work_and_is_cancelled_on_exit() -> None:
     assert task.cancelled()
 
 
-async def spawn_and_drop_a_failing_task() -> None:
-    """Spawn a task that raises and drop it, as app code does: a task the test still holds isn't reported."""
+async def spawn_and_drop_a_failing_task(*, then_raise: BaseException | None = None) -> None:
+    """Spawn a task that raises and drop it, as app code does, then raise ``then_raise`` from the block if given.
+
+    A task the test still holds isn't reported, so the task isn't kept.
+    """
     ran = asyncio.Event()
 
     async def boom() -> None:
@@ -191,11 +290,19 @@ async def spawn_and_drop_a_failing_task() -> None:
     async with make_app(LightsApp, CONFIG) as app:
         app.task_bucket.spawn(boom(), name="boom")
         await asyncio.wait_for(ran.wait(), timeout=1)
+        if then_raise is not None:
+            raise then_raise
 
 
 async def test_a_spawned_task_failure_fails_the_block() -> None:
     with pytest.raises(ValueError, match="spawned boom"):
         await spawn_and_drop_a_failing_task()
+
+
+async def test_block_exception_carries_spawned_task_failures_as_notes() -> None:
+    with pytest.raises(KeyError) as exc_info:
+        await spawn_and_drop_a_failing_task(then_raise=KeyError("block"))
+    assert any("spawned boom" in note for note in exc_info.value.__notes__)
 
 
 async def test_block_exception_is_not_replaced_by_teardown_failure(monkeypatch: pytest.MonkeyPatch) -> None:
