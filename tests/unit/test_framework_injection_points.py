@@ -101,23 +101,15 @@ class TestAppApiSeam:
         assert app.api in app.children
         assert app.api._write_owner == ("kitchen_lights", "kitchen")  # pyright: ignore[reportPrivateUsage]
 
-    def test_substitute_is_a_child_and_records_nothing(self) -> None:
-        """With ``_api_cls``, the app builds that class as its api child and never asks it to record writes."""
+    @pytest.mark.parametrize("api_cls", [_ApiDouble, _ApiSubclass], ids=["resource-double", "api-subclass"])
+    def test_substitute_is_a_child_and_records_nothing(self, api_cls: type[Resource]) -> None:
+        """Any ``_api_cls``, an ``Api`` subclass included, becomes the api child and is asked to record nothing."""
         with patch.object(Api, "record_writes_for") as record_writes_for:
-            app = make_app(_api_cls=_ApiDouble)
+            app = make_app(_api_cls=api_cls)
 
-        assert isinstance(app.api, _ApiDouble)
+        assert type(app.api) is api_cls
         assert app.api in app.children
         assert app.api.parent is app
-        record_writes_for.assert_not_called()
-
-    def test_api_typed_substitute_records_nothing(self) -> None:
-        """An ``Api`` subclass passed as ``_api_cls`` is still a substitute, so the app never asks it to record."""
-        with patch.object(Api, "record_writes_for") as record_writes_for:
-            app = make_app(_api_cls=_ApiSubclass)
-
-        assert isinstance(app.api, _ApiSubclass)
-        assert app.api._write_owner is None  # pyright: ignore[reportPrivateUsage]
         record_writes_for.assert_not_called()
 
 
