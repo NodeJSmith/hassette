@@ -39,6 +39,7 @@ from .config import make_test_config as make_test_config
 from .event_capture import EventCapture as EventCapture
 from .exceptions import DrainFailure as DrainFailure
 from .exceptions import DrainTimeout as DrainTimeout
+from .make_app import make_app as make_app
 from .recording_api import RecordingApi as RecordingApi
 
 __all__ = [
@@ -56,6 +57,7 @@ __all__ = [
     "build_harness",
     "create_call_service_event",
     "create_state_change_event",
+    "make_app",
     "make_full_state_change_event",
     "make_light_state_dict",
     "make_sensor_state_dict",
