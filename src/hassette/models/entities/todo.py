@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -19,6 +20,7 @@ class TodoEntity(BaseEntity[TodoState, NumericStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(TodoEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def get_items(
         self,
         *,
@@ -37,6 +39,7 @@ class TodoEntity(BaseEntity[TodoState, NumericStateValue]):
             return_response=True,
         )
 
+    @inspect.markcoroutinefunction
     def add_item(
         self,
         *,
@@ -63,6 +66,7 @@ class TodoEntity(BaseEntity[TodoState, NumericStateValue]):
             due_datetime=due_datetime,
         )
 
+    @inspect.markcoroutinefunction
     def update_item(
         self,
         *,
@@ -96,6 +100,7 @@ class TodoEntity(BaseEntity[TodoState, NumericStateValue]):
             status=status,
         )
 
+    @inspect.markcoroutinefunction
     def remove_item(
         self,
         *,
@@ -114,6 +119,7 @@ class TodoEntity(BaseEntity[TodoState, NumericStateValue]):
             item=item,
         )
 
+    @inspect.markcoroutinefunction
     def remove_completed_items(self) -> Coroutine[Any, Any, None]:
         """Removes all to-do list items that have been completed."""
         return self.api.call_service(

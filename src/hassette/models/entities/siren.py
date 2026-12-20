@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class SirenEntity(BaseEntity[SirenState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(SirenEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def turn_on(
         self,
         *,
@@ -42,6 +44,7 @@ class SirenEntity(BaseEntity[SirenState, BoolStateValue]):
             volume_level=volume_level,
         )
 
+    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Turns off a siren."""
         return self.api.call_service(
@@ -50,6 +53,7 @@ class SirenEntity(BaseEntity[SirenState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Toggles a siren on/off."""
         return self.api.call_service(

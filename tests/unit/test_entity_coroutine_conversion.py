@@ -103,15 +103,15 @@ def test_generated_entity_file_imports_coroutine_and_any(filename: str) -> None:
 
 
 def test_light_entity_turn_on_is_plain_def() -> None:
-    """LightEntity.turn_on must be a plain def, not async def."""
-    assert not inspect.iscoroutinefunction(LightEntity.turn_on), (
+    """LightEntity.turn_on must be a plain def, not async def (its code object, since the method is marked)."""
+    assert not LightEntity.turn_on.__code__.co_flags & inspect.CO_COROUTINE, (
         "LightEntity.turn_on must be a plain def after conversion"
     )
 
 
 def test_humidifier_entity_set_humidity_is_plain_def() -> None:
-    """HumidifierEntity.set_humidity must be a plain def, not async def."""
-    assert not inspect.iscoroutinefunction(HumidifierEntity.set_humidity), (
+    """HumidifierEntity.set_humidity must be a plain def, not async def (its code object, since it is marked)."""
+    assert not HumidifierEntity.set_humidity.__code__.co_flags & inspect.CO_COROUTINE, (
         "HumidifierEntity.set_humidity must be a plain def after conversion"
     )
 

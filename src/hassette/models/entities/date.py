@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class DateEntity(BaseEntity[DateState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(DateEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def set_value(
         self,
         *,

@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ClimateEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def set_preset_mode(
         self,
         *,
@@ -35,6 +37,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             preset_mode=preset_mode,
         )
 
+    @inspect.markcoroutinefunction
     def set_temperature(
         self,
         *,
@@ -61,6 +64,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             temperature=temperature,
         )
 
+    @inspect.markcoroutinefunction
     def set_humidity(
         self,
         *,
@@ -78,6 +82,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             humidity=humidity,
         )
 
+    @inspect.markcoroutinefunction
     def set_fan_mode(
         self,
         *,
@@ -95,6 +100,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             fan_mode=fan_mode,
         )
 
+    @inspect.markcoroutinefunction
     def set_hvac_mode(
         self,
         *,
@@ -112,6 +118,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             hvac_mode=hvac_mode,
         )
 
+    @inspect.markcoroutinefunction
     def set_swing_mode(
         self,
         *,
@@ -129,6 +136,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             swing_mode=swing_mode,
         )
 
+    @inspect.markcoroutinefunction
     def set_swing_horizontal_mode(
         self,
         *,
@@ -146,6 +154,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             swing_horizontal_mode=swing_horizontal_mode,
         )
 
+    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Turns on a thermostat."""
         return self.api.call_service(
@@ -154,6 +163,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Turns off a thermostat."""
         return self.api.call_service(
@@ -162,6 +172,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Toggles a thermostat on/off."""
         return self.api.call_service(

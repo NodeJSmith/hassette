@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class AlertEntity(BaseEntity[AlertState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(AlertEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Toggles alert's notifications."""
         return self.api.call_service(
@@ -26,6 +28,7 @@ class AlertEntity(BaseEntity[AlertState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Silences alert's notifications."""
         return self.api.call_service(
@@ -34,6 +37,7 @@ class AlertEntity(BaseEntity[AlertState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Resets alert's notifications."""
         return self.api.call_service(

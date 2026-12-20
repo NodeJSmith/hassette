@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class UpdateEntity(BaseEntity[UpdateState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(UpdateEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def install(
         self,
         *,
@@ -38,6 +40,7 @@ class UpdateEntity(BaseEntity[UpdateState, StringStateValue]):
             version=version,
         )
 
+    @inspect.markcoroutinefunction
     def skip(self) -> Coroutine[Any, Any, None]:
         """Marks a currently available update as skipped."""
         return self.api.call_service(
@@ -46,6 +49,7 @@ class UpdateEntity(BaseEntity[UpdateState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def clear_skipped(self) -> Coroutine[Any, Any, None]:
         """Removes the skipped version marker from an update."""
         return self.api.call_service(

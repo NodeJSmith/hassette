@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class HumidifierEntity(BaseEntity[HumidifierState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(HumidifierEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def set_mode(
         self,
         *,
@@ -36,6 +38,7 @@ class HumidifierEntity(BaseEntity[HumidifierState, BoolStateValue]):
             mode=mode,
         )
 
+    @inspect.markcoroutinefunction
     def set_humidity(
         self,
         *,
@@ -53,6 +56,7 @@ class HumidifierEntity(BaseEntity[HumidifierState, BoolStateValue]):
             humidity=humidity,
         )
 
+    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Turns on a humidifier."""
         return self.api.call_service(
@@ -61,6 +65,7 @@ class HumidifierEntity(BaseEntity[HumidifierState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Turns off a humidifier."""
         return self.api.call_service(
@@ -69,6 +74,7 @@ class HumidifierEntity(BaseEntity[HumidifierState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Toggles a humidifier on/off."""
         return self.api.call_service(

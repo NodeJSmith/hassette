@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class LawnMowerEntity(BaseEntity[LawnMowerState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(LawnMowerEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def start_mowing(self) -> Coroutine[Any, Any, None]:
         """Starts a lawn mower's mowing task."""
         return self.api.call_service(
@@ -26,6 +28,7 @@ class LawnMowerEntity(BaseEntity[LawnMowerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def dock(self) -> Coroutine[Any, Any, None]:
         """Returns a lawn mower to its dock."""
         return self.api.call_service(
@@ -34,6 +37,7 @@ class LawnMowerEntity(BaseEntity[LawnMowerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def pause(self) -> Coroutine[Any, Any, None]:
         """Pauses a lawn mower's current task."""
         return self.api.call_service(
@@ -42,6 +46,7 @@ class LawnMowerEntity(BaseEntity[LawnMowerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def stop(self) -> Coroutine[Any, Any, None]:
         """Stops a lawn mower's current task."""
         return self.api.call_service(

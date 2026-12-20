@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class WaterHeaterEntity(BaseEntity[WaterHeaterState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(WaterHeaterEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def set_away_mode(
         self,
         *,
@@ -35,6 +37,7 @@ class WaterHeaterEntity(BaseEntity[WaterHeaterState, StringStateValue]):
             away_mode=away_mode,
         )
 
+    @inspect.markcoroutinefunction
     def set_temperature(
         self,
         *,
@@ -56,6 +59,7 @@ class WaterHeaterEntity(BaseEntity[WaterHeaterState, StringStateValue]):
             operation_mode=operation_mode,
         )
 
+    @inspect.markcoroutinefunction
     def set_operation_mode(
         self,
         *,
@@ -74,6 +78,7 @@ class WaterHeaterEntity(BaseEntity[WaterHeaterState, StringStateValue]):
             operation_mode=operation_mode,
         )
 
+    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Turns on a water heater."""
         return self.api.call_service(
@@ -82,6 +87,7 @@ class WaterHeaterEntity(BaseEntity[WaterHeaterState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Turns off a water heater."""
         return self.api.call_service(

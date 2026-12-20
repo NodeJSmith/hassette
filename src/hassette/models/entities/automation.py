@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class AutomationEntity(BaseEntity[AutomationState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(AutomationEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Enables an automation."""
         return self.api.call_service(
@@ -26,6 +28,7 @@ class AutomationEntity(BaseEntity[AutomationState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def turn_off(
         self,
         *,
@@ -43,6 +46,7 @@ class AutomationEntity(BaseEntity[AutomationState, BoolStateValue]):
             stop_actions=stop_actions,
         )
 
+    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Toggles (enable / disable) an automation."""
         return self.api.call_service(
@@ -51,6 +55,7 @@ class AutomationEntity(BaseEntity[AutomationState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def trigger(
         self,
         *,

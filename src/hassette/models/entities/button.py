@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class ButtonEntity(BaseEntity[ButtonState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ButtonEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def press(self) -> Coroutine[Any, Any, None]:
         """Presses a button."""
         return self.api.call_service(

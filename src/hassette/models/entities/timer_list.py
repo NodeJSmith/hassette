@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -19,6 +20,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(TimerListEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def create_timer(
         self,
         *,
@@ -40,6 +42,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
             return_response=True,
         )
 
+    @inspect.markcoroutinefunction
     def pause_timer(
         self,
         *,
@@ -57,6 +60,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
             timer_id=timer_id,
         )
 
+    @inspect.markcoroutinefunction
     def unpause_timer(
         self,
         *,
@@ -74,6 +78,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
             timer_id=timer_id,
         )
 
+    @inspect.markcoroutinefunction
     def cancel_timer(
         self,
         *,
@@ -91,6 +96,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
             timer_id=timer_id,
         )
 
+    @inspect.markcoroutinefunction
     def finish_timer(
         self,
         *,
@@ -108,6 +114,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
             timer_id=timer_id,
         )
 
+    @inspect.markcoroutinefunction
     def add_time(
         self,
         *,
@@ -128,6 +135,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
             timer_id=timer_id,
         )
 
+    @inspect.markcoroutinefunction
     def subtract_time(
         self,
         *,
@@ -148,6 +156,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
             timer_id=timer_id,
         )
 
+    @inspect.markcoroutinefunction
     def remove_timer(
         self,
         *,
@@ -165,6 +174,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
             timer_id=timer_id,
         )
 
+    @inspect.markcoroutinefunction
     def get_timers(
         self,
         *,

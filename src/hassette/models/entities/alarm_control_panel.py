@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(AlarmControlPanelEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def alarm_disarm(
         self,
         *,
@@ -35,6 +37,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
             code=code,
         )
 
+    @inspect.markcoroutinefunction
     def alarm_arm_custom_bypass(
         self,
         *,
@@ -52,6 +55,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
             code=code,
         )
 
+    @inspect.markcoroutinefunction
     def alarm_arm_home(
         self,
         *,
@@ -69,6 +73,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
             code=code,
         )
 
+    @inspect.markcoroutinefunction
     def alarm_arm_away(
         self,
         *,
@@ -86,6 +91,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
             code=code,
         )
 
+    @inspect.markcoroutinefunction
     def alarm_arm_night(
         self,
         *,
@@ -103,6 +109,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
             code=code,
         )
 
+    @inspect.markcoroutinefunction
     def alarm_arm_vacation(
         self,
         *,
@@ -120,6 +127,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
             code=code,
         )
 
+    @inspect.markcoroutinefunction
     def alarm_trigger(
         self,
         *,

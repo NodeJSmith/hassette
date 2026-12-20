@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class ScriptEntity(BaseEntity[ScriptState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ScriptEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Runs the sequence of actions defined in a script."""
         return self.api.call_service(
@@ -26,6 +28,7 @@ class ScriptEntity(BaseEntity[ScriptState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Stops a running script."""
         return self.api.call_service(
@@ -34,6 +37,7 @@ class ScriptEntity(BaseEntity[ScriptState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Starts a script if it isn't running, stops it otherwise."""
         return self.api.call_service(

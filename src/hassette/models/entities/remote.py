@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any, Literal
 
@@ -20,6 +21,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(RemoteEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def turn_on(
         self,
         *,
@@ -37,6 +39,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             activity=activity,
         )
 
+    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Sends the toggle command."""
         return self.api.call_service(
@@ -45,6 +48,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Sends the turn off command."""
         return self.api.call_service(
@@ -53,6 +57,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def send_command(
         self,
         *,
@@ -82,6 +87,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             num_repeats=num_repeats,
         )
 
+    @inspect.markcoroutinefunction
     def learn_command(
         self,
         *,
@@ -113,6 +119,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             timeout=timeout,
         )
 
+    @inspect.markcoroutinefunction
     def delete_command(
         self,
         *,

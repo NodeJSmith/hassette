@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any, Literal
 
@@ -21,6 +22,7 @@ class WeatherEntity(BaseEntity[WeatherState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(WeatherEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def get_forecasts(
         self,
         *,

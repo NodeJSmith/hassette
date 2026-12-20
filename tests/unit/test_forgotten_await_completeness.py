@@ -29,6 +29,7 @@ from hassette.bus.listeners import Listener
 from hassette.clock import Clock
 from hassette.exceptions import HassetteForgottenAwaitWarning
 from hassette.integration import Integration
+from hassette.models import entities
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every as _Every
@@ -173,6 +174,12 @@ DOCUMENTED_EXCLUSIONS: dict[type, set[str]] = {
     },
 }
 
+
+#: Every entity class ``Api.get_entity`` can return; their generated service methods delegate to ``call_service``.
+ENTITY_CLASSES = sorted(
+    (cls for cls in vars(entities).values() if isinstance(cls, type) and issubclass(cls, entities.BaseEntity)),
+    key=lambda cls: cls.__name__,
+)
 
 # Detection helper (same OR-semantics as the parity tests)
 
@@ -337,7 +344,7 @@ class TestAwaitableMark:
     annotation on every such method, so the annotation identifies them.
     """
 
-    @pytest.mark.parametrize("cls", [Bus, Scheduler, Api, Integration], ids=lambda c: c.__name__)
+    @pytest.mark.parametrize("cls", [Bus, Scheduler, Api, Integration, *ENTITY_CLASSES], ids=lambda c: c.__name__)
     def test_every_coroutine_returning_def_is_marked(self, cls: type) -> None:
         unmarked = sorted(
             name

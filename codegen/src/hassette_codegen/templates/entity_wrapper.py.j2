@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any{% if type_aliases %}, Literal{% endif %}
 
@@ -31,6 +32,7 @@ class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, {{ state_valu
 {% for service in services %}
 {% if service.params %}
 
+    @inspect.markcoroutinefunction
     def {{ service.method_name }}(
         self,
         *,
@@ -56,6 +58,7 @@ class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, {{ state_valu
         )
 {% else %}
 
+    @inspect.markcoroutinefunction
     def {{ service.method_name }}(self) -> Coroutine[Any, Any, {{ "ServiceResponse" if service.has_response else "None" }}]:
 {{ service.doc }}
         return self.api.call_service(

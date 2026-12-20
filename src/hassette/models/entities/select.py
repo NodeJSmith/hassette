@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -18,6 +19,7 @@ class SelectEntity(BaseEntity[SelectState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(SelectEntitySyncFacade)
 
+    @inspect.markcoroutinefunction
     def select_first(self) -> Coroutine[Any, Any, None]:
         """Selects the first option of a select."""
         return self.api.call_service(
@@ -26,6 +28,7 @@ class SelectEntity(BaseEntity[SelectState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def select_last(self) -> Coroutine[Any, Any, None]:
         """Selects the last option of a select."""
         return self.api.call_service(
@@ -34,6 +37,7 @@ class SelectEntity(BaseEntity[SelectState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
+    @inspect.markcoroutinefunction
     def select_next(
         self,
         *,
@@ -51,6 +55,7 @@ class SelectEntity(BaseEntity[SelectState, StringStateValue]):
             cycle=cycle,
         )
 
+    @inspect.markcoroutinefunction
     def select_option(
         self,
         *,
@@ -68,6 +73,7 @@ class SelectEntity(BaseEntity[SelectState, StringStateValue]):
             option=option,
         )
 
+    @inspect.markcoroutinefunction
     def select_previous(
         self,
         *,
