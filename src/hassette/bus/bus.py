@@ -89,6 +89,7 @@ Examples:
 """
 
 import asyncio
+import inspect
 import logging
 import threading
 import typing
@@ -242,6 +243,7 @@ class Bus(Resource):
         """Return the log level from the config for this resource."""
         return self.hassette.config.logging.bus_service
 
+    @inspect.markcoroutinefunction
     def add_listener(
         self,
         listener: "Listener",
@@ -451,6 +453,7 @@ class Bus(Resource):
         await self.hassette.send_event(event)
 
     # dup-ignore-start: on() shares the Unpack[Options] signature and _on_internal forwarding with the Shape B delegates
+    @inspect.markcoroutinefunction
     def on(
         self,
         *,
@@ -739,6 +742,7 @@ class Bus(Resource):
                 preds.append(P.AllOf.ensure_iterable(other))
 
     # dup-ignore-start: Shape B delegates — each mirrors _subscribe() delegation
+    @inspect.markcoroutinefunction
     def on_state_change(
         self,
         entity_id: str,
@@ -844,6 +848,7 @@ class Bus(Resource):
             method_name="on_state_change",
         )
 
+    @inspect.markcoroutinefunction
     def on_attribute_change(
         self,
         entity_id: str,
@@ -953,6 +958,7 @@ class Bus(Resource):
             method_name="on_attribute_change",
         )
 
+    @inspect.markcoroutinefunction
     def on_call_service(
         self,
         domain: str | None = None,
@@ -1036,6 +1042,7 @@ class Bus(Resource):
             method_name="on_call_service",
         )
 
+    @inspect.markcoroutinefunction
     def on_component_loaded(
         self,
         component: str | None = None,
@@ -1092,6 +1099,7 @@ class Bus(Resource):
             method_name="on_component_loaded",
         )
 
+    @inspect.markcoroutinefunction
     def on_service_registered(
         self,
         domain: str | None = None,
@@ -1153,6 +1161,7 @@ class Bus(Resource):
             method_name="on_service_registered",
         )
 
+    @inspect.markcoroutinefunction
     def on_hassette_message(
         self,
         message: str | None = None,
@@ -1214,6 +1223,7 @@ class Bus(Resource):
             method_name="on_hassette_message",
         )
 
+    @inspect.markcoroutinefunction
     def on_homeassistant_restart(
         self,
         *,
@@ -1252,6 +1262,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_homeassistant_start(
         self,
         *,
@@ -1290,6 +1301,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_homeassistant_stop(
         self,
         *,
@@ -1328,6 +1340,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_hassette_service_status(
         self,
         status: ResourceStatus | None = None,
@@ -1387,6 +1400,7 @@ class Bus(Resource):
             method_name="on_hassette_service_status",
         )
 
+    @inspect.markcoroutinefunction
     def on_hassette_service_failed(
         self,
         *,
@@ -1425,6 +1439,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_hassette_service_crashed(
         self,
         *,
@@ -1462,6 +1477,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_hassette_service_started(
         self,
         *,
@@ -1499,6 +1515,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_websocket_connected(
         self,
         *,
@@ -1536,6 +1553,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_websocket_disconnected(
         self,
         *,
@@ -1573,6 +1591,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_app_state_changed(
         self,
         *,
@@ -1634,6 +1653,7 @@ class Bus(Resource):
             method_name="on_app_state_changed",
         )
 
+    @inspect.markcoroutinefunction
     def on_app_running(
         self,
         *,
@@ -1674,6 +1694,7 @@ class Bus(Resource):
             **opts,
         )
 
+    @inspect.markcoroutinefunction
     def on_app_stopping(
         self,
         *,

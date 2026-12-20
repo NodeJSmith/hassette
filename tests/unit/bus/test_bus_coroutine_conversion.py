@@ -52,9 +52,10 @@ async def handler(event: object) -> None:
 def test_registration_method_is_plain_def(method_name: str) -> None:
     """Every public bus registration method must be a plain def, not async def."""
     method = getattr(Bus, method_name)
-    assert not inspect.iscoroutinefunction(method), (
+    # The code object, not inspect.iscoroutinefunction: the method is marked with markcoroutinefunction.
+    assert not method.__code__.co_flags & inspect.CO_COROUTINE, (
         f"Bus.{method_name} must be a plain def (not async def) after coroutine-handle conversion, "
-        f"but inspect.iscoroutinefunction returned True."
+        f"but its code object is a coroutine."
     )
 
 

@@ -47,9 +47,9 @@ def _drain(drain_forgotten_await_handles: None) -> None:
 def test_converted_method_is_plain_def(method_name: str) -> None:
     """Every converted api fire-and-forget method must be a plain def, not async def."""
     method = getattr(Api, method_name)
-    assert not inspect.iscoroutinefunction(method), (
-        f"Api.{method_name} must be a plain def (not async def) after conversion, "
-        f"but inspect.iscoroutinefunction returned True."
+    # The code object, not inspect.iscoroutinefunction: the method is marked with markcoroutinefunction.
+    assert not method.__code__.co_flags & inspect.CO_COROUTINE, (
+        f"Api.{method_name} must be a plain def (not async def) after conversion, but its code object is a coroutine."
     )
 
 

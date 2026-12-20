@@ -1,5 +1,6 @@
 """Entity state, history, and REST data methods of :class:`~hassette.api.api.Api`."""
 
+import inspect
 import typing
 from collections.abc import Coroutine  # noqa: TC003 — needed at runtime for annotation inspection
 from enum import StrEnum
@@ -311,6 +312,7 @@ class ApiEntityDataMixin:
 
         return await response.json()
 
+    @inspect.markcoroutinefunction
     def set_state(
         self,
         entity_id: str | StrEnum,

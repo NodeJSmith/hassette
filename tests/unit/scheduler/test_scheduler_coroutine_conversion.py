@@ -66,9 +66,10 @@ def _drain(drain_forgotten_await_handles: None) -> None:
 def test_scheduling_method_is_plain_def(method_name: str) -> None:
     """Every public scheduler scheduling method must be a plain def, not async def."""
     method = getattr(Scheduler, method_name)
-    assert not inspect.iscoroutinefunction(method), (
+    # The code object, not inspect.iscoroutinefunction: the method is marked with markcoroutinefunction.
+    assert not method.__code__.co_flags & inspect.CO_COROUTINE, (
         f"Scheduler.{method_name} must be a plain def (not async def) after conversion, "
-        f"but inspect.iscoroutinefunction returned True."
+        f"but its code object is a coroutine."
     )
 
 

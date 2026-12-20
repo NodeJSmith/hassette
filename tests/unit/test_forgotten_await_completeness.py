@@ -18,7 +18,7 @@ import collections.abc
 import gc
 import inspect
 import sys
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, create_autospec
 
 import pytest
 from _pytest.mark import ParameterSet
@@ -28,6 +28,7 @@ from hassette.bus.bus import Bus
 from hassette.bus.listeners import Listener
 from hassette.clock import Clock
 from hassette.exceptions import HassetteForgottenAwaitWarning
+from hassette.integration import Integration
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every as _Every
@@ -315,6 +316,52 @@ class TestCompletenessGuard:
             f"{cls.__name__}: CANONICAL_PROTECTED and DOCUMENTED_EXCLUSIONS overlap: "
             f"{sorted(overlap)}.  A method cannot be both protected and excluded."
         )
+
+
+def returns_coroutine(cls: type, name: str) -> bool:
+    """Whether ``name`` on ``cls`` is a plain ``def`` whose return annotation is ``Coroutine[...]``."""
+    method = inspect.getattr_static(cls, name, None)
+    if not inspect.isfunction(method):
+        return False
+    return_ann = method.__annotations__.get("return")
+    if isinstance(return_ann, str):
+        return return_ann.startswith(("Coroutine[", "collections.abc.Coroutine["))
+    return getattr(return_ann, "__origin__", None) is collections.abc.Coroutine
+
+
+class TestAwaitableMark:
+    """Every public plain ``def`` that returns a coroutine is marked with ``inspect.markcoroutinefunction``.
+
+    The mark is what lets ``create_autospec`` (and ``hassette.testing.make_app``'s doubles) make an awaitable
+    ``AsyncMock`` for these methods. ``RegistrationHandle``'s docstring requires the ``Coroutine[...]`` return
+    annotation on every such method, so the annotation identifies them.
+    """
+
+    @pytest.mark.parametrize("cls", [Bus, Scheduler, Api, Integration], ids=lambda c: c.__name__)
+    def test_every_coroutine_returning_def_is_marked(self, cls: type) -> None:
+        unmarked = sorted(
+            name
+            for name in dir(cls)
+            if not name.startswith("_")
+            and returns_coroutine(cls, name)
+            and not inspect.iscoroutinefunction(inspect.getattr_static(cls, name))
+        )
+        assert not unmarked, (
+            f"{cls.__name__} has plain defs returning a coroutine without @inspect.markcoroutinefunction: "
+            f"{unmarked}. Mark each one where it is defined, so autospec doubles of it can be awaited."
+        )
+
+    @pytest.mark.parametrize(
+        ("cls", "method_name"),
+        [
+            pytest.param(cls, name, id=f"{cls.__name__}.{name}")
+            for cls, names in CANONICAL_PROTECTED.items()
+            for name in sorted(names)
+        ],
+    )
+    def test_autospec_of_marked_method_is_async(self, cls: type, method_name: str) -> None:
+        double = create_autospec(cls, instance=True)
+        assert isinstance(getattr(double, method_name), AsyncMock)
 
 
 # Annotation-origin guard — cross-class, canonical list

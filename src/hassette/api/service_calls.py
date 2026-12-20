@@ -1,5 +1,6 @@
 """Service-call and event-firing methods of :class:`~hassette.api.api.Api`."""
 
+import inspect
 import typing
 from collections.abc import Coroutine, Mapping  # Coroutine is needed at runtime for annotation inspection
 from enum import StrEnum
@@ -79,6 +80,7 @@ class ApiServiceCallsMixin:
             """Type-checking stub for :meth:`Api.get_services`, which returns every registered service by domain."""
             ...
 
+    @inspect.markcoroutinefunction
     def fire_event(
         self,
         event_type: str,
@@ -160,6 +162,7 @@ class ApiServiceCallsMixin:
     # dup-ignore-end
 
     # dup-ignore-start: @overload signatures necessarily mirror the implementation param list
+    @inspect.markcoroutinefunction
     def call_service(
         self,
         domain: str,
@@ -253,6 +256,7 @@ class ApiServiceCallsMixin:
         )
         return ServiceResponse(**resp) if return_response else None
 
+    @inspect.markcoroutinefunction
     def turn_on(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> "Coroutine[Any, Any, None]":
         """Turn on a specific entity in Home Assistant.
 
@@ -268,6 +272,7 @@ class ApiServiceCallsMixin:
         """
         return self._entity_service("turn_on", entity_id, domain, data)
 
+    @inspect.markcoroutinefunction
     def turn_off(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> "Coroutine[Any, Any, None]":
         """Turn off a specific entity in Home Assistant.
 
@@ -283,6 +288,7 @@ class ApiServiceCallsMixin:
         """
         return self._entity_service("turn_off", entity_id, domain, data)
 
+    @inspect.markcoroutinefunction
     def toggle(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> "Coroutine[Any, Any, None]":
         """Toggle a specific entity in Home Assistant.
 
@@ -310,6 +316,7 @@ class ApiServiceCallsMixin:
             domain = entity_id.split(".", 1)[0]
         return self.call_service(domain=domain, service=service, target={"entity_id": entity_id}, **data)
 
+    @inspect.markcoroutinefunction
     def notify(
         self,
         message: str,

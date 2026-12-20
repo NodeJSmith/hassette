@@ -71,6 +71,7 @@ Examples:
 """
 
 import asyncio
+import inspect
 import typing
 from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import dataclass
@@ -209,6 +210,7 @@ class Scheduler(Resource):
         """Return the log level from the config for this resource."""
         return self.hassette.config.logging.scheduler_service
 
+    @inspect.markcoroutinefunction
     def add_job(self, job: "Job", *, if_exists: IfExistsPolicy = "error") -> "Coroutine[Any, Any, Job]":
         """Add a job to the scheduler.
 
@@ -487,6 +489,7 @@ class Scheduler(Resource):
             predicate_invoker=predicate_invoker,
         )
 
+    @inspect.markcoroutinefunction
     def register(
         self,
         func: "JobCallable",
@@ -559,6 +562,7 @@ class Scheduler(Resource):
         )
         return self.add_job(job, if_exists=if_exists)
 
+    @inspect.markcoroutinefunction
     def schedule(
         self,
         func: "JobCallable",
@@ -758,6 +762,7 @@ class Scheduler(Resource):
         elif next_run != job.next_run:
             await self.hassette.scheduler_service.reschedule_job(job, next_run)
 
+    @inspect.markcoroutinefunction
     def run_in(
         self,
         func: "JobCallable",
@@ -818,6 +823,7 @@ class Scheduler(Resource):
             where=where,
         )
 
+    @inspect.markcoroutinefunction
     def run_once(
         self,
         func: "JobCallable",
@@ -887,6 +893,7 @@ class Scheduler(Resource):
             where=where,
         )
 
+    @inspect.markcoroutinefunction
     def run_every(
         self,
         func: "JobCallable",
@@ -953,6 +960,7 @@ class Scheduler(Resource):
             where=where,
         )
 
+    @inspect.markcoroutinefunction
     def run_minutely(
         self,
         func: "JobCallable",
@@ -1017,6 +1025,7 @@ class Scheduler(Resource):
             where=where,
         )
 
+    @inspect.markcoroutinefunction
     def run_hourly(
         self,
         func: "JobCallable",
@@ -1081,6 +1090,7 @@ class Scheduler(Resource):
             where=where,
         )
 
+    @inspect.markcoroutinefunction
     def run_daily(
         self,
         func: "JobCallable",
@@ -1146,6 +1156,7 @@ class Scheduler(Resource):
             where=where,
         )
 
+    @inspect.markcoroutinefunction
     def run_cron(
         self,
         func: "JobCallable",

@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import inspect
 import typing
 from collections.abc import Coroutine, Mapping
 from dataclasses import replace
@@ -135,6 +136,7 @@ class Integration(Resource):
         """The core service holding every instance's committed declarations and state."""
         return self.hassette.integration_service
 
+    @inspect.markcoroutinefunction
     def add_button(
         self,
         key: str,
@@ -196,6 +198,7 @@ class Integration(Resource):
             method_name="add_button",
         )
 
+    @inspect.markcoroutinefunction
     def add_switch(
         self,
         key: str,
@@ -265,6 +268,7 @@ class Integration(Resource):
             method_name="add_switch",
         )
 
+    @inspect.markcoroutinefunction
     def add_sensor(
         self,
         key: str,
@@ -340,6 +344,7 @@ class Integration(Resource):
             method_name="add_sensor",
         )
 
+    @inspect.markcoroutinefunction
     def add_binary_sensor(
         self,
         key: str,
