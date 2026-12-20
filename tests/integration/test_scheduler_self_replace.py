@@ -13,6 +13,7 @@ import pytest
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.testing import AppTestHarness
+from tests.support.cancel_probe import CancelProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.scheduler_dispatch_helpers import dispatch_at_fire_time, get_job_by_name
 
@@ -132,21 +133,11 @@ async def test_sync_job_replaces_itself_from_own_callback(mode: str) -> None:
 class _ReplacedWhileRunningApp(App[AppConfig]):
     """A job whose run blocks until cancelled, for replacing it from outside its own callback."""
 
-    started: asyncio.Event
-    cancelled: asyncio.Event
+    probe: CancelProbe
 
     async def on_initialize(self) -> None:
-        self.started = asyncio.Event()
-        self.cancelled = asyncio.Event()
-        self.scheduler.run_in(self.block, delay=10, name="blocking")
-
-    async def block(self) -> None:
-        self.started.set()
-        try:
-            await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            self.cancelled.set()
-            raise
+        self.probe = CancelProbe()
+        self.scheduler.run_in(self.probe.run_until_cancelled, delay=10, name="blocking")
 
 
 async def test_replacing_a_running_job_from_outside_cancels_its_run() -> None:
@@ -155,11 +146,13 @@ async def test_replacing_a_running_job_from_outside_cancels_its_run() -> None:
         app = harness.app
         original = await get_job_by_name(harness, "blocking")
         dispatch = await dispatch_at_fire_time(harness, original)
-        await asyncio.wait_for(app.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        await asyncio.wait_for(app.probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-        replacement = app.scheduler.run_in(app.block, delay=10, name="blocking", if_exists="replace")
+        replacement = app.scheduler.run_in(
+            app.probe.run_until_cancelled, delay=10, name="blocking", if_exists="replace"
+        )
 
-        await asyncio.wait_for(app.cancelled.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        await asyncio.wait_for(app.probe.cancelled.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert replacement is not original
         assert app.scheduler.list_jobs() == [replacement]

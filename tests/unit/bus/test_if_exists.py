@@ -30,7 +30,7 @@ from hassette.types import HandlerType
 from hassette.types.types import IfExistsPolicy
 from tests.support.helpers import create_listener
 
-from .conftest import listener_key, mock_add_listener, stub_bus_service
+from .conftest import listener_key, mock_add_listener, record_cancelled_writes, stub_bus_service
 
 if typing.TYPE_CHECKING:
     from hassette.bus.bus import Bus
@@ -285,15 +285,11 @@ async def test_replace_db_id_preserved(bus: "Bus") -> None:
 
 async def test_cancel_subscription_queues_mark_cancelled(bus: "Bus") -> None:
     """Subscription.cancel() queues mark_listener_cancelled at the call when db_id is set."""
-    cancelled_db_ids: list[int] = []
 
     def mock_add(listener, _registration: object) -> None:
         listener.mark_registered(99)
 
-    def mock_mark_cancelled(db_id: int) -> None:
-        cancelled_db_ids.append(db_id)
-
-    with stub_bus_service(bus, add_listener=mock_add, mark_listener_cancelled=mock_mark_cancelled):
+    with record_cancelled_writes(bus, mock_add) as cancelled_db_ids:
         sub = bus.on(topic="test.topic", handler=handler_a, name="my_listener")
         assert sub.listener.db_id == 99
 

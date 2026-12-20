@@ -17,6 +17,7 @@ paths:
 - `mock_add_listener(bus)` (local contextmanager) — swaps `bus.hassette.bus_service.add_listener` for a `MagicMock` that leaves `db_id` unset, restores on exit
 - `listener_key(bus, *, name="my_listener", topic="test.topic")` (local) — returns the `(app_key, instance_name, name, topic)` natural key `bus._registered_listeners` stores a listener under
 - `stub_bus_service(bus, *, add_listener=None, mark_listener_cancelled=None)` (local contextmanager) — swaps in the given `add_listener` / `mark_listener_cancelled` stubs on `bus.hassette.bus_service` and restores both on exit. Pass an `add_listener` stub that calls `listener.mark_registered(...)` when the test needs a `db_id` (and so a `removed_at` write on removal)
+- `record_cancelled_writes(bus, add_listener)` (local contextmanager) — `stub_bus_service` with the given `add_listener`, yielding the list of db_ids each `removed_at` write was queued for
 
 ## Key conventions
 

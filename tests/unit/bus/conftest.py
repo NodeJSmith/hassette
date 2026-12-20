@@ -91,3 +91,13 @@ def stub_bus_service(
     finally:
         service.add_listener = original_add
         service.mark_listener_cancelled = original_mark
+
+
+@contextlib.contextmanager
+def record_cancelled_writes(
+    bus: "Bus", add_listener: "Callable[[Listener, ListenerRegistration], None]"
+) -> Generator[list[int]]:
+    """`stub_bus_service` with `add_listener`, yielding the list of db_ids each `removed_at` write was queued for."""
+    cancelled_db_ids: list[int] = []
+    with stub_bus_service(bus, add_listener=add_listener, mark_listener_cancelled=cancelled_db_ids.append):
+        yield cancelled_db_ids

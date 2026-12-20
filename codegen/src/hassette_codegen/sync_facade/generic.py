@@ -448,6 +448,21 @@ _WAIT_FOR_SYNC_TIMEOUT_WARNING = (
 )
 
 
+def format_doc_block(func: ast.FunctionDef | ast.AsyncFunctionDef, appendix: str | None = None) -> str:
+    """Return the generated method's docstring block: the de-asynced source docstring plus ``appendix``, if any.
+
+    A method with no docstring gets a bare newline, so the body starts on the next line.
+    """
+    doc = ast.get_docstring(func)
+    if not doc:
+        return "\n"
+    doc = desync_docstring(doc)
+    if appendix:
+        doc += "\n\n" + appendix
+    doc_str = textwrap.indent('"""' + doc + '"""', " " * 8)
+    return f"\n{doc_str}\n\n"
+
+
 def gen_wrapper(
     func: ast.FunctionDef | ast.AsyncFunctionDef,
     wrapped_attr: str = "_api",
@@ -463,21 +478,12 @@ def gen_wrapper(
     sig, call = format_signature_and_call(func)
     name = func.name
     returns = format_return_annotation(func)
-
-    doc = ast.get_docstring(func)
-    if doc:
-        doc = desync_docstring(doc)
-        if name == _WAIT_FOR_METHOD_NAME:
-            # A blocked async wait costs nothing (a suspended coroutine); a blocked sync wait
-            # pins one of SyncExecutor's small, fixed pool of worker threads, with no
-            # Task.cancel()-equivalent way to interrupt it. Only the sync facade can reach this
-            # failure mode, so the warning belongs here, not on the async docstring it's copied
-            # from — see Finding 7, design/specs/112-wait-for-bus/design.md.
-            doc += "\n\n" + _WAIT_FOR_SYNC_TIMEOUT_WARNING
-        doc_str = textwrap.indent('"""' + doc + '"""', " " * 8)
-        doc_block = f"\n{doc_str}\n\n"
-    else:
-        doc_block = "\n"
+    # A blocked async wait costs nothing (a suspended coroutine); a blocked sync wait
+    # pins one of SyncExecutor's small, fixed pool of worker threads, with no
+    # Task.cancel()-equivalent way to interrupt it. Only the sync facade can reach this
+    # failure mode, so the warning belongs here, not on the async docstring it's copied
+    # from — see Finding 7, design/specs/112-wait-for-bus/design.md.
+    doc_block = format_doc_block(func, _WAIT_FOR_SYNC_TIMEOUT_WARNING if name == _WAIT_FOR_METHOD_NAME else None)
 
     suppress = (
         "  # pyright: ignore[reportCallIssue, reportArgumentType]"
@@ -513,14 +519,7 @@ def gen_loop_call(func: ast.FunctionDef, wrapped_attr: str) -> str:
     sig, call = format_signature_and_call(func)
     name = func.name
     returns = format_return_annotation(func)
-
-    doc = ast.get_docstring(func)
-    if doc:
-        doc = desync_docstring(doc)
-        doc_str = textwrap.indent('"""' + doc + '"""', " " * 8)
-        doc_block = f"\n{doc_str}\n\n"
-    else:
-        doc_block = "\n"
+    doc_block = format_doc_block(func)
 
     return (
         f"    def {name}({sig}){returns}:{doc_block}"
@@ -543,14 +542,7 @@ def gen_delegate(func: ast.FunctionDef, wrapped_attr: str) -> str:
     sig, call = format_signature_and_call(func)
     name = func.name
     returns = format_return_annotation(func)
-
-    doc = ast.get_docstring(func)
-    if doc:
-        doc = desync_docstring(doc)
-        doc_str = textwrap.indent('"""' + doc + '"""', " " * 8)
-        doc_block = f"\n{doc_str}\n\n"
-    else:
-        doc_block = "\n"
+    doc_block = format_doc_block(func)
 
     body = f"    def {name}({sig}){returns}:{doc_block}        return self.{wrapped_attr}.{name}({call})\n"
     return body

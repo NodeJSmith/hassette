@@ -16,7 +16,7 @@ import pytest
 
 from hassette.exceptions import DuplicateListenerError
 
-from .conftest import listener_key, mock_add_listener, stub_bus_service
+from .conftest import listener_key, mock_add_listener, record_cancelled_writes, stub_bus_service
 
 if typing.TYPE_CHECKING:
     from hassette.bus.bus import Bus
@@ -107,16 +107,12 @@ async def test_once_key_released_after_fire(bus: "Bus") -> None:
 
 async def test_once_fire_queues_mark_listener_cancelled(bus: "Bus") -> None:
     """When a once-listener fires (removal callback invoked), cancelled_at is set."""
-    cancelled_db_ids: list[int] = []
     db_id_assigned = 77
 
     def mock_add(listener: "Listener", _registration: object) -> None:
         listener.mark_registered(db_id_assigned)
 
-    def mock_mark_cancelled(db_id: int) -> None:
-        cancelled_db_ids.append(db_id)
-
-    with stub_bus_service(bus, add_listener=mock_add, mark_listener_cancelled=mock_mark_cancelled):
+    with record_cancelled_writes(bus, mock_add) as cancelled_db_ids:
         _, listener = await register_once_listener(bus)
         invoke_removal_callback(bus, listener)
 
@@ -155,16 +151,12 @@ async def test_removal_after_owner_teardown_writes_nothing(bus: "Bus", via_shutd
     walk-away path (AppLifecycleInstances.remove_instance_registrations) skips on_shutdown
     and calls remove_all_listeners directly.
     """
-    cancelled_db_ids: list[int] = []
 
     def mock_add(listener: "Listener", _registration: object) -> None:
         listener.mark_registered(5)
         bus.hassette.bus_service.router.add_route(listener.topic, listener)
 
-    def mock_mark_cancelled(db_id: int) -> None:
-        cancelled_db_ids.append(db_id)
-
-    with stub_bus_service(bus, add_listener=mock_add, mark_listener_cancelled=mock_mark_cancelled):
+    with record_cancelled_writes(bus, mock_add) as cancelled_db_ids:
         _, listener = await register_once_listener(bus)
         if via_shutdown:
             await bus.on_shutdown()
@@ -227,17 +219,13 @@ async def test_late_removal_of_replaced_listener_keeps_replacement(bus: "Bus", l
     shared row (the upsert returns the replaced listener's id to its replacement) is never marked cancelled.
     """
     db_ids: dict[tuple[str, str | None, str, str], int] = {}
-    cancelled_db_ids: list[int] = []
 
     def mock_add(listener: "Listener", _registration: object) -> None:
         # Mirror the natural-key upsert: re-registering the same key returns the existing row's id.
         db_id = db_ids.setdefault(bus._listener_natural_key(listener), len(db_ids) + 1)
         listener.mark_registered(db_id)
 
-    def mock_mark_cancelled(db_id: int) -> None:
-        cancelled_db_ids.append(db_id)
-
-    with stub_bus_service(bus, add_listener=mock_add, mark_listener_cancelled=mock_mark_cancelled):
+    with record_cancelled_writes(bus, mock_add) as cancelled_db_ids:
         old, new = await register_and_replace(bus, cancelled_db_ids)
         assert old.db_id == new.db_id, "the replacement reuses the replaced listener's row"
 

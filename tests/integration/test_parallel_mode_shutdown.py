@@ -13,6 +13,7 @@ import contextlib
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.testing import AppTestHarness
+from tests.support.cancel_probe import CancelProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 SHUTDOWN_HOOK_TIMEOUT_SECONDS = 0.2
@@ -25,30 +26,20 @@ SLOW_CANCEL_SECONDS = 1.0
 class _ParallelWorkApp(App[AppConfig]):
     """Registers one ``parallel`` handler and one ``parallel`` job, each running until cancelled."""
 
-    started: asyncio.Event
-    cancelled: asyncio.Event
+    probe: CancelProbe
 
     async def on_initialize(self) -> None:
-        self.started = asyncio.Event()
-        self.cancelled = asyncio.Event()
-        self.bus.on_state_change("light.kitchen", handler=self.run_until_cancelled, name="long", mode="parallel")
-        self.scheduler.run_in(self.run_until_cancelled, delay=10, name="long", mode="parallel")
-
-    async def run_until_cancelled(self) -> None:
-        self.started.set()
-        try:
-            await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            self.cancelled.set()
-            raise
+        self.probe = CancelProbe()
+        self.bus.on_state_change("light.kitchen", handler=self.probe.run_until_cancelled, name="long", mode="parallel")
+        self.scheduler.run_in(self.probe.run_until_cancelled, delay=10, name="long", mode="parallel")
 
 
 async def assert_stopping_the_app_cancels_the_invocation(app: _ParallelWorkApp, trigger: asyncio.Task[object]) -> None:
-    await asyncio.wait_for(app.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    await asyncio.wait_for(app.probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     outcome = await asyncio.wait_for(app.shutdown(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-    assert app.cancelled.is_set(), "the parallel invocation outlived its app's teardown"
+    assert app.probe.cancelled.is_set(), "the parallel invocation outlived its app's teardown"
     assert outcome.is_restart_safe
     await asyncio.wait_for(trigger, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
@@ -74,10 +65,9 @@ class _SlowCancelJobsApp(_ParallelWorkApp):
 
     async def on_initialize(self) -> None:
         self.slow_started = asyncio.Event()
-        self.started = asyncio.Event()
-        self.cancelled = asyncio.Event()
+        self.probe = CancelProbe()
         self.scheduler.run_in(self.finish_slowly_when_cancelled, delay=10, name="slow")
-        self.scheduler.run_in(self.run_until_cancelled, delay=10, name="long")
+        self.scheduler.run_in(self.probe.run_until_cancelled, delay=10, name="long")
 
     async def finish_slowly_when_cancelled(self) -> None:
         self.slow_started.set()
@@ -104,11 +94,11 @@ async def test_a_job_slow_to_cancel_does_not_keep_other_jobs_running() -> None:
         ]
         try:
             await asyncio.wait_for(app.slow_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-            await asyncio.wait_for(app.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+            await asyncio.wait_for(app.probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
             outcome = await asyncio.wait_for(app.shutdown(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-            assert app.cancelled.is_set(), "a job slow to cancel kept another job's invocation running"
+            assert app.probe.cancelled.is_set(), "a job slow to cancel kept another job's invocation running"
             # A timed-out removal hook would leave the slow job in still_running and the outcome not restart-safe.
             assert outcome.is_restart_safe
             assert outcome.still_running == ()
