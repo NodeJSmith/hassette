@@ -378,15 +378,15 @@ HA's `hass.services.async_call` is a plain `async def`, and HA relies on Python'
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
 - `wait_for` futures are keyed by the listener's in-memory `listener_id`, not the listener object: it is 1:1 with the listener and hashable, and the `Listener` dataclass isn't.
 - `Scheduler.remove_all_jobs()` returns `None` (it returned a future): removal is synchronous, so there is nothing to wait for. The codemod strips `await` on it and the docs say so.
 - `run_callback_sync` withdraws a call the loop hasn't started when the thread's wait times out, so D11's "`TimeoutError` but still registered" case can't happen; D11's timeout stands unchanged.
-- Validate-first runs `listener_key()` / `job_key()` inside `build_registration`, so `stored_instance_name`'s `ValueError` raises before any state changes. No rollback path remains; the old rollback tests became "a rejected registration changes nothing" tests (`test_if_exists.py`, `test_scheduler_job_names.py`).
+- Validate-first runs `require_storable_key()` (`registration_ids.py`) inside `build_registration`, so `stored_instance_name`'s `ValueError` raises before any state changes. No rollback path remains; the old rollback tests became "a rejected registration changes nothing" tests (`test_if_exists.py`, `test_scheduler_job_names.py`).
 - The null-FK retry in `try_insert_execution_row` is deleted: the `executions` CHECK made that retry always fail, so D8's first-drop ERROR replaces the WARNING/ERROR pair.
 - Scheduler removal no longer skips when the owner's task-cancel stage has finished: release is synchronous and spawns nothing, so there is nothing to skip.
 - Walk-away cleanup (`remove_instance_registrations`) is synchronous, so `WALK_AWAY_CLEANUP_TIMEOUT_SECONDS` and its `fail_after` are deleted.
@@ -400,3 +400,6 @@ HA's `hass.services.async_call` is a plain `async def`, and HA relies on Python'
 - `run_callback_sync` captures the caller's registration source on the calling thread and hands it to the loop through `CALLER_REGISTRATION_SOURCE` (`utils/source_capture.py`), which `capture_registration_source` returns when set. On the loop thread the stack no longer holds the caller's frames, so facade registrations would otherwise record an asyncio line as their source.
 - `CommandExecutor.queue_row_write` takes a factory for the write coroutine and creates it only when the worker runs it, so a write abandoned at shutdown leaves no never-awaited coroutine. It reports a failure itself, not through the queue worker, so the note names the listener or job. `write_queue_open` is renamed `write_queue_open_or_report`, since it reports as well as answers.
 - `drain_db_writes` has one home, `tests/support/helpers.py`, taking the `DatabaseService` it drains; the telemetry tests' copy is gone.
+- A task spawned during a thread hop inherits `CALLER_REGISTRATION_SOURCE`, so `capture_registration_source` uses it only outside a task (`in_task()`); a registration made from a task records its own call site. Removal hops pass `capture_source=False` and skip the stack walk.
+- `HarnessCommandExecutor` classifies every synchronous `CommandExecutor` method as either mocked without calling through (writes a row) or wrapped (no row), and raises on one in neither, so a new database writer can't run for real in the harness unnoticed.
+- The facades' loop-guard error names the method the user called (`run_callback_sync` reads its caller's `co_qualname`), not the `<lambda>` it passes.
