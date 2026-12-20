@@ -26,6 +26,14 @@ AWAITABLE_ANNOTATION_PREFIXES = (
 )
 
 
+def is_plain_def(method: types.FunctionType) -> bool:
+    """Whether ``method`` is written as a plain ``def``, marked or not.
+
+    Reads the code object's ``CO_COROUTINE`` flag: ``inspect.iscoroutinefunction`` is True for a marked plain def.
+    """
+    return not method.__code__.co_flags & inspect.CO_COROUTINE
+
+
 def resolve_return_annotation(method: object) -> object:
     """The return annotation of ``method``, evaluated in the module that defines it.
 

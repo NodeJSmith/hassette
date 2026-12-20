@@ -13,23 +13,21 @@ Use it to test one app method. ``AppTestHarness`` runs the app's whole lifecycle
 import contextlib
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
-from typing import Any, TypeVar, cast
+from typing import Any, cast
 from unittest.mock import NonCallableMagicMock, create_autospec
 
 from whenever import Instant, ZonedDateTime
 
-from hassette.app.app import App
 from hassette.models.states import BaseState
 from hassette.resources.base import Resource
 from hassette.state_manager import StateManager
 from hassette.state_manager.state_manager import DomainStates
 from hassette.testing.app_harness import (
     AppTestScope,
+    AppType,
     construct_app,
     start_harness,
 )
-
-AppType = TypeVar("AppType", bound=App)
 
 
 @contextlib.asynccontextmanager

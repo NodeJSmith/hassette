@@ -11,7 +11,6 @@ Covers:
 """
 
 import gc
-import inspect
 import warnings
 
 import pytest
@@ -22,6 +21,7 @@ from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every
 from hassette.utils.await_guard import RegistrationHandle
+from tests.support.await_marks import is_plain_def
 from tests.support.helpers import noop
 from tests.unit.test_forgotten_await_completeness import CANONICAL_PROTECTED
 
@@ -66,11 +66,7 @@ def _drain(drain_forgotten_await_handles: None) -> None:
 def test_scheduling_method_is_plain_def(method_name: str) -> None:
     """Every public scheduler scheduling method must be a plain def, not async def."""
     method = getattr(Scheduler, method_name)
-    # The code object, not inspect.iscoroutinefunction: the method is marked with markcoroutinefunction.
-    assert not method.__code__.co_flags & inspect.CO_COROUTINE, (
-        f"Scheduler.{method_name} must be a plain def (not async def) after conversion, "
-        f"but its code object is a coroutine."
-    )
+    assert is_plain_def(method), f"Scheduler.{method_name} must be a plain def (not async def) after conversion"
 
 
 # Annotation-origin guard lives in tests/unit/test_forgotten_await_completeness.py::TestAnnotationOriginGuard.

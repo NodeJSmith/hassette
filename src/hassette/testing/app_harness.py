@@ -569,10 +569,7 @@ async def start_harness(
 
 def cleanup_tmpdir(data_dir: Path) -> None:
     """Remove an auto-created data directory on teardown."""
-    try:
-        shutil.rmtree(data_dir, ignore_errors=True)
-    except Exception as exc:
-        LOGGER.warning("Failed to clean up tmpdir %s: %s", data_dir, exc)
+    shutil.rmtree(data_dir, ignore_errors=True)
 
 
 async def seed_store(db_path: Path, default_ttl: int | None, values: Mapping[str, Any]) -> None:

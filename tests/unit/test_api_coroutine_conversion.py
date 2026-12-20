@@ -9,7 +9,6 @@ Covers:
 """
 
 import gc
-import inspect
 import warnings
 from unittest.mock import AsyncMock, patch
 
@@ -21,6 +20,7 @@ from hassette.exceptions import HassetteForgottenAwaitWarning
 from hassette.models.services import ServiceResponse
 from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.utils.await_guard import RegistrationHandle
+from tests.support.await_marks import is_plain_def
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.conftest import make_api
 from tests.unit.test_forgotten_await_completeness import CANONICAL_PROTECTED
@@ -50,10 +50,7 @@ def _drain(drain_forgotten_await_handles: None) -> None:
 def test_converted_method_is_plain_def(method_name: str) -> None:
     """Every converted api fire-and-forget method must be a plain def, not async def."""
     method = getattr(Api, method_name)
-    # The code object, not inspect.iscoroutinefunction: the method is marked with markcoroutinefunction.
-    assert not method.__code__.co_flags & inspect.CO_COROUTINE, (
-        f"Api.{method_name} must be a plain def (not async def) after conversion, but its code object is a coroutine."
-    )
+    assert is_plain_def(method), f"Api.{method_name} must be a plain def (not async def) after conversion"
 
 
 async def test_marked_method_passed_as_a_callback_is_awaited_on_the_loop(sync_executor: SyncExecutor) -> None:

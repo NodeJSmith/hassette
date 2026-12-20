@@ -12,7 +12,6 @@ Covers:
 """
 
 import gc
-import inspect
 import warnings
 
 import pytest
@@ -21,6 +20,7 @@ from hassette.bus.bus import Bus
 from hassette.bus.listeners import Subscription
 from hassette.exceptions import HassetteForgottenAwaitWarning, ListenerNameRequiredError
 from hassette.utils.await_guard import RegistrationHandle
+from tests.support.await_marks import is_plain_def
 from tests.unit.test_forgotten_await_completeness import CANONICAL_PROTECTED
 
 from .conftest import mock_add_listener
@@ -52,10 +52,8 @@ async def handler(event: object) -> None:
 def test_registration_method_is_plain_def(method_name: str) -> None:
     """Every public bus registration method must be a plain def, not async def."""
     method = getattr(Bus, method_name)
-    # The code object, not inspect.iscoroutinefunction: the method is marked with markcoroutinefunction.
-    assert not method.__code__.co_flags & inspect.CO_COROUTINE, (
-        f"Bus.{method_name} must be a plain def (not async def) after coroutine-handle conversion, "
-        f"but its code object is a coroutine."
+    assert is_plain_def(method), (
+        f"Bus.{method_name} must be a plain def (not async def) after coroutine-handle conversion"
     )
 
 
