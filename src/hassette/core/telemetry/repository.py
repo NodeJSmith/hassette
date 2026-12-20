@@ -262,8 +262,8 @@ class TelemetryRepository:
     async def mark_job_removed(self, db_id: int) -> None:
         """Set ``removed_at`` to the current epoch time for the given job row.
 
-        Called from the removal path in ``SchedulerService`` when a job is removed
-        so that the durable ``removed`` state survives heap removal.
+        This is the write body ``CommandExecutor.mark_job_removed`` queues on the write queue when a job is
+        removed, so that the durable ``removed`` state survives heap removal.
 
         Args:
             db_id: The ``id`` of the ``scheduled_jobs`` row to mark as removed.
@@ -332,8 +332,8 @@ class TelemetryRepository:
     async def mark_listener_cancelled(self, db_id: int) -> None:
         """Set ``removed_at`` to the current epoch time for the given listener row.
 
-        Called from the cancel path in ``BusService`` when a listener is cancelled
-        so that the durable ``removed`` state survives memory removal.
+        This is the write body ``CommandExecutor.mark_listener_cancelled`` queues on the write queue when a
+        listener is cancelled, so that the durable ``removed`` state survives memory removal.
 
         This method intentionally keeps "cancelled" terminology (unlike its scheduler
         counterpart ``mark_job_removed``) because the Bus's public API still uses

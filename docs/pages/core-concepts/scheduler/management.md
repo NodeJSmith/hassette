@@ -206,7 +206,7 @@ Jitter is useful when several apps schedule work at the same wall-clock time and
 | `group` | `str \| None` | Group name, set when the job was registered with `group=`. `remove_group()` uses this for bulk removal. |
 | `jitter` | `float \| None` | Seconds of random offset added to each run, if configured. |
 | `fire_at` | `ZonedDateTime \| None` | Actual dispatch time including the jitter offset. Equals `next_run` when `jitter` is not set. `None` for every status except `scheduled`. |
-| `db_id` | `int \| None` | Database row ID assigned after registration. Valid immediately when the scheduling call returns. |
+| `db_id` | `int \| None` | Database row ID. Set when the scheduling call returns, or `None` when the database write queue is unavailable. |
 | `mode` | `ExecutionMode` | Resolved overlap mode: `single`, `restart`, `queued`, or `parallel`. See [Execution Modes](execution-modes.md). |
 | `timeout` | `float \| None` | Per-job timeout in seconds. `None` uses the global `scheduler.job_timeout_seconds` setting. |
 | `timeout_disabled` | `bool` | `True` when timeout enforcement is off for this job. |

@@ -67,7 +67,10 @@ class WriteFifo:
         self.put_past_capacity(item)
 
     def put_past_capacity(self, item: WriteQueueItem) -> None:
-        """Append ``item`` whatever the FIFO's length."""
+        """Append ``item`` whatever the FIFO's length.
+
+        ``enqueue_never_drop()`` uses it, so a registration write is never dropped.
+        """
         self.items.append(item)
         self.unfinished += 1
         self.all_done.clear()
@@ -306,9 +309,9 @@ class WriteQueue:
     def enqueue(self, coro: Coroutine[Any, Any, Any]) -> bool:
         """Submit a coroutine for fire-and-forget execution.
 
-        Returns immediately. The coroutine is placed on the queue and run by the single worker. Any exception is
-        logged; the worker continues with later jobs. When the FIFO already holds its capacity (including writes
-        admitted past it), the job is dropped.
+        Returns immediately. The coroutine is placed on the queue and run by the single worker. An exception it
+        raises goes to ``hassette.report_failure``; the worker continues with later jobs. When the FIFO already
+        holds its capacity (including writes admitted past it), the job is dropped.
 
         Args:
             coro: The coroutine to execute.

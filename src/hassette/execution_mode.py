@@ -290,7 +290,10 @@ class ExecutionModeGuard:
         resolve_after(task, pending_done)
 
     def detach(self) -> asyncio.Task[None] | None:
-        """Mark the guard released, drop pending triggers, and return the live tracked run, if any."""
+        """Mark the guard released, drop pending triggers, and return the live tracked run, if any.
+
+        Released is permanent: the guard starts no further run, and a later trigger is skipped.
+        """
         self.released = True
         self.pending.clear()
         task = self.current_task

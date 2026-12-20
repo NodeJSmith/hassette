@@ -224,8 +224,8 @@ class Scheduler(Resource):
 
         Returns:
             The added job, or the existing job when ``if_exists="skip"`` and a
-            matching job is already registered. ``job.db_id`` is a valid
-            integer immediately on return.
+            matching job is already registered. ``job.db_id`` is set when the call returns, or ``None`` when the
+            database write queue is unavailable.
 
         Raises:
             TypeError: If job is not a Job.
@@ -279,7 +279,7 @@ class Scheduler(Resource):
                     f"A job named '{job.name}' already exists but its configuration has changed "
                     f"(changed fields: {', '.join(changed_fields)})"
                 )
-            if if_exists != "replace":
+            if if_exists == "error":
                 raise ValueError(
                     f"A job named '{job.name}' already exists in scheduler for '{self.owner_id}'. "
                     "Job names must be unique per scheduler instance."
@@ -509,7 +509,7 @@ class Scheduler(Resource):
 
         Returns:
             The registered job, with ``schedule_status == ScheduleStatus.MANUAL`` and no heap
-            entry. ``job.db_id`` is set on return (``None`` only when the database write queue is unavailable).
+            entry. ``job.db_id`` is set when the call returns, or ``None`` when the database write queue is unavailable.
 
         Raises:
             SchedulerNameRequiredError: If ``name`` is empty.
@@ -607,8 +607,8 @@ class Scheduler(Resource):
                 execution is recorded, and the job's ``on_error`` handler is invoked.
 
         Returns:
-            The scheduled job. ``job.db_id`` is set on return (``None`` only when the database write queue is
-            unavailable).
+            The scheduled job. ``job.db_id`` is set when the call returns, or ``None`` when the database write queue is
+            unavailable.
 
         Raises:
             TypeError: If ``trigger`` does not implement ``TriggerProtocol``, or if

@@ -175,7 +175,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         ``registration`` is ``build_registration(job)``, built by the caller before it changed any state.
 
         1. Assign ``db_id`` and queue the row's upsert in issue order (``CommandExecutor.register_job``).
-           ``db_id`` stays ``None`` only when the database isn't running.
+           ``db_id`` stays ``None`` only when the database isn't running; such a job runs, but the job registry
+           (web UI, manual run) can't address it.
         2. Add the job to ``_jobs_by_id`` — the service-level live registry, independent of
            heap membership.
         3. Enqueue only when ``job.schedule_status is ScheduleStatus.SCHEDULED``. A waiting,

@@ -39,7 +39,7 @@ from .conftest import (
 )
 
 SPIKE_SCALE_BURST = 8_000
-"""About the registration burst the 2026-12-20 spike measured (8334 writes), far past the test queue's capacity."""
+"""A registration burst larger than ``telemetry_write_queue_max``, so the burst test only passes if no write drops."""
 
 
 def registered_listener_id(executor: CommandExecutor, registration: ListenerRegistration | None = None) -> int:
@@ -506,7 +506,7 @@ async def test_failed_row_write_keeps_the_id_and_reports_once(
     assert registered_listener_id(executor, reg) == listener_id
 
 
-async def test_concurrent_registrations_do_not_raise(
+async def test_back_to_back_registrations_get_distinct_ids_and_rows(
     db_hassette: AsyncMock,
 ) -> None:
     """N registrations issued back to back get distinct ids, and every row lands without OperationalError.
@@ -609,7 +609,7 @@ async def test_fk_preserved_across_restart(
 
 
 async def restarted_executor(db_hassette: AsyncMock) -> CommandExecutor:
-    """A second ``CommandExecutor`` on the same database, loading its ids from the rows the first one wrote."""
+    """A second ``CommandExecutor`` on the same database, as after a process restart, loading ids from stored rows."""
     exc = CommandExecutor(db_hassette, parent=db_hassette)
     await exc.on_initialize()
     return exc

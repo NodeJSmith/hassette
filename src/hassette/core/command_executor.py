@@ -151,6 +151,8 @@ class CommandExecutor(Service):
 
     async def on_initialize(self) -> None:
         """Load the stored registration ids, so registrations know their row ids before their rows are written."""
+        # read_db is open here because Hassette starts DatabaseService in its own wave before any later wave,
+        # this executor's included (see Hassette's startup waves in core.py).
         await self.registration_ids.load(self.hassette.database_service.read_db)
 
     async def serve(self) -> None:
@@ -562,7 +564,7 @@ class CommandExecutor(Service):
         """
         if not self.write_queue_open_or_report(f"listener {registration.name!r} of {registration.app_key}"):
             return None
-        row_id = self.registration_ids.listener_id(registration)
+        row_id = self.registration_ids.row_id_for_listener(registration)
         self.queue_row_write(
             lambda: self.repository.register_listener(registration, row_id),
             f"listener {registration.name!r} of {registration.app_key} (id={row_id})",
@@ -573,7 +575,7 @@ class CommandExecutor(Service):
         """Return the scheduled_jobs row id for ``registration`` and queue its upsert; see ``register_listener``."""
         if not self.write_queue_open_or_report(f"job {registration.job_name!r} of {registration.app_key}"):
             return None
-        row_id = self.registration_ids.job_id(registration)
+        row_id = self.registration_ids.row_id_for_job(registration)
         self.queue_row_write(
             lambda: self.repository.register_job(registration, row_id),
             f"job {registration.job_name!r} of {registration.app_key} (id={row_id})",

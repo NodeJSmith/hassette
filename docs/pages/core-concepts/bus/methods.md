@@ -406,7 +406,7 @@ The `name` forms a natural key together with the app identifier, instance name, 
 
 ### Synchronous completion
 
-Registration is complete when the call returns: the listener is routing events and `sub.listener.db_id` is a valid integer. Hassette queues the row write to the telemetry database, so the row may not be on disk yet. If the database write queue is unavailable, `db_id` is `None` and Hassette logs an error.
+Registration is complete when the call returns: the listener is routing events, and `sub.listener.db_id` is set, or `None` when the database write queue is unavailable (Hassette logs an error in that case). Hassette queues the row write to the telemetry database, so the row may not be on disk yet.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/handlers/bus_subscription_patterns.py:await_persistence"

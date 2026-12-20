@@ -109,6 +109,7 @@ async def test_a_job_slow_to_cancel_does_not_keep_other_jobs_running() -> None:
             outcome = await asyncio.wait_for(app.shutdown(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
             assert app.cancelled.is_set(), "a job slow to cancel kept another job's invocation running"
+            # A timed-out removal hook would leave the slow job in still_running and the outcome not restart-safe.
             assert outcome.is_restart_safe
             assert outcome.still_running == ()
         finally:

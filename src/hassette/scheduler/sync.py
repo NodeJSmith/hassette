@@ -72,8 +72,8 @@ class SchedulerSyncFacade(SchedulerSyncConvenience):
 
         Returns:
             The added job, or the existing job when ``if_exists="skip"`` and a
-            matching job is already registered. ``job.db_id`` is a valid
-            integer immediately on return.
+            matching job is already registered. ``job.db_id`` is set when the call returns, or ``None`` when the
+            database write queue is unavailable.
 
         Raises:
             TypeError: If job is not a Job.
@@ -127,7 +127,7 @@ class SchedulerSyncFacade(SchedulerSyncConvenience):
 
         Returns:
             The registered job, with ``schedule_status == ScheduleStatus.MANUAL`` and no heap
-            entry. ``job.db_id`` is set on return (``None`` only when the database write queue is unavailable).
+            entry. ``job.db_id`` is set when the call returns, or ``None`` when the database write queue is unavailable.
 
         Raises:
             SchedulerNameRequiredError: If ``name`` is empty.
@@ -218,8 +218,8 @@ class SchedulerSyncFacade(SchedulerSyncConvenience):
                 execution is recorded, and the job's ``on_error`` handler is invoked.
 
         Returns:
-            The scheduled job. ``job.db_id`` is set on return (``None`` only when the database write queue is
-            unavailable).
+            The scheduled job. ``job.db_id`` is set when the call returns, or ``None`` when the database write queue is
+            unavailable.
 
         Raises:
             TypeError: If ``trigger`` does not implement ``TriggerProtocol``, or if

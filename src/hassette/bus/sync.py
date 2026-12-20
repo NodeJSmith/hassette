@@ -156,7 +156,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
 
         Returns:
             A subscription object. ``sub.cancel()`` removes the listener.
-            ``sub.listener.db_id`` is set on return.
+            ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database write queue is
+            unavailable.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -231,7 +232,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately. ``sub.cancel()``
+            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
+            write queue is unavailable. ``sub.cancel()``
             removes the listener from routing.
 
         Raises:
@@ -310,7 +312,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
+            write queue is unavailable.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -376,7 +379,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
+            write queue is unavailable.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.

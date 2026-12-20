@@ -160,14 +160,14 @@ async def registration_ids_for(repo: TelemetryRepository) -> RegistrationIds:
 
 async def register_listener_row(repo: TelemetryRepository, registration: ListenerRegistration) -> int:
     """Upsert ``registration``'s ``listeners`` row under the id production would give it, and return that id."""
-    row_id = (await registration_ids_for(repo)).listener_id(registration)
+    row_id = (await registration_ids_for(repo)).row_id_for_listener(registration)
     await repo.register_listener(registration, row_id)
     return row_id
 
 
 async def register_job_row(repo: TelemetryRepository, registration: ScheduledJobRegistration) -> int:
     """Upsert ``registration``'s ``scheduled_jobs`` row under the id production would give it, and return that id."""
-    row_id = (await registration_ids_for(repo)).job_id(registration)
+    row_id = (await registration_ids_for(repo)).row_id_for_job(registration)
     await repo.register_job(registration, row_id)
     return row_id
 

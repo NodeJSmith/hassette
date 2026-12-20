@@ -56,7 +56,7 @@ class RegistrationIds:
         self.next_listener_id = max([*self.listener_ids.values(), sequences.get("listeners", 0)], default=0) + 1
         self.next_job_id = max([*self.job_ids.values(), sequences.get("scheduled_jobs", 0)], default=0) + 1
 
-    def listener_id(self, registration: ListenerRegistration) -> int:
+    def row_id_for_listener(self, registration: ListenerRegistration) -> int:
         """Return the id of the row ``registration`` upserts, allocating one for a key never stored."""
         key = listener_key(registration)
         if (existing := self.listener_ids.get(key)) is not None:
@@ -65,7 +65,7 @@ class RegistrationIds:
         self.next_listener_id += 1
         return row_id
 
-    def job_id(self, registration: ScheduledJobRegistration) -> int:
+    def row_id_for_job(self, registration: ScheduledJobRegistration) -> int:
         """Return the id of the row ``registration`` upserts, allocating one for a key never stored."""
         key = job_key(registration)
         if (existing := self.job_ids.get(key)) is not None:

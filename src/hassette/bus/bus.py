@@ -458,7 +458,8 @@ class Bus(Resource):
 
         Returns:
             A subscription object. ``sub.cancel()`` removes the listener.
-            ``sub.listener.db_id`` is set on return.
+            ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database write queue is
+            unavailable.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -516,15 +517,14 @@ class Bus(Resource):
         Called by on() (with entity_watch=None) and by _subscribe() (which
         builds EntityWatch from entity_id and its watch settings when entity_id is provided).
 
-        source_location and registration_source are captured in the public def (user
-        frame live there) and threaded down here to populate ListenerIdentity — the
-        capture must NOT be duplicated here or the user frame will be gone by then.
+        source_location and registration_source are captured by the public method and
+        threaded down here to populate ListenerIdentity.
 
         Builds all sub-structs (ListenerIdentity, ListenerOptions, HandlerInvoker)
         here and calls Listener.create() via the sub-struct path.
 
-        DB registration is awaited inline — the listener's db_id is set and the
-        listener is routable before this method returns.
+        The listener is routable when this method returns, and its db_id is set unless the
+        database write queue is unavailable.
         """
         if (parent := self.parent) is None:
             raise RuntimeError("Bus requires a parent Resource for telemetry identity (app_key/source_tier)")
@@ -767,7 +767,8 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately. ``sub.cancel()``
+            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
+            write queue is unavailable. ``sub.cancel()``
             removes the listener from routing.
 
         Raises:
@@ -859,7 +860,8 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
+            write queue is unavailable.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -948,7 +950,8 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
+            write queue is unavailable.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.

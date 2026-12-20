@@ -1,5 +1,12 @@
 # REVIEW.md — scheduler/
 
+## Natural Key Consistency
+A job row's natural key `(app_key, instance_name, job_name)` is the SQL unique
+index in `src/hassette/migrations_sql/018.sql`, the `INSERT ... ON CONFLICT` upsert
+in `src/hassette/core/telemetry/repository.py`, and the id-map key built by
+`job_key()` in `src/hassette/core/registration_ids.py`. When any of these changes,
+do the others still match? A mismatch hands a registration an id that isn't its row's.
+
 ## Collision Field Coverage
 Bus and scheduler both use `if_exists` collision policies (`error`/`skip`/
 `replace`). Does `Job.matches()` in `src/hassette/scheduler/classes.py` cover

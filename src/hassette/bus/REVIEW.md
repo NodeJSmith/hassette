@@ -3,9 +3,11 @@
 ## Natural Key Consistency
 The natural key `(app_key, instance_name, name, topic)` is defined in
 `_listener_natural_key()` in `src/hassette/bus/bus.py`, matches the SQL unique
-index in `src/hassette/migrations_sql/018.sql`, and is replicated in the
-`INSERT ... ON CONFLICT` upsert in `src/hassette/core/telemetry/repository.py`.
-When any of these three definitions changes, do the other two still match?
+index in `src/hassette/migrations_sql/018.sql`, is replicated in the
+`INSERT ... ON CONFLICT` upsert in `src/hassette/core/telemetry/repository.py`, and
+is the id-map key built by `listener_key()` in `src/hassette/core/registration_ids.py`
+(stored values: `stored_instance_name()` applies there too). When any of these four
+definitions changes, do the other three still match?
 
 ## Removal Path Parity
 `Bus.remove_listener()` and the `_on_listener_removed()` callback in

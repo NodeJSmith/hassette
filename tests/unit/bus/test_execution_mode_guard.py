@@ -223,6 +223,7 @@ class TestRestartUnwind:
         assert runs.live == 1
         assert runs.started == [1, 2, 3]
 
+        # Cleanup only: cancel the live run so no task outlives the test.
         guard.release(set())
         await settle()
 
