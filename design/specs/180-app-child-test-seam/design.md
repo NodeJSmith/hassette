@@ -1,7 +1,7 @@
 # Design: How a test hands an `App` its `Api` double
 
 **Date:** 2026-12-19
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4882
 **Parent:** design/specs/177-resource-construction-model/design.md
@@ -124,9 +124,9 @@ Existing tests already cover the failure paths: a failing `on_initialize` (`test
 
 - [x] Implementation and tests committed
 - [x] No `api_factory` reference left (`grep -rn api_factory src tests docs examples` returns nothing): the two pinning tests and their docstrings are renamed, and `AppTestHarness.api_recorder`'s error names the harness rather than any parameter (for example, "AppTestHarness builds the app with a RecordingApi; this app was not built by it")
-- [ ] #4882's body and acceptance criteria are edited to match D2 and the Posture: `Api` only, no `!` title, no footer, no migration notes (shown to the user before posting)
+- [x] #4882's body and acceptance criteria are edited to match D2 and the Posture: `Api` only, no `!` title, no footer, no migration notes (shown to the user before posting)
 - [x] Docs: no docs-site change (Posture); the `_api_cls` parameter gets a docstring line
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - `App.__init__`'s `parent` parameter is kept, though nothing passes it now: `AppFactory` never did, and the harness never passed it either (it set `parent` after construction). Removing a constructor parameter is outside this ledger's scope.

@@ -86,6 +86,10 @@ class _ApiDouble(Resource):
         mark_ready(self, reason="api double initialized")
 
 
+class _ApiSubclass(Api):
+    """An ``Api``-typed substitute, which the old ``isinstance`` gate would have asked to record writes."""
+
+
 class TestAppApiSeam:
     """App's private ``_api_cls`` argument decides the class of its ``api`` child and whether it records writes."""
 
@@ -105,6 +109,15 @@ class TestAppApiSeam:
         assert isinstance(app.api, _ApiDouble)
         assert app.api in app.children
         assert app.api.parent is app
+        record_writes_for.assert_not_called()
+
+    def test_api_typed_substitute_records_nothing(self) -> None:
+        """An ``Api`` subclass passed as ``_api_cls`` is still a substitute, so the app never asks it to record."""
+        with patch.object(Api, "record_writes_for") as record_writes_for:
+            app = make_app(_api_cls=_ApiSubclass)
+
+        assert isinstance(app.api, _ApiSubclass)
+        assert app.api._write_owner is None  # pyright: ignore[reportPrivateUsage]
         record_writes_for.assert_not_called()
 
 
