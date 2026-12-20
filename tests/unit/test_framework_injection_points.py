@@ -104,13 +104,13 @@ class TestAppApiSeam:
     @pytest.mark.parametrize("api_cls", [_ApiDouble, _ApiSubclass], ids=["resource-double", "api-subclass"])
     def test_substitute_is_a_child_and_records_nothing(self, api_cls: type[Resource]) -> None:
         """Any ``_api_cls``, an ``Api`` subclass included, becomes the api child and is asked to record nothing."""
-        with patch.object(Api, "record_writes_for") as record_writes_for:
-            app = make_app(_api_cls=api_cls)
+        app = make_app(_api_cls=api_cls)
 
         assert type(app.api) is api_cls
         assert app.api in app.children
         assert app.api.parent is app
-        record_writes_for.assert_not_called()
+        # The Resource double has no write owner at all; the Api subclass keeps the unset default.
+        assert getattr(app.api, "_write_owner", None) is None
 
 
 class TestHarnessSeedState:
