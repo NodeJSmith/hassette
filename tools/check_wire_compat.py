@@ -262,11 +262,11 @@ def run_oasdiff(base: Path, revision: Path, ignore_file: Path | None, label: str
 
 def describe_finding_location(finding: dict[str, Any]) -> str:
     """Return a finding's location prefix: ``METHOD /path`` for a paths-scoped finding, or
-    ``components`` for one that isn't (security, schema, webhook, and other non-path checks report
+    ``components`` for one that isn't (security, schema, and other non-path checks report
     no ``operation``/``path`` at all).
 
     ``section`` is the reliable discriminator: verified empirically for oasdiff 1.32.1 that a
-    components-scoped finding (e.g. ``webhook-removed``) omits the ``operation``/``path`` keys
+    components-scoped finding omits the ``operation``/``path`` keys
     entirely rather than leaving them empty, so checking their truthiness would raise ``KeyError``
     on the ones that omit them.
     """
