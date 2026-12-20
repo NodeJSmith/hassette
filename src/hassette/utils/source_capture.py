@@ -1,6 +1,7 @@
 """Utilities for capturing the source location and code of a registration call."""
 
 import ast
+import asyncio
 import builtins
 import functools
 import inspect
@@ -225,7 +226,7 @@ def capture_registration_source(
         - ``registration_source`` is the source snippet of the Call node, or
           ``None`` if unavailable.
     """
-    if (captured := CALLER_REGISTRATION_SOURCE.get()) is not None:
+    if (captured := CALLER_REGISTRATION_SOURCE.get()) is not None and not in_task():
         return captured
     filename, lineno = find_caller_frame(frames_to_skip=frames_to_skip, limit=limit)
     source_location = f"{filename}:{lineno}"
@@ -236,3 +237,15 @@ def capture_registration_source(
 
     registration_source = find_call_source(filename, lineno)
     return (source_location, registration_source)
+
+
+def in_task() -> bool:
+    """Whether the caller runs inside an asyncio task.
+
+    ``CALLER_REGISTRATION_SOURCE`` belongs to the loop callback a thread hop runs, which is never a task. A task
+    spawned during that callback inherits the variable, but registrations made from it have their own call site.
+    """
+    try:
+        return asyncio.current_task() is not None
+    except RuntimeError:  # no running loop on this thread
+        return False

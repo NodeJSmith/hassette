@@ -312,7 +312,11 @@ class TaskBucket(Resource):
                 fut.cancel()
 
     def run_callback_sync(
-        self, fn: Callable[[], R], timeout_seconds: int | float | FalseySentinel | None = NOT_PROVIDED
+        self,
+        fn: Callable[[], R],
+        timeout_seconds: int | float | FalseySentinel | None = NOT_PROVIDED,
+        *,
+        capture_source: bool = True,
     ) -> R:
         """Call a synchronous, loop-affine function on the event loop from a worker thread, and return its result.
 
@@ -326,6 +330,8 @@ class TaskBucket(Resource):
             fn: The zero-argument callable to run on the loop.
             timeout_seconds: As for ``run_sync``. A call the loop hasn't started when the timeout expires is
                 withdrawn and never runs; one it has started runs to completion, since it can't be interrupted.
+            capture_source: Capture the caller's registration source. ``False`` for calls that register nothing
+                (removals), which skips the stack walk.
 
         Returns:
             The callable's return value.
@@ -349,7 +355,7 @@ class TaskBucket(Resource):
                 fut.set_exception(exc)
                 raise
 
-        token = CALLER_REGISTRATION_SOURCE.set(capture_registration_source())
+        token = CALLER_REGISTRATION_SOURCE.set(capture_registration_source() if capture_source else None)
         try:
             self.hassette.loop.call_soon_threadsafe(call)
         finally:

@@ -385,7 +385,7 @@ class Bus(Resource):
         thread and waits there, since releasing the guard cancels tasks and resolves futures.
         """
         if not self.task_bucket.in_loop_thread():
-            self.task_bucket.run_callback_sync(lambda: self.remove_listener(listener))
+            self.task_bucket.run_callback_sync(lambda: self.remove_listener(listener), capture_source=False)
             return
         natural_key = self._listener_natural_key(listener)
         current = self._registered_listeners.get(natural_key)
@@ -403,7 +403,7 @@ class Bus(Resource):
     def remove_all_listeners(self) -> None:
         """Remove all listeners owned by this bus's owner. Safe from any thread, as ``remove_listener``."""
         if not self.task_bucket.in_loop_thread():
-            self.task_bucket.run_callback_sync(self.remove_all_listeners)
+            self.task_bucket.run_callback_sync(self.remove_all_listeners, capture_source=False)
             return
         # Pre-clear is load-bearing: it must run before remove_listeners_by_owner so _on_listener_removed's identity
         # check (_registered_listeners.get(natural_key) is listener) fails and no removed_at write is queued on clean

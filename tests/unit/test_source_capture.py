@@ -1,12 +1,15 @@
 """Unit tests for capture_registration_source in hassette.utils.source_capture."""
 
 import ast
+import asyncio
 import os
 import types
 from pathlib import Path
 from unittest.mock import patch
 
-from hassette.utils.source_capture import capture_registration_source, find_call_source
+from hassette.utils.source_capture import CALLER_REGISTRATION_SOURCE, capture_registration_source, find_call_source
+
+HOPPED_SOURCE = ("worker.py:1", "self.bus.sync.on(...)")
 
 
 def test_capture_from_real_call() -> None:
@@ -18,6 +21,30 @@ def test_capture_from_real_call() -> None:
     # Called from a real .py file, so AST parsing should succeed
     assert registration_source is not None
     assert "capture_registration_source" in registration_source
+
+
+def test_hopped_source_is_returned_outside_a_task() -> None:
+    """A thread hop's loop callback, which runs outside any task, gets the source captured on the worker thread."""
+    token = CALLER_REGISTRATION_SOURCE.set(HOPPED_SOURCE)
+    try:
+        assert capture_registration_source() == HOPPED_SOURCE
+    finally:
+        CALLER_REGISTRATION_SOURCE.reset(token)
+
+
+async def test_task_spawned_during_a_hop_captures_its_own_call_site() -> None:
+    """A task inherits the hop's captured source, but a registration made from it records its own line."""
+    token = CALLER_REGISTRATION_SOURCE.set(HOPPED_SOURCE)
+    try:
+        source_location, _ = await asyncio.create_task(capture_in_task())
+    finally:
+        CALLER_REGISTRATION_SOURCE.reset(token)
+
+    assert source_location.startswith(__file__)
+
+
+async def capture_in_task() -> tuple[str, str | None]:
+    return capture_registration_source()
 
 
 def test_cache_reuse() -> None:

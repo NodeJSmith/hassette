@@ -320,7 +320,7 @@ class Scheduler(Resource):
             ValueError: If the job belongs to a different scheduler instance.
         """
         if not self.task_bucket.in_loop_thread():
-            self.task_bucket.run_callback_sync(lambda: self.remove_job(job))
+            self.task_bucket.run_callback_sync(lambda: self.remove_job(job), capture_source=False)
             return
         if job._dequeued:
             return  # idempotent — already removed
@@ -340,7 +340,7 @@ class Scheduler(Resource):
         manual jobs that never have a heap entry. Safe from any thread, as ``remove_job``.
         """
         if not self.task_bucket.in_loop_thread():
-            self.task_bucket.run_callback_sync(self.remove_all_jobs)
+            self.task_bucket.run_callback_sync(self.remove_all_jobs, capture_source=False)
             return
         jobs = list(self._jobs_by_name.values())
         self._jobs_by_name.clear()
