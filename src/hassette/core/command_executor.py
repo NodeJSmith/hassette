@@ -5,7 +5,7 @@ import contextlib
 import time
 import traceback
 import typing
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from contextvars import Token
 from dataclasses import asdict, fields
 from typing import ClassVar
@@ -20,11 +20,13 @@ from hassette.context import CURRENT_EXECUTION_ID
 from hassette.core import execution_pipeline, execution_record_builder
 from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.database_service import DatabaseService
+from hassette.core.database_write_queue import build_queue_unavailable_error
 from hassette.core.execution_context import ExecutionContext, ExecutionMarker
 from hassette.core.execution_pipeline import RetryableBatch, count_flush_timeout_drops
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.loop_watchdog import WatchdogEvent
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
+from hassette.core.registration_ids import RegistrationIds
 from hassette.core.sync_executor import SYNC_WORKER_HANDLE
 from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.error_context import ErrorContext
@@ -63,6 +65,9 @@ class CommandExecutor(Service):
     shutdown_hook_timeout_applies: ClassVar[bool] = False
     """A foundation service: the root's foundation stage bounds its shutdown, so its final flush runs after every
     submitter has stopped."""
+
+    registration_ids: RegistrationIds
+    """Ids of listener and job rows, known before their rows are written (loaded in ``on_initialize``)."""
 
     _write_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
     """Bounded queue of execution records pending DB persistence."""
@@ -113,6 +118,7 @@ class CommandExecutor(Service):
     def __init__(self, hassette: "Hassette", *, parent: "Resource | None" = None) -> None:
         super().__init__(hassette, parent=parent)
         self._write_queue = asyncio.Queue(maxsize=hassette.config.database.telemetry_write_queue_max)
+        self.registration_ids = RegistrationIds(hassette.pipeline_counters)
         self._dropped_overflow = 0
         self._dropped_exhausted = 0
         self._dropped_shutdown = 0
@@ -142,6 +148,10 @@ class CommandExecutor(Service):
     def config_log_level(self) -> LogLevel:
         """Log level for this service, read from ``logging.command_executor`` in the config."""
         return self.hassette.config.logging.command_executor
+
+    async def on_initialize(self) -> None:
+        """Load the stored registration ids, so registrations know their row ids before their rows are written."""
+        await self.registration_ids.load(self.hassette.database_service.read_db)
 
     async def serve(self) -> None:
         """Drain the write queue in batches until shutdown, then flush remaining records.
@@ -540,29 +550,71 @@ class CommandExecutor(Service):
                 note = f"raised by an error handler ({label})"
             self.hassette.report_failure(owner, exc, note=note)
 
-    async def register_listener(self, registration: ListenerRegistration) -> int:
-        """Insert a listener registration into the listeners table.
+    def register_listener(self, registration: ListenerRegistration) -> int | None:
+        """Return the listeners row id for ``registration`` and queue its upsert, without waiting for the write.
 
-        Args:
-            registration: The listener registration data.
-
-        Returns:
-            The row ID of the inserted row.
-        """
-        listener_id = await self.hassette.database_service.submit(self.repository.register_listener(registration))
-        return listener_id
-
-    async def register_job(self, registration: ScheduledJobRegistration) -> int:
-        """Insert a scheduled job registration into the scheduled_jobs table.
-
-        Args:
-            registration: The scheduled job registration data.
+        The write keeps its place in issue order and is never dropped (``DatabaseService.enqueue_never_drop``).
+        A write that fails on the worker is reported once, naming the listener; the listener keeps its id.
 
         Returns:
-            The row ID of the inserted row.
+            The row id, or ``None`` when the write queue isn't up. Then no id is allocated and the missing write is
+            reported once.
         """
-        job_id = await self.hassette.database_service.submit(self.repository.register_job(registration))
-        return job_id
+        if not self.write_queue_open(f"listener {registration.name!r} of {registration.app_key}"):
+            return None
+        row_id = self.registration_ids.listener_id(registration)
+        self.queue_row_write(
+            self.repository.register_listener(registration, row_id),
+            f"listener {registration.name!r} of {registration.app_key} (id={row_id})",
+        )
+        return row_id
+
+    def register_job(self, registration: ScheduledJobRegistration) -> int | None:
+        """Return the scheduled_jobs row id for ``registration`` and queue its upsert; see ``register_listener``."""
+        if not self.write_queue_open(f"job {registration.job_name!r} of {registration.app_key}"):
+            return None
+        row_id = self.registration_ids.job_id(registration)
+        self.queue_row_write(
+            self.repository.register_job(registration, row_id),
+            f"job {registration.job_name!r} of {registration.app_key} (id={row_id})",
+        )
+        return row_id
+
+    def mark_listener_cancelled(self, db_id: int) -> None:
+        """Queue setting ``removed_at`` on the listeners row, in issue order; see ``register_listener``.
+
+        With no write queue the removal still stands in memory; the skipped write is reported once.
+        """
+        if self.write_queue_open(f"removal of listener id={db_id}"):
+            self.queue_row_write(self.repository.mark_listener_cancelled(db_id), f"removal of listener id={db_id}")
+
+    def mark_job_removed(self, db_id: int) -> None:
+        """Queue setting ``removed_at`` on the scheduled_jobs row, in issue order; see ``mark_listener_cancelled``."""
+        if self.write_queue_open(f"removal of job id={db_id}"):
+            self.queue_row_write(self.repository.mark_job_removed(db_id), f"removal of job id={db_id}")
+
+    def write_queue_open(self, what: str) -> bool:
+        """Whether ``hassette.db``'s write queue takes writes; when it doesn't, report the skipped row write once."""
+        write_queue = self.hassette.database_service.write_queue
+        if write_queue.is_open:
+            return True
+        self.hassette.report_failure(
+            self,
+            build_queue_unavailable_error(write_queue, "enqueue_never_drop"),
+            note=f"the row write for {what} had no write queue; it was skipped",
+        )
+        return False
+
+    def queue_row_write(self, write: "Coroutine[typing.Any, typing.Any, None]", what: str) -> None:
+        """Queue a registration-row write that is never dropped, reporting a failure with ``what`` in the note."""
+
+        async def write_or_report() -> None:
+            try:
+                await write
+            except Exception as exc:  # broad: any write failure is reported once and the registration stands
+                self.hassette.report_failure(self, exc, note=f"the row write for {what} failed")
+
+        self.hassette.database_service.enqueue_never_drop(write_or_report())
 
     async def upsert_app_manifest(self, manifest: "AppManifest") -> int:
         """Upsert an app manifest into the app_manifests table.
@@ -579,16 +631,6 @@ class CommandExecutor(Service):
         """
         manifest_id = await self.hassette.database_service.submit(self.repository.upsert_app_manifest(manifest))
         return manifest_id
-
-    async def mark_job_removed(self, db_id: int) -> None:
-        """Set ``removed_at`` on the scheduled_jobs row to persist durable removal state.
-
-        Delegates to ``TelemetryRepository.mark_job_removed`` via ``DatabaseService.submit``.
-
-        Args:
-            db_id: The ``id`` of the ``scheduled_jobs`` row to mark as removed.
-        """
-        await self.hassette.database_service.submit(self.repository.mark_job_removed(db_id))
 
     async def mark_job_status(
         self,
@@ -625,16 +667,6 @@ class CommandExecutor(Service):
             live_job_ids: ``id`` of every job registered this session. Empty clears every row.
         """
         await self.hassette.database_service.submit(self.repository.clear_stale_job_timing(live_job_ids))
-
-    async def mark_listener_cancelled(self, db_id: int) -> None:
-        """Set ``removed_at`` on the listeners row to persist durable removal state.
-
-        Delegates to ``TelemetryRepository.mark_listener_cancelled`` via ``DatabaseService.submit``.
-
-        Args:
-            db_id: The ``id`` of the ``listeners`` row to mark as removed.
-        """
-        await self.hassette.database_service.submit(self.repository.mark_listener_cancelled(db_id))
 
     async def reconcile_registrations(
         self,

@@ -10,10 +10,10 @@ from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.registration import ScheduledJobRegistration
+from hassette.core.registration_ids import job_key
 from hassette.core.scheduler_dispatch import SchedulerDispatchMixin
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.exceptions import JobRemovedError, SchedulerStoppedError
-from hassette.execution_mode import release_and_drain
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
@@ -104,12 +104,11 @@ class SchedulerService(SchedulerDispatchMixin, Service):
                 self.logger.debug("Scheduler exiting")
                 return
 
-            # Invariant: nothing here suspends between popping the heap and creating the sleep task. The queue
-            # lock is never held across a suspension (every locked section in job_queue.py is synchronous), so
-            # acquiring it doesn't suspend either. A due job is therefore always either on the heap or a pending
-            # dispatch in this service's bucket, and a kick() can only land while serve() waits on its sleep task.
+            # Invariant: nothing here suspends between popping the heap and creating the sleep task. A due job is
+            # therefore always either on the heap or a pending dispatch in this service's bucket, and a kick() can
+            # only land while serve() waits on its sleep task.
             # HassetteHarness's settle check (has_due_job + pending_work) relies on this.
-            due_jobs, next_run_time = await self._job_queue.pop_due_and_peek_next(self.hassette.clock.now())
+            due_jobs, next_run_time = self._job_queue.pop_due_and_peek_next(self.hassette.clock.now())
 
             for job in due_jobs:
                 self.task_bucket.spawn(self.dispatch_and_log(job), name="scheduler:dispatch_scheduled_job")
@@ -134,7 +133,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
     def pending_work(self) -> list[asyncio.Task[object]]:
         """Pending tasks in this service's bucket other than ``serve()`` and its sleep.
 
-        That is dispatches, plus guard releases, removals and manual triggers spawned here. The sleep task is
+        That is dispatches, plus manual triggers spawned here. The sleep task is
         excluded because the loop's task factory adds tasks made with ``asyncio.create_task`` to the bucket too.
         """
         return [
@@ -170,23 +169,33 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             sleep_task.result()
             self.logger.debug("Scheduler woke up at its next run time")
 
-    async def add_job(self, job: "Job") -> None:
-        """Register the job: persist it, add it to the live registry, then enqueue if due.
+    def add_job(self, job: "Job", registration: ScheduledJobRegistration) -> None:
+        """Register the job synchronously: assign its db_id, add it to the live registry, then enqueue if due.
 
-        Three steps, in order:
+        ``registration`` is ``build_registration(job)``, built by the caller before it changed any state.
 
-        1. Persist the registration and assign ``db_id`` — awaited inline, so ``job.db_id``
-           is set before this method returns. This eliminates the window where a job fires
-           with ``db_id=None``.
+        1. Assign ``db_id`` and queue the row's upsert in issue order (``CommandExecutor.register_job``).
+           ``db_id`` stays ``None`` only when the database isn't running.
         2. Add the job to ``_jobs_by_id`` — the service-level live registry, independent of
            heap membership.
         3. Enqueue only when ``job.schedule_status is ScheduleStatus.SCHEDULED``. A waiting,
            completed, or manual-only job is registered and addressable but never touches the
            heap — ``_ScheduledJobQueue.add()`` rejects any other status.
+        """
+        db_id = self._executor.register_job(registration)
+        if db_id is not None:
+            job.mark_registered(db_id)
+            self._jobs_by_id[db_id] = job
+        if job.schedule_status is ScheduleStatus.SCHEDULED:
+            self.enqueue_job(job)
 
-        Trigger type dispatch uses the TriggerProtocol methods exclusively.
-        Non-protocol triggers are rejected synchronously by ``Scheduler.schedule()``
-        before reaching this path.
+    def build_registration(self, job: "Job") -> ScheduledJobRegistration:
+        """Build the ``ScheduledJobRegistration`` for ``job``.
+
+        Runs user-extensible trigger and predicate descriptions (``trigger_detail()``, ``trigger_label()``,
+        ``summarize()``) and checks the stored instance name, so it raises before a registration changes any state.
+        Trigger type dispatch uses the TriggerProtocol methods exclusively; non-protocol triggers are rejected by
+        ``Scheduler.schedule()`` before reaching this path.
         """
         source_location = job.source_location
         registration_source: str | None = job.registration_source or None
@@ -212,7 +221,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             else:
                 human_description = callable_stable_name(job.predicate)
 
-        reg = ScheduledJobRegistration(
+        registration = ScheduledJobRegistration(
             app_key=job.app_key,
             instance_name=job.instance_name,
             job_name=job.name,
@@ -235,14 +244,9 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             fire_at=job.fire_at.timestamp() if job.fire_at is not None else None,
             jitter=job.jitter,
         )
-        job.mark_registered(await self._executor.register_job(reg))
-        # db_id can stay None here — a degraded registration write (or a test double)
-        # returns no row id. Such a job is never registry-addressable, but scheduling
-        # still proceeds unchanged: enqueue is driven by schedule_status alone.
-        if job.db_id is not None:
-            self._jobs_by_id[job.db_id] = job
-        if job.schedule_status is ScheduleStatus.SCHEDULED:
-            await self.enqueue_job(job)
+        # The stored key is what CommandExecutor allocates the id under; computing it here raises early.
+        job_key(registration)
+        return registration
 
     async def get_all_jobs(self) -> list["Job"]:
         """Return all live registered jobs across all apps.
@@ -283,17 +287,14 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         Removes ``job`` from the live registry (``_jobs_by_id``, identity-checked via
         ``deregister_job``) first, so no concurrent ``submit_job()`` call can be accepted
         once this returns. Then marks the private ``_dequeued`` flag, removes any heap
-        occurrence via ``_ScheduledJobQueue.remove_item_sync`` (no lock), kicks the
+        occurrence via ``_ScheduledJobQueue.remove_job``, kicks the
         scheduler when the job was actually heap-resident, and notifies the job's owning
         ``Scheduler`` (``Job.notify_removed``) whether or not the job was on the heap
         (waiting, completed, manual, or already popped by the serve loop) — to prevent dict
         leaks in ``Scheduler._jobs_by_name``/``_jobs_by_group``.
 
-        Every step here runs to completion with no ``await`` point, which is required so
-        callers with no way to await a removal (``dequeue_job()``'s synchronous entry
-        point, used by ``Job.remove()``/``Scheduler.remove_job()``) still get the
-        no-new-submission and index-cleanup guarantees synchronously, before this method
-        returns.
+        Every step here runs to completion with no ``await`` point, so a removal's
+        no-new-submission and index-cleanup guarantees hold before it returns.
 
         Args:
             job: The job to remove from live state.
@@ -302,12 +303,9 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             True if the job was found and removed from the heap, False otherwise.
         """
         self.deregister_job(job)
-        removed_from_heap = self._job_queue.remove_item_sync(job)
+        removed_from_heap = self._job_queue.remove_job(job)
         if removed_from_heap:
-            self.logger.debug("Dequeued job: %s", job)
             self.kick()
-        else:
-            self.logger.debug("Job not in heap (already popped by serve loop, or never enqueued): %s", job)
         # Set _dequeued unconditionally — even when the job was already popped
         # from the heap by the serve loop. This prevents the dispatch race
         # (guard in dispatch_and_log) and makes removal idempotent.
@@ -315,94 +313,49 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         job.notify_removed()
         return removed_from_heap
 
-    async def _finish_removal(self, job: "Job", *, detach_self: bool = False) -> None:
-        """Async tail of the unified removal operation: guard release, drain, persistence.
+    def remove_job(self, job: "Job") -> bool:
+        """The unified removal operation: live state, guard release, and ``removed_at``, all at the call.
 
-        Releases ``job``'s ``ExecutionModeGuard`` — cancels an active ``single``/
-        ``restart`` invocation, drains a queued ``queued``-mode factory (so a dispatch task
-        parked on ``await done`` unwinds instead of hanging — see
-        ``run_through_guard``/``drain_pending_done``); a no-op for ``parallel``, whose guard
-        tracks no invocation. With ``detach_self`` (``if_exists="replace"``), an invocation removing
-        its own job from its callback is left to finish rather than cancelled — see
-        ``ExecutionModeGuard.release``. Then persists ``removed_at`` when the job was ever assigned a
-        ``db_id`` — no-op for a job whose registration never reached persistence.
+        Used by ``Scheduler.remove_job()``/``remove_group()`` and ``Job.remove()``. Removes the job from the
+        registry, heap and its scheduler's indexes, then releases its ``ExecutionModeGuard`` — cancelling an active
+        ``single``/``restart`` invocation, even one that is removing its own job, and dropping queued triggers so
+        parked dispatch tasks unwind (a no-op for ``parallel``, whose guard tracks no invocation). Then queues the
+        row's ``removed_at`` write in issue order when the job has a ``db_id``.
+
+        Not to be confused with ``_ScheduledJobQueue.remove_job``, which only touches the heap.
 
         Args:
-            job: The job whose guard/pending futures/persistence should be finalized.
-            detach_self: Detach rather than cancel the job's invocation when the removal runs
-                from that invocation's own callback.
+            job: The job to remove.
+
+        Returns:
+            True if the job was found and removed from the heap, False otherwise.
         """
-        await release_and_drain(job.guard, job.pending_done, detach_self=detach_self)
+        removed_from_heap = self._remove_from_live_state(job)
+        job.guard.release(job.pending_done)
         if job.db_id is not None:
-            await self.mark_job_removed(job.db_id)
-
-    def dequeue_job(self, job: "Job") -> bool:
-        """Synchronous entry point for the unified removal operation.
-
-        Used by ``Scheduler.remove_job()``/``remove_group()`` — the public, non-awaited
-        removal API — which has no way to await the guard-release/persistence tail. Runs
-        ``_remove_from_live_state()`` inline (registry, heap, ``_dequeued`` flag,
-        callbacks) and spawns ``_finish_removal()`` as a fire-and-forget task on this
-        service's own ``task_bucket`` so the guard release and ``removed_at`` write survive
-        the caller's own shutdown/cancellation window.
-
-        Once this service's task-cancel stage has finished (``TaskBucket.shutdown_stage_finished``),
-        the service has stopped and the tail is skipped with a debug log: the guard is left
-        unreleased and ``removed_at`` is never persisted for this job. Live state removal still
-        happens either way.
-
-        Args:
-            job: The job to remove.
-
-        Returns:
-            True if the job was found and removed from the heap, False otherwise.
-        """
-        removed_from_heap = self._remove_from_live_state(job)
-        if self.task_bucket.shutdown_stage_finished:
-            # Both the guard release and the removed_at write are skipped: the stopped service's
-            # stage already cancelled the guard's work, and its process normally exits soon after.
-            self.logger.debug("Scheduler has stopped, skipping guard release for job %r", job.name)
-            return removed_from_heap
-        self.task_bucket.spawn(self._finish_removal(job), name="scheduler:guard_release")
+            self.mark_job_removed(job.db_id)
         return removed_from_heap
 
-    async def remove_job(self, job: "Job", *, detach_self: bool = False) -> bool:
-        """Awaited entry point for the unified removal operation.
+    def remove_for_replace(self, job: "Job") -> None:
+        """Remove ``job`` because ``if_exists="replace"`` is registering another job under its name.
 
-        Used where the caller must observe the guard-release/persistence tail complete
-        before proceeding: destructive replacement (``if_exists="replace"``, which must
-        await the old job's ``removed_at`` write landing before issuing the new
-        registration's upsert against the same natural-key row — see
-        ``Scheduler._add_job()``) and registration rollback (the ``except`` path in ``Scheduler._add_job()``).
-        Owner cleanup (``remove_jobs()``) runs the same steps across all its jobs one step at a time:
-        every live-state removal, then every guard release, then every ``removed_at`` write.
-
-        Not to be confused with ``_ScheduledJobQueue.remove_job``, which only touches the
-        heap under its own lock.
-
-        Args:
-            job: The job to remove.
-            detach_self: Passed by destructive replacement so a job replacing itself from its own
-                callback keeps running — see ``_finish_removal``.
-
-        Returns:
-            True if the job was found and removed from the heap, False otherwise.
+        Like ``remove_job``, except that an invocation replacing its own job keeps running (#2650,
+        ``ExecutionModeGuard.release_keeping_caller``), and no ``removed_at`` is written: the replacement's upsert
+        claims the same row.
         """
-        removed_from_heap = self._remove_from_live_state(job)
-        await self._finish_removal(job, detach_self=detach_self)
-        return removed_from_heap
+        self._remove_from_live_state(job)
+        job.guard.release_keeping_caller(job.pending_done)
 
-    async def mark_job_removed(self, db_id: int) -> None:
-        """Persist durable removal state for a job registration.
+    def mark_job_removed(self, db_id: int) -> None:
+        """Queue the ``removed_at`` write for a job's row; see ``CommandExecutor.mark_job_removed``.
 
-        Delegates to ``CommandExecutor.mark_job_removed``, which sets the ``removed_at``
-        column — this method's name reflects the removal terminology used by the public
-        API (``Job.remove()``, ``Scheduler.remove_job()``). No-op when ``db_id`` is None.
+        The name reflects the removal terminology used by the public API (``Job.remove()``,
+        ``Scheduler.remove_job()``).
 
         Args:
             db_id: The ``id`` of the ``scheduled_jobs`` row to mark as removed.
         """
-        await self._executor.mark_job_removed(db_id)
+        self._executor.mark_job_removed(db_id)
 
     def deregister_job(self, job: "Job") -> None:
         """Identity-checked removal of ``job`` from the live registry (``_jobs_by_id``).
@@ -419,7 +372,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         if job.db_id is not None and self._jobs_by_id.get(job.db_id) is job:
             del self._jobs_by_id[job.db_id]
 
-    def remove_jobs(self, jobs: "list[Job]") -> asyncio.Future[None]:
+    def remove_jobs(self, jobs: "list[Job]") -> None:
         """Remove exactly the given live jobs: heap, registry, guard, and persistence.
 
         Used by ``Scheduler.remove_all_jobs()`` for owner cleanup — the per-app ``Scheduler``
@@ -428,66 +381,18 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         of scanning the full registry by owner string, which would only reach heap-resident
         jobs.
 
-        Spawned on this service's own ``task_bucket`` (not the caller's) so the removal writes
-        survive the caller resource's own shutdown/cancellation window — the same reasoning as
-        ``remove_job()``'s ``mark_job_removed`` spawn.
-
-        Once this service's task-cancel stage has finished (``TaskBucket.shutdown_stage_finished``),
-        every job's live state is still removed inline (registry, heap, removal callbacks), the
-        guard-release/persistence tail is skipped exactly as ``dequeue_job()`` skips it, and an
-        already-completed future is returned so awaiting callers on the shutdown path
-        (``Scheduler.remove_all_jobs()``) proceed normally.
+        Every job leaves live state before any guard is released, so a guard release can't let
+        another of these jobs dispatch.
 
         Args:
             jobs: The jobs to remove.
-
-        Returns:
-            The spawned removal task, or an already-completed future once the service has stopped.
-            Callers should only await the result.
-        """
-        if not self.task_bucket.shutdown_stage_finished:
-            return self.task_bucket.spawn(self._remove_jobs(jobs), name="scheduler:remove_jobs")
-        # Same skipped tail as dequeue_job(): guards stay unreleased and removed_at is never persisted.
-        self.logger.debug("Scheduler has stopped, removing %d job(s) from live state only", len(jobs))
-        for job in jobs:
-            self._remove_from_live_state(job)
-        # Constructing a future and resolving it before anything is attached schedules no
-        # loop callbacks, so this is safe from a worker-thread caller (SyncScheduler).
-        done: asyncio.Future[None] = self.hassette.loop.create_future()
-        done.set_result(None)
-        return done
-
-    async def _remove_jobs(self, jobs: "list[Job]") -> None:
-        """Async body for ``remove_jobs()``.
-
-        Runs the unified removal operation (see ``remove_job()``) in three passes: every job leaves
-        live state, then every job's guard is released, then each ``removed_at`` is persisted. A
-        step that raises is logged and the rest still run, and no invocation waits behind a
-        persistence write, so a failed or stalled write (cancelled by the caller's shutdown-hook
-        timeout) can't leave the remaining jobs dispatchable or their invocations running.
-
-        Raises:
-            ExceptionGroup: After every job was handled, when any step raised.
         """
         for job in jobs:
             self._remove_from_live_state(job)
-        failures: list[Exception] = []
         for job in jobs:
-            try:
-                await release_and_drain(job.guard, job.pending_done)
-            except Exception as exc:
-                self.logger.exception("Failed to release the guard of removed job '%s'", job.name)
-                failures.append(exc)
-        for job in jobs:
-            if job.db_id is None:
-                continue
-            try:
-                await self.mark_job_removed(job.db_id)
-            except Exception as exc:
-                self.logger.exception("Failed to persist removal of job '%s' (db_id=%s)", job.name, job.db_id)
-                failures.append(exc)
-        if failures:
-            raise ExceptionGroup("job removal tail failed", failures)
+            job.guard.release(job.pending_done)
+            if job.db_id is not None:
+                self.mark_job_removed(job.db_id)
 
     def submit_job(self, job: "Job") -> None:
         """Submit one manual invocation of ``job``. Fire-and-observe: returns immediately.

@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 DEQUEUE_TIMEOUT_SECONDS = 0.2
 
 # logging.captureWarnings(True) routes warnings.warn(...) calls (e.g.
-# HassetteForgottenAwaitWarning) to this logger. It must stay wired to the same handlers
+# HassetteBlockingIOWarning) to this logger. It must stay wired to the same handlers
 # as HASSETTE_LOGGER_NAME — see enable_basic_logging() below and LoggingService in
 # logging_service.py, which keep both loggers in sync through both phases of the logging model.
 PY_WARNINGS_LOGGER_NAME = "py.warnings"
@@ -705,13 +705,13 @@ def enable_basic_logging(
 
     # Capture warnings.warn(...) and friends messages in logs. Route "py.warnings" through
     # the same handler as "hassette" — otherwise captured warnings (e.g.
-    # HassetteForgottenAwaitWarning) reach a logger with no handlers of its own and, via
+    # HassetteBlockingIOWarning) reach a logger with no handlers of its own and, via
     # propagation to root's unformatted lastResort handler, bypass the console formatter
     # and never reach the capture/persistence pipeline. Fixed at WARNING rather than
     # log_level: captureWarnings always emits at WARNING, so that's the only threshold
     # that has any effect, and this must stay independent of log_level so raising
-    # log_level to reduce noise can't silently suppress HassetteForgottenAwaitWarning too —
-    # ForgottenAwaitBehavior.IGNORE is the intended lever for that.
+    # log_level to reduce noise can't silently suppress HassetteBlockingIOWarning too —
+    # BlockingIOBehavior.IGNORE is the intended lever for that.
     # LoggingService.on_initialize()/on_shutdown() (Phase 2) mirror this same wiring for
     # the async pipeline. _showwarning then replaces stdlib's capture hook so each record carries
     # the warning's category and source file for LogIdentityFilter. It must run after

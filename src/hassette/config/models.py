@@ -297,7 +297,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
         ``"hassette"`` and ``"py.warnings"`` are reset and wired by
         ``enable_basic_logging()``/``LoggingService`` regardless of this setting. ``py.warnings``
         in particular is fixed at ``WARNING`` independent of ``log_level`` so that
-        ``HassetteForgottenAwaitWarning`` capture can't be silently disabled by raising
+        ``HassetteBlockingIOWarning`` capture can't be silently disabled by raising
         ``log_level`` — letting it back in through ``extra_loggers`` would reintroduce exactly
         that footgun.
         """

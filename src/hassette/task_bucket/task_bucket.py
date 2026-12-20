@@ -310,6 +310,43 @@ class TaskBucket(Resource):
             if fut is not None and not fut.done():
                 fut.cancel()
 
+    def run_callback_sync(
+        self, fn: Callable[[], R], timeout_seconds: int | float | FalseySentinel | None = NOT_PROVIDED
+    ) -> R:
+        """Call a synchronous, loop-affine function on the event loop from a worker thread, and return its result.
+
+        The ``run_sync`` sibling for a plain callable, such as a registration method
+        (``lambda: bus.on_state_change(...)``), in Home Assistant's ``run_callback_threadsafe`` shape. The call
+        runs in the calling thread's context, so ``CURRENT_INVOCATION`` reaches it.
+
+        Args:
+            fn: The zero-argument callable to run on the loop.
+            timeout_seconds: As for ``run_sync``. A call the loop hasn't started when the timeout expires is
+                withdrawn and never runs; one it has started runs to completion, since it can't be interrupted.
+
+        Returns:
+            The callable's return value.
+        """
+        if isinstance(timeout_seconds, FalseySentinel):
+            timeout_seconds = self.hassette.config.lifecycle.run_sync_timeout_seconds
+        guard_not_in_event_loop(getattr(fn, "__qualname__", None) or repr(fn))
+
+        fut: Future[R] = Future()
+
+        def call() -> None:
+            if not fut.set_running_or_notify_cancel():
+                return
+            try:
+                fut.set_result(fn())
+            except BaseException as exc:  # broad: delivered to the waiting thread, which re-raises it
+                fut.set_exception(exc)
+
+        self.hassette.loop.call_soon_threadsafe(call)
+        try:
+            return fut.result(timeout=timeout_seconds)
+        finally:
+            fut.cancel()
+
     async def run_on_loop_thread(self, fn: Callable[..., R], *args: Any, **kwargs: Any) -> R:
         """Run a synchronous function on the main event loop thread.
 

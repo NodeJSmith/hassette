@@ -189,9 +189,19 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         """Queue ``coro`` as a fire-and-forget write to ``hassette.db``; see ``WriteQueue.enqueue()``.
 
         Returns:
-            True if enqueued, False if dropped due to a full queue or a waiting ``submit()``.
+            True if enqueued, False if dropped due to a full queue.
         """
         return self.write_queue.enqueue(coro)
+
+    def enqueue_never_drop(self, coro: Coroutine[Any, Any, Any]) -> None:
+        """Queue ``coro`` as an unawaited, never-dropped write to ``hassette.db``, in issue order.
+
+        See ``WriteQueue.enqueue_never_drop()``.
+
+        Raises:
+            WriteQueueUnavailableError: Called before ``on_initialize()`` or after shutdown.
+        """
+        self.write_queue.enqueue_never_drop(coro)
 
     def enqueue_if_ready(self, make_coro: Callable[[], Coroutine[Any, Any, Any]]) -> bool:
         """Enqueue ``make_coro()`` if the database and write queue are up; False if dropped.

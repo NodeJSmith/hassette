@@ -12,7 +12,6 @@ from typing import Any, Literal
 from whenever import ZonedDateTime
 
 from hassette.resources.base import Resource
-from hassette.scheduler.classes import Job
 from hassette.types.types import IfExistsPolicy
 
 if typing.TYPE_CHECKING:
@@ -21,6 +20,7 @@ if typing.TYPE_CHECKING:
     from hassette_wire import ExecutionMode
 
     from hassette import Scheduler
+    from hassette.scheduler.classes import Job
     from hassette.types import JobCallable
     from hassette.types.types import SchedulerErrorHandlerType, SchedulerPredicate
 
@@ -54,10 +54,10 @@ class SchedulerSyncConvenience(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> Job:
+    ) -> "Job":
         """Schedule a job to run after a fixed delay (one-shot).
 
-        Scheduling completes before the call returns, so ``job.db_id`` is set.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -79,8 +79,8 @@ class SchedulerSyncConvenience(Resource):
         Returns:
             The scheduled job.
         """
-        return self.task_bucket.run_sync(
-            self._scheduler.run_in(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._scheduler.run_in(
                 func,
                 delay,
                 minutes=minutes,
@@ -116,11 +116,10 @@ class SchedulerSyncConvenience(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> Job:
+    ) -> "Job":
         """Schedule a job to run once at a specific wall-clock time (one-shot).
 
-        Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -151,8 +150,8 @@ class SchedulerSyncConvenience(Resource):
         Returns:
             The scheduled job.
         """
-        return self.task_bucket.run_sync(
-            self._scheduler.run_once(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._scheduler.run_once(
                 func,
                 at,
                 name=name,
@@ -188,11 +187,10 @@ class SchedulerSyncConvenience(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> Job:
+    ) -> "Job":
         """Schedule a job to run at a fixed interval.
 
-        Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -219,8 +217,8 @@ class SchedulerSyncConvenience(Resource):
         Returns:
             The scheduled job.
         """
-        return self.task_bucket.run_sync(
-            self._scheduler.run_every(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._scheduler.run_every(
                 func,
                 hours,
                 minutes,
@@ -255,11 +253,10 @@ class SchedulerSyncConvenience(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> Job:
+    ) -> "Job":
         """Schedule a job to run every N minutes.
 
-        Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -284,8 +281,8 @@ class SchedulerSyncConvenience(Resource):
         Returns:
             The scheduled job.
         """
-        return self.task_bucket.run_sync(
-            self._scheduler.run_minutely(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._scheduler.run_minutely(
                 func,
                 minutes,
                 name=name,
@@ -318,11 +315,10 @@ class SchedulerSyncConvenience(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> Job:
+    ) -> "Job":
         """Schedule a job to run every N hours.
 
-        Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -347,8 +343,8 @@ class SchedulerSyncConvenience(Resource):
         Returns:
             The scheduled job.
         """
-        return self.task_bucket.run_sync(
-            self._scheduler.run_hourly(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._scheduler.run_hourly(
                 func,
                 hours,
                 name=name,
@@ -381,11 +377,10 @@ class SchedulerSyncConvenience(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> Job:
+    ) -> "Job":
         """Schedule a job to run once per day at a fixed wall-clock time.
 
-        Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Uses a cron-based trigger internally to ensure DST-correct, wall-clock-aligned
         scheduling. This avoids the 24-hour drift bug of interval-based daily scheduling.
@@ -413,8 +408,8 @@ class SchedulerSyncConvenience(Resource):
         Returns:
             The scheduled job.
         """
-        return self.task_bucket.run_sync(
-            self._scheduler.run_daily(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._scheduler.run_daily(
                 func,
                 at,
                 name=name,
@@ -447,11 +442,10 @@ class SchedulerSyncConvenience(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> Job:
+    ) -> "Job":
         """Schedule a job using a cron expression.
 
-        Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Accepts both 5-field (standard Unix cron: ``minute hour dom month dow``)
         and 6-field expressions (seconds appended as a 6th field per croniter
@@ -483,8 +477,8 @@ class SchedulerSyncConvenience(Resource):
         Raises:
             ValueError: If the cron expression is syntactically invalid.
         """
-        return self.task_bucket.run_sync(
-            self._scheduler.run_cron(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._scheduler.run_cron(
                 func,
                 expression,
                 name=name,

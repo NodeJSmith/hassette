@@ -84,16 +84,14 @@ def resolve_blocking_io_behavior(owner: object) -> BlockingIOBehavior:
     suppressed so detection never crashes a handler.
 
     Note: the global path is two levels deep (``blocking_io.behavior``, a nested
-    config model) — unlike the flat ``forgotten_await_behavior`` that
-    ``await_guard.guard_await`` reads. The blocking-IO settings are grouped under
-    one nested model, so the global default lives on that model rather than at the
-    config root.
+    config model): the blocking-IO settings are grouped under one nested model, so the
+    global default lives on that model rather than at the config root.
 
     Tier note: this resolves *lazily*, at the moment detection fires — correct for
     Tier 1 (the watchdog has no registration moment) and for Tier 2 (the call site
     is intercepted while the owning app is still alive). It must NOT be deferred to
     a teardown path (e.g. ``__del__``) where the owner's config may be gone; resolve
-    while the owner is live, exactly as ``guard_await`` does eagerly.
+    while the owner is live.
 
     Args:
         owner: The owning App resource, or any object with the duck-typed interface above.

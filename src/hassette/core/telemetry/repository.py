@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from hassette.core.api_write_recorder import ApiWriteRow
     from hassette.core.database_service import DatabaseService
     from hassette.core.listener_miss_recorder import ListenerMissRow
+    from hassette.core.registration_ids import RegistrationIds
     from hassette.core.telemetry.lifecycle_rows import LifecycleChange
 
 LOGGER = getLogger(__name__)
@@ -90,12 +91,14 @@ class TelemetryRepository:
     def __init__(self, db_service: "DatabaseService") -> None:
         self._db_service = db_service
 
-    async def register_listener(self, registration: ListenerRegistration) -> int:
-        """Upsert a listener registration into the listeners table.
+    async def register_listener(self, registration: ListenerRegistration, row_id: int) -> None:
+        """Upsert a listener registration into the listeners table under ``row_id``.
 
-        Uses ``INSERT ... ON CONFLICT DO UPDATE`` to preserve the row ID across
-        restarts (FK preservation). The conflict target exactly matches the unique
-        index ``idx_listeners_natural ON listeners(app_key, instance_name, name, topic)``.
+        ``row_id`` comes from ``RegistrationIds``, which already holds the stored row's id for a known
+        natural key, so the explicit id and the conflict target always agree. Uses
+        ``INSERT ... ON CONFLICT DO UPDATE`` to preserve the row ID across restarts (FK preservation). The
+        conflict target exactly matches the unique index
+        ``idx_listeners_natural ON listeners(app_key, instance_name, name, topic)``.
         Mutable fields are updated on conflict; identity fields are left unchanged.
         ``retired_at`` is reset to NULL when a retired row is re-registered.
 
@@ -105,22 +108,20 @@ class TelemetryRepository:
 
         Args:
             registration: The listener registration data.
-
-        Returns:
-            The row ID of the inserted (or matched) row.
+            row_id: The row's id.
         """
         db = self._db_service.db
 
-        cursor = await db.execute(
+        await db.execute(
             """
             INSERT INTO listeners (
-                app_key, instance_name, handler_method, topic,
+                id, app_key, instance_name, handler_method, topic,
                 debounce, throttle, once,
                 predicate_description, human_description,
                 source_location, registration_source, name, source_tier,
                 immediate, duration, entity_id, mode, backpressure
             ) VALUES (
-                :app_key, :instance_name, :handler_method, :topic,
+                :id, :app_key, :instance_name, :handler_method, :topic,
                 :debounce, :throttle, :once,
                 :predicate_description, :human_description,
                 :source_location, :registration_source, :name, :source_tier,
@@ -144,17 +145,17 @@ class TelemetryRepository:
                 backpressure = excluded.backpressure,
                 retired_at = NULL,
                 removed_at = NULL  -- re-registration clears removal
-            RETURNING id
             """,
-            listener_insert_params(registration),
+            {**listener_insert_params(registration), "id": row_id},
         )
-        return await commit_returning_id(db, cursor)
+        await db.commit()
 
-    async def register_job(self, registration: ScheduledJobRegistration) -> int:
-        """Upsert a scheduled job registration into the scheduled_jobs table.
+    async def register_job(self, registration: ScheduledJobRegistration, row_id: int) -> None:
+        """Upsert a scheduled job registration into the scheduled_jobs table under ``row_id``.
 
-        Uses ``INSERT ... ON CONFLICT DO UPDATE`` to preserve the row ID across
-        restarts (FK preservation). Mutable fields are updated on conflict;
+        ``row_id`` comes from ``RegistrationIds``, as for ``register_listener``. Uses
+        ``INSERT ... ON CONFLICT DO UPDATE`` to preserve the row ID across restarts (FK preservation).
+        Mutable fields are updated on conflict;
         ``job_name`` (the natural key component) is left unchanged.
         ``retired_at`` is reset to NULL when a retired row is re-registered.
 
@@ -165,15 +166,13 @@ class TelemetryRepository:
 
         Args:
             registration: The scheduled job registration data.
-
-        Returns:
-            The row ID of the inserted (or matched) row.
+            row_id: The row's id.
         """
         db = self._db_service.db
-        cursor = await db.execute(
+        await db.execute(
             """
             INSERT INTO scheduled_jobs (
-                app_key, instance_name, job_name, handler_method,
+                id, app_key, instance_name, job_name, handler_method,
                 trigger_type,
                 trigger_label, trigger_detail,
                 repeat,
@@ -184,7 +183,7 @@ class TelemetryRepository:
                 schedule_status, schedule_status_reason,
                 next_run, fire_at, jitter
             ) VALUES (
-                :app_key, :instance_name, :job_name, :handler_method,
+                :id, :app_key, :instance_name, :job_name, :handler_method,
                 :trigger_type,
                 :trigger_label, :trigger_detail,
                 :repeat,
@@ -218,11 +217,10 @@ class TelemetryRepository:
                 jitter = excluded.jitter,
                 retired_at = NULL,
                 removed_at = NULL  -- re-registration clears removal
-            RETURNING id
             """,
-            job_insert_params(registration),
+            {**job_insert_params(registration), "id": row_id},
         )
-        return await commit_returning_id(db, cursor)
+        await db.commit()
 
     async def upsert_app_manifest(self, manifest: AppManifest) -> int:
         """Upsert an app manifest into the app_manifests table.
@@ -558,20 +556,17 @@ class TelemetryRepository:
             params_list = [execution_insert_params(r) for r in records]
             await db.executemany(EXECUTION_INSERT_SQL, params_list)
 
-    async def persist_execution_batch_with_fk_fallback(self, records: list[ExecutionRecord]) -> list[ExecutionRecord]:
-        """Insert execution records row-by-row with FK violation fallback (best-effort per record).
+    async def persist_execution_batch_with_fk_fallback(
+        self, records: list[ExecutionRecord], registration_ids: "RegistrationIds"
+    ) -> list[ExecutionRecord]:
+        """Insert execution records row-by-row, dropping the ones that can't be kept (best-effort per record).
 
         Called by ``execution_pipeline.handle_fk_violation`` after a batch INSERT already
-        failed with IntegrityError. Each record is inserted individually; on FK violation
-        the FK field is nulled and retried. Runs as one ``submit()`` call on the DB write
-        queue, avoiding N round-trips.
+        failed with IntegrityError. Each record is inserted individually, so one whose listener
+        or job row is missing (``registration_ids`` reports it) doesn't take the rest with it.
+        Runs as one ``submit()`` call on the DB write queue, avoiding N round-trips.
 
-        Atomicity is best-effort per record: a record that hits a non-FK IntegrityError, or
-        still fails after its FK is nulled, is dropped (logged at ERROR) and the remaining
-        records are still committed.
-
-        Returns the records that were dropped (failed even with null FK); every other record
-        was committed.
+        Returns the records that were dropped; every other record was committed.
         """
         db = self._db_service.db
         dropped: list[ExecutionRecord] = []
@@ -583,7 +578,7 @@ class TelemetryRepository:
             for record in records:
                 params = execution_insert_params(record)
                 fk_field = "listener_id" if record.kind == "handler" else "job_id"
-                if not await try_insert_execution_row(db, params, fk_field, LOGGER):
+                if not await try_insert_execution_row(db, params, fk_field, LOGGER, registration_ids):
                     dropped.append(record)
 
         return dropped

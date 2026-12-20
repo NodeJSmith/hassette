@@ -5,39 +5,39 @@ trigger objects, simple time delays, cron expressions, or daily wall-clock times
 automatically cleaned up when the app shuts down, and support both async and sync callables.
 
 Scheduling methods (``add_job``, ``schedule``, ``run_in``, ``run_every``, ``run_daily``, etc.)
-return a ``Coroutine`` and must be awaited. Registration completes inline: ``job.db_id`` is a
-valid integer immediately when the awaited call returns.
+are plain calls that return the ``Job``. The job is registered, and ``job.db_id`` set, when the
+call returns.
 
 Examples:
     One-time delayed execution::
 
         # Run in 30 seconds
-        await self.scheduler.run_in(self.cleanup_task, 30, name="cleanup_task")
+        self.scheduler.run_in(self.cleanup_task, 30, name="cleanup_task")
 
         # Run once at 7:00 AM today (or tomorrow if 07:00 has already passed)
-        await self.scheduler.run_once(self.morning_routine, at="07:00", name="morning_routine")
+        self.scheduler.run_once(self.morning_routine, at="07:00", name="morning_routine")
 
     Recurring execution::
 
         # Every 5 minutes
-        await self.scheduler.run_every(self.check_sensors, minutes=5, name="check_sensors")
+        self.scheduler.run_every(self.check_sensors, minutes=5, name="check_sensors")
 
         # Every hour
-        await self.scheduler.run_hourly(self.log_status, name="log_status")
+        self.scheduler.run_hourly(self.log_status, name="log_status")
 
         # Every day at 6:30 AM (wall-clock anchored, DST-safe)
-        await self.scheduler.run_daily(self.morning_routine, at="06:30", name="morning_routine")
+        self.scheduler.run_daily(self.morning_routine, at="06:30", name="morning_routine")
 
     Cron-style scheduling::
 
         # Weekdays at 9 AM
-        await self.scheduler.run_cron(self.workday_routine, "0 9 * * 1-5", name="workday_routine")
+        self.scheduler.run_cron(self.workday_routine, "0 9 * * 1-5", name="workday_routine")
 
     Job groups::
 
         # Schedule multiple jobs in a named group for bulk cancellation
-        await self.scheduler.run_daily(self.open_blinds, at="08:00", name="open_blinds", group="morning")
-        await self.scheduler.run_daily(self.play_music, at="08:05", name="play_music", group="morning")
+        self.scheduler.run_daily(self.open_blinds, at="08:00", name="open_blinds", group="morning")
+        self.scheduler.run_daily(self.play_music, at="08:05", name="play_music", group="morning")
 
         # Remove all jobs in the group
         self.scheduler.remove_group("morning")
@@ -46,33 +46,32 @@ Examples:
 
         from hassette.scheduler import Every, Daily, Cron
 
-        job = await self.scheduler.schedule(self.my_func, Every(hours=1), name="my_func")
-        job = await self.scheduler.schedule(
+        job = self.scheduler.schedule(self.my_func, Every(hours=1), name="my_func")
+        job = self.scheduler.schedule(
             self.my_func, Daily(at="07:00"), name="my_func_daily", group="morning"
         )
-        job = await self.scheduler.schedule(self.my_func, Cron("0 9 * * 1-5"), name="my_func_cron")
+        job = self.scheduler.schedule(self.my_func, Cron("0 9 * * 1-5"), name="my_func_cron")
 
     Scheduling from an entity's time::
 
         from hassette.scheduler import EntityTime
 
         # Fires when the phone alarm goes off, and moves whenever the alarm changes
-        job = await self.scheduler.schedule(
+        job = self.scheduler.schedule(
             self.start_the_day, EntityTime("sensor.phone_next_alarm"), name="phone_alarm"
         )
 
     Job management::
 
         # Named job for easier management
-        job = await self.scheduler.run_daily(self.backup_data, at="02:00", name="daily_backup")
+        job = self.scheduler.run_daily(self.backup_data, at="02:00", name="daily_backup")
 
         # Remove a specific job
         job.remove()
 """
 
-import asyncio
 import typing
-from collections.abc import Coroutine, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -87,7 +86,6 @@ from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.types import TriggerProtocol
 from hassette.types.types import IfExistsPolicy
-from hassette.utils.await_guard import guard_await
 from hassette.utils.func_utils import callable_name, callable_stable_name, is_async_callable
 from hassette.utils.source_capture import capture_registration_source
 from hassette.utils.type_utils import get_typed_signature
@@ -112,8 +110,8 @@ _SCHEDULER_MATCHERS = (TypeMatcher(Job),)
 class Scheduler(Resource):
     """Scheduler resource for managing scheduled jobs.
 
-    Convenience methods and ``schedule()``/``register()`` return ``add_job``'s guarded coroutine unchanged; the
-    single ``guard_await`` lives in ``add_job``.
+    Registration (``add_job`` and every method that delegates to it) is synchronous: the job is registered, and
+    ``job.db_id`` set, when the call returns.
     """
 
     sync: SchedulerSyncFacade
@@ -183,7 +181,7 @@ class Scheduler(Resource):
     async def on_shutdown(self) -> None:
         """Clear the error handler, then remove all jobs (which clears what their removal callbacks would prune)."""
         self._error_handler = None
-        await self.remove_all_jobs()
+        self.remove_all_jobs()
 
     def on_error(self, handler: "SchedulerErrorHandlerType") -> None:
         """Register an app-level error handler for this scheduler.
@@ -209,15 +207,11 @@ class Scheduler(Resource):
         """Return the log level from the config for this resource."""
         return self.hassette.config.logging.scheduler_service
 
-    def add_job(self, job: "Job", *, if_exists: IfExistsPolicy = "error") -> "Coroutine[Any, Any, Job]":
+    def add_job(self, job: "Job", *, if_exists: IfExistsPolicy = "error") -> "Job":
         """Add a job to the scheduler.
 
-        Must be awaited. Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
-
-        DB registration is awaited inline — ``job.db_id`` is set before this
-        method returns, eliminating the window where a job fires with
-        ``db_id=None``.
+        The job is registered, and ``job.db_id`` set, when the call returns. Its telemetry row is written in the
+        background.
 
         Args:
             job: The job to add.
@@ -239,29 +233,21 @@ class Scheduler(Resource):
             ValueError: If a job with the same name already exists and either
                 ``if_exists="error"`` or the existing job's configuration differs.
         """
-        # Synchronous validation runs before the coroutine is built, so a bad call raises even if never awaited.
         if not isinstance(job, Job):
             raise TypeError(f"Expected Job, got {type(job).__name__}")
         if not job.name:
             raise SchedulerNameRequiredError(callable_name(job.job), str(job.trigger))
-        # Eager capture in the public def — user frame is live here (not inside the async body).
-        # Returns a 2-tuple — unpack it. Two destinations: guard_await (warning attribution) AND
-        # _add_job (backfills job.source_location / registration_source for telemetry when empty).
+        # Captured in the public def, where the user's frame is the caller; _add_job backfills
+        # job.source_location / registration_source for telemetry when empty.
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._add_job(
-                job,
-                if_exists=if_exists,
-                source_location=source_location,
-                registration_source=registration_source or "",
-            ),
-            owner=self.parent,
+        return self._add_job(
+            job,
+            if_exists=if_exists,
             source_location=source_location,
-            method_name="add_job",
+            registration_source=registration_source or "",
         )
 
-    async def _add_job(
+    def _add_job(
         self,
         job: "Job",
         *,
@@ -269,11 +255,11 @@ class Scheduler(Resource):
         source_location: str = "",
         registration_source: str = "",
     ) -> "Job":
-        """Async body for add_job: duplicate-name check + registry mutations + DB registration.
+        """Body of add_job: build the registration, resolve a name collision, then register.
 
-        Duplicate-name handling and registry mutations must not run for a never-awaited
-        call — they would pollute _jobs_by_name/_jobs_by_group. Matches the bus
-        _resolve_and_register split where collision check lives in the awaited coroutine.
+        Everything that can raise runs before this scheduler or the service changes any state: the registration
+        record is built (user-extensible trigger and predicate descriptions included) and the collision checked
+        first, so a raise leaves nothing reserved and the name can be registered again.
 
         source_location and registration_source are captured in the public def (user
         frame is live there) and threaded here for telemetry backfill.
@@ -282,17 +268,10 @@ class Scheduler(Resource):
         if not job.source_location:
             job.source_location = source_location
             job.registration_source = registration_source
+        registration = self.hassette.scheduler_service.build_registration(job)
         existing = self._jobs_by_name.get(job.name)
         if existing is not None:
-            if if_exists == "replace":
-                self.logger.debug("Replacing existing job '%s' (removing old, registering new)", job.name)
-                # Awaited unified removal (not remove_job()'s fire-and-forget dequeue_job()
-                # spawn): both this write and the new registration's upsert below target the
-                # same DB row via the natural key. Spawning here would let the new upsert
-                # reach the write queue first, and the old job's removed_at write would then
-                # land on the live row. detach_self lets a self-replacing job's in-flight run finish.
-                await self.hassette.scheduler_service.remove_job(existing, detach_self=True)
-            elif if_exists == "skip":
+            if if_exists == "skip":
                 changed_fields = existing.diff_fields(job)
                 if not changed_fields:
                     return existing
@@ -300,31 +279,24 @@ class Scheduler(Resource):
                     f"A job named '{job.name}' already exists but its configuration has changed "
                     f"(changed fields: {', '.join(changed_fields)})"
                 )
-            else:
+            if if_exists != "replace":
                 raise ValueError(
                     f"A job named '{job.name}' already exists in scheduler for '{self.owner_id}'. "
                     "Job names must be unique per scheduler instance."
                 )
+            self.logger.debug("Replacing existing job '%s' (removing old, registering new)", job.name)
+            # No removed_at for the old job: the new registration's upsert claims the same row. A job replacing
+            # itself from its own callback keeps running.
+            self.hassette.scheduler_service.remove_for_replace(existing)
 
         self._jobs_by_name[job.name] = job
         job._scheduler = self
         job._scheduler_service = self.hassette.scheduler_service
-
         if job.group is not None:
             self._jobs_by_group.setdefault(job.group, set()).add(job)
 
         job.set_app_error_handler_resolver(lambda: self._error_handler)
-        try:
-            await self.hassette.scheduler_service.add_job(job)
-        except Exception:
-            try:
-                # Unified removal undoes the partial registration (registry, heap, name/group indexes
-                # via the removal callback, removed_at if a row was written).
-                await self.hassette.scheduler_service.remove_job(job)
-            except Exception:
-                self.logger.exception("Rollback of failed registration for %s also failed", job)
-            raise
-
+        self.hassette.scheduler_service.add_job(job, registration)
         return job
 
     def remove_job(self, job: "Job") -> None:
@@ -332,11 +304,8 @@ class Scheduler(Resource):
 
         Idempotent: a second removal of the same job is a silent no-op. Raises
         ``ValueError`` if the job belongs to a different scheduler instance. Delegates to
-        ``SchedulerService.dequeue_job()`` — the synchronous entry point for the unified
-        removal operation — which removes registry membership, any heap occurrence, and
-        this scheduler's name/group indexes synchronously, and spawns the guard-release/
-        ``removed_at``-persistence tail as a background task on the service's own
-        ``task_bucket`` (so the DB write survives this Scheduler resource's own shutdown).
+        ``SchedulerService.remove_job()``, which removes registry membership, any heap occurrence and this
+        scheduler's name/group indexes, releases the job's guard, and queues its ``removed_at`` write.
 
         Must NOT call ``job.remove()`` internally — that delegates back here and
         would cause infinite recursion.
@@ -354,9 +323,9 @@ class Scheduler(Resource):
                 f"remove_job() called with a job belonging to a different scheduler "
                 f"(job owner: {job._scheduler}, this scheduler: {self})"
             )
-        self.hassette.scheduler_service.dequeue_job(job)
+        self.hassette.scheduler_service.remove_job(job)
 
-    def remove_all_jobs(self) -> asyncio.Future[None]:
+    def remove_all_jobs(self) -> None:
         """Remove all jobs for the owner of this scheduler.
 
         Passes this scheduler's own ``_jobs_by_name`` values to
@@ -370,7 +339,7 @@ class Scheduler(Resource):
         for sub in self._entity_time_subs.values():
             sub.cancel()
         self._entity_time_subs.clear()
-        return self.hassette.scheduler_service.remove_jobs(jobs)
+        self.hassette.scheduler_service.remove_jobs(jobs)
 
     def remove_group(self, group: str) -> None:
         """Remove all jobs in the given group.
@@ -378,7 +347,7 @@ class Scheduler(Resource):
         Delegates to ``remove_job`` per-member, which handles the DB write,
         dequeue, and ``_dequeued`` flag. Dict cleanup (``_jobs_by_group`` and
         ``_jobs_by_name``) is handled by the ``_on_job_removed`` callback
-        fired by ``scheduler_service.dequeue_job``. No-op if the group does
+        fired by ``scheduler_service.remove_job``. No-op if the group does
         not exist.
 
         Args:
@@ -500,11 +469,10 @@ class Scheduler(Resource):
         if_exists: IfExistsPolicy = "error",
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Register a manual-only job: no trigger, no automatic schedule, no heap entry.
 
-        Must be awaited. Registration completes before the call returns. ``job.db_id`` is a
-        valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Unlike ``schedule()`` and its convenience wrappers, a manual-only job never fires on
         its own — it exists only to be invoked via ``job.submit()`` (or the equivalent API/CLI/UI
@@ -575,11 +543,10 @@ class Scheduler(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Schedule a job using a trigger object.
 
-        Must be awaited. Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         This is the primary entry point for scheduling. All convenience methods
         (``run_in``, ``run_every``, ``run_daily``, etc.) delegate here.
@@ -692,25 +659,18 @@ class Scheduler(Resource):
         )
         # source_location/registration_source are NOT passed here; add_job backfills them.
         if isinstance(trigger, EntityTime):
-            # Not a pass-through: the entity path wraps add_job in its own coroutine, so it
-            # needs its own guard to keep the forgotten-await warning pointing at the user's frame.
-            source_location, _ = capture_registration_source()
-            return guard_await(
-                self._add_job_and_watch_entity(job, trigger, if_exists=if_exists),
-                owner=self.parent,
-                source_location=source_location,
-                method_name="schedule",
-            )
+            return self._add_job_and_watch_entity(job, trigger, if_exists=if_exists)
         return self.add_job(job, if_exists=if_exists)
 
-    async def _add_job_and_watch_entity(self, job: "Job", trigger: EntityTime, *, if_exists: IfExistsPolicy) -> "Job":
+    def _add_job_and_watch_entity(self, job: "Job", trigger: EntityTime, *, if_exists: IfExistsPolicy) -> "Job":
         """Register an entity-driven job and the state-change listener that keeps it current.
 
-        The listener lives on the framework bus; ``_entity_time_subs`` ties its lifetime to the job.
+        The listener lives on the framework bus; ``_entity_time_subs`` ties its lifetime to the job. Both register
+        in one synchronous step, so no state change can land between the job's first time and the listener.
         """
-        registered = await self.add_job(job, if_exists=if_exists)
-        if registered is not job or self._jobs_by_name.get(job.name) is not job:
-            # "skip": the existing job's listener runs. Replaced mid-add_job: our watch would evict the new one's.
+        registered = self.add_job(job, if_exists=if_exists)
+        if registered is not job:
+            # "skip": the existing job's listener runs.
             return registered
 
         async def on_entity_change(event: RawStateChangeEvent) -> None:
@@ -720,26 +680,17 @@ class Scheduler(Resource):
         try:
             # With attribute=, watch the attribute: it can change while the main state doesn't.
             if trigger.attribute is not None:
-                watch = self.hassette.bus.on_attribute_change(
+                sub = self.hassette.bus.on_attribute_change(
                     trigger.entity_id, trigger.attribute, handler=on_entity_change, name=watch_name, if_exists="replace"
                 )
             else:
-                watch = self.hassette.bus.on_state_change(
+                sub = self.hassette.bus.on_state_change(
                     trigger.entity_id, handler=on_entity_change, name=watch_name, if_exists="replace"
                 )
-            sub = await watch
         except Exception:
             self.remove_job(job)
             raise
-        # Removed while the watch registered (not _dequeued: remove_all_jobs() sets it only later).
-        if self._jobs_by_name.get(job.name) is not job:
-            sub.cancel()
-            return registered
         self._entity_time_subs[job.name] = sub
-
-        # The listener only exists now, after add_job's database write: re-read so a change in that
-        # window isn't missed until the entity next changes, which for an alarm could be a day away.
-        await self._move_entity_time_job(job, trigger.resolve(self.hassette.clock.now()))
         return registered
 
     async def _reschedule_entity_time_job(
@@ -776,10 +727,10 @@ class Scheduler(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Schedule a job to run after a fixed delay (one-shot).
 
-        Must be awaited. Scheduling completes before the call returns, so ``job.db_id`` is set.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -835,11 +786,10 @@ class Scheduler(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Schedule a job to run once at a specific wall-clock time (one-shot).
 
-        Must be awaited. Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -905,11 +855,10 @@ class Scheduler(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Schedule a job to run at a fixed interval.
 
-        Must be awaited. Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -969,11 +918,10 @@ class Scheduler(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Schedule a job to run every N minutes.
 
-        Must be awaited. Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -1033,11 +981,10 @@ class Scheduler(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Schedule a job to run every N hours.
 
-        Must be awaited. Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Args:
             func: The function to run.
@@ -1097,11 +1044,10 @@ class Scheduler(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Schedule a job to run once per day at a fixed wall-clock time.
 
-        Must be awaited. Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Uses a cron-based trigger internally to ensure DST-correct, wall-clock-aligned
         scheduling. This avoids the 24-hour drift bug of interval-based daily scheduling.
@@ -1162,11 +1108,10 @@ class Scheduler(Resource):
         args: tuple[Any, ...] | None = None,
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
-    ) -> "Coroutine[Any, Any, Job]":
+    ) -> "Job":
         """Schedule a job using a cron expression.
 
-        Must be awaited. Scheduling completes before the call returns.
-        ``job.db_id`` is a valid integer immediately on return.
+        The job is registered, and ``job.db_id`` set, when the call returns.
 
         Accepts both 5-field (standard Unix cron: ``minute hour dom month dow``)
         and 6-field expressions (seconds appended as a 6th field per croniter

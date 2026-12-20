@@ -327,14 +327,9 @@ class Listener:
         prevents the handler from starting on any in-flight dispatch task that has not yet checked
         the once-guard. For once=False listeners, mark_fired() has no effect on dispatch (the
         once-guard is not consulted); protection comes from release_guard() cancelling the in-flight
-        child task — spawned asynchronously, so there is a small window before it takes effect.
-        Also cancels the rate limiter and duration timer, and releases the execution-mode guard
-        (cancelling any in-flight handler task and dropping queued factories) so no event/listener
-        references leak.
-
-        Once the owner's task-cancel stage has finished (``TaskBucket.shutdown_stage_finished``),
-        the owner has stopped and its stage already cancelled the guard's in-flight task, so the
-        release is skipped rather than spawned into a stopped owner's bucket.
+        child task at the call. Also cancels the rate limiter and duration timer, and releases the
+        execution-mode guard (cancelling any in-flight handler task and dropping queued triggers) so
+        no event/listener references leak.
 
         Terminal operation: the listener must not be reused after this call.
         """
@@ -345,13 +340,7 @@ class Listener:
         self.invoker.cancel()
         if self.entity_watch is not None:
             self.entity_watch.cancel_timer()
-        # release_guard is async (it awaits the cancelled task's settling under a lock); cancel()
-        # is sync, so spawn the release on the same bucket that runs handler tasks. For ``parallel``
-        # listeners this is a cheap no-op; for the others it drops the in-flight task and queue.
-        if self.invoker.task_bucket.shutdown_stage_finished:
-            self.logger.debug("%s: owner has stopped, skipping release_guard()", self)
-            return
-        self.invoker.task_bucket.spawn(self.invoker.release_guard(), name="bus:release_guard")
+        self.invoker.release_guard()
 
     def config_matches(self, other: "Listener") -> bool:
         """Check whether two listeners represent the same logical configuration.

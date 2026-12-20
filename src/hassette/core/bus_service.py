@@ -27,6 +27,7 @@ from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import summarize_trigger
 from hassette.core.listener_miss_recorder import ListenerMissRecorder
 from hassette.core.registration import ListenerRegistration
+from hassette.core.registration_ids import listener_key
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.event_handling.predicates import summarize_top_level
 from hassette.events import AnyEvent, HassPayload, RawStateChangeEvent
@@ -156,17 +157,14 @@ class BusService(Service):
         """Release the count taken by `wait_for_started`."""
         self.pending_wait_for_count -= 1
 
-    async def add_listener(self, listener: "Listener") -> int:
-        """Add a listener to the bus.
+    def add_listener(self, listener: "Listener", registration: ListenerRegistration) -> None:
+        """Add a listener to the bus, synchronously.
 
-        Route insertion is synchronous. DB registration is awaited inline before
-        returning — the listener's db_id is set and valid on return. For duration
-        listeners, wires the timer and delegates cancel listener creation to
-        ``DurationHoldManager``. Immediate-fire tasks are tracked in
-        ``dispatch_tracker`` so ``await_dispatch_idle`` drains them.
-
-        Returns:
-            The db_id assigned to the listener by the database.
+        ``registration`` is ``build_registration(listener)``, built by the caller before it changed any state. The
+        listener gets its db_id and is routable on return; its row write is queued in issue order
+        (``CommandExecutor.register_listener``). For duration listeners, wires the timer and delegates cancel listener
+        creation to ``DurationHoldManager``. Immediate-fire tasks are tracked in ``dispatch_tracker`` so
+        ``await_dispatch_idle`` drains them.
         """
         if listener.entity_watch is not None and listener.entity_watch.duration is not None:
 
@@ -184,13 +182,10 @@ class BusService(Service):
                 normalize_cancel_event=strip_old_state,
             )
 
-        # Await DB registration inline — db_id is set before route insertion.
-        reg = self.build_registration(listener)
-        db_id = await self._executor.register_listener(reg)
-        listener.mark_registered(db_id)
+        db_id = self._executor.register_listener(registration)
+        if db_id is not None:
+            listener.mark_registered(db_id)
         listener.invoker.report_drop = self._miss_recorder.reporter_for(listener)
-
-        # Sync: insert route — listener is routable after DB registration.
         self.router.add_route(listener.topic, listener)
 
         if listener.entity_watch is not None and listener.entity_watch.immediate:
@@ -201,16 +196,18 @@ class BusService(Service):
             )
             immediate_task.add_done_callback(self.dispatch_tracker.on_task_done)
 
-        return db_id
-
     def build_registration(self, listener: Listener) -> ListenerRegistration:
-        """Build a ``ListenerRegistration`` struct from listener identity and options."""
+        """Build a ``ListenerRegistration`` struct from listener identity and options.
+
+        Runs user-extensible predicate descriptions and checks the stored instance name, so it raises before a
+        registration changes any state.
+        """
         registration_source: str | None = listener.identity.registration_source or None
         human_description: str | None = None
         predicate = listener.full_predicate
         if predicate is not None:
             human_description = summarize_top_level(predicate)
-        return ListenerRegistration(
+        registration = ListenerRegistration(
             app_key=listener.identity.app_key,
             instance_name=listener.identity.instance_name,
             handler_method=listener.identity.handler_name,
@@ -230,6 +227,9 @@ class BusService(Service):
             mode=listener.options.mode,
             backpressure=listener.options.backpressure,
         )
+        # The stored key is what CommandExecutor allocates the id under; computing it here raises early.
+        listener_key(registration)
+        return registration
 
     def live_execution_counts(self) -> "dict[int, LiveCounts]":
         """Return a snapshot of live execution counts keyed by listener ``db_id``.
@@ -258,7 +258,7 @@ class BusService(Service):
                 )
         return counts
 
-    async def mark_listener_cancelled(self, db_id: int) -> None:
+    def mark_listener_cancelled(self, db_id: int) -> None:
         """Persist durable removal state for a listener by setting ``removed_at`` in the DB.
 
         Delegates to ``CommandExecutor.mark_listener_cancelled``. Called from the bus cancel
@@ -269,7 +269,7 @@ class BusService(Service):
         Args:
             db_id: The ``id`` of the ``listeners`` row to mark as removed.
         """
-        await self._executor.mark_listener_cancelled(db_id)
+        self._executor.mark_listener_cancelled(db_id)
 
     def remove_listener(self, listener: "Listener") -> None:
         """Synchronously cancel and remove a listener from the routing table, then notify its owner.
