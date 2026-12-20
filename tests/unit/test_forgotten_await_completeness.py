@@ -331,6 +331,7 @@ def returns_coroutine(cls: type, name: str) -> bool:
     if not inspect.isfunction(method):
         return False
     return_ann = method.__annotations__.get("return")
+    # Most of these modules annotate in strings (TYPE_CHECKING-only names), so match the text instead of evaluating.
     if isinstance(return_ann, str):
         return return_ann.startswith(("Coroutine[", "collections.abc.Coroutine["))
     return getattr(return_ann, "__origin__", None) is collections.abc.Coroutine

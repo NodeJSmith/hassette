@@ -13,7 +13,7 @@ Use it to test one app method. ``AppTestHarness`` runs the app's whole lifecycle
 import contextlib
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any, TypeVar, cast
 from unittest.mock import NonCallableMagicMock, create_autospec
 
 from whenever import Instant, ZonedDateTime
@@ -25,27 +25,14 @@ from hassette.resources.base import Resource
 from hassette.state_manager import StateManager
 from hassette.state_manager.state_manager import DomainStates
 from hassette.testing.app_harness import (
-    AppFailureCollector,
+    AppTestScope,
     make_hermetic_config,
     seed_store,
     start_harness,
     synthesize_manifest,
 )
 
-if TYPE_CHECKING:
-    from hassette.conversion import StateRegistry
-
 AppType = TypeVar("AppType", bound=App)
-
-DOUBLED_CHILDREN = ("api", "bus", "scheduler", "states", "integration")
-"""The app's framework collaborators ``make_app`` replaces with doubles."""
-
-DOMAIN_PROPERTIES = frozenset(
-    name
-    for name, member in vars(StateManager).items()
-    if isinstance(member, property) and "DomainStates" in str(getattr(member.fget, "__annotations__", {}).get("return"))
-)
-"""``StateManager`` properties that return a ``DomainStates`` (``numeric_sensor`` and the like)."""
 
 
 @contextlib.asynccontextmanager
@@ -92,22 +79,22 @@ async def make_app(
     Raises:
         AppConfigurationError: ``config`` fails validation, or has no valid ``instance_name``.
     """
-    failures = AppFailureCollector("make_app")
+    scope = AppTestScope("make_app")
     try:
-        app = await build_app(failures, app_cls, config, tmp_path=tmp_path, store=store, start=start, timezone=timezone)
+        app = await build_app(scope, app_cls, config, tmp_path=tmp_path, store=store, start=start, timezone=timezone)
     except BaseException as exc:
-        await failures.unwind(exc)
+        await scope.unwind(exc)
         raise
     try:
         yield app
     except BaseException as exc:
-        await failures.finish(exc)
+        await scope.finish(exc)
         raise
-    await failures.finish(None)
+    await scope.finish(None)
 
 
 async def build_app(
-    failures: AppFailureCollector,
+    scope: AppTestScope,
     app_cls: type[AppType],
     config: Mapping[str, Any],
     *,
@@ -116,8 +103,8 @@ async def build_app(
     start: Instant | ZonedDateTime | None,
     timezone: str | None,
 ) -> AppType:
-    """Start the root, build the app on it, open its store and swap in the doubles; teardown goes on ``failures``."""
-    harness = await start_harness(failures, tmp_path=tmp_path, start=start, timezone=timezone)
+    """Start the root, build the app on it, open its store and swap in the doubles; teardown goes on ``scope``."""
+    harness = await start_harness(scope, tmp_path=tmp_path, start=start, timezone=timezone)
 
     config_dict = dict(config)
     manifest = synthesize_manifest(app_cls, config_dict.get("instance_name"))
@@ -128,16 +115,18 @@ async def build_app(
     if store:
         await seed_store(app.store.db_path, app.store.default_ttl, store)
     await app.store.initialize()
-    failures.exit_stack.push_async_callback(app.store.close)
+    scope.exit_stack.push_async_callback(app.store.close)
 
+    # Pushed after the store's close so it runs first (LIFO): a cancelled task can't write to a closed store.
     # Its own reference: the test may reassign app.task_bucket, but these are the tasks the app spawned.
     bucket = app.task_bucket
-    failures.exit_stack.push_async_callback(bucket.cancel_all)
+    scope.exit_stack.push_async_callback(bucket.cancel_all)
 
-    for name in DOUBLED_CHILDREN:
-        real = getattr(app, name)
-        double = StatesDouble(real) if isinstance(real, StateManager) else autospec_child(real)
-        setattr(app, name, double)
+    app.api = autospec_child(app.api)
+    app.bus = autospec_child(app.bus)
+    app.scheduler = autospec_child(app.scheduler)
+    app.integration = autospec_child(app.integration)
+    app.states = cast("StateManager", StatesDouble(app.states))
     return app
 
 
@@ -155,33 +144,35 @@ def autospec_child(real: Resource) -> Any:
 
 
 class StatesDouble:
-    """Double for ``app.states``: an autospec of ``StateManager`` plus its dynamic domain access.
+    """Double for ``app.states``: an autospec of ``StateManager`` plus its domain access.
 
-    ``states.light`` (any domain the state registry knows) and ``states[MyState]`` each return an autospec of
-    ``DomainStates``, the same one on every access, so ``app.states.light.get.return_value = ...`` sticks. An
-    unknown domain raises ``AttributeError``, as on the real ``StateManager``. Every other attribute is the
-    ``StateManager`` autospec's.
+    ``states.light``, ``states.numeric_sensor`` and ``states[MyState]`` each return an autospec of ``DomainStates``,
+    the same one on every access, so ``app.states.light.get.return_value = ...`` sticks. Every other attribute is
+    the ``StateManager`` autospec's.
+
+    Which names are domains, and which raise, is decided by the app's real (unstarted) ``StateManager``: an unknown
+    domain raises ``AttributeError`` and a non-state class raises ``TypeError``, as in production, with no copy
+    of its rules here.
     """
 
     def __init__(self, real: StateManager) -> None:
-        """Wrap a fresh autospec of ``StateManager``; ``real``'s root supplies the state registry."""
+        """Wrap a fresh autospec of ``StateManager``; ``real`` answers which names are domains."""
+        self._real = real
         self._mock = create_autospec(StateManager, instance=True)
-        self._registry: StateRegistry = real.hassette.state_registry
         self._domains: dict[str, NonCallableMagicMock] = {}
         self._models: dict[type[BaseState], NonCallableMagicMock] = {}
 
     def __getattr__(self, name: str) -> Any:
         if name in self._domains:
             return self._domains[name]
-        if name in DOMAIN_PROPERTIES:
-            return self._domains.setdefault(name, create_autospec(DomainStates, instance=True))
-        with contextlib.suppress(AttributeError):
-            return getattr(self._mock, name)
-        if name.startswith("_") or self._registry.resolve(domain=name) is None:
-            raise AttributeError(f"'StateManager' object has no attribute {name!r}")
-        return self._domains.setdefault(name, create_autospec(DomainStates, instance=True))
+        # Raises AttributeError for a name the real StateManager doesn't have, an unregistered domain included.
+        if isinstance(getattr(self._real, name), DomainStates):
+            self._domains[name] = create_autospec(DomainStates, instance=True)
+            return self._domains[name]
+        return getattr(self._mock, name)
 
     def __getitem__(self, model: type[BaseState]) -> NonCallableMagicMock:
-        if not (isinstance(model, type) and issubclass(model, BaseState)):
-            raise TypeError(f"Expected a subclass of BaseState, got {model!r}")
-        return self._models.setdefault(model, create_autospec(DomainStates, instance=True))
+        if model not in self._models:
+            self._real[model]  # raises TypeError for a class that isn't a BaseState subclass
+            self._models[model] = create_autospec(DomainStates, instance=True)
+        return self._models[model]

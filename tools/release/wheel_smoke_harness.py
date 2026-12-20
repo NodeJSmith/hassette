@@ -22,7 +22,7 @@ from collections.abc import Iterator
 
 import hassette.testing
 from hassette.app import App, AppConfig
-from hassette.testing import AppTestHarness, make_test_config
+from hassette.testing import AppTestHarness, make_app, make_test_config
 
 
 class SmokeStepError(Exception):
@@ -90,6 +90,11 @@ async def run_harness() -> None:
         finally:
             with step("exit AppTestHarness"):
                 await harness_cm.__aexit__(None, None, None)
+
+        with step("call an app method under make_app"):
+            async with make_app(SmokeApp, config) as app:
+                await app.on_motion()
+                app.api.turn_on.assert_awaited_once_with("light.kitchen")  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def main() -> int:

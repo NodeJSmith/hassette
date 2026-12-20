@@ -35,6 +35,10 @@ class RegistrationHandle(Coroutine[Any, Any, T]):
     (the supertype, on purpose): Pyright's ``reportUnusedCoroutine`` fires only
     for the ``Coroutine`` ABC; narrowing to ``RegistrationHandle`` or ``Awaitable``
     would silently kill the static layer.  This guards that constraint.
+
+    Each public method that returns one is a plain ``def`` marked ``@inspect.markcoroutinefunction``, so
+    ``create_autospec`` doubles of it are awaitable ``AsyncMock``s; ``TestAwaitableMark`` in
+    ``tests/unit/test_forgotten_await_completeness.py`` fails on an unmarked one.
     """
 
     __slots__ = ("__name__", "_awaited", "_behavior", "_coro", "_display_name", "_owner_identity", "_source_location")

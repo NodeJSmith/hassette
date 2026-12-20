@@ -64,6 +64,7 @@ async def test_invalid_config_raises_app_configuration_error() -> None:
 
 
 async def test_unknown_keyword_raises_type_error() -> None:
+    # The call itself raises, before the block is entered: make_app binds its arguments when called.
     with pytest.raises(TypeError):
         make_app(LightsApp, CONFIG, api=AsyncMock())  # pyright: ignore[reportCallIssue]
 
@@ -99,6 +100,13 @@ async def test_states_domain_access_is_stubbable() -> None:
             _ = app.states.not_a_registered_domain  # pyright: ignore[reportAttributeAccessIssue]
         with pytest.raises(TypeError):
             app.states[str]  # pyright: ignore[reportArgumentType]
+
+
+@pytest.mark.parametrize("name", ["name", "_private", "not_a_registered_domain"])
+async def test_states_rejects_the_names_the_real_state_manager_rejects(name: str) -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        with pytest.raises(AttributeError):
+            getattr(app.states, name)
 
 
 async def test_sync_facades_and_helpers_are_specced() -> None:

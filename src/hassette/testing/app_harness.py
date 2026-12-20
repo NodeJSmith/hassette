@@ -256,26 +256,26 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self._timezone = timezone
 
         # Set during __aenter__
-        self._failures: AppFailureCollector | None = None
+        self._scope: AppTestScope | None = None
         self._harness: HassetteHarness | None = None
         self._app: AppType | None = None
 
     async def __aenter__(self) -> "AppTestHarness[AppType]":
-        """Set up the full harness with LIFO teardown via AsyncExitStack."""
-        failures = AppFailureCollector("AppTestHarness")
-        self._failures = failures
+        """Set up the harness and the app; a failed setup unwinds what it acquired."""
+        scope = AppTestScope("AppTestHarness")
+        self._scope = scope
 
         try:
-            await self._setup(failures)
+            await self._setup(scope)
         except BaseException as exc:
-            await failures.unwind(exc)
+            await scope.unwind(exc)
             raise
 
         return self
 
-    async def _setup(self, failures: "AppFailureCollector") -> None:
+    async def _setup(self, scope: "AppTestScope") -> None:
         """Execute all setup steps, registering teardown callbacks as we go."""
-        harness = await start_harness(failures, tmp_path=self._tmp_path, start=self._start, timezone=self._timezone)
+        harness = await start_harness(scope, tmp_path=self._tmp_path, start=self._start, timezone=self._timezone)
         self._harness = harness
         app_config_cls = get_app_config_class(self._app_cls)
 
@@ -303,7 +303,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
         # Registered last so it unwinds first (LIFO): the app shuts down before harness.stop() runs.
         # Wrapped to prevent shutdown exceptions from masking the original test failure.
-        failures.exit_stack.push_async_callback(self._safe_app_shutdown, app)
+        scope.exit_stack.push_async_callback(self._safe_app_shutdown, app)
 
         await start_app(app)
         # The lifecycle commits an instance's declared entities once initialize() has finished (so after the app
@@ -331,12 +331,12 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         """Tear down (LIFO), then raise the app's collected failures; see the class docstring."""
-        if self._failures is not None:
-            await self._failures.finish(exc)
+        if self._scope is not None:
+            await self._scope.finish(exc)
 
     def app_failures(self) -> list[BaseException]:
         """The collected failures owned by the app under test, in arrival order; still readable after exit."""
-        return [] if self._failures is None else self._failures.app_failures()
+        return [] if self._scope is None else self._scope.app_failures()
 
     @property
     def app(self) -> AppType:
@@ -449,21 +449,22 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 await self.set_state(entity_id, value)
 
 
-class AppFailureCollector:
-    """The failures an app under test caused, and the teardown that runs before they're raised.
+class AppTestScope:
+    """One ``async with`` block of an app test: its teardown steps and the failures the app caused during it.
 
-    ``AppTestHarness`` and ``make_app`` each own one per ``async with`` block. ``sink`` is the root's
-    ``failure_sink``, ``exit_stack`` holds the block's teardown steps, and ``finish`` runs them and raises the
-    app's failures, so both tools share one failure contract.
+    ``AppTestHarness`` and ``make_app`` each own one per block, so both share one failure contract. Setup code
+    registers teardown on ``exit_stack`` as it acquires things; ``sink`` is the root's ``failure_sink``. When setup
+    fails, the caller runs ``unwind(exc)``. At the block's exit it runs ``finish(exc)``: ``unwind``, then raising
+    the app's first failure when the block itself didn't raise.
     """
 
-    def __init__(self, caller: str) -> None:
+    def __init__(self, tool_name: str) -> None:
         """Start with no failures and an empty exit stack.
 
         Args:
-            caller: The tool's name, used in the notes this collector writes (``"AppTestHarness"``).
+            tool_name: The test tool's name for the notes this scope writes (``"AppTestHarness"``).
         """
-        self.caller = caller
+        self.tool_name = tool_name
         self.exit_stack = AsyncExitStack()
         self.reported: list[tuple[Resource, BaseException]] = []
         self.unwound = False
@@ -496,7 +497,7 @@ class AppFailureCollector:
             if exc is None:
                 attach_failure_notes(teardown_exc, self.app_failures())
                 raise
-            add_note(exc, f"{self.caller} teardown also failed: {describe_exception(teardown_exc)}")
+            add_note(exc, f"{self.tool_name} teardown also failed: {describe_exception(teardown_exc)}")
         except BaseException as teardown_exc:
             attach_failure_notes(teardown_exc, self.app_failures())
             raise
@@ -507,8 +508,10 @@ class AppFailureCollector:
         """Unwind at the block's exit; when the block didn't raise, raise the app's first collected failure.
 
         A failure that isn't an ``Exception`` (``pytest.fail()``'s) is raised in preference, with each other
-        failure attached as a note.
+        failure attached as a note. Does nothing on a scope that has already unwound.
         """
+        if self.unwound:
+            return
         await self.unwind(exc)
         if exc is not None:
             return
@@ -521,32 +524,32 @@ class AppFailureCollector:
 
 
 async def start_harness(
-    failures: AppFailureCollector,
+    scope: AppTestScope,
     *,
     tmp_path: Path | None,
     start: Instant | ZonedDateTime | None,
     timezone: str | None,
 ) -> HassetteHarness:
-    """Start a ``HassetteHarness`` on a ``ManualClock`` for an app under test, its teardown on ``failures``.
+    """Start a ``HassetteHarness`` on a ``ManualClock`` for an app under test, its teardown on ``scope``.
 
     The root's data directory is *tmp_path*, or a temp dir removed at teardown. The harness reports failures to
-    ``failures.sink``.
+    ``scope.sink``.
     """
     if tmp_path is not None:
         data_dir = tmp_path
     else:
         data_dir = Path(tempfile.mkdtemp(prefix="hassette_test_"))
-        failures.exit_stack.callback(cleanup_tmpdir, data_dir)
+        scope.exit_stack.callback(cleanup_tmpdir, data_dir)
 
     hassette_config = make_test_config(data_dir=data_dir, timezone=timezone)
     harness = HassetteHarness(
         hassette_config,
         clock=ManualClock(start, tz=hassette_config.timezone),
-        failure_sink=failures.sink,
+        failure_sink=scope.sink,
     )
     # A start that fails partway unwinds itself, so stop() is registered only once the harness is running.
     await harness.start()
-    failures.exit_stack.push_async_callback(harness.stop)
+    scope.exit_stack.push_async_callback(harness.stop)
     return harness
 
 

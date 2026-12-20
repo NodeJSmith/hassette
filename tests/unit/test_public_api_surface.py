@@ -26,6 +26,7 @@ TIER1_SYMBOLS = {
     "build_harness",
     "create_call_service_event",
     "create_state_change_event",
+    "make_app",
     "make_full_state_change_event",
     "make_light_state_dict",
     "make_sensor_state_dict",
