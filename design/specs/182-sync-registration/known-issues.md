@@ -4,7 +4,7 @@ Real issues found while building this feature and intentionally left unfixed.
 
 ## KI-001: Registration racing app reconcile can be retired
 
-Status: open
+Status: filed (#4913)
 Recorded: 2026-12-20 (4909)
 Source: pre-commit-review
 Reason not fixed now: out-of-scope
