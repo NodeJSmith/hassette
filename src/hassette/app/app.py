@@ -162,10 +162,16 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         app_config: AppConfigT,
         app_key: str,
         app_manifest: AppManifest | None = None,
-        api_factory: type[Resource] | None = None,
         parent: Resource | None = None,
         debug_capture: bool = False,
+        _api_cls: type[Resource] | None = None,
     ) -> None:
+        """Build the app and its children.
+
+        ``_api_cls`` is a private test seam: ``AppTestHarness`` passes ``RecordingApi`` so the app's ``api`` child is
+        a double instead of a real ``Api``. Given any class here, even ``Api`` or a subclass of it, the app never asks
+        its ``api`` to record its writes (``api_writes``).
+        """
         # A directly constructed App gets the same name check config loading applies, so an unnamed one fails
         # here instead of sharing a store directory and logger name with its siblings.
         resolve_instance_name(app_config.instance_name, app_key=app_key)
@@ -177,10 +183,12 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         # Read by level resolution, which runs inside super().__init__, so it is set first too.
         self.debug_capture = debug_capture
         super().__init__(hassette, parent=parent)
-        self.api = cast("Api", self.add_child(api_factory or Api))
-        if isinstance(self.api, Api):
-            # Only an app's own Api records its writes; a test double such as RecordingApi records nothing.
+        if _api_cls is None:
+            self.api = self.add_child(Api)
             self.api.record_writes_for(app_key, self.instance_name)
+        else:
+            # Until a FakeApi(Api) exists (#1347), the substitute isn't typed as an Api.
+            self.api = cast("Api", self.add_child(_api_cls))
         self.scheduler = self.add_child(Scheduler)
         self.bus = self.add_child(Bus)
         self.states = self.add_child(StateManager)

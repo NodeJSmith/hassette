@@ -313,21 +313,18 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         validated_config = make_hermetic_config(self._app_cls, app_config_cls, self._config_dict)
 
         # The manifest is passed per instance, so its app_key is authoritative for
-        # the test and no class-level attribute is touched.
+        # the test and no class-level attribute is touched. As under AppFactory, the app has no parent and isn't
+        # one of the root's children; the exit stack below shuts it down.
         app = self._app_cls(
             hassette=harness.hassette,
             app_config=validated_config,
             app_key=manifest.app_key,
             app_manifest=manifest,
-            api_factory=RecordingApi,
+            _api_cls=RecordingApi,
         )
 
         if self._store_seed:
             await seed_store(app.store.db_path, app.store.default_ttl, self._store_seed)
-
-        # Attach the app as a child of the harness Hassette
-        harness.hassette.children.append(app)
-        app.parent = harness.hassette
 
         self._app = app
 
@@ -430,7 +427,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         if not isinstance(api, RecordingApi):
             raise RuntimeError(
                 f"Expected app.api to be a RecordingApi but got {type(api).__name__}. "
-                "Ensure api_factory=RecordingApi was passed at app construction."
+                "AppTestHarness builds the app with a RecordingApi; this app was not built by it."
             )
         return api
 

@@ -133,10 +133,14 @@ async def test_manifest_is_per_instance_not_on_class():
         assert "app_manifest" not in SensorApp.__dict__
 
 
-async def test_recording_api_injected_via_constructor():
-    """AppTestHarness injects RecordingApi via api_factory constructor parameter."""
+async def test_harness_app_has_recording_api_and_no_parent():
+    """The app gets a RecordingApi child, has no parent, and is not one of the harness root's children."""
     async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
-        assert isinstance(harness.app.api, RecordingApi)
+        app = harness.app
+        assert isinstance(app.api, RecordingApi)
+        assert app.api in app.children
+        assert app.parent is None
+        assert app not in harness.require_harness().hassette.children
 
 
 async def test_auto_tmpdir_created_and_cleaned():
