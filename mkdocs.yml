@@ -103,6 +103,7 @@ nav:
       - Configuration & Scripting: pages/cli/configuration.md
   - Testing:
       - Write Your First Test: pages/testing/index.md
+      - Unit-Test App Methods: pages/testing/make-app.md
       - Test Harness Reference: pages/testing/harness.md
       - Time Control: pages/testing/time-control.md
       - Concurrency & pytest-xdist: pages/testing/concurrency.md
