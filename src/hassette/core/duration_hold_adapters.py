@@ -3,6 +3,7 @@
 They read HA state dicts and build HA state-change events, so the bus kernel stays free of HA event type imports.
 """
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import hassette.utils.date_utils as _date_utils
@@ -78,22 +79,10 @@ def strip_old_state(event: AnyEvent) -> AnyEvent:
 
     For ``RawStateChangeEvent`` with a non-None ``old_state``, returns a copy with
     ``old_state=None`` so that transition predicates (``StateFrom``, ``StateDidChange``)
-    do not falsely cancel a duration timer. For all other events, returns the event
-    unchanged.
+    do not falsely cancel a duration timer. Every other field, on the event and its payload,
+    is copied unchanged. For all other events, returns the event unchanged.
     """
     if isinstance(event, RawStateChangeEvent) and event.payload.data.old_state is not None:
-        return RawStateChangeEvent(
-            topic=event.topic,
-            payload=HassPayload(
-                event_type=event.payload.event_type,
-                data=RawStateChangePayload(
-                    entity_id=event.payload.data.entity_id,
-                    old_state=None,
-                    new_state=event.payload.data.new_state,
-                ),
-                origin=event.payload.origin,
-                time_fired=event.payload.time_fired,
-                context=event.payload.context,
-            ),
-        )
+        data = replace(event.payload.data, old_state=None)
+        return replace(event, payload=replace(event.payload, data=data))
     return event
