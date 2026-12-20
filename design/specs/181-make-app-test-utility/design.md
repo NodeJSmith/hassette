@@ -227,7 +227,7 @@ What autospec does catch: `scheduler.run_in(fn, 5)` without the required `name=`
 - [x] Implementation and tests committed
 - [x] Docs (`docs/pages/testing/make-app.md`, persona and accuracy reviewed)
 - [x] Ship-time challenge
-- [ ] PR opened as a draft (it waits on #4909's async/sync rework), its body ending in one `BREAKING CHANGE:` footer: `App.__init__` no longer accepts `parent`; apps are always top-level resources, so drop the argument. The body also says the marked methods now report as coroutine functions, so a framework method passed as a callback is awaited and `create_autospec` of these classes returns `AsyncMock`s.
+- [x] PR opened as a draft (#4911; it waits on #4909's async/sync rework), its body ending in one `BREAKING CHANGE:` footer: `App.__init__` no longer accepts `parent`; apps are always top-level resources, so drop the argument. The body also says the marked methods now report as coroutine functions, so a framework method passed as a callback is awaited and `create_autospec` of these classes returns `AsyncMock`s.
 
 D8 (removing `App.__init__`'s `parent`) lands as its own commit in this PR, separate from the `make_app` commits.
 
