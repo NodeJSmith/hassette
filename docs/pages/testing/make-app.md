@@ -1,6 +1,6 @@
 # Unit-Test App Methods
 
-`make_app` builds your app so a test can call one of its methods directly. It skips the app lifecycle: `on_initialize` never runs, no handler registers with the bus, and no job is scheduled. The app's `api`, `bus`, `scheduler`, `states` and `integration` are mocks, so the test controls what the app reads and checks what it called.
+`make_app` builds an app so a test can call one of its methods directly. It skips the app lifecycle: `on_initialize` never runs, no handler registers with the bus, and no job is scheduled. The app's `api`, `bus`, `scheduler`, `states` and `integration` are mocks, so the test controls what the app reads and checks what it called.
 
 ## Which Tool to Use
 
@@ -22,7 +22,7 @@ This test calls `lights_on` on the `MotionLights` app from [Write Your First Tes
 
 `make_app` takes the same `config` as `AppTestHarness`: the keys you'd set in `hassette.toml`, including `instance_name`. A config that fails validation raises `AppConfigurationError`. Tests need pytest-asyncio with `asyncio_mode = "auto"`, as [Write Your First Test](index.md#install) sets up.
 
-`app.api.turn_on` is a mock, so `assert_awaited_once_with` checks the call the method made.
+Because `app.api.turn_on` is a mock, `assert_awaited_once_with` checks the call the method made.
 
 ## What's Real and What's a Mock
 
@@ -35,11 +35,11 @@ This test calls `lights_on` on the `MotionLights` app from [Write Your First Tes
 | `app.logger` | The app's real logger; check its output with pytest's `caplog` |
 | `app.now()` | A clock frozen at `start=` (default: when the block began), in `timezone=` (default: the system timezone) |
 
-The mocks are autospecced: each one has the real class's methods and signatures. A misspelled method raises `AttributeError`, and a call the real method would reject raises `TypeError`, such as `run_in` without `name=`. Methods you `await` in production are async mocks, so `await app.bus.on_state_change(...)` works and `assert_awaited_once_with` checks it.
+The mocks are autospecced: each one has the real class's methods and signatures. A misspelled method raises `AttributeError`, and a call the real method would reject, such as `run_in` without `name=`, raises `TypeError`. Methods the app awaits in production are async mocks, so `await app.bus.on_state_change(...)` works and `assert_awaited_once_with` checks it.
 
 ## Control What the App Reads
 
-Set a mock's `return_value` before calling the method. A state read through `self.states` takes a typed state, built with the [factories](factories.md). The imports for these fragments are in the full test below.
+Set a mock's `return_value` before calling the method. A state read through `self.states` returns a typed state, built with the [factories](factories.md). The imports for these fragments are in the full test below.
 
 ```python
 --8<-- "pages/testing/snippets/make-app/make_app_stub_reads.py:stub_state"
@@ -47,7 +47,7 @@ Set a mock's `return_value` before calling the method. A state read through `sel
 
 `app.states.light` returns the same mock every time, so the stub holds for the whole block. A domain Home Assistant doesn't have, such as `app.states.lamp`, raises `AttributeError`, as it does in production.
 
-An entity from `api.get_entity` is easiest to replace with an autospec of the entity class. Its service methods are async mocks:
+The easiest stand-in for an entity from `api.get_entity` is an autospec of the entity class. Its service methods are async mocks:
 
 ```python
 --8<-- "pages/testing/snippets/make-app/make_app_stub_reads.py:stub_entity"
@@ -65,7 +65,7 @@ To replace a mock outright, assign your own: `app.bus = my_bus`. The app's metho
 
 `store=` writes values into the app's store before the block runs, as on `AppTestHarness`. The store is real, so it saves and reads values the same way it does in production.
 
-This section applies to apps that subclass `AppSync`, which write their hooks and methods as plain `def`s ([Synchronous Apps](../core-concepts/apps/index.md#synchronous-apps)). Their sync methods run off the event loop in production, and `self.store.sync` raises if called on it. Call them through `asyncio.to_thread` in the test:
+Apps that subclass `AppSync` write their hooks and methods as plain `def`s ([Synchronous Apps](../core-concepts/apps/index.md#synchronous-apps)). Production runs those methods off the event loop, and `self.store.sync` raises if called on it. Call them through `asyncio.to_thread` in the test:
 
 ```python
 --8<-- "pages/testing/snippets/make-app/make_app_store.py"
@@ -88,7 +88,7 @@ The store closes, the app's tasks are cancelled, and a temp directory `make_app`
 
 ## More Examples
 
-Hassette's own tests use `make_app` on the apps in `examples/`: [`test_example_app_methods.py`](https://github.com/NodeJSmith/hassette/blob/main/tests/integration/test_example_app_methods.py) tests the motion lights app's handlers and checks the security monitor's log output with `caplog`.
+Hassette's own tests use `make_app` on the apps in `examples/`. [`test_example_app_methods.py`](https://github.com/NodeJSmith/hassette/blob/main/tests/integration/test_example_app_methods.py) tests the motion lights app's handlers and checks the security monitor's log output with `caplog`.
 
 ## Next Steps
 
