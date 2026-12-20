@@ -48,7 +48,7 @@ async def test_immediate_fires_when_state_matches(bus_harness: tuple[HassetteHar
     # equivalent tail, where the fire-count assertion is the actual point of the test and the
     # codebase has already decided to keep it visible at the call site rather than collapse it
     # alongside make_collector.
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", handler=handler, changed=False, immediate=True, name="immediate_fires_when_state_matches"
     )
 
@@ -69,7 +69,7 @@ async def test_immediate_no_fire_when_state_does_not_match(
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", handler=handler, changed_to="on", immediate=True, name="immediate_no_fire_state_mismatch"
     )
 
@@ -92,7 +92,7 @@ async def test_immediate_no_fire_entity_not_found(bus_harness: tuple[HassetteHar
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "sensor.nonexistent", handler=handler, changed=False, immediate=True, name="immediate_no_fire_entity_not_found"
     )
     # dup-ignore-end
@@ -120,7 +120,7 @@ async def test_immediate_synthetic_event_structure(bus_harness: tuple[HassetteHa
     # test_immediate_fires_when_state_matches above — this test's actual point is the synthetic
     # event's structure, asserted in the lines immediately below, so hiding this tail behind a
     # helper wouldn't reduce anything meaningful about what's being verified here.
-    await bus.on_state_change(
+    bus.on_state_change(
         "sensor.temp", handler=handler, changed=False, immediate=True, name="immediate_synthetic_event_structure"
     )
 
@@ -167,7 +167,7 @@ async def test_immediate_raising_where_records_synthetic_error_row(
         raise ValueError("where boom")
 
     handler, received, _fired = make_collector(hassette)
-    await bus.on_state_change(
+    bus.on_state_change(
         "sensor.raising_where",
         handler=handler,
         changed=False,
@@ -198,7 +198,7 @@ async def test_immediate_with_once_consumes_invocation(bus_harness: tuple[Hasset
     # dup-ignore-start: same registration-close+wait_for(fired, ASYNC_SAFETY_TIMEOUT)+assert idiom as
     # the other positive-fire tests in this file, minus the usual blank line between the two waits —
     # this test's point is the once=True consumption checked by the live-event send below, not this fire.
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.outlet",
         handler=handler,
         changed=False,
@@ -230,7 +230,7 @@ async def test_immediate_with_debounce(bus_harness: tuple[HassetteHarness, "Hass
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "sensor.motion", handler=handler, changed=False, immediate=True, debounce=0.05, name="immediate_with_debounce"
     )
 
@@ -249,7 +249,7 @@ async def test_immediate_glob_entity_rejected(bus_harness: tuple[HassetteHarness
         pass
 
     with pytest.raises(ValueError, match=r"immediate=True.*glob"):
-        await bus.on_state_change("light.*", handler=handler, immediate=True, name="immediate_glob_rejected")
+        bus.on_state_change("light.*", handler=handler, immediate=True, name="immediate_glob_rejected")
 
 
 async def test_immediate_attribute_change_with_attr_did_change(
@@ -265,7 +265,7 @@ async def test_immediate_attribute_change_with_attr_did_change(
     # dup-ignore-start: same registration-close+wait_for(fired, ASYNC_SAFETY_TIMEOUT)+assert tail as
     # the on_state_change-based tests above, but for an on_attribute_change registration — kept
     # inline for the same consistency reason as this file's other occurrences of this idiom.
-    await bus.on_attribute_change(
+    bus.on_attribute_change(
         "light.office", "brightness", handler=handler, immediate=True, name="immediate_attr_change_did_change"
     )
 
@@ -291,7 +291,7 @@ async def test_immediate_changed_false_fires_for_any_existing_entity(
     # dup-ignore-start: same registration-close+wait_for(fired, ASYNC_SAFETY_TIMEOUT)+assert tail as
     # this file's other positive-fire tests — see test_immediate_fires_when_state_matches's note above.
     # changed=False means no StateDidChange predicate — any state triggers dispatch
-    await bus.on_state_change(
+    bus.on_state_change(
         "binary_sensor.door", handler=handler, changed=False, immediate=True, name="immediate_changed_false_any_entity"
     )
 
@@ -322,7 +322,7 @@ async def test_immediate_duration_fires_when_elapsed_exceeds(
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.boiler",
         handler=handler,
         changed=False,
@@ -356,7 +356,7 @@ async def test_immediate_duration_starts_timer_for_remaining(
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.fan",
         handler=handler,
         changed=False,
@@ -386,7 +386,7 @@ async def test_immediate_duration_last_changed_none(bus_harness: tuple[HassetteH
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.pump",
         handler=handler,
         changed=False,
@@ -412,7 +412,7 @@ async def test_immediate_duration_negative_elapsed_clamped(
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.heater",
         handler=handler,
         changed=False,
@@ -437,7 +437,7 @@ async def test_immediate_duration_attribute_change_always_zero(
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_attribute_change(
+    bus.on_attribute_change(
         "light.lamp",
         "brightness",
         handler=handler,
@@ -468,7 +468,7 @@ async def test_immediate_duration_once_fires_exactly_once(
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.oven",
         handler=handler,
         changed=False,

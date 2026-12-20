@@ -286,7 +286,7 @@ class Bus(Resource):
 
         On skip short-circuit (matching existing listener), returns the existing ``Listener`` so the caller can wrap it
         in a ``Subscription``. Returns ``None`` on the proceed path (no existing, or replace after unrouting the old),
-        meaning the caller should register the new listener normally (and, on replace, write the old's removed_at).
+        meaning the caller should register the new listener normally (on replace its upsert reuses the old row).
 
         Collision semantics:
         - No existing listener → register the key, return ``None`` (proceed).
@@ -670,7 +670,7 @@ class Bus(Resource):
             **opts,
         )
         # dup-ignore-end
-        # After registration succeeds, so a forgotten await or a rejected registration never warns.
+        # After registration succeeds, so a rejected registration never warns.
         if entity_id and name:
             warn_if_unknown_entity(self.logger, self.parent, self.hassette.state_proxy, entity_id, name)
         return sub

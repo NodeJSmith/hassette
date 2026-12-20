@@ -312,7 +312,7 @@ class TestScheduleAcceptsWhere:
         def pred() -> bool:
             return True
 
-        job = await patched_scheduler.schedule(
+        job = patched_scheduler.schedule(
             noop, Every(hours=1), where=pred, name="schedule_stores_zero_arg_predicate_schedule"
         )
 
@@ -324,7 +324,7 @@ class TestScheduleAcceptsWhere:
         def pred(_job: Job) -> bool:
             return True
 
-        job = await patched_scheduler.schedule(
+        job = patched_scheduler.schedule(
             noop, Every(hours=1), where=pred, name="schedule_stores_annotated_predicate_with_schedule"
         )
 
@@ -333,9 +333,7 @@ class TestScheduleAcceptsWhere:
         assert len(job.predicate_invoker.params) == 1
 
     async def test_schedule_defaults_predicate_to_none(self, patched_scheduler: Scheduler) -> None:
-        job = await patched_scheduler.schedule(
-            noop, Every(hours=1), name="schedule_defaults_predicate_to_none_schedule"
-        )
+        job = patched_scheduler.schedule(noop, Every(hours=1), name="schedule_defaults_predicate_to_none_schedule")
 
         assert job.predicate is None
         assert job.predicate_invoker is None
@@ -345,7 +343,7 @@ class TestScheduleAcceptsWhere:
             return True
 
         with pytest.raises(TypeError, match="synchronous"):
-            await patched_scheduler.schedule(
+            patched_scheduler.schedule(
                 noop,
                 Every(hours=1),
                 where=pred,  # pyright: ignore[reportArgumentType]
@@ -358,7 +356,7 @@ class TestConvenienceMethodsForwardWhereToJob:
 
     @pytest.mark.parametrize("call", _WHERE_CONVENIENCE_CALLS)
     async def test_convenience_method_stores_where_on_job(self, patched_scheduler: Scheduler, call) -> None:
-        job = await call(patched_scheduler)
+        job = call(patched_scheduler)
         assert job.predicate is _pred_zero_arg
 
 
@@ -368,14 +366,14 @@ class TestConvenienceMethodsForwardWhereKwarg:
     async def _assert_forwards_where(self, call) -> None:
         scheduler = make_scheduler()
 
-        async def fake_schedule(*_args, **_kwargs) -> MagicMock:
+        def fake_schedule(*_args, **_kwargs) -> MagicMock:
             return MagicMock()
 
         def pred() -> bool:
             return True
 
         with patch.object(scheduler, "schedule", side_effect=fake_schedule) as mock_schedule:
-            await call(scheduler, pred)
+            call(scheduler, pred)
 
         assert mock_schedule.call_args.kwargs["where"] is pred
 

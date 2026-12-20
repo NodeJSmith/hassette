@@ -1,12 +1,11 @@
 """Bulk listener removal once the listeners' owner has stopped (#1810, spec 170 D10).
 
-``Listener.cancel()`` spawns ``release_guard()`` onto the listener's own task bucket, unless the owner's
-task-cancel stage has finished (``TaskBucket.shutdown_stage_finished``): the stage already cancelled the
-guard's work, so the release is skipped. ``remove_listeners_by_owner``'s loop depends on ``cancel()``
-completing for every listener.
+``Listener.cancel()`` releases the execution-mode guard synchronously at the call, so it spawns nothing and works
+the same whether or not the owner's task bucket has stopped. ``remove_listeners_by_owner``'s loop depends on
+``cancel()`` completing for every listener.
 """
 
-from tests.support.helpers import create_listener, make_stopped_task_bucket, make_task_bucket
+from tests.support.helpers import create_listener, make_stopped_task_bucket
 
 from .conftest import make_bus_service
 
@@ -14,22 +13,15 @@ OWNER = "stopped_owner"
 
 
 class TestListenerCancelAfterOwnerStopped:
-    async def test_cancel_skips_the_guard_release_once_the_owner_stopped(self) -> None:
+    async def test_cancel_releases_the_guard_at_the_call_once_the_owner_stopped(self) -> None:
         bucket = make_stopped_task_bucket()
         listener = create_listener(owner_id=OWNER, task_bucket=bucket)
 
         listener.cancel()
 
         assert listener.is_cancelled is True
+        assert listener.invoker.guard.released is True
         bucket.spawn.assert_not_called()
-
-    async def test_cancel_releases_the_guard_while_the_owner_runs(self) -> None:
-        bucket = make_task_bucket()
-        listener = create_listener(owner_id=OWNER, task_bucket=bucket)
-
-        listener.cancel()
-
-        bucket.spawn.assert_called_once()
 
     async def test_remove_listeners_by_owner_completes_full_loop(self) -> None:
         """Every listener is cancelled and every removal callback fires after the owner stopped."""

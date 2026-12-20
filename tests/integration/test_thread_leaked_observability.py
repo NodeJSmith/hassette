@@ -241,7 +241,7 @@ async def test_thread_leaked_round_trips_through_db(
     db_service, session_id = initialized_db
 
     # Register the listener so the FK constraint is satisfied.
-    listener_id = await executor.register_listener(make_listener_registration(topic="test"))
+    listener_id = executor.register_listener(make_listener_registration(topic="test"))
 
     execution_id = f"test-exec-thread-leaked-{thread_leaked}"
     record = ExecutionRecord(

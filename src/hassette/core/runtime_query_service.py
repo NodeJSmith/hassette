@@ -136,7 +136,7 @@ class RuntimeQueryService(Resource):
         # Subscribe to bus events. App status changes aren't subscribed to here: set_app_status calls
         # publish_app_status directly, so they reach clients in write order.
         self._subscriptions.append(
-            await self.bus.on(
+            self.bus.on(
                 topic=Topic.HASSETTE_EVENT_SERVICE_STATUS,
                 handler=self.on_service_status,
                 name=f"{RQS_LISTENER_PREFIX}on_service_status",
@@ -147,17 +147,17 @@ class RuntimeQueryService(Resource):
             )
         )
         self._subscriptions.append(
-            await self.bus.on_websocket_connected(
+            self.bus.on_websocket_connected(
                 handler=self.on_ws_connected, name=f"{RQS_LISTENER_PREFIX}on_ws_connected"
             )
         )
         self._subscriptions.append(
-            await self.bus.on_websocket_disconnected(
+            self.bus.on_websocket_disconnected(
                 handler=self.on_ws_disconnected, name=f"{RQS_LISTENER_PREFIX}on_ws_disconnected"
             )
         )
         self._subscriptions.append(
-            await self.bus.on(
+            self.bus.on(
                 topic=Topic.HASSETTE_EVENT_EXECUTION_COMPLETED,
                 handler=self.on_execution_completed,
                 name=f"{RQS_LISTENER_PREFIX}on_execution_completed",
@@ -166,7 +166,7 @@ class RuntimeQueryService(Resource):
         # Named for its WS-layer effect (app data may have changed), not the backend
         # event name — see on_apps_changed's docstring.
         self._subscriptions.append(
-            await self.bus.on(
+            self.bus.on(
                 topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
                 handler=self.on_apps_changed,
                 name=f"{RQS_LISTENER_PREFIX}on_apps_changed",

@@ -29,7 +29,7 @@ from tests.support.factories import (
     make_scheduled_job,
     make_scheduler_service_with_mock_executor,
 )
-from tests.support.helpers import noop
+from tests.support.helpers import drain_db_writes, noop
 
 from .conftest import make_mock_job
 
@@ -53,9 +53,11 @@ async def test_listener_registration_persists_correct_app_key(
         app_key="my_app",
         handler_method="MyApp.on_event",
     )
-    listener_id = await executor.register_listener(reg)
+    listener_id = executor.register_listener(reg)
+    assert listener_id is not None
     assert listener_id > 0
 
+    await drain_db_writes(executor.hassette)
     cursor = await db_service.db.execute(
         "SELECT app_key, instance_name FROM listeners WHERE id = ?",
         (listener_id,),
@@ -82,8 +84,9 @@ async def test_listener_registration_persists_mode(
         name=f"listener_{mode}",
         mode=mode,
     )
-    listener_id = await executor.register_listener(reg)
+    listener_id = executor.register_listener(reg)
 
+    await drain_db_writes(executor.hassette)
     cursor = await db_service.db.execute("SELECT mode FROM listeners WHERE id = ?", (listener_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -105,11 +108,12 @@ async def test_listener_mode_updates_on_reregistration(
             mode=mode,
         )
 
-    first_id = await executor.register_listener(make_reg(ExecutionMode.SINGLE))
-    second_id = await executor.register_listener(make_reg(ExecutionMode.QUEUED))
+    first_id = executor.register_listener(make_reg(ExecutionMode.SINGLE))
+    second_id = executor.register_listener(make_reg(ExecutionMode.QUEUED))
 
     # Same natural key -> same row preserved, mode updated in place.
     assert second_id == first_id
+    await drain_db_writes(executor.hassette)
     cursor = await db_service.db.execute("SELECT mode FROM listeners WHERE id = ?", (first_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -123,18 +127,19 @@ async def test_listener_handler_method_and_once_update_on_reregistration(
     """Renaming the handler or flipping once under the same name/topic updates the same row."""
     db_service, _ = initialized_db
 
-    first_id = await executor.register_listener(
+    first_id = executor.register_listener(
         make_listener_registration(
             app_key="my_app", handler_method="MyApp.on_old", name="rereg_handler_listener", once=True
         )
     )
-    second_id = await executor.register_listener(
+    second_id = executor.register_listener(
         make_listener_registration(
             app_key="my_app", handler_method="MyApp.on_new", name="rereg_handler_listener", once=False
         )
     )
 
     assert second_id == first_id
+    await drain_db_writes(executor.hassette)
     cursor = await db_service.db.execute("SELECT handler_method, once FROM listeners WHERE id = ?", (first_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -153,9 +158,11 @@ async def test_job_registration_persists_correct_app_key(
         app_key="my_app",
         handler_method="MyApp.my_job",
     )
-    job_id = await executor.register_job(reg)
+    job_id = executor.register_job(reg)
+    assert job_id is not None
     assert job_id > 0
 
+    await drain_db_writes(executor.hassette)
     cursor = await db_service.db.execute(
         "SELECT app_key, instance_name FROM scheduled_jobs WHERE id = ?",
         (job_id,),
@@ -175,7 +182,7 @@ async def test_listener_with_app_key_spawns_combined_task(db_hassette: AsyncMock
 
     listener = make_mock_listener(owner_id="bus:MyApp:0", app_key="my_app")
 
-    await bus_service.add_listener(listener)
+    bus_service.add_listener(listener, bus_service.build_registration(listener))
 
     # DB registration is awaited inline — executor.register_listener must be called once.
     executor_mock.register_listener.assert_called_once()
@@ -190,7 +197,7 @@ async def test_job_with_app_key_spawns_combined_task(db_hassette: AsyncMock) -> 
 
     job = make_mock_job(owner_id="scheduler:MyApp:0", app_key="my_app")
 
-    await scheduler_service.add_job(job)
+    scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
     # DB registration is awaited inline — executor.register_job must be called once.
     executor_mock.register_job.assert_called_once()
@@ -209,7 +216,7 @@ async def test_listener_with_empty_app_key_spawns_db_registration(db_hassette: A
 
     listener = make_mock_listener(app_key="")
 
-    await bus_service.add_listener(listener)
+    bus_service.add_listener(listener, bus_service.build_registration(listener))
 
     # DB registration is awaited inline — executor.register_listener must be called once.
     executor_mock.register_listener.assert_called_once()
@@ -224,7 +231,7 @@ async def test_listener_with_app_key_triggers_registration(db_hassette: AsyncMoc
 
     listener = make_mock_listener(app_key="my_app")
 
-    await bus_service.add_listener(listener)
+    bus_service.add_listener(listener, bus_service.build_registration(listener))
 
     executor_mock.register_listener.assert_called_once()
 
@@ -238,7 +245,7 @@ async def test_job_with_empty_app_key_skips_registration(db_hassette: AsyncMock)
 
     job = make_mock_job(app_key="")
 
-    await scheduler_service.add_job(job)
+    scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
     # executor.register_job is always called — empty app_key is no longer a skip signal.
     executor_mock.register_job.assert_called_once()
@@ -252,7 +259,7 @@ async def test_job_with_app_key_triggers_registration(db_hassette: AsyncMock) ->
 
     job = make_mock_job(app_key="my_app")
 
-    await scheduler_service.add_job(job)
+    scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
     executor_mock.register_job.assert_called_once()
     reg_arg = executor_mock.register_job.call_args.args[0]
@@ -277,9 +284,11 @@ async def test_job_registration_persists_mode(
         handler_method="MyApp.my_job",
         mode=ExecutionMode(mode_str),
     )
-    job_id = await executor.register_job(reg)
+    job_id = executor.register_job(reg)
+    assert job_id is not None
     assert job_id > 0
 
+    await drain_db_writes(executor.hassette)
     cursor = await db_service.db.execute(
         "SELECT mode FROM scheduled_jobs WHERE id = ?",
         (job_id,),
@@ -304,11 +313,12 @@ async def test_job_mode_updates_on_reregistration(
             mode=ExecutionMode(mode),
         )
 
-    first_id = await executor.register_job(make_reg("single"))
-    second_id = await executor.register_job(make_reg("queued"))
+    first_id = executor.register_job(make_reg("single"))
+    second_id = executor.register_job(make_reg("queued"))
 
     # Same natural key → same row preserved, mode updated in place.
     assert second_id == first_id
+    await drain_db_writes(executor.hassette)
     cursor = await db_service.db.execute("SELECT mode FROM scheduled_jobs WHERE id = ?", (first_id,))
     row = await cursor.fetchone()
     assert row is not None
@@ -330,9 +340,11 @@ async def test_group_persisted_at_registration(
         trigger_detail="0 7 * * *",
         group="morning",
     )
-    job_id = await executor.register_job(reg)
+    job_id = executor.register_job(reg)
+    assert job_id is not None
     assert job_id > 0
 
+    await drain_db_writes(executor.hassette)
     cursor = await db_service.db.execute(
         'SELECT "group" FROM scheduled_jobs WHERE id = ?',
         (job_id,),
@@ -366,7 +378,7 @@ async def test_job_callable_predicate_registers_qualified_name(db_hassette: Asyn
     job = make_mock_job(app_key="my_app")
     job.predicate = PredicateDemo().is_motion_detected
 
-    await scheduler_service.add_job(job)
+    scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
     reg_arg = executor_mock.register_job.call_args.args[0]
     assert reg_arg.predicate_description == "PredicateDemo.is_motion_detected"
@@ -380,7 +392,7 @@ async def test_job_composed_predicate_keeps_structured_description(db_hassette: 
     job = make_mock_job(app_key="my_app")
     job.predicate = _ComposedPredicate()
 
-    await scheduler_service.add_job(job)
+    scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
     reg_arg = executor_mock.register_job.call_args.args[0]
     assert reg_arg.predicate_description == "EntityMatches(entity_id='light.kitchen')"
@@ -394,7 +406,7 @@ async def test_listener_callable_predicate_registers_qualified_name(db_hassette:
     listener = make_mock_listener(app_key="my_app")
     listener.predicate = PredicateDemo().is_motion_detected
 
-    await bus_service.add_listener(listener)
+    bus_service.add_listener(listener, bus_service.build_registration(listener))
 
     reg_arg = executor_mock.register_listener.call_args.args[0]
     assert reg_arg.predicate_description == "PredicateDemo.is_motion_detected"
@@ -412,11 +424,12 @@ async def test_add_job_persists_jittered_timing(
     jitter = 30.0
     job = make_scheduled_job(name="jittered_job", trigger=Every(minutes=5), jitter=jitter)
     job.app_key = "my_app"
-    await scheduler_service.add_job(job)
+    scheduler_service.add_job(job, scheduler_service.build_registration(job))
 
     assert job.db_id is not None
     assert job.next_run is not None
     assert job.fire_at is not None
+    await drain_db_writes(db_hassette)
     cursor = await db_service.db.execute(
         "SELECT next_run, fire_at, jitter FROM scheduled_jobs WHERE id = ?",
         (job.db_id,),
@@ -445,11 +458,12 @@ async def test_bus_replace_keeps_replacement_row_active(
     parent.instance_name = "my_app"
     bus = Bus(db_hassette, parent=parent)
 
-    first = await bus.on(topic="hassette.event.test", handler=noop, name="replaced_listener")
-    second = await bus.on(topic="hassette.event.test", handler=noop, name="replaced_listener", if_exists="replace")
+    first = bus.on(topic="hassette.event.test", handler=noop, name="replaced_listener")
+    second = bus.on(topic="hassette.event.test", handler=noop, name="replaced_listener", if_exists="replace")
     await asyncio.gather(*db_hassette.bus_service.task_bucket.pending_tasks())
 
     assert second.listener.db_id == first.listener.db_id
+    await drain_db_writes(db_hassette)
     cursor = await db_service.db.execute("SELECT removed_at FROM listeners WHERE id = ?", (second.listener.db_id,))
     row = await cursor.fetchone()
     assert row is not None

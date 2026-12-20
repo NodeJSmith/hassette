@@ -31,7 +31,7 @@ class FailureConfig(AppConfig):
 
 class RaisingHandlerApp(App[FailureConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="raises")
+        self.bus.on_state_change("sensor.test", handler=self.on_change, name="raises")
 
     async def on_change(self, event: RawStateChangeEvent) -> None:
         raise ValueError("handler boom")
@@ -59,7 +59,7 @@ async def test_when_the_body_raises_its_exception_propagates_with_the_failures_a
 
 class BrokenErrorHandlerApp(App[FailureConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="raises", on_error=self.on_error)
+        self.bus.on_state_change("sensor.test", handler=self.on_change, name="raises", on_error=self.on_error)
 
     async def on_change(self, event: RawStateChangeEvent) -> None:
         raise ValueError("handler boom")
@@ -222,7 +222,7 @@ class FailingHandlerApp(App[FailureConfig]):
     mode: str = "single"
 
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="fails", mode=self.mode)
+        self.bus.on_state_change("sensor.test", handler=self.on_change, name="fails", mode=self.mode)
 
     async def on_change(self, event: RawStateChangeEvent) -> None:
         pytest.fail("handler said fail")
@@ -341,8 +341,8 @@ class AwaitsBrokenFrontDoorApp(App[FailureConfig]):
 
     async def on_initialize(self) -> None:
         self.broken = BrokenResource(self.hassette, parent=self)
-        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="awaits_broken")
-        await self.scheduler.run_in(self.awaits_broken, 60, name="awaits_broken_job")
+        self.bus.on_state_change("sensor.test", handler=self.on_change, name="awaits_broken")
+        self.scheduler.run_in(self.awaits_broken, 60, name="awaits_broken_job")
 
     async def on_change(self, event: RawStateChangeEvent) -> None:
         await self.broken.initialize()

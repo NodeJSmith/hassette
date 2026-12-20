@@ -7,7 +7,7 @@ from hassette import App, AppConfig
 class PollApp(App[AppConfig]):
     async def on_initialize(self):
         # App jobs default to single — no mode= needed.
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.sync_data,
             seconds=30,
             name="sync_data",
@@ -29,7 +29,7 @@ class PollApp(App[AppConfig]):
 # --8<-- [start:restart]
 class RefreshApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.refresh_report,
             minutes=5,
             name="refresh_report",
@@ -57,7 +57,7 @@ class RefreshApp(App[AppConfig]):
 # --8<-- [start:queued]
 class AuditApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.run_audit,
             minutes=2,
             name="run_audit",
@@ -80,7 +80,7 @@ class AuditApp(App[AppConfig]):
 # --8<-- [start:parallel]
 class MetricApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.record_reading,
             seconds=10,
             name="record_reading",
@@ -103,7 +103,7 @@ class MetricApp(App[AppConfig]):
 class IntroApp(App[AppConfig]):
     async def on_initialize(self):
         # --8<-- [start:mode_parameter_basic]
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.sync_data,
             minutes=5,
             name="sync_data",
@@ -123,7 +123,7 @@ class CleanupApp(App[AppConfig]):
         # The automatic fire happens once, so it never overlaps itself.
         # mode= governs manual submissions (job.submit(), Run Now),
         # including one still running when the automatic fire is due.
-        await self.scheduler.run_in(
+        self.scheduler.run_in(
             self.cleanup,
             delay=60,
             name="delayed_cleanup",

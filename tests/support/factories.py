@@ -269,7 +269,7 @@ def make_scheduled_job(
 
 def make_scheduler(
     *,
-    wire_dequeue: bool = False,
+    wire_removal: bool = False,
     source_tier: SourceTier = "app",
     app_key: str = DEFAULT_TEST_APP_KEY,
     owner_id: str = "test_owner",
@@ -277,8 +277,8 @@ def make_scheduler(
     """Create a Scheduler with mocked internals for unit testing.
 
     Uses a dynamic subclass per call so property overrides don't mutate the
-    shared Scheduler class (safe for parallel test workers). wire_dequeue=True
-    makes dequeue_job also fire _on_job_removed (needed for remove_job paths).
+    shared Scheduler class (safe for parallel test workers). wire_removal=True
+    makes the service's removals fire _on_job_removed, as the real SchedulerService does.
     """
     mock_parent = make_mock_parent(
         app_key=app_key,
@@ -293,53 +293,33 @@ def make_scheduler(
 
     mock_service = Mock()
 
-    if wire_dequeue:
-
-        def _mock_dequeue(job: Job) -> bool:
-            job._dequeued = True
-            scheduler._on_job_removed(job)
-            return True
-
-        mock_service.dequeue_job = Mock(side_effect=_mock_dequeue)
-    else:
-
-        def _simple_dequeue(job: Job) -> bool:
-            job._dequeued = True
-            return True
-
-        mock_service.dequeue_job = Mock(side_effect=_simple_dequeue)
-
-    async def _add_job(job: Job) -> None:
+    def _add_job(job: Job, _registration: object) -> None:
         job.mark_registered(1)
 
     async def _reschedule_job(job: Job, next_run: ZonedDateTime) -> None:
         job.set_next_run(next_run)
 
-    mock_service.add_job = AsyncMock(side_effect=_add_job)
-    mock_service.reschedule_job = AsyncMock(side_effect=_reschedule_job)
-    mock_service.deregister_job = Mock()
-    mock_service.remove_jobs = Mock(side_effect=lambda _jobs: Mock())
-    mock_service.mark_job_removed = AsyncMock()
-
-    async def _remove_job(job: Job, *, detach_self: bool = False) -> bool:  # noqa: ARG001
-        """Mirrors the real unified removal operation at the mock boundary: sets the
-        removed flag, fires _on_job_removed when wired (matching dequeue_job's mock), and
-        persists removed_at via mark_job_removed when the job has a db_id — so tests that
-        override mark_job_removed to track call ordering (e.g. replace-path write-ordering)
-        still observe it invoked through this path.
-        """
+    def _remove_from_live_state(job: Job) -> None:
         job._dequeued = True
-        if wire_dequeue:
+        if wire_removal:
             scheduler._on_job_removed(job)
+
+    def _remove_job(job: Job) -> bool:
+        """Mirrors the real removal at the mock boundary: marks the job removed, fires _on_job_removed when
+        wired, and queues removed_at through mark_job_removed when the job has a db_id."""
+        _remove_from_live_state(job)
         if job.db_id is not None:
-            await mock_service.mark_job_removed(job.db_id)
+            mock_service.mark_job_removed(job.db_id)
         return True
 
-    mock_service.remove_job = AsyncMock(side_effect=_remove_job)
-
-    # remove_job()'s fire-and-forget spawn hands this bucket a real coroutine object from
-    # mark_job_removed() (an AsyncMock) — see make_closing_task_bucket() for why it closes
-    # rather than runs it.
+    mock_service.build_registration = Mock(return_value=MagicMock())
+    mock_service.add_job = Mock(side_effect=_add_job)
+    mock_service.reschedule_job = AsyncMock(side_effect=_reschedule_job)
+    mock_service.deregister_job = Mock()
+    mock_service.remove_jobs = Mock()
+    mock_service.mark_job_removed = Mock()
+    mock_service.remove_job = Mock(side_effect=_remove_job)
+    mock_service.remove_for_replace = Mock(side_effect=_remove_from_live_state)
     mock_service.task_bucket = make_closing_task_bucket()
     scheduler._jobs_by_name = {}
     scheduler._jobs_by_group = {}
@@ -415,11 +395,10 @@ def make_bus_service_with_mock_executor(
 ) -> tuple[BusService, MagicMock]:
     """Build a BusService wired to a mocked command executor and a stubbed task bucket.
 
-    Returns the service and its executor mock, whose ``register_listener`` is an ``AsyncMock``
-    returning ``registration_id``.
+    Returns the service and its executor mock, whose ``register_listener`` returns ``registration_id``.
     """
     executor = MagicMock()
-    executor.register_listener = AsyncMock(return_value=registration_id)
+    executor.register_listener = MagicMock(return_value=registration_id)
     service = BusService(hassette, executor=executor, parent=hassette)
     service.task_bucket = make_closing_task_bucket()
     return service, executor
@@ -432,15 +411,15 @@ def make_scheduler_service_with_mock_executor(
 ) -> tuple[SchedulerService, MagicMock]:
     """Build a SchedulerService wired to a mocked command executor and a stubbed task bucket.
 
-    Returns the service and its executor mock, whose ``register_job`` is an ``AsyncMock``
-    returning ``registration_id``. The internal job queue is replaced with an ``AsyncMock`` so
-    ``add_job`` records the enqueue without needing a running queue child.
+    Returns the service and its executor mock, whose ``register_job`` returns ``registration_id``.
+    The internal job queue is replaced with a ``MagicMock`` so ``add_job`` records the enqueue
+    without needing a running queue child.
     """
     executor = MagicMock()
-    executor.register_job = AsyncMock(return_value=registration_id)
+    executor.register_job = MagicMock(return_value=registration_id)
     service = SchedulerService(hassette, executor=executor, parent=hassette)
     service.task_bucket = make_closing_task_bucket()
-    service._job_queue = AsyncMock()
+    service._job_queue = MagicMock()
     return service, executor
 
 

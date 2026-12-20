@@ -70,7 +70,7 @@ async def test_on_registers_listener_and_supports_unsubscribe(
     monkeypatch.setattr(bus.hassette, "_bus_service", Mock(add_listener=add_listener_mock))
     monkeypatch.setattr(bus, "remove_listener", remove_listener_mock)
 
-    subscription = await bus.on(
+    subscription = bus.on(
         topic="demo.topic",
         handler=handler,
         where=[lambda _: True],
@@ -102,7 +102,7 @@ async def test_on_state_change_builds_predicates(bus: "Bus") -> None:
     def handler(_event: AnyEvent) -> None:
         pass
 
-    subscription = await bus.on_state_change(
+    subscription = bus.on_state_change(
         "sensor.kitchen",
         handler=handler,
         changed_from="off",
@@ -130,7 +130,7 @@ async def test_on_attribute_change_targets_attribute(bus: "Bus") -> None:
     def handler(_event: AnyEvent) -> None:
         pass
 
-    subscription = await bus.on_attribute_change(
+    subscription = bus.on_attribute_change(
         "light.office",
         "brightness",
         handler=handler,
@@ -174,7 +174,7 @@ async def test_on_call_service_handles_mapping_predicates(bus: "Bus") -> None:
         pass
 
     extra_guard = Guard(lambda event: event.payload.data.service_data.get("brightness", 0) > 150)
-    subscription = await bus.on_call_service(
+    subscription = bus.on_call_service(
         domain="light",
         service="turn_on",
         handler=handler,
@@ -220,7 +220,7 @@ async def test_once_listener_removed(running_harness: "HassetteHarness") -> None
         received_payloads.append(event.payload.value)
         running_harness.task_bucket.post_to_loop(first_invocation.set)
 
-    await hassette.bus.on(topic="custom.once", handler=handler, once=True, name="custom_once")
+    hassette.bus.on(topic="custom.once", handler=handler, once=True, name="custom_once")
 
     await hassette.send_event(Event(topic="custom.once", payload=SimpleNamespace(value=1)))
 
@@ -250,7 +250,7 @@ async def test_once_listener_fires_exactly_once_under_rapid_dispatch(running_har
         # Yield to let the second dispatch task run concurrently
         await asyncio.sleep(0)
 
-    await hassette.bus.on(topic="custom.rapid", handler=handler, once=True, name="custom_rapid")
+    hassette.bus.on(topic="custom.rapid", handler=handler, once=True, name="custom_rapid")
 
     # Send two events back-to-back — both enter dispatch before removal task executes
     ev1 = Event(topic="custom.rapid", payload=SimpleNamespace(value=1))
@@ -274,7 +274,7 @@ async def test_bus_background_tasks_cleanup(running_harness: "HassetteHarness") 
     async def handler(_event: Event[SimpleNamespace]) -> None:
         running_harness.task_bucket.post_to_loop(event_received.set)
 
-    await hassette.bus.on(topic="custom.cleanup", handler=handler, once=True, name="custom_cleanup")
+    hassette.bus.on(topic="custom.cleanup", handler=handler, once=True, name="custom_cleanup")
 
     await hassette.send_event(Event(topic="custom.cleanup", payload=SimpleNamespace(value=9)))
 
@@ -295,7 +295,7 @@ async def test_bus_uses_kwargs(running_harness: "HassetteHarness") -> None:
         formatted_messages.append(f"Value: {event.payload.value}{suffix}")
         running_harness.task_bucket.post_to_loop(event_processed.set)
 
-    await hassette.bus.on(topic="custom.args", handler=handler, kwargs={"suffix": "!"}, name="custom_args")
+    hassette.bus.on(topic="custom.args", handler=handler, kwargs={"suffix": "!"}, name="custom_args")
 
     await hassette.send_event(Event(topic="custom.args", payload=SimpleNamespace(value="Test")))
 
@@ -324,11 +324,11 @@ async def assert_glob_matching(
             harness.task_bucket.post_to_loop(events_processed.set)
 
     if use_attribute:
-        await harness.bus.on_attribute_change(
+        harness.bus.on_attribute_change(
             entity_id=entity_id, attr="friendly_name", handler=handler, name="glob_attr_match"
         )
     else:
-        await harness.bus.on_state_change(entity_id=entity_id, handler=handler, name="glob_state_match")
+        harness.bus.on_state_change(entity_id=entity_id, handler=handler, name="glob_state_match")
 
     for entity in GLOB_ENTITIES:
         attrs = {"friendly_name": f"{entity} Name"} if use_attribute else {}
@@ -367,7 +367,7 @@ async def test_listener_registration_spawns_background_task(running_harness: "Ha
     def handler(_event: AnyEvent) -> None:
         pass
 
-    subscription = await bus.on_state_change("sensor.eager_test", handler=handler, name="eager_test")
+    subscription = bus.on_state_change("sensor.eager_test", handler=handler, name="eager_test")
     listener = subscription.listener
 
     await wait_for(lambda: listener.db_id is not None, desc="listener registered")
@@ -390,7 +390,7 @@ async def test_can_subscribe_to_all_state_change_events(running_harness: "Hasset
         if set(received_entity_ids) == expected:
             running_harness.task_bucket.post_to_loop(events_processed.set)
 
-    await hassette.bus.on_state_change(entity_id="*", handler=handler, name="all_state_changes")
+    hassette.bus.on_state_change(entity_id="*", handler=handler, name="all_state_changes")
 
     await hassette.send_event(create_state_change_event(entity_id="sensor.kitchen", old_value="off", new_value="on"))
     await hassette.send_event(create_state_change_event(entity_id="light.living_room", old_value="off", new_value="on"))
@@ -411,7 +411,7 @@ async def test_dispatch_calls_executor(running_harness: "HassetteHarness") -> No
     def handler(_event: AnyEvent) -> None:
         running_harness.task_bucket.post_to_loop(event_handled.set)
 
-    await hassette.bus.on(topic="custom.exec_test", handler=handler, name="exec_test")
+    hassette.bus.on(topic="custom.exec_test", handler=handler, name="exec_test")
 
     # Simulate an app-owned listener by setting db_id (internal listeners have db_id=None)
     await wait_for(lambda: not hassette.bus.task_bucket.pending_tasks(), desc="registration task completed")
@@ -437,7 +437,7 @@ async def test_dispatch_non_app_listener_routes_through_executor(running_harness
     def handler(_event: AnyEvent) -> None:
         hassette.task_bucket.post_to_loop(event_handled.set)
 
-    await hassette.bus.on(topic="custom.internal_test", handler=handler, name="internal_test")
+    hassette.bus.on(topic="custom.internal_test", handler=handler, name="internal_test")
 
     execute = await send_through_mock_executor(hassette, "custom.internal_test", event_handled)
 
@@ -457,7 +457,7 @@ async def test_dispatch_handler_exception_routed_through_executor(running_harnes
         hassette.task_bucket.post_to_loop(error_raised.set)
         raise ValueError("test error from internal handler")
 
-    await hassette.bus.on(topic="custom.error_test", handler=failing_handler, name="error_test")
+    hassette.bus.on(topic="custom.error_test", handler=failing_handler, name="error_test")
 
     execute = await send_through_mock_executor(hassette, "custom.error_test", error_raised, drain="execute_called")
 
@@ -477,7 +477,7 @@ async def test_debounced_dispatch_coalesces_events_through_executor(running_harn
     def handler(_event: AnyEvent) -> None:
         hassette.task_bucket.post_to_loop(event_handled.set)
 
-    await hassette.bus.on(topic="custom.debounce_test", handler=handler, debounce=0.1, name="debounce_test")
+    hassette.bus.on(topic="custom.debounce_test", handler=handler, debounce=0.1, name="debounce_test")
 
     # Send 3 rapid events — debounce should coalesce into 1 executor call
     execute = await send_through_mock_executor(
@@ -501,7 +501,7 @@ async def test_throttled_dispatch_drops_events_through_executor(running_harness:
     def handler(_event: AnyEvent) -> None:
         hassette.task_bucket.post_to_loop(event_handled.set)
 
-    await hassette.bus.on(topic="custom.throttle_test", handler=handler, throttle=5.0, name="throttle_test")
+    hassette.bus.on(topic="custom.throttle_test", handler=handler, throttle=5.0, name="throttle_test")
 
     # Send 3 rapid events — throttle should allow only the first
     execute = await send_through_mock_executor(
@@ -530,7 +530,7 @@ async def test_internal_dispatch_with_debounce_coalesces_events(running_harness:
         hassette.task_bucket.post_to_loop(event_handled.set)
 
     # Internal bus (no app_key) — listener gets db_id=None, but still routes through executor
-    await hassette.bus.on(topic="custom.internal_debounce", handler=handler, debounce=0.1, name="internal_debounce")
+    hassette.bus.on(topic="custom.internal_debounce", handler=handler, debounce=0.1, name="internal_debounce")
 
     # Send 3 rapid events — debounce should coalesce into 1 handler call
     execute = await send_through_mock_executor(
@@ -558,7 +558,7 @@ async def test_internal_dispatch_with_throttle_drops_events(running_harness: "Ha
         call_count += 1
         hassette.task_bucket.post_to_loop(event_handled.set)
 
-    await hassette.bus.on(topic="custom.internal_throttle", handler=handler, throttle=5.0, name="internal_throttle")
+    hassette.bus.on(topic="custom.internal_throttle", handler=handler, throttle=5.0, name="internal_throttle")
 
     # Send 3 rapid events — throttle should allow only the first
     execute = await send_through_mock_executor(
@@ -586,7 +586,7 @@ async def test_internal_dispatch_with_debounce_routes_through_executor(
         hassette.task_bucket.post_to_loop(error_raised.set)
         raise ValueError("test error from debounced internal handler")
 
-    await hassette.bus.on(
+    hassette.bus.on(
         topic="custom.internal_debounce_error", handler=failing_handler, debounce=0.05, name="internal_debounce_error"
     )
 
@@ -610,7 +610,7 @@ async def test_cancel_during_debounce_prevents_handler_fire(running_harness: "Ha
         nonlocal handler_fired
         handler_fired = True
 
-    await hassette.bus.on(topic="custom.cancel_debounce", handler=handler, debounce=0.5, name="cancel_debounce")
+    hassette.bus.on(topic="custom.cancel_debounce", handler=handler, debounce=0.5, name="cancel_debounce")
 
     # Wait until listener appears in the router (registration is async + DB-backed)
     topic = "custom.cancel_debounce"
@@ -647,7 +647,7 @@ async def test_on_state_change_accepts_immediate_param(bus: "Bus") -> None:
     def handler(_event: AnyEvent) -> None:
         pass
 
-    subscription = await bus.on_state_change("light.kitchen", handler=handler, immediate=True, name="kitchen_immediate")
+    subscription = bus.on_state_change("light.kitchen", handler=handler, immediate=True, name="kitchen_immediate")
     entity_watch = subscription.listener.entity_watch
     assert entity_watch is not None
     assert entity_watch.immediate is True
@@ -660,7 +660,7 @@ async def test_on_state_change_accepts_duration_param(bus: "Bus") -> None:
     def handler(_event: AnyEvent) -> None:
         pass
 
-    subscription = await bus.on_state_change("light.kitchen", handler=handler, duration=5.0, name="kitchen_duration")
+    subscription = bus.on_state_change("light.kitchen", handler=handler, duration=5.0, name="kitchen_duration")
     entity_watch = subscription.listener.entity_watch
     assert entity_watch is not None
     assert entity_watch.duration == 5.0
@@ -674,10 +674,10 @@ async def test_on_state_change_rejects_glob_with_immediate(bus: "Bus") -> None:
         pass
 
     with pytest.raises(ValueError, match="immediate"):
-        await bus.on_state_change("light.*", handler=handler, immediate=True, name="glob_immediate_1")
+        bus.on_state_change("light.*", handler=handler, immediate=True, name="glob_immediate_1")
 
     with pytest.raises(ValueError, match="immediate"):
-        await bus.on_state_change("light.kitchen?", handler=handler, immediate=True, name="glob_immediate_2")
+        bus.on_state_change("light.kitchen?", handler=handler, immediate=True, name="glob_immediate_2")
 
 
 async def test_on_attribute_change_accepts_immediate_param(bus: "Bus") -> None:
@@ -686,7 +686,7 @@ async def test_on_attribute_change_accepts_immediate_param(bus: "Bus") -> None:
     def handler(_event: AnyEvent) -> None:
         pass
 
-    subscription = await bus.on_attribute_change(
+    subscription = bus.on_attribute_change(
         "light.kitchen", "brightness", handler=handler, immediate=True, name="kitchen_brightness_immediate"
     )
     entity_watch = subscription.listener.entity_watch
@@ -701,7 +701,7 @@ async def test_on_attribute_change_accepts_duration_param(bus: "Bus") -> None:
     def handler(_event: AnyEvent) -> None:
         pass
 
-    subscription = await bus.on_attribute_change(
+    subscription = bus.on_attribute_change(
         "light.kitchen", "brightness", handler=handler, duration=5.0, name="kitchen_brightness_duration"
     )
     entity_watch = subscription.listener.entity_watch
@@ -717,6 +717,4 @@ async def test_on_attribute_change_rejects_glob_with_immediate(bus: "Bus") -> No
         pass
 
     with pytest.raises(ValueError, match="immediate"):
-        await bus.on_attribute_change(
-            "light.*", "brightness", handler=handler, immediate=True, name="glob_attr_immediate"
-        )
+        bus.on_attribute_change("light.*", "brightness", handler=handler, immediate=True, name="glob_attr_immediate")

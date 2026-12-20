@@ -15,7 +15,7 @@ class MotionLights(App[MotionLightsConfig]):
 
     async def on_initialize(self) -> None:
         self.off_job = None
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             self.app_config.motion_sensor,
             handler=self.on_motion,
             name="motion_sensor",
@@ -32,7 +32,7 @@ class MotionLights(App[MotionLightsConfig]):
 
         elif new_state.value is False:
             # Motion cleared — schedule the light to turn off after the delay.
-            self.off_job = await self.scheduler.run_in(
+            self.off_job = self.scheduler.run_in(
                 self.turn_off_light,
                 delay=self.app_config.off_delay_seconds,
                 name=OFF_JOB_NAME,

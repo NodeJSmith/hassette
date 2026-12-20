@@ -36,7 +36,7 @@ class _SelfReplaceApp(App[_SelfReplaceConfig]):
         await self.arm()
 
     async def arm(self) -> None:
-        await self.scheduler.run_in(self.hold, delay=10, name="hold", if_exists="replace", mode=self.app_config.mode)
+        self.scheduler.run_in(self.hold, delay=10, name="hold", if_exists="replace", mode=self.app_config.mode)
 
     async def hold(self) -> None:
         self.fire_count += 1
@@ -90,7 +90,7 @@ class _SyncSelfReplaceApp(App[_SelfReplaceConfig]):
     async def on_initialize(self) -> None:
         self.fire_count = 0
         self.callback_finished = False
-        await self.scheduler.run_in(self.hold, delay=10, name="hold", if_exists="replace", mode=self.app_config.mode)
+        self.scheduler.run_in(self.hold, delay=10, name="hold", if_exists="replace", mode=self.app_config.mode)
 
     def hold(self) -> None:
         self.fire_count += 1

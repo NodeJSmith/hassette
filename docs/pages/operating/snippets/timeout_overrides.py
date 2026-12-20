@@ -6,7 +6,7 @@ class TimeoutOverrideApp(App[AppConfig]):
     async def on_initialize(self) -> None:
         # --8<-- [start:overrides]
         # use a tighter timeout for this handler
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.outdoor_temperature",
             handler=self.on_temp_change,
             name="my_app.temp",
@@ -14,7 +14,7 @@ class TimeoutOverrideApp(App[AppConfig]):
         )
 
         # disable the timeout entirely for a long-running job
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.rebuild_cache,
             minutes=15,
             name="rebuild_cache",

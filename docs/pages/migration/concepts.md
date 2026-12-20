@@ -45,7 +45,7 @@ AppDaemon is multi-threaded. Each app runs in its own thread, so synchronous cod
 
 Hassette runs all apps in a single asyncio event loop. Two rules follow:
 
-1. Put `await` in front of any call to `self.api`, `self.bus`, or `self.scheduler`, and declare the surrounding method `async def`. Reads from `self.states` are synchronous.
+1. Put `await` in front of any call to `self.api`, and declare the surrounding method `async def`. Registering listeners (`self.bus.on_*`) and scheduling jobs (`self.scheduler.run_*`) are plain calls with no `await`, as in AppDaemon. Reads from `self.states` are synchronous.
 2. Blocking the event loop (a long `time.sleep`, a slow synchronous database call) blocks all apps, not just yours.
 
 [Async Basics](async-basics.md) explains the model behind both rules — what `await` actually does, and how to spot the silent failure when it goes missing.
@@ -108,7 +108,7 @@ If you have a large synchronous codebase and don't want to convert everything at
 --8<-- "pages/migration/snippets/concepts_appsync.py"
 ```
 
-Because the bus, scheduler, and API are async internally, `AppSync` exposes synchronous wrappers: `self.bus.sync`, `self.scheduler.sync`, `self.api.sync`. Each one waits for the async operation to finish and returns the result to your synchronous code.
+Because registration runs on the event loop and the API is async, `AppSync` exposes synchronous wrappers: `self.bus.sync`, `self.scheduler.sync`, `self.api.sync`. Each one waits for the async operation to finish and returns the result to your synchronous code.
 
 `AppSync` keeps your existing code working while you migrate. As you convert methods to async, you can move them to `App` incrementally.
 

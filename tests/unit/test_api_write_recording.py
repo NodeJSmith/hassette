@@ -45,11 +45,6 @@ APP_KEY = "porch"
 INSTANCE = "main"
 
 
-@pytest.fixture(autouse=True)
-def _drain(drain_forgotten_await_handles: None) -> None:
-    """Drain dropped handles after each test (shared fixture in tests/unit/conftest.py)."""
-
-
 class Recorded:
     """An app-owned Api whose recorder's repository and transport are mocks, plus what it recorded."""
 

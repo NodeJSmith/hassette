@@ -7,7 +7,7 @@ class LightApp(App):
     async def on_initialize(self):
         # Logical OR (AnyOf)
         # Triggers if ANY of the conditions match
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "light.office",
             handler=self.on_light_change,
             where=P.AnyOf(

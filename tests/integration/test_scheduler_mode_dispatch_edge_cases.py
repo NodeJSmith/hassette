@@ -48,7 +48,7 @@ def make_gated_app(
 
     class _GatedApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name=job_name, **registration)
+            self.scheduler.run_every(self.task, seconds=10, name=job_name, **registration)
 
         async def task(self) -> None:
             started.set()
@@ -110,7 +110,7 @@ async def test_trigger_error_runs_current_fire_then_completes_job() -> None:
                 trigger=trigger,  # pyright: ignore[reportArgumentType]
                 name="bad_trigger_job",
             )
-            await self.scheduler.add_job(job)
+            self.scheduler.add_job(job)
 
         async def task(self) -> None:
             fired.set()
@@ -157,7 +157,7 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
 
     class _RacingApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name="race_job", mode="single")
+            self.scheduler.run_every(self.task, seconds=10, name="race_job", mode="single")
 
         async def task(self) -> None:
             pass
@@ -167,16 +167,15 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
         job = await get_job_by_name(harness, "race_job")
 
         # Simulate: serve loop popped the job from the heap — remove it directly
-        scheduler_service._job_queue.remove_item_sync(job)
+        scheduler_service._job_queue.remove_job(job)
 
-        # Patch enqueue_job to inject a race: set _dequeued=True just before the
-        # lock is acquired in _job_queue.add — this simulates cancel_job arriving
-        # at the await point between dispatch_and_log's entry check and the push.
+        # Patch enqueue_job to inject a race: set _dequeued=True just before _job_queue.add — this
+        # simulates a removal landing at an await point after dispatch_and_log's entry check.
         original_enqueue = scheduler_service.enqueue_job
 
-        async def _racing_enqueue(j):
-            j._dequeued = True  # race: cancel_job fires here, before the lock
-            await original_enqueue(j)
+        def _racing_enqueue(j):
+            j._dequeued = True  # race: the removal lands here, before the push
+            original_enqueue(j)
 
         scheduler_service.enqueue_job = _racing_enqueue  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -190,7 +189,7 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
         # sources from the live registry (not the heap), so it still finds the job here
         # (its registration was never removed, only its heap occurrence) — check the heap
         # queue directly instead.
-        heap_jobs = await scheduler_service._job_queue.get_all()
+        heap_jobs = scheduler_service._job_queue.get_all()
         assert not any(j is job for j in heap_jobs), (
             "A job cancelled during the re-enqueue window must not appear on the heap"
         )
@@ -209,7 +208,7 @@ async def test_guard_release_on_remove_clears_in_flight() -> None:
         async def on_initialize(self) -> None:
             self.started = asyncio.Event()
             self.task_cancelled = asyncio.Event()
-            await self.scheduler.run_every(self.task, seconds=10, name="hold_job", mode="single")
+            self.scheduler.run_every(self.task, seconds=10, name="hold_job", mode="single")
 
         async def task(self) -> None:
             self.started.set()
@@ -233,7 +232,6 @@ async def test_guard_release_on_remove_clears_in_flight() -> None:
 
         # Remove the job — should release the guard
         scheduler.remove_job(job)
-        await job.guard.release()  # explicit release to cancel in-flight
 
         # In-flight task should be cancelled
         await asyncio.sleep(0.1)
@@ -316,7 +314,7 @@ async def test_stall_resolver_matches_enforced_timeout(
 
     class _ThresholdApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name="threshold_job", mode="single", **registration)
+            self.scheduler.run_every(self.task, seconds=10, name="threshold_job", mode="single", **registration)
 
         async def task(self) -> None:
             pass
@@ -340,7 +338,7 @@ async def test_queued_stall_threshold_uses_timeout_at_start(monkeypatch: pytest.
 
     class _QueuedApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name="queued_reload_job", mode="queued")
+            self.scheduler.run_every(self.task, seconds=10, name="queued_reload_job", mode="queued")
 
         async def task(self) -> None:
             nonlocal starts

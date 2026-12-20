@@ -1,6 +1,6 @@
 """Tests for Bus.on() timeout threading to Listener."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 from hassette.bus.bus import Bus
 from hassette.bus.options import Options
@@ -11,7 +11,7 @@ def make_bus() -> Bus:
     """Create a Bus with mocked internals, bypassing Resource.__init__."""
     bus = Bus.__new__(Bus)
     bus.hassette = MagicMock()
-    bus.hassette.bus_service.add_listener = AsyncMock(return_value=1)
+    bus.hassette.bus_service.add_listener = MagicMock()
     bus.logger = MagicMock()
     bus.task_bucket = MagicMock()
     bus.task_bucket.make_async_adapter = MagicMock(side_effect=lambda fn: fn)
@@ -26,19 +26,19 @@ class TestBusOnPassesTimeout:
     async def test_bus_on_passes_timeout_to_listener(self) -> None:
         """bus.on(topic=..., handler=..., timeout=5.0) creates listener with timeout=5.0."""
         bus = make_bus()
-        sub = await bus.on(topic="test.topic", handler=lambda: None, timeout=5.0, name="timeout_test")
+        sub = bus.on(topic="test.topic", handler=lambda: None, timeout=5.0, name="timeout_test")
         assert sub.listener.options.timeout == 5.0
 
     async def test_bus_on_passes_timeout_disabled(self) -> None:
         """timeout_disabled=True threads through to listener."""
         bus = make_bus()
-        sub = await bus.on(topic="test.topic", handler=lambda: None, timeout_disabled=True, name="td_test")
+        sub = bus.on(topic="test.topic", handler=lambda: None, timeout_disabled=True, name="td_test")
         assert sub.listener.options.timeout_disabled is True
 
     async def test_bus_on_default_timeout(self) -> None:
         """Default timeout is None when not specified."""
         bus = make_bus()
-        sub = await bus.on(topic="test.topic", handler=lambda: None, name="default_timeout_test")
+        sub = bus.on(topic="test.topic", handler=lambda: None, name="default_timeout_test")
         assert sub.listener.options.timeout is None
         assert sub.listener.options.timeout_disabled is False
 
@@ -47,13 +47,13 @@ class TestConvenienceMethodPassesTimeout:
     async def test_on_state_change_passes_timeout_via_options(self) -> None:
         """Convenience method forwards timeout through _subscribe -> on()."""
         bus = make_bus()
-        sub = await bus.on_state_change("light.test", handler=lambda: None, timeout=10.0, name="sc_timeout")
+        sub = bus.on_state_change("light.test", handler=lambda: None, timeout=10.0, name="sc_timeout")
         assert sub.listener.options.timeout == 10.0
 
     async def test_on_state_change_passes_timeout_disabled_via_options(self) -> None:
         """Convenience method forwards timeout_disabled through _subscribe -> on()."""
         bus = make_bus()
-        sub = await bus.on_state_change("light.test", handler=lambda: None, timeout_disabled=True, name="sc_td")
+        sub = bus.on_state_change("light.test", handler=lambda: None, timeout_disabled=True, name="sc_td")
         assert sub.listener.options.timeout_disabled is True
 
 

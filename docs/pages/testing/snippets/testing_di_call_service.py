@@ -9,7 +9,7 @@ class AuditConfig(AppConfig):
 
 class AuditApp(App[AuditConfig]):
     async def on_initialize(self):
-        await self.bus.on_call_service(
+        self.bus.on_call_service(
             domain="light", handler=self.on_light_service, name="light_service"
         )
 

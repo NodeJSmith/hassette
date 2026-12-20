@@ -12,7 +12,7 @@ class TrackerDone:
 class TrackerApp(App[AppConfig]):
     async def on_initialize(self) -> None:
         # --8<-- [start:subscribe]
-        await self.bus.on_hassette_message(
+        self.bus.on_hassette_message(
             "tracker_done",
             handler=self.on_tracker_done,
             name="tracker_done",

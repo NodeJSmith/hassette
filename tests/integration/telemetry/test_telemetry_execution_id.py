@@ -13,6 +13,7 @@ from hassette.core.telemetry.insert_params import execution_insert_params
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.core.telemetry.repository import TelemetryRepository
 from tests.support.factories import make_execution_record
+from tests.support.helpers import registration_ids_for
 
 from .helpers import (
     DbFixture,
@@ -106,10 +107,8 @@ class TestHandlerInvocationExecutionId:
         """A stale listener_id FK drops the execution row — orphan null-FK rows are impossible.
 
         The unified ``executions`` CHECK constraint ``(listener_id IS NOT NULL) + (job_id IS NOT NULL) = 1``
-        forbids a handler row with a null listener_id. The FK fallback nulls listener_id on the FK
-        violation, which then fails the CHECK, so the row is dropped rather than orphaned. Under
-        synchronous registration a listener is always persisted before it is routable, so this path
-        does not occur in practice — but the repository must drop rather than corrupt on a stale FK.
+        forbids a handler row with a null listener_id, so a record whose listener row is missing is dropped and
+        reported, never nulled and kept. Its row is missing only when the registration's write failed.
         """
         db_svc, session_id = db
         nonexistent_listener_id = 99999
@@ -121,7 +120,7 @@ class TestHandlerInvocationExecutionId:
             trigger_origin="REMOTE",
         )
 
-        dropped = await repo.persist_execution_batch_with_fk_fallback([record])
+        dropped = await repo.persist_execution_batch_with_fk_fallback([record], await registration_ids_for(repo))
         assert dropped == [record]  # CHECK prevents a null-FK orphan; the row is dropped
 
         async with db_svc.db.execute("SELECT COUNT(*) FROM executions") as cursor:

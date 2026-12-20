@@ -9,7 +9,7 @@ class DoorApp(App):
         # Triggers if:
         # - brightness > 254 AND
         # - rgb_color != [0, 0, 0]
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "light.office",
             handler=self.on_light_change,
             where=[

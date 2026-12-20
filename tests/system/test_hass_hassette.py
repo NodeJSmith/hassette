@@ -264,7 +264,7 @@ async def test_send_action_delivers_a_typed_message(ha_container: str, tmp_path:
         ha_client(ha_container) as ha,
     ):
         await wait_for_web_server(base_url)
-        await hassette.bus.on_hassette_message(MESSAGE_NAME, handler=on_message, name="system.message")
+        hassette.bus.on_hassette_message(MESSAGE_NAME, handler=on_message, name="system.message")
 
         async with config_entry(ha, f"http://{HOST_FROM_HA}:{config.web_api.port}", token):
             resp = await ha.post(

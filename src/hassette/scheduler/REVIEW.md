@@ -34,7 +34,8 @@ unconditionally by natural key?
 ## Execution Guard Drain Parity
 The bus releases guards via `Listener.cancel()` → `invoker.release_guard()` in
 `src/hassette/bus/listeners.py`. The scheduler releases guards in
-`SchedulerService.remove_job()` / `_remove_jobs()` in
-`src/hassette/core/scheduler_service.py`. Do both paths drain `pending_done`
-futures after releasing the guard (via `release_and_drain` from
-`src/hassette/execution_mode.py`), or does one subsystem skip the drain?
+`SchedulerService.remove_job()` / `remove_for_replace()` in
+`src/hassette/core/scheduler_service.py`. Do both paths pass `pending_done` to
+`ExecutionModeGuard.release()` / `release_keeping_caller()` in
+`src/hassette/execution_mode.py` so parked dispatch futures resolve, or does one
+subsystem skip them?

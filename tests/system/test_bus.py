@@ -53,7 +53,7 @@ async def test_attribute_change_handler_fires(ha_container: str, tmp_path) -> No
             desc="brightness settled to 50",
         )
 
-        sub = await bus.on_attribute_change(ENTITY, "brightness", handler=capture, name="brightness_change")
+        sub = bus.on_attribute_change(ENTITY, "brightness", handler=capture, name="brightness_change")
         assert sub.listener.db_id is not None
 
         # Change brightness to a distinctly different value — guaranteed attribute change
@@ -77,7 +77,7 @@ async def test_glob_pattern_matching(ha_container: str, tmp_path) -> None:
 
         received, capture = make_event_collector(RawStateChangeEvent)
 
-        sub = await bus.on_state_change("light.*", handler=capture, name="glob_light")
+        sub = bus.on_state_change("light.*", handler=capture, name="glob_light")
         assert sub.listener.db_id is not None
 
         await api.call_service(DOMAIN, "toggle", {"entity_id": ENTITY})
@@ -100,7 +100,7 @@ async def test_changed_to_predicate(ha_container: str, tmp_path) -> None:
 
         received, capture = make_event_collector(RawStateChangeEvent)
 
-        await bus.on_state_change(ENTITY, changed_to="on", handler=capture, name="changed_to_on")
+        bus.on_state_change(ENTITY, changed_to="on", handler=capture, name="changed_to_on")
 
         # Ensure a known starting state — light is off
         await api.call_service(DOMAIN, "turn_off", {"entity_id": ENTITY})
@@ -137,7 +137,7 @@ async def test_debounce(ha_container: str, tmp_path) -> None:
 
         received, capture = make_event_collector(RawStateChangeEvent)
 
-        await bus.on_state_change(ENTITY, handler=capture, debounce=1.0, name="debounce_handler")
+        bus.on_state_change(ENTITY, handler=capture, debounce=1.0, name="debounce_handler")
 
         # Toggle 3 times rapidly — debounce window resets each time
         for _ in range(3):
@@ -166,7 +166,7 @@ async def test_throttle(ha_container: str, tmp_path) -> None:
 
         received, capture = make_event_collector(RawStateChangeEvent)
 
-        await bus.on_state_change(ENTITY, handler=capture, throttle=2.0, name="throttle_handler")
+        bus.on_state_change(ENTITY, handler=capture, throttle=2.0, name="throttle_handler")
 
         # Toggle 3 times with 0.3s gaps — all within the 2s throttle window
         for _ in range(3):
@@ -195,7 +195,7 @@ async def test_once_handler(ha_container: str, tmp_path) -> None:
 
         received, capture = make_event_collector(RawStateChangeEvent)
 
-        sub = await bus.on_state_change(ENTITY, handler=capture, once=True, name="once_handler")
+        sub = bus.on_state_change(ENTITY, handler=capture, once=True, name="once_handler")
         assert sub.listener.db_id is not None
 
         # First toggle — handler fires
@@ -226,8 +226,8 @@ async def test_multiple_handlers_same_entity(ha_container: str, tmp_path) -> Non
         received_a, capture_a = make_event_collector(RawStateChangeEvent)
         received_b, capture_b = make_event_collector(RawStateChangeEvent)
 
-        await bus.on_state_change(ENTITY, handler=capture_a, name="handler_a")
-        await bus.on_state_change(ENTITY, handler=capture_b, name="handler_b")
+        bus.on_state_change(ENTITY, handler=capture_a, name="handler_a")
+        bus.on_state_change(ENTITY, handler=capture_b, name="handler_b")
 
         await api.call_service(DOMAIN, "toggle", {"entity_id": ENTITY})
 
@@ -249,7 +249,7 @@ async def test_immediate_fires_with_current_state(ha_container: str, tmp_path) -
 
         received, capture = make_event_collector(RawStateChangeEvent)
 
-        await bus.on_state_change(ENTITY, handler=capture, immediate=True, name="immediate_handler")
+        bus.on_state_change(ENTITY, handler=capture, immediate=True, name="immediate_handler")
 
         await wait_for(
             lambda: len(received) >= 1,
@@ -278,7 +278,7 @@ async def test_duration_handler_fires_after_hold(ha_container: str, tmp_path) ->
 
         received, capture = make_event_collector(RawStateChangeEvent)
 
-        await bus.on_state_change(ENTITY, handler=capture, duration=2.0, name="duration_handler")
+        bus.on_state_change(ENTITY, handler=capture, duration=2.0, name="duration_handler")
 
         # Turn on — starts the duration timer
         await api.call_service(DOMAIN, "turn_on", {"entity_id": ENTITY})

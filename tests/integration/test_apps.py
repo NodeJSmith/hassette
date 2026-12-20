@@ -35,7 +35,7 @@ class TestApps:
         async def handler(**kwargs):  # noqa
             self.hassette.task_bucket.post_to_loop(event.set)
 
-        await self.hassette.bus_service.add_listener(
+        self.hassette.bus_service.add_listener(
             create_listener(
                 handler,
                 task_bucket=self.app_handler.task_bucket,
@@ -113,7 +113,7 @@ class TestApps:
             self.hassette.task_bucket.post_to_loop(event.set)
 
         event = asyncio.Event()
-        await self.hassette.bus_service.add_listener(
+        self.hassette.bus_service.add_listener(
             create_listener(
                 handler,
                 task_bucket=self.app_handler.task_bucket,

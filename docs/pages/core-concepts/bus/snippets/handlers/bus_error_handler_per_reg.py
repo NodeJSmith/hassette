@@ -5,7 +5,7 @@ from hassette.events import RawStateChangeEvent
 
 class MyApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.temperature",
             handler=self.on_temp_change,
             on_error=self.on_temp_error,

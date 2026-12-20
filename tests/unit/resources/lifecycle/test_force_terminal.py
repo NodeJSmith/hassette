@@ -48,7 +48,7 @@ async def test_scheduler_on_shutdown_dequeues_all_jobs():
 
     # Add a job so we know there's something to remove
     job = make_scheduled_job(owner_id=scheduler.owner_id, name="test_job")
-    await scheduler.add_job(job)
+    scheduler.add_job(job)
 
     await scheduler.shutdown()
 

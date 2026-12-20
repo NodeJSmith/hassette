@@ -5,20 +5,20 @@ class OrchestratorApp(App[AppConfig]):
     async def on_initialize(self) -> None:
         # --8<-- [start:app_state_changed]
         # Fire whenever any app's status changes.
-        await self.bus.on_app_state_changed(
+        self.bus.on_app_state_changed(
             handler=self.on_any_app_change,
             name="any_app_status",
         )
 
         # Fire only when the sensor app reaches RUNNING.
-        await self.bus.on_app_running(
+        self.bus.on_app_running(
             app_key="sensor_monitor",
             handler=self.on_sensor_ready,
             name="sensor_monitor_running",
         )
 
         # Fire when the sensor app begins stopping.
-        await self.bus.on_app_stopping(
+        self.bus.on_app_stopping(
             app_key="sensor_monitor",
             handler=self.on_sensor_stopping,
             name="sensor_monitor_stopping",
@@ -26,11 +26,11 @@ class OrchestratorApp(App[AppConfig]):
         # --8<-- [end:app_state_changed]
 
         # --8<-- [start:websocket]
-        await self.bus.on_websocket_connected(
+        self.bus.on_websocket_connected(
             handler=self.on_connected,
             name="ha_ws_connected",
         )
-        await self.bus.on_websocket_disconnected(
+        self.bus.on_websocket_disconnected(
             handler=self.on_disconnected,
             name="ha_ws_disconnected",
         )

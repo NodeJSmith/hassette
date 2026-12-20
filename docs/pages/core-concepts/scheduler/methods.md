@@ -1,9 +1,6 @@
 # Scheduling Methods
 
-The scheduler runs handlers at times defined by trigger objects. The convenience methods below cover the common cases so most apps never need to construct a trigger directly. Awaiting any of these methods returns a [`Job`][hassette.scheduler.classes.Job].
-
-!!! warning "All scheduling methods must be awaited"
-    Every `run_*`, `schedule()`, and `add_job()` call returns a coroutine. Without `await`, the job is never scheduled and no error is raised. A forgotten `await` produces a [`HassetteForgottenAwaitWarning`][hassette.exceptions.HassetteForgottenAwaitWarning] naming the offending app when the coroutine is GC'd (subject to [configuration](../../troubleshooting.md#forgotten-await)). Pyright's `reportUnusedCoroutine` catches this at edit time — see [Enabling Pyright](../../troubleshooting.md#enabling-pyright).
+The scheduler runs handlers at times defined by trigger objects. The convenience methods below cover the common cases so most apps never need to construct a trigger directly. Calling any of these methods, without `await`, returns a [`Job`][hassette.scheduler.classes.Job]; awaiting one raises `TypeError`.
 
 ## Which method should I use?
 

@@ -21,7 +21,7 @@ See [Configuration](configuration.md) for the full conversion guide.
 ## Step 2: App Structure
 
 - [ ] Change base class from `Hass` (or `ADAPI`) to [App][hassette.app.app.App] (async) or [`AppSync`][hassette.app.app.AppSync] (sync). Rule of thumb: if your callbacks never block (no `time.sleep`, no `requests.get`), use `App`; if they do and you can't convert them yet, use `AppSync`.
-- [ ] If you chose `AppSync`: use the `.sync` facades everywhere in steps 3–5 — `self.bus.sync.on_state_change(...)`, `self.scheduler.sync.run_in(...)`, `self.api.sync.call_service(...)` — with no `await`. Calling the async methods from sync hooks does nothing apart from logging a `HassetteForgottenAwaitWarning`.
+- [ ] If you chose `AppSync`: use the `.sync` facades everywhere in steps 3–5 — `self.bus.sync.on_state_change(...)`, `self.scheduler.sync.run_in(...)`, `self.api.sync.call_service(...)` — with no `await`. The `.sync` facades block the worker thread until the call finishes, so they work only from sync hooks.
 - [ ] Rename `initialize()` to the correct hook for your base class:
     - `App`: `async def on_initialize(self)`. Must be `async def`.
     - `AppSync`: `def on_initialize_sync(self)`. Must be a plain synchronous method. Do **not** override `on_initialize` on `AppSync` (it is `@final`; overriding raises `CannotOverrideFinalError` at class definition time).
@@ -34,28 +34,28 @@ See [Mental Model](concepts.md) for the lifecycle differences.
 
 ## Step 3: Event Listeners
 
-- [ ] Convert each `self.listen_state(...)` to `await self.bus.on_state_change(...)`
-  - [ ] Add `await`. All `self.bus.on_*()` methods are async — `await` only works inside `async def` methods, so check the surrounding method too.
+- [ ] Convert each `self.listen_state(...)` to `self.bus.on_state_change(...)`
+  - [ ] Don't add `await`. `self.bus.on_*()` methods are plain calls that return the `Subscription`.
   - [ ] Add `name=`. A stable string identifier is required on every registration (e.g. `name="kitchen_light"`).
   - [ ] Move filter arguments: `new=` → `changed_to=`, `old=` → `changed_from=`
   - [ ] Update callback signatures to use dependency injection or accept an event object
-  - [ ] Replace `self.cancel_listen_state(handle)` with `subscription.cancel()` — registration returns a `Subscription`; store it (`sub = await self.bus.on_state_change(...)`) to cancel later
-- [ ] Convert each `self.listen_event("call_service", ...)` to `await self.bus.on_call_service(...)`
-  - [ ] Add `await` and `name=`
+  - [ ] Replace `self.cancel_listen_state(handle)` with `subscription.cancel()` — registration returns a `Subscription`; store it (`sub = self.bus.on_state_change(...)`) to cancel later
+- [ ] Convert each `self.listen_event("call_service", ...)` to `self.bus.on_call_service(...)`
+  - [ ] Add `name=` (no `await`)
   - [ ] Update callback signatures
   - [ ] Replace `self.cancel_listen_event(handle)` with `subscription.cancel()`
-- [ ] For attribute-level subscriptions, switch to `await self.bus.on_attribute_change(...)`
+- [ ] For attribute-level subscriptions, switch to `self.bus.on_attribute_change(...)`
 
 See [`Bus` & Events](bus.md) for side-by-side examples.
 
 ## Step 4: Scheduler
 
 - [ ] Add `name=` to every scheduler call. Omitting it raises `TypeError`.
-- [ ] Convert each `self.run_in(cb, seconds)` to `await self.scheduler.run_in(cb, delay=seconds, name="porch_off")`
-- [ ] Convert each `self.run_once(cb, time(H, M))` to `await self.scheduler.run_once(cb, at="HH:MM", name="morning_check")`
-- [ ] Convert each `self.run_every(cb, "now", interval)` to `await self.scheduler.run_every(cb, seconds=interval, name="poll_sensor")`. Hassette's first run happens one interval after registration; if you relied on `"now"`, also call the callback directly in `on_initialize` (`run_in` rejects delays under 1 second, so it can't schedule an immediate run)
-- [ ] Convert each `self.run_daily(cb, time(H, M))` to `await self.scheduler.run_daily(cb, at="HH:MM", name="nightly_report")`
-- [ ] Replace `self.cancel_timer(handle)` with `job.remove()` — each scheduling call returns a [`Job`][hassette.scheduler.classes.Job]; store it (`job = await self.scheduler.run_in(...)`) to remove later
+- [ ] Convert each `self.run_in(cb, seconds)` to `self.scheduler.run_in(cb, delay=seconds, name="porch_off")`
+- [ ] Convert each `self.run_once(cb, time(H, M))` to `self.scheduler.run_once(cb, at="HH:MM", name="morning_check")`
+- [ ] Convert each `self.run_every(cb, "now", interval)` to `self.scheduler.run_every(cb, seconds=interval, name="poll_sensor")`. Hassette's first run happens one interval after registration; if you relied on `"now"`, also call the callback directly in `on_initialize` (`run_in` rejects delays under 1 second, so it can't schedule an immediate run)
+- [ ] Convert each `self.run_daily(cb, time(H, M))` to `self.scheduler.run_daily(cb, at="HH:MM", name="nightly_report")`
+- [ ] Replace `self.cancel_timer(handle)` with `job.remove()` — each scheduling call returns a [`Job`][hassette.scheduler.classes.Job]; store it (`job = self.scheduler.run_in(...)`) to remove later
 - [ ] Check for blocking work inside callbacks. For apps with heavy sync logic, switch to `AppSync`. For isolated blocking calls inside an `App` handler, use `await self.task_bucket.run_in_thread(...)`.
 
 See [`Scheduler`](scheduler.md) for method equivalents.
@@ -64,7 +64,7 @@ See [`Scheduler`](scheduler.md) for method equivalents.
 
 - [ ] Convert `self.get_state(entity_id)` to domain access on the state cache for cached reads — `self.get_state("light.kitchen")` becomes `self.states.light.get("light.kitchen")`
 - [ ] Replace `self.call_service("domain/service", ...)` with `await self.api.call_service("domain", "service", ...)`
-- [ ] Add `await` to all `self.api.*` calls. Forgetting `await` means the call never runs. The only signal is a `HassetteForgottenAwaitWarning` in the logs naming the call site. If a service call seems to do nothing, check the logs for that warning.
+- [ ] Add `await` to all `self.api.*` calls. Forgetting `await` means the call never runs. The only signals are Python's `RuntimeWarning: coroutine '...' was never awaited` in the logs and Pyright's `reportUnusedCoroutine`. If a service call seems to do nothing, look for that warning.
 - [ ] Replace `self.set_state(...)` with `await self.api.set_state(...)`
 - [ ] Replace `self.log(...)` with `self.logger.info(...)` (and `.warning()`, `.error()` as needed)
 
@@ -91,9 +91,9 @@ See [Testing](testing.md) for the test harness guide.
 ## Common Pitfalls
 
 !!! warning "Async gotchas"
-    - Forgetting `await` on `self.api.*` calls is the most common migration mistake. The call returns a coroutine object and does nothing. The only signal is a `HassetteForgottenAwaitWarning` in the logs naming the call site — see [Async Basics](async-basics.md) for the full explanation.
+    - Forgetting `await` on `self.api.*` calls is the most common migration mistake. The call returns a coroutine object and does nothing. The only signals are Python's `RuntimeWarning: coroutine '...' was never awaited` and Pyright's `reportUnusedCoroutine` — see [Async Basics](async-basics.md) for the full explanation.
     - Every `self.bus.on_*()` call requires `name=`. Omitting it raises `TypeError`; an empty name raises `ListenerNameRequiredError`.
-    - In `AppSync`, use `.sync` facades for bus, scheduler, and API: `self.bus.sync.on_state_change(...)`, `self.scheduler.sync.run_in(...)`, `self.api.sync.call_service(...)`. Calling the async methods from sync hooks returns un-awaited coroutines that do nothing apart from logging a `HassetteForgottenAwaitWarning`.
+    - In `AppSync`, use `.sync` facades for bus, scheduler, and API: `self.bus.sync.on_state_change(...)`, `self.scheduler.sync.run_in(...)`, `self.api.sync.call_service(...)`. The facades block the worker thread until the call finishes.
     - Do not use `.sync` facades inside `App` lifecycle methods. Use the async API instead, or switch to `AppSync`.
 
 The two APIs you'll use most often after migration are configuration and state access. Both are shorter than their AppDaemon equivalents.

@@ -300,7 +300,7 @@ class Job:
     invariant ever changed."""
 
     _dequeued: bool = field(default=False, repr=False, compare=False)
-    """True after the job has been synchronously removed from the heap via dequeue_job()."""
+    """True after ``SchedulerService.remove_job()`` has taken the job off the heap."""
 
     _pending_entity_time_transition: "ZonedDateTime | _WaitingSentinel | None" = field(
         default=None, repr=False, compare=False
@@ -318,8 +318,8 @@ class Job:
     Each ``run_job_with_guard`` call for single/restart/queued parks the outer dispatch task on
     a future that resolves when the invocation actually runs (or is dropped/released). A queued
     invocation accepted into the guard deque has no live child until drain time, so its future
-    would hang forever if the job is cancelled first. ``SchedulerService._finish_removal`` calls
-    ``release_and_drain(job.guard, job.pending_done)`` so those dispatch tasks unwind.
+    would hang forever if the job is cancelled first. ``SchedulerService.remove_job`` passes it to
+    ``job.guard.release()``, which resolves those futures so the dispatch tasks unwind.
     """
 
     def __hash__(self) -> int:

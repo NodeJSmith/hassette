@@ -24,7 +24,7 @@ async def test_app_level_error_handler_called_on_failure(running_harness: "Hasse
         raise ValueError("listener failed")
 
     bus.on_error(errors.bound(hassette))
-    await bus.on(topic="test.app_level", handler=bad_handler, name="app_level_bad_handler")
+    bus.on(topic="test.app_level", handler=bad_handler, name="app_level_bad_handler")
 
     event = Event(topic="test.app_level", payload=EventPayload(data=None))
     await hassette.send_event(event)
@@ -48,7 +48,7 @@ async def test_per_listener_error_handler_wins(running_harness: "HassetteHarness
         raise RuntimeError("per-listener failure")
 
     bus.on_error(app_level.bound(hassette))
-    await bus.on(
+    bus.on(
         topic="test.per_listener",
         handler=bad_handler,
         on_error=per_listener.bound(hassette),
@@ -80,7 +80,7 @@ async def test_no_handler_framework_default_behavior(running_harness: "HassetteH
         hassette.task_bucket.post_to_loop(completed.set)
         raise KeyError("unhandled error")
 
-    await bus.on(topic="test.no_handler", handler=bad_handler, name="no_handler_bad_handler")
+    bus.on(topic="test.no_handler", handler=bad_handler, name="no_handler_bad_handler")
 
     event = Event(topic="test.no_handler", payload=EventPayload(data=None))
     await hassette.send_event(event)
@@ -104,8 +104,8 @@ async def test_multiple_listeners_different_handlers(running_harness: "HassetteH
     async def fail_b(_event: AnyEvent) -> None:
         raise TypeError("fail B")
 
-    await bus.on(topic="test.multi_a", handler=fail_a, on_error=errors_a.bound(hassette), name="multi_fail_a")
-    await bus.on(topic="test.multi_b", handler=fail_b, on_error=errors_b.bound(hassette), name="multi_fail_b")
+    bus.on(topic="test.multi_a", handler=fail_a, on_error=errors_a.bound(hassette), name="multi_fail_a")
+    bus.on(topic="test.multi_b", handler=fail_b, on_error=errors_b.bound(hassette), name="multi_fail_b")
 
     await hassette.send_event(Event(topic="test.multi_a", payload=EventPayload(data=None)))
     await hassette.send_event(Event(topic="test.multi_b", payload=EventPayload(data=None)))
@@ -128,7 +128,7 @@ async def test_on_error_registered_after_listeners_still_works(running_harness: 
         raise AttributeError("late registration test")
 
     # Register the listener BEFORE calling on_error()
-    await bus.on(topic="test.late_registration", handler=bad_handler, name="late_registration_bad_handler")
+    bus.on(topic="test.late_registration", handler=bad_handler, name="late_registration_bad_handler")
 
     # Register error handler AFTER the listener
     bus.on_error(errors.bound(hassette))
@@ -155,8 +155,8 @@ async def test_on_error_after_multiple_listeners_applies_to_all(running_harness:
     async def bad_handler_b(_event: AnyEvent) -> None:
         raise TypeError("listener B failed")
 
-    await bus.on(topic="test.multi_late.a", handler=bad_handler_a, name="multi_late_a")
-    await bus.on(topic="test.multi_late.b", handler=bad_handler_b, name="multi_late_b")
+    bus.on(topic="test.multi_late.a", handler=bad_handler_a, name="multi_late_a")
+    bus.on(topic="test.multi_late.b", handler=bad_handler_b, name="multi_late_b")
 
     bus.on_error(errors.bound(hassette))
 
@@ -180,7 +180,7 @@ async def test_on_call_service_error_handler(running_harness: "HassetteHarness")
     async def bad_handler(_event: AnyEvent) -> None:
         raise ValueError("service handler failed")
 
-    await bus.on_call_service(
+    bus.on_call_service(
         domain="light",
         service="turn_on",
         handler=bad_handler,

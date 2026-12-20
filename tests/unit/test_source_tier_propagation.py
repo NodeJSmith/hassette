@@ -87,17 +87,17 @@ async def handler(event: object) -> None:
 class TestBusSourceTierPropagation:
     async def test_framework_bus_creates_framework_listener(self, framework_bus: "Bus") -> None:
         """Bus.on() with a framework parent passes source_tier='framework' to Listener."""
-        sub = await framework_bus.on(topic="test.topic", handler=handler, name="framework_tier")
+        sub = framework_bus.on(topic="test.topic", handler=handler, name="framework_tier")
         assert sub.listener.identity.source_tier == "framework"
 
     async def test_app_bus_creates_app_listener(self, app_bus: "Bus") -> None:
         """Bus.on() with an app parent passes source_tier='app' to Listener."""
-        sub = await app_bus.on(topic="test.topic", handler=handler, name="app_tier")
+        sub = app_bus.on(topic="test.topic", handler=handler, name="app_tier")
         assert sub.listener.identity.source_tier == "app"
 
     async def test_convenience_methods_propagate_tier(self, framework_bus: "Bus") -> None:
         """on_state_change and other convenience methods also propagate source_tier."""
-        sub = await framework_bus.on_state_change("sensor.test", handler=handler, name="framework_tier_state")
+        sub = framework_bus.on_state_change("sensor.test", handler=handler, name="framework_tier_state")
         assert sub.listener.identity.source_tier == "framework"
 
 
@@ -106,39 +106,39 @@ class TestExecutionModeTierDefault:
 
     async def test_app_registration_without_mode_defaults_to_single(self, app_bus: "Bus") -> None:
         """An app-tier registration without an explicit mode resolves to single."""
-        sub = await app_bus.on(topic="test.topic", handler=handler, name="app_default_mode")
+        sub = app_bus.on(topic="test.topic", handler=handler, name="app_default_mode")
         assert sub.listener.options.mode is ExecutionMode.SINGLE
 
     async def test_framework_registration_without_mode_defaults_to_parallel(self, framework_bus: "Bus") -> None:
         """A framework-tier registration without an explicit mode resolves to parallel."""
-        sub = await framework_bus.on(topic="test.topic", handler=handler, name="framework_default_mode")
+        sub = framework_bus.on(topic="test.topic", handler=handler, name="framework_default_mode")
         assert sub.listener.options.mode is ExecutionMode.PARALLEL
 
     async def test_explicit_mode_wins_over_tier_default(self, framework_bus: "Bus") -> None:
         """An explicit mode always wins over the tier default, even for framework listeners."""
-        sub = await framework_bus.on(topic="test.topic", handler=handler, name="framework_explicit", mode="single")
+        sub = framework_bus.on(topic="test.topic", handler=handler, name="framework_explicit", mode="single")
         assert sub.listener.options.mode is ExecutionMode.SINGLE
 
     async def test_convenience_method_app_default_single(self, app_bus: "Bus") -> None:
         """on_state_change (typed method, mode via Options) also picks up the app-tier single default."""
-        sub = await app_bus.on_state_change("sensor.test", handler=handler, name="app_state_default")
+        sub = app_bus.on_state_change("sensor.test", handler=handler, name="app_state_default")
         assert sub.listener.options.mode is ExecutionMode.SINGLE
 
     async def test_invalid_mode_raises_at_registration(self, app_bus: "Bus") -> None:
         """An invalid mode string is rejected at registration time."""
         with pytest.raises(ValueError, match="Invalid execution mode"):
-            await app_bus.on(topic="test.topic", handler=handler, name="bad_mode", mode="bogus")
+            app_bus.on(topic="test.topic", handler=handler, name="bad_mode", mode="bogus")
 
 
 class TestSchedulerSourceTierPropagation:
     async def test_framework_scheduler_creates_framework_job(self) -> None:
         """Scheduler.schedule() with a framework parent sets source_tier='framework'."""
         scheduler = make_scheduler(source_tier="framework", app_key="")
-        job = await scheduler.schedule(noop, After(seconds=10), name="framework_scheduler_job")
+        job = scheduler.schedule(noop, After(seconds=10), name="framework_scheduler_job")
         assert job.source_tier == "framework"
 
     async def test_app_scheduler_creates_app_job(self) -> None:
         """Scheduler.schedule() with an app parent sets source_tier='app'."""
         scheduler = make_scheduler(source_tier="app")
-        job = await scheduler.schedule(noop, After(seconds=10), name="app_scheduler_job")
+        job = scheduler.schedule(noop, After(seconds=10), name="app_scheduler_job")
         assert job.source_tier == "app"

@@ -40,7 +40,7 @@ async def test_live_execution_counts_snapshot_keyed_by_db_id(
 
     handler, record = make_gated_handler()
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="counts_single", mode="single")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="counts_single", mode="single")
     db_id = sub.listener.db_id
     assert db_id is not None  # the harness assigns a db_id at registration
 
@@ -66,7 +66,7 @@ async def test_live_execution_counts_includes_backpressure_dropped(
     async def handler(_event: RawStateChangeEvent) -> None:
         pass
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="counts_bp", backpressure="drop_newest")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="counts_bp", backpressure="drop_newest")
     db_id = sub.listener.db_id
     assert db_id is not None
 
@@ -88,7 +88,7 @@ async def test_live_execution_counts_omits_retired_listener(
     async def handler(_event: RawStateChangeEvent) -> None:
         pass
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="counts_retired", mode="single")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="counts_retired", mode="single")
     db_id = sub.listener.db_id
     assert db_id is not None
     assert db_id in harness.bus_service.live_execution_counts()
@@ -134,7 +134,7 @@ async def test_backpressure_policy_persisted_on_registration(
         backpressure="drop_newest",
     )
     reg_drop = bus_service.build_registration(drop_listener)
-    await real_executor.register_listener(reg_drop)
+    real_executor.register_listener(reg_drop)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -152,7 +152,7 @@ async def test_backpressure_policy_persisted_on_registration(
         backpressure="block",
     )
     reg_block = bus_service.build_registration(block_listener)
-    await real_executor.register_listener(reg_block)
+    real_executor.register_listener(reg_block)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -187,7 +187,7 @@ async def test_backpressure_policy_updated_on_replace_registration(
         backpressure="block",
     )
     reg_first = bus_service.build_registration(first)
-    await real_executor.register_listener(reg_first)
+    real_executor.register_listener(reg_first)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -206,7 +206,7 @@ async def test_backpressure_policy_updated_on_replace_registration(
         backpressure="drop_newest",
     )
     reg_second = bus_service.build_registration(second)
-    await real_executor.register_listener(reg_second)
+    real_executor.register_listener(reg_second)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -258,7 +258,7 @@ async def test_stall_watchdog_emits_warning_for_non_parallel(
         started.set()
         await gate.wait()
 
-    await bus.on_state_change(
+    bus.on_state_change(
         ENTITY,
         handler=handler,
         name="stall_watch_pin",
@@ -302,7 +302,7 @@ async def test_stall_threshold_derives_from_listener_timeout(
         started.set()
         await gate.wait()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="stall_derived", mode="single", timeout=0.5)
+    bus.on_state_change(ENTITY, handler=handler, name="stall_derived", mode="single", timeout=0.5)
 
     # The patched default stands in for 60s, and timeout=0.5 stands in for a declared-slow handler.
     with (
@@ -344,7 +344,7 @@ async def test_stall_resolver_matches_enforced_timeout(
     async def handler(_event: RawStateChangeEvent) -> None:
         fired.set()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="stall_threshold_arg", mode="single", **registration)
+    bus.on_state_change(ENTITY, handler=handler, name="stall_threshold_arg", mode="single", **registration)
 
     with unittest.mock.patch.object(
         bus_invoker_module, "run_through_guard", wraps=bus_invoker_module.run_through_guard
@@ -377,7 +377,7 @@ async def test_queued_stall_threshold_uses_timeout_at_start(
             return
         await second_gate.wait()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="stall_queued_reload", mode="queued")
+    bus.on_state_change(ENTITY, handler=handler, name="stall_queued_reload", mode="queued")
 
     with (
         unittest.mock.patch.object(execution_mode_module, "STALL_THRESHOLD_SECONDS", 0.01),
@@ -412,7 +412,7 @@ async def test_debounced_stall_threshold_uses_timeout_at_fire(
     async def handler(_event: RawStateChangeEvent) -> None:
         await gate.wait()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="stall_debounce_reload", mode="single", debounce=0.5)
+    bus.on_state_change(ENTITY, handler=handler, name="stall_debounce_reload", mode="single", debounce=0.5)
 
     with (
         unittest.mock.patch.object(execution_mode_module, "STALL_THRESHOLD_SECONDS", 0.01),
@@ -454,7 +454,7 @@ async def test_prebuilt_listener_stall_threshold_uses_global_timeout(
         name="stall_prebuilt",
         mode="single",
     )
-    await bus.add_listener(listener)
+    bus.add_listener(listener)
 
     with (
         unittest.mock.patch.object(execution_mode_module, "STALL_THRESHOLD_SECONDS", 0.01),
@@ -494,7 +494,7 @@ async def test_queued_trigger_pending_done_resolved_on_release(
             first_started.set()
             await release_first.wait()
 
-    sub = await bus.on_state_change(
+    sub = bus.on_state_change(
         ENTITY,
         handler=handler,
         name="queued_drain_pin",
@@ -554,7 +554,7 @@ async def test_handler_cancelling_own_subscription_is_cancelled(
             handler_cancelled.set()
             raise
 
-    subs.append(await bus.on_state_change(ENTITY, handler=handler, name="self_unsubscribe", mode="single"))
+    subs.append(bus.on_state_change(ENTITY, handler=handler, name="self_unsubscribe", mode="single"))
 
     await fire(harness, "v0", "a")
 

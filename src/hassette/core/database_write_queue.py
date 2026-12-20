@@ -264,12 +264,13 @@ class WriteQueue:
             TimeoutError: The job never started before the timeout expired.
             Exception: Whatever exception the coroutine raises.
         """
-        if self.queue is None:
+        queue = self.queue
+        if queue is None:
             coro.close()
             raise build_queue_unavailable_error(self, "submit")
         timeout = self.owner.hassette.config.database.write_submit_timeout_seconds
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        self.queue.put_past_capacity((coro, future))
+        queue.put_past_capacity((coro, future))
         try:
             # asyncio.wait, unlike wait_for, never cancels the future on timeout, so a write that
             # has already started is left running for the await below.

@@ -42,7 +42,7 @@ Calling `remove()` on an already-removed job is a silent no-op. The scheduler ch
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_management_patterns.py:remove_all"
 ```
 
-`remove_all_jobs()` returns an `asyncio.Future[None]`. The removal runs in the background, and the future resolves once every job has left the scheduler and its removal is recorded. Awaiting the future guarantees no job fires after the switch flips.
+`remove_all_jobs()` is a plain call that returns `None`. Every job is out of the scheduler when it returns, so none fires after the switch flips.
 
 ## Check whether a job is active
 

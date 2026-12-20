@@ -247,7 +247,7 @@ class TestRelease:
         await guard.run(tracker.make_run_and_track(label=1))  # queued
         await guard.run(tracker.make_run_and_track(label=2))  # queued
 
-        await guard.release()
+        guard.release(set())
         await settle()
 
         assert tracker.cancelled == 1  # the running invocation was cancelled

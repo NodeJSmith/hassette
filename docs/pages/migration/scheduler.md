@@ -1,23 +1,23 @@
 # Scheduler
 
-Hassette scheduling lives on `self.scheduler`. All methods are `async` and return a [`Job`][hassette.scheduler.classes.Job] object for removal.
+Hassette scheduling lives on `self.scheduler`. All scheduling methods are plain calls, like AppDaemon's, and return a [`Job`][hassette.scheduler.classes.Job] object for removal.
 
 !!! note "Coming from synchronous AppDaemon?"
-    The mechanical rule: declare `on_initialize` as `async def` and put `await` in front of every scheduling call. Omitting `await` means the job is never scheduled. Hassette emits a `HassetteForgottenAwaitWarning` naming the call site, but the job doesn't run. [Migration Concepts](concepts.md#async-vs-sync) covers the async model.
+    The mechanical rule: declare `on_initialize` as `async def` and call scheduling methods without `await`, exactly as you call `self.run_in` in AppDaemon. Only calls to the Home Assistant API are awaited. [Migration Concepts](concepts.md#async-vs-sync) covers the async model.
 
 ## Method Equivalents
 
 | AppDaemon | Hassette | Notes |
 |-----------|----------|-------|
-| `self.run_in(cb, 60)` | `await self.scheduler.run_in(cb, delay=60, name="cb")` | Delay in seconds |
-| `self.run_once(cb, time(7, 30))` | `await self.scheduler.run_once(cb, at="07:30", name="cb")` | `"HH:MM"` string or `ZonedDateTime` (from the [`whenever`](https://whenever.readthedocs.io/) library, which ships with Hassette) |
-| `self.run_every(cb, "now", 300)` | `await self.scheduler.run_every(cb, seconds=300, name="cb")` | Use `hours=`, `minutes=`, or `seconds=`. The first run comes one interval after registration, not immediately. To match AppDaemon's `"now"`, also call the callback once in `on_initialize` |
-| `self.run_minutely(cb)` | `await self.scheduler.run_minutely(cb, name="cb")` | Every 1 minute |
-| `self.run_hourly(cb, time(0, 30))` | `await self.scheduler.run_cron(cb, "30 * * * *", name="cb")` | `run_hourly` takes an hour interval, not a start time. Use `run_cron` for a minute offset |
-| `self.run_daily(cb, time(7, 30))` | `await self.scheduler.run_daily(cb, at="07:30", name="cb")` | Wall-clock, DST-safe |
+| `self.run_in(cb, 60)` | `self.scheduler.run_in(cb, delay=60, name="cb")` | Delay in seconds |
+| `self.run_once(cb, time(7, 30))` | `self.scheduler.run_once(cb, at="07:30", name="cb")` | `"HH:MM"` string or `ZonedDateTime` (from the [`whenever`](https://whenever.readthedocs.io/) library, which ships with Hassette) |
+| `self.run_every(cb, "now", 300)` | `self.scheduler.run_every(cb, seconds=300, name="cb")` | Use `hours=`, `minutes=`, or `seconds=`. The first run comes one interval after registration, not immediately. To match AppDaemon's `"now"`, also call the callback once in `on_initialize` |
+| `self.run_minutely(cb)` | `self.scheduler.run_minutely(cb, name="cb")` | Every 1 minute |
+| `self.run_hourly(cb, time(0, 30))` | `self.scheduler.run_cron(cb, "30 * * * *", name="cb")` | `run_hourly` takes an hour interval, not a start time. Use `run_cron` for a minute offset |
+| `self.run_daily(cb, time(7, 30))` | `self.scheduler.run_daily(cb, at="07:30", name="cb")` | Wall-clock, DST-safe |
 | `self.cancel_timer(handle)` | `job.remove()` | Remove via the returned job object |
-| — | `await self.scheduler.run_cron(cb, "0 7 * * *", name="cb")` | Hassette-only; cron expression |
-| — | `await self.scheduler.schedule(cb, trigger, name="cb")` | Hassette-only; custom [trigger object](../core-concepts/scheduler/triggers.md) |
+| — | `self.scheduler.run_cron(cb, "0 7 * * *", name="cb")` | Hassette-only; cron expression |
+| — | `self.scheduler.schedule(cb, trigger, name="cb")` | Hassette-only; custom [trigger object](../core-concepts/scheduler/triggers.md) |
 
 !!! note "`run_daily` is now cron-backed"
     Hassette's `run_daily` fires at the specified wall-clock time every day, handling DST transitions correctly. An interval-based approach drifts by an hour across a DST boundary. The cron-backed implementation does not.
@@ -55,7 +55,7 @@ The complete before/after for an app that uses `run_in`, `run_daily`, and `run_e
 **Key changes:**
 
 - Call scheduling methods on `self.scheduler`, not directly on `self`
-- `await` every scheduling call
+- Don't `await` scheduling calls; they return the `Job` directly
 - `run_daily` takes `at="HH:MM"` instead of a `datetime.time` object
 - `run_every` takes `hours=`, `minutes=`, or `seconds=` instead of a positional interval
 - `run_every` first fires one interval after registration; for AppDaemon's `"now"` start, call the callback once directly in `on_initialize`

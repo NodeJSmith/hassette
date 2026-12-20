@@ -3,7 +3,7 @@ from hassette import App, C, P
 
 class NotifyApp(App):
     async def on_initialize(self):
-        await self.bus.on_call_service(
+        self.bus.on_call_service(
             domain="notify",
             where=P.ServiceDataWhere.from_kwargs(
                 message=lambda msg: "urgent" in str(msg).lower(),

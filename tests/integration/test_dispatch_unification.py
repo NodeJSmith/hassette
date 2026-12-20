@@ -76,7 +76,7 @@ async def test_framework_listener_registration(
         source_tier="framework",
     )
     reg = bus_service.build_registration(listener)
-    await executor.register_listener(reg)
+    executor.register_listener(reg)
 
     # Verify the DB row
     cursor = await db_service.db.execute(

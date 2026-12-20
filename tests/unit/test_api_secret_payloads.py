@@ -21,11 +21,6 @@ from tests.unit.conftest import awaited_kwargs, make_api
 CODE = "1234"
 
 
-@pytest.fixture(autouse=True)
-def _drain(drain_forgotten_await_handles: None) -> None:
-    """Drain dropped handles after each test (shared fixture in tests/unit/conftest.py)."""
-
-
 def test_unwrap_secrets_recurses_without_mutating_input() -> None:
     """Nested SecretStr values are unwrapped into new containers; the input is left as passed."""
     secret = SecretStr(CODE)

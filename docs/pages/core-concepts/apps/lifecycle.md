@@ -18,7 +18,7 @@ Three hooks fire in order:
 --8<-- "pages/core-concepts/apps/snippets/lifecycle_hooks.py"
 ```
 
-`on_initialize` is where most apps do their setup. `self.bus.on_state_change` registers a handler that fires on entity state changes. `self.scheduler.run_in` schedules a one-shot job after a fixed delay. Both calls are `async` and must be awaited. By the time `on_initialize` runs, the bus, scheduler, API, and database are all ready.
+`on_initialize` is where most apps do their setup. `self.bus.on_state_change` registers a handler that fires on entity state changes. `self.scheduler.run_in` schedules a one-shot job after a fixed delay. Both are plain calls with no `await`. By the time `on_initialize` runs, the bus, scheduler, API, and database are all ready.
 
 `before_initialize` and `after_initialize` exist for setup that must happen strictly before or after the main registration. Most apps only need `on_initialize`.
 
@@ -95,7 +95,7 @@ Wherever Hassette catches a `ResourceFailedError`, it logs one WARNING naming th
 
     The async hooks (`on_initialize`, `on_shutdown`, etc.) are marked `@final` on `AppSync` and delegate to the `_sync` variants via the thread pool. Overriding them raises [`CannotOverrideFinalError`][hassette.exceptions.CannotOverrideFinalError] at class load time.
 
-    The bus, scheduler, and API are async. The `.sync` facades provide synchronous access from `_sync` hooks: `self.bus.sync`, `self.scheduler.sync`, and `self.api.sync`.
+    The API is async, and bus and scheduler registration must run on the event loop. The `.sync` facades provide synchronous access from `_sync` hooks: `self.bus.sync`, `self.scheduler.sync`, and `self.api.sync`.
 
     ```python
     --8<-- "pages/core-concepts/apps/snippets/lifecycle_sync.py"

@@ -22,7 +22,7 @@ async def test_run_in_passes_args_kwargs_async(running_harness: HassetteHarness)
         captured_arguments.append((a, b, flag))
         running_harness.task_bucket.post_to_loop(job_executed.set)
 
-    scheduled_job = await running_harness.scheduler.run_in(
+    scheduled_job = running_harness.scheduler.run_in(
         target, delay=1, args=(1, 2), kwargs={"flag": True}, name="run_in_passes_args_kwargs_async_run_in"
     )
 
@@ -43,7 +43,7 @@ async def test_run_in_passes_args_kwargs_sync(running_harness: HassetteHarness) 
         captured_arguments.append((name, count))
         event_loop.call_soon_threadsafe(job_executed.set)
 
-    scheduled_job = await running_harness.scheduler.run_in(
+    scheduled_job = running_harness.scheduler.run_in(
         target, delay=1, args=("sensor",), kwargs={"count": 3}, name="run_in_passes_args_kwargs_sync_run_in"
     )
 
@@ -94,7 +94,7 @@ async def test_run_job_calls_executor(running_harness: HassetteHarness) -> None:
     executor.execute.side_effect = _capturing_execute
     executor.execute.reset_mock()
 
-    scheduled_job = await running_harness.scheduler.run_in(target, delay=1, name="run_job_calls_executor_run_in")
+    scheduled_job = running_harness.scheduler.run_in(target, delay=1, name="run_job_calls_executor_run_in")
     # db_id is now set immediately after await run_in returns; override for this test
     scheduled_job.mark_registered(99)
 
@@ -117,7 +117,7 @@ async def test_run_job_non_app_routes_through_executor(running_harness: Hassette
     executor = running_harness.mock_executor
     executor.execute.reset_mock()
 
-    scheduled_job = await running_harness.scheduler.run_in(
+    scheduled_job = running_harness.scheduler.run_in(
         target, delay=1, name="run_job_non_app_routes_through_executor_run_in"
     )
 
@@ -154,7 +154,7 @@ async def test_job_registration_sets_db_id(running_harness: HassetteHarness) -> 
         async def target() -> None:
             pass
 
-        scheduled_job = await scheduler.run_in(target, delay=1, name="job_registration_sets_db_id_run_in")
+        scheduled_job = scheduler.run_in(target, delay=1, name="job_registration_sets_db_id_run_in")
 
         assert scheduled_job.db_id is not None, "job.db_id should be set immediately after await run_in() returns"
         assert scheduled_job.db_id == db_id, f"Expected db_id={db_id}, got {scheduled_job.db_id}"
@@ -179,10 +179,10 @@ async def test_jobs_execute_in_run_order(running_harness: HassetteHarness) -> No
         return _job
 
     reference = running_harness.clock.now()
-    await running_harness.scheduler.run_once(
+    running_harness.scheduler.run_once(
         make_job("late", late_job_complete), at=reference.add(seconds=3), name="late_job"
     )
-    await running_harness.scheduler.run_once(
+    running_harness.scheduler.run_once(
         make_job("early", early_job_complete), at=reference.add(seconds=1), name="early_job"
     )
 
@@ -237,20 +237,20 @@ class _GroupApp(App[_ExhaustionConfig]):
     """App that schedules jobs in a named group."""
 
     async def on_initialize(self) -> None:
-        await self.scheduler.run_every(lambda: None, hours=1, name="g1", group="morning")
-        await self.scheduler.run_every(lambda: None, hours=2, name="g2", group="morning")
-        await self.scheduler.run_every(lambda: None, hours=3, name="g3", group="morning")
+        self.scheduler.run_every(lambda: None, hours=1, name="g1", group="morning")
+        self.scheduler.run_every(lambda: None, hours=2, name="g2", group="morning")
+        self.scheduler.run_every(lambda: None, hours=3, name="g3", group="morning")
 
 
 async def _schedule_once_in_group(app: Any) -> None:
-    await app.scheduler.run_once(
+    app.scheduler.run_once(
         app.task,
         at=ZonedDateTime(2030, 6, 15, 7, 0, 0, tz=SYSTEM_TZ),
         name="once_in_group",
         group="morning",
     )
     # Add a recurring job so the group isn't empty after exhaustion
-    await app.scheduler.run_every(lambda: None, hours=1, name="recurring_in_group", group="morning")
+    app.scheduler.run_every(lambda: None, hours=1, name="recurring_in_group", group="morning")
 
 
 _OnceGroupApp = make_probe_app(_schedule_once_in_group)
@@ -307,7 +307,7 @@ async def test_jitter_offset_applied_to_sort_index() -> None:
     async with AppTestHarness(_OnceExhaustionApp, config={"instance_name": "once_exhaustion_app"}) as harness:
         scheduler = harness.app.scheduler
 
-        job = await scheduler.schedule(lambda: None, Every(hours=1), name="jittered_job", jitter=60)
+        job = scheduler.schedule(lambda: None, Every(hours=1), name="jittered_job", jitter=60)
 
         assert job.jitter == 60, "jitter field should be stored on the job"
         assert job.next_run is not None
@@ -387,7 +387,7 @@ async def test_job_remove_via_back_reference_persists_removed_at(running_harness
         running_harness.task_bucket.post_to_loop(job_done.set)
 
     # Schedule a job; async registration sets db_id inline before run_in returns.
-    scheduled_job = await running_harness.scheduler.run_in(
+    scheduled_job = running_harness.scheduler.run_in(
         target, delay=10, name="job_cancel_via_back_reference_persists_c_run_in"
     )
     assert scheduled_job.db_id is not None, "db_id should be set by async registration"
@@ -431,7 +431,7 @@ async def test_remove_before_db_id_set_does_not_raise(running_harness: HassetteH
     executor.register_job.side_effect = None
     executor.register_job.return_value = None
     try:
-        scheduled_job = await running_harness.scheduler.run_in(
+        scheduled_job = running_harness.scheduler.run_in(
             target, delay=10, name="cancel_before_db_id_set_does_not_raise_run_in"
         )
         assert scheduled_job.db_id is None, "db_id should be None when register_job returns None"
@@ -462,7 +462,7 @@ async def test_recurring_job_skip_records_and_reschedules(running_harness: Hasse
     executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await running_harness.scheduler.run_every(target, hours=1, name="recurring_skip_job", where=lambda: False)
+    job = running_harness.scheduler.run_every(target, hours=1, name="recurring_skip_job", where=lambda: False)
     original_next_run = job.next_run
     assert original_next_run is not None
 
@@ -497,7 +497,7 @@ async def test_one_shot_job_skip_records_and_completes(running_harness: Hassette
     executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await running_harness.scheduler.run_in(target, delay=10, name="one_shot_skip_job", where=lambda: False)
+    job = running_harness.scheduler.run_in(target, delay=10, name="one_shot_skip_job", where=lambda: False)
 
     await scheduler_service.dispatch_and_log(job)
 
@@ -538,7 +538,7 @@ async def test_predicate_exception_records_failure_and_does_not_run(
     executor.enqueue_record.reset_mock()
     executor.invoke_error_handler.reset_mock()
 
-    job = await running_harness.scheduler.run_in(
+    job = running_harness.scheduler.run_in(
         target, delay=10, name="predicate_raises_job", where=bad_predicate, on_error=on_error
     )
 
@@ -583,7 +583,7 @@ async def test_predicate_exception_note_reaches_error_message(
     executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await running_harness.scheduler.run_in(target, delay=10, name="predicate_note_job", where=bad_predicate)
+    job = running_harness.scheduler.run_in(target, delay=10, name="predicate_note_job", where=bad_predicate)
     await running_harness.scheduler_service.dispatch_and_log(job)
 
     record = executor.enqueue_record.call_args[0][0]
@@ -604,7 +604,7 @@ async def test_predicate_receives_scheduled_job(running_harness: HassetteHarness
     executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await running_harness.scheduler.run_in(
+    job = running_harness.scheduler.run_in(
         target, delay=10, name="predicate_job_arg_job", kwargs={"key": "expected"}, where=predicate
     )
 
@@ -625,7 +625,7 @@ async def test_job_without_predicate_executes_unconditionally(running_harness: H
     executor = running_harness.mock_executor
     executor.enqueue_record.reset_mock()
 
-    job = await running_harness.scheduler.run_in(target, delay=10, name="no_predicate_job")
+    job = running_harness.scheduler.run_in(target, delay=10, name="no_predicate_job")
 
     await scheduler_service.dispatch_and_log(job)
 
@@ -653,7 +653,7 @@ async def test_manual_submission_does_not_consume_pending_one_shot(
 
     scheduler_service = running_harness.scheduler_service
 
-    job = await running_harness.scheduler.run_in(target, delay=10, name="pending_one_shot_manual_submit")
+    job = running_harness.scheduler.run_in(target, delay=10, name="pending_one_shot_manual_submit")
     original_status = job.schedule_status
     original_next_run = job.next_run
 

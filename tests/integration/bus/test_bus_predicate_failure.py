@@ -38,7 +38,7 @@ async def test_predicate_failure_enqueues_error_record(running_harness: "Hassett
     async def handler(_event: AnyEvent) -> None:
         pass
 
-    await bus.on(topic="test.pred_record", handler=handler, where=bad_predicate, name="pred_record")
+    bus.on(topic="test.pred_record", handler=handler, where=bad_predicate, name="pred_record")
 
     event = Event(topic="test.pred_record", payload=EventPayload(data=None))
     await hassette.send_event(event)
@@ -74,7 +74,7 @@ async def test_predicate_failure_invokes_per_listener_error_handler(running_harn
     async def on_error(ctx: BusErrorContext) -> None:
         pass
 
-    await bus.on(
+    bus.on(
         topic="test.pred_per_listener",
         handler=handler,
         where=bad_predicate,
@@ -116,7 +116,7 @@ async def test_predicate_failure_invokes_app_level_error_handler(running_harness
         pass
 
     bus.on_error(app_on_error)
-    await bus.on(
+    bus.on(
         topic="test.pred_app_level",
         handler=handler,
         where=bad_predicate,
@@ -148,8 +148,8 @@ async def test_predicate_failure_does_not_crash_sibling_listeners(running_harnes
     async def good_handler(_event: AnyEvent) -> None:
         hassette.task_bucket.post_to_loop(sibling_ran.set)
 
-    await bus.on(topic="test.pred_isolation", handler=bad_handler, where=bad_predicate, name="pred_isolation_bad")
-    await bus.on(topic="test.pred_isolation", handler=good_handler, name="pred_isolation_good")
+    bus.on(topic="test.pred_isolation", handler=bad_handler, where=bad_predicate, name="pred_isolation_bad")
+    bus.on(topic="test.pred_isolation", handler=good_handler, name="pred_isolation_good")
 
     event = Event(topic="test.pred_isolation", payload=EventPayload(data=None))
     await hassette.send_event(event)
@@ -173,7 +173,7 @@ async def test_predicate_failure_no_error_handler_still_records(running_harness:
     async def handler(_event: AnyEvent) -> None:
         pass
 
-    await bus.on(topic="test.pred_no_handler", handler=handler, where=bad_predicate, name="pred_no_handler")
+    bus.on(topic="test.pred_no_handler", handler=handler, where=bad_predicate, name="pred_no_handler")
 
     event = Event(topic="test.pred_no_handler", payload=EventPayload(data=None))
     await hassette.send_event(event)
@@ -211,7 +211,7 @@ async def test_glob_listener_predicate_failure_recorded_once(running_harness: "H
     async def handler(_event: AnyEvent) -> None:
         pass
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.*",
         handler=handler,
         where=counting_bad_predicate,

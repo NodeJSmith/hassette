@@ -7,7 +7,7 @@ class MotionCounterApp(App[AppConfig]):
         self.motion_count = await self.store.get("motion_count", default=0)
         self.logger.info("Motion count restored: %s", self.motion_count)
 
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.motion",
             handler=self.on_motion,
             where=P.StateTo("on"),

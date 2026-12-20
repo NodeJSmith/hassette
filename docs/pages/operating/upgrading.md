@@ -64,6 +64,27 @@ Each release's notes are curated by hand and grouped by topic, so they don't sho
 
 A release with no Breaking Changes section needs no changes to your app code.
 
+## Registration Is Now Synchronous
+
+Breaking change. Registering a listener or a job no longer takes `await`.
+
+**What changed:**
+
+- Every `Bus` registration method (`on`, `on_state_change`, `on_attribute_change`, `on_call_service`, the other `on_*` methods, `add_listener`), every `Scheduler` scheduling method (`schedule`, `register`, `add_job`, `run_in`, `run_once`, `run_every`, `run_minutely`, `run_hourly`, `run_daily`, `run_cron`), `remove_all_jobs()` (now returns `None` instead of a `Future`), and the integration `add_button`, `add_switch`, `add_sensor` and `add_binary_sensor` methods are plain calls. They return their `Subscription`, `Job` or entity handle directly, and `await` on them raises `TypeError`. `db_id` is set when the call returns; the telemetry row behind it is queued, not yet written. `bus.wait_for(...)` is unchanged and still awaited.
+- The forgotten-`await` guard is gone: `HassetteForgottenAwaitWarning`, `ForgottenAwaitBehavior`, and the `forgotten_await_behavior` setting (global and per app) no longer exist. Remove the setting from `hassette.toml` and from any `AppConfig` that sets it. `self.api.call_service`, `fire_event`, `set_state`, `turn_on`, `turn_off`, `toggle` and `notify` are still `async` and need `await`.
+
+**How to migrate:**
+
+1. From a Hassette checkout, run the codemod over your apps (and tests), or download `tools/strip_registration_await.py` from the release tag and run it the same way:
+
+    ```bash
+    uv run python tools/strip_registration_await.py path/to/apps
+    ```
+
+2. Run Pyright. The codemod skips aliased receivers (`b = self.bus; await b.on(...)`) and registrations passed to `asyncio.gather`; Pyright reports each as an awaitable-type error.
+
+**New symptom for a forgotten `await` on a service call:** nothing names your app anymore. The call silently does nothing, and Python later logs `RuntimeWarning: coroutine '...' was never awaited` through the `py.warnings` logger. Enable Pyright's `reportUnusedCoroutine` to catch it as you type; see [Troubleshooting](../troubleshooting.md#enabling-pyright).
+
 ## Major Version Upgrades
 
 Hassette includes the major version in its data directory path. The current data directory is `~/.local/share/hassette/v0/`. A future v1 release will use `~/.local/share/hassette/v1/` and start with an empty database.

@@ -4,8 +4,8 @@ Covers: a future resolving on a matching event dispatched after registration (an
 on anything dispatched before it existed); timeout behavior, including `timeout=None`;
 auto-generated vs. user-provided listener names; the underlying listener being `once=True` and
 auto-removed after firing; listener removal (shutdown/explicit cancel) cancelling the pending
-future; `where=` predicate filtering; the return value being a bare `Event`, never wrapped in
-`guard_await`/`Subscription`; and the per-Bus and process-wide pending-count WARNING thresholds.
+future; `where=` predicate filtering; the return value being a bare `Event`, not a `Subscription`;
+and the per-Bus and process-wide pending-count WARNING thresholds.
 """
 
 import asyncio
@@ -15,7 +15,6 @@ import itertools
 import logging
 import types
 import typing
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -51,15 +50,13 @@ def wait_for_add_listener_mock(bus: "Bus") -> "Iterator[tuple[list[Listener], as
     ready = asyncio.Event()
     counter = itertools.count(1)
 
-    async def mock_add(listener: "Listener") -> int:
-        db_id = next(counter)
-        listener.mark_registered(db_id)
+    def mock_add(listener: "Listener", _registration: object) -> None:
+        listener.mark_registered(next(counter))
         registered.append(listener)
         ready.set()
-        return db_id
 
     original = bus.hassette.bus_service.add_listener
-    bus.hassette.bus_service.add_listener = mock_add
+    bus.hassette.bus_service.add_listener = mock_add  # pyright: ignore[reportAttributeAccessIssue]
     try:
         yield registered, ready
     finally:
@@ -302,15 +299,8 @@ async def test_wait_for_where_clause_filters_events(bus: "Bus") -> None:
         assert result is matching
 
 
-async def test_wait_for_not_wrapped_in_guard_await(bus: "Bus") -> None:
-    """wait_for's return value is a plain Event, not a Subscription/guard_await wrapper.
-
-    on()/on_state_change() etc. return `Coroutine[Any, Any, Subscription]` wrapped via
-    guard_await, specifically so a forgotten `await` can be detected and warned about.
-    wait_for's coroutine is a bare `async def` with no guard_await wrapping — calling it
-    produces an ordinary coroutine object, and awaiting it resolves to an `Event`, never a
-    `Subscription`.
-    """
+async def test_wait_for_is_a_coroutine_resolving_to_an_event(bus: "Bus") -> None:
+    """wait_for, unlike registration, is a coroutine, and awaiting it resolves to an `Event`, never a `Subscription`."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
         coro = bus.wait_for("test.topic", timeout=1)
         assert isinstance(coro, types.CoroutineType)
@@ -416,19 +406,8 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
     resumes to run its own `finally` block.
     """
     cancelled_db_ids: list[int] = []
-    spawned_coros: list = []
-
-    async def mock_mark_cancelled(db_id: int) -> None:
-        cancelled_db_ids.append(db_id)
-
-    def capture_spawn(coro, **_kwargs):
-        spawned_coros.append(coro)
-        return MagicMock()
-
     original_mark = bus.hassette.bus_service.mark_listener_cancelled
-    original_spawn = bus.hassette.bus_service.task_bucket.spawn
-    bus.hassette.bus_service.mark_listener_cancelled = mock_mark_cancelled
-    bus.hassette.bus_service.task_bucket.spawn = capture_spawn
+    bus.hassette.bus_service.mark_listener_cancelled = cancelled_db_ids.append  # pyright: ignore[reportAttributeAccessIssue]
 
     try:
         with wait_for_add_listener_mock(bus) as (registered, ready):
@@ -448,17 +427,13 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
             result = await asyncio.wait_for(task, timeout=1)
             assert result is event
 
-        for coro in spawned_coros:
-            await coro
-
         assert listener.db_id is not None
         assert cancelled_db_ids.count(listener.db_id) == 1, (
-            "mark_listener_cancelled must be spawned exactly once per once-fire, not once "
+            "mark_listener_cancelled must be queued exactly once per once-fire, not once "
             "from the real dispatch removal and again from wait_for's own cleanup"
         )
     finally:
         bus.hassette.bus_service.mark_listener_cancelled = original_mark
-        bus.hassette.bus_service.task_bucket.spawn = original_spawn
 
 
 async def test_wait_for_removes_future_from_registry_on_completion(bus: "Bus") -> None:
@@ -468,13 +443,13 @@ async def test_wait_for_removes_future_from_registry_on_completion(bus: "Bus") -
         await _await_registration(ready)
 
         listener = registered[0]
-        assert listener.db_id in bus._wait_for_futures
+        assert listener.listener_id in bus._wait_for_futures
 
         event = make_hassette_event(topic="test.topic")
         await _fire(listener, event)
         await asyncio.wait_for(task, timeout=1)
 
-        assert listener.db_id not in bus._wait_for_futures
+        assert listener.listener_id not in bus._wait_for_futures
 
 
 async def test_off_loop_removal_marshals_cancel_to_loop_thread(bus: "Bus") -> None:

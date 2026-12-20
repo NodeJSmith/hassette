@@ -533,8 +533,9 @@ def is_loop_affine(node: ast.stmt, loop_returns: frozenset[str]) -> TypeGuard[as
     if not isinstance(node, ast.FunctionDef) or node.returns is None or not is_delegatable(node):
         return False
     returns = node.returns
-    quoted = isinstance(returns, ast.Constant) and isinstance(returns.value, str)
-    return (returns.value if quoted else ast.unparse(returns)) in loop_returns
+    if isinstance(returns, ast.Constant) and isinstance(returns.value, str):
+        return returns.value in loop_returns
+    return ast.unparse(returns) in loop_returns
 
 
 def gen_delegate(func: ast.FunctionDef, wrapped_attr: str) -> str:
@@ -587,7 +588,7 @@ def _generate_facade(
     class_header: str,
     wrapped_attr: str,
     keep: Callable[[str], bool] | None = None,
-    loop_returns: frozenset[str] = frozenset(),
+    loop_returns: frozenset[str] | None = None,
 ) -> str:
     """Generate a synchronous facade from one or more ``(source_path, class_name)`` sources.
 
@@ -627,6 +628,8 @@ def _generate_facade(
 
     if keep is None:
         keep = _keep_all
+    if loop_returns is None:
+        loop_returns = frozenset()
 
     wrappers = [
         gen_wrapper(node, wrapped_attr, overloaded_names) for node in body if is_wrappable(node) and keep(node.name)

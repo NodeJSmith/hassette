@@ -79,7 +79,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
 
     async def on_initialize(self) -> None:
         """Subscribe to ``APP_LOAD_COMPLETED`` to clear timing left on job rows not registered this session."""
-        await self.bus.on(
+        self.bus.on(
             topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
             handler=self.on_app_load_completed,
             name="hassette.scheduler_service.on_app_load_completed",

@@ -77,7 +77,7 @@ async def test_duration_app_level_error_handler(
     # collector-binding target and the optional per-listener kwarg, which is most of
     # bus.on_state_change's own signature.
     bus.on_error(errors.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen",
         changed_to="on",
         handler=bad_handler,
@@ -110,7 +110,7 @@ async def test_duration_per_listener_error_handler_wins(
     # exists to prove takes precedence — see that test's note for why a shared helper isn't
     # worthwhile.
     bus.on_error(app_level.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen",
         changed_to="on",
         handler=bad_handler,
@@ -142,7 +142,7 @@ async def test_duration_error_handler_receives_original_event(
     # test_duration_app_level_error_handler above — this test's point is the ctx.event assertions
     # below, not the registration, so hiding it behind a helper wouldn't reduce anything meaningful.
     bus.on_error(errors.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen",
         changed_to="on",
         handler=bad_handler,
@@ -178,7 +178,7 @@ async def test_duration_once_error_handler_and_removal(
     # test_duration_app_level_error_handler above, plus once=True — the kwarg this test exists to
     # verify still upholds the once contract despite the handler raising.
     bus.on_error(errors.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen",
         changed_to="on",
         handler=bad_handler,
@@ -224,7 +224,7 @@ async def test_immediate_app_level_error_handler(bus_harness: tuple[HassetteHarn
     # dup-ignore-end
 
     bus.on_error(errors.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", handler=bad_handler, changed=False, immediate=True, name="immediate_app_level_error_handler"
     )
 
@@ -250,7 +250,7 @@ async def test_immediate_per_listener_error_handler_wins(
         raise RuntimeError("per-listener immediate failure")
 
     bus.on_error(app_level.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.outlet",
         handler=bad_handler,
         changed=False,
@@ -283,7 +283,7 @@ async def test_immediate_once_error_handler_and_removal(
         raise ValueError("immediate + once + error")
 
     bus.on_error(errors.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.outlet",
         handler=bad_handler,
         changed=False,
@@ -322,7 +322,7 @@ async def test_immediate_error_handler_receives_synthetic_event(
     # dup-ignore-end
 
     bus.on_error(errors.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "sensor.temp",
         handler=bad_handler,
         changed=False,
@@ -364,7 +364,7 @@ async def test_immediate_duration_elapsed_exceeds_error_handler(
     # dup-ignore-end
 
     bus.on_error(errors.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.boiler",
         handler=bad_handler,
         changed=False,
@@ -398,7 +398,7 @@ async def test_immediate_duration_remaining_timer_error_handler(
         raise RuntimeError("timer fire after remaining")
 
     bus.on_error(errors.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.fan",
         handler=bad_handler,
         changed=False,
@@ -435,7 +435,7 @@ async def test_immediate_duration_per_listener_error_handler(
         raise TypeError("three-way combo per-listener")
 
     bus.on_error(app_level.bound(hassette))
-    await bus.on_state_change(
+    bus.on_state_change(
         "switch.heater",
         handler=bad_handler,
         changed=False,
@@ -468,7 +468,7 @@ async def test_on_homeassistant_start_on_error_passthrough() -> None:
 
     class HaStartErrorApp(App[ErrorPassthroughConfig]):
         async def on_initialize(self) -> None:
-            await self.bus.on_homeassistant_start(handler=self.on_start, name="ha_start_error", on_error=self.on_err)
+            self.bus.on_homeassistant_start(handler=self.on_start, name="ha_start_error", on_error=self.on_err)
 
         async def on_start(self) -> None:
             raise ValueError("ha start handler failed")
@@ -494,7 +494,7 @@ async def test_on_hassette_service_failed_on_error_passthrough() -> None:
 
     class ServiceFailedErrorApp(App[ErrorPassthroughConfig]):
         async def on_initialize(self) -> None:
-            await self.bus.on_hassette_service_failed(
+            self.bus.on_hassette_service_failed(
                 handler=self.on_failed, name="service_failed_error", on_error=self.on_err
             )
 
@@ -524,9 +524,7 @@ async def test_on_websocket_connected_on_error_passthrough() -> None:
 
     class WebsocketConnectedErrorApp(App[ErrorPassthroughConfig]):
         async def on_initialize(self) -> None:
-            await self.bus.on_websocket_connected(
-                handler=self.on_connected, name="ws_connected_error", on_error=self.on_err
-            )
+            self.bus.on_websocket_connected(handler=self.on_connected, name="ws_connected_error", on_error=self.on_err)
 
         async def on_connected(self, event: HassetteSimpleEvent) -> None:
             raise ValueError("websocket connected handler failed")
@@ -554,7 +552,7 @@ async def test_on_app_running_on_error_passthrough() -> None:
 
     class AppRunningErrorApp(App[ErrorPassthroughConfig]):
         async def on_initialize(self) -> None:
-            await self.bus.on_app_running(handler=self.on_running, name="app_running_error", on_error=self.on_err)
+            self.bus.on_app_running(handler=self.on_running, name="app_running_error", on_error=self.on_err)
 
         async def on_running(self, event: HassetteAppStateEvent) -> None:
             raise ValueError("app running handler failed")

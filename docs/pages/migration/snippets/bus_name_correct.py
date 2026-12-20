@@ -1,1 +1,1 @@
-await self.bus.on_state_change("light.kitchen", handler=self.on_change, name="kitchen_light")
+self.bus.on_state_change("light.kitchen", handler=self.on_change, name="kitchen_light")

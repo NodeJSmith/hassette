@@ -2,21 +2,20 @@
 
 [`Bus`][hassette.bus.Bus] provides typed subscription methods for each event category Home Assistant and Hassette emit. Each method returns a [`Subscription`][hassette.bus.listeners.Subscription] handle. Calling `sub.cancel()` removes the listener.
 
-All registration methods are `async` and must be awaited. See [Registration](#registration) for what that guarantees.
+Registration methods are plain calls, not coroutines: call them without `await`. Awaiting one raises `TypeError`. See [Registration](#registration) for what the call guarantees. [`wait_for`](#wait_fortopic) is the exception and is still `async`.
 
-!!! warning "Forgetting `await` registers nothing"
-    A subscription call without `await` returns a coroutine object and registers no listener — the handler never fires, and no error is raised at the call site. When the coroutine is garbage-collected, Hassette emits a [`HassetteForgottenAwaitWarning`][hassette.exceptions.HassetteForgottenAwaitWarning] naming the app and call site (subject to [configuration](../../troubleshooting.md#forgotten-await)), but the message is easy to miss. When a handler never fires, check the registration is awaited, then confirm the listener exists with [`hassette listener --app <key>`](../../cli/commands.md#hassette-listener). A registered listener appears as a row naming its app, target entity or event, and handler:
+When a handler never fires, confirm the listener exists with [`hassette listener --app <key>`](../../cli/commands.md#hassette-listener). A registered listener appears as a row naming its app, target entity or event, and handler:
 
-    ```console
-    $ hassette listener --app bus_handler_app
-    ┏━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━┳━━━━━━┳━━━━━┳━━━━━━┓
-    ┃ ID ┃ App              ┃ Target                    ┃ Kind       ┃ Handler              ┃ Total ┃ OK ┃ Fail ┃ Avg ┃ Last ┃
-    ┡━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━╇━━━━━━╇━━━━━╇━━━━━━┩
-    │ 10 │ bus_handler_app  │ light.kitchen_main        │ state_cha… │ on_light_change      │ 0     │ 0  │ 0    │ 0ms │      │
-    └────┴──────────────────┴───────────────────────────┴────────────┴──────────────────────┴───────┴────┴──────┴─────┴──────┘
-    ```
+```console
+$ hassette listener --app bus_handler_app
+┏━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━┳━━━━━━┳━━━━━┳━━━━━━┓
+┃ ID ┃ App              ┃ Target                    ┃ Kind       ┃ Handler              ┃ Total ┃ OK ┃ Fail ┃ Avg ┃ Last ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━╇━━━━━━╇━━━━━╇━━━━━━┩
+│ 10 │ bus_handler_app  │ light.kitchen_main        │ state_cha… │ on_light_change      │ 0     │ 0  │ 0    │ 0ms │      │
+└────┴──────────────────┴───────────────────────────┴────────────┴──────────────────────┴───────┴────┴──────┴─────┴──────┘
+```
 
-    No row for the handler means the registration never ran.
+No row for the handler means the registration never ran.
 
 ## Shared Parameters
 
@@ -265,7 +264,7 @@ Raises `asyncio.TimeoutError` when no matching event arrives within `timeout` se
 
 `wait_for` only matches events dispatched *after* the call is awaited. An entity that already reports the target value when `wait_for` starts does not resolve the wait — only a subsequent event does. [`self.states.get()`](../states/index.md#direct-entity-access) reads an entity's current state from Hassette's local cache, which covers the "already true" case; call it first when "already true or wait" is the desired behavior.
 
-`wait_for` skips `guard_await`, the wrapper the other registration methods use to catch a forgotten `await`. It returns an `Event`, not a `Subscription`, so there's no listener handle to silently drop — Python's own `coroutine was never awaited` warning already covers this case.
+Unlike the other registration methods, `wait_for` is `async` and must be awaited. Without `await`, you get a coroutine instead of an `Event`, and Python logs `coroutine was never awaited` when it's garbage-collected.
 
 !!! warning "`wait_for` holds resources for the entire wait — prefer a finite `timeout`"
     A pending `wait_for` ties up shared resources until it resolves, times out, or is cancelled. Three cases matter:
@@ -407,7 +406,7 @@ The `name` forms a natural key together with the app identifier, instance name, 
 
 ### Synchronous completion
 
-Registration completes before the awaited call returns. `sub.listener.db_id` is a valid integer immediately.
+Registration is complete when the call returns: the listener is routing events and `sub.listener.db_id` is a valid integer. Hassette queues the row write to the telemetry database, so the row may not be on disk yet. If the database write queue is unavailable, `db_id` is `None` and Hassette logs an error.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/handlers/bus_subscription_patterns.py:await_persistence"

@@ -193,7 +193,7 @@ class HassetteHarness:
         await reset_state_proxy(self.state_proxy)
         self.bus.remove_all_listeners()
         reset_error_handlers(self.bus, self.scheduler)
-        await self.scheduler.remove_all_jobs()
+        self.scheduler.remove_all_jobs()
         if self.api_mock is not None:
             self.api_mock.reset()
 

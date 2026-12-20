@@ -25,14 +25,14 @@ class SecurityMonitor(App[SecurityMonitorConfig]):
         self.logger.info("Security monitor started (moisture throttle=%.0fs)", cfg.moisture_throttle)
 
         # Intercept all lock service calls
-        await self.bus.on_call_service(
+        self.bus.on_call_service(
             domain="lock",
             handler=self.on_lock_service_called,
             name="security_monitor.on_lock_service_called",
         )
 
         # Moisture detection with throttle
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.basement_floor_wet",
             changed_to="on",
             handler=self.on_moisture_detected,

@@ -15,7 +15,7 @@ def is_dark(event: RawStateChangeEvent) -> bool:
 
 class HallLights(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.hall_motion",
             changed_to="on",
             where=is_dark,

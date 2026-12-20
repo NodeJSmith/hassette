@@ -3,7 +3,7 @@ from hassette import App, D, states
 
 class TempApp(App):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.temperature",
             handler=self.on_temp_change,
             kwargs={"threshold": 75.0},

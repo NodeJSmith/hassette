@@ -11,8 +11,8 @@ still does not.
 
 Checked by a dedicated pyrightconfig at tests/pyright_probes/sensor_shape_probe/pyrightconfig.json
 that keeps reportOperatorIssue at its basic-mode default of "error" — the shared
-tests/pyright_probes/pyrightconfig.json mutes reportOperatorIssue entirely (needed for the
-MagicMock-heavy forgotten-await probe), so this probe cannot reuse it.
+tests/pyright_probes/pyrightconfig.json mutes reportOperatorIssue entirely, so this probe
+cannot reuse it.
 
 The unit test at tests/unit/models/test_sensor_shapes.py runs pyright on this file and
 asserts reportOperatorIssue fires on the SensorState line but not on the NumericSensorState

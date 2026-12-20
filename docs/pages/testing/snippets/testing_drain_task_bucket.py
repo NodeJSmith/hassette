@@ -9,12 +9,12 @@ class TrashReminderConfig(AppConfig):
 
 class TrashReminder(App[TrashReminderConfig]):
     async def on_initialize(self):
-        await self.bus.on(
+        self.bus.on(
             topic="trash.reminder",
             handler=self.send_reminder,
             name="trash_reminder",
         )
-        await self.scheduler.run_in(
+        self.scheduler.run_in(
             self.announce, minutes=5, name="trash_announce"
         )
 

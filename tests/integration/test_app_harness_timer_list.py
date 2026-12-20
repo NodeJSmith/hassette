@@ -22,7 +22,7 @@ class TimerListApp(App[TimerListConfig]):
     """What ``self.states.timer_list`` returned in the handler, for the test to assert on."""
 
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change("sensor.trigger", handler=self.on_trigger, name="timer_list_trigger")
+        self.bus.on_state_change("sensor.trigger", handler=self.on_trigger, name="timer_list_trigger")
 
     async def on_trigger(self) -> None:
         self.timer_list_state = self.states.timer_list.get(TIMER_LIST_ID)

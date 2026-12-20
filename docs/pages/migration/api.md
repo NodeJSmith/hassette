@@ -60,7 +60,7 @@ AppDaemon uses a single `domain/service` string. Hassette splits them into two a
     ```
 
 !!! warning "Don't forget `await`"
-    Without `await`, the service never runs. Python hands back an unexecuted coroutine instead. Hassette logs a `HassetteForgottenAwaitWarning` naming the call site. The `forgotten_await_behavior` setting controls that warning (see [Troubleshooting](../troubleshooting.md#forgotten-await)). If service calls have no effect, check the logs for that warning and confirm every call site has `await`.
+    Without `await`, the service never runs. Python hands back an unexecuted coroutine instead and later logs `RuntimeWarning: coroutine '...' was never awaited`. If service calls have no effect, search the logs for that warning and confirm every call site has `await` (see [Troubleshooting](../troubleshooting.md#forgotten-await)).
 
 Two signature differences from AppDaemon: the entity belongs in the `target` dict (`target={"entity_id": "light.kitchen"}`) rather than AppDaemon's bare `entity_id=` keyword, and Hassette handlers don't take `**kwargs` — event data arrives through typed parameters instead (see [Bus & Events](bus.md)).
 

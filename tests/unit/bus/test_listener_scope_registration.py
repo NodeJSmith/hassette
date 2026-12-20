@@ -29,14 +29,14 @@ def filter_types(listener: typing.Any) -> list[type]:
 
 
 async def test_state_change_default_change_filter_is_scope(bus: "Bus") -> None:
-    sub = await bus.on_state_change("light.kitchen", handler=handler, changed_to="on", name="default_changed")
+    sub = bus.on_state_change("light.kitchen", handler=handler, changed_to="on", name="default_changed")
 
     assert scope_types(sub.listener) == [P.EntityMatches, P.StateDidChange]
     assert filter_types(sub.listener) == [P.StateTo]
 
 
 async def test_state_change_default_still_filters_unchanged_states(bus: "Bus") -> None:
-    sub = await bus.on_state_change("light.kitchen", handler=handler, name="default_still_filters")
+    sub = bus.on_state_change("light.kitchen", handler=handler, name="default_still_filters")
 
     assert not sub.listener.matches(
         create_state_change_event(entity_id="light.kitchen", old_value="on", new_value="on")
@@ -45,14 +45,14 @@ async def test_state_change_default_still_filters_unchanged_states(bus: "Bus") -
 
 
 async def test_state_change_explicit_changed_true_is_a_filter(bus: "Bus") -> None:
-    sub = await bus.on_state_change("light.kitchen", handler=handler, changed=True, name="explicit_changed")
+    sub = bus.on_state_change("light.kitchen", handler=handler, changed=True, name="explicit_changed")
 
     assert scope_types(sub.listener) == [P.EntityMatches]
     assert filter_types(sub.listener) == [P.StateDidChange]
 
 
 async def test_state_change_comparison_is_a_filter(bus: "Bus") -> None:
-    sub = await bus.on_state_change(
+    sub = bus.on_state_change(
         "sensor.temp", handler=handler, changed=lambda old, new: new > old, name="comparison_changed"
     )
 
@@ -61,14 +61,14 @@ async def test_state_change_comparison_is_a_filter(bus: "Bus") -> None:
 
 
 async def test_state_change_changed_false_has_no_change_filter(bus: "Bus") -> None:
-    sub = await bus.on_state_change("light.kitchen", handler=handler, changed=False, name="no_change_filter")
+    sub = bus.on_state_change("light.kitchen", handler=handler, changed=False, name="no_change_filter")
 
     assert scope_types(sub.listener) == [P.EntityMatches]
     assert filter_types(sub.listener) == []
 
 
 async def test_where_children_are_separate_filters(bus: "Bus") -> None:
-    sub = await bus.on_state_change(
+    sub = bus.on_state_change(
         "light.kitchen",
         handler=handler,
         changed_from="off",
@@ -83,7 +83,7 @@ async def test_attribute_change_default_is_scope_and_does_not_warn(
     bus: "Bus", caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        sub = await bus.on_attribute_change("light.office", "brightness", handler=handler, name="attr_default")
+        sub = bus.on_attribute_change("light.office", "brightness", handler=handler, name="attr_default")
 
     assert scope_types(sub.listener) == [P.EntityMatches, P.AttrDidChange]
     assert filter_types(sub.listener) == []
@@ -96,13 +96,13 @@ async def test_attribute_change_explicit_changed_false_still_warns(
     bus: "Bus", caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        await bus.on_attribute_change("light.office", "brightness", handler=handler, changed=False, name="attr_false")
+        bus.on_attribute_change("light.office", "brightness", handler=handler, changed=False, name="attr_false")
 
     assert "changed=False" in caplog.text
 
 
 async def test_call_service_domain_and_service_are_scope(bus: "Bus") -> None:
-    sub = await bus.on_call_service(
+    sub = bus.on_call_service(
         "light", "turn_on", handler=handler, where={"entity_id": "light.kitchen"}, name="call_service_scope"
     )
 
@@ -111,14 +111,14 @@ async def test_call_service_domain_and_service_are_scope(bus: "Bus") -> None:
 
 
 async def test_on_topic_has_no_scope(bus: "Bus") -> None:
-    sub = await bus.on(topic="custom.topic", handler=handler, where=P.StateTo("on"), name="raw_on")
+    sub = bus.on(topic="custom.topic", handler=handler, where=P.StateTo("on"), name="raw_on")
 
     assert sub.listener.scope is None
     assert filter_types(sub.listener) == [P.StateTo]
 
 
 async def test_registered_description_covers_scope_and_filters(bus: "Bus") -> None:
-    sub = await bus.on_state_change("light.kitchen", handler=handler, changed_to="on", name="description")
+    sub = bus.on_state_change("light.kitchen", handler=handler, changed_to="on", name="description")
     registration = bus.hassette.bus_service.build_registration(sub.listener)
 
     assert registration.human_description is not None

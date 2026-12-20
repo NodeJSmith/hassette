@@ -4,7 +4,7 @@ from hassette.scheduler import Job
 
 class TemperatureApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.check_entity,
             minutes=5,
             name="entity_check",

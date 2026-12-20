@@ -8,7 +8,7 @@ class MyConfig(AppConfig):
 
 class MyApp(App[MyConfig]):
     async def on_initialize(self):
-        sub = await self.bus.on_call_service(
+        sub = self.bus.on_call_service(
             service="press",
             handler=self.minimal_callback,
             where={"entity_id": self.app_config.button_entity},

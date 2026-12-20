@@ -28,7 +28,7 @@ async def test_schedule_with_unresolvable_entity_time_builds_waiting_job(patched
     # _add_job_and_watch_entity awaits this to register the reconciliation listener.
     patched_scheduler.hassette.bus.on_state_change = AsyncMock(return_value=object())
 
-    job = await patched_scheduler.schedule(
+    job = patched_scheduler.schedule(
         noop,
         EntityTime("sensor.phone_next_alarm"),
         name="waiting_job",
@@ -49,7 +49,7 @@ async def test_schedule_with_resolvable_entity_time_builds_scheduled_job(patched
     patched_scheduler.hassette.bus_service.read_entity_state = read_entity_state
     patched_scheduler.hassette.bus.on_state_change = AsyncMock(return_value=object())
 
-    job = await patched_scheduler.schedule(
+    job = patched_scheduler.schedule(
         noop,
         EntityTime("sensor.phone_next_alarm"),
         name="scheduled_entity_job",

@@ -13,8 +13,7 @@ from hassette_wire import ResourceStatus
 
 # Underscore-prefixed names below are intentional test-only reaches into module internals.
 from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import WriteQueueItem, report_worker_exit, run_write_queue_worker
-from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
+from hassette.core.database_write_queue import WriteFifo, report_worker_exit, run_write_queue_worker
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.testing import wait_for
 from tests.support.helpers import async_noop
@@ -231,18 +230,20 @@ async def test_submit_propagates_coroutine_exception(
         await initialized_service_with_worker.submit(failing_coro())
 
 
-async def test_update_heartbeat_times_out_when_write_queue_is_full(
+async def test_update_heartbeat_times_out_when_write_queue_is_stalled(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
-    """A full write queue blocks submit()'s put(); the timeout counts it as a heartbeat failure."""
+    """A write queue whose worker never starts the heartbeat's write counts as a heartbeat failure."""
     service = initialized_service_with_worker
     assert service._consecutive_heartbeat_failures == 0
 
-    # Swap in a queue that is already at capacity. The running worker holds a reference to
-    # the original queue, so nothing will ever make room in this one.
-    full_queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=1)
-    full_queue.put_nowait((async_noop(), None))
-    service.write_queue.queue = full_queue
+    # Swap in a queue the cancelled worker never reads, so the heartbeat's write waits forever.
+    assert service.write_queue.worker is not None
+    service.write_queue.worker.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await service.write_queue.worker
+    stalled_queue = WriteFifo(maxsize=1)
+    service.write_queue.queue = stalled_queue
 
     try:
         with patch("hassette.core.database_service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05):
@@ -250,7 +251,7 @@ async def test_update_heartbeat_times_out_when_write_queue_is_full(
 
         assert service._consecutive_heartbeat_failures == 1
     finally:
-        service.write_queue.close_remaining_items(full_queue)
+        service.write_queue.close_remaining_items(stalled_queue)
 
 
 async def test_timed_out_heartbeat_is_counted_once_even_if_the_write_later_fails(
@@ -388,22 +389,18 @@ async def test_submit_cancelled_while_queued_skips_the_write(
     assert ran == []
 
 
-async def test_submit_queue_full_wait_is_bounded_by_timeout(
+async def test_submit_past_capacity_joins_the_queue_and_is_bounded_by_timeout(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
-    """A full write queue with a stalled worker must not let submit() hang forever in queue.put().
+    """submit() on a full queue joins it at once instead of waiting for space, and still times out if never started.
 
-    Regression: submit() used to start its write_submit_timeout_seconds clock only after
-    queue.put() returned, so a full bounded queue (the exact situation write_queue_max and this
-    timeout both exist to survive) left submit() waiting on queue capacity with no bound at all.
+    The capacity bounds only fire-and-forget enqueue(); an awaited write is admitted past it so it can't be overtaken.
+    With a stalled worker the write's wait to start is bounded by write_submit_timeout_seconds, and the withdrawn
+    write is skipped (never run) once a worker reads it.
     """
     service = initialized_service_with_worker
     service.hassette.config.database.write_submit_timeout_seconds = TEST_WRITE_TIMEOUT_SECONDS
 
-    # Stop the worker from draining, then swap in a tiny queue nothing will ever read from --
-    # submit() re-captures self.write_queue.queue on every call, so this is all a fresh submit()
-    # needs to see a full, permanently-stalled queue. (The cancelled worker's own local `queue`
-    # reference still points at the original queue; that's fine, it's not reading anymore.)
     assert service.write_queue.worker is not None
     service.write_queue.worker.cancel()
     with contextlib.suppress(asyncio.CancelledError):
@@ -413,39 +410,34 @@ async def test_submit_queue_full_wait_is_bounded_by_timeout(
         pass
 
     filler = sentinel_coro()
-    small_queue: asyncio.Queue = asyncio.Queue(maxsize=1)
+    small_queue = WriteFifo(maxsize=1)
     small_queue.put_nowait((filler, None))
     service.write_queue.queue = small_queue
 
-    async def never_enqueued() -> None:
-        pytest.fail("write must never run — it should be rejected before it reaches the queue")
+    ran: list[int] = []
 
-    try:
-        with pytest.raises(TimeoutError, match="queue full"):
-            await asyncio.wait_for(service.submit(never_enqueued()), timeout=5)
+    async def withdrawn_write() -> None:
+        ran.append(1)
 
-        # The rejected write was closed rather than added -- the queue is still exactly full.
-        assert small_queue.qsize() == small_queue.maxsize
-        assert service.write_queue.waiting_submits == 0
-    finally:
-        filler.close()
+    with pytest.raises(TimeoutError, match="withdrawn"):
+        await asyncio.wait_for(service.submit(withdrawn_write()), timeout=5)
+
+    # The write joined the queue past its capacity rather than being rejected at the door.
+    assert small_queue.qsize() == 2
+    service.write_queue.close_remaining_items(small_queue)
+    assert ran == []
 
 
-@pytest.mark.parametrize("restart", [False, True], ids=["torn_down", "restarted"])
-async def test_submit_waiting_for_capacity_when_the_queue_is_torn_down_never_runs_its_write(
-    initialized_service_with_worker: DatabaseService, restart: bool
+async def test_force_close_cancels_a_submit_that_joined_past_capacity(
+    initialized_service_with_worker: DatabaseService,
 ) -> None:
-    """A put() that completes onto a queue force_close() detached is rejected and its coroutine closed.
-
-    force_close() frees the slots it empties, which wakes a submit() waiting for capacity. Its put() then lands on the
-    detached queue, which no worker will ever read, even when a restart has started a new queue and worker.
-    """
+    """A submit() queued past capacity when force_close() runs never executes: its coroutine is closed."""
     service = initialized_service_with_worker
     assert service.write_queue.worker is not None
     service.write_queue.worker.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await service.write_queue.worker
-    small_queue: asyncio.Queue = asyncio.Queue(maxsize=1)
+    small_queue = WriteFifo(maxsize=1)
     small_queue.put_nowait((async_noop(), None))
     service.write_queue.queue = small_queue
     ran: list[int] = []
@@ -455,67 +447,69 @@ async def test_submit_waiting_for_capacity_when_the_queue_is_torn_down_never_run
 
     write = stranded_write()
     caller = asyncio.create_task(service.submit(write))
-    await wait_for(lambda: service.write_queue.waiting_submits == 1, desc="submit() is waiting for capacity")
+    await wait_for(lambda: small_queue.qsize() == 2, desc="submit() joined the queue past its capacity")
 
     service.write_queue.force_close()
-    if restart:
-        service.write_queue.start(maxsize=1)
 
-    try:
-        with pytest.raises(WriteQueueUnavailableError, match=r"submit\(\) called after shutdown"):
-            await asyncio.wait_for(caller, timeout=5)
-    finally:
-        service.write_queue.force_close()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(caller, timeout=5)
     assert inspect.getcoroutinestate(write) == inspect.CORO_CLOSED
     assert ran == []
 
 
-async def test_enqueue_storm_cannot_starve_a_waiting_submit(
+async def test_enqueue_drops_only_when_the_queue_is_full(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
-    """A sustained enqueue() storm against a full queue must not time out a concurrent submit().
-
-    The worker frees a slot and wakes the waiting submit() on a later loop tick; without the
-    yield rule a storm's put_nowait() runs first and takes that slot every time.
-    """
+    """enqueue() drops a fire-and-forget write at capacity; enqueue_never_drop() and submit() are admitted past it."""
     service = initialized_service_with_worker
-    service.hassette.config.database.write_submit_timeout_seconds = TEST_WRITE_TIMEOUT_SECONDS
-    counters = PipelineCounters()
-    service.hassette.pipeline_counters = counters
-
-    # Swap in a tiny queue with its own worker so the storm keeps it full.
     assert service.write_queue.worker is not None
     service.write_queue.worker.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await service.write_queue.worker
-    tiny_queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=2)
+    queue = WriteFifo(maxsize=2)
+    service.write_queue.queue = queue
+
+    assert service.enqueue(async_noop()) is True
+    assert service.enqueue(async_noop()) is True
+    assert service.enqueue(async_noop()) is False
+    assert queue.qsize() == 2
+
+    service.write_queue.enqueue_never_drop(async_noop())
+    assert queue.qsize() == 3
+    assert service.enqueue(async_noop()) is False
+
+    service.write_queue.close_remaining_items(queue)
+
+
+async def test_writes_run_in_issue_order_across_submit_and_enqueue_never_drop(
+    initialized_service_with_worker: DatabaseService,
+) -> None:
+    """submit() and enqueue_never_drop() writes run in the order they were issued, even past the queue's capacity."""
+    service = initialized_service_with_worker
+    service.hassette.config.database.write_submit_timeout_seconds = 5.0
+    assert service.write_queue.worker is not None
+    service.write_queue.worker.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await service.write_queue.worker
+    tiny_queue = WriteFifo(maxsize=1)
     service.write_queue.queue = tiny_queue
+    order: list[str] = []
+
+    async def record(label: str) -> str:
+        order.append(label)
+        return label
+
+    service.write_queue.enqueue_never_drop(record("a"))
+    submit_b = asyncio.create_task(service.submit(record("b")))
+    await wait_for(lambda: tiny_queue.qsize() == 2, desc="submit b joined past capacity")
+    service.write_queue.enqueue_never_drop(record("c"))
+    submit_d = asyncio.create_task(service.submit(record("d")))
+    await wait_for(lambda: tiny_queue.qsize() == 4, desc="submit d joined past capacity")
+
     service.write_queue.worker = asyncio.create_task(run_write_queue_worker(service.write_queue, tiny_queue))
+    assert await asyncio.wait_for(asyncio.gather(submit_b, submit_d), timeout=5) == ["b", "d"]
 
-    stop = asyncio.Event()
-
-    async def storm_write() -> None:
-        await asyncio.sleep(0)
-
-    async def storm() -> None:
-        while not stop.is_set():
-            while service.enqueue(storm_write()):
-                pass
-            await asyncio.sleep(0)
-
-    async def awaited_write() -> str:
-        return "done"
-
-    storm_task = asyncio.create_task(storm())
-    try:
-        await wait_for(lambda: service.write_queue.queue is not None and service.write_queue.queue.full())
-        assert await service.submit(awaited_write()) == "done"
-    finally:
-        stop.set()
-        await storm_task
-
-    assert service.write_queue.waiting_submits == 0
-    assert counters.get(PipelineCounter.DB_WRITE_QUEUE_YIELDED_TO_SUBMIT) > 0
+    assert order == ["a", "b", "c", "d"]
 
 
 async def test_enqueue_is_fire_and_forget(
@@ -600,14 +594,14 @@ async def test_close_remaining_items_closes_coroutines_and_cancels_futures(
 
     assert future1.cancelled()
     assert future2.cancelled()
-    assert queue.empty()
+    assert queue.qsize() == 0
 
 
 async def test_on_shutdown_closes_remaining_items_when_join_interrupted(
     service: DatabaseService,
 ) -> None:
     """When queue.join() is interrupted, remaining coroutines are closed in finally."""
-    queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=100)
+    queue = WriteFifo(maxsize=100)
     service.write_queue.queue = queue
 
     async def noop_coro() -> None:

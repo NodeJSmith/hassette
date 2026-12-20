@@ -13,6 +13,7 @@ from hassette_wire import ExecutionStatus
 
 import hassette.core.telemetry.repository as telemetry_repository_module
 from hassette.core.execution_record import ExecutionRecord
+from hassette.core.pipeline_counters import PipelineCounter
 from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.schemas.log_models import BlockingEvent
 from tests.support.factories import (
@@ -21,6 +22,7 @@ from tests.support.factories import (
     make_job_registration,
     make_listener_registration,
 )
+from tests.support.helpers import register_job_row, register_listener_row, registration_ids_for
 
 # Row id far beyond anything the test fixtures insert, so it reliably violates the FK constraint.
 NONEXISTENT_FK_ID = 99999
@@ -89,8 +91,8 @@ async def test_persist_execution_batch_with_fk_fallback_success_path(
 ) -> None:
     """persist_execution_batch_with_fk_fallback() inserts records when no FK violations occur."""
     # dup-ignore-end
-    listener_id = await telemetry_repo.register_listener(make_listener_registration())
-    job_id = await telemetry_repo.register_job(make_job_registration())
+    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
+    job_id = await register_job_row(telemetry_repo, make_job_registration())
 
     now = time.time()
     handler_rec = make_execution_record(
@@ -105,7 +107,9 @@ async def test_persist_execution_batch_with_fk_fallback_success_path(
         status=ExecutionStatus.SUCCESS,
     )
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([handler_rec, job_rec])
+    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
+        [handler_rec, job_rec], await registration_ids_for(telemetry_repo)
+    )
 
     assert dropped == []
 
@@ -133,8 +137,7 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_listener_fk_vio
 ) -> None:
     """persist_execution_batch_with_fk_fallback() drops handler record with bad listener_id.
 
-    The null-FK retry also fails because the CHECK constraint requires exactly one
-    of listener_id or job_id to be non-null.
+    An execution must point at exactly one listener or job row, so one whose row is missing is dropped.
     """
     # dup-ignore-end
     now = time.time()
@@ -142,14 +145,16 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_listener_fk_vio
         listener_id=NONEXISTENT_FK_ID, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
     )
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([record])
+    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
+        [record], await registration_ids_for(telemetry_repo)
+    )
 
     assert dropped == [record]
 
     cursor = await telemetry_db.execute("SELECT COUNT(*) FROM executions")
     row = await cursor.fetchone()
     assert row is not None
-    assert row[0] == 0, "Row should be dropped — null FK violates CHECK constraint"
+    assert row[0] == 0, "Row should be dropped — its listener/job row is missing"
 
 
 # dup-ignore-start: pytest test function signature — Python has no way to share a function
@@ -161,12 +166,14 @@ async def test_persist_execution_batch_with_fk_fallback_mixed_batch_returns_only
 ) -> None:
     """In a batch with one valid and one FK-violating record, the valid row commits and only the bad one is returned."""
     # dup-ignore-end
-    listener_id = await telemetry_repo.register_listener(make_listener_registration())
+    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     now = time.time()
     kept = make_execution_record(listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=now)
     bad = make_execution_record(listener_id=NONEXISTENT_FK_ID, session_id=telemetry_session_id, execution_start_ts=now)
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([kept, bad])
+    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
+        [kept, bad], await registration_ids_for(telemetry_repo)
+    )
 
     assert dropped == [bad]
 
@@ -184,8 +191,7 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_job_fk_violatio
 ) -> None:
     """persist_execution_batch_with_fk_fallback() drops job record with bad job_id.
 
-    The null-FK retry also fails because the CHECK constraint requires exactly one
-    of listener_id or job_id to be non-null.
+    An execution must point at exactly one listener or job row, so one whose row is missing is dropped.
     """
     # dup-ignore-end
     now = time.time()
@@ -198,92 +204,81 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_job_fk_violatio
         status=ExecutionStatus.SUCCESS,
     )
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([record])
+    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
+        [record], await registration_ids_for(telemetry_repo)
+    )
 
     assert dropped == [record]
 
     cursor = await telemetry_db.execute("SELECT COUNT(*) FROM executions")
     row = await cursor.fetchone()
     assert row is not None
-    assert row[0] == 0, "Row should be dropped — null FK violates CHECK constraint"
+    assert row[0] == 0, "Row should be dropped — its listener/job row is missing"
 
 
 # dup-ignore-start: pytest test function signature — Python has no way to share a function
 # signature between separate test functions (see .claude/rules/tests-unit-core.md).
-async def test_persist_execution_batch_with_fk_fallback_drops_row_on_second_failure(
+async def test_persist_execution_batch_with_fk_fallback_counts_repeat_drops_for_one_missing_row(
+    telemetry_repo: TelemetryRepository,
+    telemetry_session_id: int,
+) -> None:
+    """Several records for one missing listener row are all dropped; only the first drop is logged, the rest counted."""
+    # dup-ignore-end
+    now = time.time()
+    records = [
+        make_execution_record(
+            listener_id=NONEXISTENT_FK_ID, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
+        )
+        for _ in range(3)
+    ]
+    registration_ids = await registration_ids_for(telemetry_repo)
+
+    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(records, registration_ids)
+
+    assert dropped == records
+    assert registration_ids.reported_missing == {("listener_id", NONEXISTENT_FK_ID)}
+    assert registration_ids.counters.get(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION) == 2
+
+
+# dup-ignore-start: pytest test function signature — Python has no way to share a function
+# signature between separate test functions (see .claude/rules/tests-unit-core.md).
+async def test_persist_execution_batch_with_fk_fallback_does_not_retry_a_non_fk_integrity_error(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
-    """persist_execution_batch_with_fk_fallback() returns the record when null-FK retry also fails."""
+    """A non-FK IntegrityError drops the record without reporting a missing registration row."""
     # dup-ignore-end
-    now = time.time()
+    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     record = make_execution_record(
-        listener_id=None, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
+        listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=time.time(), duration_ms=5.0
     )
-
     original_execute = telemetry_db.execute
-    call_count = 0
+    insert_calls = 0
 
     async def patched_execute(sql, params=None):
-        nonlocal call_count
+        nonlocal insert_calls
         if "INSERT INTO executions" in sql:
-            call_count += 1
-            if call_count == 1:
-                raise sqlite3.IntegrityError("FOREIGN KEY constraint failed")
-            if call_count == 2:
-                raise sqlite3.IntegrityError("NOT NULL constraint failed on null-FK retry")
+            insert_calls += 1
+            raise sqlite3.IntegrityError("NOT NULL constraint failed")
         return await forward_execute(original_execute, sql, params)
 
+    registration_ids = await registration_ids_for(telemetry_repo)
     with patch.object(telemetry_db, "execute", side_effect=patched_execute):
-        dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([record])
+        dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
 
-    assert dropped == [record], "Row that fails even with null FK should be counted as dropped"
-
-
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
-async def test_persist_execution_batch_with_fk_fallback_drops_job_row_on_second_failure(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
-    telemetry_session_id: int,
-) -> None:
-    """persist_execution_batch_with_fk_fallback() returns job rows when null-FK retry fails."""
-    # dup-ignore-end
-    now = time.time()
-    record = ExecutionRecord(
-        kind="job",
-        job_id=None,
-        session_id=telemetry_session_id,
-        execution_start_ts=now,
-        duration_ms=10.0,
-        status=ExecutionStatus.SUCCESS,
-    )
-
-    original_execute = telemetry_db.execute
-    call_count = 0
-
-    async def patched_execute(sql, params=None):
-        nonlocal call_count
-        if "INSERT INTO executions" in sql:
-            call_count += 1
-            if call_count == 1:
-                raise sqlite3.IntegrityError("FOREIGN KEY constraint failed")
-            if call_count == 2:
-                raise sqlite3.IntegrityError("NOT NULL constraint failed on null-FK retry")
-        return await forward_execute(original_execute, sql, params)
-
-    with patch.object(telemetry_db, "execute", side_effect=patched_execute):
-        dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([record])
-
-    assert dropped == [record], "Job row that fails even with null FK should be counted as dropped"
+    assert dropped == [record]
+    assert insert_calls == 1, "a dropped record is not retried"
+    assert registration_ids.reported_missing == set()
 
 
 async def test_persist_execution_batch_with_fk_fallback_empty_list(
     telemetry_repo: TelemetryRepository,
 ) -> None:
     """persist_execution_batch_with_fk_fallback() with empty list returns no dropped records."""
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([])
+    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
+        [], await registration_ids_for(telemetry_repo)
+    )
     assert dropped == []
 
 
@@ -301,6 +296,7 @@ async def test_persist_execution_batch_with_fk_fallback_rollback_on_exception(
         listener_id=None, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
     )
 
+    registration_ids = await registration_ids_for(telemetry_repo)
     original_execute = telemetry_db.execute
 
     async def patched_execute(sql, params=None):
@@ -312,7 +308,7 @@ async def test_persist_execution_batch_with_fk_fallback_rollback_on_exception(
         patch.object(telemetry_db, "execute", side_effect=patched_execute),
         pytest.raises(RuntimeError, match="simulated connection failure"),
     ):
-        await telemetry_repo.persist_execution_batch_with_fk_fallback([record])
+        await telemetry_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
 
 
 # dup-ignore-start: pytest test function signature — Python has no way to share a function
@@ -324,7 +320,7 @@ async def test_persist_execution_batch_rollback_on_exception(
 ) -> None:
     """persist_execution_batch() rolls back and re-raises on unexpected error."""
     # dup-ignore-end
-    listener_id = await telemetry_repo.register_listener(make_listener_registration())
+    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     now = time.time()
     record = make_execution_record(listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=now)
 

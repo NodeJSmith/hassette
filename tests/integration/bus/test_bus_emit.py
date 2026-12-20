@@ -30,7 +30,7 @@ async def test_bus_emit_delivers_to_subscriber(running_harness: "HassetteHarness
         received.append(event)
         running_harness.task_bucket.post_to_loop(done.set)
 
-    await bus.on(topic="test.emit_topic", handler=handler, name="test_emit_subscriber")
+    bus.on(topic="test.emit_topic", handler=handler, name="test_emit_subscriber")
 
     await bus.emit("test.emit_topic", BroadcastPayload(value="hello", count=42))
 
@@ -53,7 +53,7 @@ async def test_bus_emit_event_data_di_accessor(running_harness: "HassetteHarness
         received_data.append(data)
         running_harness.task_bucket.post_to_loop(done.set)
 
-    await bus.on(topic="test.di_topic", handler=handler, name="test_di_subscriber")
+    bus.on(topic="test.di_topic", handler=handler, name="test_di_subscriber")
 
     await bus.emit("test.di_topic", BroadcastPayload(value="typed", count=7))
 
@@ -73,7 +73,7 @@ async def test_bus_emit_self_delivery(running_harness: "HassetteHarness") -> Non
         received.append(data)
         running_harness.task_bucket.post_to_loop(done.set)
 
-    await bus.on(topic="test.self_delivery", handler=handler, name="test_self_delivery_sub")
+    bus.on(topic="test.self_delivery", handler=handler, name="test_self_delivery_sub")
 
     await bus.emit("test.self_delivery", BroadcastPayload(value="self", count=1))
 
@@ -93,7 +93,7 @@ async def test_bus_sync_emit_delivers_event(running_harness: "HassetteHarness") 
         received.append(data)
         running_harness.task_bucket.post_to_loop(done.set)
 
-    await bus.on(topic="test.sync_emit_topic", handler=handler, name="test_sync_emit_sub")
+    bus.on(topic="test.sync_emit_topic", handler=handler, name="test_sync_emit_sub")
 
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(

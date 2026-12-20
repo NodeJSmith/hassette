@@ -28,7 +28,7 @@ from tests.support.factories import (
     make_bus_service_with_mock_executor,
     make_listener_registration,
 )
-from tests.support.helpers import create_listener, make_task_bucket
+from tests.support.helpers import create_listener, make_task_bucket, register_listener_row
 from tests.support.mock_hassette import make_mock_hassette
 
 from .helpers import DbFixture, commit_returning_id, insert_listener
@@ -154,7 +154,7 @@ class TestReconcileRetiresNonLiveListeners:
         """A never-run listener removed before its first flush has no history in the database yet."""
         db_svc, _ = db
         repo = TelemetryRepository(db_svc)
-        listener_id = await db_svc.submit(repo.register_listener(make_listener_registration(once=once, name="gone")))
+        listener_id = await register_listener_row(repo, make_listener_registration(once=once, name="gone"))
 
         await db_svc.submit(repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], []))
         await upsert(db_svc, make_row(listener_id))

@@ -39,7 +39,7 @@ The authoritative registry is `SHARED_FACTORIES` in `tools/check_test_factories.
 - `make_mock_executor(run=None)` — `MagicMock` with `execute = AsyncMock()`; `run=` is awaited by each `execute` in place of the handler
 - `make_mock_invoking_executor()` — `MagicMock` executor whose `execute` runs the command's handler for its event, untracked
 - `make_mock_listener(**kw)` — `MagicMock` stand-in for a `Listener` (invoke wiring, identity fields, registration fields)
-- `make_scheduler(**kw)` — real `Scheduler` via dynamic subclass, mocked service; params: `wire_dequeue`, `source_tier`, `app_key`
+- `make_scheduler(**kw)` — real `Scheduler` via dynamic subclass, mocked service; params: `wire_removal`, `source_tier`, `app_key`
 - `make_mock_event()` — `MagicMock(spec=Event)`
 - `make_recording_api(states=None)` — `RecordingApi` wired to a mock hassette + state proxy
 - `make_hassette_event(topic=..., data=...)` — `Event` carrying a `HassettePayload`

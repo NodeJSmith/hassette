@@ -12,6 +12,7 @@ from hassette.core.telemetry.repository import (
     TelemetryRepository,
 )
 from tests.support.factories import DEFAULT_TEST_APP_KEY, make_job_registration, make_listener_registration
+from tests.support.helpers import register_job_row, register_listener_row
 
 from .conftest import (
     ONCE_LISTENER_NAME,
@@ -26,7 +27,7 @@ async def test_register_listener_inserts_and_returns_id(
 ) -> None:
     """register_listener() inserts a row and returns a valid positive integer ID."""
     reg = make_listener_registration()
-    listener_id = await telemetry_repo.register_listener(reg)
+    listener_id = await register_listener_row(telemetry_repo, reg)
 
     assert isinstance(listener_id, int)
     assert listener_id > 0
@@ -43,7 +44,7 @@ async def test_register_job_inserts_and_returns_id(
 ) -> None:
     """register_job() inserts a row and returns a valid positive integer ID."""
     reg = make_job_registration()
-    job_id = await telemetry_repo.register_job(reg)
+    job_id = await register_job_row(telemetry_repo, reg)
 
     assert isinstance(job_id, int)
     assert job_id > 0
@@ -60,7 +61,7 @@ async def test_register_job_persists_group(
 ) -> None:
     """register_job() writes the group value to the database."""
     reg = make_job_registration(job_name="morning_job", group="morning")
-    job_id = await telemetry_repo.register_job(reg)
+    job_id = await register_job_row(telemetry_repo, reg)
 
     group = await fetch_job_field(telemetry_db, job_id, "group")
     assert group == "morning", f"Expected group='morning', got {group!r}"
@@ -72,7 +73,7 @@ async def test_register_job_persists_null_group(
 ) -> None:
     """register_job() persists NULL for group when group is not set."""
     reg = make_job_registration()
-    job_id = await telemetry_repo.register_job(reg)
+    job_id = await register_job_row(telemetry_repo, reg)
 
     group = await fetch_job_field(telemetry_db, job_id, "group")
     assert group is None, f"Expected group=None, got {group!r}"
@@ -99,7 +100,7 @@ async def test_register_job_persists_timing(
     telemetry_db: aiosqlite.Connection,
 ) -> None:
     """register_job() writes next_run, fire_at, and jitter to the row."""
-    job_id = await telemetry_repo.register_job(make_timed_job_registration(1_000.0, 1_004.5, 10.0))
+    job_id = await register_job_row(telemetry_repo, make_timed_job_registration(1_000.0, 1_004.5, 10.0))
 
     assert await fetch_job_timing(telemetry_db, job_id) == (1_000.0, 1_004.5, 10.0)
 
@@ -109,13 +110,13 @@ async def test_register_job_reregistration_overwrites_timing(
     telemetry_db: aiosqlite.Connection,
 ) -> None:
     """Re-registering a job overwrites its timing columns, including back to NULL."""
-    job_id = await telemetry_repo.register_job(make_timed_job_registration(1_000.0, 1_004.5, 10.0))
+    job_id = await register_job_row(telemetry_repo, make_timed_job_registration(1_000.0, 1_004.5, 10.0))
 
-    same_id = await telemetry_repo.register_job(make_timed_job_registration(2_000.0, 2_000.0, None))
+    same_id = await register_job_row(telemetry_repo, make_timed_job_registration(2_000.0, 2_000.0, None))
     assert same_id == job_id
     assert await fetch_job_timing(telemetry_db, job_id) == (2_000.0, 2_000.0, None)
 
-    await telemetry_repo.register_job(make_timed_job_registration(None, None, None))
+    await register_job_row(telemetry_repo, make_timed_job_registration(None, None, None))
     assert await fetch_job_timing(telemetry_db, job_id) == (None, None, None)
 
 
@@ -125,7 +126,7 @@ async def test_mark_job_removed_sets_removed_at(
 ) -> None:
     """mark_job_removed() sets removed_at to the current epoch time."""
     reg = make_job_registration(job_name="removable_job")
-    job_id = await telemetry_repo.register_job(reg)
+    job_id = await register_job_row(telemetry_repo, reg)
 
     removed_at = await fetch_job_field(telemetry_db, job_id, "removed_at")
     assert removed_at is None, "removed_at should be NULL before removal"
@@ -145,7 +146,7 @@ async def test_mark_job_status_updates_status_and_reason(
 ) -> None:
     """mark_job_status() writes schedule_status and schedule_status_reason to the row."""
     reg = make_job_registration(job_name="status_job")
-    job_id = await telemetry_repo.register_job(reg)
+    job_id = await register_job_row(telemetry_repo, reg)
 
     await telemetry_repo.mark_job_status(job_id, ScheduleStatus.WAITING, None, next_run=None, fire_at=None, jitter=None)
 
@@ -171,7 +172,7 @@ async def test_mark_job_status_writes_next_occurrence_timing(
     telemetry_db: aiosqlite.Connection,
 ) -> None:
     """A SCHEDULED mark_job_status() replaces the registration timing with the next occurrence's."""
-    job_id = await telemetry_repo.register_job(make_timed_job_registration(1_000.0, 1_004.5, 10.0))
+    job_id = await register_job_row(telemetry_repo, make_timed_job_registration(1_000.0, 1_004.5, 10.0))
     assert await fetch_job_timing(telemetry_db, job_id) == (1_000.0, 1_004.5, 10.0)
 
     await telemetry_repo.mark_job_status(
@@ -188,7 +189,7 @@ async def test_mark_job_status_terminal_transition_clears_timing(
     status: ScheduleStatus,
 ) -> None:
     """A non-SCHEDULED mark_job_status() writes NULL to all three timing columns."""
-    job_id = await telemetry_repo.register_job(make_timed_job_registration(1_000.0, 1_004.5, 10.0))
+    job_id = await register_job_row(telemetry_repo, make_timed_job_registration(1_000.0, 1_004.5, 10.0))
 
     await telemetry_repo.mark_job_status(job_id, status, None, next_run=None, fire_at=None, jitter=None)
 
@@ -201,9 +202,9 @@ async def test_clear_stale_job_timing_clears_only_rows_outside_live_ids(
     telemetry_db: aiosqlite.Connection,
 ) -> None:
     """clear_stale_job_timing() NULLs the timing of a non-live row and leaves a live row's timing intact."""
-    live_id = await telemetry_repo.register_job(make_timed_job_registration(1_000.0, 1_004.5, 10.0))
+    live_id = await register_job_row(telemetry_repo, make_timed_job_registration(1_000.0, 1_004.5, 10.0))
     stale_reg = replace(make_job_registration(job_name="stale_job"), next_run=500.0, fire_at=502.0, jitter=5.0)
-    stale_id = await telemetry_repo.register_job(stale_reg)
+    stale_id = await register_job_row(telemetry_repo, stale_reg)
 
     await telemetry_repo.clear_stale_job_timing([live_id])
 
@@ -216,7 +217,7 @@ async def test_clear_stale_job_timing_with_no_live_ids_clears_every_row(
     telemetry_db: aiosqlite.Connection,
 ) -> None:
     """An empty live list clears timing on every scheduled_jobs row."""
-    job_id = await telemetry_repo.register_job(make_timed_job_registration(1_000.0, 1_004.5, 10.0))
+    job_id = await register_job_row(telemetry_repo, make_timed_job_registration(1_000.0, 1_004.5, 10.0))
 
     await telemetry_repo.clear_stale_job_timing([])
 
@@ -229,7 +230,7 @@ async def test_mark_listener_cancelled_sets_removed_at(
 ) -> None:
     """mark_listener_cancelled() sets removed_at to the current epoch time."""
     reg = make_listener_registration()
-    listener_id = await telemetry_repo.register_listener(reg)
+    listener_id = await register_listener_row(telemetry_repo, reg)
 
     removed_at = await fetch_listener_field(telemetry_db, listener_id, "removed_at")
     assert removed_at is None, "removed_at should be NULL before removal"
@@ -249,14 +250,14 @@ async def test_register_listener_clears_removed_at_on_reregistration(
 ) -> None:
     """Re-registering under the same natural key clears removed_at and preserves the row id."""
     reg = make_listener_registration()
-    listener_id = await telemetry_repo.register_listener(reg)
+    listener_id = await register_listener_row(telemetry_repo, reg)
 
     await telemetry_repo.mark_listener_cancelled(listener_id)
 
     removed_at = await fetch_listener_field(telemetry_db, listener_id, "removed_at")
     assert removed_at is not None, "removed_at should be set after mark_listener_cancelled()"
 
-    new_id = await telemetry_repo.register_listener(reg)
+    new_id = await register_listener_row(telemetry_repo, reg)
     assert new_id == listener_id, "Re-registration must preserve the row id"
 
     removed_at = await fetch_listener_field(telemetry_db, listener_id, "removed_at")
@@ -268,8 +269,8 @@ async def test_upsert_same_natural_key_returns_same_id(
 ) -> None:
     """register_listener() with same natural key returns the same ID (upsert)."""
     reg = make_listener_registration()
-    id_a = await telemetry_repo.register_listener(reg)
-    id_b = await telemetry_repo.register_listener(reg)
+    id_a = await register_listener_row(telemetry_repo, reg)
+    id_b = await register_listener_row(telemetry_repo, reg)
     assert id_a == id_b
 
 
@@ -277,8 +278,12 @@ async def test_upsert_different_natural_key_returns_new_id(
     telemetry_repo: TelemetryRepository,
 ) -> None:
     """register_listener() with different topic returns a new ID."""
-    id_a = await telemetry_repo.register_listener(make_listener_registration(topic="topic.a", name="test_app.on_a"))
-    id_b = await telemetry_repo.register_listener(make_listener_registration(topic="topic.b", name="test_app.on_b"))
+    id_a = await register_listener_row(
+        telemetry_repo, make_listener_registration(topic="topic.a", name="test_app.on_a")
+    )
+    id_b = await register_listener_row(
+        telemetry_repo, make_listener_registration(topic="topic.b", name="test_app.on_b")
+    )
     assert id_a != id_b
 
 
@@ -288,10 +293,10 @@ async def test_upsert_updates_mutable_fields(
 ) -> None:
     """Upsert updates debounce (mutable field) on conflict."""
     reg = make_listener_registration()
-    listener_id = await telemetry_repo.register_listener(reg)
+    listener_id = await register_listener_row(telemetry_repo, reg)
 
     updated_reg = make_listener_registration(debounce=5.0)
-    new_id = await telemetry_repo.register_listener(updated_reg)
+    new_id = await register_listener_row(telemetry_repo, updated_reg)
     assert new_id == listener_id
 
     debounce = await fetch_listener_field(telemetry_db, listener_id, "debounce")
@@ -305,8 +310,8 @@ async def test_once_true_upserts_by_name_topic(
     """once=True listeners with a name upsert on (name, topic) like once=False listeners."""
     # Two registrations with same name+topic — should upsert to same row
     once_reg = make_listener_registration(once=True, name=ONCE_LISTENER_NAME)
-    id_a = await telemetry_repo.register_listener(once_reg)
-    id_b = await telemetry_repo.register_listener(once_reg)
+    id_a = await register_listener_row(telemetry_repo, once_reg)
+    id_b = await register_listener_row(telemetry_repo, once_reg)
     assert id_a == id_b
 
     cursor = await telemetry_db.execute("SELECT COUNT(*) AS count FROM listeners WHERE name = ?", (ONCE_LISTENER_NAME,))
@@ -321,10 +326,10 @@ async def test_upsert_updates_human_description(
 ) -> None:
     """Re-registering a listener refreshes human_description on the same row."""
     reg = make_listener_registration(human_description="entity light.kitchen")
-    listener_id = await telemetry_repo.register_listener(reg)
+    listener_id = await register_listener_row(telemetry_repo, reg)
 
     reg2 = make_listener_registration(human_description="entity light.kitchen -> off")
-    new_id = await telemetry_repo.register_listener(reg2)
+    new_id = await register_listener_row(telemetry_repo, reg2)
     assert new_id == listener_id
 
     human_description = await fetch_listener_field(telemetry_db, listener_id, "human_description")
@@ -337,6 +342,6 @@ async def test_upsert_with_name_overrides_key(
     """Two listeners with same handler+topic but different name= get different IDs."""
     reg_a = make_listener_registration(name="listener_a")
     reg_b = make_listener_registration(name="listener_b")
-    id_a = await telemetry_repo.register_listener(reg_a)
-    id_b = await telemetry_repo.register_listener(reg_b)
+    id_a = await register_listener_row(telemetry_repo, reg_a)
+    id_b = await register_listener_row(telemetry_repo, reg_b)
     assert id_a != id_b

@@ -39,7 +39,7 @@ class MotionLights(App[MotionLightsConfig]):
         )
 
         # Motion detected → turn light on immediately
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             cfg.motion_entity,
             changed_to="on",
             handler=self.on_motion_detected,
@@ -48,7 +48,7 @@ class MotionLights(App[MotionLightsConfig]):
 
         # Motion cleared → turn light off once the sensor has stayed "off" for
         # off_delay seconds. `duration` cancels the wait if motion comes back.
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             cfg.motion_entity,
             changed_to="off",
             handler=self.on_motion_cleared,

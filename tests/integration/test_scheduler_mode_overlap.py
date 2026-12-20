@@ -48,7 +48,7 @@ class _OverrunApp(App[_OverlapConfig]):
         self.started = asyncio.Event()
         self.invocation_count = 0
         self.run_gate.set()  # default: let jobs through immediately
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.long_task,
             seconds=10,
             name=self.job_name,
@@ -106,7 +106,7 @@ async def test_non_overrunning_job_produces_same_fire_sequence() -> None:
 
     class _QuickApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name="quick_job", mode="single")
+            self.scheduler.run_every(self.task, seconds=10, name="quick_job", mode="single")
 
         async def task(self) -> None:
             fire_times.append(date_utils.now())
@@ -176,7 +176,7 @@ async def test_parallel_mode_runs_invocations_concurrently() -> None:
 
     class _ParallelApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name="parallel_job", mode="parallel")
+            self.scheduler.run_every(self.task, seconds=10, name="parallel_job", mode="parallel")
 
         async def task(self) -> None:
             concurrent_count[0] += 1
@@ -222,7 +222,7 @@ async def test_queued_mode_serializes_overrun() -> None:
         call_num: int = 0
 
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name="queued_job", mode="queued")
+            self.scheduler.run_every(self.task, seconds=10, name="queued_job", mode="queued")
 
         async def task(self) -> None:
             self.call_num += 1
@@ -273,7 +273,7 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
 
     class _QueuedHangApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name="queued_hang_job", mode="queued")
+            self.scheduler.run_every(self.task, seconds=10, name="queued_hang_job", mode="queued")
 
         async def task(self) -> None:
             first_started.set()
@@ -328,7 +328,7 @@ async def test_restart_mode_cancels_and_starts_fresh() -> None:
 
     class _RestartApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
-            await self.scheduler.run_every(self.task, seconds=10, name="restart_job", mode="restart")
+            self.scheduler.run_every(self.task, seconds=10, name="restart_job", mode="restart")
 
         async def task(self) -> None:
             first_started.set()

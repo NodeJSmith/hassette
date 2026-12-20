@@ -9,7 +9,7 @@ class LegacyAppConfig(AppConfig):
 
 class LegacyApp(App[LegacyAppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.front_door",
             handler=self.on_door,
             name="front_door_open",

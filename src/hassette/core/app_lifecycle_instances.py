@@ -37,11 +37,6 @@ if typing.TYPE_CHECKING:
 
 T = typing.TypeVar("T")
 
-WALK_AWAY_CLEANUP_TIMEOUT_SECONDS = 5.0
-"""Bound on removing a walked-away instance's listeners and jobs, so a wedged database worker can't hold the
-app-key lock. A fixed framework cap, like the drain cap and the executor join."""
-
-
 class AppInstanceLifecycleMixin:
     """Per-instance initialization, shutdown, needs-restart flagging, and state events for ``AppLifecycleService``."""
 
@@ -225,7 +220,7 @@ class AppInstanceLifecycleMixin:
                 change.class_name,
             )
 
-    async def remove_instance_registrations(self, inst: "App[AppConfig]") -> None:
+    def remove_instance_registrations(self, inst: "App[AppConfig]") -> None:
         """Remove an instance's bus listeners and scheduler jobs by owner, running no user hook.
 
         Used by an entry-deadline walk-away, which leaves an instance whose own ``Bus`` and ``Scheduler``
@@ -242,7 +237,7 @@ class AppInstanceLifecycleMixin:
             # remove_all_jobs() is the same identity-checked, registry-aware path the normal shutdown
             # uses (Scheduler.on_shutdown). A heap-only scan would miss those jobs and leak their
             # entity-watch subscriptions.
-            await inst.scheduler.remove_all_jobs()
+            inst.scheduler.remove_all_jobs()
         except Exception:
             self.logger.warning("Job cleanup failed for instance '%s'", inst.instance_name, exc_info=True)
 
@@ -523,22 +518,14 @@ class AppInstanceLifecycleMixin:
         """Stop waiting on an instance whose stop outlived its entry deadline.
 
         Force-terminates it (which cancels its shutdown coordinator) and removes its listeners and jobs by
-        owner (bounded by ``WALK_AWAY_CLEANUP_TIMEOUT_SECONDS``). Returns the outcome force-termination
-        left, which is ``INCOMPLETE``.
+        owner. Returns the outcome force-termination left, which is ``INCOMPLETE``.
         """
         try:
             inst._force_terminal()
         finally:
             # Even when force-termination raises, the stop this site walked away from must not keep running.
             task.cancel()
-        try:
-            with anyio.fail_after(WALK_AWAY_CLEANUP_TIMEOUT_SECONDS):
-                await self.remove_instance_registrations(inst)
-        except TimeoutError:
-            self.logger.warning(
-                "Cleanup timed out for walked-away instance '%s' — some listeners or jobs may leak until restart",
-                inst.instance_name,
-            )
+        self.remove_instance_registrations(inst)
         return inst.shutdown_outcome or incomplete_outcome(f"{inst.unique_name} was force-terminated")
 
     async def shutdown_instances(

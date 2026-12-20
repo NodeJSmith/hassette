@@ -9,7 +9,7 @@ class WeatherApp(App):
     async def on_initialize(self) -> None:
         self.session = aiohttp.ClientSession()
         try:
-            await self.bus.on_state_change(
+            self.bus.on_state_change(
                 "sun.sun", handler=self.refresh, name="sun_refresh"
             )
             await self.refresh()

@@ -188,7 +188,7 @@ async def test_raising_hold_predicate_on_cancel_event_is_recorded_and_routed() -
     )
     listener.mark_registered(14)
     assert listener.entity_watch is not None
-    await svc.add_listener(listener)
+    svc.add_listener(listener, svc.build_registration(listener))
     timer = listener.entity_watch.timer
 
     await svc.dispatch(

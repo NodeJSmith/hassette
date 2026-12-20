@@ -33,8 +33,8 @@ class _ParallelWorkApp(App[AppConfig]):
     async def on_initialize(self) -> None:
         self.started = asyncio.Event()
         self.cancelled = asyncio.Event()
-        await self.bus.on_state_change("light.kitchen", handler=self.run_until_cancelled, name="long", mode="parallel")
-        await self.scheduler.run_in(self.run_until_cancelled, delay=10, name="long", mode="parallel")
+        self.bus.on_state_change("light.kitchen", handler=self.run_until_cancelled, name="long", mode="parallel")
+        self.scheduler.run_in(self.run_until_cancelled, delay=10, name="long", mode="parallel")
 
     async def run_until_cancelled(self) -> None:
         self.started.set()
@@ -78,8 +78,8 @@ class _SlowCancelJobsApp(_ParallelWorkApp):
         self.slow_started = asyncio.Event()
         self.started = asyncio.Event()
         self.cancelled = asyncio.Event()
-        await self.scheduler.run_in(self.finish_slowly_when_cancelled, delay=10, name="slow")
-        await self.scheduler.run_in(self.run_until_cancelled, delay=10, name="long")
+        self.scheduler.run_in(self.finish_slowly_when_cancelled, delay=10, name="slow")
+        self.scheduler.run_in(self.run_until_cancelled, delay=10, name="long")
 
     async def finish_slowly_when_cancelled(self) -> None:
         self.slow_started.set()

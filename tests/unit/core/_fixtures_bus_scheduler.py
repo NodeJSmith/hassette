@@ -84,8 +84,8 @@ def make_scheduler_service(
     svc.hassette.clock = Clock()
 
     svc._job_queue = MagicMock()
-    svc._job_queue.add = AsyncMock(return_value=None)
-    svc._job_queue.remove_job = AsyncMock(return_value=True)
+    svc._job_queue.add = MagicMock(return_value=None)
+    svc._job_queue.remove_job = MagicMock(return_value=True)
 
     svc._executor = MagicMock()
     svc._executor.execute = AsyncMock()

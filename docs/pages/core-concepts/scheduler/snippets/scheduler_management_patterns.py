@@ -11,7 +11,7 @@ class ManagementPatternApp(App[AppConfig]):
     my_job: Job | None = None
 
     async def on_initialize(self) -> None:
-        self.my_job = await self.scheduler.run_every(
+        self.my_job = self.scheduler.run_every(
             self.check_sensors, minutes=5, name="check_sensors", group="morning"
         )
 
@@ -23,7 +23,7 @@ class ManagementPatternApp(App[AppConfig]):
 
     # --8<-- [start:remove_all]
     async def on_disable(self) -> None:
-        await self.scheduler.remove_all_jobs()
+        self.scheduler.remove_all_jobs()
 
     # --8<-- [end:remove_all]
 
