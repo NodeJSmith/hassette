@@ -2,7 +2,7 @@
 
 Tests targeted changes to core framework classes:
 1. HassetteHarness.stop() restores the previous root even when teardown raises
-2. App api_factory constructor parameter controls which Api subclass is created
+2. App's private _api_cls argument picks its api child's class and turns off write recording
 3. HassetteHarness.seed_state() acquires write lock with timeout and inserts state
 """
 
@@ -13,8 +13,7 @@ import threading
 import weakref
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import ClassVar
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -28,7 +27,7 @@ from hassette.testing import AppConfigurationError, HassetteHarness, make_test_c
 from hassette.testing._harness_resources import HarnessHassette
 from hassette.testing._harness_support import Timeouts
 from hassette.testing.app_harness import get_hermetic_subclass, make_hermetic_config
-from tests.support.mock_hassette import make_mock_hassette
+from tests.support.factories import make_app
 
 TEST_CONTEXT: HassContextDict = {"id": "test", "parent_id": None, "user_id": None}
 
@@ -40,16 +39,6 @@ class _HermeticApp(App):
 def sensor_temp_state() -> HassStateDict:
     """A fresh minimal state dict for sensor.temp."""
     return {"entity_id": "sensor.temp", "state": "25", "attributes": {}, "context": TEST_CONTEXT}
-
-
-def build_mock_hassette():
-    hassette = make_mock_hassette(
-        sealed=False,
-        logging={"log_level": "DEBUG", "apps": "DEBUG"},
-    )
-    hassette.task_bucket = Mock()
-    hassette.task_bucket.spawn = Mock()
-    return hassette
 
 
 class TestHarnessTeardownRestoresTheRootOnError:
@@ -90,65 +79,38 @@ class TestHarnessTeardownRestoresTheRootOnError:
         assert ctx_module.try_get_hassette() is before
 
 
-class TestAppApiFactory:
-    """App api_factory constructor parameter controls which resource class is used for api."""
+class _ApiDouble(Resource):
+    """Stand-in passed as ``_api_cls``."""
 
-    def test_default_uses_api_class(self) -> None:
-        """When api_factory is not passed, App.__init__ creates an Api instance."""
+    async def on_initialize(self) -> None:
+        mark_ready(self, reason="api double initialized")
 
-        class _TestConfig(AppConfig):
-            model_config: ClassVar[dict[str, str]] = {"env_prefix": "test_wp01_default_"}
 
-        class _TestApp(App[_TestConfig]):
-            pass
+class _ApiSubclass(Api):
+    """An ``Api``-typed substitute, which the old ``isinstance`` gate would have asked to record writes."""
 
-        hassette = build_mock_hassette()
-        config = _TestConfig(instance_name="test")
 
-        original_add_child = Resource.add_child
+class TestAppApiSeam:
+    """App's private ``_api_cls`` argument decides the class of its ``api`` child and whether it records writes."""
 
-        created_classes: list[type] = []
+    def test_default_api_records_the_apps_writes(self) -> None:
+        """Without ``_api_cls``, the app builds a real Api child that records writes as this app instance."""
+        app = make_app(instance_name="kitchen", app_key="kitchen_lights")
 
-        def spy_add_child(self, cls, *args, **kwargs):  # pyright: ignore[reportUnknownParameterType]
-            created_classes.append(cls)
-            return original_add_child(self, cls, *args, **kwargs)
+        assert type(app.api) is Api
+        assert app.api in app.children
+        assert app.api._write_owner == ("kitchen_lights", "kitchen")  # pyright: ignore[reportPrivateUsage]
 
-        with patch.object(Resource, "add_child", spy_add_child):
-            _TestApp(hassette, app_config=config, app_key="test_app")
+    @pytest.mark.parametrize("api_cls", [_ApiDouble, _ApiSubclass], ids=["resource-double", "api-subclass"])
+    def test_substitute_is_a_child_and_records_nothing(self, api_cls: type[Resource]) -> None:
+        """Any ``_api_cls``, an ``Api`` subclass included, becomes the api child and is asked to record nothing."""
+        app = make_app(_api_cls=api_cls)
 
-        assert Api in created_classes, f"Expected Api to be created, got: {created_classes}"
-
-    def test_custom_factory_is_used(self) -> None:
-        """When api_factory is passed, App.__init__ uses it instead of Api."""
-
-        class _TestConfig(AppConfig):
-            model_config: ClassVar[dict[str, str]] = {"env_prefix": "test_wp01_custom_"}
-
-        class _FakeApi(Resource):
-            """Test double for Api."""
-
-            async def on_initialize(self) -> None:
-                mark_ready(self, reason="FakeApi initialized")
-
-        class _TestApp(App[_TestConfig]):
-            pass
-
-        hassette = build_mock_hassette()
-        config = _TestConfig(instance_name="test")
-
-        original_add_child = Resource.add_child
-        created_classes: list[type] = []
-
-        def spy_add_child(self, cls, *args, **kwargs):  # pyright: ignore[reportUnknownParameterType]
-            created_classes.append(cls)
-            return original_add_child(self, cls, *args, **kwargs)
-
-        with patch.object(Resource, "add_child", spy_add_child):
-            app = _TestApp(hassette, app_config=config, app_key="test_app", api_factory=_FakeApi)
-
-        assert _FakeApi in created_classes, f"Expected _FakeApi, got: {created_classes}"
-        assert Api not in created_classes, "Api should not be created when api_factory is passed"
-        assert isinstance(app.api, _FakeApi)
+        assert type(app.api) is api_cls
+        assert app.api in app.children
+        assert app.api.parent is app
+        # The Resource double has no write owner at all; the Api subclass keeps the unset default.
+        assert getattr(app.api, "_write_owner", None) is None
 
 
 class TestHarnessSeedState:
