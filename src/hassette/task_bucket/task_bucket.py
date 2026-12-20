@@ -1,5 +1,6 @@
 import asyncio
 import functools
+import sys
 import threading
 import typing
 from collections.abc import Awaitable, Callable, Coroutine
@@ -338,7 +339,8 @@ class TaskBucket(Resource):
         """
         if isinstance(timeout_seconds, FalseySentinel):
             timeout_seconds = self.hassette.config.lifecycle.run_sync_timeout_seconds
-        guard_not_in_event_loop(getattr(fn, "__qualname__", None) or repr(fn))
+        # Name the method the user called (the facade method, or a removal), not the lambda it passes.
+        guard_not_in_event_loop(sys._getframe(1).f_code.co_qualname)
 
         fut: Future[R] = Future()
 
@@ -363,10 +365,14 @@ class TaskBucket(Resource):
         try:
             return fut.result(timeout=timeout_seconds)
         finally:
+            # Withdraws a call the loop hasn't started (see set_running_or_notify_cancel); a no-op otherwise.
             fut.cancel()
 
     def in_loop_thread(self) -> bool:
-        """Whether the caller is on the event loop's thread, or no loop thread is recorded yet."""
+        """Whether the caller is on the event loop's thread, or no loop thread is recorded yet.
+
+        Before the loop starts there is no thread to hop to, so callers run inline then.
+        """
         loop_thread_id = self.hassette.loop_thread_id
         return loop_thread_id is None or threading.get_ident() == loop_thread_id
 

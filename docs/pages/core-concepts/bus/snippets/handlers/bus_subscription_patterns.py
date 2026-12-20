@@ -7,15 +7,15 @@ class MyApp(App[AppConfig]):
     sub: Subscription | None = None
 
     async def on_initialize(self) -> None:
-        # --8<-- [start:await_persistence]
-        # Registration is synchronous — db_id is set before this line returns.
+        # --8<-- [start:db_id_on_return]
+        # Registration is synchronous: the listener is routing when this line returns.
         sub = self.bus.on_state_change(
             "sensor.temperature", handler=self.on_temp, name="temp_monitor"
         )
 
-        # db_id is set as soon as the call returns.
-        self.logger.info("Listener registered with db_id=%d", sub.listener.db_id)
-        # --8<-- [end:await_persistence]
+        # db_id is set when the call returns, or None without a database write queue.
+        self.logger.info("Listener registered with db_id=%s", sub.listener.db_id)
+        # --8<-- [end:db_id_on_return]
 
     # --8<-- [start:routing_independence]
     async def register_with_check(self) -> None:
@@ -25,8 +25,8 @@ class MyApp(App[AppConfig]):
             "sensor.temperature", handler=self.on_temp, name="temp_check"
         )
 
-        # db_id is set as soon as the call returns.
-        self.logger.info("Listener db_id=%d", sub.listener.db_id)
+        # db_id is set when the call returns, or None without a database write queue.
+        self.logger.info("Listener db_id=%s", sub.listener.db_id)
     # --8<-- [end:routing_independence]
 
     # --8<-- [start:resubscribe]
@@ -35,8 +35,7 @@ class MyApp(App[AppConfig]):
             # Cancel the old subscription — routing removal is immediate.
             self.sub.cancel()
 
-        # Register the replacement — routing and DB persistence both complete
-        # before this line returns. The old handler is guaranteed gone; no overlap.
+        # Register the replacement — routing is live before this line returns. The old handler is guaranteed gone; no overlap.
         self.sub = self.bus.on_state_change(
             "light.kitchen", handler=self.on_light, name="kitchen_light"
         )

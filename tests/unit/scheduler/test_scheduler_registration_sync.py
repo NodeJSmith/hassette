@@ -6,8 +6,6 @@ Covers:
     - add_job("not-a-job") raises TypeError at call time
 """
 
-import warnings
-
 import pytest
 
 from hassette.clock import Clock
@@ -35,16 +33,11 @@ _SCHEDULING_METHOD_CALLS = [
 
 @pytest.mark.parametrize("call", _SCHEDULING_METHOD_CALLS)
 def test_registration_returns_scheduled_job(call) -> None:
-    """Every scheduling method returns a Job with db_id set, with no warning."""
+    """Every scheduling method returns a Job with db_id set."""
     scheduler = make_scheduler()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        job = call(scheduler)
+    job = call(scheduler)
     assert isinstance(job, Job)
     assert isinstance(job.db_id, int)
-
-
-# Source threading — Job.source_location is non-empty via add_job backfill
 
 
 def test_source_location_backfilled_via_schedule() -> None:

@@ -27,7 +27,7 @@ from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import summarize_trigger
 from hassette.core.listener_miss_recorder import ListenerMissRecorder
 from hassette.core.registration import ListenerRegistration
-from hassette.core.registration_ids import listener_key
+from hassette.core.registration_ids import require_storable_key
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.event_handling.predicates import summarize_top_level
 from hassette.events import AnyEvent, HassPayload, RawStateChangeEvent
@@ -227,8 +227,7 @@ class BusService(Service):
             mode=listener.options.mode,
             backpressure=listener.options.backpressure,
         )
-        # The stored key is what CommandExecutor allocates the id under; computing it here raises early.
-        listener_key(registration)
+        require_storable_key(registration)
         return registration
 
     def live_execution_counts(self) -> "dict[int, LiveCounts]":

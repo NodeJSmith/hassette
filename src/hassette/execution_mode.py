@@ -119,9 +119,9 @@ class InvocationSkipped(Exception):  # noqa: N818 - a control signal, not an err
 
 
 class ExecutionModeGuard:
-    """Per-listener overlap state machine for the four execution modes.
+    """Per-listener (or per-job) overlap state machine for the four execution modes.
 
-    One instance exists per listener. The guard tracks at most one running invocation for
+    One instance exists per listener or job. The guard tracks at most one running invocation for
     ``single``/``restart``/``queued`` and serializes its critical section with an internal lock
     so concurrently-spawned dispatch tasks cannot interleave a ``restart`` cancel-and-replace.
 

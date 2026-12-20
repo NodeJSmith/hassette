@@ -392,6 +392,8 @@ class Bus(Resource):
         if current is listener:
             self._registered_listeners.pop(natural_key, None)
         self.hassette.bus_service.remove_listener(listener)
+        # Write removed_at when the key mapped to this listener, or was already gone (a once-fire or an earlier
+        # removal popped it). Skip it when the key now maps to a replacement, which owns the same row.
         if current is None or current is listener:
             self._mark_cancelled(listener)
 

@@ -116,7 +116,7 @@ async def test_bus_sync_facade_raises_inside_event_loop():
         pass
 
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
-        with pytest.raises(RuntimeError, match="called from within an event loop"):
+        with pytest.raises(RuntimeError, match=r"\(\w+\.on_state_change\) was called from within an event loop"):
             harness.bus.sync.on_state_change("sensor.other", handler=noop, name="loop_call")
 
 
@@ -127,7 +127,7 @@ async def test_scheduler_sync_facade_raises_inside_event_loop():
         pass
 
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
-        with pytest.raises(RuntimeError, match="called from within an event loop"):
+        with pytest.raises(RuntimeError, match=r"\(\w+\.run_in\) was called from within an event loop"):
             harness.scheduler.sync.run_in(noop, 30, name="loop_job")
 
 

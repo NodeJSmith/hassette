@@ -110,3 +110,12 @@ def job_key(registration: ScheduledJobRegistration) -> JobKey:
         stored_instance_name(registration.app_key, registration.instance_name, registration.source_tier),
         registration.job_name,
     )
+
+
+def require_storable_key(registration: ListenerRegistration | ScheduledJobRegistration) -> None:
+    """Raise now if ``registration`` has no natural key to store its row under, before the caller changes state.
+
+    Raises:
+        ValueError: An app-tier registration has no instance name (see ``stored_instance_name``).
+    """
+    stored_instance_name(registration.app_key, registration.instance_name, registration.source_tier)

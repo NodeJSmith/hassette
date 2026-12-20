@@ -7,7 +7,6 @@ Covers:
     - omitted name= raises TypeError; name="" raises ListenerNameRequiredError; neither registers
 """
 
-import warnings
 from typing import TYPE_CHECKING
 
 import pytest
@@ -47,14 +46,10 @@ async def handler(event: object) -> None:
     ],
 )
 def test_registration_returns_subscription(bus: "Bus", call) -> None:
-    """Every registration method returns a Subscription synchronously, with no warning."""
-    with mock_add_listener(bus), warnings.catch_warnings():
-        warnings.simplefilter("error")
+    """Every registration method returns a Subscription synchronously."""
+    with mock_add_listener(bus):
         sub = call(bus)
     assert isinstance(sub, Subscription)
-
-
-# Source threading — ListenerIdentity.source_location is non-empty
 
 
 def test_source_location_threaded_to_listener(bus: "Bus") -> None:

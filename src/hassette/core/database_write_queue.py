@@ -51,9 +51,11 @@ class WriteFifo:
         self.all_done.set()
 
     def qsize(self) -> int:
+        """The number of items waiting, including any admitted past capacity."""
         return len(self.items)
 
     def full(self) -> bool:
+        """Whether the FIFO holds its capacity or more; only ``enqueue()`` drops on it."""
         return len(self.items) >= self.maxsize
 
     def put_nowait(self, item: WriteQueueItem) -> None:
@@ -77,6 +79,7 @@ class WriteFifo:
         self.not_empty.set()
 
     async def get(self) -> WriteQueueItem:
+        """Wait for and pop the oldest item."""
         while not self.items:
             self.not_empty.clear()
             await self.not_empty.wait()
@@ -101,6 +104,7 @@ class WriteFifo:
             self.all_done.set()
 
     async def join(self) -> None:
+        """Wait until every item put has been marked done with ``task_done()``."""
         await self.all_done.wait()
 
 
@@ -399,7 +403,7 @@ def report_worker_exit(write_queue: WriteQueue, task: "asyncio.Task[None]") -> N
 
 
 def detach_write_queue(write_queue: WriteQueue) -> "WriteFifo | None":
-    """Take the queue away so ``submit()``/``enqueue()`` start rejecting, and return it.
+    """Take the queue away so ``submit()``/``enqueue()``/``enqueue_never_drop()`` start rejecting, and return it.
 
     Both teardown paths (``close()``, ``force_close()``) go through here so the detach and the ``detached`` flag
     that records it can never drift apart — see ``build_queue_unavailable_error()`` for what that flag buys. The

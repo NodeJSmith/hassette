@@ -72,6 +72,23 @@ _UNWRAPPED_SYNC_METHODS = frozenset(
 """Synchronous ``CommandExecutor`` methods whose real body would write to the database, so the double mocks them
 without calling through."""
 
+_WRAPPED_SYNC_METHODS = frozenset(
+    {
+        "bind_execution_context",
+        "unbind_execution_context",
+        "get_drop_counters",
+        "get_error_handler_failures",
+        "get_filtered_count",
+        "handle_failed_result",
+        "log_timeout_rate_limited",
+        "record_blocking_event",
+    }
+)
+"""Synchronous ``CommandExecutor`` methods safe to run for real in the double: they write no database row.
+
+Every synchronous public method is in exactly one of this set and ``_UNWRAPPED_SYNC_METHODS``; the double raises on
+one in neither, so a new database writer can't run for real unnoticed."""
+
 
 class OfflineHomeAssistantError(HassetteError):
     """Raised when code under ``HassetteHarness`` writes to Home Assistant through the root ``Api``.
@@ -268,8 +285,13 @@ class HarnessCommandExecutor(CommandExecutor):
             elif name in _UNWRAPPED_SYNC_METHODS:
                 # Not wrapped: the real method would queue a write for the database, which the double has none of.
                 setattr(self, name, MagicMock(spec=bound))
-            else:
+            elif name in _WRAPPED_SYNC_METHODS:
                 setattr(self, name, MagicMock(spec=bound, wraps=bound))
+            else:
+                raise TypeError(
+                    f"CommandExecutor.{name} is in neither _UNWRAPPED_SYNC_METHODS nor _WRAPPED_SYNC_METHODS; "
+                    "add it to the one that says whether its real body writes to the database"
+                )
         self.execute = AsyncMock(spec=CommandExecutor.execute.__get__(self), side_effect=self.dispatch)
         self.register_listener.side_effect = next_id
         self.register_job.side_effect = next_id

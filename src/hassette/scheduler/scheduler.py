@@ -310,11 +310,11 @@ class Scheduler(Resource):
         Must NOT call ``job.remove()`` internally — that delegates back here and
         would cause infinite recursion.
 
-        Args:
-            job: The job to remove.
-
         Safe from any thread: called off the loop (a sync job removing itself), it runs on the loop thread and waits
         there, since releasing the job's guard cancels tasks and resolves futures.
+
+        Args:
+            job: The job to remove.
 
         Raises:
             ValueError: If the job belongs to a different scheduler instance.
@@ -667,7 +667,7 @@ class Scheduler(Resource):
             schedule_status=initial_status,
             next_run=initial_next_run,
         )
-        # source_location/registration_source are NOT passed here; add_job backfills them.
+        # source_location/registration_source are NOT passed here; _add_job backfills them.
         if isinstance(trigger, EntityTime):
             return self._add_job_and_watch_entity(job, trigger, if_exists=if_exists)
         return self.add_job(job, if_exists=if_exists)

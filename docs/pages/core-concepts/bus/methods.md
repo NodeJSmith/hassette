@@ -409,7 +409,7 @@ The `name` forms a natural key together with the app identifier, instance name, 
 Registration is complete when the call returns: the listener is routing events, and `sub.listener.db_id` is set, or `None` when the database write queue is unavailable (Hassette logs an error in that case). Hassette queues the row write to the telemetry database, so the row may not be on disk yet.
 
 ```python
---8<-- "pages/core-concepts/bus/snippets/handlers/bus_subscription_patterns.py:await_persistence"
+--8<-- "pages/core-concepts/bus/snippets/handlers/bus_subscription_patterns.py:db_id_on_return"
 ```
 
 ### Cancel-then-resubscribe

@@ -598,7 +598,10 @@ class CommandExecutor(Service):
             self.queue_row_write(lambda: self.repository.mark_job_removed(db_id), f"removal of job id={db_id}")
 
     def write_queue_open_or_report(self, what: str) -> bool:
-        """Whether ``hassette.db``'s write queue takes writes; when it doesn't, report the skipped row write once."""
+        """Whether ``hassette.db``'s write queue takes writes; when it doesn't, report the skipped row write.
+
+        Not a pure check: a closed queue reports a failure as a side effect, deduplicated by ``report_failure``.
+        """
         write_queue = self.hassette.database_service.write_queue
         if write_queue.is_open:
             return True

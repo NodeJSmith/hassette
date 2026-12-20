@@ -10,7 +10,7 @@ from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.registration import ScheduledJobRegistration
-from hassette.core.registration_ids import job_key
+from hassette.core.registration_ids import require_storable_key
 from hassette.core.scheduler_dispatch import SchedulerDispatchMixin
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.exceptions import JobRemovedError, SchedulerStoppedError
@@ -245,8 +245,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             fire_at=job.fire_at.timestamp() if job.fire_at is not None else None,
             jitter=job.jitter,
         )
-        # The stored key is what CommandExecutor allocates the id under; computing it here raises early.
-        job_key(registration)
+        require_storable_key(registration)
         return registration
 
     async def get_all_jobs(self) -> list["Job"]:
@@ -254,9 +253,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
 
         Sourced from ``_jobs_by_id`` — the service-level live registry — not the due-time
         heap, so waiting, completed, and manual-only jobs (which never touch the heap) are
-        included alongside scheduled ones. This is a synchronous dict-values snapshot; unlike
-        the heap's ``_ScheduledJobQueue.get_all()``, no lock is needed since ``_jobs_by_id``
-        mutations happen only on the event loop thread.
+        included alongside scheduled ones. ``_jobs_by_id`` changes only on the event loop thread, so the
+        snapshot needs no lock.
         """
         return list(self._jobs_by_id.values())
 
