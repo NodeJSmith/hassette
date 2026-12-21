@@ -556,6 +556,7 @@ async def test_repeated_release_waits_for_the_unwinding_run(
     assert parked, "the running dispatch parks a completion future"
 
     sub.cancel()
+    await asyncio.wait_for(probe.cleanup_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     invoker.guard.release(invoker.pending_done)
 
     assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the handler was unwinding"

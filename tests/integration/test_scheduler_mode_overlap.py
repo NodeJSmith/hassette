@@ -333,6 +333,7 @@ async def test_repeated_release_waits_for_the_unwinding_run() -> None:
         assert parked, "the running dispatch parks a completion future"
 
         harness.app.scheduler.remove_job(job)
+        await asyncio.wait_for(probe.cleanup_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         job.guard.release(job.pending_done)
 
         assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the run was unwinding"

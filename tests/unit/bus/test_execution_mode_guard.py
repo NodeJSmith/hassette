@@ -204,6 +204,23 @@ class TestRestartUnwind:
         assert runs.started == [1]
         assert guard.current_task is None
 
+    async def test_release_during_the_unwind_wait_lets_the_cleanup_finish(self) -> None:
+        """A release while a restart waits on the old run's unwind doesn't cancel that unwind a second time."""
+        runs = SlowUnwind()
+        guard = ExecutionModeGuard(ExecutionMode.RESTART)
+        await guard.run(runs.make_run_and_track(label=1))
+        await settle()
+
+        restart = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
+        await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+        guard.release(set())
+        await settle()
+        runs.finish_unwind.set()
+
+        with pytest.raises(InvocationSkipped):
+            await asyncio.wait_for(restart, timeout=1)
+        assert runs.live == 0, "a second cancel cut the run's awaited cleanup short"
+
     async def test_two_triggers_during_one_unwind_leave_one_live_run(self) -> None:
         """Triggers piling up behind one slow unwind never overlap: one run is live at the end."""
         runs = SlowUnwind()

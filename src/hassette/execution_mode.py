@@ -273,10 +273,12 @@ class ExecutionModeGuard:
         ``pending_done`` holds the completion futures of dispatch tasks parked on this guard. They
         resolve once the cancelled run has finished unwinding, or at once when no run is live. A repeated
         release finds no tracked run, so it waits on the run the first release detached while that run is
-        still unwinding (``unwinding``).
+        still unwinding (``unwinding``). A run that is already being cancelled, such as one a restart is
+        waiting on, isn't cancelled again, so a second cancellation can't cut its cleanup short. A handler that
+        swallows its cancellation therefore keeps running after release; its bucket's shutdown stage settles it.
         """
         task = self.detach()
-        if task is not None:
+        if task is not None and not task.cancelling():
             task.cancel()
         resolve_after(task or self.live_unwinding(), pending_done)
 
@@ -286,11 +288,16 @@ class ExecutionModeGuard:
         Used only by scheduler replace, so a job that replaces itself from its own callback keeps
         running (#2650). For an async callback the caller is the tracked task itself; for a sync
         callback it is a facade task, recognized through ``CURRENT_INVOCATION``. Any other tracked
-        run is cancelled as in ``release()``. As in ``release()``, a repeated call waits on the run an earlier
-        release detached while it is still unwinding.
+        run is cancelled as in ``release()``, unless it is already being cancelled. As in ``release()``, a
+        repeated call waits on the run an earlier release detached while it is still unwinding.
         """
         task = self.detach()
-        if task is not None and task is not asyncio.current_task() and task is not CURRENT_INVOCATION.get():
+        if (
+            task is not None
+            and not task.cancelling()
+            and task is not asyncio.current_task()
+            and task is not CURRENT_INVOCATION.get()
+        ):
             task.cancel()
         resolve_after(task or self.live_unwinding(), pending_done)
 
