@@ -297,6 +297,13 @@ class SchedulerDispatchMixin:
         # fallback used only when the job's own fire_at was cleared above (COMPLETED/WAITING);
         # a still-SCHEDULED (recurring) job's own (already-updated) fire_at takes priority in
         # run_job(), matching existing behavior.
+        # The status writes above awaited, so a removal may have landed since the entry check;
+        # a job removed before its handler starts must not start it (a parallel job has no guard
+        # to stop it).
+        if job._dequeued:
+            self.logger.debug("Job %s was removed during dispatch, before its handler started; skipping", job)
+            return
+
         try:
             await self.run_job_with_guard(job, fire_at=dispatch_fire_at)
         except asyncio.CancelledError:

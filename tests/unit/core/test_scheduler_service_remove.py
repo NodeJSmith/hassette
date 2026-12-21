@@ -178,6 +178,33 @@ class TestDispatchRaceGuard:
         await svc.dispatch_and_log(job)
         assert run_called is expect_run
 
+    async def test_removal_during_status_write_stops_the_handler(self) -> None:
+        """A job removed while dispatch awaits its status write never starts its handler."""
+        svc = make_heap_service()
+        job = make_scheduled_job()
+        write_started = asyncio.Event()
+        release_write = asyncio.Event()
+        run_called = False
+
+        async def gated_persist(_j) -> None:
+            write_started.set()
+            await release_write.wait()
+
+        async def spy_run_job_with_guard(_j, **_kwargs):
+            nonlocal run_called
+            run_called = True
+
+        svc.persist_schedule_status = gated_persist  # pyright: ignore[reportAttributeAccessIssue]
+        svc.run_job_with_guard = spy_run_job_with_guard  # pyright: ignore[reportAttributeAccessIssue]
+
+        dispatch = asyncio.create_task(svc.dispatch_and_log(job))
+        await asyncio.wait_for(write_started.wait(), timeout=5)
+        svc.remove_job(job)
+        release_write.set()
+        await asyncio.wait_for(dispatch, timeout=5)
+
+        assert run_called is False
+
 
 class TestRemoveJobs:
     def test_removes_every_job_and_queues_writes(self) -> None:
