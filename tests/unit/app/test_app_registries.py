@@ -5,7 +5,7 @@ delegating to the parent Hassette instance rather than duplicating registry stat
 """
 
 from hassette.conversion import StateRegistry, TypeRegistry
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 from tests.support.mock_hassette import make_mock_hassette
 
 
@@ -14,7 +14,7 @@ class TestAppRegistries:
         """App.state_registry returns the exact StateRegistry instance owned by hassette."""
         hassette = make_mock_hassette(sealed=False)
         hassette.state_registry = StateRegistry()
-        app = make_app(hassette=hassette)
+        app = make_bare_app(hassette=hassette)
 
         assert app.state_registry is hassette.state_registry
 
@@ -22,6 +22,6 @@ class TestAppRegistries:
         """App.type_registry returns the exact TypeRegistry instance owned by hassette."""
         hassette = make_mock_hassette(sealed=False)
         hassette.type_registry = TypeRegistry()
-        app = make_app(hassette=hassette)
+        app = make_bare_app(hassette=hassette)
 
         assert app.type_registry is hassette.type_registry

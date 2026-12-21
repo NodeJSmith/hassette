@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import ClimateState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.climate import ClimateAttributes, HVACMode
@@ -18,31 +15,31 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ClimateEntitySyncFacade)
 
-    def set_preset_mode(
+    async def set_preset_mode(
         self,
         *,
         preset_mode: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the preset mode of a thermostat.
 
         Args:
             preset_mode: Preset mode.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_preset_mode",
             target={"entity_id": self.entity_id},
             preset_mode=preset_mode,
         )
 
-    def set_temperature(
+    async def set_temperature(
         self,
         *,
         hvac_mode: HVACMode | str | None = None,
         target_temp_high: float | None = None,
         target_temp_low: float | None = None,
         temperature: float | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the target temperature of a thermostat.
 
         Args:
@@ -51,7 +48,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             target_temp_low: The min temperature setpoint.
             temperature: The temperature setpoint.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_temperature",
             target={"entity_id": self.entity_id},
@@ -61,110 +58,110 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
             temperature=temperature,
         )
 
-    def set_humidity(
+    async def set_humidity(
         self,
         *,
         humidity: int,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the target humidity of a thermostat.
 
         Args:
             humidity: Target humidity.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_humidity",
             target={"entity_id": self.entity_id},
             humidity=humidity,
         )
 
-    def set_fan_mode(
+    async def set_fan_mode(
         self,
         *,
         fan_mode: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the fan mode of a thermostat.
 
         Args:
             fan_mode: Fan operation mode.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_fan_mode",
             target={"entity_id": self.entity_id},
             fan_mode=fan_mode,
         )
 
-    def set_hvac_mode(
+    async def set_hvac_mode(
         self,
         *,
         hvac_mode: HVACMode | str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the HVAC mode of a thermostat.
 
         Args:
             hvac_mode: HVAC operation mode.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_hvac_mode",
             target={"entity_id": self.entity_id},
             hvac_mode=hvac_mode,
         )
 
-    def set_swing_mode(
+    async def set_swing_mode(
         self,
         *,
         swing_mode: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the swing mode of a thermostat.
 
         Args:
             swing_mode: Swing operation mode.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_swing_mode",
             target={"entity_id": self.entity_id},
             swing_mode=swing_mode,
         )
 
-    def set_swing_horizontal_mode(
+    async def set_swing_horizontal_mode(
         self,
         *,
         swing_horizontal_mode: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the horizontal swing mode of a thermostat.
 
         Args:
             swing_horizontal_mode: Horizontal swing operation mode.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_swing_horizontal_mode",
             target={"entity_id": self.entity_id},
             swing_horizontal_mode=swing_horizontal_mode,
         )
 
-    def turn_on(self) -> Coroutine[Any, Any, None]:
+    async def turn_on(self) -> None:
         """Turns on a thermostat."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
         )
 
-    def turn_off(self) -> Coroutine[Any, Any, None]:
+    async def turn_off(self) -> None:
         """Turns off a thermostat."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
         )
 
-    def toggle(self) -> Coroutine[Any, Any, None]:
+    async def toggle(self) -> None:
         """Toggles a thermostat on/off."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},

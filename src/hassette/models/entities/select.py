@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import SelectState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.select import SelectAttributes
@@ -18,67 +15,67 @@ class SelectEntity(BaseEntity[SelectState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(SelectEntitySyncFacade)
 
-    def select_first(self) -> Coroutine[Any, Any, None]:
+    async def select_first(self) -> None:
         """Selects the first option of a select."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="select_first",
             target={"entity_id": self.entity_id},
         )
 
-    def select_last(self) -> Coroutine[Any, Any, None]:
+    async def select_last(self) -> None:
         """Selects the last option of a select."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="select_last",
             target={"entity_id": self.entity_id},
         )
 
-    def select_next(
+    async def select_next(
         self,
         *,
         cycle: bool | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Selects the next option of a select.
 
         Args:
             cycle: If the option should cycle from the last to the first.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="select_next",
             target={"entity_id": self.entity_id},
             cycle=cycle,
         )
 
-    def select_option(
+    async def select_option(
         self,
         *,
         option: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Selects an option of a select.
 
         Args:
             option: Option to be selected.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="select_option",
             target={"entity_id": self.entity_id},
             option=option,
         )
 
-    def select_previous(
+    async def select_previous(
         self,
         *,
         cycle: bool | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Selects the previous option of a select.
 
         Args:
             cycle: If the option should cycle from the first to the last.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="select_previous",
             target={"entity_id": self.entity_id},

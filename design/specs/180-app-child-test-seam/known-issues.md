@@ -4,7 +4,7 @@ Real issues found while building this feature and intentionally left unfixed.
 
 ## KI-001: `App.__init__` keeps a `parent` parameter nothing passes
 
-Status: open
+Status: resolved — fixed in #1331 (App.__init__ no longer takes parent)
 Recorded: 2026-12-19 (4882)
 Source: ship-challenge
 Reason not fixed now: accepted-limitation

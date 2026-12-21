@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import ButtonState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.button import ButtonAttributes
@@ -18,9 +15,9 @@ class ButtonEntity(BaseEntity[ButtonState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ButtonEntitySyncFacade)
 
-    def press(self) -> Coroutine[Any, Any, None]:
+    async def press(self) -> None:
         """Presses a button."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="press",
             target={"entity_id": self.entity_id},

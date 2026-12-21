@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import NumberState
 from hassette.models.states.base import NumericStateValue
 from hassette.models.states.number import NumberAttributes
@@ -18,17 +15,17 @@ class NumberEntity(BaseEntity[NumberState, NumericStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(NumberEntitySyncFacade)
 
-    def set_value(
+    async def set_value(
         self,
         *,
         value: float,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the value of a number.
 
         Args:
             value: The target value to set.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_value",
             target={"entity_id": self.entity_id},

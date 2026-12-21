@@ -1,5 +1,4 @@
-from collections.abc import Coroutine
-from typing import Any, Literal
+from typing import Literal
 
 from hassette.models.services import ServiceResponse
 from hassette.models.states import WeatherState
@@ -21,17 +20,17 @@ class WeatherEntity(BaseEntity[WeatherState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(WeatherEntitySyncFacade)
 
-    def get_forecasts(
+    async def get_forecasts(
         self,
         *,
         type: WeatherType,
-    ) -> Coroutine[Any, Any, ServiceResponse]:
+    ) -> ServiceResponse:
         """Retrieves the forecasts from one or more weather services.
 
         Args:
             type: The scope of the weather forecast.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="get_forecasts",
             target={"entity_id": self.entity_id},

@@ -162,7 +162,6 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         app_config: AppConfigT,
         app_key: str,
         app_manifest: AppManifest | None = None,
-        parent: Resource | None = None,
         debug_capture: bool = False,
         _api_cls: type[Resource] | None = None,
     ) -> None:
@@ -182,7 +181,7 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         self.app_manifest = app_manifest
         # Read by level resolution, which runs inside super().__init__, so it is set first too.
         self.debug_capture = debug_capture
-        super().__init__(hassette, parent=parent)
+        super().__init__(hassette)
         if _api_cls is None:
             self.api = self.add_child(Api)
             self.api.record_writes_for(app_key, self.instance_name)

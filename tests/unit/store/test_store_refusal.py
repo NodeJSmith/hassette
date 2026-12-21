@@ -15,7 +15,7 @@ from hassette.store.paths import STORE_DB_FILENAME
 from hassette.store.sync import SyncStore
 from hassette.store.wrapper import AsyncStore
 from hassette.utils.aiosqlite_utils import check_file, is_corruption
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 from tests.support.mock_hassette import make_mock_hassette
 
 GARBAGE = b"not a valid sqlite database" * 10
@@ -254,7 +254,7 @@ def test_is_corruption_is_false_for_an_error_sqlite_did_not_raise() -> None:
 async def test_app_start_raises_the_refusal_and_cleanup_has_nothing_to_close(tmp_path: Path) -> None:
     """The app-start failure path receives the refusal, and the later store close is a no-op."""
     hassette = make_mock_hassette(data_dir=tmp_path, sealed=False)
-    app = make_app(hassette=hassette)
+    app = make_bare_app(hassette=hassette)
     assert isinstance(app.store, AsyncStore)
     app.store.db_path.parent.mkdir(parents=True, exist_ok=True)
     app.store.db_path.write_bytes(GARBAGE)

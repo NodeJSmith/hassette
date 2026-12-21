@@ -20,7 +20,7 @@ import re
 import shutil
 import tempfile
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import AsyncExitStack
 from logging import getLogger
 from pathlib import Path
@@ -256,81 +256,35 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self._timezone = timezone
 
         # Set during __aenter__
-        self._exit_stack: AsyncExitStack | None = None
+        self._scope: AppTestScope | None = None
         self._harness: HassetteHarness | None = None
         self._app: AppType | None = None
-        self._failures: list[tuple[Resource, BaseException]] = []
 
     async def __aenter__(self) -> "AppTestHarness[AppType]":
-        """Set up the full harness with LIFO teardown via AsyncExitStack."""
-        exit_stack = AsyncExitStack()
-        self._exit_stack = exit_stack
-        self._failures = []
+        """Set up the harness and the app; a failed setup unwinds what it acquired."""
+        scope = AppTestScope("AppTestHarness")
+        self._scope = scope
 
         try:
-            await self._setup(exit_stack)
+            await self._setup(scope)
         except BaseException as exc:
-            await self._unwind(exc)
+            await scope.unwind(exc)
             raise
 
         return self
 
-    def _collect_failure(self, owner: Resource, exc: BaseException) -> None:
-        """``Hassette.failure_sink``: keep every reported failure; the exit read filters them."""
-        self._failures.append((owner, exc))
-
-    def app_failures(self) -> list[BaseException]:
-        """The collected failures owned by the app under test (an ``App`` ancestor), in arrival order."""
-        return [exc for owner, exc in self._failures if has_app_ancestor(owner)]
-
-    async def _setup(self, exit_stack: AsyncExitStack) -> None:
+    async def _setup(self, scope: "AppTestScope") -> None:
         """Execute all setup steps, registering teardown callbacks as we go."""
-        if self._tmp_path is not None:
-            data_dir = self._tmp_path
-        else:
-            data_dir = Path(tempfile.mkdtemp(prefix="hassette_test_"))
-            exit_stack.callback(self._cleanup_tmpdir, data_dir)
-
-        hassette_config = make_test_config(data_dir=data_dir, timezone=self._timezone)
-
-        app_config_cls = get_app_config_class(self._app_cls)
-
-        harness = HassetteHarness(
-            hassette_config,
-            clock=ManualClock(self._start, tz=hassette_config.timezone),
-            failure_sink=self._collect_failure,
-        )
+        harness = await start_harness(scope, tmp_path=self._tmp_path, start=self._start, timezone=self._timezone)
         self._harness = harness
-
-        # A start that fails partway unwinds itself, so stop() is registered only once the harness is running.
-        await harness.start()
-        exit_stack.push_async_callback(harness.stop)
-
-        # synthesize_manifest is a pure function of its arguments and make_hermetic_config validates
-        # only the config_dict it is given. Neither mutates the App class, so each harness owns its
-        # own per-instance manifest.
-        manifest = synthesize_manifest(self._app_cls, self._config_dict.get("instance_name"))
-        validated_config = make_hermetic_config(self._app_cls, app_config_cls, self._config_dict)
-
-        # The manifest is passed per instance, so its app_key is authoritative for
-        # the test and no class-level attribute is touched. As under AppFactory, the app has no parent and isn't
-        # one of the root's children; the exit stack below shuts it down.
-        app = self._app_cls(
-            hassette=harness.hassette,
-            app_config=validated_config,
-            app_key=manifest.app_key,
-            app_manifest=manifest,
-            _api_cls=RecordingApi,
+        app = await construct_app(
+            harness, self._app_cls, self._config_dict, store=self._store_seed, api_cls=RecordingApi
         )
-
-        if self._store_seed:
-            await seed_store(app.store.db_path, app.store.default_ttl, self._store_seed)
-
         self._app = app
 
         # Registered last so it unwinds first (LIFO): the app shuts down before harness.stop() runs.
         # Wrapped to prevent shutdown exceptions from masking the original test failure.
-        exit_stack.push_async_callback(self._safe_app_shutdown, app)
+        scope.exit_stack.push_async_callback(self._safe_app_shutdown, app)
 
         await start_app(app)
         # The lifecycle commits an instance's declared entities once initialize() has finished (so after the app
@@ -356,52 +310,14 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         except Exception:
             LOGGER.warning("AppTestHarness: app.store.close() raised during teardown", exc_info=True)
 
-    def _cleanup_tmpdir(self, data_dir: Path) -> None:
-        """Remove auto-created tmpdir on teardown."""
-        try:
-            shutil.rmtree(data_dir, ignore_errors=True)
-        except Exception as exc:
-            LOGGER.warning("Failed to clean up tmpdir %s: %s", data_dir, exc)
-
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         """Tear down (LIFO), then raise the app's collected failures; see the class docstring."""
-        if self._exit_stack is None:
-            return
-        await self._unwind(exc)
-        if exc is not None:
-            return
-        failures = self.app_failures()
-        if not failures:
-            return
-        primary = next((f for f in failures if not isinstance(f, Exception)), failures[0])
-        attach_failure_notes(primary, [f for f in failures if f is not primary])
-        raise primary
+        if self._scope is not None:
+            await self._scope.finish(exc)
 
-    async def _unwind(self, exc: BaseException | None) -> None:
-        """Close the exit stack (LIFO teardown), then attach the app's collected failures as notes.
-
-        ``exc`` is the startup or test-body failure already propagating, if any. It stays the failure the test
-        sees: a teardown ``Exception`` becomes a note on it instead of replacing it. A teardown cancellation or
-        interrupt still propagates. With no ``exc``, a teardown failure raises as itself.
-        """
-        exit_stack, self._exit_stack = self._exit_stack, None
-        if exit_stack is None:
-            return
-        try:
-            if exc is None:
-                await exit_stack.aclose()
-            else:
-                await exit_stack.__aexit__(type(exc), exc, exc.__traceback__)
-        except Exception as teardown_exc:
-            if exc is None:
-                attach_failure_notes(teardown_exc, self.app_failures())
-                raise
-            add_note(exc, f"AppTestHarness teardown also failed: {describe_exception(teardown_exc)}")
-        except BaseException as teardown_exc:
-            attach_failure_notes(teardown_exc, self.app_failures())
-            raise
-        if exc is not None:
-            attach_failure_notes(exc, self.app_failures())
+    def app_failures(self) -> list[BaseException]:
+        """The collected failures owned by the app under test, in arrival order; still readable after exit."""
+        return [] if self._scope is None else self._scope.app_failures()
 
     @property
     def app(self) -> AppType:
@@ -512,6 +428,153 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 await self.set_state(entity_id, state, **attrs)
             else:
                 await self.set_state(entity_id, value)
+
+
+class AppTestScope:
+    """One ``async with`` block of an app test: its teardown steps and the failures the app caused during it.
+
+    ``AppTestHarness`` and ``make_app`` each own one per block, so both share one failure contract. Setup code
+    registers teardown on ``exit_stack`` as it acquires things; ``sink`` is the root's ``failure_sink``. When setup
+    fails, the caller runs ``unwind(exc)``. At the block's exit it runs ``finish(exc)``: ``unwind``, then raising
+    the app's first failure when the block itself didn't raise.
+    """
+
+    def __init__(self, tool_name: str) -> None:
+        """Start with no failures and an empty exit stack.
+
+        Args:
+            tool_name: The test tool's name for the notes this scope writes (``"AppTestHarness"``).
+        """
+        self.tool_name = tool_name
+        self.exit_stack = AsyncExitStack()
+        self.reported: list[tuple[Resource, BaseException]] = []
+        self.unwound = False
+
+    def sink(self, owner: Resource, exc: BaseException) -> None:
+        """``Hassette.failure_sink``: keep every reported failure; ``app_failures`` filters them."""
+        self.reported.append((owner, exc))
+
+    def app_failures(self) -> list[BaseException]:
+        """The collected failures owned by the app under test (an ``App`` ancestor), in arrival order."""
+        return [exc for owner, exc in self.reported if has_app_ancestor(owner)]
+
+    async def unwind(self, exc: BaseException | None) -> None:
+        """Close the exit stack (LIFO teardown), then attach the app's collected failures as notes.
+
+        ``exc`` is the startup or test-body failure already propagating, if any. It stays the failure the test
+        sees: a teardown ``Exception`` becomes a note on it instead of replacing it. A teardown cancellation or
+        interrupt still propagates. With no ``exc``, a teardown failure raises as itself. Runs once; a second
+        call does nothing.
+        """
+        if self.unwound:
+            return
+        self.unwound = True
+        try:
+            if exc is None:
+                await self.exit_stack.aclose()
+            else:
+                await self.exit_stack.__aexit__(type(exc), exc, exc.__traceback__)
+        except Exception as teardown_exc:
+            if exc is None:
+                attach_failure_notes(teardown_exc, self.app_failures())
+                raise
+            add_note(exc, f"{self.tool_name} teardown also failed: {describe_exception(teardown_exc)}")
+        except BaseException as teardown_exc:
+            attach_failure_notes(teardown_exc, self.app_failures())
+            raise
+        if exc is not None:
+            attach_failure_notes(exc, self.app_failures())
+
+    async def finish(self, exc: BaseException | None) -> None:
+        """Unwind at the block's exit; when the block didn't raise, raise the app's first collected failure.
+
+        A failure that isn't an ``Exception`` (``pytest.fail()``'s) is raised in preference, with each other
+        failure attached as a note. Does nothing on a scope that has already unwound.
+        """
+        if self.unwound:
+            return
+        await self.unwind(exc)
+        if exc is not None:
+            return
+        failures = self.app_failures()
+        if not failures:
+            return
+        primary = next((f for f in failures if not isinstance(f, Exception)), failures[0])
+        attach_failure_notes(primary, [f for f in failures if f is not primary])
+        raise primary
+
+
+async def construct_app(
+    harness: HassetteHarness,
+    app_cls: type[AppType],
+    config: Mapping[str, Any],
+    *,
+    store: Mapping[str, Any] | None = None,
+    api_cls: type[Resource] | None = None,
+) -> AppType:
+    """Build ``app_cls`` on the harness's root for a test, as ``AppFactory`` does in production, without starting it.
+
+    Synthesizes the per-instance manifest, validates ``config`` hermetically against the app's config class, and
+    writes ``store`` into the app's store file. ``api_cls`` replaces the app's ``Api`` child (``AppTestHarness``
+    passes ``RecordingApi``). Neither step touches the App class, so each call owns its manifest. As under
+    ``AppFactory``, the app has no parent and isn't one of the root's children, so the root never starts it.
+
+    Raises:
+        AppConfigurationError: ``config`` fails validation, or has no valid ``instance_name``.
+    """
+    config_dict = dict(config)
+    manifest = synthesize_manifest(app_cls, config_dict.get("instance_name"))
+    app_config = make_hermetic_config(app_cls, get_app_config_class(app_cls), config_dict)
+    app = app_cls(
+        hassette=harness.hassette,
+        app_config=app_config,
+        app_key=manifest.app_key,
+        app_manifest=manifest,
+        _api_cls=api_cls,
+    )
+    if store:
+        await seed_store(app.store.db_path, app.store.default_ttl, store)
+    return app
+
+
+async def start_harness(
+    scope: AppTestScope,
+    *,
+    tmp_path: Path | None,
+    start: Instant | ZonedDateTime | None,
+    timezone: str | None,
+) -> HassetteHarness:
+    """Start a ``HassetteHarness`` on a ``ManualClock`` for an app under test, its teardown on ``scope``.
+
+    The root's data directory is *tmp_path*, or a temp dir removed at teardown. The harness reports failures to
+    ``scope.sink``.
+    """
+    if tmp_path is not None:
+        data_dir = tmp_path
+    else:
+        data_dir = Path(tempfile.mkdtemp(prefix="hassette_test_"))
+        scope.exit_stack.callback(cleanup_tmpdir, data_dir)
+
+    hassette_config = make_test_config(data_dir=data_dir, timezone=timezone)
+    harness = HassetteHarness(
+        hassette_config,
+        clock=ManualClock(start, tz=hassette_config.timezone),
+        failure_sink=scope.sink,
+    )
+    # A start that fails partway unwinds itself, so stop() is registered only once the harness is running.
+    await harness.start()
+    scope.exit_stack.push_async_callback(harness.stop)
+    return harness
+
+
+def cleanup_tmpdir(data_dir: Path) -> None:
+    """Remove an auto-created data directory on teardown, logging anything that can't be removed."""
+    shutil.rmtree(data_dir, onexc=log_removal_failure)
+
+
+def log_removal_failure(_func: Callable[..., object], path: str, exc: BaseException) -> None:
+    """``shutil.rmtree`` error handler: warn about a path left behind instead of failing teardown."""
+    LOGGER.warning("Could not remove test data path %s", path, exc_info=exc)
 
 
 async def seed_store(db_path: Path, default_ttl: int | None, values: Mapping[str, Any]) -> None:

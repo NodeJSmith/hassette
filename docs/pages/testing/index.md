@@ -97,6 +97,7 @@ test_my_app.py::test_light_turns_on_when_motion_detected PASSED
 
 ## Next Steps
 
+- [Unit-Test App Methods](make-app.md): call one app method directly with `make_app`, with mocks in place of the API, bus and scheduler
 - [Test Harness Reference](harness.md): full `AppTestHarness` API — all simulate methods, all assert methods, error handling
 - [Time Control](time-control.md): advance or set the harness clock to test delayed and recurring jobs
 - [Concurrency & pytest-xdist](concurrency.md): parallel test execution with `pytest-xdist` and concurrent harness patterns

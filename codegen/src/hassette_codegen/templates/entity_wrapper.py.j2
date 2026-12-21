@@ -1,5 +1,10 @@
-from collections.abc import Coroutine
-from typing import Any{% if type_aliases %}, Literal{% endif %}
+{% if uses_any and type_aliases %}
+from typing import Any, Literal
+{% elif uses_any %}
+from typing import Any
+{% elif type_aliases %}
+from typing import Literal
+{% endif %}
 
 from hassette.models.states import {{ domain_title }}State
 from hassette.models.states.base import {{ state_value_type }}
@@ -31,7 +36,7 @@ class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, {{ state_valu
 {% for service in services %}
 {% if service.params %}
 
-    def {{ service.method_name }}(
+    async def {{ service.method_name }}(
         self,
         *,
 {% for param in service.params %}
@@ -41,9 +46,9 @@ class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, {{ state_valu
         {{ param.name }}: {{ param.python_type }} = None,
 {% endif %}
 {% endfor %}
-    ) -> Coroutine[Any, Any, {{ "ServiceResponse" if service.has_response else "None" }}]:
+    ) -> {{ "ServiceResponse" if service.has_response else "None" }}:
 {{ service.doc }}
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service={{ service.name | py_literal }},
             target={"entity_id": self.entity_id},
@@ -56,9 +61,9 @@ class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, {{ state_valu
         )
 {% else %}
 
-    def {{ service.method_name }}(self) -> Coroutine[Any, Any, {{ "ServiceResponse" if service.has_response else "None" }}]:
+    async def {{ service.method_name }}(self) -> {{ "ServiceResponse" if service.has_response else "None" }}:
 {{ service.doc }}
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service={{ service.name | py_literal }},
             target={"entity_id": self.entity_id},

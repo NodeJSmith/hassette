@@ -17,7 +17,7 @@ import pytest
 from hassette.core.integration_service import IntegrationService
 from hassette.core.integration_store import STATE_DB_FILENAME
 from hassette.integration import Integration
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 from tests.support.sql import sqlite_conn
 
 
@@ -93,6 +93,6 @@ def stored_rows(db: StateDb) -> list[tuple[Any, ...]]:
 
 def make_integration(service: IntegrationService) -> Integration:
     """A real ``Integration`` for instance ``my_app/kitchen``, on a bare app whose hassette points at ``service``."""
-    app = make_app(app_key="my_app", instance_name="kitchen")
+    app = make_bare_app(app_key="my_app", instance_name="kitchen")
     cast("Any", app.hassette).integration_service = service
     return app.integration

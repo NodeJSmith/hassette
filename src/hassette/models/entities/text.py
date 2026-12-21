@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import TextState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.text import TextAttributes
@@ -18,17 +15,17 @@ class TextEntity(BaseEntity[TextState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(TextEntitySyncFacade)
 
-    def set_value(
+    async def set_value(
         self,
         *,
         value: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the value of a text entity.
 
         Args:
             value: Enter your text.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_value",
             target={"entity_id": self.entity_id},

@@ -9,13 +9,13 @@ extracted to module-level functions yet.
 
 from hassette.app.app import _APP_PUBLIC_API, AppSync
 from hassette.app.app import _APPSYNC_HOOKS as _APPSYNC_HOOKS
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 
 
 class TestAppDir:
     def test_dir_matches_public_api_allowlist(self) -> None:
         """`dir(app)` returns exactly the app-author API allowlist — no framework plumbing."""
-        app = make_app()
+        app = make_bare_app()
 
         assert set(dir(app)) == _APP_PUBLIC_API
 
@@ -23,7 +23,7 @@ class TestAppDir:
         """`add_child` stays a method on Resource (App.__init__ calls it directly) but is
         hidden from `dir()` — it is framework plumbing, not app-author API.
         """
-        app = make_app()
+        app = make_bare_app()
 
         assert "add_child" not in dir(app)
         # still callable — extraction hasn't happened yet, __dir__ just hides it
@@ -41,7 +41,7 @@ class TestAppDir:
         by `__dir__`. `handle_failed` now only exists as a module-level function in
         `hassette.resources.lifecycle`.
         """
-        app = make_app()
+        app = make_bare_app()
 
         assert not hasattr(app, "handle_failed")
 
@@ -50,7 +50,7 @@ class TestAppDir:
 
         Checked on an instance: annotated attributes such as `api` and `logger` exist only after construction.
         """
-        app = make_app()
+        app = make_bare_app()
 
         missing = sorted(name for name in _APP_PUBLIC_API if not hasattr(app, name))
         assert missing == []
@@ -59,7 +59,7 @@ class TestAppDir:
 class TestAppSyncDir:
     def test_dir_matches_public_api_allowlist_plus_sync_hooks(self) -> None:
         """`dir(app_sync)` returns the base allowlist plus AppSync's 6 sync hooks."""
-        app = make_app(cls=AppSync)
+        app = make_bare_app(cls=AppSync)
 
         assert set(dir(app)) == _APP_PUBLIC_API | _APPSYNC_HOOKS
 

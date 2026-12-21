@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import DateTimeState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.datetime import DateTimeAttributes
@@ -18,17 +15,17 @@ class DateTimeEntity(BaseEntity[DateTimeState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(DateTimeEntitySyncFacade)
 
-    def set_value(
+    async def set_value(
         self,
         *,
         datetime: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the value of a date/time.
 
         Args:
             datetime: The date/time to set. The time zone of the Home Assistant instance is assumed.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_value",
             target={"entity_id": self.entity_id},

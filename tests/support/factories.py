@@ -603,7 +603,7 @@ def make_bypassed_service(cls: type[ResourceT], hassette: Any) -> ResourceT:
     return svc
 
 
-def make_app(
+def make_bare_app(
     *,
     cls: type[App] | type[AppSync] = App,
     instance_name: str = "kitchen",

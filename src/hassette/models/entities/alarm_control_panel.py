@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import AlarmControlPanelState
 from hassette.models.states.alarm_control_panel import AlarmControlPanelAttributes
 from hassette.models.states.base import StringStateValue
@@ -18,119 +15,119 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(AlarmControlPanelEntitySyncFacade)
 
-    def alarm_disarm(
+    async def alarm_disarm(
         self,
         *,
         code: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Disarms an alarm.
 
         Args:
             code: Code to disarm the alarm.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="alarm_disarm",
             target={"entity_id": self.entity_id},
             code=code,
         )
 
-    def alarm_arm_custom_bypass(
+    async def alarm_arm_custom_bypass(
         self,
         *,
         code: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Arms an alarm while allowing to bypass a custom area.
 
         Args:
             code: Code to arm the alarm.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="alarm_arm_custom_bypass",
             target={"entity_id": self.entity_id},
             code=code,
         )
 
-    def alarm_arm_home(
+    async def alarm_arm_home(
         self,
         *,
         code: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Arms an alarm in the home mode.
 
         Args:
             code: Code to arm the alarm.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="alarm_arm_home",
             target={"entity_id": self.entity_id},
             code=code,
         )
 
-    def alarm_arm_away(
+    async def alarm_arm_away(
         self,
         *,
         code: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Arms an alarm in the away mode.
 
         Args:
             code: Code to arm the alarm.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="alarm_arm_away",
             target={"entity_id": self.entity_id},
             code=code,
         )
 
-    def alarm_arm_night(
+    async def alarm_arm_night(
         self,
         *,
         code: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Arms an alarm in the night mode.
 
         Args:
             code: Code to arm the alarm.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="alarm_arm_night",
             target={"entity_id": self.entity_id},
             code=code,
         )
 
-    def alarm_arm_vacation(
+    async def alarm_arm_vacation(
         self,
         *,
         code: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Arms an alarm in the vacation mode.
 
         Args:
             code: Code to arm the alarm.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="alarm_arm_vacation",
             target={"entity_id": self.entity_id},
             code=code,
         )
 
-    def alarm_trigger(
+    async def alarm_trigger(
         self,
         *,
         code: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Triggers an alarm manually.
 
         Args:
             code: Code to arm the alarm.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="alarm_trigger",
             target={"entity_id": self.entity_id},

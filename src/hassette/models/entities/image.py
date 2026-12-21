@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import ImageState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.image import ImageAttributes
@@ -18,17 +15,17 @@ class ImageEntity(BaseEntity[ImageState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ImageEntitySyncFacade)
 
-    def snapshot(
+    async def snapshot(
         self,
         *,
         filename: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Takes a snapshot from an image.
 
         Args:
             filename: Template of a filename. Variable available is `entity_id`.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="snapshot",
             target={"entity_id": self.entity_id},

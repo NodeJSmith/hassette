@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import TimerState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.timer import TimerAttributes
@@ -18,58 +15,58 @@ class TimerEntity(BaseEntity[TimerState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(TimerEntitySyncFacade)
 
-    def start(
+    async def start(
         self,
         *,
         duration: dict[str, int] | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Starts a timer or restarts it with a provided duration.
 
         Args:
             duration: Custom duration to restart the timer with.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="start",
             target={"entity_id": self.entity_id},
             duration=duration,
         )
 
-    def pause(self) -> Coroutine[Any, Any, None]:
+    async def pause(self) -> None:
         """Pauses a running timer, retaining the remaining duration for later continuation."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="pause",
             target={"entity_id": self.entity_id},
         )
 
-    def cancel(self) -> Coroutine[Any, Any, None]:
+    async def cancel(self) -> None:
         """Resets a timer's duration to the last known initial value without firing the timer finished event."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="cancel",
             target={"entity_id": self.entity_id},
         )
 
-    def finish(self) -> Coroutine[Any, Any, None]:
+    async def finish(self) -> None:
         """Finishes a running timer earlier than scheduled."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="finish",
             target={"entity_id": self.entity_id},
         )
 
-    def change(
+    async def change(
         self,
         *,
         duration: dict[str, int],
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Changes a timer by adding or subtracting a given duration.
 
         Args:
             duration: Duration to add to or subtract from the running timer.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="change",
             target={"entity_id": self.entity_id},

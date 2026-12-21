@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import AutomationState
 from hassette.models.states.automation import AutomationAttributes
 from hassette.models.states.base import BoolStateValue
@@ -18,50 +15,50 @@ class AutomationEntity(BaseEntity[AutomationState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(AutomationEntitySyncFacade)
 
-    def turn_on(self) -> Coroutine[Any, Any, None]:
+    async def turn_on(self) -> None:
         """Enables an automation."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
         )
 
-    def turn_off(
+    async def turn_off(
         self,
         *,
         stop_actions: bool | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Disables an automation.
 
         Args:
             stop_actions: Stops currently running actions.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
             stop_actions=stop_actions,
         )
 
-    def toggle(self) -> Coroutine[Any, Any, None]:
+    async def toggle(self) -> None:
         """Toggles (enable / disable) an automation."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},
         )
 
-    def trigger(
+    async def trigger(
         self,
         *,
         skip_condition: bool | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Triggers the actions of an automation.
 
         Args:
             skip_condition: Defines whether or not the conditions will be skipped.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="trigger",
             target={"entity_id": self.entity_id},

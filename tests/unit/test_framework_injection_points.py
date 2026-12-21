@@ -27,7 +27,7 @@ from hassette.testing import AppConfigurationError, HassetteHarness, make_test_c
 from hassette.testing._harness_resources import HarnessHassette
 from hassette.testing._harness_support import Timeouts
 from hassette.testing.app_harness import get_hermetic_subclass, make_hermetic_config
-from tests.support.factories import make_app
+from tests.support.factories import make_bare_app
 
 TEST_CONTEXT: HassContextDict = {"id": "test", "parent_id": None, "user_id": None}
 
@@ -95,7 +95,7 @@ class TestAppApiSeam:
 
     def test_default_api_records_the_apps_writes(self) -> None:
         """Without ``_api_cls``, the app builds a real Api child that records writes as this app instance."""
-        app = make_app(instance_name="kitchen", app_key="kitchen_lights")
+        app = make_bare_app(instance_name="kitchen", app_key="kitchen_lights")
 
         assert type(app.api) is Api
         assert app.api in app.children
@@ -104,7 +104,7 @@ class TestAppApiSeam:
     @pytest.mark.parametrize("api_cls", [_ApiDouble, _ApiSubclass], ids=["resource-double", "api-subclass"])
     def test_substitute_is_a_child_and_records_nothing(self, api_cls: type[Resource]) -> None:
         """Any ``_api_cls``, an ``Api`` subclass included, becomes the api child and is asked to record nothing."""
-        app = make_app(_api_cls=api_cls)
+        app = make_bare_app(_api_cls=api_cls)
 
         assert type(app.api) is api_cls
         assert app.api in app.children

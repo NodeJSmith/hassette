@@ -1,4 +1,3 @@
-from collections.abc import Coroutine
 from typing import Any
 
 from hassette.models.states import VacuumState
@@ -18,84 +17,84 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(VacuumEntitySyncFacade)
 
-    def stop(self) -> Coroutine[Any, Any, None]:
+    async def stop(self) -> None:
         """Stops a vacuum cleaner's current task."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="stop",
             target={"entity_id": self.entity_id},
         )
 
-    def locate(self) -> Coroutine[Any, Any, None]:
+    async def locate(self) -> None:
         """Locates a vacuum cleaner."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="locate",
             target={"entity_id": self.entity_id},
         )
 
-    def start(self) -> Coroutine[Any, Any, None]:
+    async def start(self) -> None:
         """Starts or resumes a vacuum cleaner's cleaning task."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="start",
             target={"entity_id": self.entity_id},
         )
 
-    def pause(self) -> Coroutine[Any, Any, None]:
+    async def pause(self) -> None:
         """Pauses a vacuum cleaner's current task."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="pause",
             target={"entity_id": self.entity_id},
         )
 
-    def return_to_base(self) -> Coroutine[Any, Any, None]:
+    async def return_to_base(self) -> None:
         """Sends a vacuum cleaner back to its dock."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="return_to_base",
             target={"entity_id": self.entity_id},
         )
 
-    def clean_spot(self) -> Coroutine[Any, Any, None]:
+    async def clean_spot(self) -> None:
         """Tells a vacuum cleaner to do a spot clean-up."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="clean_spot",
             target={"entity_id": self.entity_id},
         )
 
-    def clean_area(
+    async def clean_area(
         self,
         *,
         cleaning_area_id: list[str],
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Tells a vacuum cleaner to clean one or more areas.
 
         Args:
             cleaning_area_id: Areas to clean.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="clean_area",
             target={"entity_id": self.entity_id},
             cleaning_area_id=cleaning_area_id,
         )
 
-    def send_command(
+    async def send_command(
         self,
         *,
         command: str,
         params: Any | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sends a command to a vacuum cleaner.
 
         Args:
             command: Command to execute. The commands are integration-specific.
             params: Parameters for the command. The parameters are integration-specific.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="send_command",
             target={"entity_id": self.entity_id},
@@ -103,18 +102,18 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             params=params,
         )
 
-    def set_fan_speed(
+    async def set_fan_speed(
         self,
         *,
         fan_speed: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the fan speed of a vacuum cleaner.
 
         Args:
             fan_speed: Fan speed. The value depends on the integration. Some integrations have speed steps, like
                 'medium'. Some use a percentage, between 0 and 100.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_fan_speed",
             target={"entity_id": self.entity_id},

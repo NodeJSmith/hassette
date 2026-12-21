@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import TimeState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.time import TimeAttributes
@@ -18,17 +15,17 @@ class TimeEntity(BaseEntity[TimeState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(TimeEntitySyncFacade)
 
-    def set_value(
+    async def set_value(
         self,
         *,
         time: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the value of a time entity.
 
         Args:
             time: The time to set.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_value",
             target={"entity_id": self.entity_id},

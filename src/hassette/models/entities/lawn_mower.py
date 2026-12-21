@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import LawnMowerState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.lawn_mower import LawnMowerAttributes
@@ -18,33 +15,33 @@ class LawnMowerEntity(BaseEntity[LawnMowerState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(LawnMowerEntitySyncFacade)
 
-    def start_mowing(self) -> Coroutine[Any, Any, None]:
+    async def start_mowing(self) -> None:
         """Starts a lawn mower's mowing task."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="start_mowing",
             target={"entity_id": self.entity_id},
         )
 
-    def dock(self) -> Coroutine[Any, Any, None]:
+    async def dock(self) -> None:
         """Returns a lawn mower to its dock."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="dock",
             target={"entity_id": self.entity_id},
         )
 
-    def pause(self) -> Coroutine[Any, Any, None]:
+    async def pause(self) -> None:
         """Pauses a lawn mower's current task."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="pause",
             target={"entity_id": self.entity_id},
         )
 
-    def stop(self) -> Coroutine[Any, Any, None]:
+    async def stop(self) -> None:
         """Stops a lawn mower's current task."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="stop",
             target={"entity_id": self.entity_id},

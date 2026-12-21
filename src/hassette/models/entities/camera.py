@@ -1,5 +1,4 @@
-from collections.abc import Coroutine
-from typing import Any, Literal
+from typing import Literal
 
 from hassette.models.states import CameraState
 from hassette.models.states.base import StringStateValue
@@ -20,68 +19,68 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(CameraEntitySyncFacade)
 
-    def turn_off(self) -> Coroutine[Any, Any, None]:
+    async def turn_off(self) -> None:
         """Turns off a camera."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
         )
 
-    def turn_on(self) -> Coroutine[Any, Any, None]:
+    async def turn_on(self) -> None:
         """Turns on a camera."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
         )
 
-    def enable_motion_detection(self) -> Coroutine[Any, Any, None]:
+    async def enable_motion_detection(self) -> None:
         """Enables the motion detection of a camera."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="enable_motion_detection",
             target={"entity_id": self.entity_id},
         )
 
-    def disable_motion_detection(self) -> Coroutine[Any, Any, None]:
+    async def disable_motion_detection(self) -> None:
         """Disables the motion detection of a camera."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="disable_motion_detection",
             target={"entity_id": self.entity_id},
         )
 
-    def snapshot(
+    async def snapshot(
         self,
         *,
         filename: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Takes a snapshot from a camera.
 
         Args:
             filename: Full path to filename.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="snapshot",
             target={"entity_id": self.entity_id},
             filename=filename,
         )
 
-    def play_stream(
+    async def play_stream(
         self,
         *,
         media_player: str,
         format: CameraFormat | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Plays a camera stream on a supported media player.
 
         Args:
             media_player: Media player to stream to.
             format: Stream format supported by the media player.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="play_stream",
             target={"entity_id": self.entity_id},
@@ -89,13 +88,13 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
             format=format,
         )
 
-    def record(
+    async def record(
         self,
         *,
         filename: str,
         duration: int | None = None,
         lookback: int | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Creates a recording of a live camera feed.
 
         Args:
@@ -104,7 +103,7 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
             lookback: Planned lookback period to include in the recording (in addition to the duration). Only available
                 if there is currently an active HLS stream. The actual length of the lookback period may vary.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="record",
             target={"entity_id": self.entity_id},

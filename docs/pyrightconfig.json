@@ -47,6 +47,13 @@
             "reportMissingImports": "none"
         },
         {
+            // Fictional my_apps.* imports for reader context. make_app's doubles are mocks typed as the
+            // real collaborators, so mock attributes (return_value, assert_awaited_*) read as unknown.
+            "root": "pages/testing/snippets/make-app",
+            "reportMissingImports": "none",
+            "reportAttributeAccessIssue": "none"
+        },
+        {
             // Fictional my_apps.* imports for reader context
             "root": "pages/testing/snippets",
             "reportMissingImports": "none"
