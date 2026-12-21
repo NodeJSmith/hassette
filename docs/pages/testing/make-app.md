@@ -29,7 +29,7 @@ Because `app.api.turn_on` is a mock, `assert_awaited_once_with` checks the call 
 | Attribute | In a `make_app` test |
 |---|---|
 | `app.api`, `app.bus`, `app.scheduler`, `app.integration` | Mocks shaped like the real classes, `.sync` and `api.helpers` included |
-| `app.states` | A mock; `app.states.light` and `app.states[MyState]` each return a mock domain |
+| `app.states` | A mock of `StateManager`; `app.states.light` and `app.states[MyState]` each return a mock domain |
 | `app.store` | The real store, on disk in a temp directory, open for the block |
 | `app.task_bucket` | Real: `spawn` and `run_in_thread` run their work |
 | `app.logger` | The app's real logger; check its output with pytest's `caplog` |
@@ -46,6 +46,8 @@ Set a mock's `return_value` before calling the method. A state read through `sel
 ```
 
 `app.states.light` returns the same mock every time, so the stub holds for the whole block. A domain Home Assistant doesn't have, such as `app.states.lamp`, raises `AttributeError`, as it does in production.
+
+`app.states` is an instance of `StateManager` as far as `isinstance` goes. `MyState in app.states` is `False` and iterating it yields nothing until the test sets `app.states.__contains__.return_value` or `app.states.__iter__.return_value`.
 
 The easiest stand-in for an entity from `api.get_entity` is an autospec of the entity class. Its service methods are async mocks:
 
@@ -77,7 +79,7 @@ Pass `tmp_path=` to keep the app's data in a directory you own, for example to c
 
 ## When the Block Exits
 
-The app's tasks are cancelled, the store closes, and a temp directory `make_app` created is removed. A task the app spawned that raised fails the test, as it does under `AppTestHarness`, provided nothing still holds a reference to it. If the block itself raised, that exception is the one the test sees, with the task failures attached as notes.
+The app's tasks are cancelled and the store closes. If `make_app` created a temp directory, it's removed. A task the app spawned that raised fails the test, as under `AppTestHarness`. That holds only if nothing still references the task. If the block itself raised, the test sees that exception. Task failures are attached to it as notes.
 
 A failed task that something still holds, such as `self._task = self.task_bucket.spawn(...)`, isn't reported. Await it in the test to see its failure. A task that catches `CancelledError` and keeps running outlives the block; a warning in the log names it.
 
@@ -87,7 +89,7 @@ A failed task that something still holds, such as `self._task = self.task_bucket
 ## Limits
 
 - **One block at a time.** `hassette.utils.date_utils.now()` and the instance timezone read the newest open `make_app` or `AppTestHarness` block. In overlapping blocks, app code calling them in the older block sees the newer block's clock. `app.now()` always reads its own. Nest or overlap blocks only when no code under test reads the clock that way.
-- **The mocks are shaped like the classes, not the instances.** `app.states` isn't an instance of `StateManager`, and `app.bus.logger`, `app.api.hassette` and other attributes set in `__init__` raise `AttributeError`. Assign a value first if the code under test reads one: `app.bus.logger = logging.getLogger("test")`.
+- **The mocks are shaped like the classes, not the instances.** `app.bus.logger`, `app.api.hassette` and other attributes set in `__init__` raise `AttributeError`. Assign a value first if the code under test reads one: `app.bus.logger = logging.getLogger("test")`.
 
 ## Type Checkers
 

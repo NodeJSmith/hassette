@@ -11,6 +11,7 @@ Use it to test one app method. ``AppTestHarness`` runs the app's whole lifecycle
 """
 
 import contextlib
+import inspect
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import Any, cast
@@ -137,52 +138,65 @@ def autospec_child(real: Resource) -> Any:
     return double
 
 
-class StatesDouble:
-    """Double for ``app.states``: an autospec of ``StateManager`` plus its domain access.
+class StatesDouble(NonCallableMagicMock):
+    """Double for ``app.states``: a mock specced on ``StateManager`` that also serves its domain access.
+
+    It is a real mock, so the mock API (``mock_calls``, ``assert_not_called``, ``reset_mock``), ``copy.copy`` and
+    ``isinstance(app.states, StateManager)`` work, and the container protocols follow the spec: ``LightState in
+    app.states`` is False and iteration is empty until you set ``app.states.__contains__.return_value`` or
+    ``app.states.__iter__.return_value``. ``StateManager``'s own methods keep their signatures (``is_home("a", "b")``
+    raises ``TypeError``).
 
     ``states.light``, ``states.numeric_sensor`` and ``states[MyState]`` each return an autospec of ``DomainStates``,
-    the same one on every access, so ``app.states.light.get.return_value = ...`` sticks. Every other attribute is
-    the ``StateManager`` autospec's, the mock API (``mock_calls``, ``assert_not_called``) included, and
-    ``reset_mock`` also resets the domain doubles.
+    the same one on every access, so ``app.states.light.get.return_value = ...`` sticks. A domain double is built on
+    first access, because building all of them up front costs about 220 ms per test; ``reset_mock`` reaches every one
+    handed out.
 
     Which names are domains, and which raise, is decided by the app's real (unstarted) ``StateManager``: an unknown
-    domain raises ``AttributeError`` and a non-state class raises ``TypeError``, as in production, with no copy
-    of its rules here. It isn't an instance of ``StateManager``, and private names always raise ``AttributeError``.
+    domain raises ``AttributeError`` and a non-state class raises ``TypeError``, as in production, with no copy of its
+    rules here. Private names are never domains.
     """
 
-    def __init__(self, real: StateManager) -> None:
-        """Wrap a fresh autospec of ``StateManager``; ``real`` answers which names are domains."""
+    def __init__(self, real: StateManager) -> None:  # pyright: ignore[reportInconsistentConstructor]
+        """Spec the mock on ``StateManager``; ``real`` answers which names are domains."""
+        super().__init__(spec=StateManager)
         self._real = real
-        self._mock = create_autospec(StateManager, instance=True)
-        self._domains: dict[str, NonCallableMagicMock] = {}
         self._models: dict[type[BaseState], NonCallableMagicMock] = {}
+        self.__getitem__.side_effect = self.model_states
+        # spec= alone drops signature checking, so graft the autospec's methods on: attach_mock keeps their
+        # signature checks and makes their calls part of this mock's mock_calls.
+        autospec = create_autospec(StateManager, instance=True)
+        for name in dir(StateManager):
+            if not name.startswith("_") and inspect.isfunction(inspect.getattr_static(StateManager, name)):
+                self.attach_mock(getattr(autospec, name), name)
 
     def __getattr__(self, name: str) -> Any:
-        # Private names are never domains, and looking one up before __init__ has run (copy, pickle) would recurse.
-        if name.startswith("_"):
-            raise AttributeError(name)
-        if name in self._domains:
-            return self._domains[name]
-        try:
-            is_domain = isinstance(getattr(self._real, name), DomainStates)
-        except AttributeError:
-            # The real manager rejects an unknown domain, and also the mock API (mock_calls, assert_not_called).
-            if not hasattr(self._mock, name):
-                raise
-            is_domain = False
-        if is_domain:
-            self._domains[name] = create_autospec(DomainStates, instance=True)
-            return self._domains[name]
-        return getattr(self._mock, name)
+        # Names the spec lacks (domains) land here; so do spec names that are domain properties (numeric_sensor).
+        # A domain double is attached on first access, after which mock's own child lookup finds it.
+        if not name.startswith("_") and self.is_domain(name):
+            double = create_autospec(DomainStates, instance=True)
+            self.attach_mock(double, name)
+            return double
+        return super().__getattr__(name)
 
-    def __getitem__(self, model: type[BaseState]) -> NonCallableMagicMock:
+    def is_domain(self, name: str) -> bool:
+        """Whether the real manager treats ``name`` as a domain accessor."""
+        try:
+            return isinstance(getattr(self._real, name), DomainStates)
+        except AttributeError:
+            return False
+
+    def model_states(self, model: type[BaseState]) -> NonCallableMagicMock:
+        """The one ``DomainStates`` double for ``model``; the real manager rejects a class that isn't a state."""
         if model not in self._models:
             self._real[model]  # raises TypeError for a class that isn't a BaseState subclass
             self._models[model] = create_autospec(DomainStates, instance=True)
         return self._models[model]
 
-    def reset_mock(self, **kwargs: Any) -> None:
-        """Reset the ``StateManager`` autospec and every domain double handed out so far."""
-        self._mock.reset_mock(**kwargs)
-        for double in (*self._domains.values(), *self._models.values()):
+    def reset_mock(self, *args: Any, **kwargs: Any) -> None:
+        """Reset this mock, its domain doubles, and the model doubles handed out so far."""
+        super().reset_mock(*args, **kwargs)
+        # A return_value or side_effect reset clears __getitem__'s side_effect too, which serves states[Model].
+        self.__getitem__.side_effect = self.model_states
+        for double in self._models.values():
             double.reset_mock(**kwargs)

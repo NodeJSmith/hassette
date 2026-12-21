@@ -2,7 +2,7 @@
 
 Real issues found while building this feature and intentionally left unfixed.
 
-## KI-001: The doubles are shaped like the classes, not the instances
+## KI-001: The child doubles are shaped like the classes, not the instances
 
 Status: open
 Recorded: 2026-12-20 (feat/1331-lightweight-app-test-utility)
@@ -12,16 +12,16 @@ Affected files:
 - src/hassette/testing/make_app.py
 
 Issue:
-`isinstance(app.states, StateManager)` is False, because `StatesDouble` wraps the autospec instead of being one. The other doubles come from `create_autospec` of the class, so attributes `Resource` sets only in `__init__` (`logger`, `hassette`, `task_bucket`) raise `AttributeError` on them (`app.bus.logger`).
+The `api`, `bus`, `scheduler` and `integration` doubles come from `create_autospec` of the class, so attributes `Resource` sets only in `__init__` (`logger`, `hassette`, `task_bucket`) raise `AttributeError` on them (`app.bus.logger`). The `isinstance(app.states, StateManager)` half is fixed: `StatesDouble` is now a `NonCallableMagicMock` specced on `StateManager`.
 
 Why deferred:
-Both cases need unusual app code and fail loudly where they're hit. Spoofing `__class__` on `StatesDouble` and adding per-child instance attributes would add machinery for them. `docs/pages/testing/make-app.md` (Limits) documents both and shows how to assign a value.
+The case needs unusual app code and fails loudly where it's hit. Adding per-child instance attributes would add machinery for it. `docs/pages/testing/make-app.md` (Limits) documents it and shows how to assign a value.
 
 Recommended follow-up:
-If users' tests hit either case during migration from hand-built doubles (hautomate's `bare_app`), give `StatesDouble` a `__class__` of `StateManager` and set `logger`/`hassette`/`task_bucket` on each child double in `autospec_child`.
+If users' tests hit it during migration from hand-built doubles (hautomate's `bare_app`), set `logger`/`hassette`/`task_bucket` on each child double in `autospec_child`.
 
 Acceptance criteria:
-- `isinstance(app.states, StateManager)` is True, and `app.bus.logger` returns a logger, each pinned in `tests/integration/test_make_app.py`.
+- `app.bus.logger` returns a logger, pinned in `tests/integration/test_make_app.py`.
 
 ## KI-002: A task that swallows cancellation outlives the block and the test passes
 

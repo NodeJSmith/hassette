@@ -5,6 +5,7 @@ import copy
 import inspect
 import logging
 from collections.abc import Iterator
+from itertools import islice
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock, call
 
@@ -21,6 +22,7 @@ from hassette.models.entities import BaseEntity
 from hassette.models.states import LightState
 from hassette.resources.base import Resource
 from hassette.scheduler import Scheduler
+from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing import AppConfigurationError, make_app
 from hassette.utils import date_utils
@@ -195,8 +197,41 @@ async def test_states_reset_mock_also_resets_the_domain_doubles() -> None:
         app.states[LightState].get.assert_not_called()  # pyright: ignore[reportAttributeAccessIssue]
 
 
+async def test_states_reset_mock_keeps_model_access() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        before = app.states[LightState]
+        app.states.reset_mock(return_value=True, side_effect=True)  # pyright: ignore[reportAttributeAccessIssue]
+        assert app.states[LightState] is before
+        with pytest.raises(TypeError):
+            app.states[int]  # pyright: ignore[reportArgumentType]
+
+
+async def test_states_is_a_state_manager_mock() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        assert isinstance(app.states, StateManager)
+        assert isinstance(app.states, NonCallableMagicMock)
+
+
+async def test_states_membership_and_iteration_are_configurable() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        assert LightState not in app.states
+        assert list(islice(app.states, 3)) == []
+        app.states.__contains__.return_value = True  # pyright: ignore[reportAttributeAccessIssue]
+        app.states.__iter__.return_value = iter(["light"])  # pyright: ignore[reportAttributeAccessIssue]
+        assert LightState in app.states
+        assert list(islice(app.states, 3)) == ["light"]
+
+
+async def test_states_methods_keep_their_signatures() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        app.states.is_home.return_value = True  # pyright: ignore[reportAttributeAccessIssue]
+        assert app.states.is_home("person.jessica") is True
+        with pytest.raises(TypeError):
+            app.states.is_home("a", "b", "c")  # pyright: ignore[reportCallIssue]
+
+
 async def test_states_can_be_copied() -> None:
-    # copy probes private names on an instance __init__ hasn't run on; they must raise, not recurse.
+    # copy looks up private names on an instance __init__ hasn't run on; __getattr__ must not recurse on them.
     async with make_app(LightsApp, CONFIG) as app:
         assert copy.copy(app.states) is not app.states
 
