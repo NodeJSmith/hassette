@@ -138,8 +138,8 @@ class ResourceDouble(NonCallableMagicMock):
     attribute gets exactly what ``create_autospec(type(real), instance=True)`` would give it (a signature-checked
     method, an ``AsyncMock`` for an ``async def``), and a child resource ``real`` holds in a public attribute
     (``api.helpers``, every ``.sync`` facade) gets its own ``ResourceDouble``, walked from ``real`` so the set can't
-    drift. Any other name raises ``AttributeError``. Building every method's autospec up front costs hundreds of
-    milliseconds per test, and a test touches two or three of them.
+    drift. Any other name raises ``AttributeError``. Building every method's autospec up front was most of a block's
+    cost, and a test touches two or three of them (``nox -s benchmarks`` times a block).
 
     Every attribute built is a child of this mock, so ``mock_calls`` and ``reset_mock`` reach it; one not built yet
     has nothing to record or reset.

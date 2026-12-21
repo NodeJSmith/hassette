@@ -138,7 +138,8 @@ async def test_sync_facades_and_helpers_are_specced() -> None:
 
 async def test_child_doubles_keep_stubs_and_report_to_the_parent() -> None:
     async with make_app(SyncLightsApp, CONFIG) as app:
-        app.api.get_state.return_value = sentinel = MagicMock()  # pyright: ignore[reportAttributeAccessIssue]
+        sentinel = MagicMock()
+        app.api.get_state.return_value = sentinel  # pyright: ignore[reportAttributeAccessIssue]
         assert app.api.get_state is app.api.get_state
         assert await app.api.get_state("light.kitchen") is sentinel
         app.api.sync.turn_on("light.kitchen")
