@@ -119,7 +119,8 @@ reviews:
       instructions: |
         Mock only at system boundaries (HA API, DB, time, filesystem); use real
         instances for internal collaborators and prefer dependency injection.
-        Do not assert on log output. One behavior per test. pytest must be run
+        Do not assert on log output unless the logging itself is the behavior under
+        test (see tests/TESTING.md). One behavior per test. pytest must be run
         with a timeout wrapper. Verify new/changed source ships with matching
         unit tests in the same change.
 
