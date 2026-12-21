@@ -13,7 +13,7 @@ class MyApp(App[AppConfig]):
             "sensor.temperature", handler=self.on_temp, name="temp_monitor"
         )
 
-        # db_id is set when the call returns, or None without a database write queue.
+        # db_id is set when the call returns.
         self.logger.info("Listener registered with db_id=%s", sub.listener.db_id)
         # --8<-- [end:db_id_on_return]
 
@@ -25,7 +25,7 @@ class MyApp(App[AppConfig]):
             "sensor.temperature", handler=self.on_temp, name="temp_check"
         )
 
-        # db_id is set when the call returns, or None without a database write queue.
+        # db_id is set when the call returns.
         self.logger.info("Listener db_id=%s", sub.listener.db_id)
     # --8<-- [end:routing_independence]
 

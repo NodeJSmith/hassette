@@ -148,8 +148,8 @@ class Bus(Resource):
         self._error_handler: BusErrorHandlerType | None = None
         self.sync = self.add_child(BusSyncFacade, bus=self)
 
-        # Pending `wait_for` futures keyed by the listener's in-memory listener_id (never its db_id, which is None when
-        # the database isn't running): filled in wait_for(), cancelled in _on_listener_removed().
+        # Pending `wait_for` futures keyed by the listener's in-memory listener_id (not its db_id, which a listener
+        # only lacks before registration): filled in wait_for(), cancelled in _on_listener_removed().
         self._wait_for_futures: dict[int, asyncio.Future[AnyEvent]] = {}
 
         # Set during on_shutdown()'s remove_all_listeners() so _on_listener_removed logs one summary line instead of
@@ -384,9 +384,15 @@ class Bus(Resource):
 
         Safe from any thread: called off the loop (a sync handler cancelling its subscription), it runs on the loop
         thread and waits there, since releasing the guard cancels tasks and resolves futures.
+
+        A listener that is already cancelled is a no-op: every earlier removal path already queued its removed_at
+        write, and a repeat would queue a second one.
         """
         if not self.task_bucket.in_loop_thread():
             self.task_bucket.run_callback_sync(lambda: self.remove_listener(listener), capture_source=False)
+            return
+        if listener.is_cancelled:
+            # An earlier removal already wrote removed_at (or the once-fire path did); a repeat is a no-op.
             return
         natural_key = self._listener_natural_key(listener)
         current = self._registered_listeners.get(natural_key)
@@ -461,8 +467,7 @@ class Bus(Resource):
 
         Returns:
             A subscription object. ``sub.cancel()`` removes the listener.
-            ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database write queue is
-            unavailable.
+            ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -526,8 +531,7 @@ class Bus(Resource):
         Builds all sub-structs (ListenerIdentity, ListenerOptions, HandlerInvoker)
         here and calls Listener.create() via the sub-struct path.
 
-        The listener is routable when this method returns, and its db_id is set unless the
-        database write queue is unavailable.
+        The listener is routable when this method returns, and its db_id is set.
         """
         if (parent := self.parent) is None:
             raise RuntimeError("Bus requires a parent Resource for telemetry identity (app_key/source_tier)")
@@ -770,8 +774,7 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
-            write queue is unavailable. ``sub.cancel()``
+            A subscription object. ``sub.listener.db_id`` is set when the call returns. ``sub.cancel()``
             removes the listener from routing.
 
         Raises:
@@ -863,8 +866,7 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
-            write queue is unavailable.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -953,8 +955,7 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
-            write queue is unavailable.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.

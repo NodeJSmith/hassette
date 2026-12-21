@@ -191,11 +191,11 @@ async def test_owner_cleanup_removes_all_job_statuses(ha_container: str, tmp_pat
         async def _all_removed() -> bool:
             placeholders = ",".join("?" for _ in db_ids)
             async with hassette.database_service.read_db.execute(
-                f"SELECT COUNT(*) FROM scheduled_jobs WHERE id IN ({placeholders}) AND removed_at IS NULL",
+                f"SELECT COUNT(*), SUM(removed_at IS NOT NULL) FROM scheduled_jobs WHERE id IN ({placeholders})",
                 db_ids,
             ) as cursor:
                 row = await cursor.fetchone()
-                return row is not None and row[0] == 0
+                return row is not None and row[0] == len(db_ids) and row[1] == len(db_ids)
 
         await wait_for(
             _all_removed,

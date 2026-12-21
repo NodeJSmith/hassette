@@ -182,9 +182,7 @@ class BusService(Service):
                 normalize_cancel_event=strip_old_state,
             )
 
-        db_id = self._executor.register_listener(registration)
-        if db_id is not None:
-            listener.mark_registered(db_id)
+        listener.mark_registered(self._executor.register_listener(registration))
         listener.invoker.report_drop = self._miss_recorder.reporter_for(listener)
         self.router.add_route(listener.topic, listener)
 

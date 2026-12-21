@@ -224,8 +224,7 @@ class Scheduler(Resource):
 
         Returns:
             The added job, or the existing job when ``if_exists="skip"`` and a
-            matching job is already registered. ``job.db_id`` is set when the call returns, or ``None`` when the
-            database write queue is unavailable.
+            matching job is already registered. ``job.db_id`` is set when the call returns.
 
         Raises:
             TypeError: If job is not a Job.
@@ -385,9 +384,8 @@ class Scheduler(Resource):
         """Return the DB IDs of all registered jobs.
 
         Used by post-ready reconciliation in ``AppLifecycleService.initialize_instances()``
-        to build the ``live_job_ids`` set. With synchronous registration, all jobs
-        have a ``db_id`` set by the time ``on_initialize`` completes. The
-        ``db_id is not None`` guard is kept as a defensive filter.
+        to build the ``live_job_ids`` set. Registration is synchronous, so every job
+        has a ``db_id`` by the time ``on_initialize`` completes. The ``db_id is not None`` filter narrows the type.
 
         Returns:
             List of integer DB row IDs for registered jobs.
@@ -510,7 +508,7 @@ class Scheduler(Resource):
 
         Returns:
             The registered job, with ``schedule_status == ScheduleStatus.MANUAL`` and no heap
-            entry. ``job.db_id`` is set when the call returns, or ``None`` when the database write queue is unavailable.
+            entry. ``job.db_id`` is set when the call returns.
 
         Raises:
             SchedulerNameRequiredError: If ``name`` is empty.
@@ -608,8 +606,7 @@ class Scheduler(Resource):
                 execution is recorded, and the job's ``on_error`` handler is invoked.
 
         Returns:
-            The scheduled job. ``job.db_id`` is set when the call returns, or ``None`` when the database write queue is
-            unavailable.
+            The scheduled job. ``job.db_id`` is set when the call returns.
 
         Raises:
             TypeError: If ``trigger`` does not implement ``TriggerProtocol``, or if

@@ -16,5 +16,6 @@ async def test_replacing_a_job_or_listener_under_the_harness_keeps_its_db_id() -
         new_sub = app.bus.on_state_change("sensor.temp", handler=app.on_temp, name="sync_temp", if_exists="replace")
 
         assert job.db_id is not None
+        assert listener.db_id is not None
         assert new_job.db_id == job.db_id
         assert new_sub.listener.db_id == listener.db_id

@@ -156,8 +156,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
 
         Returns:
             A subscription object. ``sub.cancel()`` removes the listener.
-            ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database write queue is
-            unavailable.
+            ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -232,8 +231,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
-            write queue is unavailable. ``sub.cancel()``
+            A subscription object. ``sub.listener.db_id`` is set when the call returns. ``sub.cancel()``
             removes the listener from routing.
 
         Raises:
@@ -312,8 +310,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
-            write queue is unavailable.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -379,8 +376,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set when the call returns, or ``None`` when the database
-            write queue is unavailable.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -422,6 +418,9 @@ class BusSyncFacade(BusSyncEventShortcuts):
 
         Safe from any thread: called off the loop (a sync handler cancelling its subscription), it runs on the loop
         thread and waits there, since releasing the guard cancels tasks and resolves futures.
+
+        A listener that is already cancelled is a no-op: every earlier removal path already queued its removed_at
+        write, and a repeat would queue a second one.
         """
         return self._bus.remove_listener(listener)
 

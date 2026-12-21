@@ -24,7 +24,7 @@ Registration is synchronous: every `Bus` registration method is a plain call tha
 
 - `CommandExecutor.register_listener` allocates the id in memory from `RegistrationIds` (`src/hassette/core/registration_ids.py`), so no read-back from the database is involved. That is safe only because this process is `hassette.db`'s single writer.
 - The row upsert is queued on the `hassette.db` write queue with `enqueue_never_drop()`, so rows land in call order and a full queue never drops one. A failed write is reported and the registration stands.
-- With no write queue (not started, or torn down), no id is allocated, `db_id` stays `None`, and each skipped write is reported (no deduplication). Code that reads `db_id` must tolerate `None`.
+- With no write queue (not started, or torn down), the id is still allocated and only the row write is skipped; each skipped write is reported (no deduplication). A registered listener never has a `None` `db_id`; `None` means not yet registered.
 - Anything new that registers listeners must stay synchronous from a loop call; threads reach it through the facades' thread hop, never by awaiting. A direct call from another thread raises (`TaskBucket.require_loop_thread`).
 
 `name=` is required on `on_state_change`, `on_attribute_change`, `on_call_service`, and `on` — omitting it raises `TypeError`; an empty string raises `ListenerNameRequiredError` at call time. `wait_for` is the exception: its `name` is optional and auto-generated when omitted.

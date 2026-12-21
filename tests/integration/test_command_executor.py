@@ -464,25 +464,25 @@ async def test_persist_batch_drops_presession_records(
     # dup-ignore-end
 
 
-async def test_registration_without_a_write_queue_returns_no_id_and_reports(
+async def test_registration_without_a_write_queue_still_allocates_ids_and_reports(
     db_hassette: AsyncMock,
 ) -> None:
-    """register_listener()/register_job() return None and report once each when the DB write queue isn't open.
+    """register_listener()/register_job() allocate ids and report each skipped row write when the write queue is closed.
 
-    Registration allocates the id in memory and queues the row write, so with no write queue there is nothing to
-    queue and no id is allocated.
+    The id is allocated in memory, so a registration never has a ``None`` id; only the row write is skipped.
     """
     db_service = DatabaseService(db_hassette, parent=db_hassette)  # never initialized: its write queue is closed
     db_hassette.database_service = db_service
     exc = CommandExecutor(db_hassette, parent=db_hassette)
 
-    assert exc.register_listener(make_listener_registration()) is None
-    assert exc.register_job(make_job_registration()) is None
+    listener_id = exc.register_listener(make_listener_registration())
+    job_id = exc.register_job(make_job_registration())
 
+    assert (listener_id, job_id) == (1, 1)
     assert db_hassette.report_failure.call_count == 2
-    assert exc.registration_ids.listener_ids == {}
-    assert exc.registration_ids.job_ids == {}
-    assert (exc.registration_ids.next_listener_id, exc.registration_ids.next_job_id) == (1, 1)
+    assert len(exc.registration_ids.listener_ids) == 1
+    assert len(exc.registration_ids.job_ids) == 1
+    assert (exc.registration_ids.next_listener_id, exc.registration_ids.next_job_id) == (2, 2)
 
 
 async def test_failed_row_write_keeps_the_id_and_reports_once(
@@ -629,6 +629,7 @@ async def test_restart_reuses_the_stored_row_id(
     job_reg = make_job_registration(source_tier=source_tier, app_key=app_key, instance_name=instance_name)
     listener_id = registered_listener_id(executor, reg)
     job_id = executor.register_job(job_reg)
+    assert job_id is not None
     await drain_db_writes(db_hassette.database_service)
 
     restarted = await restarted_executor(db_hassette)

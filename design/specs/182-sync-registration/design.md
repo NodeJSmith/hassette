@@ -405,3 +405,13 @@ HA's `hass.services.async_call` is a plain `async def`, and HA relies on Python'
 - The facades' loop-guard error names the method the user called (`run_callback_sync` reads its caller's `co_qualname`), not the `<lambda>` it passes.
 - Registration bodies (`Bus._resolve_and_register`, `Scheduler._add_job`, `Integration._check_declarable`) raise `RuntimeError` naming the `.sync` facade when called off the loop thread (`TaskBucket.require_loop_thread`). D5 deleted the forgotten-await guard that used to catch a direct registration from a thread, and the ledger never decided what such a call does; the user chose raising over hopping at the ship-time challenge (Finding 1), matching Home Assistant. Removals keep their hop, since `Subscription.cancel()` and `Job.cancel()` have no facade.
 - `RegistrationIds.row_id_for_*` discards an existing id from the missing-row seen-set when it hands the id back, so a re-registration re-arms D8's first-drop ERROR and a later, separate loss of the row is logged (ship-time challenge Finding 7).
+
+## Addendum
+
+### 2026-12-20: a registration with no write queue still allocates its id
+
+D6's rule that no id is allocated and the counter doesn't advance when the write queue is closed is reversed. `CommandExecutor.register_listener` and `register_job` always allocate the id; with no write queue they skip only the row write and keep reporting each skipped write, as D6's no-queue path already did. The change gives one stated contract (the id is assigned at registration, its row is written shortly after and can be missing if that write failed) and means a registered listener or job never has a `None` `db_id`. `None` now means only "not registered yet". Research: `design/research/2026-12-20-async-persisted-ids/prior-art.md`.
+
+### 2026-12-20: removal during an unwinding run (PR #4914 review)
+
+D9's synchronous `release()` kept no handle on the run it cancelled, so a repeated release resolved parked dispatch futures before that run finished unwinding. The guard now records the detached run in `unwinding`, and a repeated release resolves `pending_done` only once it ends. `Bus.remove_listener` is a no-op for an already-cancelled listener, matching `Scheduler.remove_job`. `dispatch_and_log` re-checks `_dequeued` just before the handler starts, so a job removed while its status write is awaited never runs. `HassetteHarness.reset()` waits, bounded, for cancelled runs in the bus and scheduler buckets to unwind. Removal itself still doesn't wait. Research: `design/research/2026-12-20-guard-release-unwind/prior-art.md`.

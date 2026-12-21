@@ -183,19 +183,6 @@ class TestRemoveGroup:
 
         assert cast("Mock", scheduler.hassette.scheduler_service).mark_job_removed.call_count == 2
 
-    async def test_remove_group_skips_mark_job_removed_when_db_id_none(self) -> None:
-        """remove_group writes no removed_at for jobs without a db_id (registered with no write queue)."""
-        scheduler = make_scheduler()
-        service = cast("Mock", scheduler.hassette.scheduler_service)
-        service.add_job.side_effect = None  # skip mark_registered so db_id stays None
-
-        scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
-        scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
-
-        scheduler.remove_group("morning")
-
-        service.mark_job_removed.assert_not_called()
-
 
 class TestListJobs:
     async def test_list_jobs_no_filter(self) -> None:

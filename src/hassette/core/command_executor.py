@@ -552,34 +552,30 @@ class CommandExecutor(Service):
                 note = f"raised by an error handler ({label})"
             self.hassette.report_failure(owner, exc, note=note)
 
-    def register_listener(self, registration: ListenerRegistration) -> int | None:
+    def register_listener(self, registration: ListenerRegistration) -> int:
         """Return the listeners row id for ``registration`` and queue its upsert, without waiting for the write.
 
-        The write keeps its place in issue order and is never dropped (``DatabaseService.enqueue_never_drop``).
-        A write that fails on the worker is reported once, naming the listener; the listener keeps its id.
+        The id is always allocated, so a registered listener never has a ``None`` id. The write keeps its place in
+        issue order and is never dropped (``DatabaseService.enqueue_never_drop``). A write that fails on the worker
+        is reported once, naming the listener; the listener keeps its id.
 
-        Returns:
-            The row id, or ``None`` when the write queue isn't up. Then no id is allocated and this skipped
-            write is reported.
+        With no write queue (not started, or torn down) the id is still allocated and only the row write is skipped;
+        each skipped write is reported.
         """
-        if not self.write_queue_open_or_report(f"listener {registration.name!r} of {registration.app_key}"):
-            return None
         row_id = self.registration_ids.row_id_for_listener(registration)
-        self.queue_row_write(
-            lambda: self.repository.register_listener(registration, row_id),
-            f"listener {registration.name!r} of {registration.app_key} (id={row_id})",
-        )
+        what = f"listener {registration.name!r} of {registration.app_key}"
+        if self.write_queue_open_or_report(what):
+            self.queue_row_write(
+                lambda: self.repository.register_listener(registration, row_id), f"{what} (id={row_id})"
+            )
         return row_id
 
-    def register_job(self, registration: ScheduledJobRegistration) -> int | None:
+    def register_job(self, registration: ScheduledJobRegistration) -> int:
         """Return the scheduled_jobs row id for ``registration`` and queue its upsert; see ``register_listener``."""
-        if not self.write_queue_open_or_report(f"job {registration.job_name!r} of {registration.app_key}"):
-            return None
         row_id = self.registration_ids.row_id_for_job(registration)
-        self.queue_row_write(
-            lambda: self.repository.register_job(registration, row_id),
-            f"job {registration.job_name!r} of {registration.app_key} (id={row_id})",
-        )
+        what = f"job {registration.job_name!r} of {registration.app_key}"
+        if self.write_queue_open_or_report(what):
+            self.queue_row_write(lambda: self.repository.register_job(registration, row_id), f"{what} (id={row_id})")
         return row_id
 
     def mark_listener_cancelled(self, db_id: int) -> None:

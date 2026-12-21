@@ -175,8 +175,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         ``registration`` is ``build_registration(job)``, built by the caller before it changed any state.
 
         1. Assign ``db_id`` and queue the row's upsert in issue order (``CommandExecutor.register_job``).
-           ``db_id`` stays ``None`` only when the database isn't running; such a job runs, but the job registry
-           (web UI, manual run) can't address it.
+           The id is allocated even when the database isn't running, so every job enters the job registry.
         2. Add the job to ``_jobs_by_id`` — the service-level live registry, independent of
            heap membership.
         3. Enqueue only when ``job.schedule_status is ScheduleStatus.SCHEDULED``. A waiting,
@@ -184,9 +183,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
            heap — ``_ScheduledJobQueue.add()`` rejects any other status.
         """
         db_id = self._executor.register_job(registration)
-        if db_id is not None:
-            job.mark_registered(db_id)
-            self._jobs_by_id[db_id] = job
+        job.mark_registered(db_id)
+        self._jobs_by_id[db_id] = job
         if job.schedule_status is ScheduleStatus.SCHEDULED:
             self.enqueue_job(job)
 

@@ -241,7 +241,10 @@ class Job:
     """
 
     db_id: int | None = field(default=None, compare=False)
-    """Database row ID for this job. Set by the executor after persistence; None until then."""
+    """Database row ID, allocated when the job is registered. ``None`` only before registration.
+
+    When its row lands: [Operating hassette](https://hassette.readthedocs.io/en/stable/pages/operating/).
+    """
 
     source_location: str = field(default="", compare=False)
     """Captured source location (file:line) of the user code that scheduled this job."""
@@ -367,7 +370,7 @@ class Job:
             self._scheduler._on_job_removed(self)
 
     def mark_registered(self, db_id: int) -> None:
-        """Set the database ID. Called by SchedulerService.add_job() after persistence.
+        """Set the database ID. Called by SchedulerService.add_job() with the allocated id.
 
         First call wins — a second call keeps the original id and logs a WARNING so a
         retry or double-registration is surfaced rather than silently swallowed.
