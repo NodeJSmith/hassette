@@ -87,7 +87,7 @@ class TestCreateInstanceUnlockedPostRegistrationFailure:
         assert mock_inst._skip_own_shutdown_hooks is False
 
     # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
-    async def test_phantom_already_gone_records_a_post_registration_failure(
+    async def test_phantom_already_gone_records_the_real_failure(
         self,
         lifecycle_service: AppLifecycleService,
         mock_registry: MagicMock,
@@ -96,22 +96,26 @@ class TestCreateInstanceUnlockedPostRegistrationFailure:
     ) -> None:
         # dup-ignore-end
         """When nothing is registered under the name any more, there is nothing to shut down; the
-        failure is recorded so the instance doesn't silently look stopped.
+        caught exception is recorded as the failure, in the FAILED entry and the request outcome,
+        so the instance doesn't silently look stopped and the real reason reaches the UI and CLI.
         """
         mock_manifest.app_config = [{"instance_name": "a"}]
         mock_factory.load_class = Mock(return_value=MagicMock())
 
         mock_registry.get = Mock(return_value=None)
-        lifecycle_service.initialize_instances = AsyncMock(side_effect=RuntimeError("reconcile failed"))
+        failure = RuntimeError("reconcile failed")
+        lifecycle_service.initialize_instances = AsyncMock(side_effect=failure)
         lifecycle_service.shutdown_instance = AsyncMock()
+        outcomes = AnyNameOutcomes()
 
         with pytest.raises(RuntimeError, match="reconcile failed"):
-            await lifecycle_service._create_instance_unlocked(
-                "test_app", "a", mock_manifest, outcomes=AnyNameOutcomes()
-            )
+            await lifecycle_service._create_instance_unlocked("test_app", "a", mock_manifest, outcomes=outcomes)
 
         lifecycle_service.shutdown_instance.assert_not_called()
-        assert [w.args[:2] for w in failure_writes(mock_registry)] == [("test_app", "a")]
+        writes = failure_writes(mock_registry)
+        assert [w.args[:2] for w in writes] == [("test_app", "a")]
+        assert writes[0].kwargs["error"] is failure
+        assert [(o.result, o.reason) for o in outcomes.snapshot()] == [(OutcomeResult.FAILED, "reconcile failed")]
 
 
 class TestCreateInstanceUnlockedNeedsRestartGate:

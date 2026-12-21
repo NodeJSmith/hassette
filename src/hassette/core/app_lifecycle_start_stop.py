@@ -448,9 +448,8 @@ class AppStartStopMixin:
                 # if its work may still be running.
                 await self.shutdown_instance(phantom, cause=exc, outcomes=outcomes)
             else:
-                failure = Exception(f"Post-registration failure for {app_key}[{instance_name}]")
-                outcomes.failed(instance_name, str(failure))
-                await self.set_app_status(app_key, instance_name, FAILED, error=failure)
+                outcomes.failed(instance_name, failure_reason(exc))
+                await self.set_app_status(app_key, instance_name, FAILED, error=exc)
             raise
 
     async def _stop_instance_unlocked(self, app_key: str, instance_name: str, *, outcomes: ActionOutcomes) -> None:
