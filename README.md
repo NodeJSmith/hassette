@@ -43,7 +43,7 @@ class MotionLights(App[MotionLightsConfig]):
 The light turns on when motion starts. It turns off once the sensor has stayed clear for 120 seconds: `duration` fires the handler only if the new state holds that long, so motion coming back cancels the turn-off.
 
 - `on_initialize` runs once when the app starts. `self.bus` subscribes handlers to things that happen in Home Assistant, `self.api` calls services, and `name` labels each subscription in the web UI and CLI.
-- App methods are `async def`, and calls to `self.bus`, `self.api` and `self.scheduler` take `await`. That's all the async you need to get started. Not ready for async? [`AppSync`](https://hassette.readthedocs.io/en/stable/pages/core-concepts/apps/#synchronous-apps) runs plain synchronous code, with `.sync` versions of the bus, scheduler and API.
+- App methods are `async def`. Calls to `self.api` take `await`; registering with `self.bus` and `self.scheduler` is a plain call. The awaited bus calls are `self.bus.wait_for` and `self.bus.emit`. That's all the async you need to get started. Not ready for async? [`AppSync`](https://hassette.readthedocs.io/en/stable/pages/core-concepts/apps/#synchronous-apps) runs plain synchronous code, with `.sync` versions of the bus, scheduler and API.
 - Handlers receive only the parameters they declare. These two need nothing, so they take nothing.
 
 `MotionLightsConfig` holds the app's settings as typed fields. Override them in `hassette.toml`, once per room if you like:

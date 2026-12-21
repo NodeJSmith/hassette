@@ -3,7 +3,7 @@
 This page covers migrating AppDaemon event listeners and state change listeners to Hassette's event bus (`self.bus`).
 
 !!! note "Coming from synchronous AppDaemon?"
-    All registration methods (`on_state_change`, `on_attribute_change`, `on_call_service`, `on`) are plain calls: don't `await` them, just as you don't in AppDaemon. Only [`wait_for`](../core-concepts/bus/methods.md#wait_fortopic) and `self.api.*` calls are awaited — see [Async Basics](async-basics.md) if that shift is new to you.
+    All registration methods (`on_state_change`, `on_attribute_change`, `on_call_service`, `on`) are plain calls: don't `await` them, just as you don't in AppDaemon. [`wait_for`](../core-concepts/bus/methods.md#wait_fortopic), `emit`, and I/O such as `self.api.*` calls are still awaited — see [Async Basics](async-basics.md) if that shift is new to you.
 
 ## Breaking Change: Once-listener name collision now raises
 

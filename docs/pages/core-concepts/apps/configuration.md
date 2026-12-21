@@ -115,7 +115,7 @@ The values supplied under `config` are validated at startup against an [`AppConf
 
 ## Developer Settings {#developer-settings}
 
-`AppConfig` includes two developer-facing fields. Each one is a key in the app's `config` table in `hassette.toml`, set per instance like any other config value.
+`AppConfig` includes two developer-facing fields. Each is a key in the app's `config` table in `hassette.toml`. Like any other config value, it is set per instance.
 
 - **`framework_log_level`** (a log level name such as `"DEBUG"`, or `None`): Level for the lines Hassette writes about this instance: its lifecycle, bus, scheduler, API, state and task lines. The app's own `log_level` is unaffected. `None` (the default) leaves those lines at their `logging.*` levels. TOML has no null value, so leaving the key out of `hassette.toml` gives `None`. See [Per-App Log Levels](../../operating/log-levels.md#hassettes-lines-about-one-app).
 

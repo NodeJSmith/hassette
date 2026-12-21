@@ -8,7 +8,7 @@ The event bus delivers Home Assistant events (state changes, service calls, comp
 
 [`Bus`][hassette.bus.Bus] provides typed subscription methods for common event types. Each returns a [`Subscription`][hassette.bus.listeners.Subscription] handle — call `sub.cancel()` to unregister the handler.
 
-Subscription methods are plain calls: don't `await` them. Each returns the `Subscription` as soon as the listener is registered.
+Subscription methods are plain calls and take no `await`. Each returns the `Subscription` as soon as the listener is registered.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/bus_basic_subscribe.py"

@@ -3,7 +3,7 @@
 Hassette scheduling lives on `self.scheduler`. All scheduling methods are plain calls, like AppDaemon's, and return a [`Job`][hassette.scheduler.classes.Job] object for removal.
 
 !!! note "Coming from synchronous AppDaemon?"
-    The mechanical rule: declare `on_initialize` as `async def` and call scheduling methods without `await`, exactly as you call `self.run_in` in AppDaemon. Only calls to the Home Assistant API are awaited. [Migration Concepts](concepts.md#async-vs-sync) covers the async model.
+    The mechanical rule: declare `on_initialize` as `async def` and call scheduling methods without `await`, exactly as you call `self.run_in` in AppDaemon. Home Assistant API calls, bus `emit`/`wait_for` and `self.store` access are still awaited. [Migration Concepts](concepts.md#async-vs-sync) covers the async model.
 
 ## Method Equivalents
 

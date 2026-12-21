@@ -1,6 +1,6 @@
 # Scheduling Methods
 
-The scheduler runs handlers at times defined by trigger objects. The convenience methods below cover the common cases so most apps never need to construct a trigger directly. These methods are plain calls: don't `await` them. Each returns its [`Job`][hassette.scheduler.classes.Job] as soon as the job is registered.
+The scheduler runs handlers at times defined by trigger objects. The convenience methods below cover the common cases so most apps never need to construct a trigger directly. These methods are plain calls and take no `await`. Each returns its [`Job`][hassette.scheduler.classes.Job] as soon as the job is registered.
 
 ## Which method should I use?
 

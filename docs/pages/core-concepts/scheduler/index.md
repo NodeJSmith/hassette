@@ -2,7 +2,7 @@
 
 The scheduler runs functions after a delay, at a specific time, or on a repeating interval. `self.scheduler` is available on every [App](../apps/index.md) instance. Hassette creates it at startup and runs all jobs in the async event loop. Sync callables are wrapped automatically.
 
-Scheduling methods are plain calls: don't `await` them. Each returns its [`Job`][hassette.scheduler.classes.Job] as soon as the job is registered.
+Scheduling methods are plain calls and take no `await`. Each returns its [`Job`][hassette.scheduler.classes.Job] as soon as the job is registered.
 
 ## How It Works
 
@@ -61,7 +61,7 @@ A manual-only job is still a fully live registration: it shows up in `list_jobs(
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_register_manual.py:submit"
 ```
 
-`submit()` is synchronous, unlike the scheduling methods. It queues the run and returns `None` immediately, so the call takes no `await`.
+`submit()` is a plain call, like the scheduling methods. It queues the run and returns `None` at once.
 
 Use `register()` for maintenance routines, on-demand reports, or any job that should carry a name, group, and telemetry history without ever firing by itself. [Job Management](management.md#schedule-status) covers the full set of schedule statuses a job can carry.
 

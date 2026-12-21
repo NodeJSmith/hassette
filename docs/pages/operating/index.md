@@ -129,6 +129,10 @@ A failed job ends with `in job '<name>' (job_db_id=<id>, exec=<execution_id>)` i
 
 Error handlers run after Hassette logs the exception. `bus.on_error()` and `scheduler.on_error()` register one for the whole app, and `on_error=` sets one per subscription or job. Each receives a context object carrying the exception and its traceback. [Bus error handling](../core-concepts/bus/methods.md#error-handling) and [scheduler error handling](../core-concepts/scheduler/management.md#handle-errors) list its fields. An error handler gets `lifecycle.error_handler_timeout_seconds` (default 5s), and an exception it raises is not re-raised.
 
+### Registration IDs and telemetry rows
+
+The id of a listener or job (`sub.listener.db_id` or `job.db_id`, shown as `job_db_id` in the job failure line above) is assigned at registration. The database writer writes its row shortly after, so the row can lag the call that returned the id. The row can also be missing if that write failed. Hassette logs the failure as one ERROR from its command executor, a framework line rather than the app's log, naming the listener or job, its app and the id. A failed or skipped row write does not undo the registration: the listener still routes events and the job still runs.
+
 ## Timeouts
 
 Two global timeout defaults apply to all user code:
