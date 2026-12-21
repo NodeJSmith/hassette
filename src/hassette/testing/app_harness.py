@@ -20,7 +20,7 @@ import re
 import shutil
 import tempfile
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import AsyncExitStack
 from logging import getLogger
 from pathlib import Path
@@ -568,8 +568,13 @@ async def start_harness(
 
 
 def cleanup_tmpdir(data_dir: Path) -> None:
-    """Remove an auto-created data directory on teardown."""
-    shutil.rmtree(data_dir, ignore_errors=True)
+    """Remove an auto-created data directory on teardown, logging anything that can't be removed."""
+    shutil.rmtree(data_dir, onexc=log_removal_failure)
+
+
+def log_removal_failure(_func: Callable[..., object], path: str, exc: BaseException) -> None:
+    """``shutil.rmtree`` error handler: warn about a path left behind instead of failing teardown."""
+    LOGGER.warning("Could not remove test data path %s", path, exc_info=exc)
 
 
 async def seed_store(db_path: Path, default_ttl: int | None, values: Mapping[str, Any]) -> None:
