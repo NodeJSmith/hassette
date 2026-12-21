@@ -196,9 +196,12 @@ class HassetteHarness:
         self.bus.remove_all_listeners()
         reset_error_handlers(self.bus, self.scheduler)
         self.scheduler.remove_all_jobs()
-        if self.api_mock is not None:
-            self.api_mock.reset()
-        await self._wait_cancelled_runs()
+        try:
+            # Cancelled callbacks finish unwinding against the API mock's current expectations.
+            await self._wait_cancelled_runs()
+        finally:
+            if self.api_mock is not None:
+                self.api_mock.reset()
 
     async def _wait_cancelled_runs(self, timeout: float = DEFAULT_SIMULATE_TIMEOUT) -> None:
         """Wait for the runs that removing listeners and jobs cancelled to finish unwinding.
