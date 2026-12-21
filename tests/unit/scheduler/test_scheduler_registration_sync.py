@@ -17,7 +17,9 @@ from .conftest import make_scheduler
 
 _SCHEDULING_METHOD_CALLS = [
     pytest.param(
-        lambda s: s.add_job(Job(owner_id="o", next_run=Clock().now(), job=noop, name="t")),
+        lambda s: s.add_job(
+            Job(owner_id="o", next_run=Clock().now(), job=noop, name="t", app_key="test_app", instance_name="test")
+        ),
         id="add_job",
     ),
     pytest.param(lambda s: s.schedule(noop, Every(hours=1), name="t"), id="schedule"),
@@ -66,6 +68,8 @@ def test_source_location_preserved_when_already_set() -> None:
         next_run=Clock().now(),
         job=noop,
         name="src_preserve",
+        app_key="test_app",
+        instance_name="test",
         source_location=pre_set,
         registration_source="custom_source",
     )

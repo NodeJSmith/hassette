@@ -131,7 +131,7 @@ Error handlers run after Hassette logs the exception. `bus.on_error()` and `sche
 
 ### Registration IDs and telemetry rows
 
-The id of a listener or job (`sub.listener.db_id` or `job.db_id`, shown as `job_db_id` in the job failure line above) is assigned at registration. The database writer writes its row shortly after, so the row can lag the call that returned the id. The row can also be missing if that write failed. Hassette logs the failure as one ERROR from its command executor, a framework line rather than the app's log, naming the listener or job, its app and the id. A failed or skipped row write does not undo the registration: the listener still routes events and the job still runs.
+The id of a listener or job (`sub.listener.db_id` or `job.db_id`, shown as `job_db_id` in the job failure line above) is assigned at registration. The database writer writes its row shortly after, so the row can lag the call that returned the id. The row can also be missing if that write failed, or if the database writer wasn't running when the listener or job registered, in which case the write is skipped. Hassette logs either case as one ERROR from its command executor, a framework line rather than the app's log, naming the listener or job, its app and the id. A failed or skipped row write does not undo the registration: the listener still routes events and the job still runs.
 
 ## Timeouts
 

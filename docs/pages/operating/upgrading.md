@@ -80,7 +80,7 @@ This applies when upgrading from 0.70 or earlier. Registering a listener or a jo
 
 **How to migrate:**
 
-1. Run the codemod over your apps and their tests. It's a single file that needs only Python. Download it from the tag of the release you're upgrading to (replace `<version>`, for example `v0.71.0`):
+1. Run the codemod over your apps and their tests. It's a single file that needs only Python 3.12 or later, and it names any file it can't parse rather than rewriting it. Download it from the tag of the release you're upgrading to (replace `<version>`, for example `v0.71.0`):
 
     ```bash
     curl -O https://raw.githubusercontent.com/NodeJSmith/hassette/<version>/tools/strip_registration_await.py

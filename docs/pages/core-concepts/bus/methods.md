@@ -15,7 +15,7 @@ $ hassette listener --app bus_handler_app
 └────┴──────────────────┴───────────────────────────┴────────────┴──────────────────────┴───────┴────┴──────┴─────┴──────┘
 ```
 
-A missing row doesn't prove the registration never ran. The row can still be pending, or missing because its write failed, which Hassette logs as a framework ERROR. See [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
+A missing row doesn't prove the registration never ran. The row can still be pending, or missing because its write failed or was skipped, which Hassette logs as a framework ERROR. See [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
 
 ## Shared Parameters
 
@@ -403,7 +403,7 @@ The `name` forms a natural key together with the app identifier, instance name, 
 
 ### Synchronous completion
 
-Registration is complete when the call returns: the listener is routing events, and `sub.listener.db_id` is set. Hassette queues the row write to the telemetry database, so the row may not be on disk yet; see [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
+Registration is complete when the call returns: the listener is routing events, and `sub.listener.db_id` is set. The listener's row in the telemetry database is written afterwards, so it may not be on disk yet; see [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/handlers/bus_subscription_patterns.py:db_id_on_return"
