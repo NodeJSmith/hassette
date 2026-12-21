@@ -16,6 +16,7 @@ import hassette.utils.date_utils as date_utils
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.testing import AppTestHarness, wait_for
+from tests.support.cancel_probe import UnwindProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.scheduler_dispatch_helpers import (
     dispatch_at_fire_time,
@@ -317,25 +318,17 @@ async def test_repeated_release_waits_for_the_unwinding_run() -> None:
 
     The second release goes straight to the guard, since ``remove_job`` returns early for a dequeued job.
     """
-    started = asyncio.Event()
-    cleanup_gate = asyncio.Event()
-    cleanup_ran = asyncio.Event()
+    probe = UnwindProbe()
 
     class _UnwindApp(App[_OverlapConfig]):
         async def on_initialize(self) -> None:
             self.scheduler.run_every(self.task, seconds=10, name="unwind_job")
 
         async def task(self) -> None:
-            started.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                await cleanup_gate.wait()
-                cleanup_ran.set()
-                raise
+            await probe.run_until_cancelled()
 
     async with AppTestHarness(_UnwindApp, config={"instance_name": "unwind_app"}) as harness:
-        job, dispatch, _next_job = await start_overrun(harness, "unwind_job", started)
+        job, dispatch, _next_job = await start_overrun(harness, "unwind_job", probe.started)
         parked = list(job.pending_done)
         assert parked, "the running dispatch parks a completion future"
 
@@ -343,11 +336,11 @@ async def test_repeated_release_waits_for_the_unwinding_run() -> None:
         job.guard.release(job.pending_done)
 
         assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the run was unwinding"
-        assert not cleanup_ran.is_set()
+        assert not probe.cleanup_ran.is_set()
 
-        cleanup_gate.set()
+        probe.cleanup_gate.set()
         await asyncio.wait_for(asyncio.gather(*parked), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        assert cleanup_ran.is_set()
+        assert probe.cleanup_ran.is_set()
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 

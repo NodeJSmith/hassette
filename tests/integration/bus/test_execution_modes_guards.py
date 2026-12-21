@@ -21,6 +21,7 @@ from hassette.events import RawStateChangeEvent
 from hassette.schemas.live_counts import LiveCounts
 from hassette.testing import wait_for
 from hassette.types import Topic
+from tests.support.cancel_probe import UnwindProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
 from tests.support.registration_rows import drain_db_writes
 
@@ -352,7 +353,7 @@ async def test_stall_resolver_matches_enforced_timeout(
     bus.on_state_change(ENTITY, handler=handler, name="stall_threshold_arg", mode="single", **registration)
 
     with unittest.mock.patch.object(
-        bus_invoker_module, "run_through_guard", wraps=bus_invoker_module.run_through_guard
+        bus_invoker_module, "run_through_guard", wraps=execution_mode_module.run_through_guard
     ) as spy:
         await fire(harness, "off", "on")
         await asyncio.wait_for(fired.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
@@ -541,24 +542,16 @@ async def test_repeated_release_waits_for_the_unwinding_run(
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
 
-    started = asyncio.Event()
-    cleanup_gate = asyncio.Event()
-    cleanup_ran = asyncio.Event()
+    probe = UnwindProbe()
 
     async def handler(_event: RawStateChangeEvent) -> None:
-        started.set()
-        try:
-            await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            await cleanup_gate.wait()
-            cleanup_ran.set()
-            raise
+        await probe.run_until_cancelled()
 
     sub = bus.on_state_change(ENTITY, handler=handler, name="repeat_release", mode="single")
     invoker = sub.listener.invoker
 
     await fire(harness, "v0", "a")
-    await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    await asyncio.wait_for(probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     parked = list(invoker.pending_done)
     assert parked, "the running dispatch parks a completion future"
 
@@ -566,11 +559,11 @@ async def test_repeated_release_waits_for_the_unwinding_run(
     invoker.guard.release(invoker.pending_done)
 
     assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the handler was unwinding"
-    assert not cleanup_ran.is_set()
+    assert not probe.cleanup_ran.is_set()
 
-    cleanup_gate.set()
+    probe.cleanup_gate.set()
     await asyncio.wait_for(asyncio.gather(*parked), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-    assert cleanup_ran.is_set()
+    assert probe.cleanup_ran.is_set()
     await asyncio.wait_for(harness.bus_service.await_dispatch_idle(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
