@@ -284,14 +284,14 @@ class EventEntityFresh(_PredicateOps):
 
     Examples:
         ```python
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "event.hallway_button",
             handler=self.on_press,
             where=P.EventEntityFresh(max_age=10),
             name="hallway_button",
         )
 
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "input_button.naptime",
             handler=self.on_press,
             where=(

@@ -28,12 +28,12 @@ from typing_extensions import TypedDict
 from whenever import Time, TimeDelta, ZonedDateTime
 
 if TYPE_CHECKING:
-    import asyncio
     from collections.abc import Generator
 
     from hassette.app.app_config import AppConfig
     from hassette.bus.error_context import BusErrorContext
     from hassette.const.misc import FalseySentinel
+    from hassette.core.registration import ScheduledJobRegistration
     from hassette.events import HassStateDict
     from hassette.events.base import AnyEvent, EventPayload
     from hassette.models.states.base import BaseState
@@ -216,48 +216,40 @@ class SchedulerServiceProtocol(Protocol):
 
     task_bucket: "TaskBucket"
 
-    async def add_job(self, job: "Job") -> None:
-        """Persist the job, add it to the live registry, and enqueue it on the heap if it is scheduled."""
+    def add_job(self, job: "Job", registration: "ScheduledJobRegistration") -> None:
+        """Assign the job's db_id, queue its row write, add it to the live registry, and enqueue it if scheduled."""
         ...
 
-    def dequeue_job(self, job: "Job") -> bool:
-        """Remove the job from live state now and finish guard release and persistence in the background.
-
-        Returns:
-            True if the job was found and removed from the heap, False otherwise.
-        """
+    def build_registration(self, job: "Job") -> "ScheduledJobRegistration":
+        """Build the job's registration record; raises before any state changes when a description raises."""
         ...
 
     async def reschedule_job(self, job: "Job", result: "ZonedDateTime | _WaitingSentinel") -> None:
         """Move a registered job to a new run time, or into or out of the WAITING state, keeping its registration."""
         ...
 
-    async def mark_job_removed(self, db_id: int) -> None:
-        """Persist the removal timestamp on the scheduled-job row identified by db_id."""
+    def mark_job_removed(self, db_id: int) -> None:
+        """Queue the removal timestamp write on the scheduled-job row identified by db_id."""
         ...
 
     def deregister_job(self, job: "Job") -> None:
         """Remove this exact job object from the live registry, leaving a different job with the same db_id alone."""
         ...
 
-    async def remove_job(self, job: "Job", *, detach_self: bool = False) -> bool:
-        """Remove the job from live state and await its guard release and removal persistence.
-
-        Args:
-            job: The job to remove.
-            detach_self: Let an invocation that removes its own job finish instead of cancelling it.
+    def remove_job(self, job: "Job") -> bool:
+        """Remove the job from live state, release its guard, and queue its removal write.
 
         Returns:
             True if the job was found and removed from the heap, False otherwise.
         """
         ...
 
-    def remove_jobs(self, jobs: "list[Job]") -> "asyncio.Future[None]":
-        """Start removing exactly the given jobs on the service's own task bucket.
+    def remove_for_replace(self, job: "Job") -> None:
+        """Remove the job for an ``if_exists="replace"``: its own running invocation survives, no removal write."""
+        ...
 
-        Returns:
-            A future to await for the removals; already completed once the scheduler has stopped.
-        """
+    def remove_jobs(self, jobs: "list[Job]") -> None:
+        """Remove exactly the given jobs: live state, guard release, and removal writes."""
         ...
 
     def submit_job(self, job: "Job") -> None:

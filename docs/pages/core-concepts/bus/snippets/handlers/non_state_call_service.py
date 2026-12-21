@@ -3,7 +3,7 @@ from hassette import App, AppConfig, D
 
 class LightControlApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_call_service(
+        self.bus.on_call_service(
             "light",
             "turn_on",
             handler=self.on_light_turn_on,

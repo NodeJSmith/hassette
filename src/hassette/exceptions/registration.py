@@ -77,7 +77,7 @@ class SchedulerNameRequiredError(HassetteError):
             f"  handler: {handler_method}\n"
             f"  trigger: {trigger_description}\n\n"
             "Provide a stable name via the `name=` parameter:\n\n"
-            '  await self.scheduler.run_in(self.handler, 5, name="my_job")'
+            '  self.scheduler.run_in(self.handler, 5, name="my_job")'
         )
 
 

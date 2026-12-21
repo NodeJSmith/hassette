@@ -6,16 +6,6 @@ Those errors cover configuration, app class definitions, framework initializatio
 from hassette.exceptions._reconstructible import ReconstructibleError
 
 
-class HassetteForgottenAwaitWarning(RuntimeWarning):
-    """Warning emitted when a protected registration/scheduling method is called without ``await``.
-
-    Fired from ``RegistrationHandle.__del__`` when the handle is garbage-collected without ever being
-    awaited, sent to, thrown into, or closed. The message names the owning app and the call site.
-
-    Integrates with ``-W error``/``pytest.warns``/``filterwarnings`` like any ``RuntimeWarning``.
-    """
-
-
 class HassetteBlockingIOWarning(RuntimeWarning):
     """Warning emitted when a blocking call is detected on the shared event loop.
 

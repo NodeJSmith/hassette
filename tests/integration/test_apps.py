@@ -35,14 +35,13 @@ class TestApps:
         async def handler(**kwargs):  # noqa
             self.hassette.task_bucket.post_to_loop(event.set)
 
-        await self.hassette.bus_service.add_listener(
-            create_listener(
-                handler,
-                task_bucket=self.app_handler.task_bucket,
-                owner_id="test",
-                topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
-            )
+        listener = create_listener(
+            handler,
+            task_bucket=self.app_handler.task_bucket,
+            owner_id="test",
+            topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
         )
+        self.hassette.bus_service.add_listener(listener, self.hassette.bus_service.build_registration(listener))
         return event
 
     async def run_change_event(
@@ -113,14 +112,13 @@ class TestApps:
             self.hassette.task_bucket.post_to_loop(event.set)
 
         event = asyncio.Event()
-        await self.hassette.bus_service.add_listener(
-            create_listener(
-                handler,
-                task_bucket=self.app_handler.task_bucket,
-                owner_id="test",
-                topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
-            )
+        listener = create_listener(
+            handler,
+            task_bucket=self.app_handler.task_bucket,
+            owner_id="test",
+            topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
         )
+        self.hassette.bus_service.add_listener(listener, self.hassette.bus_service.build_registration(listener))
 
         # Drain any pending APP_LOAD_COMPLETED from bootstrap_apps().
         # On Python 3.12, the BusService may not have dispatched this event yet.

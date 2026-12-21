@@ -17,17 +17,17 @@ class CatFeederApp(App[AppConfig]):
 
     # --8<-- [start:declare]
     async def on_initialize(self):
-        self.feed = await self.integration.add_button(
+        self.feed = self.integration.add_button(
             "feed_now",
             name="Feed now",
             on_press=self.on_feed,
         )
-        self.paused = await self.integration.add_switch(
+        self.paused = self.integration.add_switch(
             "paused",
             name="Paused",
             on_toggle=self.on_paused,
         )
-        self.last_fed = await self.integration.add_sensor(
+        self.last_fed = self.integration.add_sensor(
             "last_fed",
             name="Last fed",
             device_class="timestamp",
@@ -56,7 +56,7 @@ class PortionConfig(AppConfig):
 class PortionApp(App[PortionConfig]):
     async def on_initialize(self):
         # --8<-- [start:sensor]
-        self.portion = await self.integration.add_sensor(
+        self.portion = self.integration.add_sensor(
             "portion",
             name="Portion",
             unit="g",
@@ -67,7 +67,7 @@ class PortionApp(App[PortionConfig]):
         # --8<-- [end:sensor]
 
         # --8<-- [start:enum]
-        self.mode = await self.integration.add_sensor(
+        self.mode = self.integration.add_sensor(
             "mode",
             name="Mode",
             device_class="enum",
@@ -78,7 +78,7 @@ class PortionApp(App[PortionConfig]):
         # --8<-- [end:enum]
 
         # --8<-- [start:binary_sensor]
-        self.bowl_empty = await self.integration.add_binary_sensor(
+        self.bowl_empty = self.integration.add_binary_sensor(
             "bowl_empty",
             name="Bowl empty",
             device_class="problem",
@@ -87,7 +87,7 @@ class PortionApp(App[PortionConfig]):
         # --8<-- [end:binary_sensor]
 
         # --8<-- [start:category]
-        self.reset_feeder = await self.integration.add_button(
+        self.reset_feeder = self.integration.add_button(
             "reset_feeder",
             name="Reset feeder",
             on_press=self.on_reset_feeder,
@@ -96,7 +96,7 @@ class PortionApp(App[PortionConfig]):
         # --8<-- [end:category]
 
         # --8<-- [start:mode]
-        self.dispense_treat = await self.integration.add_button(
+        self.dispense_treat = self.integration.add_button(
             "dispense_treat",
             name="Dispense treat",
             on_press=self.on_dispense_treat,
@@ -105,7 +105,7 @@ class PortionApp(App[PortionConfig]):
         # --8<-- [end:mode]
 
         # --8<-- [start:icon]
-        self.last_fed = await self.integration.add_sensor(
+        self.last_fed = self.integration.add_sensor(
             "last_fed",
             name="Last fed",
             device_class="timestamp",
@@ -124,10 +124,10 @@ class PortionApp(App[PortionConfig]):
 
 class SpeakerVolumeApp(App[AppConfig]):
     async def on_initialize(self):
-        self.volume = await self.integration.add_sensor(
+        self.volume = self.integration.add_sensor(
             "kitchen_volume", name="Kitchen speaker volume", unit="%"
         )
-        await self.scheduler.run_every(self.poll, seconds=60, name="poll_speaker")
+        self.scheduler.run_every(self.poll, seconds=60, name="poll_speaker")
 
     # --8<-- [start:unavailable]
     async def poll(self):

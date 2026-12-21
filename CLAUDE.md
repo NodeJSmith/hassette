@@ -68,7 +68,7 @@ Type conversion registries: `STATE_REGISTRY` (HA entity types → model classes)
 
 Rules that bite everywhere:
 
-- Bus registration methods are `async` and must be awaited. `name=` is required on every DB-registered listener (omitting it raises `TypeError`; an empty string raises `ListenerNameRequiredError`); `wait_for` is the exception — its name is auto-generated.
+- Bus, scheduler and integration registration methods are plain calls, never awaited; `bus.wait_for` is the one awaited exception. `name=` is required on every DB-registered listener (omitting it raises `TypeError`; an empty string raises `ListenerNameRequiredError`); `wait_for`'s name is auto-generated.
 - Handlers get only the parameters their signature declares. Don't pad a handler with an unused `event: Event[Any]` just to match siblings.
 - One live `Hassette()` per process at a time. Process-global state assumes it; don't add concurrency guards for it.
 
@@ -101,8 +101,8 @@ class MyConfig(AppConfig):
 
 class MyApp(App[MyConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change("light.kitchen", handler=self.on_light_change, name="kitchen_light")
-        await self.scheduler.run_in(self.my_task, 5)
+        self.bus.on_state_change("light.kitchen", handler=self.on_light_change, name="kitchen_light")
+        self.scheduler.run_in(self.my_task, 5)
 
     async def on_light_change(self, event: RawStateChangeEvent):
         pass

@@ -64,7 +64,6 @@ from hassette.config.sources import (
 )
 from hassette.exceptions import ConfigError
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
-from hassette.types.enums import ForgottenAwaitBehavior
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX, AppDict, is_framework_key
 from hassette.utils.app_utils import clean_app
 
@@ -269,13 +268,6 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
 
     Set by ``hassette run --app <key>`` (repeat the flag or pass a comma-separated list).
     Honored in both dev and production mode."""
-
-    forgotten_await_behavior: ForgottenAwaitBehavior | None = Field(default=None)
-    """Global default for forgotten-await detection behavior.
-
-    When ``None`` (default), the effective behavior is ``"warn"``.  Per-app
-    ``AppConfig.forgotten_await_behavior`` overrides this when set.  Set to ``"ignore"``
-    to suppress warnings globally, or ``"error"`` to escalate via ``filterwarnings("error")``."""
 
     @property
     def locations(self) -> ConfigLocations:

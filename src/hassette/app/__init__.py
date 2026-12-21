@@ -4,7 +4,7 @@ This module provides clean access to the app framework for creating both async a
 applications with typed configuration.
 """
 
-from hassette.types.enums import BlockingIOBehavior, ForgottenAwaitBehavior
+from hassette.types.enums import BlockingIOBehavior
 
 from .app import App, AppSync
 from .app_config import AppConfig
@@ -14,5 +14,4 @@ __all__ = [
     "AppConfig",
     "AppSync",
     "BlockingIOBehavior",
-    "ForgottenAwaitBehavior",
 ]

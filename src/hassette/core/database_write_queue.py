@@ -1,8 +1,12 @@
 """A single-writer queue that serializes the writes to one SQLite file.
 
-``WriteQueue`` owns a bounded ``asyncio.Queue`` of write jobs and the one worker task that runs them in order.
+``WriteQueue`` owns a FIFO of write jobs and the one worker task that runs them in order.
 Each SQLite file a service writes gets its own instance: ``DatabaseService`` owns one for ``hassette.db``, and
 ``EntityStore`` owns one for ``hassette-state.db``, so a stall on either file never holds up the other.
+
+Jobs run in exactly the order they were placed. Awaited writes (``submit()``) and never-drop writes
+(``enqueue_never_drop()``) join the FIFO at the call even past its capacity, so no write can overtake one issued
+before it. The capacity bounds only fire-and-forget ``enqueue()``, which drops a write when the FIFO is full.
 
 The worker owns each job once it starts: a ``submit()`` caller that is cancelled mid-write doesn't cancel the write,
 so a job that commits and then updates memory always does both. ``submit()`` bounds the wait for a job to start, and
@@ -14,10 +18,10 @@ The worker loop, its exit logging and its detach step are module-level functions
 
 import asyncio
 import typing
+from collections import deque
 from collections.abc import Coroutine
 from typing import Any
 
-from hassette.core.pipeline_counters import PipelineCounter
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.resources.lifecycle import create_lifecycle_task
 from hassette.utils.service_utils import cancel_and_drain
@@ -28,14 +32,88 @@ if typing.TYPE_CHECKING:
     from hassette.resources.base import Resource
 
 WriteQueueItem = tuple[Coroutine[Any, Any, Any], "asyncio.Future[Any] | None"]
-"""A queued write: the job, and the future its ``submit()`` caller awaits (``None`` for ``enqueue()``)."""
+"""A queued write: the job, and the future its ``submit()`` caller awaits (``None`` for an unawaited write)."""
+
+
+class WriteFifo:
+    """The FIFO behind ``WriteQueue``: ``asyncio.Queue``'s consumer side, plus admission past capacity.
+
+    ``asyncio.Queue`` can only refuse or wait when full. Ordered writes must join at the call even past
+    ``maxsize``, so this owns its deque. One consumer (the worker) reads it.
+    """
+
+    def __init__(self, maxsize: int) -> None:
+        self.maxsize = maxsize
+        self.items: deque[WriteQueueItem] = deque()
+        self.unfinished = 0
+        self.not_empty = asyncio.Event()
+        self.all_done = asyncio.Event()
+        self.all_done.set()
+
+    def qsize(self) -> int:
+        """The number of items waiting, including any admitted past capacity."""
+        return len(self.items)
+
+    def full(self) -> bool:
+        """Whether the FIFO holds its capacity or more; only ``enqueue()`` drops on it."""
+        return len(self.items) >= self.maxsize
+
+    def put_nowait(self, item: WriteQueueItem) -> None:
+        """Append ``item`` unless the FIFO is at capacity.
+
+        Raises:
+            asyncio.QueueFull: The FIFO holds ``maxsize`` items or more.
+        """
+        if self.full():
+            raise asyncio.QueueFull
+        self.put_past_capacity(item)
+
+    def put_past_capacity(self, item: WriteQueueItem) -> None:
+        """Append ``item`` whatever the FIFO's length.
+
+        ``enqueue_never_drop()`` uses it, so a registration write is never dropped.
+        """
+        self.items.append(item)
+        self.unfinished += 1
+        self.all_done.clear()
+        self.not_empty.set()
+
+    async def get(self) -> WriteQueueItem:
+        """Wait for and pop the oldest item."""
+        while not self.items:
+            self.not_empty.clear()
+            await self.not_empty.wait()
+        return self.items.popleft()
+
+    def get_nowait(self) -> WriteQueueItem:
+        """Pop the oldest item.
+
+        Raises:
+            asyncio.QueueEmpty: The FIFO is empty.
+        """
+        if not self.items:
+            raise asyncio.QueueEmpty
+        return self.items.popleft()
+
+    def task_done(self) -> None:
+        """Mark one popped item finished; ``join()`` returns once every item put has been marked."""
+        if self.unfinished <= 0:
+            raise ValueError("task_done() called too many times")
+        self.unfinished -= 1
+        if self.unfinished == 0:
+            self.all_done.set()
+
+    async def join(self) -> None:
+        """Wait until every item put has been marked done with ``task_done()``."""
+        await self.all_done.wait()
 
 
 class WriteQueue:
-    """Serializes one SQLite file's writes through a bounded queue and a single worker task.
+    """Serializes one SQLite file's writes through one FIFO and a single worker task.
 
     The queue's settings come from ``DatabaseConfig``: ``write_submit_timeout_seconds`` bounds ``submit()``'s
-    wait to start, read on each call so a config reload applies, and ``start()`` takes the queue's capacity.
+    wait to start, read on each call so a config reload applies, and ``start()`` takes the capacity that bounds
+    fire-and-forget ``enqueue()``.
     """
 
     owner: "Resource"
@@ -45,8 +123,8 @@ class WriteQueue:
     label: str
     """Names the queue's owner in ``WriteQueueUnavailableError`` messages, as in ``"DatabaseService.submit()"``."""
 
-    queue: "asyncio.Queue[WriteQueueItem] | None"
-    """Bounded queue of pending jobs. ``None`` before ``start()`` and after a teardown detaches it."""
+    queue: "WriteFifo | None"
+    """Pending jobs. ``None`` before ``start()`` and after a teardown detaches it."""
 
     worker: "asyncio.Task[None] | None"
     """The task that runs the queued jobs in order."""
@@ -64,9 +142,6 @@ class WriteQueue:
     through ``record_progress()``. Never reset, so a reader compares two readings to tell a busy worker from a stuck
     one."""
 
-    waiting_submits: int
-    """``submit()`` callers currently suspended waiting for queue capacity; ``enqueue()`` yields to them."""
-
     def __init__(self, owner: "Resource", label: str) -> None:
         self.owner = owner
         self.label = label
@@ -75,7 +150,6 @@ class WriteQueue:
         self.detached = False
         self.executing_future = None
         self.progress_count = 0
-        self.waiting_submits = 0
 
     @property
     def logger(self) -> "logging.Logger":
@@ -95,7 +169,7 @@ class WriteQueue:
         task-cancel stage could kill the worker before the owner drains the queue. The owner stops it instead,
         through ``close()`` or ``force_close()``.
         """
-        queue: asyncio.Queue[WriteQueueItem] = asyncio.Queue(maxsize=maxsize)
+        queue = WriteFifo(maxsize)
         self.queue = queue
         self.worker = create_lifecycle_task(
             run_write_queue_worker(self, queue), name=f"write_worker:{self.owner.unique_name}"
@@ -128,7 +202,7 @@ class WriteQueue:
             self.worker.cancel()
         self.close_remaining_items(detach_write_queue(self))
 
-    async def drain(self, queue: "asyncio.Queue[WriteQueueItem]", timeout: float) -> None:
+    async def drain(self, queue: "WriteFifo", timeout: float) -> None:
         """Wait for already-queued jobs to finish, bounded by ``timeout``.
 
         A dead worker (nobody left to call task_done()) or a wedged one (stuck mid-write) never lets
@@ -154,7 +228,7 @@ class WriteQueue:
                 extra={"queue": self.label, "abandoned_writes": queue.qsize()},
             )
 
-    def close_remaining_items(self, queue: "asyncio.Queue[WriteQueueItem] | None") -> None:
+    def close_remaining_items(self, queue: "WriteFifo | None") -> None:
         """Close any jobs left on ``queue`` without running them, and cancel their futures.
 
         Called during shutdown to prevent unawaited-coroutine warnings from GC.
@@ -178,15 +252,13 @@ class WriteQueue:
     async def submit(self, coro: Coroutine[Any, Any, Any]) -> Any:
         """Submit a coroutine for serialized execution and await its result.
 
-        The coroutine is placed on the queue and run by the single worker. The caller is suspended until the
-        coroutine completes.
+        The coroutine joins the FIFO at the call, past its capacity if need be, so it runs after every write issued
+        before it and before every write issued after it. The caller is suspended until the coroutine completes.
 
-        One ``DatabaseConfig.write_submit_timeout_seconds`` deadline bounds the entire wait to start: waiting for
-        queue capacity and waiting for the worker to dequeue and start the job both draw from it. If it expires
-        first, the job is withdrawn (or, if it never fit on the queue, simply closed) and ``TimeoutError`` is
-        raised, so the caller may safely retry it. Once the worker has started the job it is awaited to completion,
-        because it may commit; a caller that must also bound a wedged in-progress job (see
-        ``DatabaseService.update_heartbeat()``) wraps this call in its own timeout.
+        ``DatabaseConfig.write_submit_timeout_seconds`` bounds the wait for the worker to start the job. If it expires
+        first, the job is withdrawn and ``TimeoutError`` is raised, so the caller may safely retry it. Once the worker
+        has started the job it is awaited to completion, because it may commit; a caller that must also bound a wedged
+        in-progress job (see ``DatabaseService.update_heartbeat()``) wraps this call in its own timeout.
 
         Args:
             coro: The coroutine to execute.
@@ -199,47 +271,17 @@ class WriteQueue:
             TimeoutError: The job never started before the timeout expired.
             Exception: Whatever exception the coroutine raises.
         """
-        if (queue := self.queue) is None:  # captured once -- enqueue() has no await, needs no capture
+        queue = self.queue
+        if queue is None:
             coro.close()
             raise build_queue_unavailable_error(self, "submit")
-        worker = self.worker  # the worker that reads `queue`; a restart replaces self.worker, not this one
         timeout = self.owner.hassette.config.database.write_submit_timeout_seconds
-        # Shared deadline: the queue.put() below and the worker-start wait further down both
-        # draw from it, so together they never exceed one write_submit_timeout_seconds wait.
-        deadline = asyncio.get_running_loop().time() + timeout
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        # Counted for the whole put so enqueue() can't take the slot the worker frees for this
-        # caller: asyncio wakes a waiting putter on a later loop tick, and a put_nowait() that
-        # runs first would otherwise win the slot every time under a fire-and-forget storm.
-        self.waiting_submits += 1
-        try:
-            # asyncio.timeout, not wait_for: the session finalize submits after the root's task-cancel
-            # stage (see "No implicit task creation at exit" in .claude/rules/resource-lifecycle.md)
-            async with asyncio.timeout(timeout):
-                await queue.put((coro, future))
-        except TimeoutError:
-            coro.close()
-            future.cancel()
-            raise TimeoutError(f"{self.label} write queue full after {timeout}s — never enqueued") from None
-        except BaseException:
-            coro.close()
-            future.cancel()
-            raise
-        finally:
-            self.waiting_submits -= 1
-        if self.queue is not queue and (worker is None or worker.done() or worker.cancelling()):
-            # A teardown detached the queue while this caller waited for capacity, and no worker is left to run the
-            # job. (A worker still draining a graceful close() runs it like any queued job.) Cancelling the future
-            # first makes a worker that hasn't exited yet skip it; no await since put() returned, so it can't have
-            # started it.
-            future.cancel()
-            coro.close()
-            raise build_queue_unavailable_error(self, "submit")
-        remaining = max(0.0, deadline - asyncio.get_running_loop().time())
+        queue.put_past_capacity((coro, future))
         try:
             # asyncio.wait, unlike wait_for, never cancels the future on timeout, so a write that
             # has already started is left running for the await below.
-            await asyncio.wait((future,), timeout=remaining)
+            await asyncio.wait((future,), timeout=timeout)
         except asyncio.CancelledError:
             future.cancel()
             raise
@@ -253,37 +295,40 @@ class WriteQueue:
             raise TimeoutError(f"{self.label} write still queued after {timeout}s — withdrawn without running")
         return await future
 
+    def enqueue_never_drop(self, coro: Coroutine[Any, Any, Any]) -> None:
+        """Place a coroutine on the FIFO at the call, past its capacity if need be, without awaiting it.
+
+        For writes whose loss would corrupt the file's meaning, such as a registration row its executions point
+        at. The write keeps its place in issue order. An exception it raises goes to ``hassette.report_failure``.
+        It is lost only if ``close()`` abandons it at shutdown.
+
+        Raises:
+            WriteQueueUnavailableError: The queue isn't started, or a teardown detached it.
+        """
+        if self.queue is None:
+            coro.close()
+            raise build_queue_unavailable_error(self, "enqueue_never_drop")
+        self.queue.put_past_capacity((coro, None))
+
     def enqueue(self, coro: Coroutine[Any, Any, Any]) -> bool:
         """Submit a coroutine for fire-and-forget execution.
 
-        Returns immediately. The coroutine is placed on the queue and run by the single worker. Any exception is
-        logged; the worker continues with later jobs.
-
-        While any ``submit()`` caller is waiting for queue capacity, the job is dropped and counted under
-        ``PipelineCounter.DB_WRITE_QUEUE_YIELDED_TO_SUBMIT`` instead, so an awaited write always gets the next free
-        slot.
+        Returns immediately. The coroutine is placed on the queue and run by the single worker. An exception it
+        raises goes to ``hassette.report_failure``; the worker continues with later jobs. When the FIFO already
+        holds its capacity (including writes admitted past it), the job is dropped.
 
         Args:
             coro: The coroutine to execute.
 
         Returns:
-            True if enqueued successfully, False if dropped due to a full queue or a waiting ``submit()``.
+            True if enqueued successfully, False if dropped due to a full queue.
 
         Raises:
             WriteQueueUnavailableError: The queue isn't started, or a teardown detached it.
         """
-        if self.queue is None:  # sync method, no await point -- see submit()'s capture-once comment
+        if self.queue is None:
             coro.close()
             raise build_queue_unavailable_error(self, "enqueue")
-        if self.waiting_submits > 0:
-            coro.close()
-            self.owner.hassette.pipeline_counters.increment(PipelineCounter.DB_WRITE_QUEUE_YIELDED_TO_SUBMIT)
-            # DEBUG, not ERROR like the full-queue drop: these drops come in storms, and an ERROR
-            # record would itself be persisted through this queue. The counter is the signal.
-            self.logger.debug(
-                "Dropping fire-and-forget DB write while %d submit() caller(s) wait", self.waiting_submits
-            )
-            return False
         try:
             self.queue.put_nowait((coro, None))
         except asyncio.QueueFull:
@@ -296,7 +341,7 @@ class WriteQueue:
         return True
 
 
-async def run_write_queue_worker(write_queue: WriteQueue, queue: "asyncio.Queue[WriteQueueItem]") -> None:
+async def run_write_queue_worker(write_queue: WriteQueue, queue: "WriteFifo") -> None:
     """Run the jobs on ``queue`` one at a time, in order.
 
     ``queue`` is passed in rather than read from ``write_queue.queue``: a ``close()`` before the worker's first step
@@ -357,8 +402,8 @@ def report_worker_exit(write_queue: WriteQueue, task: "asyncio.Task[None]") -> N
         owner.hassette.report_failure(owner, exc, note=f"the DB write worker for {owner.unique_name} exited")
 
 
-def detach_write_queue(write_queue: WriteQueue) -> "asyncio.Queue[WriteQueueItem] | None":
-    """Take the queue away so ``submit()``/``enqueue()`` start rejecting, and return it.
+def detach_write_queue(write_queue: WriteQueue) -> "WriteFifo | None":
+    """Take the queue away so ``submit()``/``enqueue()``/``enqueue_never_drop()`` start rejecting, and return it.
 
     Both teardown paths (``close()``, ``force_close()``) go through here so the detach and the ``detached`` flag
     that records it can never drift apart — see ``build_queue_unavailable_error()`` for what that flag buys. The

@@ -69,7 +69,7 @@ async def test_fire_event_received_by_bus(ha_container: str, tmp_path) -> None:
         captured, capture = make_event_collector(AnyEvent)
 
         # Custom HA events are dispatched on topic "hass.event.<event_type>"
-        await bus.on(topic="hass.event.custom_test_event", handler=capture, name="custom_test_event")
+        bus.on(topic="hass.event.custom_test_event", handler=capture, name="custom_test_event")
 
         await hassette.api.fire_event("custom_test_event", {"key": "value"})
 

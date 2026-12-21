@@ -23,7 +23,7 @@ class ManualJobApp(App[ManualJobConfig]):
 
     async def on_initialize(self) -> None:
         cfg = self.app_config
-        await self.scheduler.run_daily(
+        self.scheduler.run_daily(
             self.light_status_report,
             at=f"{cfg.report_hour:02d}:{cfg.report_minute:02d}",
             name="light_status_report",

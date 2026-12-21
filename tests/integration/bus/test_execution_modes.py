@@ -39,7 +39,7 @@ async def test_single_runs_once_and_suppresses_refire(
 
     handler, record = make_gated_handler()
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="single_mode", mode="single")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="single_mode", mode="single")
 
     await fire(harness, "0", "1")  # starts handler #1, which blocks on the gate
     await wait_for(lambda: record.started == 1)  # ensure #1 is running before the re-fire
@@ -63,7 +63,7 @@ async def test_restart_cancels_first_and_runs_second(
 
     handler, record = make_gated_handler()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="restart_mode", mode="restart")
+    bus.on_state_change(ENTITY, handler=handler, name="restart_mode", mode="restart")
 
     await fire(harness, "0", "1")  # starts #1, blocks
     await wait_for(lambda: record.started == 1)
@@ -99,7 +99,7 @@ async def test_queued_runs_all_in_order(
             return
         order.append(value)
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="queued_mode", mode="queued")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="queued_mode", mode="queued")
 
     await fire(harness, "v0", "a")  # starts and blocks
     await first_started.wait()
@@ -143,7 +143,7 @@ async def test_await_dispatch_idle_blocks_until_queued_handlers_run(
         await release_second.wait()  # hold the queued (second) invocation open
         completed.append(value)
 
-    await bus.on_state_change(ENTITY, handler=handler, name="queued_idle_gate", mode="queued")
+    bus.on_state_change(ENTITY, handler=handler, name="queued_idle_gate", mode="queued")
 
     await fire(harness, "v0", "a")  # starts and blocks
     await first_started.wait()
@@ -184,7 +184,7 @@ async def test_queued_cap_drops_newest(
             return
         completed.append(value)
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="queued_cap_mode", mode="queued")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="queued_cap_mode", mode="queued")
 
     await fire(harness, "v0", "running")  # starts and blocks
     await first_started.wait()
@@ -218,7 +218,7 @@ async def test_parallel_runs_concurrently(
 
     handler, record = make_gated_concurrency_handler()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="parallel_mode", mode="parallel")
+    bus.on_state_change(ENTITY, handler=handler, name="parallel_mode", mode="parallel")
 
     await fire(harness, "0", "1")
     await fire(harness, "1", "2")
@@ -242,7 +242,7 @@ async def test_invalid_mode_raises_at_registration(
         pass
 
     with pytest.raises(ValueError, match="Invalid execution mode"):
-        await bus.on_state_change(ENTITY, handler=handler, name="bad_mode", mode="nonsense")
+        bus.on_state_change(ENTITY, handler=handler, name="bad_mode", mode="nonsense")
 
 
 async def test_cancelling_queued_listener_releases_pending(
@@ -260,7 +260,7 @@ async def test_cancelling_queued_listener_releases_pending(
             first_started.set()
             await release_first.wait()
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="queued_release", mode="queued")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="queued_release", mode="queued")
 
     await fire(harness, "v0", "a")  # starts and blocks
     await first_started.wait()
@@ -279,7 +279,7 @@ async def test_cancelling_queued_listener_releases_pending(
     assert guard.current_task is None
 
     # Unblocking the (now cancelled) first invocation must not start the dropped queued factories.
-    # release_guard() must resolve the parked completion futures for the dropped queued triggers, so
+    # The release must resolve the parked completion futures for the dropped queued triggers, so
     # await_dispatch_idle() returns instead of hanging on outer dispatch tasks that never run.
     release_first.set()
     await harness.bus_service.await_dispatch_idle()
@@ -295,7 +295,7 @@ async def test_debounce_with_single_composes(
 
     handler, record = make_gated_handler()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="debounce_single", mode="single", debounce=DURATION)
+    bus.on_state_change(ENTITY, handler=handler, name="debounce_single", mode="single", debounce=DURATION)
 
     # Three rapid fires collapse to one debounced start. The single guard then governs overlap of
     # whatever started — here exactly one invocation begins after the quiet window.
@@ -323,7 +323,7 @@ async def test_once_with_non_single_mode_fires_at_most_once(
         nonlocal started
         started += 1
 
-    await bus.on_state_change(ENTITY, handler=handler, name="once_parallel", mode="parallel", once=True)
+    bus.on_state_change(ENTITY, handler=handler, name="once_parallel", mode="parallel", once=True)
 
     await fire(harness, "0", "1")
     await harness.bus_service.await_dispatch_idle()
@@ -343,7 +343,7 @@ async def test_duration_hold_with_single_guards_at_expiry(
 
     handler, record = make_gated_handler()
 
-    await bus.on_state_change(
+    bus.on_state_change(
         ENTITY,
         handler=handler,
         name="duration_single",
@@ -386,7 +386,7 @@ async def test_framework_tier_listener_processes_concurrent_events(
     handler, record = make_gated_concurrency_handler()
 
     try:
-        sub = await bus.on_state_change(ENTITY, handler=handler, name="framework_concurrent")
+        sub = bus.on_state_change(ENTITY, handler=handler, name="framework_concurrent")
         # No explicit mode → framework tier resolves to parallel.
         assert sub.listener.options.mode.value == "parallel"
 

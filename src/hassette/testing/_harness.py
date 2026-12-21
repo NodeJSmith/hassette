@@ -15,10 +15,12 @@ from hassette.clock import Clock
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.failure_report import FailureSinkT, describe_exception
 from hassette.testing._harness_resources import HarnessCommandExecutor, HarnessHassette
-from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors
+from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors, wait_tasks
 from hassette.testing._reset import reset_app_handler, reset_error_handlers, reset_integration, reset_state_proxy
 from hassette.testing._server import SimpleTestServer
+from hassette.testing._simulation import DEFAULT_SIMULATE_TIMEOUT
 from hassette.testing._time_control import ManualClock, advance_seconds
+from hassette.testing.exceptions import DrainTimeout
 
 if typing.TYPE_CHECKING:
     from hassette.api import Api
@@ -193,9 +195,37 @@ class HassetteHarness:
         await reset_state_proxy(self.state_proxy)
         self.bus.remove_all_listeners()
         reset_error_handlers(self.bus, self.scheduler)
-        await self.scheduler.remove_all_jobs()
-        if self.api_mock is not None:
-            self.api_mock.reset()
+        self.scheduler.remove_all_jobs()
+        try:
+            # Cancelled callbacks finish unwinding against the API mock's current expectations.
+            await self._wait_cancelled_runs()
+        finally:
+            if self.api_mock is not None:
+                self.api_mock.reset()
+
+    async def _wait_cancelled_runs(self, timeout: float = DEFAULT_SIMULATE_TIMEOUT) -> None:
+        """Wait for the runs that removing listeners and jobs cancelled to finish unwinding.
+
+        Removal cancels an in-flight guarded run without waiting for it. Guarded runs live in the owning bus's
+        and scheduler's task buckets, so their cleanup would otherwise run during the next test. Only tasks
+        being cancelled are waited on: removal can't cancel a ``parallel`` run, so one still in flight is left
+        running rather than waited on, as is a run that called ``uncancel()`` and kept going.
+
+        Raises:
+            DrainTimeout: A cancelled run is still unwinding after ``timeout`` seconds.
+        """
+        deadline = asyncio.get_running_loop().time() + timeout
+        # The task list is passed, never bound here, so a DrainTimeout traceback can't keep a failed task alive.
+        if not await wait_tasks(self._cancelling_runs(), deadline):
+            names = [t.get_name() for t in self._cancelling_runs()]
+            raise DrainTimeout(
+                f"harness reset: cancelled runs did not finish unwinding within {timeout}s; pending task names: {names}"
+            )
+
+    def _cancelling_runs(self) -> "list[asyncio.Task[Any]]":
+        """Return the bus's and scheduler's pending tasks that have a cancellation in progress."""
+        buckets = (self.bus.task_bucket, self.scheduler.task_bucket)
+        return [t for b in buckets for t in b.pending_tasks() if t.cancelling()]
 
     def _require_manual_clock(self) -> ManualClock:
         """Return the harness clock as a ``ManualClock``.

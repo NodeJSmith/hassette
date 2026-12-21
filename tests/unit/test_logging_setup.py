@@ -321,7 +321,7 @@ class TestNoisyLibrarySuppression:
 class TestCapturedWarningsRoutedToPipeline:
     """logging.captureWarnings(True) sends records to a 'py.warnings' logger — enable_basic_logging
     must wire that logger to the same handler as 'hassette', or captured warnings (e.g.
-    HassetteForgottenAwaitWarning) reach a handler-less logger and are silently dropped (issue #1816).
+    a never-awaited coroutine's RuntimeWarning) reach a handler-less logger and are silently dropped (issue #1816).
     """
 
     def test_py_warnings_logger_configured_like_hassette_logger(self) -> None:

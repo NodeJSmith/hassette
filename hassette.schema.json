@@ -187,18 +187,6 @@
           },
           "title": "Only Apps",
           "type": "array"
-        },
-        "forgotten_await_behavior": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ForgottenAwaitBehavior"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Global default for forgotten-await detection behavior.\n\nWhen ``None`` (default), the effective behavior is ``\"warn\"``.  Per-app\n``AppConfig.forgotten_await_behavior`` overrides this when set.  Set to ``\"ignore\"``\nto suppress warnings globally, or ``\"error\"`` to escalate via ``filterwarnings(\"error\")``."
         }
       },
       "type": "object"
@@ -551,16 +539,6 @@
       },
       "title": "FileWatcherConfig",
       "type": "object"
-    },
-    "ForgottenAwaitBehavior": {
-      "description": "Controls what happens when a protected method is called without ``await``.",
-      "enum": [
-        "ignore",
-        "warn",
-        "error"
-      ],
-      "title": "ForgottenAwaitBehavior",
-      "type": "string"
     },
     "LifecycleConfig": {
       "description": "Startup, shutdown, and per-operation timeout settings for the resource lifecycle.",

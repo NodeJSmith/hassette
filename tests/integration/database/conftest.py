@@ -1,16 +1,16 @@
 """Shared fixtures for the real-SQLite DatabaseService integration tests."""
 
-import asyncio
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import aiosqlite
 import pytest
 
 from hassette.core.database_service import DatabaseService
+from hassette.core.database_write_queue import WriteFifo
 from tests.support.helpers import (
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
     DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
@@ -91,7 +91,7 @@ async def seed_app_executions(db: aiosqlite.Connection, session_id: int, *, age_
     await db.commit()
 
 
-def write_queue(service: DatabaseService) -> asyncio.Queue[Any]:
+def write_queue(service: DatabaseService) -> WriteFifo:
     """Return the service's write queue, failing the test if it has not been initialized."""
     queue = service.write_queue.queue
     assert queue is not None, "write queue is not initialized"

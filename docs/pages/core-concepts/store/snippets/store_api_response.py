@@ -11,7 +11,7 @@ class WeatherEntry(BaseModel):
 
 class WeatherApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.update_weather, seconds=60, name="weather_poll"
         )
 

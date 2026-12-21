@@ -4,6 +4,7 @@ import ast
 import textwrap
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TypeGuard
 
 from hassette_codegen.sync_facade.ast_utils import (
     desync_docstring,
@@ -261,13 +262,13 @@ from typing import Any, Literal
 from whenever import ZonedDateTime
 
 from hassette.resources.base import Resource
-from hassette.scheduler.classes import Job
 from hassette.types.types import IfExistsPolicy
 
 if typing.TYPE_CHECKING:
     from collections.abc import Sequence
 
     from hassette import Scheduler
+    from hassette.scheduler.classes import Job
     from hassette.types import JobCallable
     from hassette.types.types import SchedulerErrorHandlerType, SchedulerPredicate
     from hassette_wire import ExecutionMode
@@ -306,7 +307,6 @@ from typing import Any
 
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
-from hassette.scheduler.classes import Job
 from hassette.scheduler.sync_convenience import SchedulerSyncConvenience
 from hassette.types.types import IfExistsPolicy
 from hassette_wire import LogLevel
@@ -315,6 +315,7 @@ if typing.TYPE_CHECKING:
     from collections.abc import Sequence
 
     from hassette import Hassette, Scheduler
+    from hassette.scheduler.classes import Job
     from hassette.types import JobCallable, TriggerProtocol
     from hassette.types.types import SchedulerErrorHandlerType, SchedulerPredicate
     from hassette_wire import ExecutionMode
@@ -447,6 +448,21 @@ _WAIT_FOR_SYNC_TIMEOUT_WARNING = (
 )
 
 
+def format_doc_block(func: ast.FunctionDef | ast.AsyncFunctionDef, appendix: str | None = None) -> str:
+    """Return the generated method's docstring block: the de-asynced source docstring plus ``appendix``, if any.
+
+    A method with no docstring gets a bare newline, so the body starts on the next line.
+    """
+    doc = ast.get_docstring(func)
+    if not doc:
+        return "\n"
+    doc = desync_docstring(doc)
+    if appendix:
+        doc += "\n\n" + appendix
+    doc_str = textwrap.indent('"""' + doc + '"""', " " * 8)
+    return f"\n{doc_str}\n\n"
+
+
 def gen_wrapper(
     func: ast.FunctionDef | ast.AsyncFunctionDef,
     wrapped_attr: str = "_api",
@@ -462,21 +478,12 @@ def gen_wrapper(
     sig, call = format_signature_and_call(func)
     name = func.name
     returns = format_return_annotation(func)
-
-    doc = ast.get_docstring(func)
-    if doc:
-        doc = desync_docstring(doc)
-        if name == _WAIT_FOR_METHOD_NAME:
-            # A blocked async wait costs nothing (a suspended coroutine); a blocked sync wait
-            # pins one of SyncExecutor's small, fixed pool of worker threads, with no
-            # Task.cancel()-equivalent way to interrupt it. Only the sync facade can reach this
-            # failure mode, so the warning belongs here, not on the async docstring it's copied
-            # from — see Finding 7, design/specs/112-wait-for-bus/design.md.
-            doc += "\n\n" + _WAIT_FOR_SYNC_TIMEOUT_WARNING
-        doc_str = textwrap.indent('"""' + doc + '"""', " " * 8)
-        doc_block = f"\n{doc_str}\n\n"
-    else:
-        doc_block = "\n"
+    # A blocked async wait costs nothing (a suspended coroutine); a blocked sync wait
+    # pins one of SyncExecutor's small, fixed pool of worker threads, with no
+    # Task.cancel()-equivalent way to interrupt it. Only the sync facade can reach this
+    # failure mode, so the warning belongs here, not on the async docstring it's copied
+    # from — see Finding 7, design/specs/112-wait-for-bus/design.md.
+    doc_block = format_doc_block(func, _WAIT_FOR_SYNC_TIMEOUT_WARNING if name == _WAIT_FOR_METHOD_NAME else None)
 
     suppress = (
         "  # pyright: ignore[reportCallIssue, reportArgumentType]"
@@ -503,19 +510,39 @@ def gen_wrapper(
     return body
 
 
+def gen_loop_call(func: ast.FunctionDef, wrapped_attr: str) -> str:
+    """Emit a sync method that runs a loop-affine sync method of ``self.<wrapped_attr>`` on the event loop.
+
+    Registration methods are synchronous but must run on the loop thread, so the facade hops there with
+    ``task_bucket.run_callback_sync`` rather than calling them from the worker thread.
+    """
+    sig, call = format_signature_and_call(func)
+    name = func.name
+    returns = format_return_annotation(func)
+    doc_block = format_doc_block(func)
+
+    return (
+        f"    def {name}({sig}){returns}:{doc_block}"
+        f"        return self.task_bucket.run_callback_sync(lambda: self.{wrapped_attr}.{name}({call}))\n"
+    )
+
+
+def is_loop_affine(node: ast.stmt, loop_returns: frozenset[str]) -> TypeGuard[ast.FunctionDef]:
+    """Whether ``node`` is a public sync method returning one of ``loop_returns`` (a registration method)."""
+    if not isinstance(node, ast.FunctionDef) or node.returns is None or not is_delegatable(node):
+        return False
+    returns = node.returns
+    if isinstance(returns, ast.Constant) and isinstance(returns.value, str):
+        return returns.value in loop_returns
+    return ast.unparse(returns) in loop_returns
+
+
 def gen_delegate(func: ast.FunctionDef, wrapped_attr: str) -> str:
     """Emit a sync delegate method that passes through to ``self.<wrapped_attr>``."""
     sig, call = format_signature_and_call(func)
     name = func.name
     returns = format_return_annotation(func)
-
-    doc = ast.get_docstring(func)
-    if doc:
-        doc = desync_docstring(doc)
-        doc_str = textwrap.indent('"""' + doc + '"""', " " * 8)
-        doc_block = f"\n{doc_str}\n\n"
-    else:
-        doc_block = "\n"
+    doc_block = format_doc_block(func)
 
     body = f"    def {name}({sig}){returns}:{doc_block}        return self.{wrapped_attr}.{name}({call})\n"
     return body
@@ -553,6 +580,7 @@ def _generate_facade(
     class_header: str,
     wrapped_attr: str,
     keep: Callable[[str], bool] | None = None,
+    loop_returns: frozenset[str] | None = None,
 ) -> str:
     """Generate a synchronous facade from one or more ``(source_path, class_name)`` sources.
 
@@ -567,6 +595,10 @@ def _generate_facade(
 
     ``keep`` filters which method names are emitted, so one source class can be split across
     two generated modules (see ``BUS_EVENT_SHORTCUTS``). It defaults to emitting everything.
+
+    A public sync method whose return annotation names one of ``loop_returns`` (a registration method, such as
+    one returning ``Subscription``) is run on the loop through ``task_bucket.run_callback_sync``; every other
+    public sync method is a plain passthrough.
     """
     body: list[ast.stmt] = []
     for source_path, class_name in sources:
@@ -588,13 +620,22 @@ def _generate_facade(
 
     if keep is None:
         keep = _keep_all
+    if loop_returns is None:
+        loop_returns = frozenset()
 
     wrappers = [
         gen_wrapper(node, wrapped_attr, overloaded_names) for node in body if is_wrappable(node) and keep(node.name)
     ]
-    delegates = [gen_delegate(node, wrapped_attr) for node in body if is_delegatable(node) and keep(node.name)]
+    loop_calls = [
+        gen_loop_call(node, wrapped_attr) for node in body if is_loop_affine(node, loop_returns) and keep(node.name)
+    ]
+    delegates = [
+        gen_delegate(node, wrapped_attr)
+        for node in body
+        if is_delegatable(node) and not is_loop_affine(node, loop_returns) and keep(node.name)
+    ]
 
-    return header + class_header + "\n".join(wrappers + delegates)
+    return header + class_header + "\n".join(wrappers + loop_calls + delegates)
 
 
 def api_sources(api_path: Path) -> list[tuple[Path, str]]:
@@ -633,6 +674,7 @@ def generate_sync_bus(bus_path: Path) -> str:
         class_header=BUS_CLASS_HEADER,
         wrapped_attr="_bus",
         keep=lambda name: name not in BUS_EVENT_SHORTCUTS,
+        loop_returns=frozenset({"Subscription"}),
     )
 
 
@@ -650,6 +692,7 @@ def generate_sync_bus_events(bus_path: Path) -> str:
         class_header=BUS_EVENT_SHORTCUTS_CLASS_HEADER,
         wrapped_attr="_bus",
         keep=BUS_EVENT_SHORTCUTS.__contains__,
+        loop_returns=frozenset({"Subscription"}),
     )
 
 
@@ -661,6 +704,7 @@ def generate_sync_scheduler(scheduler_path: Path) -> str:
         class_header=SCHEDULER_CLASS_HEADER,
         wrapped_attr="_scheduler",
         keep=lambda name: name not in SCHEDULER_CONVENIENCE_METHODS,
+        loop_returns=frozenset({"Job"}),
     )
 
 
@@ -678,4 +722,5 @@ def generate_sync_scheduler_convenience(scheduler_path: Path) -> str:
         class_header=SCHEDULER_CONVENIENCE_CLASS_HEADER,
         wrapped_attr="_scheduler",
         keep=SCHEDULER_CONVENIENCE_METHODS.__contains__,
+        loop_returns=frozenset({"Job"}),
     )

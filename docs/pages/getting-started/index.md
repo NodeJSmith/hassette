@@ -34,7 +34,7 @@ Replace the token value with the one you created in step 2. Update `HASSETTE__BA
 
 ## 4. Create your first app
 
-Your app methods use `async def`, and calls to Hassette services need `await` in front of them. The rule: write `async def` for all your app methods, and add `await` before any call to `self.bus`, `self.scheduler`, or `self.api`. Regular calls like `self.logger.info()` do not need `await`. That covers everything in this guide.
+Your app methods use `async def`, and calls to Hassette services need `await` in front of them. The rule: write `async def` for all your app methods, and add `await` before any call to `self.api`. Registering a listener or a job (`self.bus.on_*`, `self.scheduler.run_*`) is a plain call with no `await`. Regular calls like `self.logger.info()` do not need `await`. That covers everything in this guide.
 
 ```python
 --8<-- "pages/getting-started/snippets/first_app.py"

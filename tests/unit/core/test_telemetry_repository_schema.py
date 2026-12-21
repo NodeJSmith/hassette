@@ -27,6 +27,7 @@ from tests.support.factories import (
     make_job_registration,
     make_listener_registration,
 )
+from tests.support.registration_rows import register_job_row, register_listener_row
 
 
 # dup-ignore-start: pytest test function signature — Python has no way to share a function
@@ -38,7 +39,7 @@ async def test_persist_execution_batch_inserts_handler_records(
 ) -> None:
     """persist_execution_batch() inserts handler ExecutionRecords into the executions table."""
     # dup-ignore-end
-    listener_id = await telemetry_repo.register_listener(make_listener_registration())
+    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
 
     now = time.time()
     records = [
@@ -79,7 +80,7 @@ async def test_persist_execution_batch_inserts_job_records(
 ) -> None:
     """persist_execution_batch() inserts job ExecutionRecords into the executions table."""
     # dup-ignore-end
-    job_id = await telemetry_repo.register_job(make_job_registration())
+    job_id = await register_job_row(telemetry_repo, make_job_registration())
 
     now = time.time()
     records = [
@@ -133,8 +134,8 @@ async def test_persist_execution_batch_unified(
 ) -> None:
     """persist_execution_batch() inserts ExecutionRecord rows into executions with correct kind."""
     # dup-ignore-end
-    listener_id = await telemetry_repo.register_listener(make_listener_registration())
-    job_id = await telemetry_repo.register_job(make_job_registration())
+    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
+    job_id = await register_job_row(telemetry_repo, make_job_registration())
 
     now = time.time()
     records = [

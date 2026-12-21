@@ -7,7 +7,7 @@ class SensorAppConfig(AppConfig):
 
 class SensorApp(App[SensorAppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.outdoor_temperature",
             handler=self.on_reading,
             name="outdoor_temp_reading",

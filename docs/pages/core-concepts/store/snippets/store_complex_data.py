@@ -19,7 +19,7 @@ class EnergyTrackerApp(App[AppConfig]):
         stored = await self.store.get("energy_stats", type=EnergyStats)
         self.stats = stored or EnergyStats(0.0, 0.0, self.now())
 
-        await self.scheduler.run_hourly(self.update_stats, name="update_stats")
+        self.scheduler.run_hourly(self.update_stats, name="update_stats")
 
     async def update_stats(self):
         current_usage = await self.get_current_usage()

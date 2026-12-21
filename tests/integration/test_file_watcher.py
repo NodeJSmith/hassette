@@ -26,7 +26,7 @@ async def test_event_emitted_on_file_change(hassette_with_file_watcher: "Hassett
         hassette_with_file_watcher.task_bucket.post_to_loop(file_event_received.set)
         assert event.topic == Topic.HASSETTE_EVENT_FILE_WATCHER, f"Unexpected topic: {event.topic}"
 
-    await hassette_instance.bus.on(topic=Topic.HASSETTE_EVENT_FILE_WATCHER, handler=handler, name="file_watcher_test")
+    hassette_instance.bus.on(topic=Topic.HASSETTE_EVENT_FILE_WATCHER, handler=handler, name="file_watcher_test")
 
     # A brand-new file is detected reliably; an in-place rewrite of an existing watched file can be
     # missed when it lands soon after the watcher starts or after its previous change. Each attempt

@@ -5,7 +5,7 @@ from hassette import App, AppConfig, P
 
 class WaterLeakAlertApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.water_leak",
             handler=self.on_leak_detected,
             where=P.StateTo("on"),

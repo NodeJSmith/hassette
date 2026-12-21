@@ -51,8 +51,8 @@ class IntegrationSyncFacade(Resource):
         default_entity_id: str | None = None,
     ) -> "IntegrationButton":
         """Declare a button; see ``Integration.add_button``."""
-        return self.task_bucket.run_sync(
-            self._integration.add_button(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._integration.add_button(
                 key,
                 name=name,
                 on_press=on_press,
@@ -76,8 +76,8 @@ class IntegrationSyncFacade(Resource):
         default_entity_id: str | None = None,
     ) -> "IntegrationSwitch":
         """Declare a switch; see ``Integration.add_switch``."""
-        return self.task_bucket.run_sync(
-            self._integration.add_switch(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._integration.add_switch(
                 key,
                 name=name,
                 on_toggle=on_toggle,
@@ -103,8 +103,8 @@ class IntegrationSyncFacade(Resource):
         default_entity_id: str | None = None,
     ) -> "IntegrationSensor":
         """Declare a sensor; see ``Integration.add_sensor``."""
-        return self.task_bucket.run_sync(
-            self._integration.add_sensor(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._integration.add_sensor(
                 key,
                 name=name,
                 unit=unit,
@@ -128,8 +128,8 @@ class IntegrationSyncFacade(Resource):
         default_entity_id: str | None = None,
     ) -> "IntegrationBinarySensor":
         """Declare a binary sensor; see ``Integration.add_binary_sensor``."""
-        return self.task_bucket.run_sync(
-            self._integration.add_binary_sensor(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._integration.add_binary_sensor(
                 key,
                 name=name,
                 device_class=device_class,

@@ -14,6 +14,8 @@ from hassette.types.types import FRAMEWORK_APP_KEY
 if TYPE_CHECKING:
     import aiosqlite
 
+    from hassette.core.registration_ids import RegistrationIds
+
 
 def execution_insert_params(record: ExecutionRecord) -> dict[str, Any]:
     """Build the named-parameter dict for an executions INSERT.
@@ -208,42 +210,34 @@ async def try_insert_execution_row(
     record_params: dict,
     fk_field: str,
     logger: Logger,
+    registration_ids: "RegistrationIds",
 ) -> bool:
-    """Try to INSERT one row into executions; on FK violation, null the FK field and retry.
+    """Try to INSERT one row into executions; drop it if its listener or job row is missing.
+
+    An execution must point at exactly one listener or job row (the table's CHECK), so a record whose row is
+    missing can't be kept. ``registration_ids`` logs the first such drop per id and counts the rest.
 
     Args:
         db: An open aiosqlite connection.
-        record_params: Named-parameter dict for the initial INSERT attempt.
-        fk_field: The FK column name to null on violation (``"listener_id"`` or ``"job_id"``).
-        logger: Logger instance for warning/error messages.
+        record_params: Named-parameter dict for the INSERT.
+        fk_field: The FK column the record points through (``"listener_id"`` or ``"job_id"``).
+        logger: Logger instance for error messages.
+        registration_ids: Reports a missing registration row once per id.
 
     Returns:
-        True if the row was inserted (possibly with the FK nulled), False if it was dropped.
+        True if the row was inserted, False if it was dropped.
     """
     try:
         await db.execute(EXECUTION_INSERT_SQL, record_params)
         return True
     except sqlite3.IntegrityError as exc:
-        if not is_fk_violation(exc):
+        if is_fk_violation(exc):
+            registration_ids.report_missing_row(fk_field, record_params[fk_field], logger)
+        else:
             logger.error(
                 "Non-FK IntegrityError on executions row (%s=%s) — dropping: %s",
                 fk_field,
                 record_params.get(fk_field),
                 exc,
             )
-            return False
-        logger.warning(
-            "FK violation on executions row (%s=%s) — nulling FK and retrying",
-            fk_field,
-            record_params.get(fk_field),
-        )
-        nulled_params = {**record_params, fk_field: None}
-        try:
-            await db.execute(EXECUTION_INSERT_SQL, nulled_params)
-            return True
-        except sqlite3.IntegrityError as retry_exc:
-            logger.error(
-                "Failed to persist executions row even with null FK — dropping: %s",
-                retry_exc,
-            )
-            return False
+        return False

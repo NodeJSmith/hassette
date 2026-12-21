@@ -8,7 +8,7 @@ from hassette.config.models import BlockingIODetectionConfig
 from hassette.const.misc import FalseySentinel
 from hassette.events.hass.hass import TypedStateChangeEvent, TypedStateChangePayload
 from hassette.exceptions import HassetteError, HassetteNotInitializedError
-from hassette.types.enums import BlockingIOBehavior, ForgottenAwaitBehavior
+from hassette.types.enums import BlockingIOBehavior
 from tests.support.helpers import exception_classes_defined_in
 
 
@@ -22,7 +22,6 @@ from tests.support.helpers import exception_classes_defined_in
         (const, "FalseySentinel", FalseySentinel),
         (hassette, "FalseySentinel", FalseySentinel),
         (types, "BlockingIOBehavior", BlockingIOBehavior),
-        (types, "ForgottenAwaitBehavior", ForgottenAwaitBehavior),
         (config, "BlockingIODetectionConfig", BlockingIODetectionConfig),
     ],
 )

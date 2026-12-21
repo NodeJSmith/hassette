@@ -336,7 +336,7 @@ class TestLoggingServiceOnShutdown:
 
 class TestPyWarningsLoggerWiring:
     """py.warnings gets the same QueueHandler as hassette, so captured warnings (e.g.
-    HassetteForgottenAwaitWarning) reach the full async pipeline — not just Phase 1's
+    a never-awaited coroutine's RuntimeWarning) reach the full async pipeline — not just Phase 1's
     StreamHandler (issue #1816).
     """
 

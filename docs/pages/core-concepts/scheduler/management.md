@@ -42,7 +42,7 @@ Calling `remove()` on an already-removed job is a silent no-op. The scheduler ch
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_management_patterns.py:remove_all"
 ```
 
-`remove_all_jobs()` returns an `asyncio.Future[None]`. The removal runs in the background, and the future resolves once every job has left the scheduler and its removal is recorded. Awaiting the future guarantees no job fires after the switch flips.
+`remove_all_jobs()` is a plain call that returns `None`. Every job is out of the scheduler when it returns, so none fires after the switch flips. Removal cancels a run already in flight without waiting for it to unwind, so a callback's cleanup can still be running after the call returns. A `parallel` job's run in flight isn't cancelled and runs to completion.
 
 ## Check whether a job is active
 
@@ -206,7 +206,7 @@ Jitter is useful when several apps schedule work at the same wall-clock time and
 | `group` | `str \| None` | Group name, set when the job was registered with `group=`. `remove_group()` uses this for bulk removal. |
 | `jitter` | `float \| None` | Seconds of random offset added to each run, if configured. |
 | `fire_at` | `ZonedDateTime \| None` | Actual dispatch time including the jitter offset. Equals `next_run` when `jitter` is not set. `None` for every status except `scheduled`. |
-| `db_id` | `int \| None` | Database row ID assigned after registration. Valid immediately when the scheduling call returns. |
+| `db_id` | `int \| None` | Database row ID. Set when the scheduling call returns; see [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows) for when its row lands. |
 | `mode` | `ExecutionMode` | Resolved overlap mode: `single`, `restart`, `queued`, or `parallel`. See [Execution Modes](execution-modes.md). |
 | `timeout` | `float \| None` | Per-job timeout in seconds. `None` uses the global `scheduler.job_timeout_seconds` setting. |
 | `timeout_disabled` | `bool` | `True` when timeout enforcement is off for this job. |

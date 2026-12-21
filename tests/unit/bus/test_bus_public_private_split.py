@@ -52,7 +52,7 @@ async def test_bus_on_rejects_internal_keywords(bus: "Bus", forbidden_kwarg: str
     """Bus.on() raises TypeError for internal-only parameters."""
     kwargs: dict[str, Any] = {forbidden_kwarg: value}
     with mock_add_listener(bus), pytest.raises(TypeError):
-        await bus.on(topic="test.topic", handler=handler, name="rejects_internal_keywords", **kwargs)
+        bus.on(topic="test.topic", handler=handler, name="rejects_internal_keywords", **kwargs)
 
 
 def test_subscription_has_no_registration_task_field() -> None:
@@ -80,7 +80,7 @@ async def test_hold_preds_not_mutated_in_subscribe(bus: "Bus") -> None:
     original_len = len(original_hold_preds)
 
     with mock_add_listener(bus):
-        await bus._subscribe(
+        bus._subscribe(
             log_label="test",
             topic="event.state_changed.light.test",
             handler=handler,
@@ -97,7 +97,7 @@ async def test_hold_preds_not_mutated_in_subscribe(bus: "Bus") -> None:
 async def test_hold_preds_none_no_mutation(bus: "Bus") -> None:
     """When hold_preds is None, no mutation attempt occurs."""
     with mock_add_listener(bus):
-        await bus._subscribe(
+        bus._subscribe(
             log_label="test",
             topic="event.state_changed.light.test",
             handler=handler,
@@ -111,7 +111,7 @@ async def test_hold_preds_none_no_mutation(bus: "Bus") -> None:
 async def test_listener_natural_key_uses_identity_fields(bus: "Bus") -> None:
     """_listener_natural_key returns (app_key, instance_name, name, topic) — canonical 4-tuple."""
     with mock_add_listener(bus):
-        sub = await bus.on(topic="test.topic", handler=handler, name="key_test")
+        sub = bus.on(topic="test.topic", handler=handler, name="key_test")
         key = bus._listener_natural_key(sub.listener)
         assert len(key) == 4
         assert key[0] == sub.listener.identity.app_key

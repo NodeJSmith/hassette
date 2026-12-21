@@ -7,7 +7,7 @@ from hassette.testing import AppTestHarness
 
 class DoorbellApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.doorbell", handler=self.on_ring, name="doorbell"
         )
 

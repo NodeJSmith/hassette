@@ -4,7 +4,7 @@ from hassette import App, C
 class ClimateApp(App):
     async def on_initialize(self):
         # --8<-- [start:threshold_crossing]
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.living_room_temperature",
             handler=self.on_too_warm,
             changed=C.CrossedAbove(25),

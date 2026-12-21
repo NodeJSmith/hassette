@@ -1,5 +1,6 @@
 import asyncio
 import functools
+import sys
 import threading
 import typing
 from collections.abc import Awaitable, Callable, Coroutine
@@ -17,6 +18,7 @@ from hassette.resources.shutdown_deadline import elapsed_since
 from hassette.types.types import CoroLikeT
 from hassette.utils.func_utils import is_async_callable
 from hassette.utils.loop_guard import guard_not_in_event_loop
+from hassette.utils.source_capture import CALLER_REGISTRATION_SOURCE, capture_registration_source
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -309,6 +311,89 @@ class TaskBucket(Resource):
         finally:
             if fut is not None and not fut.done():
                 fut.cancel()
+
+    def run_callback_sync(
+        self,
+        fn: Callable[[], R],
+        timeout_seconds: int | float | FalseySentinel | None = NOT_PROVIDED,
+        *,
+        capture_source: bool = True,
+    ) -> R:
+        """Call a synchronous, loop-affine function on the event loop from a worker thread, and return its result.
+
+        The ``run_sync`` sibling for a plain callable, such as a registration method
+        (``lambda: bus.on_state_change(...)``), in Home Assistant's ``run_callback_threadsafe`` shape. The call
+        runs in the calling thread's context, so ``CURRENT_INVOCATION`` reaches it. The caller's registration
+        source is captured here, on the calling thread, and passed in ``CALLER_REGISTRATION_SOURCE``: on the loop
+        thread the stack no longer holds the caller's frames.
+
+        Args:
+            fn: The zero-argument callable to run on the loop.
+            timeout_seconds: As for ``run_sync``. A call the loop hasn't started when the timeout expires is
+                withdrawn and never runs; one it has started runs to completion, since it can't be interrupted.
+            capture_source: Capture the caller's registration source. ``False`` for calls that register nothing
+                (removals), which skips the stack walk.
+
+        Returns:
+            The callable's return value.
+        """
+        if isinstance(timeout_seconds, FalseySentinel):
+            timeout_seconds = self.hassette.config.lifecycle.run_sync_timeout_seconds
+        # Name the method the user called (the facade method, or a removal), not the lambda it passes.
+        guard_not_in_event_loop(sys._getframe(1).f_code.co_qualname)
+
+        fut: Future[R] = Future()
+
+        def call() -> None:
+            if not fut.set_running_or_notify_cancel():
+                return
+            try:
+                fut.set_result(fn())
+            except Exception as exc:  # broad: delivered to the waiting thread, which re-raises it
+                fut.set_exception(exc)
+            except BaseException as exc:
+                # Also ends the loop's callback (KeyboardInterrupt, SystemExit), but the thread mustn't wait out its
+                # timeout for a result that will never come.
+                fut.set_exception(exc)
+                raise
+
+        token = CALLER_REGISTRATION_SOURCE.set(capture_registration_source() if capture_source else None)
+        try:
+            self.hassette.loop.call_soon_threadsafe(call)
+        finally:
+            CALLER_REGISTRATION_SOURCE.reset(token)
+        try:
+            return fut.result(timeout=timeout_seconds)
+        finally:
+            # Withdraws a call the loop hasn't started (see set_running_or_notify_cancel); a no-op otherwise.
+            fut.cancel()
+
+    def require_loop_thread(self, what: str, facade: str) -> None:
+        """Raise unless the caller is on the event loop's thread (or no loop thread is recorded yet).
+
+        Registration mutates loop-owned state, so a call from a worker thread must go through the sync facade, which
+        hops onto the loop.
+
+        Args:
+            what: What was called, such as ``Bus registration``.
+            facade: The facade to name in the error, such as ``self.bus.sync``.
+
+        Raises:
+            RuntimeError: The caller is on another thread.
+        """
+        if not self.in_loop_thread():
+            raise RuntimeError(
+                f"{what} was called off the event loop thread. "
+                f"From a sync handler or another thread, call it through {facade} instead."
+            )
+
+    def in_loop_thread(self) -> bool:
+        """Whether the caller is on the event loop's thread, or no loop thread is recorded yet.
+
+        Before the loop starts there is no thread to hop to, so callers run inline then.
+        """
+        loop_thread_id = self.hassette.loop_thread_id
+        return loop_thread_id is None or threading.get_ident() == loop_thread_id
 
     async def run_on_loop_thread(self, fn: Callable[..., R], *args: Any, **kwargs: Any) -> R:
         """Run a synchronous function on the main event loop thread.

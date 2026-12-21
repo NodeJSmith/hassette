@@ -11,7 +11,7 @@ from hassette.exceptions import EntityNotInViewError
 # --8<-- [start:annotation]
 class SensorShapeApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.outdoor_temperature",
             handler=self.on_temperature_change,
             name="outdoor_temperature",

@@ -104,7 +104,7 @@ class TestNormalizeWhereAsyncRejection:
 async def test_on_state_change_where_list_with_async_member_raises_type_error(bus: "Bus") -> None:
     """on_state_change pre-wraps where= lists in AllOf; the async member is still rejected at registration."""
     with mock_add_listener(bus), pytest.raises(TypeError, match="synchronous"):
-        await bus.on_state_change(
+        bus.on_state_change(
             "light.kitchen",
             handler=noop_handler,
             name="async_where",

@@ -15,7 +15,7 @@ Every app is a Python class that inherits from [`App`][hassette.app.app.App]. `A
 !!! info "What's `D.StateNew[states.LightState]`?"
     That annotation is [dependency injection](../bus/dependency-injection.md). The handler declares what data it needs, and Hassette extracts and types it from the event automatically. The [Writing Handlers](../bus/handlers.md) page covers how it works. For now, just notice the pattern.
 
-The example defines every method with `async def` and awaits the registration call. All bus, scheduler, and API calls follow this pattern; without `await`, a call never runs (see [Call Services](#call-services) below) — [Async Basics](../../migration/async-basics.md) explains why. Every subscription requires `name=`, which labels the listener in logs and the [web UI](../../web-ui/index.md).
+The example defines every method with `async def`. Bus and scheduler registration calls are plain calls with no `await`. API calls take `await`, and without it they never run (see [Call Services](#call-services) below). [Async Basics](../../migration/async-basics.md) explains why. Every subscription requires `name=`. The name labels the listener in logs and the [web UI](../../web-ui/index.md).
 
 `self.logger` is a standard `logging.Logger` scoped to the app. Hassette creates it, so it needs no setup. Its level follows the app's `log_level` setting.
 
@@ -47,13 +47,13 @@ This override breaks an app with `[[hassette.apps.<APP_KEY>.config]]` blocks, ev
 
 ### Base Fields
 
-Every `AppConfig` includes five built-in fields. Three identify and log the app:
+Every `AppConfig` includes four built-in fields. Three identify and log the app:
 
 - `instance_name`: a required string that names one running instance of the app. It must be unique across the whole config and follow the [naming rules](configuration.md#instance-names).
 - `log_level`: controls the logging verbosity for this app's logger. When not set, the app inherits the global `logging.apps` level from `[hassette.logging]` in `hassette.toml`.
 - `framework_log_level`: controls the logging verbosity for the lines Hassette writes about this instance, leaving `log_level` alone. See [Per-App Log Levels](../../operating/log-levels.md#hassettes-lines-about-one-app).
 
-The remaining two, `forgotten_await_behavior` and `blocking_io_behavior`, override the global developer settings for one app. See [Developer Settings](configuration.md#developer-settings).
+The remaining one, `blocking_io_behavior`, overrides the global blocking-call setting for one app. See [Developer Settings](configuration.md#developer-settings).
 
 The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes it at runtime as `self.app_key`.
 
@@ -159,7 +159,7 @@ See the [States](../states/index.md) page for typed domain access and custom sta
 ```
 
 !!! warning "Forgetting `await` on API calls"
-    Every `self.api.*` method is a coroutine. It must be awaited. Writing `self.api.call_service(...)` without `await` returns a coroutine object and no service is called. No error is raised at the call site; Hassette emits a [`HassetteForgottenAwaitWarning`][hassette.exceptions.HassetteForgottenAwaitWarning] when the coroutine is garbage-collected (subject to [configuration](../../troubleshooting.md#forgotten-await)), which is easy to miss. An API call that appears to have no effect may be missing `await`.
+    Every `self.api.*` method is a coroutine and takes `await`. Without `await`, `self.api.call_service(...)` returns a coroutine object and calls no service. The call site raises no error. Python logs `RuntimeWarning: coroutine '...' was never awaited` at garbage collection, which is easy to miss. An API call with no effect may lack `await`. [Pyright](../../troubleshooting.md#enabling-pyright) flags it as the code is typed.
 
 See the [API](../api/index.md) page for state access, entity management, and more.
 
@@ -223,7 +223,7 @@ Nothing in the source changes, so there is nothing to remember to remove before 
 
 ## Synchronous Apps
 
-[`AppSync`][hassette.app.app.AppSync] runs automations written without `async`/`await`. Hassette executes the app's lifecycle hooks in a thread pool so blocking code does not stall the event loop. The bus, scheduler, and API expose synchronous facades via `.sync` (`self.bus.sync`, `self.scheduler.sync`, `self.api.sync`), so registrations and calls work without `await`. Entity objects from `self.api.sync.get_entity(...)` expose the same pattern. `entity.sync` returns a typed domain facade — a `CoverEntitySyncFacade`, `ClimateEntitySyncFacade`, and so on. The facade makes every domain action callable without `await`: `cover.sync.set_cover_position(position=60)`, `climate.sync.set_temperature(temperature=21.0)`. See [API Methods](../api/methods.md#entity-sync-facades-appsync-only) for the full facade reference.
+[`AppSync`][hassette.app.app.AppSync] runs automations written without `async`/`await`. Hassette executes the app's lifecycle hooks in a thread pool so blocking code does not stall the event loop. The bus, scheduler, and API expose synchronous facades via `.sync` (`self.bus.sync`, `self.scheduler.sync`, `self.api.sync`), so registrations and calls work without `await`. Registering directly on `self.bus` or `self.scheduler` from a sync hook or handler raises `RuntimeError`. The `.sync` facade handles that case. Entity objects from `self.api.sync.get_entity(...)` expose the same pattern. `entity.sync` returns a typed domain facade — a `CoverEntitySyncFacade`, `ClimateEntitySyncFacade`, and so on. The facade makes every domain action callable without `await`: `cover.sync.set_cover_position(position=60)`, `climate.sync.set_temperature(temperature=21.0)`. See [API Methods](../api/methods.md#entity-sync-facades-appsync-only) for the full facade reference.
 
 `AppSync` fits apps built on blocking libraries and migrations from synchronous frameworks. Prefer async `App` for new code. See [Lifecycle](lifecycle.md#synchronous-lifecycle) for the sync hook details and a full example.
 

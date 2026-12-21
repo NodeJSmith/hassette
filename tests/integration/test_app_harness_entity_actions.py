@@ -16,7 +16,7 @@ class EntityActionConfig(AppConfig):
 
 class AsyncEntityApp(App[EntityActionConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change("sensor.trigger", handler=self.on_trigger, name="entity_trigger")
+        self.bus.on_state_change("sensor.trigger", handler=self.on_trigger, name="entity_trigger")
 
     async def on_trigger(self) -> None:
         light = await self.api.get_entity("light.kitchen", LightEntity)

@@ -26,6 +26,7 @@ from hassette.core.execution_record import ExecutionRecord
 from tests.integration.telemetry.helpers import open_db_with_session
 from tests.support.factories import make_execution_record, make_listener_registration
 from tests.support.mock_hassette import make_mock_hassette
+from tests.support.registration_rows import drain_db_writes
 
 from .conftest import RunAsync, record_throughput
 
@@ -93,7 +94,9 @@ def telemetry_writer(run_async: RunAsync, tmp_path: Path) -> Iterator[TelemetryW
 
         executor = CommandExecutor(hassette, parent=hassette)
         await executor.on_initialize()
-        listener_id = await executor.register_listener(make_listener_registration())
+        listener_id = executor.register_listener(make_listener_registration())
+        assert listener_id is not None
+        await drain_db_writes(hassette.database_service)
         return db_service, executor, listener_id
 
     db_service, executor, listener_id = run_async(build())

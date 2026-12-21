@@ -3,14 +3,13 @@
 import asyncio
 import sqlite3
 import time
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import detach_write_queue
+from hassette.core.database_write_queue import WriteFifo, detach_write_queue
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.utils.aiosqlite_utils import connect_daemon
@@ -491,7 +490,7 @@ async def test_enqueue_drops_task_on_queue_full(initialized_service: DatabaseSer
 
     # Put items directly so we don't trigger the put_nowait path yet
     for i in range(max_size):
-        await queue.put((gated_coro(i), None))
+        queue.put_nowait((gated_coro(i), None))
 
     # Now queue is full — enqueue() should log an error and return without raising
     dropped_coro_executed = False
@@ -644,10 +643,10 @@ async def test_serve_retries_cleanup_after_dropped_enqueue(
     start() hands run_write_queue_worker() the queue object it drains, so the worker keeps
     draining the original while this stand-in stays full for the whole test, making every
     enqueue() hit QueueFull deterministically. update_heartbeat() is stubbed out for the same
-    reason -- it reaches the queue through submit(), which *blocks* on a full queue rather
-    than dropping, and would otherwise stall each loop iteration for the heartbeat write
-    timeout. The method under test is captured before it is patched so the spy still drives
-    the real enqueue path and observes its real return value.
+    reason -- it reaches the queue through submit(), which joins this never-drained queue and
+    would otherwise stall each loop iteration for the heartbeat write timeout. The method under test is
+    captured before it is patched so the spy still drives the real enqueue path and observes its real
+    return value.
     """
     svc = initialized_service
     interval = 0.5
@@ -664,7 +663,7 @@ async def test_serve_retries_cleanup_after_dropped_enqueue(
     # that is what the queue holds; closing it in the finally avoids a "coroutine was never
     # awaited" warning, since nothing ever drains this queue.
     parked = async_noop()
-    full_queue: asyncio.Queue[Any] = asyncio.Queue(maxsize=1)
+    full_queue = WriteFifo(maxsize=1)
     full_queue.put_nowait((parked, None))
     svc.write_queue.queue = full_queue
 

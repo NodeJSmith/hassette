@@ -6,7 +6,7 @@ from hassette import App, AppConfig
 # --8<-- [start:drop_newest_single]
 class ComposedApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.power_meter",
             handler=self.on_reading,
             name="power_meter",
@@ -24,7 +24,7 @@ class ComposedApp(App[AppConfig]):
 # --8<-- [start:drop_newest_basic]
 class PowerApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.power_meter",
             handler=self.on_reading,
             name="power_meter",
@@ -46,7 +46,7 @@ class AlertApp(App[AppConfig]):
     async def on_initialize(self):
         # backpressure="block" is the default — shown here for clarity.
         # This handler always waits for a dispatch slot; it never drops.
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.smoke_detector",
             changed_to="on",
             handler=self.on_smoke,

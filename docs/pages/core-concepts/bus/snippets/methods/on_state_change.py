@@ -4,7 +4,7 @@ from hassette import App, AppConfig, C, D, states
 class LightMonitorApp(App[AppConfig]):
     async def on_initialize(self) -> None:
         # --8<-- [start:basic]
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "light.kitchen",
             handler=self.on_light_change,
             name="kitchen_light",
@@ -12,7 +12,7 @@ class LightMonitorApp(App[AppConfig]):
         # --8<-- [end:basic]
 
         # --8<-- [start:immediate]
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.outdoor_temperature",
             handler=self.on_temp,
             immediate=True,
@@ -21,7 +21,7 @@ class LightMonitorApp(App[AppConfig]):
         # --8<-- [end:immediate]
 
         # --8<-- [start:duration]
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "light.kitchen",
             changed_to="on",
             handler=self.on_light_on_long,
@@ -31,7 +31,7 @@ class LightMonitorApp(App[AppConfig]):
         # --8<-- [end:duration]
 
         # --8<-- [start:changed_to]
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.outdoor_temperature",
             changed_to=C.Comparison(">", 25),
             handler=self.on_temp_high,

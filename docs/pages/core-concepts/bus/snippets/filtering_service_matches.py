@@ -4,7 +4,7 @@ from hassette import App, P, Topic
 class SceneApp(App):
     async def on_initialize(self):
         # Match any scene.turn_on call, regardless of service data
-        await self.bus.on(
+        self.bus.on(
             topic=Topic.HASS_EVENT_CALL_SERVICE,
             handler=self.on_any_scene,
             where=[P.DomainMatches("scene"), P.ServiceMatches("turn_on")],
@@ -12,7 +12,7 @@ class SceneApp(App):
         )
 
         # Combine with ServiceDataWhere for full filtering
-        await self.bus.on(
+        self.bus.on(
             topic=Topic.HASS_EVENT_CALL_SERVICE,
             handler=self.on_evening_scene,
             where=[

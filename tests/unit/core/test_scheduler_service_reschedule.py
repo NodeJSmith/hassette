@@ -19,8 +19,6 @@ import inspect
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-from fair_async_rlock import FairAsyncRLock
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
 from whenever import ZonedDateTime
 
@@ -244,7 +242,6 @@ class TestJitter:
         integration.
         """
         queue = _ScheduledJobQueue.__new__(_ScheduledJobQueue)
-        queue._lock = FairAsyncRLock()
         queue._queue = HeapQueue()
         queue.logger = MagicMock()
 
@@ -256,11 +253,11 @@ class TestJitter:
         job.set_next_run(base_time.add(seconds=-10))  # next_run in past
         job.fire_at = future_fire  # fire_at in future
 
-        await queue.add(job)
+        queue.add(job)
 
         # Ask for due jobs at current time — job should NOT be dequeued (fire_at > now)
         current_time = Clock().now()
-        due_jobs, next_run_time = await queue.pop_due_and_peek_next(current_time)
+        due_jobs, next_run_time = queue.pop_due_and_peek_next(current_time)
 
         assert len(due_jobs) == 0, f"Job should not fire yet (fire_at={job.fire_at} > now={current_time})"
         assert next_run_time == job.fire_at
@@ -317,7 +314,7 @@ class TestEnqueueThenRegisterUsesProtocol:
 
         captured_registrations = []
 
-        async def _fake_register_job(reg):
+        def _fake_register_job(reg):
             captured_registrations.append(reg)
             return 42  # fake db_id
 
@@ -331,9 +328,10 @@ class TestEnqueueThenRegisterUsesProtocol:
             job=lambda: None,
             trigger=trigger,
             app_key="my_app",
+            instance_name="my_app_0",
         )
 
-        await svc.add_job(job)
+        svc.add_job(job, svc.build_registration(job))
 
         assert len(captured_registrations) == 1
         reg = captured_registrations[0]
@@ -353,12 +351,12 @@ class TestEnqueueThenRegisterUsesProtocol:
         svc._sleep_task = None
 
         svc._job_queue = MagicMock()
-        svc._job_queue.add = AsyncMock(return_value=None)
-        svc._job_queue.remove_job = AsyncMock(return_value=True)
+        svc._job_queue.add = MagicMock(return_value=None)
+        svc._job_queue.remove_job = MagicMock(return_value=True)
 
         captured_registrations = []
 
-        async def _fake_register_job(reg):
+        def _fake_register_job(reg):
             captured_registrations.append(reg)
             return 99  # fake db_id
 
@@ -371,7 +369,7 @@ class TestEnqueueThenRegisterUsesProtocol:
             schedule_status=ScheduleStatus.MANUAL,
         )
 
-        await svc.add_job(job)
+        svc.add_job(job, svc.build_registration(job))
 
         assert len(captured_registrations) == 1
         reg = captured_registrations[0]
@@ -422,38 +420,6 @@ class TestNonFutureGuard:
         )
         # A warning must have been logged
         cast("MagicMock", svc.logger).warning.assert_called_once()
-
-
-class TestAddJobDbFailure:
-    async def test_add_job_propagates_db_failure(self) -> None:
-        """When register_job raises, add_job propagates the exception.
-
-        Under synchronous registration, DB failures propagate out of add_job()
-        and fail app startup rather than degrading silently. The job is NOT
-        enqueued when registration fails.
-        """
-        svc = make_scheduler_service()
-
-        async def _failing_register_job(_reg):
-            raise RuntimeError("DB unavailable")
-
-        cast("MagicMock", svc._executor).register_job = _failing_register_job
-
-        trigger = Every(hours=1)
-        job = Job(
-            owner_id="test",
-            next_run=Clock().now(),
-            job=lambda: None,
-            trigger=trigger,
-            app_key="my_app",
-        )
-
-        # Must propagate the DB error
-        with pytest.raises(RuntimeError, match="DB unavailable"):
-            await svc.add_job(job)
-
-        # Job must NOT be enqueued when registration fails
-        cast("MagicMock", svc._job_queue).add.assert_not_called()
 
 
 class TestBehindScheduleWarning:
@@ -590,7 +556,7 @@ class TestPersistScheduleStatus:
 
     async def test_reschedule_job_scheduled_to_waiting_clears_timing(self) -> None:
         svc = make_scheduler_service()
-        svc._job_queue.remove_job = AsyncMock(return_value=True)
+        svc._job_queue.remove_job = MagicMock(return_value=True)
         job = make_scheduled_job(db_id=7, next_run=Clock().now().add(seconds=60), jitter=5.0)
 
         await svc.reschedule_job(job, WAITING)

@@ -19,11 +19,6 @@ from hassette.models.services import ServiceResponse
 from tests.unit.conftest import as_async_mock, awaited_kwargs, make_api
 
 
-@pytest.fixture(autouse=True)
-def _drain(drain_forgotten_await_handles: None) -> None:
-    """Drain dropped handles after each test (shared fixture in tests/unit/conftest.py)."""
-
-
 async def test_call_service_defaults_to_fire_and_forget() -> None:
     """Without wait_for_ack or return_response, the payload goes out via ws_send_json."""
     api = make_api()

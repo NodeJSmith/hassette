@@ -6,7 +6,7 @@ Verifies that source_location and registration_source are captured from user cod
 
 import typing
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import pytest
 
@@ -37,10 +37,10 @@ async def test_bus_on_state_change_captures_test_file_source(bus: "Bus", monkeyp
     async def my_handler(event) -> None:
         pass
 
-    add_listener_mock = AsyncMock()
+    add_listener_mock = Mock()
     monkeypatch.setattr(bus.hassette, "_bus_service", Mock(add_listener=add_listener_mock))
 
-    await bus.on_state_change("light.kitchen", handler=my_handler, name="source_capture_test")
+    bus.on_state_change("light.kitchen", handler=my_handler, name="source_capture_test")
 
     add_listener_mock.assert_called_once()
     listener = add_listener_mock.call_args.args[0]
@@ -64,10 +64,10 @@ async def test_bus_on_captures_test_file_source(bus: "Bus", monkeypatch: pytest.
     async def my_handler(event) -> None:
         pass
 
-    add_listener_mock = AsyncMock()
+    add_listener_mock = Mock()
     monkeypatch.setattr(bus.hassette, "_bus_service", Mock(add_listener=add_listener_mock))
 
-    await bus.on(topic="test.topic", handler=my_handler, name="bus_on_source_test")
+    bus.on(topic="test.topic", handler=my_handler, name="bus_on_source_test")
 
     add_listener_mock.assert_called_once()
     listener = add_listener_mock.call_args.args[0]
@@ -86,11 +86,11 @@ async def test_scheduler_schedule_captures_test_file_source(
     async def my_job() -> None:
         pass
 
-    add_job_mock = AsyncMock(return_value=None)
+    add_job_mock = Mock(return_value=None)
     monkeypatch.setattr(scheduler.hassette, "_scheduler_service", Mock(add_job=add_job_mock))
 
     trigger = Every(hours=1)
-    job = await scheduler.schedule(my_job, trigger, name="test_job")
+    job = scheduler.schedule(my_job, trigger, name="test_job")
 
     assert job.source_location, "source_location should not be empty"
     assert THIS_FILE in job.source_location, (

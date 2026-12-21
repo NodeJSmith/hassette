@@ -287,7 +287,7 @@ async def test_integrity_error_row_by_row_fallback():
         if len(recs) > 1:
             raise sqlite3.IntegrityError("FOREIGN KEY constraint failed")
 
-    async def fake_fk_fallback(_recs):
+    async def fake_fk_fallback(_recs, _registration_ids):
         return [inv_bad]
 
     executor.repository.persist_execution_batch = fake_persist_batch  # pyright: ignore[reportAttributeAccessIssue]
@@ -297,7 +297,7 @@ async def test_integrity_error_row_by_row_fallback():
 
     await execution_pipeline.persist_batch(executor, records)
 
-    # Should have incremented dropped_exhausted for the 1 record that failed even with null FK
+    # Should have incremented dropped_exhausted for the 1 record the fallback dropped
     assert executor._dropped_exhausted == 1
 
 
@@ -473,7 +473,7 @@ async def test_handle_fk_violation_all_persisted_emits_completion_events():
     inv = make_invocation(listener_id=1, session_id=1)
     executor.hassette.send_event = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
 
-    async def fake_fk_fallback(_recs):
+    async def fake_fk_fallback(_recs, _registration_ids):
         return []
 
     executor.repository.persist_execution_batch_with_fk_fallback = fake_fk_fallback  # pyright: ignore[reportAttributeAccessIssue]
@@ -492,7 +492,7 @@ async def test_handle_fk_violation_partial_drop_emits_completion_events_for_pers
     inv_dropped = make_invocation(listener_id=999, session_id=1)
     executor.hassette.send_event = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
 
-    async def fake_fk_fallback(_recs):
+    async def fake_fk_fallback(_recs, _registration_ids):
         return [inv_dropped]
 
     executor.repository.persist_execution_batch_with_fk_fallback = fake_fk_fallback  # pyright: ignore[reportAttributeAccessIssue]

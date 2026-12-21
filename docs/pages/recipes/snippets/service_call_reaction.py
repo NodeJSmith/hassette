@@ -17,7 +17,7 @@ class LightGroupApp(App[LightGroupConfig]):
     """Mirror accent light whenever the primary light is turned on."""
 
     async def on_initialize(self) -> None:
-        await self.bus.on_call_service(
+        self.bus.on_call_service(
             domain="light",
             service="turn_on",
             where=P.ServiceDataWhere({"entity_id": self.app_config.primary_light}),

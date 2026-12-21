@@ -54,8 +54,9 @@ from tests.support.helpers import (
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
     DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
 )
+from tests.support.registration_rows import drain_db_writes
 
-from .helpers import DbFixture, drain_db_writes, fetch_blocking_events, open_db_with_session, running_command_executor
+from .helpers import DbFixture, fetch_blocking_events, open_db_with_session, running_command_executor
 
 
 def _make_ignore_hassette(premigrated_db_path: Path) -> MagicMock:

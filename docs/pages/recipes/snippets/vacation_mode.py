@@ -19,13 +19,13 @@ class VacationMode(App[VacationModeConfig]):
     presence_job: Job | None = None
 
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             self.app_config.vacation_toggle,
             changed_to="on",
             handler=self.on_vacation_start,
             name="vacation_start",
         )
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             self.app_config.vacation_toggle,
             changed_to="off",
             handler=self.on_vacation_end,
@@ -34,7 +34,7 @@ class VacationMode(App[VacationModeConfig]):
 
     async def on_vacation_start(self) -> None:
         self.logger.info("Vacation mode enabled — starting presence simulation")
-        self.presence_job = await self.scheduler.run_every(
+        self.presence_job = self.scheduler.run_every(
             self.simulate_presence,
             seconds=self.app_config.check_interval,
             name=PRESENCE_JOB_NAME,

@@ -241,9 +241,7 @@ async def test_live_states_convert_to_registered_models(ha_container: str, tmp_p
     async with startup_context(config) as instance:
         # changed=False keeps attribute-only changes (a timer's remaining, an automation's
         # last_triggered); parallel mode never drops an event that arrives mid-handler.
-        await instance.bus.on_state_change(
-            "*", handler=recorder.record, changed=False, mode="parallel", name="state_models"
-        )
+        instance.bus.on_state_change("*", handler=recorder.record, changed=False, mode="parallel", name="state_models")
 
         for step in DRIVE:
             await recorder.run_step(instance.api, step)

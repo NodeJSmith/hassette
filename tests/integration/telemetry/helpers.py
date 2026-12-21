@@ -341,21 +341,6 @@ async def fetch_blocking_events(db_svc: DatabaseService) -> list[dict[str, Any]]
     return [dict(row) for row in rows]
 
 
-async def drain_db_writes(db_svc: DatabaseService) -> None:
-    """Block until every previously enqueued DB write has been processed.
-
-    Writes go through database_service.enqueue()/submit(), which places the coroutine on the DB
-    write queue for the single-writer worker. The worker drains the queue in FIFO order, so
-    submitting a sentinel coroutine and awaiting it guarantees every write enqueued before it has
-    finished — deterministic where a fixed sleep would race the worker on slow CI.
-    """
-
-    async def _sentinel() -> None:
-        return None
-
-    await db_svc.submit(_sentinel())
-
-
 async def recent_activity(
     query_service: TelemetryQueryService,
     *,

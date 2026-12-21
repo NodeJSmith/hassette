@@ -5,27 +5,27 @@ from Home Assistant. Each app gets its own Bus instance that automatically manag
 and cleanup. Use predicates and conditions to filter events precisely.
 
 Registration methods (``on_state_change``, ``on_attribute_change``, ``on_call_service``,
-``on``, etc.) return a ``Coroutine`` and must be awaited. The ``name=`` parameter is required on
-every call — omitting it raises ``TypeError``; an empty string raises ``ListenerNameRequiredError``
-synchronously at call time, before any handle is constructed. Registration completes inline:
-``sub.listener.db_id`` is a valid integer immediately when the awaited call returns.
+``on``, etc.) are plain calls that return a ``Subscription``. The ``name=`` parameter is required on
+every call — omitting it raises ``TypeError``; an empty string raises ``ListenerNameRequiredError``.
+The listener is routable, and ``sub.listener.db_id`` set, when the call returns; its telemetry row
+is written in the background.
 
 Examples:
     Basic state change subscription
 
     ```python
     # Listen to all changes on an entity — name= is required
-    await self.bus.on_state_change("light.kitchen", handler=self.on_light_change, name="kitchen_light")
+    self.bus.on_state_change("light.kitchen", handler=self.on_light_change, name="kitchen_light")
     ```
 
     State change with value filters
 
     ```python
     # Only when light turns on
-    await self.bus.on_state_change("light.kitchen", changed_to="on", handler=self.on_light_on, name="kitchen_on")
+    self.bus.on_state_change("light.kitchen", changed_to="on", handler=self.on_light_on, name="kitchen_on")
 
     # Only when temperature increases above 20
-    await self.bus.on_state_change(
+    self.bus.on_state_change(
         "sensor.temperature",
         changed_to=lambda temp: temp > 20,
         handler=self.on_temp_high,
@@ -37,7 +37,7 @@ Examples:
 
     ```python
     # Monitor battery level changes
-    await self.bus.on_attribute_change(
+    self.bus.on_attribute_change(
         "sensor.phone_battery",
         "battery_level",
         handler=self.on_battery_change,
@@ -49,7 +49,7 @@ Examples:
 
     ```python
     # Listen to light service calls
-    await self.bus.on_call_service(
+    self.bus.on_call_service(
         domain="light",
         service="turn_on",
         handler=self.on_light_service_call,
@@ -63,10 +63,10 @@ Examples:
     from hassette import C
 
     # All lights in kitchen
-    await self.bus.on_state_change("light.*kitchen*", handler=self.on_kitchen_light, name="kitchen_lights")
+    self.bus.on_state_change("light.*kitchen*", handler=self.on_kitchen_light, name="kitchen_lights")
 
     # Comparison condition - temperature increased
-    await self.bus.on_state_change(
+    self.bus.on_state_change(
         "sensor.temperature",
         changed=C.Increased(),
         handler=self.on_high_temp,
@@ -78,13 +78,13 @@ Examples:
 
     ```python
     # Run only once
-    await self.bus.on_state_change("light.kitchen", handler=handler, once=True, name="kitchen_once")
+    self.bus.on_state_change("light.kitchen", handler=handler, once=True, name="kitchen_once")
 
     # Debounce rapid changes (wait 5 seconds after last event)
-    await self.bus.on_state_change("sensor.motion", handler=handler, debounce=5.0, name="motion_debounced")
+    self.bus.on_state_change("sensor.motion", handler=handler, debounce=5.0, name="motion_debounced")
 
     # Throttle frequent events (max once per 10 seconds)
-    await self.bus.on_state_change("sensor.temperature", handler=handler, throttle=10.0, name="temp_throttled")
+    self.bus.on_state_change("sensor.temperature", handler=handler, throttle=10.0, name="temp_throttled")
     ```
 """
 
@@ -92,7 +92,7 @@ import asyncio
 import logging
 import threading
 import typing
-from collections.abc import Coroutine, Mapping
+from collections.abc import Mapping
 from typing import Any, Unpack
 
 from hassette_wire import BackpressurePolicy, ExecutionMode, LogLevel, ResourceStatus
@@ -107,9 +107,8 @@ from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.types import ComparisonCondition, Topic
 from hassette.types.types import IfExistsPolicy, WhereClause
-from hassette.utils.await_guard import guard_await
 from hassette.utils.func_utils import callable_name, callable_short_name
-from hassette.utils.source_capture import capture_registration_source, capture_source_location
+from hassette.utils.source_capture import capture_registration_source
 
 from .entity_registration import build_attr_preds, build_state_preds, reject_glob_only_options, warn_if_unknown_entity
 from .invoker import HandlerInvoker
@@ -149,7 +148,8 @@ class Bus(Resource):
         self._error_handler: BusErrorHandlerType | None = None
         self.sync = self.add_child(BusSyncFacade, bus=self)
 
-        # Pending `wait_for` futures keyed by listener db_id: filled in wait_for(), cancelled in _on_listener_removed().
+        # Pending `wait_for` futures keyed by the listener's in-memory listener_id (not its db_id, which a listener
+        # only lacks before registration): filled in wait_for(), cancelled in _on_listener_removed().
         self._wait_for_futures: dict[int, asyncio.Future[AnyEvent]] = {}
 
         # Set during on_shutdown()'s remove_all_listeners() so _on_listener_removed logs one summary line instead of
@@ -186,10 +186,10 @@ class Bus(Resource):
 
         Closes the once-fire gap: the dispatch finally block calls BusService.remove_listener
         directly without going through Bus.remove_listener, leaving the natural key stale and
-        removed_at unwritten. This callback pops the key and spawns mark_listener_cancelled.
+        removed_at unwritten. This callback pops the key and queues mark_listener_cancelled.
 
-        The spawn guard (key must still map to this listener) prevents a double write when Bus.remove_listener
-        already popped the key and spawned it, and keeps a replacement's key when a replaced listener is removed late.
+        The write guard (key must still map to this listener) prevents a double write when Bus.remove_listener
+        already popped the key and queued it, and keeps a replacement's key when a replaced listener is removed late.
 
         Accepted trade-off: during shutdown, remove_all_listeners clears _registered_listeners before
         remove_listeners_by_owner runs, so a once-listener firing concurrently with teardown finds its key gone and
@@ -198,17 +198,16 @@ class Bus(Resource):
         # wait_for cleanup: fires on every removal path; `not fut.done()` skips futures a once-fire already resolved.
         # Sync-facade removals run this on a worker thread: the dict pops are GIL-atomic, but Future.cancel() isn't
         # thread-safe, so the cancel goes through the future's own loop (also when loop_thread_id is still None).
-        if listener.db_id is not None:
-            fut = self._wait_for_futures.pop(listener.db_id, None)
-            if fut is not None and not fut.done():
-                if self._shutting_down:
-                    self._shutdown_cancelled_wait_for_count += 1
-                else:
-                    self._wait_for_cancel_log.record(listener, len(self._wait_for_futures))
-                if threading.get_ident() == self.hassette.loop_thread_id:
-                    fut.cancel()
-                else:
-                    fut.get_loop().call_soon_threadsafe(fut.cancel)
+        fut = self._wait_for_futures.pop(listener.listener_id, None)
+        if fut is not None and not fut.done():
+            if self._shutting_down:
+                self._shutdown_cancelled_wait_for_count += 1
+            else:
+                self._wait_for_cancel_log.record(listener, len(self._wait_for_futures))
+            if threading.get_ident() == self.hassette.loop_thread_id:
+                fut.cancel()
+            else:
+                fut.get_loop().call_soon_threadsafe(fut.cancel)
 
         if listener.identity.name is None:
             # Cancel-listeners (create_cancel_listener) are never tracked in _registered_listeners,
@@ -218,7 +217,7 @@ class Bus(Resource):
         natural_key = self._listener_natural_key(listener)
         if self._registered_listeners.get(natural_key) is listener:
             self._registered_listeners.pop(natural_key, None)
-            self._spawn_mark_cancelled(listener)
+            self._mark_cancelled(listener)
 
     def on_error(self, handler: "BusErrorHandlerType") -> None:
         """Register an app-level error handler for this bus.
@@ -247,7 +246,7 @@ class Bus(Resource):
         listener: "Listener",
         *,
         if_exists: IfExistsPolicy = "error",
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Add a pre-built listener to the bus.
 
         This is the direct entry point for callers that construct a ``Listener`` externally. The normal registration
@@ -272,16 +271,7 @@ class Bus(Resource):
         # Synchronous validation runs before the handle is constructed (design Edge Cases).
         if not listener.identity.name:
             raise ListenerNameRequiredError(handler_method=listener.identity.handler_name, topic=listener.topic)
-        # Cheap path: the pre-built Listener already carries identity.source_location /
-        # registration_source; only warning attribution needs the location here.
-        source_location = capture_source_location()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._resolve_and_register(listener, if_exists=if_exists),
-            owner=self.parent,
-            source_location=source_location,
-            method_name="add_listener",
-        )
+        return self._resolve_and_register(listener, if_exists=if_exists)
 
     def _resolve_collision(
         self,
@@ -296,7 +286,7 @@ class Bus(Resource):
 
         On skip short-circuit (matching existing listener), returns the existing ``Listener`` so the caller can wrap it
         in a ``Subscription``. Returns ``None`` on the proceed path (no existing, or replace after unrouting the old),
-        meaning the caller should register the new listener normally (and, on replace, write the old's removed_at).
+        meaning the caller should register the new listener normally (on replace its upsert reuses the old row).
 
         Collision semantics:
         - No existing listener → register the key, return ``None`` (proceed).
@@ -316,7 +306,7 @@ class Bus(Resource):
                 self.logger.debug(
                     "Replacing existing listener '%s' on topic '%s'", listener.identity.name, listener.topic
                 )
-                # Pop first so _on_listener_removed skips its spawned removed_at write; the caller awaits it instead.
+                # Pop first so _on_listener_removed writes no removed_at: the replacement's upsert reuses the row.
                 self._registered_listeners.pop(natural_key)
                 self.hassette.bus_service.remove_listener(existing)
             elif if_exists == "skip" and existing.config_matches(listener):
@@ -343,7 +333,7 @@ class Bus(Resource):
         self._registered_listeners[natural_key] = listener
         return None
 
-    async def _resolve_and_register(
+    def _resolve_and_register(
         self,
         listener: "Listener",
         *,
@@ -351,17 +341,16 @@ class Bus(Resource):
     ) -> Subscription:
         """Resolve a collision then register the listener, returning its Subscription.
 
-        The async body for both add_listener and _on_internal. _resolve_collision mutates the per-bus key registry, so
-        it must not run for a never-awaited call — keeping it here, in the awaited coroutine, is what prevents that.
+        The body for both add_listener and _on_internal. Everything that can raise runs before any state changes:
+        the registration record is built (user-extensible predicate descriptions included) before the collision is
+        resolved, so a raise leaves nothing reserved and the name can be registered again.
 
-        On the skip short-circuit, returns a subscription wrapping the existing listener. On the replace path,
-        the old listener's removed_at write is awaited before the replacement's upsert claims the same row (as in
-        SchedulerService.remove_job); if the new registration then fails, an ERROR logs the now-open routing gap.
+        On the skip short-circuit, returns a subscription wrapping the existing listener. On the replace path the
+        old listener is unrouted and the replacement's upsert claims the same row, so no ``removed_at`` is written
+        for the old one.
         """
-        # Read before _resolve_collision runs: on the replace path it re-points the key to the new listener.
-        natural_key = self._listener_natural_key(listener)
-        replaced = self._registered_listeners.get(natural_key) if if_exists == "replace" else None
-
+        self.task_bucket.require_loop_thread("Bus registration", "self.bus.sync")
+        registration = self.hassette.bus_service.build_registration(listener)
         existing = self._resolve_collision(listener, if_exists=if_exists)
         if existing is not None:
             # skip short-circuit: return a subscription wrapping the existing listener.
@@ -369,25 +358,7 @@ class Bus(Resource):
 
         # Attached before the service sees the listener, so every removal path from here on reaches this bus.
         listener._on_removed = self._on_listener_removed
-        try:
-            if replaced is not None and replaced.db_id is not None:
-                await self.hassette.bus_service.mark_listener_cancelled(replaced.db_id)
-            await self.hassette.bus_service.add_listener(listener)
-        except (Exception, asyncio.CancelledError):
-            # _resolve_collision reserved natural_key before the await; drop it so a failed or cancelled add
-            # doesn't leave a phantom key that blocks retries. Guard on identity: a concurrent replace may
-            # have re-pointed the key meanwhile. A DB row a cancelled add already committed is not rolled
-            # back here: post-ready reconciliation retires it on the app's next successful start.
-            if self._registered_listeners.get(natural_key) is listener:
-                self._registered_listeners.pop(natural_key, None)
-            if replaced is not None:
-                self.logger.error(
-                    "Listener '%s' on topic '%s' failed to register after replacing (cancelling) the "
-                    "existing listener — no handler is active for this key",
-                    listener.identity.name,
-                    listener.topic,
-                )
-            raise
+        self.hassette.bus_service.add_listener(listener, registration)
         return Subscription(listener, lambda: self.remove_listener(listener))
 
     def _listener_natural_key(self, listener: "Listener") -> tuple[str, str | None, str, str]:
@@ -405,33 +376,47 @@ class Bus(Resource):
         """Remove a listener from the bus and persist cancellation to the database.
 
         Pops the natural key while it still maps to this listener, removes the listener from routing (via BusService),
-        and spawns ``mark_listener_cancelled``, mirroring ``Scheduler.remove_job``. A superseded listener (its key now
+        and queues ``mark_listener_cancelled``, mirroring ``Scheduler.remove_job``. A superseded listener (its key now
         maps to an if_exists="replace" replacement) skips that write: the upsert gave the replacement the same DB row.
 
-        BusService.remove_listener also fires _on_listener_removed, which only spawns the write while the key still
+        BusService.remove_listener also fires _on_listener_removed, which only queues the write while the key still
         maps to the listener, so popping the key first here avoids a double write.
+
+        Safe from any thread: called off the loop (a sync handler cancelling its subscription), it runs on the loop
+        thread and waits there, since releasing the guard cancels tasks and resolves futures.
+
+        A listener that is already cancelled and unrouted is a no-op: the removal that unrouted it already queued
+        its removed_at write, and a repeat would queue a second one. One that is cancelled but still routed (its
+        ``Listener.cancel()`` was called directly) is removed as usual.
         """
+        if not self.task_bucket.in_loop_thread():
+            self.task_bucket.run_callback_sync(lambda: self.remove_listener(listener), capture_source=False)
+            return
+        if listener.is_cancelled and not self.hassette.bus_service.router.is_routed(listener):
+            # An earlier removal already wrote removed_at (or the once-fire path did); a repeat is a no-op.
+            return
         natural_key = self._listener_natural_key(listener)
         current = self._registered_listeners.get(natural_key)
         if current is listener:
             self._registered_listeners.pop(natural_key, None)
         self.hassette.bus_service.remove_listener(listener)
+        # Write removed_at when the key mapped to this listener, or was already gone (a once-fire or an earlier
+        # removal popped it). Skip it when the key now maps to a replacement, which owns the same row.
         if current is None or current is listener:
-            self._spawn_mark_cancelled(listener)
+            self._mark_cancelled(listener)
 
-    def _spawn_mark_cancelled(self, listener: "Listener") -> None:
-        """Spawn ``mark_listener_cancelled`` on the BusService task bucket (outlives this Bus) if ``db_id`` is set."""
+    def _mark_cancelled(self, listener: "Listener") -> None:
+        """Queue the listener row's ``removed_at`` write at the call, in issue order, if ``db_id`` is set."""
         if listener.db_id is not None:
-            bus_service = self.hassette.bus_service
-            bus_service.task_bucket.spawn(
-                bus_service.mark_listener_cancelled(listener.db_id),
-                name="bus:mark_listener_cancelled",
-            )
+            self.hassette.bus_service.mark_listener_cancelled(listener.db_id)
 
     def remove_all_listeners(self) -> None:
-        """Remove all listeners owned by this bus's owner."""
+        """Remove all listeners owned by this bus's owner. Safe from any thread, as ``remove_listener``."""
+        if not self.task_bucket.in_loop_thread():
+            self.task_bucket.run_callback_sync(self.remove_all_listeners, capture_source=False)
+            return
         # Pre-clear is load-bearing: it must run before remove_listeners_by_owner so _on_listener_removed's identity
-        # check (_registered_listeners.get(natural_key) is listener) fails and no removed_at write is spawned on clean
+        # check (_registered_listeners.get(natural_key) is listener) fails and no removed_at write is queued on clean
         # shutdown (shutdown maps to retired_at via reconciliation, not removed_at).
         self._registered_listeners.clear()
         self.hassette.bus_service.remove_listeners_by_owner(self.owner_id)
@@ -461,11 +446,11 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to an event topic with optional filtering and modifiers.
 
-        This is the public registration method for raw topic subscriptions. Must be awaited. Registration completes
-        before the call returns — ``sub.listener.db_id`` is a valid integer immediately on return.
+        This is the public registration method for raw topic subscriptions. The listener is routable, and
+        ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             topic: The event topic to listen to.
@@ -483,7 +468,7 @@ class Bus(Resource):
 
         Returns:
             A subscription object. ``sub.cancel()`` removes the listener.
-            ``sub.listener.db_id`` is a valid integer immediately on return.
+            ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -493,32 +478,25 @@ class Bus(Resource):
                 exists but with a different configuration (the message lists the changed fields).
         """
         _require_name(name, handler, topic)
-        # Eager capture in the public def — user frame is live here (not inside the async body).
-        # Returns a 2-tuple — unpack it. Two destinations: guard_await (warning attribution) AND
-        # _on_internal (populates ListenerIdentity.source_location / registration_source on the DB record).
+        # Captured in the public def, where the user's frame is the caller; _on_internal threads it into
+        # ListenerIdentity.source_location / registration_source for the DB record.
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._on_internal(
-                topic=topic,
-                handler=handler,
-                where=where,
-                kwargs=kwargs,
-                name=name,
-                on_error=on_error,
-                entity_watch=None,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._on_internal(
+            topic=topic,
+            handler=handler,
+            where=where,
+            kwargs=kwargs,
+            name=name,
+            on_error=on_error,
+            entity_watch=None,
             source_location=source_location,
-            method_name="on",
+            registration_source=registration_source,
+            **opts,
         )
 
     # dup-ignore-end
 
-    async def _on_internal(
+    def _on_internal(
         self,
         *,
         topic: str,
@@ -548,15 +526,13 @@ class Bus(Resource):
         Called by on() (with entity_watch=None) and by _subscribe() (which
         builds EntityWatch from entity_id and its watch settings when entity_id is provided).
 
-        source_location and registration_source are captured in the public def (user
-        frame live there) and threaded down here to populate ListenerIdentity — the
-        capture must NOT be duplicated here or the user frame will be gone by then.
+        source_location and registration_source are captured by the public method and
+        threaded down here to populate ListenerIdentity.
 
         Builds all sub-structs (ListenerIdentity, ListenerOptions, HandlerInvoker)
         here and calls Listener.create() via the sub-struct path.
 
-        DB registration is awaited inline — the listener's db_id is set and the
-        listener is routable before this method returns.
+        The listener is routable when this method returns, and its db_id is set.
         """
         if (parent := self.parent) is None:
             raise RuntimeError("Bus requires a parent Resource for telemetry identity (app_key/source_tier)")
@@ -633,9 +609,9 @@ class Bus(Resource):
             logger=self.logger,
         )
 
-        return await self._resolve_and_register(listener, if_exists=if_exists)
+        return self._resolve_and_register(listener, if_exists=if_exists)
 
-    async def _subscribe(
+    def _subscribe(
         self,
         *,
         log_label: str,
@@ -697,7 +673,7 @@ class Bus(Resource):
             )
 
         # dup-ignore-start: forwards the same registration kwargs as the Shape B delegates' _subscribe() calls
-        sub = await self._on_internal(
+        sub = self._on_internal(
             topic=topic,
             handler=handler,
             scope=scope,
@@ -711,7 +687,7 @@ class Bus(Resource):
             **opts,
         )
         # dup-ignore-end
-        # After registration succeeds, so a forgotten await or a rejected registration never warns.
+        # After registration succeeds, so a rejected registration never warns.
         if entity_id and name:
             warn_if_unknown_entity(self.logger, self.parent, self.hassette.state_proxy, entity_id, name)
         return sub
@@ -754,11 +730,10 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to state changes for a specific entity.
 
-        Must be awaited. Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             entity_id: The entity ID to filter events for (e.g., "media_player.living_room_speaker").
@@ -800,7 +775,7 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately. ``sub.cancel()``
+            A subscription object. ``sub.listener.db_id`` is set when the call returns. ``sub.cancel()``
             removes the listener from routing.
 
         Raises:
@@ -816,32 +791,26 @@ class Bus(Resource):
             entity_id, changed=changed, changed_from=changed_from, changed_to=changed_to
         )
 
-        # Eager capture in the public def — user frame is live here.
+        # Captured in the public def, where the user's frame is the caller.
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._subscribe(
-                log_label=f"entity '{entity_id}'",
-                topic=f"{Topic.HASS_EVENT_STATE_CHANGED!s}.{entity_id}",
-                handler=handler,
-                scope=preds,
-                filters=filters,
-                where=where,
-                kwargs=kwargs,
-                log_params={"changed": changed, "changed_from": changed_from, "changed_to": changed_to, "where": where},
-                immediate=immediate,
-                duration=duration,
-                entity_id=entity_id,
-                hold_preds=hold_preds if duration is not None else None,
-                name=name,
-                on_error=on_error,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._subscribe(
+            log_label=f"entity '{entity_id}'",
+            topic=f"{Topic.HASS_EVENT_STATE_CHANGED!s}.{entity_id}",
+            handler=handler,
+            scope=preds,
+            filters=filters,
+            where=where,
+            kwargs=kwargs,
+            log_params={"changed": changed, "changed_from": changed_from, "changed_to": changed_to, "where": where},
+            immediate=immediate,
+            duration=duration,
+            entity_id=entity_id,
+            hold_preds=hold_preds if duration is not None else None,
+            name=name,
+            on_error=on_error,
             source_location=source_location,
-            method_name="on_state_change",
+            registration_source=registration_source,
+            **opts,
         )
 
     def on_attribute_change(
@@ -860,11 +829,10 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to state change events for a specific entity's attribute.
 
-        Must be awaited. Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             entity_id: The entity ID to filter events for (e.g., "media_player.living_room_speaker").
@@ -899,7 +867,7 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -926,31 +894,25 @@ class Bus(Resource):
         )
 
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._subscribe(
-                log_label=f"entity '{entity_id}' attribute '{attr}'",
-                topic=f"{Topic.HASS_EVENT_STATE_CHANGED!s}.{entity_id}",
-                handler=handler,
-                scope=preds,
-                filters=filters,
-                where=where,
-                kwargs=kwargs,
-                log_params={"changed": changed, "changed_from": changed_from, "changed_to": changed_to, "where": where},
-                immediate=immediate,
-                duration=duration,
-                entity_id=entity_id,
-                hold_preds=hold_preds if duration is not None else None,
-                attribute=attr,
-                name=name,
-                on_error=on_error,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._subscribe(
+            log_label=f"entity '{entity_id}' attribute '{attr}'",
+            topic=f"{Topic.HASS_EVENT_STATE_CHANGED!s}.{entity_id}",
+            handler=handler,
+            scope=preds,
+            filters=filters,
+            where=where,
+            kwargs=kwargs,
+            log_params={"changed": changed, "changed_from": changed_from, "changed_to": changed_to, "where": where},
+            immediate=immediate,
+            duration=duration,
+            entity_id=entity_id,
+            hold_preds=hold_preds if duration is not None else None,
+            attribute=attr,
+            name=name,
+            on_error=on_error,
             source_location=source_location,
-            method_name="on_attribute_change",
+            registration_source=registration_source,
+            **opts,
         )
 
     def on_call_service(
@@ -964,11 +926,10 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to service call events.
 
-        Must be awaited. Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             domain: The domain to filter service calls (e.g., "light").
@@ -995,7 +956,7 @@ class Bus(Resource):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -1014,26 +975,20 @@ class Bus(Resource):
         self._normalize_service_where(filters, where)
 
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._subscribe(
-                log_label="call_service",
-                topic=Topic.HASS_EVENT_CALL_SERVICE,
-                handler=handler,
-                scope=preds,
-                filters=filters,
-                where=None,
-                kwargs=kwargs,
-                log_params={"domain": domain, "service": service, "where": where},
-                name=name,
-                on_error=on_error,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._subscribe(
+            log_label="call_service",
+            topic=Topic.HASS_EVENT_CALL_SERVICE,
+            handler=handler,
+            scope=preds,
+            filters=filters,
+            where=None,
+            kwargs=kwargs,
+            log_params={"domain": domain, "service": service, "where": where},
+            name=name,
+            on_error=on_error,
             source_location=source_location,
-            method_name="on_call_service",
+            registration_source=registration_source,
+            **opts,
         )
 
     def on_component_loaded(
@@ -1046,11 +1001,10 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to component loaded events.
 
-        Must be awaited. Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             component: The component to filter load events (e.g., "light").
@@ -1071,25 +1025,19 @@ class Bus(Resource):
             preds.append(P.ValueIs(source=get_path("payload.data.component"), condition=component))
 
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._subscribe(
-                log_label="component_loaded",
-                topic=Topic.HASS_EVENT_COMPONENT_LOADED,
-                handler=handler,
-                scope=preds,
-                where=where,
-                kwargs=kwargs,
-                log_params={"component": component, "where": where},
-                name=name,
-                on_error=on_error,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._subscribe(
+            log_label="component_loaded",
+            topic=Topic.HASS_EVENT_COMPONENT_LOADED,
+            handler=handler,
+            scope=preds,
+            where=where,
+            kwargs=kwargs,
+            log_params={"component": component, "where": where},
+            name=name,
+            on_error=on_error,
             source_location=source_location,
-            method_name="on_component_loaded",
+            registration_source=registration_source,
+            **opts,
         )
 
     def on_service_registered(
@@ -1103,11 +1051,10 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to service registered events.
 
-        Must be awaited. Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             domain: The domain to filter service registrations (e.g., "light").
@@ -1132,25 +1079,19 @@ class Bus(Resource):
             preds.append(P.ServiceMatches(service))
 
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._subscribe(
-                log_label="service_registered",
-                topic=Topic.HASS_EVENT_SERVICE_REGISTERED,
-                handler=handler,
-                scope=preds,
-                where=where,
-                kwargs=kwargs,
-                log_params={"domain": domain, "service": service, "where": where},
-                name=name,
-                on_error=on_error,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._subscribe(
+            log_label="service_registered",
+            topic=Topic.HASS_EVENT_SERVICE_REGISTERED,
+            handler=handler,
+            scope=preds,
+            where=where,
+            kwargs=kwargs,
+            log_params={"domain": domain, "service": service, "where": where},
+            name=name,
+            on_error=on_error,
             source_location=source_location,
-            method_name="on_service_registered",
+            registration_source=registration_source,
+            **opts,
         )
 
     def on_hassette_message(
@@ -1163,15 +1104,14 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to messages sent with the hass-hassette integration's ``hassette.send`` action.
 
         A dashboard button, script or automation runs ``hassette.send`` with a ``name`` and an optional
         ``data`` mapping. Annotate the handler's parameter as ``D.MessageData[T]`` to receive ``data``
         validated into ``T``.
 
-        Must be awaited. Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             message: Only messages sent with this ``name`` (e.g. ``"tracker_done"``). ``None`` matches every message.
@@ -1193,25 +1133,19 @@ class Bus(Resource):
             preds.append(P.ValueIs(source=get_path("payload.data.name"), condition=message))
 
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._subscribe(
-                log_label="hassette_message",
-                topic=Topic.HASS_EVENT_HASSETTE_MESSAGE,
-                handler=handler,
-                scope=preds,
-                where=where,
-                kwargs=kwargs,
-                log_params={"message": message, "where": where},
-                name=name,
-                on_error=on_error,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._subscribe(
+            log_label="hassette_message",
+            topic=Topic.HASS_EVENT_HASSETTE_MESSAGE,
+            handler=handler,
+            scope=preds,
+            where=where,
+            kwargs=kwargs,
+            log_params={"message": message, "where": where},
+            name=name,
+            on_error=on_error,
             source_location=source_location,
-            method_name="on_hassette_message",
+            registration_source=registration_source,
+            **opts,
         )
 
     def on_homeassistant_restart(
@@ -1223,7 +1157,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to Home Assistant restart events.
 
         Args:
@@ -1239,8 +1173,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on_call_service (the true primary). See design/071.
         return self.on_call_service(
             domain="homeassistant",
             service="restart",
@@ -1261,7 +1193,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to Home Assistant start events.
 
         Args:
@@ -1277,8 +1209,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on_call_service (the true primary). See design/071.
         return self.on_call_service(
             domain="homeassistant",
             service="start",
@@ -1299,7 +1229,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to Home Assistant stop events.
 
         Args:
@@ -1315,8 +1245,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on_call_service (the true primary). See design/071.
         return self.on_call_service(
             domain="homeassistant",
             service="stop",
@@ -1338,11 +1266,10 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to hassette service status events.
 
-        Must be awaited. Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             status: The status to filter events (e.g., ResourceStatus.RUNNING).
@@ -1366,25 +1293,19 @@ class Bus(Resource):
             preds.append(P.ValueIs(source=get_path("payload.data.status"), condition=status))
 
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._subscribe(
-                log_label="hassette.service_status",
-                topic=Topic.HASSETTE_EVENT_SERVICE_STATUS,
-                handler=handler,
-                scope=preds,
-                where=where,
-                kwargs=kwargs,
-                log_params={"status": status, "where": where},
-                name=name,
-                on_error=on_error,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._subscribe(
+            log_label="hassette.service_status",
+            topic=Topic.HASSETTE_EVENT_SERVICE_STATUS,
+            handler=handler,
+            scope=preds,
+            where=where,
+            kwargs=kwargs,
+            log_params={"status": status, "where": where},
+            name=name,
+            on_error=on_error,
             source_location=source_location,
-            method_name="on_hassette_service_status",
+            registration_source=registration_source,
+            **opts,
         )
 
     def on_hassette_service_failed(
@@ -1396,7 +1317,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to hassette service failed events.
 
         Args:
@@ -1413,8 +1334,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on_hassette_service_status (the true primary). See design/071.
         return self.on_hassette_service_status(
             status=ResourceStatus.FAILED,
             handler=handler,
@@ -1434,7 +1353,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to hassette service crashed events.
 
         Args:
@@ -1450,8 +1369,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on_hassette_service_status (the true primary). See design/071.
         return self.on_hassette_service_status(
             status=ResourceStatus.CRASHED,
             handler=handler,
@@ -1471,7 +1388,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to hassette service started events.
 
         Args:
@@ -1487,8 +1404,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on_hassette_service_status (the true primary). See design/071.
         return self.on_hassette_service_status(
             status=ResourceStatus.RUNNING,
             handler=handler,
@@ -1508,7 +1423,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to websocket connected events.
 
         Args:
@@ -1524,8 +1439,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on() (the true primary). See design/071.
         return self.on(
             topic=Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED,
             handler=handler,
@@ -1545,7 +1458,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to websocket disconnected events.
 
         Args:
@@ -1561,8 +1474,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on() (the true primary). See design/071.
         return self.on(
             topic=Topic.HASSETTE_EVENT_WEBSOCKET_DISCONNECTED,
             handler=handler,
@@ -1584,11 +1495,10 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to app instance state change events.
 
-        Must be awaited. Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             handler: The function to call when the event matches.
@@ -1613,25 +1523,19 @@ class Bus(Resource):
             preds.append(P.ValueIs(source=get_path("payload.data.status"), condition=status))
 
         source_location, registration_source = capture_registration_source()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._subscribe(
-                log_label="app_state_changed",
-                topic=Topic.HASSETTE_EVENT_APP_STATE_CHANGED,
-                handler=handler,
-                scope=preds,
-                where=where,
-                kwargs=kwargs,
-                log_params={"app_key": app_key, "status": status, "where": where},
-                name=name,
-                on_error=on_error,
-                source_location=source_location,
-                registration_source=registration_source,
-                **opts,
-            ),
-            owner=self.parent,
+        return self._subscribe(
+            log_label="app_state_changed",
+            topic=Topic.HASSETTE_EVENT_APP_STATE_CHANGED,
+            handler=handler,
+            scope=preds,
+            where=where,
+            kwargs=kwargs,
+            log_params={"app_key": app_key, "status": status, "where": where},
+            name=name,
+            on_error=on_error,
             source_location=source_location,
-            method_name="on_app_state_changed",
+            registration_source=registration_source,
+            **opts,
         )
 
     def on_app_running(
@@ -1644,7 +1548,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to app instances reaching RUNNING status.
 
         Args:
@@ -1661,8 +1565,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on_app_state_changed (the true primary). See design/071.
         return self.on_app_state_changed(
             handler=handler,
             app_key=app_key,
@@ -1684,7 +1586,7 @@ class Bus(Resource):
         name: str,
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
-    ) -> "Coroutine[Any, Any, Subscription]":
+    ) -> Subscription:
         """Subscribe to app instances entering STOPPING status.
 
         Args:
@@ -1701,8 +1603,6 @@ class Bus(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        # Shape B delegate — returns the callee's handle directly (no await, no second guard_await).
-        # The single guard_await lives at on_app_state_changed (the true primary). See design/071.
         return self.on_app_state_changed(
             handler=handler,
             app_key=app_key,
@@ -1728,9 +1628,6 @@ class Bus(Resource):
 
         Must be awaited. Registers a one-shot listener before waiting begins, so only events dispatched *after*
         registration can resolve the wait — pre-existing state is never consulted.
-
-        Unlike the other registration methods, `wait_for` is not wrapped in `guard_await`: it returns an `Event`, not a
-        `Subscription`, so there is no forgotten-`await` footgun for that helper to guard against.
 
         Args:
             topic: The event topic to wait for.
@@ -1759,7 +1656,7 @@ class Bus(Resource):
 
         resolved_name = name or f"_wait_for_{id(fut):x}"
 
-        subscription = await self._on_internal(
+        subscription = self._on_internal(
             topic=topic,
             handler=_handler,
             where=where,
@@ -1767,11 +1664,8 @@ class Bus(Resource):
             name=resolved_name,
         )
 
-        db_id = subscription.listener.db_id
-        if db_id is None:
-            subscription.cancel()
-            raise RuntimeError("listener db_id was None after registration — listener has been cancelled")
-        self._wait_for_futures[db_id] = fut
+        listener_id = subscription.listener.listener_id
+        self._wait_for_futures[listener_id] = fut
         self.hassette.bus_service.wait_for_started()
 
         if len(self._wait_for_futures) == WAIT_FOR_PENDING_WARNING_THRESHOLD:
@@ -1792,7 +1686,7 @@ class Bus(Resource):
             self.logger.debug("wait_for on topic '%s' matched event %r", topic, event)
             return event
         finally:
-            self._wait_for_futures.pop(db_id, None)
+            self._wait_for_futures.pop(listener_id, None)
             self.hassette.bus_service.wait_for_finished()
             if not subscription.listener.is_cancelled:
                 subscription.cancel()

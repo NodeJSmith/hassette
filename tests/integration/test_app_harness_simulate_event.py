@@ -21,7 +21,7 @@ class UpstreamWatcher(App[WatcherConfig]):
 
     async def on_initialize(self) -> None:
         self.upstream_ready = []
-        await self.bus.on_app_running(handler=self.on_upstream_running, app_key="upstream", name="upstream_running")
+        self.bus.on_app_running(handler=self.on_upstream_running, app_key="upstream", name="upstream_running")
 
     async def on_upstream_running(self, event: HassetteAppStateEvent) -> None:
         self.upstream_ready.append(event.payload.data.app_key)

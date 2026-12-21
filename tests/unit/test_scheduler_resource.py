@@ -1,13 +1,14 @@
 """Unit tests for Scheduler resource: new schedule() entry point, job groups, convenience wrappers."""
 
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from hassette_wire import ScheduleStatus
 from whenever import ZonedDateTime
 
 from hassette.clock import Clock
+from hassette.core.registration import ScheduledJobRegistration
 from hassette.exceptions import SchedulerNameRequiredError
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
@@ -21,7 +22,7 @@ class TestScheduleEntryPoint:
         """schedule(cb, Every(hours=1)) returns a Job with the correct trigger."""
         scheduler = make_scheduler()
         trigger = Every(hours=1)
-        job = await scheduler.schedule(noop, trigger, name="schedule_creates_job_with_trigger_schedule")
+        job = scheduler.schedule(noop, trigger, name="schedule_creates_job_with_trigger_schedule")
         assert isinstance(job, Job)
         assert job.trigger is trigger
 
@@ -30,7 +31,7 @@ class TestScheduleEntryPoint:
         scheduler = make_scheduler()
         trigger = Every(hours=1)
         before = Clock().now()
-        job = await scheduler.schedule(noop, trigger, name="schedule_fires_first_run_time_from_trigg_schedule")
+        job = scheduler.schedule(noop, trigger, name="schedule_fires_first_run_time_from_trigg_schedule")
         after = Clock().now()
         expected_min = trigger.first_run_time(before)
         expected_max = trigger.first_run_time(after)
@@ -40,14 +41,14 @@ class TestScheduleEntryPoint:
     async def test_schedule_group_tracked(self) -> None:
         """Schedule with group= adds job to _jobs_by_group."""
         scheduler = make_scheduler()
-        job = await scheduler.schedule(noop, Daily(at="07:00"), group="morning", name="schedule_group_tracked_schedule")
+        job = scheduler.schedule(noop, Daily(at="07:00"), group="morning", name="schedule_group_tracked_schedule")
         assert "morning" in scheduler._jobs_by_group
         assert job in scheduler._jobs_by_group["morning"]
 
     async def test_schedule_no_group_not_in_jobs_by_group(self) -> None:
         """Schedule without group= does not add to _jobs_by_group."""
         scheduler = make_scheduler()
-        await scheduler.schedule(noop, Every(seconds=30), name="schedule_no_group_not_in_jobs_by_group_schedule")
+        scheduler.schedule(noop, Every(seconds=30), name="schedule_no_group_not_in_jobs_by_group_schedule")
         assert scheduler._jobs_by_group == {}
 
 
@@ -57,7 +58,7 @@ class TestRegisterEntryPoint:
     async def test_register_returns_manual_job_with_db_id(self) -> None:
         """register() returns a Job with schedule_status MANUAL and a valid db_id."""
         scheduler = make_scheduler()
-        job = await scheduler.register(noop, name="register_returns_manual_job_with_db_id")
+        job = scheduler.register(noop, name="register_returns_manual_job_with_db_id")
         assert isinstance(job, Job)
         assert job.schedule_status == ScheduleStatus.MANUAL
         assert job.db_id is not None
@@ -66,7 +67,7 @@ class TestRegisterEntryPoint:
     async def test_register_has_no_trigger_and_no_heap_timing(self) -> None:
         """A manual-only job has trigger=None and no next_run/fire_at (never enqueued)."""
         scheduler = make_scheduler()
-        job = await scheduler.register(noop, name="register_has_no_trigger_and_no_heap_timing")
+        job = scheduler.register(noop, name="register_has_no_trigger_and_no_heap_timing")
         assert job.trigger is None
         assert job.next_run is None
         assert job.fire_at is None
@@ -75,15 +76,15 @@ class TestRegisterEntryPoint:
         """register() never calls scheduler_service.enqueue_job (no heap entry)."""
         scheduler = make_scheduler()
         service = cast("Mock", scheduler.hassette.scheduler_service)
-        service.enqueue_job = AsyncMock()
-        await scheduler.register(noop, name="register_does_not_touch_heap")
+        service.enqueue_job = Mock()
+        scheduler.register(noop, name="register_does_not_touch_heap")
         service.enqueue_job.assert_not_called()
 
     async def test_register_requires_name(self) -> None:
         """register() with an empty name raises SchedulerNameRequiredError."""
         scheduler = make_scheduler()
         with pytest.raises(SchedulerNameRequiredError):
-            await scheduler.register(noop, name="")
+            scheduler.register(noop, name="")
 
     async def test_register_accepts_group_timeout_mode_error_handler_args_kwargs(self) -> None:
         """register() accepts group, timeout, mode, on_error, args, kwargs."""
@@ -92,7 +93,7 @@ class TestRegisterEntryPoint:
             pass
 
         scheduler = make_scheduler()
-        job = await scheduler.register(
+        job = scheduler.register(
             noop,
             name="register_accepts_group_timeout_mode_error_handler_args_kwargs",
             group="manual_group",
@@ -116,12 +117,12 @@ class TestRegisterEntryPoint:
 
         original_add_job = scheduler.hassette.scheduler_service.add_job
 
-        async def _capturing_add_job(job: Job) -> None:
-            await original_add_job(job)
+        def _capturing_add_job(job: Job, registration: ScheduledJobRegistration) -> None:
+            original_add_job(job, registration)
             captured.append(job)
 
-        scheduler.hassette.scheduler_service.add_job = _capturing_add_job
-        job = await scheduler.register(noop, name="register_persists_manual_trigger_metadata")
+        scheduler.hassette.scheduler_service.add_job = _capturing_add_job  # pyright: ignore[reportAttributeAccessIssue]
+        job = scheduler.register(noop, name="register_persists_manual_trigger_metadata")
         assert captured == [job]
         # Manual jobs have no trigger object at all — the DB-facing trigger_type/label/detail
         # are derived from job.trigger is None inside SchedulerService.add_job(), not stored
@@ -132,25 +133,22 @@ class TestRegisterEntryPoint:
         """register() has no trigger/jitter/where parameters at all (TypeError if passed)."""
         scheduler = make_scheduler()
         with pytest.raises(TypeError):
-            await scheduler.register(noop, name="n", trigger=Every(hours=1))  # pyright: ignore[reportCallIssue]
+            scheduler.register(noop, name="n", trigger=Every(hours=1))  # pyright: ignore[reportCallIssue]
         with pytest.raises(TypeError):
-            await scheduler.register(noop, name="n", jitter=5.0)  # pyright: ignore[reportCallIssue]
+            scheduler.register(noop, name="n", jitter=5.0)  # pyright: ignore[reportCallIssue]
         with pytest.raises(TypeError):
-            await scheduler.register(noop, name="n", where=lambda: True)  # pyright: ignore[reportCallIssue]
+            scheduler.register(noop, name="n", where=lambda: True)  # pyright: ignore[reportCallIssue]
 
 
 class TestRemoveGroup:
     async def test_remove_group_removes_all_members(self) -> None:
-        """All jobs in a group are dequeued after remove_group()."""
+        """All jobs in a group are removed after remove_group()."""
         scheduler = make_scheduler()
-        job1 = await scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
-        job2 = await scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
+        job1 = scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
+        job2 = scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
         scheduler.remove_group("morning")
-        # Verify dequeue_job was called for each member
-        calls = cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_args_list
-        dequeued_jobs = {c.args[0] for c in calls}
-        assert job1 in dequeued_jobs
-        assert job2 in dequeued_jobs
+        calls = cast("Mock", scheduler.hassette.scheduler_service).remove_job.call_args_list
+        assert {c.args[0] for c in calls} == {job1, job2}
 
     def test_remove_group_nonexistent_noop(self) -> None:
         """remove_group('ghost') does not raise."""
@@ -160,111 +158,72 @@ class TestRemoveGroup:
     async def test_remove_group_clears_group_key(self) -> None:
         """After removal, the group key is removed from _jobs_by_group via _on_job_removed callback."""
         scheduler = make_scheduler()
-        job = await scheduler.schedule(
-            noop, Every(hours=1), group="morning", name="cancel_group_clears_group_key_schedule"
-        )
+        job = scheduler.schedule(noop, Every(hours=1), group="morning", name="cancel_group_clears_group_key_schedule")
         assert "morning" in scheduler._jobs_by_group
 
-        # Simulate callback-based removal (as fired by scheduler_service.dequeue_job)
+        # Simulate callback-based removal (as fired by scheduler_service.remove_job)
         scheduler._on_job_removed(job)
         assert "morning" not in scheduler._jobs_by_group
 
-    async def test_remove_group_calls_dequeue_job_on_service(self) -> None:
-        """remove_group calls scheduler_service.dequeue_job for each member."""
+    async def test_remove_group_calls_remove_job_on_service(self) -> None:
+        """remove_group calls scheduler_service.remove_job for each member."""
         scheduler = make_scheduler()
-        await scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
-        await scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
+        scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
+        scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
         scheduler.remove_group("morning")
-        # dequeue_job called twice
-        assert cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_count == 2
+        assert cast("Mock", scheduler.hassette.scheduler_service).remove_job.call_count == 2
 
-    async def test_remove_group_reaches_service_with_registered_jobs(self) -> None:
-        """remove_group delegates every group member (with its assigned db_id) to the
-        unified removal operation (``SchedulerService.dequeue_job()``).
-
-        With async registration, jobs always have db_id set after schedule() returns.
-        Persisting ``removed_at`` for a registered job is now ``dequeue_job()``'s own
-        responsibility (it spawns the guard-release/persistence tail internally) — see
-        ``TestDequeueJobRemovalPersistence`` in ``test_scheduler_service_dequeue.py`` for
-        coverage of that spawn. This test only proves ``remove_group`` still reaches the
-        service, with the jobs it registered, so that persistence has something to act on.
-        """
+    async def test_remove_group_queues_removed_at_for_registered_jobs(self) -> None:
+        """remove_group queues a removed_at write for each member that has a db_id."""
         scheduler = make_scheduler()
-
-        # With async registration, db_id is set by add_job (mock sets it to 1)
-        job1 = await scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
-        job2 = await scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
-        assert job1.db_id is not None
-        assert job2.db_id is not None
+        scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
+        scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
 
         scheduler.remove_group("morning")
 
-        calls = cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_args_list
-        dequeued_jobs = {c.args[0] for c in calls}
-        assert {job1, job2} <= dequeued_jobs
-
-    async def test_remove_group_skips_mark_job_removed_when_db_id_none(self) -> None:
-        """remove_group does not spawn mark_job_removed for jobs without db_id.
-
-        This is a defensive test: with async registration, db_id is normally always set.
-        We override add_job to NOT set the db_id to test the guard still works.
-        """
-        scheduler = make_scheduler()
-
-        # Override add_job to skip mark_registered so db_id stays None
-        scheduler.hassette.scheduler_service.add_job = AsyncMock()
-
-        await scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
-        await scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
-
-        scheduler.remove_group("morning")
-
-        # task_bucket.spawn must NOT be called (no db_ids set)
-        cast("Mock", scheduler.hassette.scheduler_service).task_bucket.spawn.assert_not_called()
+        assert cast("Mock", scheduler.hassette.scheduler_service).mark_job_removed.call_count == 2
 
 
 class TestListJobs:
     async def test_list_jobs_no_filter(self) -> None:
         """list_jobs() returns all 3 jobs across 2 groups."""
         scheduler = make_scheduler()
-        job1 = await scheduler.schedule(noop, Every(hours=1), name="a", group="g1")
-        job2 = await scheduler.schedule(noop, Every(hours=2), name="b", group="g1")
-        job3 = await scheduler.schedule(noop, Every(hours=3), name="c", group="g2")
+        job1 = scheduler.schedule(noop, Every(hours=1), name="a", group="g1")
+        job2 = scheduler.schedule(noop, Every(hours=2), name="b", group="g1")
+        job3 = scheduler.schedule(noop, Every(hours=3), name="c", group="g2")
         result = scheduler.list_jobs()
         assert sorted(result, key=lambda j: j.name) == sorted([job1, job2, job3], key=lambda j: j.name)
 
     async def test_list_jobs_group_filter(self) -> None:
         """list_jobs(group=) returns only group-matched jobs."""
         scheduler = make_scheduler()
-        job1 = await scheduler.schedule(noop, Every(hours=1), name="a", group="g1")
-        await scheduler.schedule(noop, Every(hours=2), name="b", group="g2")
+        job1 = scheduler.schedule(noop, Every(hours=1), name="a", group="g1")
+        scheduler.schedule(noop, Every(hours=2), name="b", group="g2")
         result = scheduler.list_jobs(group="g1")
         assert result == [job1]
 
     async def test_list_jobs_empty_group_returns_empty(self) -> None:
         """list_jobs(group='ghost') returns empty list for unknown group."""
         scheduler = make_scheduler()
-        await scheduler.schedule(noop, Every(hours=1), name="a", group="g1")
+        scheduler.schedule(noop, Every(hours=1), name="a", group="g1")
         assert scheduler.list_jobs(group="ghost") == []
 
 
 class TestJobsByGroupMaintenance:
-    async def test_dequeue_job_removes_from_group(self) -> None:
-        """dequeue_job() fires callback which removes the job from _jobs_by_group."""
+    async def test_removal_callback_removes_from_group(self) -> None:
+        """The removal callback removes the job from _jobs_by_group."""
         scheduler = make_scheduler()
-        job = await scheduler.schedule(
-            noop, Every(hours=1), group="morning", name="dequeue_job_removes_from_group_schedule"
-        )
+        job = scheduler.schedule(noop, Every(hours=1), group="morning", name="removal_removes_from_group")
         assert job in scheduler._jobs_by_group["morning"]
         # Simulate callback-based removal (as if scheduler_service called _on_job_removed)
         scheduler._on_job_removed(job)
         assert "morning" not in scheduler._jobs_by_group
 
-    async def test_dequeue_job_leaves_other_group_members(self) -> None:
+    async def test_removal_callback_leaves_other_group_members(self) -> None:
         """Callback removal for one job doesn't remove sibling from _jobs_by_group."""
         scheduler = make_scheduler()
-        job1 = await scheduler.schedule(noop, Every(hours=1), name="a", group="g")
-        job2 = await scheduler.schedule(noop, Every(hours=2), name="b", group="g")
+        job1 = scheduler.schedule(noop, Every(hours=1), name="a", group="g")
+        job2 = scheduler.schedule(noop, Every(hours=2), name="b", group="g")
         scheduler._on_job_removed(job1)
         assert "g" in scheduler._jobs_by_group
         assert job2 in scheduler._jobs_by_group["g"]
@@ -272,15 +231,15 @@ class TestJobsByGroupMaintenance:
     async def test_remove_all_jobs_clears_groups(self) -> None:
         """remove_all_jobs() empties _jobs_by_group."""
         scheduler = make_scheduler()
-        await scheduler.schedule(noop, Every(hours=1), name="a", group="g1")
-        await scheduler.schedule(noop, Every(hours=2), name="b", group="g2")
+        scheduler.schedule(noop, Every(hours=1), name="a", group="g1")
+        scheduler.schedule(noop, Every(hours=2), name="b", group="g2")
         scheduler.remove_all_jobs()
         assert scheduler._jobs_by_group == {}
 
     async def test_removal_callback_called_on_exhaustion(self) -> None:
         """Simulated SchedulerService exhaustion notification triggers group removal."""
         scheduler = make_scheduler()
-        job = await scheduler.schedule(
+        job = scheduler.schedule(
             noop, After(seconds=30), group="once_group", name="removal_callback_called_on_exhaustion_schedule"
         )
         assert job in scheduler._jobs_by_group["once_group"]
@@ -296,114 +255,114 @@ class TestConvenienceWrappers:
     async def test_run_daily_delegates_to_daily_trigger(self) -> None:
         """run_daily(cb, at='07:00') schedules with Daily(at='07:00')."""
         scheduler = make_scheduler()
-        job = await scheduler.run_daily(noop, at="07:00", name="run_daily_delegates_to_daily_trigger_run_daily")
+        job = scheduler.run_daily(noop, at="07:00", name="run_daily_delegates_to_daily_trigger_run_daily")
         assert isinstance(job.trigger, Daily)
         assert job.trigger.trigger_id() == "cron:0 7 * * *"
 
     async def test_run_in_delegates_to_after_trigger(self) -> None:
         """run_in(cb, 30) schedules with After(seconds=30)."""
         scheduler = make_scheduler()
-        job = await scheduler.run_in(noop, 30, name="run_in_delegates_to_after_trigger_run_in")
+        job = scheduler.run_in(noop, 30, name="run_in_delegates_to_after_trigger_run_in")
         assert isinstance(job.trigger, After)
         assert job.trigger._delay.total("seconds") == 30
 
     async def test_run_in_accepts_float_seconds(self) -> None:
         """run_in accepts a float number of seconds."""
         scheduler = make_scheduler()
-        job = await scheduler.run_in(noop, 60.0, name="run_in_accepts_float_seconds_run_in")
+        job = scheduler.run_in(noop, 60.0, name="run_in_accepts_float_seconds_run_in")
         assert isinstance(job.trigger, After)
 
     async def test_run_cron_string_form_accepted(self) -> None:
         """run_cron(cb, '0 9 * * 1-5') works with a cron expression string."""
         scheduler = make_scheduler()
-        job = await scheduler.run_cron(noop, "0 9 * * 1-5", name="run_cron_string_form_accepted_run_cron")
+        job = scheduler.run_cron(noop, "0 9 * * 1-5", name="run_cron_string_form_accepted_run_cron")
         assert isinstance(job.trigger, Cron)
 
     async def test_run_every_keywords_accepted(self) -> None:
         """run_every(cb, hours=1) works."""
         scheduler = make_scheduler()
-        job = await scheduler.run_every(noop, hours=1, name="run_every_keywords_accepted_run_every")
+        job = scheduler.run_every(noop, hours=1, name="run_every_keywords_accepted_run_every")
         assert isinstance(job.trigger, Every)
 
     async def test_run_every_minutes_keywords_accepted(self) -> None:
         """run_every(cb, minutes=5) works."""
         scheduler = make_scheduler()
-        job = await scheduler.run_every(noop, minutes=5, name="run_every_minutes_keywords_accepted_run_every")
+        job = scheduler.run_every(noop, minutes=5, name="run_every_minutes_keywords_accepted_run_every")
         assert isinstance(job.trigger, Every)
 
     async def test_run_every_seconds_keywords_accepted(self) -> None:
         """run_every(cb, seconds=30) works."""
         scheduler = make_scheduler()
-        job = await scheduler.run_every(noop, seconds=30, name="run_every_seconds_keywords_accepted_run_every")
+        job = scheduler.run_every(noop, seconds=30, name="run_every_seconds_keywords_accepted_run_every")
         assert isinstance(job.trigger, Every)
 
     async def test_run_minutely_delegates_to_every_trigger(self) -> None:
         """run_minutely(cb, minutes=5) schedules with Every(minutes=5)."""
         scheduler = make_scheduler()
-        job = await scheduler.run_minutely(noop, minutes=5, name="run_minutely_delegates_to_every_trigger_run_minutely")
+        job = scheduler.run_minutely(noop, minutes=5, name="run_minutely_delegates_to_every_trigger_run_minutely")
         assert isinstance(job.trigger, Every)
         assert job.trigger.interval_seconds == 300.0
 
     async def test_run_hourly_delegates_to_every_trigger(self) -> None:
         """run_hourly(cb, hours=2) schedules with Every(hours=2)."""
         scheduler = make_scheduler()
-        job = await scheduler.run_hourly(noop, hours=2, name="run_hourly_delegates_to_every_trigger_run_hourly")
+        job = scheduler.run_hourly(noop, hours=2, name="run_hourly_delegates_to_every_trigger_run_hourly")
         assert isinstance(job.trigger, Every)
         assert job.trigger.interval_seconds == 7200.0
 
     async def test_run_once_string_form_accepted(self) -> None:
         """run_once(cb, at='23:59') works with str."""
         scheduler = make_scheduler()
-        job = await scheduler.run_once(noop, at="23:59", name="run_once_string_form_accepted_run_once")
+        job = scheduler.run_once(noop, at="23:59", name="run_once_string_form_accepted_run_once")
         assert isinstance(job.trigger, Once)
 
     async def test_run_once_zoned_datetime_accepted(self) -> None:
         """run_once(cb, at=ZonedDateTime) works with ZonedDateTime."""
         scheduler = make_scheduler()
         future = Clock().now().add(hours=1)
-        job = await scheduler.run_once(noop, at=future, name="run_once_zoned_datetime_accepted_run_once")
+        job = scheduler.run_once(noop, at=future, name="run_once_zoned_datetime_accepted_run_once")
         assert isinstance(job.trigger, Once)
 
     async def test_run_in_jitter_forwarded(self) -> None:
         """run_in with jitter=60 creates a job with jitter=60."""
         scheduler = make_scheduler()
-        job = await scheduler.run_in(noop, 30, jitter=60, name="run_in_jitter_forwarded_run_in")
+        job = scheduler.run_in(noop, 30, jitter=60, name="run_in_jitter_forwarded_run_in")
         assert job.jitter == 60
 
     async def test_run_once_jitter_forwarded(self) -> None:
         """run_once with jitter=30 creates a job with jitter=30."""
         scheduler = make_scheduler()
-        job = await scheduler.run_once(noop, at="23:59", jitter=30, name="run_once_jitter_forwarded_run_once")
+        job = scheduler.run_once(noop, at="23:59", jitter=30, name="run_once_jitter_forwarded_run_once")
         assert job.jitter == 30
 
     async def test_run_every_jitter_forwarded(self) -> None:
         """run_every with jitter=10 creates a job with jitter=10."""
         scheduler = make_scheduler()
-        job = await scheduler.run_every(noop, seconds=30, jitter=10, name="run_every_jitter_forwarded_run_every")
+        job = scheduler.run_every(noop, seconds=30, jitter=10, name="run_every_jitter_forwarded_run_every")
         assert job.jitter == 10
 
     async def test_run_minutely_jitter_forwarded(self) -> None:
         """run_minutely with jitter=5 creates a job with jitter=5."""
         scheduler = make_scheduler()
-        job = await scheduler.run_minutely(noop, jitter=5, name="run_minutely_jitter_forwarded_run_minutely")
+        job = scheduler.run_minutely(noop, jitter=5, name="run_minutely_jitter_forwarded_run_minutely")
         assert job.jitter == 5
 
     async def test_run_hourly_jitter_forwarded(self) -> None:
         """run_hourly with jitter=120 creates a job with jitter=120."""
         scheduler = make_scheduler()
-        job = await scheduler.run_hourly(noop, jitter=120, name="run_hourly_jitter_forwarded_run_hourly")
+        job = scheduler.run_hourly(noop, jitter=120, name="run_hourly_jitter_forwarded_run_hourly")
         assert job.jitter == 120
 
     async def test_run_daily_jitter_forwarded(self) -> None:
         """run_daily with jitter=60 creates a job with jitter=60."""
         scheduler = make_scheduler()
-        job = await scheduler.run_daily(noop, at="07:00", jitter=60, name="run_daily_jitter_forwarded_run_daily")
+        job = scheduler.run_daily(noop, at="07:00", jitter=60, name="run_daily_jitter_forwarded_run_daily")
         assert job.jitter == 60
 
     async def test_run_cron_jitter_forwarded(self) -> None:
         """run_cron with jitter=15 creates a job with jitter=15."""
         scheduler = make_scheduler()
-        job = await scheduler.run_cron(noop, "0 9 * * 1-5", jitter=15, name="run_cron_jitter_forwarded_run_cron")
+        job = scheduler.run_cron(noop, "0 9 * * 1-5", jitter=15, name="run_cron_jitter_forwarded_run_cron")
         assert job.jitter == 15
 
     async def test_run_once_if_past_error_raises(self) -> None:
@@ -415,18 +374,18 @@ class TestConvenienceWrappers:
             patch.object(scheduler.hassette.clock, "now", return_value=fake_now),
             pytest.raises(ValueError, match="registered after the target time"),
         ):
-            await scheduler.run_once(noop, at="00:00", if_past="error", name="run_once_if_past_error_raises_run_once")
+            scheduler.run_once(noop, at="00:00", if_past="error", name="run_once_if_past_error_raises_run_once")
 
     async def test_run_daily_group_forwarded(self) -> None:
         """run_daily with group= adds job to _jobs_by_group."""
         scheduler = make_scheduler()
-        job = await scheduler.run_daily(noop, at="06:00", group="morning", name="run_daily_group_forwarded_run_daily")
+        job = scheduler.run_daily(noop, at="06:00", group="morning", name="run_daily_group_forwarded_run_daily")
         assert job in scheduler._jobs_by_group["morning"]
 
     async def test_run_in_group_forwarded(self) -> None:
         """run_in with group= adds job to _jobs_by_group."""
         scheduler = make_scheduler()
-        job = await scheduler.run_in(noop, 30, group="once", name="run_in_group_forwarded_run_in")
+        job = scheduler.run_in(noop, 30, group="once", name="run_in_group_forwarded_run_in")
         assert job in scheduler._jobs_by_group["once"]
 
 
@@ -439,7 +398,7 @@ class TestScheduleTypeError:
 
         scheduler = make_scheduler()
         with pytest.raises(TypeError, match="trigger must implement TriggerProtocol"):
-            await scheduler.schedule(
+            scheduler.schedule(
                 noop,
                 NotATrigger(),  # pyright: ignore[reportArgumentType]
                 name="schedule_raises_typeerror_for_non_protoc_schedule",
@@ -452,7 +411,7 @@ class TestAddJobBackReference:
         scheduler = make_scheduler()
         job = make_scheduled_job()
 
-        await scheduler.add_job(job)
+        scheduler.add_job(job)
 
         assert job._scheduler is scheduler, (
             f"Expected job._scheduler to be the Scheduler instance, got {job._scheduler!r}"
@@ -464,22 +423,19 @@ class TestRemoveJob:
         """Second remove_job call on the same job is a silent no-op."""
         scheduler = make_scheduler()
 
-        job = await scheduler.schedule(noop, Every(hours=1), name="job1")
+        job = scheduler.schedule(noop, Every(hours=1), name="job1")
         # db_id already set by mock add_job — no need to call mark_registered
 
         # First removal
         scheduler.remove_job(job)
-        first_spawn_count = cast("Mock", scheduler.hassette.scheduler_service).task_bucket.spawn.call_count
-        first_dequeue_count = cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_count
+        service = cast("Mock", scheduler.hassette.scheduler_service)
+        first_write_count = service.mark_job_removed.call_count
+        first_remove_count = service.remove_job.call_count
 
         # Second removal — must be a no-op
         scheduler.remove_job(job)
-        assert cast("Mock", scheduler.hassette.scheduler_service).task_bucket.spawn.call_count == first_spawn_count, (
-            "No additional DB write on second removal"
-        )
-        assert cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.call_count == first_dequeue_count, (
-            "No additional dequeue on second removal"
-        )
+        assert service.mark_job_removed.call_count == first_write_count, "No additional DB write on second removal"
+        assert service.remove_job.call_count == first_remove_count, "No additional removal on second call"
 
     async def test_remove_job_rejects_wrong_scheduler(self) -> None:
         """remove_job raises ValueError when job belongs to a different scheduler."""
@@ -489,7 +445,7 @@ class TestRemoveJob:
         scheduler_a.unique_id = "sched_a"
         scheduler_b.unique_id = "sched_b"
 
-        job = await scheduler_a.schedule(noop, Every(hours=1), name="job1")
+        job = scheduler_a.schedule(noop, Every(hours=1), name="job1")
 
         with pytest.raises(ValueError, match="different scheduler"):
             scheduler_b.remove_job(job)
@@ -497,42 +453,39 @@ class TestRemoveJob:
     async def test_remove_group_delegates_to_remove_job(self) -> None:
         """remove_group calls remove_job once per member."""
         scheduler = make_scheduler()
-        await scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
-        await scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
+        scheduler.schedule(noop, Every(hours=1), name="job1", group="morning")
+        scheduler.schedule(noop, Every(hours=2), name="job2", group="morning")
 
         with patch.object(scheduler, "remove_job", wraps=scheduler.remove_job) as mock_cancel:
             scheduler.remove_group("morning")
 
         assert mock_cancel.call_count == 2
 
-    async def test_remove_job_calls_dequeue_job(self) -> None:
-        """remove_job delegates to scheduler_service.dequeue_job."""
+    async def test_remove_job_calls_service_remove_job(self) -> None:
+        """remove_job delegates to scheduler_service.remove_job."""
         scheduler = make_scheduler()
 
-        job = await scheduler.schedule(noop, Every(hours=1), name="job1")
+        job = scheduler.schedule(noop, Every(hours=1), name="job1")
         scheduler.remove_job(job)
-        cast("Mock", scheduler.hassette.scheduler_service).dequeue_job.assert_called_once_with(job)
+        cast("Mock", scheduler.hassette.scheduler_service).remove_job.assert_called_once_with(job)
 
-    async def test_remove_job_dequeued_set_by_dequeue_job(self) -> None:
-        """job._dequeued is False when dequeue_job runs (set True afterward by SchedulerService)."""
+    async def test_remove_job_dequeued_set_by_service(self) -> None:
+        """job._dequeued is False when the service's remove_job runs (it sets it, not the Scheduler)."""
         scheduler = make_scheduler()
+        service = cast("Mock", scheduler.hassette.scheduler_service)
+        dequeued_during_removal: list[bool] = []
+        original_side_effect = service.remove_job.side_effect
 
-        dequeued_state_during_dequeue: list[bool] = []
+        def capturing_remove(job):
+            dequeued_during_removal.append(job._dequeued)
+            return original_side_effect(job)
 
-        original_dequeue = scheduler.hassette.scheduler_service.dequeue_job
+        service.remove_job.side_effect = capturing_remove
 
-        def capturing_dequeue(job):
-            dequeued_state_during_dequeue.append(job._dequeued)
-            return original_dequeue(job)
-
-        scheduler.hassette.scheduler_service.dequeue_job = capturing_dequeue
-
-        job = await scheduler.schedule(noop, Every(hours=1), name="job1")
+        job = scheduler.schedule(noop, Every(hours=1), name="job1")
         scheduler.remove_job(job)
 
-        assert dequeued_state_during_dequeue == [False], (
-            "_dequeued must be False when dequeue_job runs; set True afterward"
-        )
+        assert dequeued_during_removal == [False]
 
 
 class TestJobRemoveDelegation:
@@ -540,7 +493,7 @@ class TestJobRemoveDelegation:
         """job.remove() calls scheduler.remove_job(self)."""
         scheduler = make_scheduler()
 
-        job = await scheduler.schedule(noop, Every(hours=1), name="job1")
+        job = scheduler.schedule(noop, Every(hours=1), name="job1")
 
         with patch.object(scheduler, "remove_job", wraps=scheduler.remove_job) as mock_cancel:
             job.remove()
@@ -560,13 +513,13 @@ class TestIdentityPassThrough:
     async def test_job_inherits_parent_app_key(self) -> None:
         """schedule() sets job.app_key from parent.app_key, not Scheduler's own."""
         scheduler = make_scheduler()
-        job = await scheduler.schedule(noop, Every(hours=1), name="job_inherits_parent_app_key_schedule")
+        job = scheduler.schedule(noop, Every(hours=1), name="job_inherits_parent_app_key_schedule")
         assert job.app_key == "test_app"
 
     async def test_job_inherits_parent_source_tier(self) -> None:
         """schedule() sets job.source_tier from parent.source_tier."""
         scheduler = make_scheduler()
-        job = await scheduler.schedule(noop, Every(hours=1), name="job_inherits_parent_source_tier_schedule")
+        job = scheduler.schedule(noop, Every(hours=1), name="job_inherits_parent_source_tier_schedule")
         assert job.source_tier == "app"
 
     async def test_framework_scheduler_inherits_framework_tier(self) -> None:
@@ -576,7 +529,7 @@ class TestIdentityPassThrough:
         parent.source_tier = "framework"
         parent.app_key = "__hassette__.TestComponent"
         parent.class_name = "TestComponent"
-        job = await scheduler.schedule(noop, Every(hours=1), name="framework_scheduler_inherits_framework_t_schedule")
+        job = scheduler.schedule(noop, Every(hours=1), name="framework_scheduler_inherits_framework_t_schedule")
         assert job.source_tier == "framework"
         assert job.app_key == "__hassette__.TestComponent"
 
@@ -585,7 +538,7 @@ class TestIdentityPassThrough:
         scheduler = make_scheduler()
         cast("MagicMock", scheduler.parent).source_tier = "invalid"
         with pytest.raises(ValueError, match="Invalid source_tier"):
-            await scheduler.schedule(noop, Every(hours=1), name="source_tier_assertion_rejects_invalid_va_schedule")
+            scheduler.schedule(noop, Every(hours=1), name="source_tier_assertion_rejects_invalid_va_schedule")
 
     def test_scheduler_requires_parent(self) -> None:
         """Scheduler.__init__ raises RuntimeError when parent is None."""
@@ -599,39 +552,19 @@ class TestDbIdSetImmediately:
     """job.db_id is set before run_*() returns."""
 
     async def test_db_id_set_immediately_after_run_in_returns(self) -> None:
-        """job.db_id is a valid integer immediately after await run_in() returns.
-
-        Under synchronous registration, the DB INSERT is awaited inline before
-        returning to the caller. No background task, no deferred future to await.
-        """
+        """job.db_id is a valid integer immediately after run_in() returns."""
         scheduler = make_scheduler()
-        job = await scheduler.run_in(noop, delay=30, name="db_id_set_immediately_after_run_in_return")
+        job = scheduler.run_in(noop, delay=30, name="db_id_set_immediately_after_run_in_return")
 
         assert job.db_id is not None, "db_id must be set immediately on return"
         assert isinstance(job.db_id, int), f"db_id must be int, got {type(job.db_id)}"
         assert job.db_id > 0, f"db_id must be a positive integer, got {job.db_id}"
 
     async def test_db_id_set_immediately_after_schedule_returns(self) -> None:
-        """job.db_id is a valid integer immediately after await schedule() returns."""
+        """job.db_id is a valid integer immediately after schedule() returns."""
         scheduler = make_scheduler()
-        job = await scheduler.schedule(noop, Every(hours=1), name="db_id_set_immediately_after_schedule_ret_schedule")
+        job = scheduler.schedule(noop, Every(hours=1), name="db_id_set_immediately_after_schedule_ret_schedule")
 
         assert job.db_id is not None, "db_id must be set immediately on return"
         assert isinstance(job.db_id, int), f"db_id must be int, got {type(job.db_id)}"
         assert job.db_id > 0, f"db_id must be a positive integer, got {job.db_id}"
-
-    async def test_no_db_id_none_window_add_job_is_awaited(self) -> None:
-        """scheduler_service.add_job is awaited inline — not spawned as background task.
-
-        Verifies that after await add_job() returns, the job has db_id set.
-        Regression guard against reverting to task_bucket.spawn().
-        """
-        scheduler = make_scheduler()
-        job = make_scheduled_job()
-
-        await scheduler.add_job(job)
-
-        assert job.db_id is not None, "db_id must be set after add_job returns (no spawn)"
-        assert cast("Mock", scheduler.hassette.scheduler_service).add_job.await_count == 1, (
-            "add_job must be awaited exactly once"
-        )

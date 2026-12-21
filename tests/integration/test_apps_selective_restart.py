@@ -190,7 +190,7 @@ class TestPerInstanceSelectiveRestart:
         await lifecycle.start_app(app_key)
         alpha = lifecycle.registry.get(app_key, "alpha")
         registered = {
-            name: await executor.register_listener(
+            name: executor.register_listener(
                 make_listener_registration(instance_name=name, app_key=app_key, name=f"{name}_l")
             )
             for name in ("alpha", "beta")
@@ -247,28 +247,28 @@ class TestPerInstanceSelectiveRestart:
         assert lifecycle.registry.get(app_key, "alpha") is not None, "Precondition: alpha should be running"
         assert lifecycle.registry.get(app_key, "beta") is not None, "Precondition: beta should be running"
 
-        alpha_listener_id = await executor.register_listener(
+        alpha_listener_id = executor.register_listener(
             make_listener_registration(
                 instance_name="alpha",
                 app_key=app_key,
                 name="sibling_listener",
             )
         )
-        alpha_job_id = await executor.register_job(
+        alpha_job_id = executor.register_job(
             make_job_registration(
                 instance_name="alpha",
                 app_key=app_key,
                 job_name="sibling_job",
             )
         )
-        beta_listener_id = await executor.register_listener(
+        beta_listener_id = executor.register_listener(
             make_listener_registration(
                 instance_name="beta",
                 app_key=app_key,
                 name="reloaded_listener",
             )
         )
-        beta_job_id = await executor.register_job(
+        beta_job_id = executor.register_job(
             make_job_registration(
                 instance_name="beta",
                 app_key=app_key,
@@ -398,6 +398,6 @@ class TestPerInstanceSelectiveRestart:
         assert beta_after is not beta_before
         assert beta_after.unique_name == "beta"
 
-        sub = await beta_after.bus.on(topic="test.race_topic", handler=noop, name="post_reload_listener")
+        sub = beta_after.bus.on(topic="test.race_topic", handler=noop, name="post_reload_listener")
         owner_listeners = lifecycle.hassette.bus_service.get_listeners_by_owner("beta")
         assert sub.listener.listener_id in {listener.listener_id for listener in owner_listeners}

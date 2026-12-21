@@ -29,21 +29,21 @@ async def test_job_removal_callback_fires_during_and_after_owner_teardown(
 ) -> None:
     async with hassette_harness(test_config) as harness:
         scheduler = harness.scheduler
-        job = await scheduler.run_in(noop, 3600, name="teardown_job", group="teardown_group")
+        job = scheduler.run_in(noop, 3600, name="teardown_job", group="teardown_group")
         assert job.db_id is not None
 
         with patch.object(scheduler, "_on_job_removed", wraps=scheduler._on_job_removed) as on_removed:
             if via_shutdown:
                 await scheduler.on_shutdown()
             else:
-                await scheduler.remove_all_jobs()
+                scheduler.remove_all_jobs()
 
             on_removed.assert_called_once_with(job)
 
         assert scheduler._jobs_by_name == {}
         assert scheduler._jobs_by_group == {}
         assert job.db_id not in harness.scheduler_service._jobs_by_id
-        harness.mock_executor.mark_job_removed.assert_awaited_once_with(job.db_id)
+        harness.mock_executor.mark_job_removed.assert_called_once_with(job.db_id)
 
         # A late removal notice, after the owner is gone, prunes nothing and raises nothing.
         job.notify_removed()

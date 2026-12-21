@@ -4,7 +4,7 @@ from hassette import App, C, P
 class LightApp(App):
     async def on_initialize(self):
         # Fire when a light turns on from any off-like state
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "light.living_room",
             handler=self.on_light_turned_on,
             where=[

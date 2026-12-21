@@ -7,7 +7,7 @@ class MyConfig(AppConfig):
 
 class NightLight(App[MyConfig]):
     async def on_initialize(self):
-        await self.scheduler.run_daily(
+        self.scheduler.run_daily(
             self.light_on,
             at="19:00",
             name="porch_light_on",

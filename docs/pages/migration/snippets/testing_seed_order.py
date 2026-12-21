@@ -4,7 +4,7 @@ from hassette.testing import AppTestHarness
 
 class MyApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.motion", handler=self.on_motion, name="motion"
         )
 

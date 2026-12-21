@@ -1,6 +1,6 @@
 """Tests for Scheduler error handler registration."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -77,7 +77,7 @@ class TestSchedulerOnErrorMethod:
         scheduler = make_scheduler()
         scheduler.on_error(handler_a)
 
-        with patch.object(scheduler, "remove_all_jobs", new=AsyncMock()):
+        with patch.object(scheduler, "remove_all_jobs", new=MagicMock()):
             await scheduler.on_shutdown()
 
         assert scheduler._error_handler is None
@@ -100,18 +100,18 @@ class TestSchedulerOnErrorMethod:
 class TestPerJobOnError:
     async def test_per_job_on_error_stored(self, patched_scheduler: Scheduler) -> None:
         """on_error= kwarg on schedule() is stored on the ScheduledJob."""
-        job = await patched_scheduler.schedule(
+        job = patched_scheduler.schedule(
             noop, Every(hours=1), on_error=handler_a, name="per_job_on_error_stored_schedule"
         )
         assert job.error_handler is handler_a
 
     async def test_job_error_handler_default_none(self, patched_scheduler: Scheduler) -> None:
         """error_handler defaults to None on ScheduledJob when not provided."""
-        job = await patched_scheduler.schedule(noop, Every(hours=1), name="job_error_handler_default_none_schedule")
+        job = patched_scheduler.schedule(noop, Every(hours=1), name="job_error_handler_default_none_schedule")
         assert job.error_handler is None
 
     @pytest.mark.parametrize("call", _ON_ERROR_CONVENIENCE_CALLS)
     async def test_convenience_methods_pass_on_error(self, patched_scheduler: Scheduler, call) -> None:
         """Each of the 7 convenience methods accepts and passes on_error to ScheduledJob."""
-        job = await call(patched_scheduler)
+        job = call(patched_scheduler)
         assert job.error_handler is handler_a

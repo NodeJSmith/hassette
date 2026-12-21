@@ -20,7 +20,7 @@ from .conversion import (
 from .core.core import Hassette
 from .event_handling import accessors, conditions, dependencies, predicates
 from .events import RawStateChangeEvent, TypedStateChangeEvent, TypedStateChangePayload
-from .exceptions import HassetteBlockingIOWarning, HassetteForgottenAwaitWarning
+from .exceptions import HassetteBlockingIOWarning
 from .integration import (
     Integration,
     IntegrationBinarySensor,
@@ -36,7 +36,7 @@ from .models.history import HistoryEntry
 from .models.services import ServiceResponse
 from .scheduler import Scheduler
 from .task_bucket import TaskBucket
-from .types.enums import BlockingIOBehavior, ForgottenAwaitBehavior, Topic
+from .types.enums import BlockingIOBehavior, Topic
 
 A = accessors
 C = conditions
@@ -64,11 +64,9 @@ __all__ = [
     "ExecutionMode",
     "ExecutionStatus",
     "FalseySentinel",
-    "ForgottenAwaitBehavior",
     "Hassette",
     "HassetteBlockingIOWarning",
     "HassetteConfig",
-    "HassetteForgottenAwaitWarning",
     "HistoryEntry",
     "Integration",
     "IntegrationBinarySensor",

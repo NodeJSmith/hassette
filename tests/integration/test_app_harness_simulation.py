@@ -31,7 +31,7 @@ class SimTestApp(App[AppConfig]):
 
     async def on_initialize(self) -> None:
         self.service_calls = 0
-        await self.scheduler.run_daily(self.daily_task, at="07:00", name="daily")
+        self.scheduler.run_daily(self.daily_task, at="07:00", name="daily")
 
     async def daily_task(self) -> None:
         await self.api.call_service("cover", "open_cover", entity_id="cover.blinds")
@@ -123,11 +123,11 @@ async def test_advance_waits_for_chained_work_due_now():
     class ChainApp(App[AppConfig]):
         async def on_initialize(self) -> None:
             self.ran: list[str] = []
-            await self.scheduler.run_in(self.first, 10, name="first")
+            self.scheduler.run_in(self.first, 10, name="first")
 
         async def first(self) -> None:
             self.ran.append("first")
-            await self.scheduler.run_once(self.second, at=self.now(), name="second")
+            self.scheduler.run_once(self.second, at=self.now(), name="second")
 
         async def second(self) -> None:
             self.ran.append("second")
@@ -145,7 +145,7 @@ async def test_firing_count_is_consistent_when_another_job_registers():
     Registering a second job kicks serve(); the due job it then fires must still be counted.
     """
     async with AppTestHarness(DueInAMinuteApp, config={"instance_name": "probe"}, start=START) as harness:
-        await harness.app.scheduler.run_in(harness.app.task, 3600, name="other")
+        harness.app.scheduler.run_in(harness.app.task, 3600, name="other")
         count = await harness.advance_time(seconds=120)
 
         assert count == 1
@@ -195,7 +195,7 @@ async def test_a_job_due_only_on_the_wall_clock_does_not_run_during_teardown():
     past = Instant.from_utc(2026, 1, 1, 12, 0)
     async with AppTestHarness(PendingJobApp, config={"instance_name": "pending_job"}, start=past) as harness:
         # Due 90 s after the start, which is long past on the wall clock.
-        await harness.app.scheduler.run_in(harness.app.verify, 90, name="verify")
+        harness.app.scheduler.run_in(harness.app.verify, 90, name="verify")
 
     assert [moment.to_instant() for moment in now_during_shutdown] == [past]
     assert ran == []
@@ -214,7 +214,7 @@ async def test_once_resolves_against_the_registration_time():
     """A Once built outside any instance resolves its day when the job is scheduled, not when built."""
     trigger = Once(at="05:00")
     async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START, timezone=CHICAGO) as harness:
-        job = await harness.app.scheduler.schedule(harness.app.daily_task, trigger, name="once")
+        job = harness.app.scheduler.schedule(harness.app.daily_task, trigger, name="once")
 
         # START is 01:00 in Chicago, so 05:00 is later the same day.
         assert job.next_run == ZonedDateTime(2026, 4, 7, 5, 0, tz=CHICAGO)

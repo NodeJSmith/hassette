@@ -27,7 +27,7 @@ class PredicateDemo(App[PredicateDemoConfig]):
     async def on_initialize(self) -> None:
         cfg = self.app_config
 
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.check_motion_zone,
             seconds=cfg.check_interval,
             name="motion_zone_check",

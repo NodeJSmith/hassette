@@ -23,13 +23,13 @@ def zdt(year: int, month: int, day: int, hour: int = 0, minute: int = 0, second:
 async def test_run_cron_rejects_invalid(running_harness: "HassetteHarness") -> None:
     """run_cron raises ValueError when the cron expression is invalid."""
     with pytest.raises(ValueError, match="Invalid cron expression"):
-        await running_harness.scheduler.run_cron(lambda: None, "not a cron expression at all", name="invalid_cron_job")
+        running_harness.scheduler.run_cron(lambda: None, "not a cron expression at all", name="invalid_cron_job")
 
 
 @pytest.mark.integration
 async def test_run_cron_accepts_valid(running_harness: "HassetteHarness") -> None:
     """Valid cron expressions schedule jobs successfully."""
-    scheduled_job = await running_harness.scheduler.run_cron(lambda: None, "* * * * *", name="valid_cron_job")
+    scheduled_job = running_harness.scheduler.run_cron(lambda: None, "* * * * *", name="valid_cron_job")
     await asyncio.sleep(0)
     scheduled_job.remove()
 

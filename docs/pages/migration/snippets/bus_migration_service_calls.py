@@ -3,7 +3,7 @@ from hassette import App
 
 class MyApp(App):
     async def on_initialize(self):
-        await self.bus.on_call_service(
+        self.bus.on_call_service(
             domain="light",
             service="turn_on",
             handler=self.on_service,

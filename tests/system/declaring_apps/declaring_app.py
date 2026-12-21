@@ -27,10 +27,10 @@ class DeclaringApp(App[DeclaringAppConfig]):
     occupied: IntegrationSwitch | None = None
 
     async def on_initialize(self) -> None:
-        self.presses = await self.integration.add_sensor("presses", name="Presses", state_class="measurement")
-        self.ping = await self.integration.add_button("ping", name="Ping", on_press=self.on_ping)
+        self.presses = self.integration.add_sensor("presses", name="Presses", state_class="measurement")
+        self.ping = self.integration.add_button("ping", name="Ping", on_press=self.on_ping)
         if self.app_config.declare_switch:
-            self.occupied = await self.integration.add_switch("occupied", name="Occupied", on_toggle=self.on_occupied)
+            self.occupied = self.integration.add_switch("occupied", name="Occupied", on_toggle=self.on_occupied)
 
     async def on_ping(self) -> None:
         # The value is typed as any sensor value: None before the first press, then the number this sets

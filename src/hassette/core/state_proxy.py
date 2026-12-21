@@ -188,7 +188,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         self.hassette.websocket_service.disconnected_observers.add(self._on_websocket_disconnected)
 
     async def _install_poll_job(self) -> None:
-        self.poll_job = await self.scheduler.run_every(
+        self.poll_job = self.scheduler.run_every(
             self.load_cache,
             seconds=self.hassette.config.state_proxy_poll_interval_seconds,
             name="state_proxy_poll",

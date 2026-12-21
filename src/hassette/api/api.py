@@ -5,7 +5,8 @@ state management, service calls, event firing, and data retrieval. Automatically
 authentication, retries, and type conversion for a seamless developer experience.
 
 Fire-and-forget methods (``call_service``, ``fire_event``, ``set_state``, ``turn_on``,
-``turn_off``, ``toggle``, ``notify``) return a ``Coroutine`` and must be awaited.
+``turn_off``, ``toggle``, ``notify``) return a ``Coroutine`` and must be awaited. Without ``await`` the call
+never runs and raises no error; Python later logs ``RuntimeWarning: coroutine '...' was never awaited``.
 
 Examples:
     Getting entity states

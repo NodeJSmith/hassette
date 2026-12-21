@@ -3,7 +3,7 @@
 import asyncio
 import copy
 import typing
-from collections.abc import Coroutine, Mapping
+from collections.abc import Mapping
 from dataclasses import replace
 from enum import Enum, auto
 from typing import Any, TypeVar
@@ -15,7 +15,6 @@ from hassette.event_handling.accessors import get_path
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.types import Topic
-from hassette.utils.await_guard import guard_await
 from hassette.utils.source_capture import capture_registration_source
 
 from .declarations import (
@@ -86,7 +85,6 @@ class Integration(Resource):
         super().__init__(hassette, parent=parent)
         self._declarations: dict[str, Declaration] = {}
         self._pending: dict[str, EntityState] = {}
-        self._reserved: set[str] = set()
         self._commit_task: asyncio.Task[CommitCounts] | None = None
         self._phase = Phase.DECLARING
         self.sync = self.add_child(IntegrationSyncFacade, integration=self)
@@ -145,10 +143,10 @@ class Integration(Resource):
         mode: ExecutionMode | str | None = None,
         entity_category: str | None = None,
         default_entity_id: str | None = None,
-    ) -> Coroutine[Any, Any, IntegrationButton]:
+    ) -> IntegrationButton:
         """Declare a button. Pressing it in Home Assistant runs ``on_press``.
 
-        Must be awaited, during initialization. ``on_press`` is registered as a bus listener named
+        Call it during initialization. ``on_press`` is registered as a bus listener named
         ``integration.button.<key>``, so it gets the bus's execution modes, error handling and telemetry.
 
         Args:
@@ -187,13 +185,8 @@ class Integration(Resource):
         )
         # dup-ignore-end
         source_location, registration_source = capture_registration_source()
-        return guard_await(
-            self._declare_with_handler(
-                declaration, on_press, mode, IntegrationButton, source_location, registration_source
-            ),
-            owner=self.parent,
-            source_location=source_location,
-            method_name="add_button",
+        return self._declare_with_handler(
+            declaration, on_press, mode, IntegrationButton, source_location, registration_source
         )
 
     def add_switch(
@@ -207,10 +200,10 @@ class Integration(Resource):
         entity_category: str | None = None,
         mode: ExecutionMode | str | None = None,
         default_entity_id: str | None = None,
-    ) -> Coroutine[Any, Any, IntegrationSwitch]:
+    ) -> IntegrationSwitch:
         """Declare a switch. Toggling it in Home Assistant runs ``on_toggle``.
 
-        Must be awaited, during initialization. ``on_toggle`` is registered as a bus listener named
+        Call it during initialization. ``on_toggle`` is registered as a bus listener named
         ``integration.switch.<key>``; it reads the commanded value with ``D.SwitchCommand``. The switch's state
         changes only when the app calls ``set()``, so call it first thing in the handler.
 
@@ -256,13 +249,8 @@ class Integration(Resource):
         declaration = replace(base, initial=initial)
         # dup-ignore-end
         source_location, registration_source = capture_registration_source()
-        return guard_await(
-            self._declare_with_handler(
-                declaration, on_toggle, mode, IntegrationSwitch, source_location, registration_source
-            ),
-            owner=self.parent,
-            source_location=source_location,
-            method_name="add_switch",
+        return self._declare_with_handler(
+            declaration, on_toggle, mode, IntegrationSwitch, source_location, registration_source
         )
 
     def add_sensor(
@@ -277,10 +265,10 @@ class Integration(Resource):
         options: list[str] | None = None,
         entity_category: str | None = None,
         default_entity_id: str | None = None,
-    ) -> Coroutine[Any, Any, IntegrationSensor]:
+    ) -> IntegrationSensor:
         """Declare a sensor, whose value the app sets.
 
-        Must be awaited, during initialization. The device class, unit and state class decide which values
+        Call it during initialization. The device class, unit and state class decide which values
         ``set()`` accepts, following Home Assistant's own rules.
 
         Args:
@@ -332,13 +320,7 @@ class Integration(Resource):
             ),
         )
         # dup-ignore-end
-        source_location, _ = capture_registration_source()
-        return guard_await(
-            self._declare_app_set(declaration, IntegrationSensor),
-            owner=self.parent,
-            source_location=source_location,
-            method_name="add_sensor",
-        )
+        return self._declare_app_set(declaration, IntegrationSensor)
 
     def add_binary_sensor(
         self,
@@ -349,10 +331,10 @@ class Integration(Resource):
         icon: str | None = None,
         entity_category: str | None = None,
         default_entity_id: str | None = None,
-    ) -> Coroutine[Any, Any, IntegrationBinarySensor]:
+    ) -> IntegrationBinarySensor:
         """Declare a binary sensor, an on/off reading the app sets. Home Assistant can't change it.
 
-        Must be awaited, during initialization. It starts unknown until the app calls ``set()``, and keeps the
+        Call it during initialization. It starts unknown until the app calls ``set()``, and keeps the
         value it was last set to across restarts.
 
         Args:
@@ -392,41 +374,30 @@ class Integration(Resource):
         )
         declaration = replace(base, device_class=validate_binary_sensor_device_class(key, device_class))
         # dup-ignore-end
-        source_location, _ = capture_registration_source()
-        return guard_await(
-            self._declare_app_set(declaration, IntegrationBinarySensor),
-            owner=self.parent,
-            source_location=source_location,
-            method_name="add_binary_sensor",
-        )
+        return self._declare_app_set(declaration, IntegrationBinarySensor)
 
     def _check_declarable(self, key: object, platform: IntegrationPlatform) -> str:
         """Return ``key`` if it is valid and not yet declared, and the declaration window is open.
 
         Raises:
+            RuntimeError: Called off the event loop thread; threads declare through ``self.integration.sync``.
             IntegrationDeclarationClosedError: The window is closed.
             ValueError: The key is invalid or already declared on this instance.
         """
+        self.task_bucket.require_loop_thread("Integration declaration", "self.integration.sync")
         valid = validate_key(key, platform)
         if self._phase is not Phase.DECLARING:
             raise IntegrationDeclarationClosedError(valid, platform)
         if (existing := self._declarations.get(valid)) is not None:
             raise ValueError(f"key {valid!r} is already declared on this instance, as a {existing.platform}")
-        if valid in self._reserved:
-            raise ValueError(f"key {valid!r} is already being declared on this instance")
         return valid
 
-    async def _declare_app_set(self, declaration: Declaration, handle_cls: type[AppSetHandleT]) -> AppSetHandleT:
-        """Record the declaration of a sensor or binary sensor: an entity only the app sets, with no listener.
-
-        Re-checks the key, which ``add_*`` already checked: the window may have closed, or the key been declared,
-        between that call and this coroutine running.
-        """
-        self._check_declarable(declaration.key, declaration.platform)
+    def _declare_app_set(self, declaration: Declaration, handle_cls: type[AppSetHandleT]) -> AppSetHandleT:
+        """Record the declaration of a sensor or binary sensor: an entity only the app sets, with no listener."""
         self._declarations[declaration.key] = declaration
         return handle_cls(self, declaration)
 
-    async def _declare_with_handler(
+    def _declare_with_handler(
         self,
         declaration: Declaration,
         handler: "HandlerType",
@@ -437,27 +408,14 @@ class Integration(Resource):
     ) -> ListenerHandleT:
         """Register a button or switch's listener, then record its declaration.
 
-        The listener registers first, so a commit never includes a declaration whose listener isn't registered.
-        The key is reserved while it registers, so a second declaration of it is rejected meanwhile. The
-        window is re-checked first, since it may have closed, or the key been declared, between the ``add_*``
-        call and this coroutine running, and again after registering, since a commit may have closed it while
-        the listener registered; that listener is then cancelled.
+        The listener registers first, so a declaration is never recorded without its listener. Both happen in one
+        synchronous step after ``_check_declarable``, so the window can't close in between.
         """
-        key = self._check_declarable(declaration.key, declaration.platform)
-        self._reserved.add(key)
-        try:
-            subscription = await self._register_listener(
-                declaration, handler, mode, source_location, registration_source
-            )
-            if self._phase is not Phase.DECLARING:
-                subscription.cancel()
-                raise IntegrationDeclarationClosedError(key, declaration.platform)
-            self._declarations[key] = declaration
-        finally:
-            self._reserved.discard(key)
+        subscription = self._register_listener(declaration, handler, mode, source_location, registration_source)
+        self._declarations[declaration.key] = declaration
         return handle_cls(self, declaration, subscription)
 
-    async def _register_listener(
+    def _register_listener(
         self,
         declaration: Declaration,
         handler: "HandlerType",
@@ -472,7 +430,7 @@ class Integration(Resource):
             P.ValueIs(source=get_path("payload.data.key"), condition=declaration.key),
             P.ValueIs(source=get_path("payload.data.platform"), condition=str(declaration.platform)),
         ]
-        return await self.app.bus._on_internal(
+        return self.app.bus._on_internal(
             topic=Topic.HASSETTE_EVENT_INTEGRATION_COMMAND,
             handler=handler,
             scope=scope,

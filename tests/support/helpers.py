@@ -303,7 +303,7 @@ async def wire_up_app_state_listener(
     async def handler() -> None:
         bus.task_bucket.post_to_loop(event.set)
 
-    await bus.on_app_state_changed(
+    bus.on_app_state_changed(
         handler=handler,
         app_key=app_key,
         status=status,

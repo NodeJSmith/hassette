@@ -66,7 +66,7 @@ async def test_per_listener_on_error_stored_on_listener(bus: "Bus") -> None:
     """on_error= passed to Bus.on() is stored on listener.error_handler."""
     mock_handler = AsyncMock()
     with mock_add_listener(bus):
-        subscription = await bus.on(topic="test.topic", handler=handler, on_error=mock_handler, name="err_test")
+        subscription = bus.on(topic="test.topic", handler=handler, on_error=mock_handler, name="err_test")
         assert isinstance(subscription, Subscription)
         assert subscription.listener.invoker.error_handler is mock_handler
 
@@ -74,7 +74,7 @@ async def test_per_listener_on_error_stored_on_listener(bus: "Bus") -> None:
 async def test_listener_error_handler_default_none(bus: "Bus") -> None:
     """Listeners created without on_error= have error_handler=None."""
     with mock_add_listener(bus):
-        subscription = await bus.on(topic="test.topic", handler=handler, name="no_err_test")
+        subscription = bus.on(topic="test.topic", handler=handler, name="no_err_test")
         assert subscription.listener.invoker.error_handler is None
 
 
@@ -82,7 +82,7 @@ async def test_on_error_raw_callable_stored_not_normalized(bus: "Bus") -> None:
     """The raw callable is stored on listener.error_handler, not a normalized wrapper."""
     mock_handler = AsyncMock()
     with mock_add_listener(bus):
-        subscription = await bus.on(topic="test.topic", handler=handler, on_error=mock_handler, name="raw_err_test")
+        subscription = bus.on(topic="test.topic", handler=handler, on_error=mock_handler, name="raw_err_test")
         assert subscription.listener.invoker.error_handler is mock_handler
 
 
@@ -119,7 +119,7 @@ async def test_on_error_in_options_flows_through_all_wrappers(
     mock_error_handler = AsyncMock()
     with mock_add_listener(bus):
         wrapper = getattr(bus, wrapper_name)
-        subscription = await wrapper(*args, **kwargs, on_error=mock_error_handler)
+        subscription = wrapper(*args, **kwargs, on_error=mock_error_handler)
         assert isinstance(subscription, Subscription), f"{wrapper_name} must return a Subscription"
         assert subscription.listener.invoker.error_handler is mock_error_handler, (
             f"{wrapper_name}: expected error_handler to be set, got {subscription.listener.invoker.error_handler!r}"

@@ -50,7 +50,7 @@ async def test_on_state_change_literal_kwargs(
     async def handler() -> None:
         calls.append(object())
 
-    await bus.on_state_change(ENTITY, handler=handler, name="literal_state", **kwargs)
+    bus.on_state_change(ENTITY, handler=handler, name="literal_state", **kwargs)
     await send_state_change(harness, ENTITY, old, new)
 
     assert bool(calls) is should_fire
@@ -79,7 +79,7 @@ async def test_on_attribute_change_literal_kwargs(
     async def handler() -> None:
         calls.append(object())
 
-    await bus.on_attribute_change("light.office", "brightness", handler=handler, name="literal_attr", **kwargs)
+    bus.on_attribute_change("light.office", "brightness", handler=handler, name="literal_attr", **kwargs)
     await hassette.send_event(create_attr_change_event(old_attr, new_attr))
     await harness.bus_service.await_dispatch_idle()
 

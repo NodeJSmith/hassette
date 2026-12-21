@@ -1,16 +1,12 @@
 """Shared fixtures for tests/unit/."""
 
 import asyncio
-import collections.abc
-import gc
 import inspect
 import logging
 import logging.handlers
 import queue
-import sys
 import threading
 import time
-import warnings
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -34,7 +30,7 @@ from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.core.sync_executor import SyncExecutor
 from hassette.core.sync_executor_service import SyncExecutorService
-from hassette.exceptions import EntityNotFoundError, HassetteForgottenAwaitWarning, ResponseLostError
+from hassette.exceptions import EntityNotFoundError, ResponseLostError
 from hassette.logging_ import (
     CorrelationFilter,
     HassetteQueueHandler,
@@ -149,7 +145,6 @@ def make_api() -> Api:
     """
     hassette_mock = MagicMock()
     hassette_mock.config.logging.api = "INFO"
-    hassette_mock.config.forgotten_await_behavior = None
     proxy = StateProxy(make_mock_hassette(sealed=False), parent=None)
     proxy._cache_freshness = StateCacheFreshness.FRESH
     hassette_mock.state_proxy = proxy
@@ -316,41 +311,15 @@ def own_members(cls: type) -> dict[str, object]:
 
 
 def public_async_methods(cls: type) -> set[str]:
-    """Return public async/Coroutine-returning method names cls defines itself or via its mixins.
+    """Return public ``async def`` method names cls defines itself or via its mixins.
 
     Uses ``own_members(cls)`` (not ``inspect.getmembers``) so that ``Resource`` lifecycle methods
     inherited by both ``Api`` and ``RecordingApi`` do NOT appear in the comparison.
-
-    Uses OR semantics: matches both classic ``async def`` methods and plain ``def`` methods
-    whose ``-> Coroutine[...]`` return annotation identifies them as de-asynced (design/071).
-    ``getattr(..., "__origin__", None)`` is required — non-generic return types have no
-    ``__origin__``, and a bare attribute access would raise AttributeError.
     """
-
-    def _is_async_or_coroutine(member: object) -> bool:
-        if inspect.iscoroutinefunction(member):
-            return True
-        # Inspect the raw return annotation, not get_type_hints(member): get_type_hints
-        # evaluates EVERY annotation, so one TYPE_CHECKING-only parameter name (e.g.
-        # HandlerType) raises NameError and would silently drop a valid coroutine method
-        # from the parity comparison. Follows the same approach as
-        # tests/unit/test_forgotten_await_completeness.py::_is_detected — keep them in sync.
-        ann = getattr(member, "__annotations__", {})
-        ret = ann.get("return")
-        if ret is None:
-            return False
-        if isinstance(ret, str):
-            mod = sys.modules.get(getattr(member, "__module__", ""))
-            if mod is None:
-                return False
-            try:
-                ret = eval(ret, vars(mod))  # noqa: S307 — resolving module annotation
-            except Exception:
-                return False
-        return getattr(ret, "__origin__", None) is collections.abc.Coroutine
-
     return {
-        name for name, member in own_members(cls).items() if not name.startswith("_") and _is_async_or_coroutine(member)
+        name
+        for name, member in own_members(cls).items()
+        if not name.startswith("_") and inspect.iscoroutinefunction(member)
     }
 
 
@@ -477,24 +446,6 @@ def persistence_handler() -> PersistenceFixture:
         db_service=mock_db_service,
         enqueued_batches=enqueued_batches,
     )
-
-
-@pytest.fixture
-def drain_forgotten_await_handles():
-    """Drain handles dropped during a test so stray warnings cannot fail unrelated tests.
-
-    With ``filterwarnings = ["error"]`` active globally, a ``RegistrationHandle`` GC'd
-    after its test ends would raise ``HassetteForgottenAwaitWarning`` inside whatever
-    test happens to trigger the collection. The test body runs with no blanket ignore
-    filter (so ``pytest.warns`` assertions work); after the yield, a ``gc.collect()``
-    inside a suppression context drains any dropped handles.
-
-    Warning-heavy test modules opt in with a one-line module-level autouse wrapper.
-    """
-    yield
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", HassetteForgottenAwaitWarning)
-        gc.collect()
 
 
 def await_worker_ready(ready: threading.Event) -> None:

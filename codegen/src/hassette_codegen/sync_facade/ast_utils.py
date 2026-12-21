@@ -37,12 +37,7 @@ LIFECYCLE_METHODS = frozenset(
         "after_shutdown",
     }
 )
-"""Resource lifecycle hooks that should NOT be wrapped as sync facades.
-
-Counterpart: ``INHERITED_LIFECYCLE_EXCLUSIONS`` in
-``tests/unit/test_forgotten_await_completeness.py`` covers the same concept for
-the completeness guard (over a wider inherited surface).  A new lifecycle
-``async def`` on Resource/Service usually needs an entry in both."""
+"""Resource lifecycle hooks that should NOT be wrapped as sync facades."""
 
 INTERNAL_METHODS = frozenset(
     {
@@ -63,14 +58,6 @@ _ASYNC_SENTENCE_AT_PARAGRAPH_START = re.compile(r"\n\nThis method is\s+``async``
 _ASYNC_SENTENCE_MID_PARAGRAPH = re.compile(r"\s*This method is\s+``async`` and must be awaited\.\s*")
 # A phrase mutation, not a sentence removal: rewrite the scheduler's "awaited inline" wording.
 _AWAITED_INLINE_PHRASE = re.compile(r"is awaited inline")
-# Api variant: entire standalone paragraph "Must be awaited — a forgotten ``await`` is
-# reported per ``forgotten_await_behavior`` (default: warn)." Consume the surrounding blank
-# lines so no extra blank line is left behind; the trailing group handles the last-paragraph case.
-_MUST_BE_AWAITED_FORGOTTEN_AWAIT = re.compile(
-    r"\n\n\s*Must be awaited — a forgotten\s+``await``\s+is reported per\s+"
-    r"``forgotten_await_behavior``\s+\(default: warn\)\."
-    r"(?:\s*\n\n|\s*$)"
-)
 # Bus/Scheduler variant: "Must be awaited. Registration/Scheduling completes …" — strip only
 # the leading "Must be awaited. " so the informative completion sentence is kept (it remains
 # true for sync callers).  The positive lookahead ensures we only strip this prefix when
@@ -174,24 +161,15 @@ def format_signature_and_call(func: ast.FunctionDef | ast.AsyncFunctionDef) -> t
 # When adding such wording to Bus/Scheduler/Api, add a matching pattern here.
 
 
-# Bus, Scheduler, and Api docstrings each use a distinct "Must be awaited" phrasing.
-# Three distinct patterns are required; order in desync_docstring is load-bearing.
-
-
 def desync_docstring(doc: str) -> str:
     """Strip async-specific phrasing from a docstring copied onto a synchronous facade.
 
     Order matters:
     - ``_ASYNC_SENTENCE_AT_PARAGRAPH_START`` must run before ``_ASYNC_SENTENCE_MID_PARAGRAPH``
       (the latter's leading ``\\s*`` would otherwise consume the blank line the former preserves).
-    - ``_MUST_BE_AWAITED_FORGOTTEN_AWAIT`` must run before ``_MUST_BE_AWAITED_PREFIX`` so the
-      em-dash variant is consumed in full before the simpler prefix pattern could partially match.
     """
     doc = _ASYNC_SENTENCE_AT_PARAGRAPH_START.sub("\n\n", doc)
     doc = _ASYNC_SENTENCE_MID_PARAGRAPH.sub("\n", doc)
-    # Replacement preserves the paragraph break only when one followed the match —
-    # a match at end-of-string must not append a spurious trailing blank line.
-    doc = _MUST_BE_AWAITED_FORGOTTEN_AWAIT.sub(lambda m: "\n\n" if m.group(0).endswith("\n\n") else "", doc)
     # Suffix before prefix: the suffix pattern matches ". Must be awaited." mid-sentence
     # (same line as the preceding sentence). Strip it first so the prefix pattern's \s+
     # cannot consume the following newline and merge two source lines into one long line.

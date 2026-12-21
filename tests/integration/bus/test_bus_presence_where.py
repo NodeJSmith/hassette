@@ -18,7 +18,7 @@ class DoorApp(App[DoorConfig]):
 
     async def on_initialize(self) -> None:
         self.fired = 0
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.front_door",
             handler=self.on_door,
             where=lambda _: self.states.nobody_home(),

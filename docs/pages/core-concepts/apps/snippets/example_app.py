@@ -6,7 +6,7 @@ class ExampleApp(App[AppConfig]):
         self.logger.info("Hello from ExampleApp!")
 
         # Subscribe using the bus helper
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "light.living_room",
             handler=self.on_light_change,
             name="living_room_light",

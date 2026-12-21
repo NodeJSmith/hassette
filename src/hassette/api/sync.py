@@ -553,7 +553,9 @@ class ApiSyncFacade(Resource):
         """
         return self.task_bucket.run_sync(self._api.get_logbook(entity_id, start_time, end_time))
 
-    def set_state(self, entity_id: str | StrEnum, state: Any, attributes: dict[str, Any] | None = None) -> dict:
+    def set_state(
+        self, entity_id: str | StrEnum, state: Any, attributes: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Set the state of a specific entity.
 
         Home Assistant replaces the whole attribute set on a write, so the current attributes are merged in first.

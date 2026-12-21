@@ -44,9 +44,9 @@ class BlockingDemo(App[BlockingDemoConfig]):
     """
 
     async def on_initialize(self) -> None:
-        await self.scheduler.run_every(self.refresh_dashboard, seconds=5, name="refresh_dashboard")
-        await self.scheduler.run_every(self.sync_calendar, seconds=7, name="sync_calendar")
-        await self.scheduler.run_every(self.poll_feed, seconds=11, name="poll_feed")
+        self.scheduler.run_every(self.refresh_dashboard, seconds=5, name="refresh_dashboard")
+        self.scheduler.run_every(self.sync_calendar, seconds=7, name="sync_calendar")
+        self.scheduler.run_every(self.poll_feed, seconds=11, name="poll_feed")
 
     async def refresh_dashboard(self) -> None:
         load_report(self.app_config.block_seconds)

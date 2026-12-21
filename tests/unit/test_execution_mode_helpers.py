@@ -1,6 +1,6 @@
 """Unit tests for the shared dispatch-bridge helpers in execution_mode.
 
-Covers: run_with_stall_watch, run_through_guard, drain_pending_done, release_and_drain, stall_threshold,
+Covers: run_with_stall_watch, run_through_guard, drain_pending_done, stall_threshold,
 describe_stall_threshold, resolve_effective_timeout, STALL_THRESHOLD_SECONDS.
 """
 
@@ -18,7 +18,6 @@ from hassette.execution_mode import (
     ExecutionModeGuard,
     describe_stall_threshold,
     drain_pending_done,
-    release_and_drain,
     resolve_effective_timeout,
     run_through_guard,
     run_with_stall_watch,
@@ -453,8 +452,10 @@ class TestRunThroughGuard:
             guard, spawn, pending_done, invoke_queued=invoke_queued, hang_guard_timeout=HANG_GUARD_TIMEOUT_SECONDS
         )
 
-        # Release + drain.
-        await guard.release()
+        # Release by hand (what ``guard.release`` does, minus its own drain), then drain.
+        detached = guard.detach()
+        assert detached is not None
+        detached.cancel()
         drain_pending_done(pending_done)
 
         # Both futures should now be resolved; second_task should complete.
@@ -465,7 +466,7 @@ class TestRunThroughGuard:
 
 
 class TestSelfRelease:
-    """``release``/``release_and_drain`` called from the tracked invocation's own callback."""
+    """``release``/``release_keeping_caller`` called from the tracked invocation's own callback."""
 
     async def run_self_releasing(self, release_from_child_task: bool) -> list[str]:
         """Dispatch one ``single`` invocation that releases its own guard mid-callback.
@@ -482,7 +483,7 @@ class TestSelfRelease:
         resume = asyncio.Event()
 
         async def do_release() -> None:
-            await release_and_drain(guard, pending_done, detach_self=True)
+            guard.release_keeping_caller(pending_done)
             log.append("released")
             released.set()
 
@@ -507,27 +508,30 @@ class TestSelfRelease:
         await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         return log
 
-    async def test_release_inside_tracked_task_detaches_it(self) -> None:
+    async def test_release_keeping_caller_inside_tracked_task_detaches_it(self) -> None:
         log = await self.run_self_releasing(release_from_child_task=False)
         assert log == ["released", "callback finished"]
 
-    async def test_release_from_invocation_context_detaches_it(self) -> None:
+    async def test_release_keeping_caller_from_invocation_context_detaches_it(self) -> None:
         """A release in another task carrying the invocation's context (sync facade shape) detaches too."""
         log = await self.run_self_releasing(release_from_child_task=True)
         assert log == ["released", "callback finished"]
 
-    async def test_release_from_invocation_context_without_detach_self_cancels(self) -> None:
-        """Without ``detach_self`` a release carrying the invocation's context still cancels it.
+    async def test_release_from_invocation_context_cancels(self) -> None:
+        """``release()`` from a task carrying the invocation's context still cancels it.
 
-        The bus shape: ``Listener.cancel`` spawns ``release_guard`` from the handler's context.
+        The bus shape: a handler that cancels its own subscription is stopped.
         """
         guard = ExecutionModeGuard(ExecutionMode.SINGLE)
         pending_done: set[asyncio.Future[None]] = set()
         spawn, tasks = make_spawn()
         release_task: list[asyncio.Task[None]] = []
 
+        async def release() -> None:
+            guard.release(pending_done)
+
         async def invoke() -> None:
-            release_task.append(asyncio.create_task(release_and_drain(guard, pending_done)))
+            release_task.append(asyncio.create_task(release()))
             await asyncio.Event().wait()
 
         dispatch = asyncio.create_task(
@@ -547,7 +551,9 @@ class TestSelfRelease:
         spawn, tasks = make_spawn()
         primed = await prime_guard(guard, spawn, pending_done)
 
-        await release_and_drain(guard, pending_done)
+        guard.release(pending_done)
+        await asyncio.gather(tasks[0], return_exceptions=True)
+        await asyncio.sleep(0)
 
         assert tasks[0].cancelled()
         assert not pending_done

@@ -10,7 +10,7 @@ import pytest
 
 # Underscore-prefixed names below are intentional test-only reaches into module internals.
 from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import WriteQueue, WriteQueueItem
+from hassette.core.database_write_queue import WriteFifo, WriteQueue
 from tests.unit.core._fixtures_database_service import initialized_service_with_worker, mock_hassette, service
 
 __all__ = ["initialized_service_with_worker", "mock_hassette", "service"]  # re-exposed as fixtures
@@ -18,7 +18,7 @@ __all__ = ["initialized_service_with_worker", "mock_hassette", "service"]  # re-
 
 def _queue_detached_after_n_reads(
     monkeypatch: pytest.MonkeyPatch,
-    real_queue: asyncio.Queue[WriteQueueItem],
+    real_queue: WriteFifo,
     reads_before_detach: int,
 ) -> None:
     """Patch ``WriteQueue.queue`` to return ``real_queue`` for the first
@@ -28,7 +28,7 @@ def _queue_detached_after_n_reads(
     """
     reads = 0
 
-    def _read_write_queue(_write_queue: WriteQueue) -> asyncio.Queue[WriteQueueItem] | None:
+    def _read_write_queue(_write_queue: WriteQueue) -> WriteFifo | None:
         nonlocal reads
         reads += 1
         return real_queue if reads <= reads_before_detach else None
@@ -64,15 +64,14 @@ async def test_update_heartbeat_survives_write_queue_detached_between_guard_and_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Regression for the TOCTOU race described in issue #2283: update_heartbeat() checks
-    ``write_queue.queue is not None`` once and then calls submit(). Before the fix, submit()
-    re-read ``self.write_queue.queue`` a second time instead of reusing the value its own entry
-    check had just observed, so a detach landing in that window crashed with
-    ``AttributeError`` from ``None.put(...)`` instead of raising a heartbeat-countable error.
+    ``write_queue.queue is not None`` once and then calls submit(). A detach landing between that
+    guard and submit()'s admission of its write must surface as a heartbeat-countable error, never
+    an ``AttributeError`` from ``None.put_past_capacity(...)``.
 
     Models the race via ``_queue_detached_after_n_reads()``: the queue is present for the
-    first two reads (update_heartbeat()'s guard, then submit()'s captured-local read) and gone
-    from the third read onward. Post-fix, submit() never reads the attribute a third time, so
-    it never observes the simulated detach and the heartbeat completes normally.
+    reads in update_heartbeat()'s guard and submit()'s single read of it, and gone from the next
+    read onward. submit() reads the queue once and admits its write with no await after, so no
+    detach can land inside that step; the heartbeat completes normally.
     """
     service = initialized_service_with_worker
     real_queue = service.write_queue.queue

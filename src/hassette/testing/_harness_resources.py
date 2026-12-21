@@ -58,6 +58,38 @@ _LIFECYCLE_METHODS = frozenset(
 )
 """``CommandExecutor`` methods ``HarnessCommandExecutor`` keeps real: its lifecycle hooks, not its commands."""
 
+_UNWRAPPED_SYNC_METHODS = frozenset(
+    {
+        "enqueue_record",
+        "register_listener",
+        "register_job",
+        "mark_listener_cancelled",
+        "mark_job_removed",
+        "write_queue_open_or_report",
+        "queue_row_write",
+    }
+)
+"""Synchronous ``CommandExecutor`` methods whose real body would write to the database, so the double mocks them
+without calling through."""
+
+_WRAPPED_SYNC_METHODS = frozenset(
+    {
+        "bind_execution_context",
+        "unbind_execution_context",
+        "get_drop_counters",
+        "get_error_handler_failures",
+        "get_filtered_count",
+        "handle_failed_result",
+        "log_timeout_rate_limited",
+        "record_blocking_event",
+    }
+)
+"""Synchronous ``CommandExecutor`` methods safe to run for real in the double: they write no database row.
+
+Every synchronous public method is in exactly one of this set and ``_UNWRAPPED_SYNC_METHODS``; the double raises on
+one in neither, so a new public database writer can't run for real unnoticed. A private helper is covered only by
+the public method that calls it, so one that writes must be reached only from ``_UNWRAPPED_SYNC_METHODS``."""
+
 
 class OfflineHomeAssistantError(HassetteError):
     """Raised when code under ``HassetteHarness`` writes to Home Assistant through the root ``Api``.
@@ -201,20 +233,22 @@ class HarnessCommandExecutor(CommandExecutor):
     Each public method ``CommandExecutor`` defines is a mock built from the real method's spec, so tests can replace
     ``side_effect``s and assert calls: an ``AsyncMock`` for a coroutine method, a ``MagicMock`` that wraps the real
     one for a sync method (so sync members stay sync). ``execute`` runs each command's handler or job through
-    ``harness_dispatch``, the register methods return fresh ids, and ``enqueue_record`` persists nothing.
+    ``harness_dispatch``, the register methods return ids by production's rule (the same natural key keeps its id),
+    and the methods that would write a row (``enqueue_record``, the register and removal methods) persist nothing.
+    It loads no stored ids at startup.
     """
 
     required: ClassVar[bool] = True
 
     # Declared so a type checker sees each replaced method as the mock it is (see ``__init__``).
     execute: AsyncMock
-    register_listener: AsyncMock
-    register_job: AsyncMock
+    register_listener: MagicMock
+    register_job: MagicMock
     upsert_app_manifest: AsyncMock
-    mark_job_removed: AsyncMock
+    mark_job_removed: MagicMock
     mark_job_status: AsyncMock
     clear_stale_job_timing: AsyncMock
-    mark_listener_cancelled: AsyncMock
+    mark_listener_cancelled: MagicMock
     reconcile_registrations: AsyncMock
     execute_handler: AsyncMock
     execute_job: AsyncMock
@@ -233,7 +267,7 @@ class HarnessCommandExecutor(CommandExecutor):
         super().__init__(hassette, parent=parent)
         ids = itertools.count(1)
 
-        async def next_id(*_args: Any, **_kwargs: Any) -> int:
+        async def next_id_async(*_args: Any, **_kwargs: Any) -> int:
             return next(ids)
 
         for name, member in vars(CommandExecutor).items():
@@ -247,14 +281,24 @@ class HarnessCommandExecutor(CommandExecutor):
             bound = member.__get__(self)
             if inspect.iscoroutinefunction(member):
                 setattr(self, name, AsyncMock(spec=bound))
-            elif name == "enqueue_record":
-                # Not wrapped: the real method would queue the record for the database, which the double has none of.
+            elif name in _UNWRAPPED_SYNC_METHODS:
+                # Not wrapped: the real method would queue a write for the database, which the double has none of.
                 setattr(self, name, MagicMock(spec=bound))
-            else:
+            elif name in _WRAPPED_SYNC_METHODS:
                 setattr(self, name, MagicMock(spec=bound, wraps=bound))
+            else:
+                raise TypeError(
+                    f"CommandExecutor.{name} is in neither _UNWRAPPED_SYNC_METHODS nor _WRAPPED_SYNC_METHODS; "
+                    "add it to the one that says whether its real body writes to the database"
+                )
         self.execute = AsyncMock(spec=CommandExecutor.execute.__get__(self), side_effect=self.dispatch)
-        for name in ("register_listener", "register_job", "upsert_app_manifest"):
-            cast("AsyncMock", getattr(self, name)).side_effect = next_id
+        # Ids follow production's rule (same key, same id) from the double's own unloaded RegistrationIds.
+        self.register_listener.side_effect = self.registration_ids.row_id_for_listener
+        self.register_job.side_effect = self.registration_ids.row_id_for_job
+        self.upsert_app_manifest.side_effect = next_id_async
+
+    async def on_initialize(self) -> None:
+        """Load no stored registration ids: the harness has no database."""
 
     async def serve(self) -> None:
         mark_ready(self, reason="Harness command executor double")

@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from hassette_wire import ExecutionMode
 
-from hassette.execution_mode import DEFAULT_QUEUE_DEPTH, ExecutionModeGuard
+from hassette.execution_mode import DEFAULT_QUEUE_DEPTH, ExecutionModeGuard, InvocationSkipped
 from hassette.types.enums import GuardOutcome
 
 
@@ -153,6 +153,98 @@ class TestRestartMode:
         assert tracker.completed == 1  # only the survivor completed
 
 
+class SlowUnwind:
+    """Invocations that block until cancelled, then hold their unwind open until ``finish_unwind`` is set.
+
+    Models the documented restart pattern: a ``finally`` that awaits a cleanup call before the run ends.
+    """
+
+    def __init__(self) -> None:
+        self.started: list[int] = []
+        self.unwinding = asyncio.Event()
+        self.finish_unwind = asyncio.Event()
+        self.live = 0
+        self.max_live = 0
+
+    def make_run_and_track(self, label: int):
+        async def invocation() -> None:
+            self.started.append(label)
+            self.live += 1
+            self.max_live = max(self.max_live, self.live)
+            try:
+                await asyncio.Event().wait()
+            finally:
+                self.unwinding.set()
+                await self.finish_unwind.wait()
+                self.live -= 1
+
+        def run_and_track() -> asyncio.Task[None]:
+            return asyncio.create_task(invocation())
+
+        return run_and_track
+
+
+class TestRestartUnwind:
+    """Restart mode waits for the previous run's unwind before starting the next one."""
+
+    async def test_release_during_the_unwind_wait_starts_no_new_run(self) -> None:
+        """A guard released while a restart waits for the previous run's unwind starts nothing."""
+        runs = SlowUnwind()
+        guard = ExecutionModeGuard(ExecutionMode.RESTART)
+        await guard.run(runs.make_run_and_track(label=1))
+        await settle()
+
+        restart = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
+        await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+        guard.release(set())
+        runs.finish_unwind.set()
+
+        with pytest.raises(InvocationSkipped):
+            await asyncio.wait_for(restart, timeout=1)
+        assert runs.started == [1]
+        assert guard.current_task is None
+
+    async def test_release_during_the_unwind_wait_lets_the_cleanup_finish(self) -> None:
+        """A release while a restart waits on the old run's unwind doesn't cancel that unwind a second time."""
+        runs = SlowUnwind()
+        guard = ExecutionModeGuard(ExecutionMode.RESTART)
+        await guard.run(runs.make_run_and_track(label=1))
+        await settle()
+
+        restart = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
+        await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+        guard.release(set())
+        await settle()
+        runs.finish_unwind.set()
+
+        with pytest.raises(InvocationSkipped):
+            await asyncio.wait_for(restart, timeout=1)
+        assert runs.live == 0, "a second cancel cut the run's awaited cleanup short"
+
+    async def test_two_triggers_during_one_unwind_leave_one_live_run(self) -> None:
+        """Triggers piling up behind one slow unwind never overlap: one run is live at the end."""
+        runs = SlowUnwind()
+        guard = ExecutionModeGuard(ExecutionMode.RESTART)
+        await guard.run(runs.make_run_and_track(label=1))
+        await settle()
+
+        second = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
+        await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+        third = asyncio.create_task(guard.run(runs.make_run_and_track(label=3)))
+        await settle()
+        runs.finish_unwind.set()
+
+        assert await asyncio.wait_for(asyncio.gather(second, third), timeout=1) == [GuardOutcome.RAN] * 2
+        await settle()
+        assert runs.max_live == 1
+        assert runs.live == 1
+        assert runs.started == [1, 2, 3]
+
+        # Cleanup only: cancel the live run so no task outlives the test.
+        guard.release(set())
+        await settle()
+
+
 class TestQueuedMode:
     async def test_triggers_run_in_arrival_order(self) -> None:
         """Triggers during a run execute in arrival order, one at a time."""
@@ -247,7 +339,7 @@ class TestRelease:
         await guard.run(tracker.make_run_and_track(label=1))  # queued
         await guard.run(tracker.make_run_and_track(label=2))  # queued
 
-        await guard.release()
+        guard.release(set())
         await settle()
 
         assert tracker.cancelled == 1  # the running invocation was cancelled

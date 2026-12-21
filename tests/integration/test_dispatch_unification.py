@@ -22,6 +22,7 @@ from hassette.core.database_service import DatabaseService
 from hassette.core.telemetry.repository import TelemetryRepository
 from tests.support.factories import make_mock_listener
 from tests.support.helpers import create_listener
+from tests.support.registration_rows import drain_db_writes
 
 from .conftest import execute_job_and_pop_record, invoke_cmd, pop_execution_record
 
@@ -58,8 +59,7 @@ async def test_framework_listener_registration(
 ) -> None:
     """Framework listener via add_listener writes a DB row with source_tier='framework'.
 
-    With sync routing, add_listener inserts the route immediately and spawns the DB
-    registration as a background task. We await the returned task to verify the DB write.
+    Registration queues the row write and returns, so the test drains the write queue before reading it.
     """
     db_service, _ = initialized_db
     bus_service = BusService(db_hassette, executor=executor, parent=db_hassette)
@@ -76,7 +76,8 @@ async def test_framework_listener_registration(
         source_tier="framework",
     )
     reg = bus_service.build_registration(listener)
-    await executor.register_listener(reg)
+    executor.register_listener(reg)
+    await drain_db_writes(db_hassette.database_service)
 
     # Verify the DB row
     cursor = await db_service.db.execute(

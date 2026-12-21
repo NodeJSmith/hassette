@@ -45,7 +45,7 @@ class SchedulerOverlapDemo(App[SchedulerOverlapDemoConfig]):
         for mode in ExecutionMode:
             self.started[mode.value] = 0
             self.completed[mode.value] = 0
-            await self.scheduler.run_every(
+            self.scheduler.run_every(
                 self.make_job(mode),
                 seconds=cfg.interval_seconds,
                 mode=mode,

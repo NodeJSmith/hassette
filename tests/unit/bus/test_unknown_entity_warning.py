@@ -25,8 +25,8 @@ async def handler(event) -> None:
 
 async def register(bus: "Bus", method: str, entity_id: str) -> Subscription:
     if method == "on_state_change":
-        return await bus.on_state_change(entity_id, handler=handler, name="door_when_empty")
-    return await bus.on_attribute_change(entity_id, "battery", handler=handler, name="door_when_empty")
+        return bus.on_state_change(entity_id, handler=handler, name="door_when_empty")
+    return bus.on_attribute_change(entity_id, "battery", handler=handler, name="door_when_empty")
 
 
 @pytest.fixture
@@ -98,20 +98,5 @@ async def test_no_warning(
 
     with mock_add_listener(bus):
         await register(bus, "on_state_change", entity_id)
-
-    warning_logger.warning.assert_not_called()
-
-
-@pytest.mark.parametrize("method", ["on_state_change", "on_attribute_change"])
-async def test_no_warning_until_registration_is_awaited(
-    bus: "Bus", warning_logger: MagicMock, use_cache: UseCache, method: str
-) -> None:
-    use_cache({KNOWN_ENTITY: {}})
-
-    if method == "on_state_change":
-        pending = bus.on_state_change(TYPO_ENTITY, handler=handler, name="door_when_empty")
-    else:
-        pending = bus.on_attribute_change(TYPO_ENTITY, "battery", handler=handler, name="door_when_empty")
-    pending.close()
 
     warning_logger.warning.assert_not_called()

@@ -40,7 +40,7 @@ class SmokeConfig(AppConfig):
 
 class SmokeApp(App[SmokeConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             self.app_config.motion_entity,
             changed_to="on",
             handler=self.on_motion,

@@ -414,8 +414,8 @@ async def handle_fk_violation(
     """Handle an IntegrityError by re-inserting records with FK fallback.
 
     Uses a single database_service.submit() call (one queue slot, one
-    transaction) to process all records row-by-row. For each record that
-    fails with an IntegrityError, the FK field is nulled and retried.
+    transaction) to process all records row-by-row, dropping each record that
+    still fails (see ``TelemetryRepository.persist_execution_batch_with_fk_fallback``).
 
     A queue-wait ``TimeoutError`` from ``submit()`` means the fallback write never ran, so the
     batch is retried through ``retry_or_drop()`` like any other retryable failure; its retry
@@ -430,15 +430,11 @@ async def handle_fk_violation(
     """
     try:
         dropped = await executor.hassette.database_service.submit(
-            executor.repository.persist_execution_batch_with_fk_fallback(records)
+            executor.repository.persist_execution_batch_with_fk_fallback(records, executor.registration_ids)
         )
         if dropped:
+            # Each drop was already logged or counted per record by the fallback.
             executor._dropped_exhausted += len(dropped)
-            executor.logger.error(
-                "FK violation fallback: %d record(s) dropped even with null FK (total exhausted: %d)",
-                len(dropped),
-                executor._dropped_exhausted,
-            )
         dropped_ids = {id(r) for r in dropped}
         await emit_completion_events(executor, [r for r in records if id(r) not in dropped_ids])
     except TimeoutError as exc:

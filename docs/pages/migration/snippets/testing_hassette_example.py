@@ -8,7 +8,7 @@ class MyConfig(AppConfig):
 
 class MotionLightApp(App[MyConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.motion",
             handler=self.on_motion,
             changed_to="on",

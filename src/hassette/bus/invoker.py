@@ -13,7 +13,6 @@ from hassette.bus.rate_limiter import RateLimiter
 from hassette.execution_mode import (
     ExecutionModeGuard,
     describe_stall_threshold,
-    release_and_drain,
     resolve_effective_timeout,
     run_parallel,
     run_through_guard,
@@ -274,18 +273,14 @@ class HandlerInvoker:
         if self.rate_limiter:
             self.rate_limiter.cancel()
 
-    async def release_guard(self) -> None:
-        """Release the execution-mode guard: cancel the in-flight task and drop queued factories.
+    def release_guard(self) -> None:
+        """Release the execution-mode guard: cancel the in-flight task and drop queued triggers.
 
-        Called when a listener is cancelled or replaced so no event/listener/app references leak.
-        ``parallel`` listeners hold no guard state, so this is a cheap no-op for them.
-
-        Queued triggers still parked in the guard's deque never spawn a child once released, so
-        their outer dispatch tasks are parked on ``done`` futures that nothing else will resolve.
-        ``release_and_drain`` resolves every remaining one so those tasks unwind and
-        the bus's ``DispatchTracker`` settles.
+        Called when a listener is cancelled so no event/listener/app references leak. The guard
+        resolves every completion future in ``pending_done`` once the cancelled run has unwound, so
+        parked dispatch tasks end and the bus's ``DispatchTracker`` settles.
         """
-        await release_and_drain(self.guard, self.pending_done)
+        self.guard.release(self.pending_done)
 
     async def invoke(self, event: "AnyEvent") -> None:
         """Invoke the handler with dependency injection."""
