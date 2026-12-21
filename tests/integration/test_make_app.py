@@ -7,7 +7,7 @@ import logging
 from collections.abc import Iterator
 from itertools import islice
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock, call
+from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock, call, seal
 
 import pytest
 from hassette_wire import ResourceStatus
@@ -136,6 +136,65 @@ async def test_sync_facades_and_helpers_are_specced() -> None:
         assert isinstance(app.api.sync.helpers, NonCallableMagicMock)
 
 
+async def test_child_doubles_keep_stubs_and_report_to_the_parent() -> None:
+    async with make_app(SyncLightsApp, CONFIG) as app:
+        sentinel = MagicMock()
+        app.api.get_state.return_value = sentinel  # pyright: ignore[reportAttributeAccessIssue]
+        assert app.api.get_state is app.api.get_state
+        assert await app.api.get_state("light.kitchen") is sentinel
+        app.api.sync.turn_on("light.kitchen")
+        assert app.api.mock_calls == [call.get_state("light.kitchen"), call.sync.turn_on("light.kitchen")]  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_child_reset_mock_resets_the_method_and_facade_doubles() -> None:
+    async with make_app(SyncLightsApp, CONFIG) as app:
+        await app.api.turn_on("light.kitchen")
+        app.api.sync.helpers.list("input_boolean")
+        app.bus.on_state_change("light.kitchen", handler=app.remember, name="seen")
+        app.api.reset_mock()  # pyright: ignore[reportAttributeAccessIssue]
+        app.bus.reset_mock()  # pyright: ignore[reportAttributeAccessIssue]
+        app.api.turn_on.assert_not_awaited()  # pyright: ignore[reportAttributeAccessIssue]
+        app.api.sync.helpers.list.assert_not_called()  # pyright: ignore[reportAttributeAccessIssue]
+        app.bus.on_state_change.assert_not_called()  # pyright: ignore[reportAttributeAccessIssue]
+        assert app.api.mock_calls == []  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_sealed_doubles_keep_their_attributes_and_reject_new_ones() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        for double in (app.api, app.bus, app.states):
+            seal(double)
+        await app.api.turn_on("light.kitchen")
+        app.states.light.get("light.kitchen")
+        with pytest.raises(AttributeError):
+            _ = app.bus.not_a_bus_method  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_sealing_reaches_doubles_built_after_the_seal() -> None:
+    async with make_app(SyncLightsApp, CONFIG) as app:
+        seal(app.scheduler)
+        seal(app.states)
+        app.scheduler.sync.run_in(app.remember, 5, name="later")  # pyright: ignore[reportAttributeAccessIssue]
+        with pytest.raises(AttributeError):
+            app.scheduler.sync.not_a_facade_method = 1  # pyright: ignore[reportAttributeAccessIssue]
+        with pytest.raises(AttributeError):
+            app.states.light.not_a_domain_method = 1  # pyright: ignore[reportAttributeAccessIssue]
+        with pytest.raises(AttributeError):
+            app.states[LightState].not_a_domain_method = 1  # pyright: ignore[reportAttributeAccessIssue]
+
+
+@pytest.mark.parametrize("touched", [True, False])
+async def test_deleted_attributes_stay_deleted(touched: bool) -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        if touched:
+            _ = app.api.get_state, app.api.sync, app.states.light
+        del app.api.get_state
+        del app.api.sync
+        del app.states.light  # pyright: ignore[reportAttributeAccessIssue]
+        assert not hasattr(app.api, "get_state")
+        assert not hasattr(app.api, "sync")
+        assert not hasattr(app.states, "light")
+
+
 def plain_defs_returning_awaitables(cls: type) -> list[str]:
     """Public plain ``def``s of ``cls`` annotated to return an awaitable; autospec can't make those ``AsyncMock``s."""
     return [
@@ -151,8 +210,8 @@ def walk_doubles(real: Resource, double: object, path: str) -> Iterator[tuple[st
     """``(path, real, double)`` for ``real`` and every child resource under it, each paired with its double.
 
     A child is found through the public attribute of its parent that holds it, the way app code reaches it. This
-    looks through ``dir`` (properties included), not ``vars`` as ``autospec_child`` does, so a child exposed some
-    other way shows up here without a matching double. A child no public attribute holds fails outright.
+    looks through ``dir`` (properties included), not ``vars`` as ``build_attribute_double`` does, so a child exposed
+    some other way shows up here without a matching double. A child no public attribute holds fails outright.
     """
     yield path, real, double
     for child in real.children:

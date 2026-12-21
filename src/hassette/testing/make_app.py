@@ -14,8 +14,8 @@ import contextlib
 import inspect
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
-from typing import Any, cast
-from unittest.mock import NonCallableMagicMock, create_autospec
+from typing import TYPE_CHECKING, Any, cast
+from unittest.mock import NonCallableMagicMock, create_autospec, seal
 
 from whenever import Instant, ZonedDateTime
 
@@ -29,6 +29,12 @@ from hassette.testing.app_harness import (
     construct_app,
     start_harness,
 )
+
+if TYPE_CHECKING:
+    from hassette.api import Api
+    from hassette.bus import Bus
+    from hassette.integration import Integration
+    from hassette.scheduler import Scheduler
 
 
 @contextlib.asynccontextmanager
@@ -117,28 +123,78 @@ async def build_app(
     bucket = app.task_bucket
     scope.exit_stack.push_async_callback(bucket.cancel_all)
 
-    app.api = autospec_child(app.api)
-    app.bus = autospec_child(app.bus)
-    app.scheduler = autospec_child(app.scheduler)
-    app.integration = autospec_child(app.integration)
+    app.api = cast("Api", ResourceDouble(app.api))
+    app.bus = cast("Bus", ResourceDouble(app.bus))
+    app.scheduler = cast("Scheduler", ResourceDouble(app.scheduler))
+    app.integration = cast("Integration", ResourceDouble(app.integration))
     app.states = cast("StateManager", StatesDouble(app.states))
     return app
 
 
-def autospec_child(real: Resource) -> Any:
-    """An autospec of ``real``'s class, plus autospecs of the child resources it holds as public attributes.
+class ResourceDouble(NonCallableMagicMock):
+    """Double for one of an app's framework children: a mock specced on the real resource's class.
 
-    ``create_autospec`` sees only class attributes, so a child built in ``__init__`` (``api.helpers``, every
-    ``.sync`` facade) is missing from it; this adds each one, walked from ``real`` itself so the set can't drift.
+    Each attribute is built on first access and kept, so ``app.api.get_state.return_value = ...`` sticks. A class
+    attribute gets exactly what ``create_autospec(type(real), instance=True)`` would give it (a signature-checked
+    method, an ``AsyncMock`` for an ``async def``), and a child resource ``real`` holds in a public attribute
+    (``api.helpers``, every ``.sync`` facade) gets its own ``ResourceDouble``, walked from ``real`` so the set can't
+    drift. Any other name raises ``AttributeError``. Building every method's autospec up front was most of a block's
+    cost, and a test touches two or three of them (``nox -s benchmarks`` times a block).
+
+    Every attribute built is a child of this mock, so ``mock_calls`` and ``reset_mock`` reach it; one not built yet
+    has nothing to record or reset.
     """
-    double = create_autospec(type(real), instance=True)
-    for attr, value in vars(real).items():
-        if not attr.startswith("_") and any(value is child for child in real.children):
-            setattr(double, attr, autospec_child(value))
-    return double
+
+    def __init__(self, real: Resource) -> None:  # pyright: ignore[reportInconsistentConstructor]
+        """Spec the mock on ``real``'s class; ``real`` answers which attributes hold child resources."""
+        super().__init__(spec=type(real))
+        self._real = real
+
+    def __getattr__(self, name: str) -> Any:
+        # Only names not built yet land here: attach_mock keeps each double as an instance attribute. Mock internals
+        # and dunders go to the base class, as does every lookup NonCallableMagicMock.__init__ makes before _real
+        # is set, and a name mock already tracks (a ``del`` leaves a marker there, so the name stays deleted).
+        if name.startswith(("__", "_mock_")) or "_real" not in self.__dict__ or name in self._mock_children:
+            return super().__getattr__(name)
+        double = self.build_double(name)
+        if double is None:
+            return super().__getattr__(name)
+        # seal() reads every spec name. On a sealed mock, attach_mock's setattr looks the unbuilt name up again,
+        # which would land back here, so the attach runs unsealed.
+        sealed, self._mock_sealed = self._mock_sealed, False
+        try:
+            self.attach_mock(double, name)
+        finally:
+            self._mock_sealed = sealed
+        # seal() only reaches names in dir(), which leaves out child resources (.sync, .helpers) and domains not
+        # built yet; a double built after its parent was sealed is sealed here instead.
+        if sealed:
+            seal(double)
+        return double
+
+    def build_double(self, name: str) -> Any:
+        """A new double for ``real.<name>``, or None when the real resource has no such attribute."""
+        return build_attribute_double(self._real, name)
 
 
-class StatesDouble(NonCallableMagicMock):
+def build_attribute_double(real: Resource, name: str) -> Any:
+    """A new double for ``real.<name>``, or None when ``real``'s class has no such attribute."""
+    value = vars(real).get(name)
+    if isinstance(value, Resource) and not name.startswith("_") and any(value is child for child in real.children):
+        return ResourceDouble(value)
+    cls = type(real)
+    try:
+        member = inspect.getattr_static(cls, name)
+    except AttributeError:
+        return None
+    # create_autospec(cls) builds a double for every method, the cost this class exists to avoid. Autospeccing a
+    # stand-in class that holds only this member, taken unbound from the real class, builds the same double the full
+    # autospec would (self skipped, AsyncMock for an async def). The stand-in keeps the class name for mock reprs.
+    one_member_cls = type(cls.__name__, (), {name: member})
+    return getattr(create_autospec(one_member_cls, instance=True), name)
+
+
+class StatesDouble(ResourceDouble):
     """Double for ``app.states``: a mock specced on ``StateManager`` that also serves its domain access.
 
     It is a real mock, so the mock API (``mock_calls``, ``assert_not_called``, ``reset_mock``), ``copy.copy`` and
@@ -157,27 +213,20 @@ class StatesDouble(NonCallableMagicMock):
     rules here. Private names are never domains.
     """
 
+    _real: StateManager
+
     def __init__(self, real: StateManager) -> None:  # pyright: ignore[reportInconsistentConstructor]
         """Spec the mock on ``StateManager``; ``real`` answers which names are domains."""
-        super().__init__(spec=StateManager)
-        self._real = real
+        super().__init__(real)
         self._models: dict[type[BaseState], NonCallableMagicMock] = {}
         self.__getitem__.side_effect = self.model_states
-        # spec= alone drops signature checking, so graft the autospec's methods on: attach_mock keeps their
-        # signature checks and makes their calls part of this mock's mock_calls.
-        autospec = create_autospec(StateManager, instance=True)
-        for name in dir(StateManager):
-            if not name.startswith("_") and inspect.isfunction(inspect.getattr_static(StateManager, name)):
-                self.attach_mock(getattr(autospec, name), name)
 
-    def __getattr__(self, name: str) -> Any:
-        # Names the spec lacks (domains) land here; so do spec names that are domain properties (numeric_sensor).
-        # A domain double is attached on first access, after which mock's own child lookup finds it.
+    def build_double(self, name: str) -> Any:
+        """A ``DomainStates`` double when the real manager treats ``name`` as a domain, else ``StateManager``'s own."""
+        # Domains first: numeric_sensor is a StateManager property, which the base class would autospec as a property.
         if not name.startswith("_") and self.is_domain(name):
-            double = create_autospec(DomainStates, instance=True)
-            self.attach_mock(double, name)
-            return double
-        return super().__getattr__(name)
+            return create_autospec(DomainStates, instance=True)
+        return super().build_double(name)
 
     def is_domain(self, name: str) -> bool:
         """Whether the real manager treats ``name`` as a domain accessor."""
@@ -191,6 +240,8 @@ class StatesDouble(NonCallableMagicMock):
         if model not in self._models:
             self._real[model]  # raises TypeError for a class that isn't a BaseState subclass
             self._models[model] = create_autospec(DomainStates, instance=True)
+            if self._mock_sealed:  # not a mock child, so the sealing in __getattr__ doesn't reach it
+                seal(self._models[model])
         return self._models[model]
 
     def reset_mock(self, *args: Any, **kwargs: Any) -> None:

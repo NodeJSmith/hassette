@@ -12,13 +12,13 @@ Affected files:
 - src/hassette/testing/make_app.py
 
 Issue:
-The `api`, `bus`, `scheduler` and `integration` doubles come from `create_autospec` of the class, so attributes `Resource` sets only in `__init__` (`logger`, `hassette`, `task_bucket`) raise `AttributeError` on them (`app.bus.logger`). The `isinstance(app.states, StateManager)` half is fixed: `StatesDouble` is now a `NonCallableMagicMock` specced on `StateManager`.
+The `api`, `bus`, `scheduler` and `integration` doubles are specced on the class (`ResourceDouble`), so attributes `Resource` sets only in `__init__` (`logger`, `hassette`, `task_bucket`) raise `AttributeError` on them (`app.bus.logger`). The `isinstance(app.states, StateManager)` half is fixed: `StatesDouble` is now a `NonCallableMagicMock` specced on `StateManager`.
 
 Why deferred:
 The case needs unusual app code and fails loudly where it's hit. Adding per-child instance attributes would add machinery for it. `docs/pages/testing/make-app.md` (Limits) documents it and shows how to assign a value.
 
 Recommended follow-up:
-If users' tests hit it during migration from hand-built doubles (hautomate's `bare_app`), set `logger`/`hassette`/`task_bucket` on each child double in `autospec_child`.
+If users' tests hit it during migration from hand-built doubles (hautomate's `bare_app`), set `logger`/`hassette`/`task_bucket` on each child double in `ResourceDouble`.
 
 Acceptance criteria:
 - `app.bus.logger` returns a logger, pinned in `tests/integration/test_make_app.py`.
