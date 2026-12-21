@@ -313,6 +313,26 @@ async def test_repeated_cancel_queues_one_mark_cancelled(bus: "Bus") -> None:
     assert cancelled_db_ids == [99]
 
 
+async def test_cancel_after_a_direct_listener_cancel_still_removes_it(bus: "Bus") -> None:
+    """sub.cancel() after sub.listener.cancel() unroutes the listener and frees its name, writing removed_at once."""
+    router = bus.hassette.bus_service.router
+
+    def route_and_register(listener, _registration: object) -> None:
+        listener.mark_registered(99)
+        router.add_route(listener.topic, listener)
+
+    with record_cancelled_writes(bus, route_and_register) as cancelled_db_ids:
+        sub = bus.on(topic="test.topic", handler=handler_a, name="my_listener")
+        sub.listener.cancel()
+        assert router.is_routed(sub.listener)
+
+        sub.cancel()
+
+    assert not router.is_routed(sub.listener)
+    assert listener_key(bus) not in bus._registered_listeners
+    assert cancelled_db_ids == [99]
+
+
 async def test_cancel_no_db_id_writes_nothing(bus: "Bus") -> None:
     """If db_id is not set (None), no removed_at write is queued."""
     mark_cancelled = MagicMock()

@@ -419,8 +419,9 @@ class BusSyncFacade(BusSyncEventShortcuts):
         Safe from any thread: called off the loop (a sync handler cancelling its subscription), it runs on the loop
         thread and waits there, since releasing the guard cancels tasks and resolves futures.
 
-        A listener that is already cancelled is a no-op: every earlier removal path already queued its removed_at
-        write, and a repeat would queue a second one.
+        A listener that is already cancelled and unrouted is a no-op: the removal that unrouted it already queued
+        its removed_at write, and a repeat would queue a second one. One that is cancelled but still routed (its
+        ``Listener.cancel()`` was called directly) is removed as usual.
         """
         return self._bus.remove_listener(listener)
 

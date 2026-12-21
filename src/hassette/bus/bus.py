@@ -385,13 +385,14 @@ class Bus(Resource):
         Safe from any thread: called off the loop (a sync handler cancelling its subscription), it runs on the loop
         thread and waits there, since releasing the guard cancels tasks and resolves futures.
 
-        A listener that is already cancelled is a no-op: every earlier removal path already queued its removed_at
-        write, and a repeat would queue a second one.
+        A listener that is already cancelled and unrouted is a no-op: the removal that unrouted it already queued
+        its removed_at write, and a repeat would queue a second one. One that is cancelled but still routed (its
+        ``Listener.cancel()`` was called directly) is removed as usual.
         """
         if not self.task_bucket.in_loop_thread():
             self.task_bucket.run_callback_sync(lambda: self.remove_listener(listener), capture_source=False)
             return
-        if listener.is_cancelled:
+        if listener.is_cancelled and not self.hassette.bus_service.router.is_routed(listener):
             # An earlier removal already wrote removed_at (or the once-fire path did); a repeat is a no-op.
             return
         natural_key = self._listener_natural_key(listener)
