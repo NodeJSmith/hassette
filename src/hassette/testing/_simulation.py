@@ -31,6 +31,7 @@ from hassette.testing._factories import (
     create_service_registered_event,
     create_state_change_event,
 )
+from hassette.testing._harness_support import wait_tasks
 from hassette.testing.exceptions import DrainTimeout
 from hassette.types import Topic
 from hassette.types.enums import ResourceRole
@@ -38,12 +39,18 @@ from hassette.types.enums import ResourceRole
 if TYPE_CHECKING:
     from hassette.app.app import App
     from hassette.core.bus_service import BusService
+    from hassette.task_bucket import TaskBucket
     from hassette.testing._harness import HassetteHarness
 
 LOGGER = getLogger(__name__)
 DEFAULT_SIMULATE_TIMEOUT = 2.0
 
 SimulatedEventT = TypeVar("SimulatedEventT", bound=Event[Any])
+
+
+async def wait_bucket_tasks(bucket: "TaskBucket", deadline: float) -> bool:
+    """Wait for the bucket's pending tasks until ``deadline``; return False if any is still pending."""
+    return await wait_tasks(bucket.pending_tasks(), deadline)
 
 
 class SimulationMixin:
@@ -672,7 +679,7 @@ class SimulationMixin:
             await self._await_dispatch_idle_or_raise(deadline, timeout, bus_service, app)
 
             # Step 2: wait for any pending tasks in the app's task_bucket.
-            if not await self._wait_app_tasks(app, deadline):
+            if not await wait_bucket_tasks(app.task_bucket, deadline):
                 self._raise_drain_timeout(timeout, bus_service, app)
 
             # Step 3: wait again for dispatch, which covers events the step-2 tasks sent
@@ -694,23 +701,6 @@ class SimulationMixin:
                         [t.get_name() for t in bus_pending],
                     )
                 return
-
-    async def _wait_app_tasks(self, app: "App", deadline: float) -> bool:
-        """Wait for the app's pending tasks until ``deadline``; return False if any is still pending.
-
-        Its own frame holds the task lists, so they are gone before the caller raises ``DrainTimeout``: a
-        traceback that kept them alive would hold a failed task's last reference past the harness's exit read,
-        and its failure would go unreported. It does not retrieve exceptions.
-        """
-        loop = asyncio.get_running_loop()
-        pending = app.task_bucket.pending_tasks()
-        if not pending:
-            return True
-        remaining = deadline - loop.time()
-        if remaining <= 0:
-            return False
-        _done, still_pending = await asyncio.wait(pending, timeout=remaining)
-        return not still_pending
 
     async def _await_dispatch_idle_or_raise(
         self, deadline: float, timeout: float, bus_service: "BusService", app: "App | None"

@@ -270,7 +270,10 @@ class Listener:
     """Set by cancel(); a cancelled listener is skipped at dispatch."""
 
     db_id: int | None = field(default=None, init=False)
-    """Database row ID for this listener. Set by the executor after persistence; None until then."""
+    """Database row ID, allocated when the listener is registered. ``None`` only before registration.
+
+    When its row lands: [Operating hassette](https://hassette.readthedocs.io/en/stable/pages/operating/).
+    """
 
     filters: "tuple[Predicate, ...]" = field(default=(), init=False)
     """``predicate``'s top-level conjuncts (nested ``AllOf``s flattened), the units a near-miss names. Derived."""
@@ -300,7 +303,7 @@ class Listener:
         return self._cancelled
 
     def mark_registered(self, db_id: int) -> None:
-        """Set the database ID after persistence. One-time assignment by BusService."""
+        """Set the database ID. One-time assignment by BusService with the allocated id."""
         if self.db_id is not None:
             self.logger.warning(
                 "Listener %s already registered with db_id=%s, ignoring new db_id=%s",
@@ -331,7 +334,8 @@ class Listener:
         execution-mode guard (cancelling any in-flight handler task and dropping queued triggers) so
         no event/listener references leak.
 
-        Terminal operation: the listener must not be reused after this call.
+        Terminal operation: the listener must not be reused after this call. It does not unroute the listener:
+        ``BusService.remove_listener`` calls it, and user code removes a listener through ``Subscription.cancel()``.
         """
         self._cancelled = True
         self.invoker.mark_fired()

@@ -531,6 +531,49 @@ async def test_queued_trigger_pending_done_resolved_on_release(
     release_first.set()
 
 
+async def test_repeated_release_waits_for_the_unwinding_run(
+    bus_harness: "tuple[HassetteHarness, Hassette, Bus]",
+) -> None:
+    """A second release while the first release's cancelled handler still unwinds keeps dispatch parked (#1099).
+
+    The second release goes straight to the guard, since ``Bus.remove_listener`` ignores a repeated cancel.
+    """
+    harness, _hassette, bus = bus_harness
+    await seed(harness, ENTITY, "v0")
+
+    started = asyncio.Event()
+    cleanup_gate = asyncio.Event()
+    cleanup_ran = asyncio.Event()
+
+    async def handler(_event: RawStateChangeEvent) -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await cleanup_gate.wait()
+            cleanup_ran.set()
+            raise
+
+    sub = bus.on_state_change(ENTITY, handler=handler, name="repeat_release", mode="single")
+    invoker = sub.listener.invoker
+
+    await fire(harness, "v0", "a")
+    await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    parked = list(invoker.pending_done)
+    assert parked, "the running dispatch parks a completion future"
+
+    sub.cancel()
+    invoker.guard.release(invoker.pending_done)
+
+    assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the handler was unwinding"
+    assert not cleanup_ran.is_set()
+
+    cleanup_gate.set()
+    await asyncio.wait_for(asyncio.gather(*parked), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    assert cleanup_ran.is_set()
+    await asyncio.wait_for(harness.bus_service.await_dispatch_idle(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+
 async def test_handler_cancelling_own_subscription_is_cancelled(
     bus_harness: "tuple[HassetteHarness, Hassette, Bus]",
 ) -> None:

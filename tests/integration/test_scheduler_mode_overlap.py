@@ -309,6 +309,49 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
             await asyncio.wait_for(dispatch1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
+# a repeated release waits for the run the first release cancelled
+
+
+async def test_repeated_release_waits_for_the_unwinding_run() -> None:
+    """A second release while the first release's cancelled run still unwinds keeps dispatch parked (#1099).
+
+    The second release goes straight to the guard, since ``remove_job`` returns early for a dequeued job.
+    """
+    started = asyncio.Event()
+    cleanup_gate = asyncio.Event()
+    cleanup_ran = asyncio.Event()
+
+    class _UnwindApp(App[_OverlapConfig]):
+        async def on_initialize(self) -> None:
+            self.scheduler.run_every(self.task, seconds=10, name="unwind_job")
+
+        async def task(self) -> None:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                await cleanup_gate.wait()
+                cleanup_ran.set()
+                raise
+
+    async with AppTestHarness(_UnwindApp, config={"instance_name": "unwind_app"}) as harness:
+        job, dispatch, _next_job = await start_overrun(harness, "unwind_job", started)
+        parked = list(job.pending_done)
+        assert parked, "the running dispatch parks a completion future"
+
+        harness.app.scheduler.remove_job(job)
+        job.guard.release(job.pending_done)
+
+        assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the run was unwinding"
+        assert not cleanup_ran.is_set()
+
+        cleanup_gate.set()
+        await asyncio.wait_for(asyncio.gather(*parked), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert cleanup_ran.is_set()
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+
 # restart mode cancels in-flight and starts fresh
 
 

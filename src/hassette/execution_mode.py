@@ -131,7 +131,7 @@ class ExecutionModeGuard:
     ``RuntimeError`` for a parallel guard.
     """
 
-    __slots__ = ("_cap", "_lock", "_mode", "current_task", "dropped", "pending", "released", "suppressed")
+    __slots__ = ("_cap", "_lock", "_mode", "current_task", "dropped", "pending", "released", "suppressed", "unwinding")
 
     def __init__(self, mode: ExecutionMode, cap: int = DEFAULT_QUEUE_DEPTH) -> None:
         self._mode: Final[ExecutionMode] = mode
@@ -146,6 +146,8 @@ class ExecutionModeGuard:
         self.dropped = 0
         self.released = False
         """Set by ``release()`` / ``release_keeping_caller()``. A released guard starts no further run."""
+        self.unwinding: asyncio.Task[None] | None = None
+        """The run ``detach()`` took from ``current_task``. A repeated release waits on it, not on nothing."""
 
     async def run(self, run_and_track: RunAndTrack) -> GuardOutcome:
         """Apply the listener's mode to one trigger.
@@ -269,12 +271,14 @@ class ExecutionModeGuard:
         it lives in its owner's ``TaskBucket``, whose task-cancel stage settles it at shutdown.
 
         ``pending_done`` holds the completion futures of dispatch tasks parked on this guard. They
-        resolve once the cancelled run has finished unwinding, or at once when no run is live.
+        resolve once the cancelled run has finished unwinding, or at once when no run is live. A repeated
+        release finds no tracked run, so it waits on the run the first release detached while that run is
+        still unwinding (``unwinding``).
         """
         task = self.detach()
         if task is not None:
             task.cancel()
-        resolve_after(task, pending_done)
+        resolve_after(task or self.live_unwinding(), pending_done)
 
     def release_keeping_caller(self, pending_done: set[asyncio.Future[None]]) -> None:
         """Release like ``release()``, but leave the tracked run going when it is the caller.
@@ -282,23 +286,34 @@ class ExecutionModeGuard:
         Used only by scheduler replace, so a job that replaces itself from its own callback keeps
         running (#2650). For an async callback the caller is the tracked task itself; for a sync
         callback it is a facade task, recognized through ``CURRENT_INVOCATION``. Any other tracked
-        run is cancelled as in ``release()``.
+        run is cancelled as in ``release()``. As in ``release()``, a repeated call waits on the run an earlier
+        release detached while it is still unwinding.
         """
         task = self.detach()
         if task is not None and task is not asyncio.current_task() and task is not CURRENT_INVOCATION.get():
             task.cancel()
-        resolve_after(task, pending_done)
+        resolve_after(task or self.live_unwinding(), pending_done)
 
     def detach(self) -> asyncio.Task[None] | None:
         """Mark the guard released, drop pending triggers, and return the live tracked run, if any.
 
-        Released is permanent: the guard starts no further run, and a later trigger is skipped.
+        Released is permanent: the guard starts no further run, and a later trigger is skipped. The
+        returned run is also recorded in ``unwinding``, so a repeated release can still wait on it.
         """
         self.released = True
         self.pending.clear()
         task = self.current_task
         self.current_task = None
         if task is None or task.done():
+            return None
+        self.unwinding = task
+        return task
+
+    def live_unwinding(self) -> asyncio.Task[None] | None:
+        """Return the run an earlier release detached while it hasn't finished, else None."""
+        task = self.unwinding
+        if task is None or task.done():
+            self.unwinding = None
             return None
         return task
 

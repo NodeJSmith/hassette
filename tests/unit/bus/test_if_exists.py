@@ -298,6 +298,21 @@ async def test_cancel_subscription_queues_mark_cancelled(bus: "Bus") -> None:
     assert 99 in cancelled_db_ids, "mark_listener_cancelled should have been called with db_id=99"
 
 
+async def test_repeated_cancel_queues_one_mark_cancelled(bus: "Bus") -> None:
+    """A second sub.cancel() on an already-removed listener queues no second removed_at write."""
+
+    def mock_add(listener, _registration: object) -> None:
+        listener.mark_registered(99)
+
+    with record_cancelled_writes(bus, mock_add) as cancelled_db_ids:
+        sub = bus.on(topic="test.topic", handler=handler_a, name="my_listener")
+
+        sub.cancel()
+        sub.cancel()
+
+    assert cancelled_db_ids == [99]
+
+
 async def test_cancel_no_db_id_writes_nothing(bus: "Bus") -> None:
     """If db_id is not set (None), no removed_at write is queued."""
     mark_cancelled = MagicMock()
