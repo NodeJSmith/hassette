@@ -1,5 +1,4 @@
-from collections.abc import Coroutine
-from typing import Any, Literal
+from typing import Literal
 
 from hassette.models.states import FanState
 from hassette.models.states.base import BoolStateValue
@@ -20,53 +19,53 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(FanEntitySyncFacade)
 
-    def set_preset_mode(
+    async def set_preset_mode(
         self,
         *,
         preset_mode: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the preset mode of a fan.
 
         Args:
             preset_mode: Preset fan mode.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_preset_mode",
             target={"entity_id": self.entity_id},
             preset_mode=preset_mode,
         )
 
-    def set_percentage(
+    async def set_percentage(
         self,
         *,
         percentage: int | float,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the speed of a fan.
 
         Args:
             percentage: Speed of the fan.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_percentage",
             target={"entity_id": self.entity_id},
             percentage=percentage,
         )
 
-    def turn_on(
+    async def turn_on(
         self,
         *,
         percentage: int | float | None = None,
         preset_mode: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Turns on a fan.
 
         Args:
             percentage: Speed of the fan.
             preset_mode: Preset fan mode.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
@@ -74,84 +73,84 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             preset_mode=preset_mode,
         )
 
-    def turn_off(self) -> Coroutine[Any, Any, None]:
+    async def turn_off(self) -> None:
         """Turns off a fan."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
         )
 
-    def oscillate(
+    async def oscillate(
         self,
         *,
         oscillating: bool,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Controls the oscillation of a fan.
 
         Args:
             oscillating: Turns oscillation on/off.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="oscillate",
             target={"entity_id": self.entity_id},
             oscillating=oscillating,
         )
 
-    def toggle(self) -> Coroutine[Any, Any, None]:
+    async def toggle(self) -> None:
         """Toggles a fan on/off."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},
         )
 
-    def set_direction(
+    async def set_direction(
         self,
         *,
         direction: FanDirection,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets a fan's rotation direction.
 
         Args:
             direction: Direction of the fan rotation.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_direction",
             target={"entity_id": self.entity_id},
             direction=direction,
         )
 
-    def increase_speed(
+    async def increase_speed(
         self,
         *,
         percentage_step: int | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Increases the speed of a fan.
 
         Args:
             percentage_step: Percentage step by which the speed should be increased.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="increase_speed",
             target={"entity_id": self.entity_id},
             percentage_step=percentage_step,
         )
 
-    def decrease_speed(
+    async def decrease_speed(
         self,
         *,
         percentage_step: int | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Decreases the speed of a fan.
 
         Args:
             percentage_step: Percentage step by which the speed should be decreased.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="decrease_speed",
             target={"entity_id": self.entity_id},

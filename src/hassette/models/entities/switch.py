@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import SwitchState
 from hassette.models.states.base import BoolStateValue
 from hassette.models.states.switch import SwitchAttributes
@@ -18,25 +15,25 @@ class SwitchEntity(BaseEntity[SwitchState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(SwitchEntitySyncFacade)
 
-    def turn_on(self) -> Coroutine[Any, Any, None]:
+    async def turn_on(self) -> None:
         """Turns on a switch."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
         )
 
-    def turn_off(self) -> Coroutine[Any, Any, None]:
+    async def turn_off(self) -> None:
         """Turns off a switch."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
         )
 
-    def toggle(self) -> Coroutine[Any, Any, None]:
+    async def toggle(self) -> None:
         """Toggles a switch on/off."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},

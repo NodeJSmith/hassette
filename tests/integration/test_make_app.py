@@ -16,6 +16,8 @@ from hassette import App, AppConfig, AppSync
 from hassette.api import Api
 from hassette.bus import Bus
 from hassette.integration import Integration
+from hassette.models import entities
+from hassette.models.entities import BaseEntity
 from hassette.models.states import LightState
 from hassette.resources.base import Resource
 from hassette.scheduler import Scheduler
@@ -166,6 +168,13 @@ async def test_every_child_resource_has_a_specced_double() -> None:
                 assert isinstance(double, NonCallableMagicMock), path
                 assert isinstance(double, type(real_child)), path
                 assert not plain_defs_returning_awaitables(type(real_child)), path
+
+
+def test_entity_service_methods_are_async_so_get_entity_stubs_are_awaitable() -> None:
+    entity_classes = [cls for cls in vars(entities).values() if isinstance(cls, type) and issubclass(cls, BaseEntity)]
+    assert len(entity_classes) > 1
+    for cls in entity_classes:
+        assert not plain_defs_returning_awaitables(cls), cls.__name__
 
 
 async def test_states_has_the_mock_api() -> None:

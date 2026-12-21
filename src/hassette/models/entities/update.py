@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import UpdateState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.update import UpdateAttributes
@@ -18,19 +15,19 @@ class UpdateEntity(BaseEntity[UpdateState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(UpdateEntitySyncFacade)
 
-    def install(
+    async def install(
         self,
         *,
         backup: bool | None = None,
         version: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Installs an update for a device or service.
 
         Args:
             backup: If supported by the integration, this creates a backup before starting the update.
             version: The version to install. If omitted, the latest version will be installed.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="install",
             target={"entity_id": self.entity_id},
@@ -38,17 +35,17 @@ class UpdateEntity(BaseEntity[UpdateState, StringStateValue]):
             version=version,
         )
 
-    def skip(self) -> Coroutine[Any, Any, None]:
+    async def skip(self) -> None:
         """Marks a currently available update as skipped."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="skip",
             target={"entity_id": self.entity_id},
         )
 
-    def clear_skipped(self) -> Coroutine[Any, Any, None]:
+    async def clear_skipped(self) -> None:
         """Removes the skipped version marker from an update."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="clear_skipped",
             target={"entity_id": self.entity_id},

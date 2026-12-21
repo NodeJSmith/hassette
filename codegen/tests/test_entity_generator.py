@@ -100,14 +100,12 @@ class TestEntityWrapperGenerator:
         assert "def turn_on(" in output
         assert "def turn_off(" in output
         assert "def set_percentage(" in output
-        assert "-> Coroutine[Any, Any, None]" in output
-        assert "self.api.call_service(" in output
-        assert "async def" not in output
-        # The Coroutine[Any, Any, None] return annotation is evaluated at runtime (no future
-        # annotations in this repo), so the names must be imported or the generated module
-        # fails on import — which the substring checks above and py_compile would both miss.
-        assert "from collections.abc import Coroutine" in output
-        assert "from typing import Any" in output
+        assert "async def turn_on(" in output
+        assert "return await self.api.call_service(" in output
+        # The entity methods are ``async def`` so autospec doubles of them are AsyncMocks;
+        # no Coroutine annotation, and no typing import this domain doesn't use.
+        assert "Coroutine" not in output
+        assert "from typing import Any" not in output
 
     # dup-ignore-end
 
@@ -345,7 +343,6 @@ class TestEntityWrapperGenerator:
     def test_facade_imports_base_facade_not_cast(self) -> None:
         output = generate_wrapper_or_fail(_fan_turn_off_domain())
         # The base caching helper removed the per-file cast, so `cast` is no longer imported.
-        assert "from typing import Any\n" in output
         assert "cast" not in output
         assert "BaseEntitySyncFacade" in output.split("class FanEntity")[0]
 
@@ -364,7 +361,8 @@ class TestEntityWrapperGenerator:
         def method_params(class_name: str, method_name: str) -> list[str]:
             cls = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name), None)
             assert cls is not None, f"class {class_name} not found in generated output"
-            fn = next((n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == method_name), None)
+            functions = (n for n in cls.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef))
+            fn = next((n for n in functions if n.name == method_name), None)
             assert fn is not None, f"method {method_name} not found on {class_name}"
             names = [a.arg for a in (fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs)]
             return [n for n in names if n != "self"]

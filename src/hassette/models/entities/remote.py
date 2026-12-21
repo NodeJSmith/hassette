@@ -1,4 +1,3 @@
-from collections.abc import Coroutine
 from typing import Any, Literal
 
 from hassette.models.states import RemoteState
@@ -20,40 +19,40 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(RemoteEntitySyncFacade)
 
-    def turn_on(
+    async def turn_on(
         self,
         *,
         activity: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sends the turn on command.
 
         Args:
             activity: Activity ID or activity name to be started.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
             activity=activity,
         )
 
-    def toggle(self) -> Coroutine[Any, Any, None]:
+    async def toggle(self) -> None:
         """Sends the toggle command."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},
         )
 
-    def turn_off(self) -> Coroutine[Any, Any, None]:
+    async def turn_off(self) -> None:
         """Sends the turn off command."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
         )
 
-    def send_command(
+    async def send_command(
         self,
         *,
         command: Any,
@@ -61,7 +60,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
         device: str | None = None,
         hold_secs: float | None = None,
         num_repeats: int | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sends a command or a list of commands to a device.
 
         Args:
@@ -71,7 +70,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             hold_secs: The time you want to have it held before the release is send.
             num_repeats: The number of times you want to repeat the commands.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="send_command",
             target={"entity_id": self.entity_id},
@@ -82,7 +81,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             num_repeats=num_repeats,
         )
 
-    def learn_command(
+    async def learn_command(
         self,
         *,
         alternative: bool | None = None,
@@ -90,7 +89,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
         command_type: RemoteCommandType | None = None,
         device: str | None = None,
         timeout: int | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Teaches a remote a command or list of commands from a device.
 
         Args:
@@ -102,7 +101,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             device: Device ID to learn command from.
             timeout: Timeout for the command to be learned.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="learn_command",
             target={"entity_id": self.entity_id},
@@ -113,19 +112,19 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
             timeout=timeout,
         )
 
-    def delete_command(
+    async def delete_command(
         self,
         *,
         command: Any,
         device: str | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Deletes a command or a list of commands from a remote's database.
 
         Args:
             command: The single command or the list of commands to be deleted.
             device: Device from which commands will be deleted.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="delete_command",
             target={"entity_id": self.entity_id},

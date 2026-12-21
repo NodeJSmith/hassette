@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import ScriptState
 from hassette.models.states.base import BoolStateValue
 from hassette.models.states.script import ScriptAttributes
@@ -18,25 +15,25 @@ class ScriptEntity(BaseEntity[ScriptState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ScriptEntitySyncFacade)
 
-    def turn_on(self) -> Coroutine[Any, Any, None]:
+    async def turn_on(self) -> None:
         """Runs the sequence of actions defined in a script."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
         )
 
-    def turn_off(self) -> Coroutine[Any, Any, None]:
+    async def turn_off(self) -> None:
         """Stops a running script."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
         )
 
-    def toggle(self) -> Coroutine[Any, Any, None]:
+    async def toggle(self) -> None:
         """Starts a script if it isn't running, stops it otherwise."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},

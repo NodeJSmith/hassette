@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import SirenState
 from hassette.models.states.base import BoolStateValue
 from hassette.models.states.siren import SirenAttributes
@@ -18,13 +15,13 @@ class SirenEntity(BaseEntity[SirenState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(SirenEntitySyncFacade)
 
-    def turn_on(
+    async def turn_on(
         self,
         *,
         duration: str | None = None,
         tone: str | None = None,
         volume_level: float | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Turns on a siren.
 
         Args:
@@ -33,7 +30,7 @@ class SirenEntity(BaseEntity[SirenState, BoolStateValue]):
                 Must be supported by the integration.
             volume_level: The volume. 0 is inaudible, 1 is the maximum volume. Must be supported by the integration.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
@@ -42,17 +39,17 @@ class SirenEntity(BaseEntity[SirenState, BoolStateValue]):
             volume_level=volume_level,
         )
 
-    def turn_off(self) -> Coroutine[Any, Any, None]:
+    async def turn_off(self) -> None:
         """Turns off a siren."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
         )
 
-    def toggle(self) -> Coroutine[Any, Any, None]:
+    async def toggle(self) -> None:
         """Toggles a siren on/off."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},

@@ -11,6 +11,7 @@ Consolidating them is tracked in #938; until then, edit both when changing how s
 dispatch.
 """
 
+import re
 import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -157,6 +158,9 @@ def generate_entity_wrapper(domain: ExtractedDomain) -> str | None:
         )
 
     has_response_services = any(s.has_response for s in services_for_template)
+    annotation_texts = [p.python_type for s in services_for_template for p in s.params]
+    annotation_texts += [alias_type for _, alias_type in type_aliases]
+    uses_any = any(re.search(r"\bAny\b", text) for text in annotation_texts)
     return template.render(
         domain=domain.name,
         domain_title=domain_title,
@@ -166,6 +170,7 @@ def generate_entity_wrapper(domain: ExtractedDomain) -> str | None:
         type_aliases=type_aliases,
         enum_imports=sorted(used_enums),
         has_response_services=has_response_services,
+        uses_any=uses_any,
     )
 
 

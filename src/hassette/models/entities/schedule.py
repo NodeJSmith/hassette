@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.services import ServiceResponse
 from hassette.models.states import ScheduleState
 from hassette.models.states.base import StringStateValue
@@ -19,9 +16,9 @@ class ScheduleEntity(BaseEntity[ScheduleState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ScheduleEntitySyncFacade)
 
-    def get_schedule(self) -> Coroutine[Any, Any, ServiceResponse]:
+    async def get_schedule(self) -> ServiceResponse:
         """Retrieves the configured time ranges of one or multiple schedules."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="get_schedule",
             target={"entity_id": self.entity_id},

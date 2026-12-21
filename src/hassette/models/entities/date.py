@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import DateState
 from hassette.models.states.base import StringStateValue
 from hassette.models.states.date import DateAttributes
@@ -18,17 +15,17 @@ class DateEntity(BaseEntity[DateState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(DateEntitySyncFacade)
 
-    def set_value(
+    async def set_value(
         self,
         *,
         date: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the value of a date.
 
         Args:
             date: The date to set.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_value",
             target={"entity_id": self.entity_id},

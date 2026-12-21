@@ -1,5 +1,4 @@
-from collections.abc import Coroutine
-from typing import Any, Literal
+from typing import Literal
 
 from hassette.const.colors import Color
 from hassette.models.states import LightState
@@ -21,7 +20,7 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(LightEntitySyncFacade)
 
-    def turn_on(
+    async def turn_on(
         self,
         *,
         brightness: int | float | None = None,
@@ -40,7 +39,7 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
         transition: int | None = None,
         white: int | None = None,
         xy_color: tuple[float, float] | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Turns on one or more lights and adjusts their properties, even when they are turned on already.
 
         Args:
@@ -66,7 +65,7 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
             white: Set the light to white mode.
             xy_color: Color in XY-format. A list of two decimal numbers between 0 and 1.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
@@ -88,19 +87,19 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
             xy_color=xy_color,
         )
 
-    def turn_off(
+    async def turn_off(
         self,
         *,
         flash: LightFlash | None = None,
         transition: int | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Turns off one or more lights.
 
         Args:
             flash: Tell light to flash, can be either value short or long.
             transition: Duration it takes to get to next state.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
@@ -108,7 +107,7 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
             transition=transition,
         )
 
-    def toggle(
+    async def toggle(
         self,
         *,
         brightness: int | float | None = None,
@@ -125,7 +124,7 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
         transition: int | None = None,
         white: int | None = None,
         xy_color: tuple[float, float] | None = None,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Toggles one or more lights, from on to off, or off to on, based on their current state.
 
         Args:
@@ -149,7 +148,7 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
             white: Set the light to white mode.
             xy_color: Color in XY-format. A list of two decimal numbers between 0 and 1.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},

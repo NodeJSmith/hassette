@@ -62,8 +62,7 @@ class TestFanFullPipeline:
         output = generate_wrapper_or_fail(_extract_full_domain("fan"))
         assert "class FanEntity(BaseEntity[FanState, BoolStateValue]):" in output
         assert "def turn_on(" in output
-        assert "def turn_off(" in output
-        assert "-> Coroutine[Any, Any, None]:" in output
+        assert "async def turn_off(" in output
 
     def test_state_model_compiles(self) -> None:
         assert_compiles(generate_state_model(_extract_full_domain("fan")))
@@ -82,8 +81,7 @@ class TestLightFullPipeline:
 
     def test_entity_has_advanced_fields(self) -> None:
         output = generate_wrapper_or_fail(_extract_full_domain("light"))
-        assert "def turn_on(" in output
-        assert "-> Coroutine[Any, Any, None]:" in output
+        assert "async def turn_on(" in output
         field_count = output.count("None,") + output.count("None)")
         assert field_count >= 5
 

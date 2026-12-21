@@ -1,6 +1,3 @@
-from collections.abc import Coroutine
-from typing import Any
-
 from hassette.models.states import HumidifierState
 from hassette.models.states.base import BoolStateValue
 from hassette.models.states.humidifier import HumidifierAttributes
@@ -18,60 +15,60 @@ class HumidifierEntity(BaseEntity[HumidifierState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(HumidifierEntitySyncFacade)
 
-    def set_mode(
+    async def set_mode(
         self,
         *,
         mode: str,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the mode of a humidifier.
 
         Args:
             mode: Operation mode. For example, "normal", "eco", or "away". For a list of possible values, refer to the
                 integration documentation.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_mode",
             target={"entity_id": self.entity_id},
             mode=mode,
         )
 
-    def set_humidity(
+    async def set_humidity(
         self,
         *,
         humidity: int,
-    ) -> Coroutine[Any, Any, None]:
+    ) -> None:
         """Sets the target humidity of a humidifier.
 
         Args:
             humidity: Target humidity.
         """
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="set_humidity",
             target={"entity_id": self.entity_id},
             humidity=humidity,
         )
 
-    def turn_on(self) -> Coroutine[Any, Any, None]:
+    async def turn_on(self) -> None:
         """Turns on a humidifier."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_on",
             target={"entity_id": self.entity_id},
         )
 
-    def turn_off(self) -> Coroutine[Any, Any, None]:
+    async def turn_off(self) -> None:
         """Turns off a humidifier."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="turn_off",
             target={"entity_id": self.entity_id},
         )
 
-    def toggle(self) -> Coroutine[Any, Any, None]:
+    async def toggle(self) -> None:
         """Toggles a humidifier on/off."""
-        return self.api.call_service(
+        return await self.api.call_service(
             domain=self.domain,
             service="toggle",
             target={"entity_id": self.entity_id},
