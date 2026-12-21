@@ -35,7 +35,7 @@ Because `app.api.turn_on` is a mock, `assert_awaited_once_with` checks the call 
 | `app.logger` | The app's real logger; check its output with pytest's `caplog` |
 | `app.now()` | A clock frozen at `start=` (default: when the block began), in `timezone=` (default: the system timezone) |
 
-The mocks are autospecced: each one has the real class's methods and signatures. A misspelled method raises `AttributeError`, and a call the real method would reject, such as `run_in` without `name=`, raises `TypeError`. Methods the app awaits in production are async mocks, so `await app.bus.on_state_change(...)` works and `assert_awaited_once_with` checks it.
+The mocks are autospecced: each one has the real class's methods and signatures. A misspelled method raises `AttributeError`, and a call the real method would reject, such as `run_in` without `name=`, raises `TypeError`. Methods the app awaits are async mocks, so `await app.api.turn_on(...)` works and `assert_awaited_once_with` checks it. Registration methods such as `app.bus.on_state_change` and `app.scheduler.run_in` are plain calls, so check them with `assert_called_once_with`.
 
 ## Control What the App Reads
 
@@ -87,7 +87,6 @@ A failed task that something still holds, such as `self._task = self.task_bucket
 ## Limits
 
 - **One block at a time.** `hassette.utils.date_utils.now()` and the instance timezone read the newest open `make_app` or `AppTestHarness` block. In overlapping blocks, app code calling them in the older block sees the newer block's clock. `app.now()` always reads its own. Nest or overlap blocks only when no code under test reads the clock that way.
-- **A missing `await` isn't reported.** In production, `self.bus.on_state_change(...)` without `await` raises a `HassetteForgottenAwaitWarning`. The mocks only leave Python's "coroutine was never awaited" `RuntimeWarning`, so check registrations with `assert_awaited_once_with`, which fails when the call was never awaited.
 - **The mocks are shaped like the classes, not the instances.** `app.states` isn't an instance of `StateManager`, and `app.bus.logger`, `app.api.hassette` and other attributes set in `__init__` raise `AttributeError`. Assign a value first if the code under test reads one: `app.bus.logger = logging.getLogger("test")`.
 
 ## Type Checkers
