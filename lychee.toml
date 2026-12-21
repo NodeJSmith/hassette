@@ -28,7 +28,9 @@ accept = [200, 429, 500, 502, 503, 504]
 
 # `/en/stable/` links are remapped onto docs/pages/ source files by the link-check job in
 # .github/workflows/lint.yml (the remap needs the absolute checkout path, which this file can't
-# express). These two settings make the remapped file:// URIs follow mkdocs' directory URLs:
+# express). The same job remaps `github.com/NodeJSmith/hassette/blob/main/` file links onto the checkout, so a
+# PR can link to a file it adds; `tree/main/` directory links aren't remapped, because a directory without an
+# index.md fails as a file:// URI. These two settings make the remapped file:// URIs follow mkdocs' directory URLs:
 # `/pages/foo/` -> docs/pages/foo.md, and a section root `/pages/foo/` -> docs/pages/foo/index.md.
 # lychee can't scope them to remapped URIs, so they also apply to every relative local link.
 fallback_extensions = ["md"]

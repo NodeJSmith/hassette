@@ -347,9 +347,13 @@ jobs:
                   # falls to `/?` instead of $1; a greedy capture would remap `foo/` to a directory, not foo.md.
                   # The action `eval`s these args, so the remap is single-quoted to keep `$1` and the `$` anchor
                   # literal; that also blocks $GITHUB_WORKSPACE, so the path comes from github.workspace.
+                  # Links to this repo's files on main get the same treatment: a file this PR adds 404s on main
+                  # until it merges, so they are checked against the checkout instead. `tree/main/` directory links
+                  # stay remote: a remapped directory without an index.md would fail.
                   args: >-
                       README.md CONTRIBUTING.md 'docs/**/*.md' --config lychee.toml
                       --remap '^https://hassette\.readthedocs\.io/en/stable/pages/([^#]*?)/?(#.*)?$ file://${{ github.workspace }}/docs/pages/$1'
+                      --remap '^https://github\.com/NodeJSmith/hassette/blob/main/([^#?]*)([#?].*)?$ file://${{ github.workspace }}/$1'
                   fail: true
 
     file-sizes:
