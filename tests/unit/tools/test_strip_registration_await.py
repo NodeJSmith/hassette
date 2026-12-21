@@ -28,6 +28,11 @@ def strip(source: str) -> tuple[str, int]:
             id="scheduler",
         ),
         pytest.param(
+            'sub = await bus2.on(topic="t", handler=h, name="x")',
+            'sub = bus2.on(topic="t", handler=h, name="x")',
+            id="numbered-receiver",
+        ),
+        pytest.param(
             'await self.integration.add_sensor("k", name="x")',
             'self.integration.add_sensor("k", name="x")',
             id="integration",
@@ -73,6 +78,7 @@ def test_line_continuation_after_await_still_parses() -> None:
         pytest.param('await self.bus.sync.on(topic="t", handler=h, name="x")', id="sync-facade"),
         pytest.param('await b.on(topic="t", handler=h, name="x")', id="aliased-receiver"),
         pytest.param('await self.omnibus.run_in(h, 5, name="x")', id="receiver-word-not-a-bus"),
+        pytest.param("await self.busy_client.on_message()", id="receiver-word-starts-with-bus"),
         pytest.param("await self.scheduler.on_initialize()", id="lifecycle-hook"),
     ],
 )
@@ -112,10 +118,40 @@ def test_form_feed_does_not_shift_lines() -> None:
     assert "await" not in new
 
 
-def test_unparseable_source_is_returned_unchanged() -> None:
-    source = "await self.bus.on(\n"
+def test_unparseable_source_raises() -> None:
+    with pytest.raises(SyntaxError):
+        strip_source("await self.bus.on(\n")
 
-    assert strip_source(source) == (source, 0)
+
+def test_unparseable_file_is_reported_and_left_alone(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    broken = tmp_path / "broken.py"
+    broken.write_text("await self.bus.on(\n")
+
+    assert main([str(tmp_path)]) == 1
+
+    assert broken.read_text() == "await self.bus.on(\n"
+    assert f"{broken}: skipped, can't parse it" in capsys.readouterr().err
+
+
+def test_unparseable_markdown_block_is_left_alone() -> None:
+    broken = "```python\nawait self.bus.on(\n```\n"
+    text = broken + '\n```python\nsub = await self.bus.on(topic="t", handler=h, name="x")\n```\n'
+
+    new, count = strip_markdown(text)
+
+    assert new == text.replace("sub = await ", "sub = ")
+    assert count == 1
+
+
+def test_markdown_dedent_keeps_blank_lines_inside_an_indented_block() -> None:
+    text = (
+        '!!! note\n\n    ```python\n    a = 1\n\n    sub = await self.bus.on(topic="t", handler=h, name="x")\n    ```\n'
+    )
+
+    new, count = strip_markdown(text)
+
+    assert new == text.replace("sub = await ", "sub = ")
+    assert count == 1
 
 
 def test_markdown_fragment_with_top_level_await() -> None:

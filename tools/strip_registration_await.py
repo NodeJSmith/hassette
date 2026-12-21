@@ -11,9 +11,10 @@ Mock assertions on a registration method are renamed from their awaited form to 
 The doubles themselves aren't rewritten: an ``AsyncMock()`` standing in for a bus or scheduler should become
 ``create_autospec(Bus, instance=True)`` / ``create_autospec(Scheduler, instance=True)`` by hand.
 
-A call is rewritten only when its receiver's last name has a ``_``-separated word that starts with ``bus``,
-``sched`` or ``integ`` (``self.bus``, ``harness.scheduler``, ``mock_bus``, ``integration``), so a name like
-``omnibus`` is left alone but ``scheduled_jobs`` is not. Aliased receivers (``b = self.bus``) and registrations
+A call is rewritten only when its receiver's last name has a ``_``-separated word that is a bus, scheduler or
+integration word (``self.bus``, ``harness.scheduler``, ``mock_bus``, ``self._sched``, ``integration``), so names
+like ``omnibus`` or ``busy_client`` are left alone. A trailing number is ignored (``bus2``), but a camelCase name
+(``busMock``) isn't matched. Aliased receivers (``b = self.bus``) and registrations
 wrapped in ``asyncio.gather`` are not rewritten: run the test suite and Pyright afterwards, which flag both.
 
 Directories are walked for ``.py`` and ``.md`` files, skipping hidden directories (``.venv``, ``.git``),
@@ -22,6 +23,8 @@ rewritten too. Files are read and written as UTF-8 with their line endings kept.
 
 Usage:
     python strip_registration_await.py PATH [PATH ...]
+
+Exits 1 when a ``.py`` file was skipped because it doesn't parse on the running Python, after naming it.
 
 Only the standard library is used, so the file runs on its own with any Python 3.12+.
 """
@@ -56,7 +59,7 @@ REGISTRATION_METHODS = frozenset(
 # Resource lifecycle hooks share the ``on_`` prefix with Bus registration but stay async; tests await them
 # on a bus or scheduler (``await scheduler.on_initialize()``).
 NON_REGISTRATION_ON_METHODS = frozenset({"on_initialize", "on_shutdown", "on_error"})
-RECEIVER_WORD_PREFIXES = ("bus", "sched", "integ")
+RECEIVER_WORDS = frozenset({"bus", "buses", "sched", "scheduler", "schedulers", "integ", "integration", "integrations"})
 MARKDOWN_PYTHON_BLOCK = re.compile(r"(```(?:python|py)(?![\w-])[^\n]*\n)(.*?)(```)", re.DOTALL)
 # The same line breaks ``ast`` counts (``\r\n``, ``\r``, ``\n``); ``str.splitlines`` also splits on form feeds
 # and other separators, which would put ``ast`` line numbers on the wrong line.
@@ -108,7 +111,7 @@ def is_registration_on_receiver(node: ast.expr) -> bool:
     name = receiver_name(node.value)
     if name is None:
         return False
-    return any(word.lower().startswith(RECEIVER_WORD_PREFIXES) for word in name.split("_"))
+    return any(re.sub(r"\d+$", "", word.lower()) in RECEIVER_WORDS for word in name.split("_"))
 
 
 def find_edits(tree: ast.AST, lines: list[bytes]) -> list[Edit]:
@@ -153,12 +156,12 @@ def strip_source(source: str) -> tuple[str, int]:
     r"""Remove each registration ``await`` keyword (and the blanks after it) and rename awaited mock assertions.
 
     Only the keyword goes, so ``await (bus.on(...))`` keeps its parentheses and ``await \`` keeps its line
-    continuation. Returns the new source and the number of edits made; unparseable source is returned as is.
+    continuation. Returns the new source and the number of edits made.
+
+    Raises:
+        SyntaxError: ``source`` doesn't parse on the running Python.
     """
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return source, 0
+    tree = ast.parse(source)
     lines = [line.encode() for line in LINE.findall(source)]
     edits = find_edits(tree, lines)
     # Right to left, so each splice leaves the byte offsets of the edits still to come unchanged.
@@ -179,7 +182,10 @@ def strip_markdown(text: str) -> tuple[str, int]:
         code = code[: len(code) - len(fence_indent)]
         lines = LINE.findall(code)
         margin = min((len(ln) - len(ln.lstrip(" ")) for ln in lines if ln.strip()), default=0)
-        new_code, count = strip_source("".join(ln[margin:] for ln in lines))
+        try:
+            new_code, count = strip_source("".join(ln[margin:] if ln.strip() else ln.lstrip(" ") for ln in lines))
+        except SyntaxError:  # an illustrative fragment, not runnable code: leave the block as is
+            return match.group(0)
         if count:
             code = "".join(ln if not ln.strip() else " " * margin + ln for ln in LINE.findall(new_code))
         total += count
@@ -212,7 +218,7 @@ def main(argv: list[str]) -> int:
     if missing:
         parser.error(f"no such file or directory: {', '.join(missing)}")
 
-    edits = files = 0
+    edits = files = unparsed = 0
     for root in args.paths:
         for path in iter_files(root):
             try:
@@ -220,13 +226,21 @@ def main(argv: list[str]) -> int:
             except UnicodeDecodeError:
                 print(f"{path}: skipped, not UTF-8", file=sys.stderr)
                 continue
-            new, count = strip_markdown(text) if path.suffix == ".md" else strip_source(text)
+            try:
+                new, count = strip_markdown(text) if path.suffix == ".md" else strip_source(text)
+            except SyntaxError as exc:
+                print(f"{path}: skipped, can't parse it on Python {sys.version.split()[0]}: {exc.msg}", file=sys.stderr)
+                unparsed += 1
+                continue
             if count:
                 path.write_bytes(new.encode("utf-8"))
                 edits += count
                 files += 1
                 print(f"{path}: {count}")
     print(f"{edits} edits in {files} files", file=sys.stderr)
+    if unparsed:
+        print(f"{unparsed} files skipped because they don't parse", file=sys.stderr)
+        return 1
     return 0
 
 
