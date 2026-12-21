@@ -11,7 +11,7 @@ Consolidating them is tracked in #938; until then, edit both when changing how s
 dispatch.
 """
 
-import re
+import ast
 import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -160,7 +160,7 @@ def generate_entity_wrapper(domain: ExtractedDomain) -> str | None:
     has_response_services = any(s.has_response for s in services_for_template)
     annotation_texts = [p.python_type for s in services_for_template for p in s.params]
     annotation_texts += [alias_type for _, alias_type in type_aliases]
-    uses_any = any(re.search(r"\bAny\b", text) for text in annotation_texts)
+    uses_any = any(_names_any(text) for text in annotation_texts)
     return template.render(
         domain=domain.name,
         domain_title=domain_title,
@@ -172,6 +172,12 @@ def generate_entity_wrapper(domain: ExtractedDomain) -> str | None:
         has_response_services=has_response_services,
         uses_any=uses_any,
     )
+
+
+def _names_any(annotation: str) -> bool:
+    """Whether ``annotation`` refers to ``typing.Any``; a ``Literal["Any"]`` option doesn't count."""
+    tree = ast.parse(annotation, mode="eval")
+    return any(isinstance(node, ast.Name) and node.id == "Any" for node in ast.walk(tree))
 
 
 def _make_alias_name(param_name: str, domain_title: str) -> str:

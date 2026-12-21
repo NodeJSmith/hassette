@@ -340,6 +340,33 @@ class TestEntityWrapperGenerator:
         assert "Returns:" not in facade_portion
         assert "Must be awaited" not in facade_portion
 
+    @pytest.mark.parametrize(
+        ("selector_type", "selector_data", "expected_import"),
+        [
+            ("object", {}, "from typing import Any\n"),
+            ("select", {"options": ["low", "high"]}, "from typing import Literal\n"),
+            ("select", {"options": ["Any", "high"]}, "from typing import Literal\n"),
+            ("media", {}, "from typing import Any\n"),
+        ],
+    )
+    def test_typing_imports_follow_the_annotations(
+        self, selector_type: str, selector_data: dict, expected_import: str
+    ) -> None:
+        domain = ExtractedDomain(
+            name="remote",
+            base_class="BoolBaseState",
+            services=[
+                ExtractedService(
+                    name="send_command",
+                    method_name="send_command",
+                    fields=[ServiceField(name="command", selector_type=selector_type, selector_data=selector_data)],
+                ),
+            ],
+        )
+        output = generate_wrapper_or_fail(domain)
+        assert expected_import in output
+        assert_compiles(output)
+
     def test_facade_imports_base_facade_not_cast(self) -> None:
         output = generate_wrapper_or_fail(_fan_turn_off_domain())
         # The base caching helper removed the per-file cast, so `cast` is no longer imported.
