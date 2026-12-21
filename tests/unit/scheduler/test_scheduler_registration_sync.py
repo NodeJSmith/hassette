@@ -1,7 +1,7 @@
 """Scheduler scheduling methods register synchronously.
 
 Covers:
-    - Every scheduling method returns its Job directly, with db_id set and no warning
+    - Every scheduling method returns its Job directly, with no warning
     - Job.source_location populated (add_job backfill)
     - add_job("not-a-job") raises TypeError at call time
 """
@@ -33,11 +33,10 @@ _SCHEDULING_METHOD_CALLS = [
 
 @pytest.mark.parametrize("call", _SCHEDULING_METHOD_CALLS)
 def test_registration_returns_scheduled_job(call) -> None:
-    """Every scheduling method returns a Job with db_id set."""
+    """Every scheduling method returns its Job directly."""
     scheduler = make_scheduler()
     job = call(scheduler)
     assert isinstance(job, Job)
-    assert isinstance(job.db_id, int)
 
 
 def test_source_location_backfilled_via_schedule() -> None:

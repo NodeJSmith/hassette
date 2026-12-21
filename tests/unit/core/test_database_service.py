@@ -424,7 +424,16 @@ async def test_submit_past_capacity_joins_the_queue_and_is_bounded_by_timeout(
 
     # The write joined the queue past its capacity rather than being rejected at the door.
     assert small_queue.qsize() == 2
-    service.write_queue.close_remaining_items(small_queue)
+
+    # Restart the real worker: it reads the filler, then the withdrawn write (skipped), then the control write.
+    service.write_queue.worker = asyncio.create_task(run_write_queue_worker(service.write_queue, small_queue))
+    control_ran: list[int] = []
+
+    async def control_write() -> None:
+        control_ran.append(1)
+
+    await asyncio.wait_for(service.submit(control_write()), timeout=5)
+    assert control_ran == [1]
     assert ran == []
 
 

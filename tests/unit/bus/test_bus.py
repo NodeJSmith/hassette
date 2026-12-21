@@ -87,12 +87,12 @@ async def test_collision_detection_is_synchronous(bus: "Bus") -> None:
     """DuplicateListenerError is raised before add_listener is called a second time."""
     with mock_add_listener(bus) as add_mock:
         bus.on(topic="test.topic", handler=handler_a, name="my_listener")
-        call_count_after_first = add_mock.await_count
+        assert add_mock.call_count == 1
 
         with pytest.raises(DuplicateListenerError):
             bus.on(topic="test.topic", handler=handler_a, name="my_listener")
 
-        assert add_mock.await_count == call_count_after_first
+        assert add_mock.call_count == 1
 
 
 async def test_listener_inherits_parent_app_key(bus: "Bus") -> None:
