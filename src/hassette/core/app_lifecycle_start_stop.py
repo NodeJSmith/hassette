@@ -448,6 +448,8 @@ class AppStartStopMixin:
                 # if its work may still be running.
                 await self.shutdown_instance(phantom, cause=exc, outcomes=outcomes)
             else:
+                # Already gone: nothing to shut down, so record the real failure so the instance doesn't
+                # look stopped.
                 outcomes.failed(instance_name, failure_reason(exc))
                 await self.set_app_status(app_key, instance_name, FAILED, error=exc)
             raise
