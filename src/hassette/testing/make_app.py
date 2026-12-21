@@ -15,7 +15,7 @@ import inspect
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
-from unittest.mock import NonCallableMagicMock, create_autospec
+from unittest.mock import NonCallableMagicMock, create_autospec, seal
 
 from whenever import Instant, ZonedDateTime
 
@@ -153,8 +153,8 @@ class ResourceDouble(NonCallableMagicMock):
     def __getattr__(self, name: str) -> Any:
         # Only names not built yet land here: attach_mock keeps each double as an instance attribute. Mock internals
         # and dunders go to the base class, as does every lookup NonCallableMagicMock.__init__ makes before _real
-        # is set.
-        if name.startswith(("__", "_mock_")) or "_real" not in self.__dict__:
+        # is set, and a name mock already tracks (a ``del`` leaves a marker there, so the name stays deleted).
+        if name.startswith(("__", "_mock_")) or "_real" not in self.__dict__ or name in self._mock_children:
             return super().__getattr__(name)
         double = self.build_double(name)
         if double is None:
@@ -166,6 +166,10 @@ class ResourceDouble(NonCallableMagicMock):
             self.attach_mock(double, name)
         finally:
             self._mock_sealed = sealed
+        # seal() only reaches names in dir(), which leaves out child resources (.sync, .helpers) and domains not
+        # built yet; a double built after its parent was sealed is sealed here instead.
+        if sealed:
+            seal(double)
         return double
 
     def build_double(self, name: str) -> Any:
@@ -236,6 +240,8 @@ class StatesDouble(ResourceDouble):
         if model not in self._models:
             self._real[model]  # raises TypeError for a class that isn't a BaseState subclass
             self._models[model] = create_autospec(DomainStates, instance=True)
+            if self._mock_sealed:  # not a mock child, so the sealing in __getattr__ doesn't reach it
+                seal(self._models[model])
         return self._models[model]
 
     def reset_mock(self, *args: Any, **kwargs: Any) -> None:

@@ -169,6 +169,32 @@ async def test_sealed_doubles_keep_their_attributes_and_reject_new_ones() -> Non
             _ = app.bus.not_a_bus_method  # pyright: ignore[reportAttributeAccessIssue]
 
 
+async def test_sealing_reaches_doubles_built_after_the_seal() -> None:
+    async with make_app(SyncLightsApp, CONFIG) as app:
+        seal(app.scheduler)
+        seal(app.states)
+        app.scheduler.sync.run_in(app.remember, 5, name="later")  # pyright: ignore[reportAttributeAccessIssue]
+        with pytest.raises(AttributeError):
+            app.scheduler.sync.not_a_facade_method = 1  # pyright: ignore[reportAttributeAccessIssue]
+        with pytest.raises(AttributeError):
+            app.states.light.not_a_domain_method = 1  # pyright: ignore[reportAttributeAccessIssue]
+        with pytest.raises(AttributeError):
+            app.states[LightState].not_a_domain_method = 1  # pyright: ignore[reportAttributeAccessIssue]
+
+
+@pytest.mark.parametrize("touched", [True, False])
+async def test_deleted_attributes_stay_deleted(touched: bool) -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        if touched:
+            _ = app.api.get_state, app.api.sync, app.states.light
+        del app.api.get_state
+        del app.api.sync
+        del app.states.light  # pyright: ignore[reportAttributeAccessIssue]
+        assert not hasattr(app.api, "get_state")
+        assert not hasattr(app.api, "sync")
+        assert not hasattr(app.states, "light")
+
+
 def plain_defs_returning_awaitables(cls: type) -> list[str]:
     """Public plain ``def``s of ``cls`` annotated to return an awaitable; autospec can't make those ``AsyncMock``s."""
     return [
