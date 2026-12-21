@@ -57,6 +57,49 @@ class BusSyncFacade(BusSyncEventShortcuts):
         """Return the configured bus service log level, shared with the async ``Bus``."""
         return self.hassette.config.logging.bus_service
 
+    def emit(self, topic: str, data: object) -> None:
+        """Broadcast data to all subscribers of the given topic.
+
+        Subscribers annotated with ``D.EventData[T]`` receive ``data`` pre-extracted.
+        If the internal event stream is closed (during shutdown), the event is silently dropped.
+        """
+        return self.task_bucket.run_sync(self._bus.emit(topic, data))
+
+    def wait_for(
+        self, topic: str, *, where: WhereClause = None, timeout: float | None, name: str | None = None
+    ) -> "AnyEvent":
+        """Wait for a single matching event, then return it.
+
+        Registers a one-shot listener before waiting begins, so only events dispatched *after*
+        registration can resolve the wait — pre-existing state is never consulted.
+
+        Args:
+            topic: The event topic to wait for.
+            where: Optional predicates to filter events, same semantics as `on()`.
+            timeout: Seconds to wait before raising `asyncio.TimeoutError`. `None` disables
+                the timeout — the wait persists until a match or listener removal.
+            name: Optional stable name for the underlying listener. When omitted, a name is
+                auto-generated from the future's identity (`_wait_for_<hex id>`).
+
+        Returns:
+            The `Event` that matched `topic` and `where`.
+
+        Raises:
+            asyncio.TimeoutError: If no matching event arrives within `timeout` seconds.
+            asyncio.CancelledError: If the underlying listener is removed before a match
+                (e.g. Bus shutdown, or explicit `Subscription.cancel()`/`remove_listener()`).
+
+        Warning:
+            Calling this from sync code with `timeout=None` blocks one of a small, fixed pool
+            of `SyncExecutor` worker threads indefinitely — a stuck sync thread has no
+            cancellation path the way `Task.cancel()` interrupts an async wait. Prefer a
+            bounded timeout when calling `wait_for` from sync code.
+        """
+        return self.task_bucket.run_sync(
+            self._bus.wait_for(topic, where=where, timeout=timeout, name=name),
+            timeout_seconds=None,
+        )
+
     def add_listener(self, listener: "Listener", *, if_exists: IfExistsPolicy = "error") -> Subscription:
         """Add a pre-built listener to the bus.
 
@@ -79,15 +122,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
             DuplicateListenerError: If the listener's natural key is already registered and
                 ``if_exists="error"``.
         """
-        return self.task_bucket.run_sync(self._bus.add_listener(listener, if_exists=if_exists))
-
-    def emit(self, topic: str, data: object) -> None:
-        """Broadcast data to all subscribers of the given topic.
-
-        Subscribers annotated with ``D.EventData[T]`` receive ``data`` pre-extracted.
-        If the internal event stream is closed (during shutdown), the event is silently dropped.
-        """
-        return self.task_bucket.run_sync(self._bus.emit(topic, data))
+        return self.task_bucket.run_callback_sync(lambda: self._bus.add_listener(listener, if_exists=if_exists))
 
     def on(
         self,
@@ -102,8 +137,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
     ) -> Subscription:
         """Subscribe to an event topic with optional filtering and modifiers.
 
-        This is the public registration method for raw topic subscriptions. Registration completes
-        before the call returns — ``sub.listener.db_id`` is a valid integer immediately on return.
+        This is the public registration method for raw topic subscriptions. The listener is routable, and
+        ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             topic: The event topic to listen to.
@@ -121,7 +156,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
 
         Returns:
             A subscription object. ``sub.cancel()`` removes the listener.
-            ``sub.listener.db_id`` is a valid integer immediately on return.
+            ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
@@ -130,8 +165,10 @@ class BusSyncFacade(BusSyncEventShortcuts):
             ValueError: If ``if_exists="skip"`` and a listener with the same ``(name, topic)``
                 exists but with a different configuration (the message lists the changed fields).
         """
-        return self.task_bucket.run_sync(
-            self._bus.on(topic=topic, handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts)
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on(
+                topic=topic, handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
+            )
         )
 
     def on_state_change(
@@ -152,8 +189,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
     ) -> Subscription:
         """Subscribe to state changes for a specific entity.
 
-        Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             entity_id: The entity ID to filter events for (e.g., "media_player.living_room_speaker").
@@ -195,7 +231,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately. ``sub.cancel()``
+            A subscription object. ``sub.listener.db_id`` is set when the call returns. ``sub.cancel()``
             removes the listener from routing.
 
         Raises:
@@ -203,8 +239,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
             DuplicateListenerError: If a listener with the same ``(name, topic)`` is already
                 registered on this bus in the current session and ``if_exists="error"`` (the default).
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_state_change(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_state_change(
                 entity_id,
                 handler=handler,
                 changed=changed,
@@ -239,8 +275,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
     ) -> Subscription:
         """Subscribe to state change events for a specific entity's attribute.
 
-        Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             entity_id: The entity ID to filter events for (e.g., "media_player.living_room_speaker").
@@ -275,15 +310,15 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
             DuplicateListenerError: If a listener with the same ``(name, topic)`` is already
                 registered and ``if_exists="error"`` (the default).
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_attribute_change(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_attribute_change(
                 entity_id,
                 attr,
                 handler=handler,
@@ -314,8 +349,7 @@ class BusSyncFacade(BusSyncEventShortcuts):
     ) -> Subscription:
         """Subscribe to service call events.
 
-        Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             domain: The domain to filter service calls (e.g., "light").
@@ -342,55 +376,17 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``mode``/``debounce``/``throttle``.
 
         Returns:
-            A subscription object. ``sub.listener.db_id`` is set immediately.
+            A subscription object. ``sub.listener.db_id`` is set when the call returns.
 
         Raises:
             ListenerNameRequiredError: If ``name`` is an empty string.
             DuplicateListenerError: If a listener with the same ``(name, topic)`` is already
                 registered and ``if_exists="error"`` (the default).
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_call_service(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_call_service(
                 domain, service, handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
-        )
-
-    def wait_for(
-        self, topic: str, *, where: WhereClause = None, timeout: float | None, name: str | None = None
-    ) -> "AnyEvent":
-        """Wait for a single matching event, then return it.
-
-        Registers a one-shot listener before waiting begins, so only events dispatched *after*
-        registration can resolve the wait — pre-existing state is never consulted.
-
-        Unlike the other registration methods, `wait_for` is not wrapped in `guard_await`: it returns an `Event`, not a
-        `Subscription`, so there is no forgotten-`await` footgun for that helper to guard against.
-
-        Args:
-            topic: The event topic to wait for.
-            where: Optional predicates to filter events, same semantics as `on()`.
-            timeout: Seconds to wait before raising `asyncio.TimeoutError`. `None` disables
-                the timeout — the wait persists until a match or listener removal.
-            name: Optional stable name for the underlying listener. When omitted, a name is
-                auto-generated from the future's identity (`_wait_for_<hex id>`).
-
-        Returns:
-            The `Event` that matched `topic` and `where`.
-
-        Raises:
-            asyncio.TimeoutError: If no matching event arrives within `timeout` seconds.
-            asyncio.CancelledError: If the underlying listener is removed before a match
-                (e.g. Bus shutdown, or explicit `Subscription.cancel()`/`remove_listener()`).
-
-        Warning:
-            Calling this from sync code with `timeout=None` blocks one of a small, fixed pool
-            of `SyncExecutor` worker threads indefinitely — a stuck sync thread has no
-            cancellation path the way `Task.cancel()` interrupts an async wait. Prefer a
-            bounded timeout when calling `wait_for` from sync code.
-        """
-        return self.task_bucket.run_sync(
-            self._bus.wait_for(topic, where=where, timeout=timeout, name=name),
-            timeout_seconds=None,
         )
 
     def on_error(self, handler: "BusErrorHandlerType") -> None:
@@ -414,16 +410,23 @@ class BusSyncFacade(BusSyncEventShortcuts):
         """Remove a listener from the bus and persist cancellation to the database.
 
         Pops the natural key while it still maps to this listener, removes the listener from routing (via BusService),
-        and spawns ``mark_listener_cancelled``, mirroring ``Scheduler.remove_job``. A superseded listener (its key now
+        and queues ``mark_listener_cancelled``, mirroring ``Scheduler.remove_job``. A superseded listener (its key now
         maps to an if_exists="replace" replacement) skips that write: the upsert gave the replacement the same DB row.
 
-        BusService.remove_listener also fires _on_listener_removed, which only spawns the write while the key still
+        BusService.remove_listener also fires _on_listener_removed, which only queues the write while the key still
         maps to the listener, so popping the key first here avoids a double write.
+
+        Safe from any thread: called off the loop (a sync handler cancelling its subscription), it runs on the loop
+        thread and waits there, since releasing the guard cancels tasks and resolves futures.
+
+        A listener that is already cancelled and unrouted is a no-op: the removal that unrouted it already queued
+        its removed_at write, and a repeat would queue a second one. One that is cancelled but still routed (its
+        ``Listener.cancel()`` was called directly) is removed as usual.
         """
         return self._bus.remove_listener(listener)
 
     def remove_all_listeners(self) -> None:
-        """Remove all listeners owned by this bus's owner."""
+        """Remove all listeners owned by this bus's owner. Safe from any thread, as ``remove_listener``."""
         return self._bus.remove_all_listeners()
 
     def get_listeners(self) -> list["Listener"]:

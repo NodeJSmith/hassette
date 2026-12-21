@@ -15,6 +15,11 @@ Concurrency bound (``max_tasks``):
 
 Cross-thread spawn:
 - Raises RuntimeError (not hangs) when the event loop is stopped
+
+Cross-thread callbacks (``run_callback_sync``, ``in_loop_thread``):
+- The callable runs on the loop thread and its result or exception reaches the calling thread
+- A call the loop hasn't started when the timeout expires never runs
+- The calling thread's registration source reaches the callable
 """
 
 import asyncio
@@ -27,6 +32,7 @@ import pytest
 
 from hassette.core.sync_executor import SyncExecutor
 from hassette.task_bucket import TaskBucket
+from hassette.utils.source_capture import capture_registration_source
 from tests.support.helpers import async_noop
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -311,3 +317,64 @@ class TestMaxTasks:
     def test_rejects_invalid_max_tasks(self, hassette_mock, bad: object) -> None:
         with pytest.raises(ValueError, match="max_tasks"):
             TaskBucket(hassette_mock, sync_executor=Mock(spec=SyncExecutor), max_tasks=bad)  # pyright: ignore[reportArgumentType]
+
+
+@pytest.fixture
+async def loop_bucket(hassette_mock) -> TaskBucket:
+    """TaskBucket whose hassette points at the running loop and this (the loop's) thread."""
+    hassette_mock.loop = asyncio.get_running_loop()
+    hassette_mock.loop_thread_id = threading.get_ident()
+    return TaskBucket(hassette_mock, sync_executor=Mock(spec=SyncExecutor))
+
+
+class TestRunCallbackSync:
+    """``run_callback_sync`` runs a plain callable on the loop thread for a worker thread."""
+
+    async def test_runs_on_the_loop_thread_and_returns_its_result(self, loop_bucket: TaskBucket) -> None:
+        loop_thread = threading.get_ident()
+
+        ran_on = await asyncio.to_thread(loop_bucket.run_callback_sync, threading.get_ident)
+
+        assert ran_on == loop_thread
+
+    async def test_raises_the_callables_exception_in_the_calling_thread(self, loop_bucket: TaskBucket) -> None:
+        def fail() -> None:
+            raise ValueError("from the loop")
+
+        with pytest.raises(ValueError, match="from the loop"):
+            await asyncio.to_thread(loop_bucket.run_callback_sync, fail)
+
+    async def test_a_call_not_started_before_the_timeout_never_runs(self, loop_bucket: TaskBucket) -> None:
+        ran: list[bool] = []
+        errors: list[BaseException] = []
+
+        def call_with_short_timeout() -> None:
+            try:
+                loop_bucket.run_callback_sync(lambda: ran.append(True), timeout_seconds=0.05)
+            except TimeoutError as exc:
+                errors.append(exc)
+
+        caller = threading.Thread(target=call_with_short_timeout)
+        caller.start()
+        caller.join(timeout=5.0)  # blocks the loop, so the scheduled call can't start before the timeout
+        await asyncio.sleep(0)  # now let the loop run the withdrawn call
+
+        assert not caller.is_alive()
+        assert len(errors) == 1
+        assert ran == []
+
+    async def test_the_calling_threads_registration_source_reaches_the_callable(self, loop_bucket: TaskBucket) -> None:
+        def register_from_worker() -> tuple[str, str | None]:
+            return loop_bucket.run_callback_sync(capture_registration_source)
+
+        source_location, registration_source = await asyncio.to_thread(register_from_worker)
+
+        assert source_location.startswith(__file__)
+        assert registration_source is not None
+        assert "run_callback_sync" in registration_source
+
+
+class TestInLoopThread:
+    async def test_true_on_the_loop_thread_false_elsewhere(self, loop_bucket: TaskBucket) -> None:
+        assert loop_bucket.in_loop_thread()
+        assert not await asyncio.to_thread(loop_bucket.in_loop_thread)

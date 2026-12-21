@@ -47,9 +47,9 @@ async def register_readers(harness: "HassetteHarness") -> dict[str, list[tuple[A
 
         return handler
 
-    await harness.bus.on_state_change(ENTITY_ID, handler=make_recorder("entity"), name="probe_entity")
-    await harness.bus.on_state_change("light.*", handler=make_recorder("wildcard"), name="probe_wildcard")
-    await harness.bus.on(topic=Topic.HASS_EVENT_STATE_CHANGED, handler=make_recorder("base"), name="probe_base")
+    harness.bus.on_state_change(ENTITY_ID, handler=make_recorder("entity"), name="probe_entity")
+    harness.bus.on_state_change("light.*", handler=make_recorder("wildcard"), name="probe_wildcard")
+    harness.bus.on(topic=Topic.HASS_EVENT_STATE_CHANGED, handler=make_recorder("base"), name="probe_base")
     return seen
 
 
@@ -108,7 +108,7 @@ class MeetingChipApp(App[AppConfig]):
 
     async def on_initialize(self) -> None:
         self.seen = []
-        await self.bus.on_state_change(MEETING_ENTITY, handler=self.on_meeting, name="meeting_chip")
+        self.bus.on_state_change(MEETING_ENTITY, handler=self.on_meeting, name="meeting_chip")
 
     async def on_meeting(self) -> None:
         state = self.states.get(MEETING_ENTITY)

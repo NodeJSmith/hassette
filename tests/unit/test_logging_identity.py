@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 import structlog
 
-from hassette.exceptions import HassetteForgottenAwaitWarning
+from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.logging_ import (
     PY_WARNINGS_LOGGER_NAME,
     LogIdentity,
@@ -161,7 +161,7 @@ class TestOwnerlessLoggers:
 
 class TestCapturedWarnings:
     def test_hassette_warning_category_is_framework(self) -> None:
-        assert warning_author(HassetteForgottenAwaitWarning, USER_APP_FILE) == "framework"
+        assert warning_author(HassetteBlockingIOWarning, USER_APP_FILE) == "framework"
 
     def test_warning_raised_in_a_hassette_module_is_framework(self) -> None:
         assert warning_author(DeprecationWarning, str(HASSETTE_PACKAGE_DIR / "bus" / "bus.py")) == "framework"
@@ -183,7 +183,7 @@ class TestCapturedWarnings:
         record = stamp_identity(PY_WARNINGS_LOGGER_NAME, warning_category=UserWarning, warning_filename=USER_APP_FILE)
         framework = stamp_identity(
             PY_WARNINGS_LOGGER_NAME,
-            warning_category=HassetteForgottenAwaitWarning,
+            warning_category=HassetteBlockingIOWarning,
             warning_filename=USER_APP_FILE,
         )
 

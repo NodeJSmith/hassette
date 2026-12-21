@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -19,7 +18,6 @@ class TextEntity(BaseEntity[TextState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(TextEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def set_value(
         self,
         *,

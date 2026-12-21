@@ -4,7 +4,7 @@ from hassette import App, AppConfig, C, D, states
 class VolumeMonitorApp(App[AppConfig]):
     async def on_initialize(self) -> None:
         # --8<-- [start:basic]
-        await self.bus.on_attribute_change(
+        self.bus.on_attribute_change(
             "media_player.living_room",
             "volume_level",
             handler=self.on_volume_change,
@@ -13,7 +13,7 @@ class VolumeMonitorApp(App[AppConfig]):
         # --8<-- [end:basic]
 
         # --8<-- [start:changed_from_to]
-        await self.bus.on_attribute_change(
+        self.bus.on_attribute_change(
             "sensor.phone_battery",
             "battery_level",
             changed_from=C.Comparison(">", 20),
@@ -24,7 +24,7 @@ class VolumeMonitorApp(App[AppConfig]):
         # --8<-- [end:changed_from_to]
 
         # --8<-- [start:immediate]
-        await self.bus.on_attribute_change(
+        self.bus.on_attribute_change(
             "climate.living_room",
             "current_temperature",
             handler=self.on_temp_change,

@@ -519,7 +519,7 @@ async def toggle_and_capture(
     """
     captured, capture = make_event_collector(RawStateChangeEvent)
 
-    sub = await bus.on_state_change(entity_id, handler=capture, name="toggle_and_capture")
+    sub = bus.on_state_change(entity_id, handler=capture, name="toggle_and_capture")
     assert sub.listener.db_id is not None
     await api.call_service(service_domain, service_action, {"entity_id": entity_id})
     await wait_for(lambda: len(captured) >= 1, timeout=timeout, desc=f"state_changed event for {entity_id}")

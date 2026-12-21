@@ -8,7 +8,7 @@ class MyAppConfig(AppConfig):
 class MyApp(App[MyAppConfig]):
     async def on_initialize(self):
         self.logger.info(self.app_config.greeting)
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sun.*", handler=self.on_sun_change, name="sun_change"
         )
 

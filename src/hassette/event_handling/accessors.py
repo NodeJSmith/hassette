@@ -17,7 +17,7 @@ Examples:
 
     value_is = P.ValueIs(source=A.get_service_data_key("entity_id"), condition="light.living_room")
 
-    await self.bus.on_call_service(
+    self.bus.on_call_service(
         "light.turn_on",
         handler=handler,
         where=value_is,
@@ -36,7 +36,7 @@ Examples:
         condition="San Francisco",
     )
 
-    await self.bus.on_state_change(
+    self.bus.on_state_change(
         "sensor.my_device_location",
         handler=handler,
         changed_to=value_is,

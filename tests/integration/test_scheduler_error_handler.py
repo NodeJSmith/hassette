@@ -62,7 +62,7 @@ async def test_app_level_error_handler_called_on_job_failure(running_harness: "H
         raise ValueError("job failed")
 
     scheduler.on_error(errors.record)
-    await scheduler.run_once(bad_job, at=date_utils.now(), name="app_level_error_handler_called_on_job_fa_run_once")
+    scheduler.run_once(bad_job, at=date_utils.now(), name="app_level_error_handler_called_on_job_fa_run_once")
 
     ctx = await errors.wait_and_assert_single(ValueError)
     assert str(ctx.exception) == "job failed"
@@ -80,7 +80,7 @@ async def test_per_job_error_handler_wins(running_harness: "HassetteHarness") ->
         raise RuntimeError("per-job failure")
 
     scheduler.on_error(app_level.record)
-    await scheduler.run_once(
+    scheduler.run_once(
         bad_job, at=date_utils.now(), on_error=per_job.record, name="per_job_error_handler_wins_run_once"
     )
 
@@ -99,7 +99,7 @@ async def test_no_handler_framework_default(running_harness: "HassetteHarness") 
         hassette.task_bucket.post_to_loop(ran.set)
         raise KeyError("unhandled job error")
 
-    await scheduler.run_once(bad_job, at=date_utils.now(), name="no_handler_framework_default_run_once")
+    scheduler.run_once(bad_job, at=date_utils.now(), name="no_handler_framework_default_run_once")
 
     # Job ran (exception was raised) and harness didn't crash
     await asyncio.wait_for(ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
@@ -117,7 +117,7 @@ async def test_error_context_contains_args_kwargs(running_harness: "HassetteHarn
         raise ValueError(f"failed for {sensor_id}")
 
     scheduler.on_error(errors.record)
-    await scheduler.run_once(
+    scheduler.run_once(
         bad_job,
         at=date_utils.now(),
         args=("sensor.kitchen",),

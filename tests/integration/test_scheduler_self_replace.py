@@ -13,7 +13,9 @@ import pytest
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.testing import AppTestHarness
+from tests.support.cancel_probe import CancelProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
+from tests.support.scheduler_dispatch_helpers import dispatch_at_fire_time, get_job_by_name
 
 
 class _SelfReplaceConfig(AppConfig):
@@ -36,7 +38,7 @@ class _SelfReplaceApp(App[_SelfReplaceConfig]):
         await self.arm()
 
     async def arm(self) -> None:
-        await self.scheduler.run_in(self.hold, delay=10, name="hold", if_exists="replace", mode=self.app_config.mode)
+        self.scheduler.run_in(self.hold, delay=10, name="hold", if_exists="replace", mode=self.app_config.mode)
 
     async def hold(self) -> None:
         self.fire_count += 1
@@ -90,7 +92,7 @@ class _SyncSelfReplaceApp(App[_SelfReplaceConfig]):
     async def on_initialize(self) -> None:
         self.fire_count = 0
         self.callback_finished = False
-        await self.scheduler.run_in(self.hold, delay=10, name="hold", if_exists="replace", mode=self.app_config.mode)
+        self.scheduler.run_in(self.hold, delay=10, name="hold", if_exists="replace", mode=self.app_config.mode)
 
     def hold(self) -> None:
         self.fire_count += 1
@@ -126,3 +128,31 @@ async def test_sync_job_replaces_itself_from_own_callback(mode: str) -> None:
         replacement = next(j for j in app.scheduler.list_jobs() if j.name == "hold")
         assert replacement is not original
         assert original._dequeued
+
+
+class _ReplacedWhileRunningApp(App[AppConfig]):
+    """A job whose run blocks until cancelled, for replacing it from outside its own callback."""
+
+    probe: CancelProbe
+
+    async def on_initialize(self) -> None:
+        self.probe = CancelProbe()
+        self.scheduler.run_in(self.probe.run_until_cancelled, delay=10, name="blocking")
+
+
+async def test_replacing_a_running_job_from_outside_cancels_its_run() -> None:
+    """A replace issued from anywhere but the job's own run cancels the replaced job's in-flight run."""
+    async with AppTestHarness(_ReplacedWhileRunningApp, config={"instance_name": "replaced_running_app"}) as harness:
+        app = harness.app
+        original = await get_job_by_name(harness, "blocking")
+        dispatch = await dispatch_at_fire_time(harness, original)
+        await asyncio.wait_for(app.probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+        replacement = app.scheduler.run_in(
+            app.probe.run_until_cancelled, delay=10, name="blocking", if_exists="replace"
+        )
+
+        await asyncio.wait_for(app.probe.cancelled.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert replacement is not original
+        assert app.scheduler.list_jobs() == [replacement]

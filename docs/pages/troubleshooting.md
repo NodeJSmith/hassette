@@ -69,48 +69,30 @@ Fix the spelling in `hassette.toml`. A bare `AppConfig` with no fields of its ow
 
 ## Forgotten `await` {#forgotten-await}
 
-### Handler or job never runs; `HassetteForgottenAwaitWarning` in logs
+### A service call has no effect; `coroutine ... was never awaited` in logs
 
-**Symptom:** A handler never fires, or a scheduled job never runs, even though the registration call looks correct. Shortly after the call, a warning appears:
+**Symptom:** A light doesn't turn on, or an event never fires, even though the call looks correct. No exception is raised. Some time later, Python logs a warning through the `py.warnings` logger:
 
 ```
-Coroutine from 'on_state_change' was never awaited (app: lighting, call site: /config/apps/lighting.py:42). Did you forget 'await'?
+RuntimeWarning: coroutine 'Api.call_service' was never awaited
 ```
 
-**Cause:** The registration call was made without `await`. The following methods all return a coroutine — without `await`, the coroutine is created and immediately dropped, so the listener never registers, the job never schedules, and the service call never fires:
+**Cause:** The call was made without `await`. These calls return a coroutine that does nothing until awaited:
 
-- **Bus:** `on_*` methods (`on_state_change`, `on_attribute_change`, `on_call_service`, `on`, `on_service_registered`, `on_component_loaded`, `on_hassette_message`, `on_hassette_service_status`, `on_app_state_changed`, and all event-specific convenience methods like `on_homeassistant_start`, `on_websocket_connected`, etc.), `add_listener`
-- **Scheduler:** `schedule()`, `add_job()`, `run_in()`, `run_once()`, `run_every()`, `run_minutely()`, `run_hourly()`, `run_daily()`, `run_cron()`
-- **Api:** `call_service()`, `fire_event()`, `set_state()`, `turn_on()`, `turn_off()`, `toggle()`
+- **Api:** `call_service()`, `fire_event()`, `set_state()`, `turn_on()`, `turn_off()`, `toggle()`, `notify()`
 - **Entity methods:** `entity.turn_on()`, `entity.turn_off()`, and other entity service methods
 
-**Fix:** Add `await` to the call:
+The warning is Python's own. It appears when the dropped coroutine is garbage-collected, which can be well after the call, and it doesn't name your app. A coroutine stored in a variable or on `self` is collected later still.
 
-```python
-# wrong — handler never registers
-self.bus.on_state_change("light.kitchen", handler=self.on_change, name="kitchen")
+**Fix:** Add `await` to the call, and run [Pyright](#enabling-pyright) so the next one is caught as you type.
 
-# correct
-await self.bus.on_state_change("light.kitchen", handler=self.on_change, name="kitchen")
-```
-
-**The assignment blind spot:** If you store the result in a variable (`sub = self.bus.on_state_change(...)`) without awaiting it, Pyright does not flag the call as unused. The warning will still fire when the variable goes out of scope — but that may be much later. The fix is the same: `sub = await self.bus.on_state_change(...)`.
-
-**Stored-on-self limitation:** When the un-awaited handle is stored on `self` (e.g. `self.sub = self.bus.on_state_change(...)`), it lives for the app's lifetime. The warning fires at app *shutdown*, not at registration. This is a weaker guarantee than the bare-drop case. [Enable Pyright](#enabling-pyright) for the earliest possible signal.
-
-**`"error"` mode cannot crash the process:** The `forgotten_await_behavior` setting lives in the `[hassette]` table, and each app can override it. It accepts `"ignore"`, `"warn"`, or `"error"`, and an unset value behaves as `"warn"`. See [Developer Settings](core-concepts/configuration/index.md#developer-settings). On its own, `"error"` behaves exactly like `"warn"`. The warning becomes a raised exception only when Python's warning filters escalate it (`-W error`, or `warnings.filterwarnings("error")`). Even then, detection happens in Python's garbage collector finalizer (`__del__`), so the exception is swallowed by the runtime and printed as `Exception ignored in: ...`. The traceback is visible; the process does not stop. Use [Pyright](#enabling-pyright) if you need a hard build-time failure.
-
-**Importing the warning class:** To use `HassetteForgottenAwaitWarning` in `pytest.warns` or `warnings.filterwarnings`, import it from:
-
-```python
-from hassette import HassetteForgottenAwaitWarning
-```
+Bus and scheduler registration calls (`on_*`, `add_listener`, `schedule`, `run_*`, `add_job`) are the opposite case: they're plain calls with no `await`, and adding one raises `TypeError` (the returned `Subscription` or `Job` isn't awaitable). `bus.wait_for(...)` is still awaited.
 
 ---
 
 ### Enabling Pyright {#enabling-pyright}
 
-Pyright's `reportUnusedCoroutine` catches forgotten `await` calls at edit or CI time, before the app runs. It fires on bare calls, `if coroutine:` conditionals, and `None`-returning methods. It does **not** catch the `_ = coro()` / `self.sub = coro()` assignment pattern — the runtime warning closes that gap.
+Pyright's `reportUnusedCoroutine` catches forgotten `await` calls at edit or CI time, before the app runs. It fires on bare calls, `if coroutine:` conditionals, and `None`-returning methods. It does **not** catch the `_ = coro()` / `self.sub = coro()` assignment pattern; for those, Python's `RuntimeWarning` is the only signal.
 
 The Hassette project's own `pyrightconfig.json` already sets `reportUnusedCoroutine: error`. For your app project, add a `pyrightconfig.json` alongside your app files:
 
@@ -142,7 +124,7 @@ pyright
 **[`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError].** `bus.on()` and every `bus.on_*()` registration method require a `name=` parameter (`wait_for` generates its own). Leaving it out raises Python's `TypeError`; passing an empty name raises this error at registration time. Add a stable, descriptive name:
 
 ```python
-await self.bus.on_state_change("light.kitchen", handler=self.on_light_change, name="kitchen_light")
+self.bus.on_state_change("light.kitchen", handler=self.on_light_change, name="kitchen_light")
 ```
 
 **[`DuplicateListenerError`][hassette.exceptions.DuplicateListenerError].** Two listeners registered within the same app instance and session share the same `name` and topic. Use a different name for each listener, or remove the first registration before re-registering. Cross-session duplicates (after a restart) are replaced automatically and don't raise this error.

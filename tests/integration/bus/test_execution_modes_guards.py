@@ -21,7 +21,9 @@ from hassette.events import RawStateChangeEvent
 from hassette.schemas.live_counts import LiveCounts
 from hassette.testing import wait_for
 from hassette.types import Topic
+from tests.support.cancel_probe import UnwindProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
+from tests.support.registration_rows import drain_db_writes
 
 from .helpers import ENTITY, fire, make_gated_handler, pump_event_loop, seed
 
@@ -40,7 +42,7 @@ async def test_live_execution_counts_snapshot_keyed_by_db_id(
 
     handler, record = make_gated_handler()
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="counts_single", mode="single")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="counts_single", mode="single")
     db_id = sub.listener.db_id
     assert db_id is not None  # the harness assigns a db_id at registration
 
@@ -66,7 +68,7 @@ async def test_live_execution_counts_includes_backpressure_dropped(
     async def handler(_event: RawStateChangeEvent) -> None:
         pass
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="counts_bp", backpressure="drop_newest")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="counts_bp", backpressure="drop_newest")
     db_id = sub.listener.db_id
     assert db_id is not None
 
@@ -88,7 +90,7 @@ async def test_live_execution_counts_omits_retired_listener(
     async def handler(_event: RawStateChangeEvent) -> None:
         pass
 
-    sub = await bus.on_state_change(ENTITY, handler=handler, name="counts_retired", mode="single")
+    sub = bus.on_state_change(ENTITY, handler=handler, name="counts_retired", mode="single")
     db_id = sub.listener.db_id
     assert db_id is not None
     assert db_id in harness.bus_service.live_execution_counts()
@@ -134,7 +136,8 @@ async def test_backpressure_policy_persisted_on_registration(
         backpressure="drop_newest",
     )
     reg_drop = bus_service.build_registration(drop_listener)
-    await real_executor.register_listener(reg_drop)
+    real_executor.register_listener(reg_drop)
+    await drain_db_writes(db_hassette.database_service)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -152,7 +155,8 @@ async def test_backpressure_policy_persisted_on_registration(
         backpressure="block",
     )
     reg_block = bus_service.build_registration(block_listener)
-    await real_executor.register_listener(reg_block)
+    real_executor.register_listener(reg_block)
+    await drain_db_writes(db_hassette.database_service)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -187,7 +191,8 @@ async def test_backpressure_policy_updated_on_replace_registration(
         backpressure="block",
     )
     reg_first = bus_service.build_registration(first)
-    await real_executor.register_listener(reg_first)
+    real_executor.register_listener(reg_first)
+    await drain_db_writes(db_hassette.database_service)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -206,7 +211,8 @@ async def test_backpressure_policy_updated_on_replace_registration(
         backpressure="drop_newest",
     )
     reg_second = bus_service.build_registration(second)
-    await real_executor.register_listener(reg_second)
+    real_executor.register_listener(reg_second)
+    await drain_db_writes(db_hassette.database_service)
 
     cursor = await db_service.db.execute(
         "SELECT backpressure FROM listeners WHERE name = ?",
@@ -258,7 +264,7 @@ async def test_stall_watchdog_emits_warning_for_non_parallel(
         started.set()
         await gate.wait()
 
-    await bus.on_state_change(
+    bus.on_state_change(
         ENTITY,
         handler=handler,
         name="stall_watch_pin",
@@ -302,7 +308,7 @@ async def test_stall_threshold_derives_from_listener_timeout(
         started.set()
         await gate.wait()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="stall_derived", mode="single", timeout=0.5)
+    bus.on_state_change(ENTITY, handler=handler, name="stall_derived", mode="single", timeout=0.5)
 
     # The patched default stands in for 60s, and timeout=0.5 stands in for a declared-slow handler.
     with (
@@ -344,10 +350,10 @@ async def test_stall_resolver_matches_enforced_timeout(
     async def handler(_event: RawStateChangeEvent) -> None:
         fired.set()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="stall_threshold_arg", mode="single", **registration)
+    bus.on_state_change(ENTITY, handler=handler, name="stall_threshold_arg", mode="single", **registration)
 
     with unittest.mock.patch.object(
-        bus_invoker_module, "run_through_guard", wraps=bus_invoker_module.run_through_guard
+        bus_invoker_module, "run_through_guard", wraps=execution_mode_module.run_through_guard
     ) as spy:
         await fire(harness, "off", "on")
         await asyncio.wait_for(fired.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
@@ -377,7 +383,7 @@ async def test_queued_stall_threshold_uses_timeout_at_start(
             return
         await second_gate.wait()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="stall_queued_reload", mode="queued")
+    bus.on_state_change(ENTITY, handler=handler, name="stall_queued_reload", mode="queued")
 
     with (
         unittest.mock.patch.object(execution_mode_module, "STALL_THRESHOLD_SECONDS", 0.01),
@@ -412,7 +418,7 @@ async def test_debounced_stall_threshold_uses_timeout_at_fire(
     async def handler(_event: RawStateChangeEvent) -> None:
         await gate.wait()
 
-    await bus.on_state_change(ENTITY, handler=handler, name="stall_debounce_reload", mode="single", debounce=0.5)
+    bus.on_state_change(ENTITY, handler=handler, name="stall_debounce_reload", mode="single", debounce=0.5)
 
     with (
         unittest.mock.patch.object(execution_mode_module, "STALL_THRESHOLD_SECONDS", 0.01),
@@ -454,7 +460,7 @@ async def test_prebuilt_listener_stall_threshold_uses_global_timeout(
         name="stall_prebuilt",
         mode="single",
     )
-    await bus.add_listener(listener)
+    bus.add_listener(listener)
 
     with (
         unittest.mock.patch.object(execution_mode_module, "STALL_THRESHOLD_SECONDS", 0.01),
@@ -477,11 +483,8 @@ async def test_queued_trigger_pending_done_resolved_on_release(
 
     Complements ``test_cancelling_queued_listener_releases_pending`` (in
     ``test_execution_modes.py``) with an explicit assertion that the ``pending_done`` set is empty
-    after release — i.e. release_guard() drains the unresolved futures so outer dispatch tasks
-    unwind rather than hanging.
-
-    This pins the drain behaviour in ``HandlerInvoker.release_guard`` before the
-    bus migration touches that method.
+    after release, and that the bus goes idle with no dispatch task left parked: the released run's
+    done-callback resolves the futures, so outer dispatch tasks unwind rather than hanging.
     """
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
@@ -494,7 +497,7 @@ async def test_queued_trigger_pending_done_resolved_on_release(
             first_started.set()
             await release_first.wait()
 
-    sub = await bus.on_state_change(
+    sub = bus.on_state_change(
         ENTITY,
         handler=handler,
         name="queued_drain_pin",
@@ -520,14 +523,49 @@ async def test_queued_trigger_pending_done_resolved_on_release(
     sub.cancel()
     await wait_for(lambda: len(guard.pending) == 0 and guard.current_task is None)
 
-    # Unblock the (now cancelled) first invocation.
-    release_first.set()
-    await harness.bus_service.await_dispatch_idle()
+    # The cancelled first run unwinds without its gate, so the bus settles before release_first is ever set.
+    await asyncio.wait_for(harness.bus_service.await_dispatch_idle(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-    # The drain must have resolved every pending_done future — none should remain.
     assert len(sub.listener.invoker.pending_done) == 0, (
-        "release_guard() must drain all pending_done futures so outer dispatch tasks unwind"
+        "release must resolve every pending_done future so outer dispatch tasks unwind"
     )
+    release_first.set()
+
+
+async def test_repeated_release_waits_for_the_unwinding_run(
+    bus_harness: "tuple[HassetteHarness, Hassette, Bus]",
+) -> None:
+    """A second release while the first release's cancelled handler still unwinds keeps dispatch parked (#1099).
+
+    The second release goes straight to the guard, since ``Bus.remove_listener`` ignores a repeated cancel.
+    """
+    harness, _hassette, bus = bus_harness
+    await seed(harness, ENTITY, "v0")
+
+    probe = UnwindProbe()
+
+    async def handler(_event: RawStateChangeEvent) -> None:
+        await probe.run_until_cancelled()
+
+    sub = bus.on_state_change(ENTITY, handler=handler, name="repeat_release", mode="single")
+    invoker = sub.listener.invoker
+
+    await fire(harness, "v0", "a")
+    await asyncio.wait_for(probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    parked = list(invoker.pending_done)
+    assert parked, "the running dispatch parks a completion future"
+
+    sub.cancel()
+    await asyncio.wait_for(probe.cleanup_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    invoker.guard.release(invoker.pending_done)
+
+    assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the handler was unwinding"
+    assert not probe.cleanup_ran.is_set()
+
+    probe.cleanup_gate.set()
+    await asyncio.wait_for(asyncio.gather(*parked), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    assert probe.cleanup_ran.is_set()
+    await asyncio.wait_for(harness.bus_service.await_dispatch_idle(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 async def test_handler_cancelling_own_subscription_is_cancelled(
@@ -535,9 +573,8 @@ async def test_handler_cancelling_own_subscription_is_cancelled(
 ) -> None:
     """A non-parallel handler that cancels its own subscription is cancelled mid-run.
 
-    ``Listener.cancel()`` spawns ``release_guard()`` from the handler's context, so the release
-    carries the invocation's context — it must still cancel the in-flight handler rather than
-    detach it the way a scheduler job replacing itself is detached.
+    ``Listener.cancel()`` releases the guard synchronously from inside the handler. It must still cancel the
+    in-flight handler rather than leave it running the way a scheduler job replacing itself is left.
     """
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
@@ -554,7 +591,7 @@ async def test_handler_cancelling_own_subscription_is_cancelled(
             handler_cancelled.set()
             raise
 
-    subs.append(await bus.on_state_change(ENTITY, handler=handler, name="self_unsubscribe", mode="single"))
+    subs.append(bus.on_state_change(ENTITY, handler=handler, name="self_unsubscribe", mode="single"))
 
     await fire(harness, "v0", "a")
 

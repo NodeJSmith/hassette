@@ -54,7 +54,7 @@ async def test_duration_fires_after_held(
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_fires_after_held"
     )
 
@@ -83,7 +83,7 @@ async def test_duration_cancelled_on_state_exit(bus_harness: tuple[HassetteHarne
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancelled_on_exit"
     )
     # dup-ignore-end
@@ -113,7 +113,7 @@ async def test_duration_resets_on_re_entry(
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_resets_on_reentry"
     )
     # dup-ignore-end
@@ -156,7 +156,7 @@ async def test_duration_double_check_before_fire(
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_double_check"
     )
     # dup-ignore-end
@@ -192,7 +192,7 @@ async def test_duration_with_once_fires_exactly_once(
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, once=True, name="duration_once_fires_once"
     )
     # dup-ignore-end
@@ -237,7 +237,7 @@ async def test_duration_once_removal_on_exception(
         call_count += 1
         raise RuntimeError("intentional error in handler")
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen",
         changed_to="on",
         handler=handler,
@@ -279,7 +279,7 @@ async def test_duration_subscription_cancel_stops_timer(
 
     handler, received, _fired = make_collector(hassette)
 
-    sub = await bus.on_state_change(
+    sub = bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancel_stops_timer"
     )
 
@@ -307,7 +307,7 @@ async def test_duration_not_cancelled_by_attribute_refresh(
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen",
         changed_to="on",
         handler=handler,
@@ -358,10 +358,10 @@ async def test_duration_multiple_listeners_independent(
     handler_short, received_short, short_fired = make_collector(hassette)
     handler_long, received_long, long_fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler_short, duration=short, name="duration_multiple_short"
     )
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler_long, duration=long_duration, name="duration_multiple_long"
     )
 
@@ -388,7 +388,7 @@ async def test_duration_cancel_listener_uses_framework_tier(
     async def handler(event: RawStateChangeEvent) -> None:
         pass
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_framework_tier"
     )
 
@@ -414,7 +414,7 @@ async def test_duration_cancel_listener_same_owner_id(bus_harness: tuple[Hassett
     async def handler(event: RawStateChangeEvent) -> None:
         pass
 
-    sub = await bus.on_state_change(
+    sub = bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancel_same_owner_id"
     )
     main_listener = sub.listener
@@ -455,7 +455,7 @@ async def test_duration_attribute_change_cancel_only_on_predicate_fail(
     handler, received, fired = make_collector(hassette)
 
     # Monitor brightness specifically: timer starts when brightness changes
-    await bus.on_attribute_change(
+    bus.on_attribute_change(
         "light.kitchen",
         "brightness",
         changed_to=200,
@@ -517,7 +517,7 @@ async def test_duration_handler_receives_original_triggering_event(
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_original_triggering_event"
     )
 
@@ -547,7 +547,7 @@ async def test_changed_from_with_duration_fires(
 
     handler, received, fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "door.front",
         changed_from="closed",
         changed_to="open",
@@ -582,7 +582,7 @@ async def test_changed_from_with_duration_cancels_on_revert(
 
     handler, received, _fired = make_collector(hassette)
 
-    await bus.on_state_change(
+    bus.on_state_change(
         "door.front",
         changed_from="closed",
         changed_to="open",

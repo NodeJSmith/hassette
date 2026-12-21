@@ -12,7 +12,7 @@ class LightsSyncedData:
 
 class LightManagerApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "light.kitchen",
             handler=self.on_kitchen_change,
             name="kitchen_sync",
@@ -26,7 +26,7 @@ class LightManagerApp(App[AppConfig]):
 # --8<-- [start:receiver]
 class LoggerApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on(topic="lights_synced", handler=self.on_lights_synced, name="lights_synced_log")
+        self.bus.on(topic="lights_synced", handler=self.on_lights_synced, name="lights_synced_log")
 
     async def on_lights_synced(self, data: D.EventData[LightsSyncedData]) -> None:
         if data.source == self.instance_name:

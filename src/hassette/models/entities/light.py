@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any, Literal
 
@@ -22,7 +21,6 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(LightEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def turn_on(
         self,
         *,
@@ -90,7 +88,6 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
             xy_color=xy_color,
         )
 
-    @inspect.markcoroutinefunction
     def turn_off(
         self,
         *,
@@ -111,7 +108,6 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
             transition=transition,
         )
 
-    @inspect.markcoroutinefunction
     def toggle(
         self,
         *,

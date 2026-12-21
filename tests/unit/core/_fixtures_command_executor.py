@@ -11,6 +11,8 @@ import pytest
 from hassette.commands import ExecuteJob
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_record import ExecutionRecord
+from hassette.core.pipeline_counters import PipelineCounters
+from hassette.core.registration_ids import RegistrationIds
 from hassette.utils.warn_pacer import WarnPacer
 from tests.support.factories import make_execution_record
 from tests.support.helpers import make_task_bucket
@@ -75,6 +77,7 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     executor._timeout_warn_timestamps = {}
     executor._clock = time.monotonic
     executor.current_execution = None
+    executor.registration_ids = RegistrationIds(PipelineCounters())
     executor.hassette = hassette
     executor.logger = MagicMock()
 
@@ -124,6 +127,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     executor._timeout_warn_timestamps = {}
     executor._clock = time.monotonic
     executor.current_execution = None
+    executor.registration_ids = RegistrationIds(PipelineCounters())
     executor.hassette = MagicMock()
     executor.hassette.session_id = TEST_SESSION_ID
     executor.hassette.try_session_id.return_value = TEST_SESSION_ID

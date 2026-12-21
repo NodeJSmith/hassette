@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, DotEnvSettingsSource, PydanticBaseSe
 from hassette import context
 from hassette.config.locations import resolve_locations
 from hassette.exceptions import HassetteNotInitializedError
-from hassette.types.enums import BlockingIOBehavior, ForgottenAwaitBehavior
+from hassette.types.enums import BlockingIOBehavior
 
 INHERIT_HASSETTE_ENV_FILES = "<inherit the running Hassette config's .env files>"
 """Marker `AppConfig` sets as its ``env_file`` default, meaning "read the running Hassette config's ``.env`` files".
@@ -80,13 +80,6 @@ class AppConfig(BaseSettings):
     Scheduler, Api, StateManager and other children) but not the app's own logger. When ``None``
     (default), those loggers keep their ``logging.*`` levels from ``hassette.toml`` (``logging.bus_service``,
     ``logging.app_handler`` and so on)."""
-
-    forgotten_await_behavior: ForgottenAwaitBehavior | None = None
-    """Per-app control for forgotten-await detection behavior.
-
-    When ``None`` (default), the global ``HassetteConfig.forgotten_await_behavior`` is used,
-    which itself defaults to ``"warn"``. Set to ``"ignore"`` to suppress warnings for this app,
-    or ``"error"`` to treat forgotten awaits as errors (escalated by ``filterwarnings("error")``)."""
 
     blocking_io_behavior: BlockingIOBehavior | None = None
     """Per-app control for blocking-call detection behavior.

@@ -42,8 +42,8 @@ PUBLIC_MODULES: frozenset[str] = frozenset(
         "hassette.scheduler.classes",  # Job
         "hassette.testing",  # AppTestHarness, RecordingApi, event factories, etc.
         # Tier C: autoref targets in narrative docs
-        "hassette.exceptions",  # HassetteError, EntityNotFoundError, InvalidAuthError, HassetteForgottenAwaitWarning
-        # ForgottenAwaitBehavior and other framework enums (plus the wire contract
+        "hassette.exceptions",  # HassetteError, EntityNotFoundError, InvalidAuthError
+        # Framework enums (plus the wire contract
         # enums appended via EXTRA_PAGE_IDENTIFIERS below)
         "hassette.types.enums",
         "hassette.state_manager.state_manager",  # StateManager, DomainStates

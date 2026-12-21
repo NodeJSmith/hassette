@@ -96,6 +96,11 @@ class Router:
 
         self.remove_route(topic, matches_listener)
 
+    def is_routed(self, listener: "Listener") -> bool:
+        """Whether ``listener`` is still in the route for its own topic."""
+        bucket = self.globs if is_glob(listener.topic) else self.exact
+        return any(candidate is listener for candidate in bucket.get(listener.topic, ()))
+
     def get_topic_listeners(self, topic: str) -> list["Listener"]:
         """Get all listeners that match the given topic.
 

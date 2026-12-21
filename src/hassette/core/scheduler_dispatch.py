@@ -51,15 +51,15 @@ class SchedulerDispatchMixin:
         if self._sleep_task is not None:
             self._sleep_task.cancel()
 
-    async def enqueue_job(self, job: "Job") -> None:
+    def enqueue_job(self, job: "Job") -> None:
         """Push a job onto the queue and wake the scheduler."""
-        await self._job_queue.add(job)
+        self._job_queue.add(job)
         self.kick()
 
     async def reschedule_job(self, job: "Job", result: "ZonedDateTime | _WaitingSentinel") -> None:
         """Move a registered EntityTime job to a new concrete time, or to/from WAITING.
 
-        Unlike ``dequeue_job``/``_remove_jobs``, no removal callbacks fire and the job keeps
+        Unlike ``remove_job``/``remove_jobs``, no removal callbacks fire and the job keeps
         its ``db_id`` — it stays a registered job that either moves to a different slot on
         the heap, activates onto the heap from ``WAITING``, or leaves the heap for
         ``WAITING``. Used by ``Scheduler`` when an entity-driven trigger's source entity
@@ -90,7 +90,7 @@ class SchedulerDispatchMixin:
             return
 
         if job.schedule_status is ScheduleStatus.SCHEDULED:
-            removed_from_heap = await self._job_queue.remove_job(job)
+            removed_from_heap = self._job_queue.remove_job(job)
             if not removed_from_heap:
                 job._pending_entity_time_transition = result
                 self.logger.debug("Job %s mid-dispatch; stored pending transition to %s", job, result)
@@ -104,7 +104,7 @@ class SchedulerDispatchMixin:
 
         job.transition_to(ScheduleStatus.SCHEDULED, next_run=result)
         await self.persist_schedule_status(job)
-        await self.enqueue_job(job)
+        self.enqueue_job(job)
         self.logger.debug("Rescheduled job %s to %s", job, job.next_run)
 
     async def persist_schedule_status(self, job: "Job") -> None:
@@ -222,9 +222,9 @@ class SchedulerDispatchMixin:
                         job.next_run,
                     )
                     # Enqueue next occurrence BEFORE running — enables overlap.
-                    # The in-lock _dequeued re-check inside _job_queue.add guards
-                    # against a cancel landing between here and the push.
-                    await self.enqueue_job(job)
+                    # The _dequeued re-check inside _job_queue.add guards
+                    # against a removal landing between here and the push.
+                    self.enqueue_job(job)
                     if job._pending_entity_time_transition is not None:
                         pending_transition = job._pending_entity_time_transition
                         job._pending_entity_time_transition = None
@@ -264,7 +264,7 @@ class SchedulerDispatchMixin:
         # test_scheduler.py random-ordering flake in
         # design/specs/090-registered-manual-jobs/known-issues.md for the full incident.
         if job.trigger is not None and job.schedule_status is not ScheduleStatus.SCHEDULED:
-            await self._job_queue.remove_job(job)
+            self._job_queue.remove_job(job)
 
         # Step 2: Evaluate the job's predicate (if any) before running the handler.
         # This must come after step 1 (next occurrence computed/enqueued/status persisted) so
@@ -297,6 +297,13 @@ class SchedulerDispatchMixin:
         # fallback used only when the job's own fire_at was cleared above (COMPLETED/WAITING);
         # a still-SCHEDULED (recurring) job's own (already-updated) fire_at takes priority in
         # run_job(), matching existing behavior.
+        # The status writes above awaited, so a removal may have landed since the entry check;
+        # a job removed before its handler starts must not start it (a parallel job has no guard
+        # to stop it).
+        if job._dequeued:
+            self.logger.debug("Job %s was removed during dispatch, before its handler started; skipping", job)
+            return
+
         try:
             await self.run_job_with_guard(job, fire_at=dispatch_fire_at)
         except asyncio.CancelledError:

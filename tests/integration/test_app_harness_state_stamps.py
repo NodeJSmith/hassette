@@ -20,7 +20,7 @@ class StampApp(App[AppConfig]):
 
     async def on_initialize(self) -> None:
         self.handler_calls = []
-        await self.bus.on_state_change("sensor.test", handler=self.on_change, name="sensor_change")
+        self.bus.on_state_change("sensor.test", handler=self.on_change, name="sensor_change")
 
     async def on_change(self, event: RawStateChangeEvent) -> None:
         self.handler_calls.append(event)

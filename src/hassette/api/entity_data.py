@@ -1,8 +1,6 @@
 """Entity state, history, and REST data methods of :class:`~hassette.api.api.Api`."""
 
-import inspect
 import typing
-from collections.abc import Coroutine  # noqa: TC003 — needed at runtime for annotation inspection
 from enum import StrEnum
 from http import HTTPStatus
 from typing import Any
@@ -15,9 +13,7 @@ from hassette.event_handling.accessors import get_path
 from hassette.exceptions import EntityNotFoundError
 from hassette.models.entities import BaseEntity
 from hassette.models.history import HistoryEntry
-from hassette.utils.await_guard import guard_await
 from hassette.utils.request_utils import format_time_param
-from hassette.utils.source_capture import capture_source_location
 
 if typing.TYPE_CHECKING:
     import logging
@@ -312,16 +308,13 @@ class ApiEntityDataMixin:
 
         return await response.json()
 
-    @inspect.markcoroutinefunction
-    def set_state(
+    async def set_state(
         self,
         entity_id: str | StrEnum,
         state: Any,
         attributes: dict[str, Any] | None = None,
-    ) -> "Coroutine[Any, Any, dict]":
+    ) -> dict[str, Any]:
         """Set the state of a specific entity.
-
-        Must be awaited — a forgotten ``await`` is reported per ``forgotten_await_behavior`` (default: warn).
 
         Home Assistant replaces the whole attribute set on a write, so the current attributes are merged in first.
         They come from the state cache when it is fresh and holds the entity, and from a read of the entity
@@ -342,23 +335,6 @@ class ApiEntityDataMixin:
             CommandNotSentError: If the write was never sent, including when the entity had to be read first and
                 that read got no answer (that read's error is the ``__cause__``).
         """
-        # Cheap path — see fire_event (same rationale for all api methods)
-        source_location = capture_source_location()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._set_state(entity_id, state, attributes),
-            owner=self.parent,
-            source_location=source_location,
-            method_name="set_state",
-        )
-
-    async def _set_state(
-        self,
-        entity_id: str | StrEnum,
-        state: Any,
-        attributes: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Async body for set_state."""
         entity_id = str(entity_id)
         attributes = attributes or {}
 

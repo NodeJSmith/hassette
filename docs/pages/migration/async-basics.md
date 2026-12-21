@@ -1,6 +1,6 @@
 # Async Basics
 
-AppDaemon runs each app in its own thread, so synchronous code that blocks is harmless. Hassette runs every app in a single asyncio *event loop* — one thread that runs every handler, switching between them at `await` points. Two things follow: calls into the bus, scheduler, and API need `await`, and a blocking call in one app freezes all of them. This page builds the mental model behind both rules — what a coroutine is, what `await` does, and how to recognize the failure when one goes missing.
+AppDaemon runs each app in its own thread, so synchronous code that blocks is harmless. Hassette runs every app in a single asyncio *event loop* — one thread that runs every handler, switching between them at `await` points. Two things follow: calls to the Home Assistant API need `await`, and a blocking call in one app freezes all of them. This page builds the mental model behind both rules — what a coroutine is, what `await` does, and how to recognize the failure when one goes missing. Bus and scheduler registration calls are the exception: like AppDaemon's `listen_state` and `run_in`, you call them without `await`.
 
 If you have a large synchronous codebase and aren't ready to convert it, [`AppSync`][hassette.app.app.AppSync] runs your app in a managed thread instead — see [Mental Model](concepts.md#synchronous-api-appsync).
 
@@ -14,7 +14,7 @@ This is the root cause of the most common migration bug. A call that looks compl
 --8<-- "pages/migration/snippets/async_coroutine_basics.py:unawaited"
 ```
 
-The handler finishes without error. The coroutine object is created, never started, and discarded. No service is called and no exception is raised. Hassette does detect the dropped coroutine and logs a `HassetteForgottenAwaitWarning` naming the call site. The `forgotten_await_behavior` setting controls that warning (see [Troubleshooting](../troubleshooting.md#forgotten-await)). A type checker can catch it: Pyright flags this exact code with `reportUnusedCoroutine`, which is a strong reason to run Pyright over migrated apps.
+The handler finishes without error. The coroutine object is created, never started, and discarded. No service is called and no exception is raised. Python logs `RuntimeWarning: coroutine '...' was never awaited` when it garbage-collects the coroutine, which can be well after the handler returns, and the message doesn't name your app. A type checker catches it at edit time: Pyright flags this exact code with `reportUnusedCoroutine`, which is a strong reason to run Pyright over migrated apps.
 
 Adding `await` runs the call:
 
@@ -24,18 +24,19 @@ Adding `await` runs the call:
 
 `await` does two things: it starts the coroutine and pauses the current handler until it finishes. While this handler is paused, the event loop runs other handlers — yours and other apps'. That cooperative handoff is how one thread serves every app.
 
-Hassette notices the discarded coroutine and emits `HassetteForgottenAwaitWarning: Coroutine from '<method>' was never awaited (app: ..., call site: file:line)`. In test output, that warning is the clearest sign of a missing `await` — see [Testing](testing.md).
+In test output, `RuntimeWarning: coroutine '...' was never awaited` is the clearest sign of a missing `await` — see [Testing](testing.md).
 
 ## Which Calls Need `await`
 
-Anything that talks to Home Assistant or registers future work is async. Reads from the local state cache are not.
+Anything that talks to Home Assistant over the network is async. Registering a listener or a job, and reads from the local state cache, are not.
 
 | Call | Needs `await`? |
 |---|---|
 | `self.api.call_service(...)` | Yes |
 | `self.api.get_state(...)` | Yes |
-| `self.bus.on_state_change(...)` and the other `on_*` registration methods | Yes |
-| `self.scheduler.run_in(...)` and all scheduling methods | Yes |
+| `self.bus.on_state_change(...)` and the other `on_*` registration methods | No — synchronous |
+| `self.scheduler.run_in(...)` and all scheduling methods | No — synchronous |
+| `self.bus.wait_for(...)` | Yes |
 | `self.task_bucket.run_in_thread(...)` | Yes |
 | `self.states.light.get(...)` | No — synchronous |
 | `self.states.get(...)` | No — synchronous |
@@ -68,16 +69,14 @@ If most of an app's code blocks, don't wrap every call — use [`AppSync`][hasse
 
 A missing `await` never raises at the call site, so it shows up as something else looking broken. The symptoms map directly to the call that was skipped:
 
-- **A service call has no effect** — no light turns on, no exception — only a `HassetteForgottenAwaitWarning` in the logs. Check the `self.api.*` call for a missing `await`.
-- **A listener never fires** — the handler is defined but nothing reaches it. Check the `self.bus.on_*` registration in `on_initialize`.
-- **A scheduled job never runs** — check the `self.scheduler.*` call that was supposed to create it.
-- **`HassetteForgottenAwaitWarning: Coroutine from '...' was never awaited`** appears in logs or pytest output — it names the method and the file:line call site of the missing `await`.
+- **A service call has no effect** — no light turns on, no exception. Check the `self.api.*` call for a missing `await`.
+- **`RuntimeWarning: coroutine '...' was never awaited`** appears in logs or pytest output. Python emits it when it garbage-collects the dropped coroutine, so the line number points at where the coroutine was created, not at the moment the handler returned.
 
-The first three raise no error in live operation. The only signal is the `HassetteForgottenAwaitWarning` in the logs, and it also surfaces in pytest output even when every assertion passes. The [Migration Checklist](checklist.md) folds these checks into the step-by-step workflow.
+Neither raises an error in live operation. Python's warning arrives late and doesn't name your app, so turn on [Pyright](../troubleshooting.md#enabling-pyright): its `reportUnusedCoroutine` rule flags the missing `await` as you type. The reverse mistake is loud: putting `await` in front of a bus or scheduler registration call raises `TypeError`, because those calls return their `Subscription` or `Job` directly. The [Migration Checklist](checklist.md) folds these checks into the step-by-step workflow.
 
 ## See Also
 
 - [Mental Model](concepts.md) — app structure, the access model, and `AppSync`
-- [Bus & Events](bus.md) — migrating listeners, where every registration is awaited
+- [Bus & Events](bus.md) — migrating listeners
 - [Task Bucket](../core-concepts/apps/task-bucket.md) — `run_in_thread` and background tasks
 - [Migration Checklist](checklist.md) — the step-by-step migration workflow

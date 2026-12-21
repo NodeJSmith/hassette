@@ -5,13 +5,13 @@ from hassette.testing import AppTestHarness
 class SensorApp(App[AppConfig]):
     async def on_initialize(self):
         # on_state_change with changed=False fires even when only attributes change
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.temp",
             changed=False,
             handler=self.on_temp_state,
             name="temp_state",
         )
-        await self.bus.on_attribute_change(
+        self.bus.on_attribute_change(
             "sensor.temp",
             "temperature",
             handler=self.on_temp_attr,

@@ -11,7 +11,7 @@ class SensorThresholdApp(App[ThresholdConfig]):
     """Alert when a sensor value exceeds a configured threshold."""
 
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             self.app_config.entity_id,
             handler=self.on_threshold_exceeded,
             changed_from=C.Comparison("le", self.app_config.threshold),

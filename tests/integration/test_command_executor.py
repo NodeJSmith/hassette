@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
 import pytest
-from hassette_wire import ExecutionStatus
+from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.commands import ExecuteJob
 from hassette.core import execution_pipeline
@@ -16,7 +16,10 @@ from hassette.core.database_service import DatabaseService
 from hassette.core.execution_pipeline import RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
+from hassette.core.registration import ListenerRegistration
+from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.exceptions import DependencyError, HassetteError
+from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX
 from hassette.utils.execution import ExecutionResult
 from tests.support.factories import (
     make_execution_record,
@@ -24,6 +27,7 @@ from tests.support.factories import (
     make_listener_registration,
     make_mock_listener,
 )
+from tests.support.registration_rows import drain_db_writes
 from tests.support.sql import count_rows
 
 from .conftest import (
@@ -33,6 +37,16 @@ from .conftest import (
     pop_execution_record,
     pop_user_timeout_error_record,
 )
+
+SPIKE_SCALE_BURST = 8_000
+"""A registration burst larger than ``telemetry_write_queue_max``, so the burst test only passes if no write drops."""
+
+
+def registered_listener_id(executor: CommandExecutor, registration: ListenerRegistration | None = None) -> int:
+    """Register a listener and return its row id, which a registration returns before its row is written."""
+    row_id = executor.register_listener(registration or make_listener_registration())
+    assert row_id is not None
+    return row_id
 
 
 def queue_record(
@@ -85,7 +99,7 @@ async def test_restart_cancellation_persists_cancelled_row(
     """
     db_service, session_id = initialized_db
 
-    listener_id = await executor.register_listener(make_listener_registration())
+    listener_id = registered_listener_id(executor)
 
     queue_record(executor, listener_id, session_id, status=ExecutionStatus.CANCELLED)
     await execution_pipeline.drain_and_persist(executor)
@@ -259,7 +273,7 @@ async def test_serve_drains_queue_to_db(executor: CommandExecutor, initialized_d
 
     # First register a listener to get a valid listener_id FK
     reg = make_listener_registration()
-    listener_id = await executor.register_listener(reg)
+    listener_id = registered_listener_id(executor, reg)
 
     # Queue a success record directly
     queue_record(executor, listener_id, session_id)
@@ -290,7 +304,7 @@ async def test_flush_queue_on_shutdown(executor: CommandExecutor, initialized_db
     db_service, session_id = initialized_db
 
     reg = make_listener_registration()
-    listener_id = await executor.register_listener(reg)
+    listener_id = registered_listener_id(executor, reg)
 
     # Put two records in the queue
     for _ in range(2):
@@ -312,7 +326,7 @@ async def test_shutdown_through_the_lifecycle_flushes_queued_records(
     db_hassette.children = [db_service]
     exc = CommandExecutor(db_hassette, parent=db_hassette)
     await exc.initialize()
-    listener_id = await exc.register_listener(make_listener_registration())
+    listener_id = registered_listener_id(exc)
     for _ in range(3):
         queue_record(exc, listener_id, session_id, duration_ms=5.0)
 
@@ -415,7 +429,7 @@ async def test_persist_batch_drops_presession_records(
     """
     db_service, session_id = initialized_db
     reg = make_listener_registration()
-    listener_id = await executor.register_listener(reg)
+    listener_id = registered_listener_id(executor, reg)
 
     now = time.time()
     valid = make_execution_record(
@@ -450,78 +464,54 @@ async def test_persist_batch_drops_presession_records(
     # dup-ignore-end
 
 
-async def test_register_listener_blocks_until_database_ready(
+async def test_registration_without_a_write_queue_still_allocates_ids_and_reports(
     db_hassette: AsyncMock,
-    initialized_db: tuple[DatabaseService, int],
 ) -> None:
-    """register_listener() waits for DatabaseService before accessing .db.
+    """register_listener()/register_job() allocate ids and report each skipped row write when the write queue is closed.
 
-    Regression: BusService fires register_listener() as a background task immediately
-    on add_listener(), before CommandExecutor.on_initialize() completes. Previously
-    this crashed with RuntimeError("Database connection is not initialized").
+    The id is allocated in memory, so a registration never has a ``None`` id; only the row write is skipped.
     """
-    db_service, _ = initialized_db
-
-    db_ready = asyncio.Event()
-
-    async def gated_wait(resources: list) -> bool:
-        if db_service in resources:
-            await db_ready.wait()
-        return True
-
-    db_hassette.wait_for_ready = gated_wait
+    db_service = DatabaseService(db_hassette, parent=db_hassette)  # never initialized: its write queue is closed
+    db_hassette.database_service = db_service
     exc = CommandExecutor(db_hassette, parent=db_hassette)
 
-    task = asyncio.create_task(exc.register_listener(make_listener_registration()))
-    await asyncio.sleep(0)
-    assert not task.done(), "register_listener should block while DatabaseService is not ready"
+    listener_id = exc.register_listener(make_listener_registration())
+    job_id = exc.register_job(make_job_registration())
 
-    db_ready.set()
-    listener_id = await asyncio.wait_for(task, timeout=1.0)
-    assert listener_id > 0
+    assert (listener_id, job_id) == (1, 1)
+    assert db_hassette.report_failure.call_count == 2
+    assert len(exc.registration_ids.listener_ids) == 1
+    assert len(exc.registration_ids.job_ids) == 1
+    assert (exc.registration_ids.next_listener_id, exc.registration_ids.next_job_id) == (2, 2)
 
 
-async def test_register_job_blocks_until_database_ready(
+async def test_failed_row_write_keeps_the_id_and_reports_once(
+    executor: CommandExecutor,
     db_hassette: AsyncMock,
-    initialized_db: tuple[DatabaseService, int],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """register_job() waits for DatabaseService before accessing .db.
+    """A row write that fails on the worker is reported once, and the registration keeps its id."""
 
-    Regression: same race as register_listener — SchedulerService fires register_job()
-    as a background task before the DB is ready.
-    """
-    db_service, _ = initialized_db
+    async def fail_write(_repo: TelemetryRepository, _registration: ListenerRegistration, _row_id: int) -> None:
+        raise RuntimeError("disk full")
 
-    db_ready = asyncio.Event()
+    monkeypatch.setattr(TelemetryRepository, "register_listener", fail_write)
+    reg = make_listener_registration()
 
-    async def gated_wait(resources: list) -> bool:
-        if db_service in resources:
-            await db_ready.wait()
-        return True
+    listener_id = registered_listener_id(executor, reg)
+    await drain_db_writes(db_hassette.database_service)
 
-    db_hassette.wait_for_ready = gated_wait
-    exc = CommandExecutor(db_hassette, parent=db_hassette)
-
-    task = asyncio.create_task(exc.register_job(make_job_registration()))
-    await asyncio.sleep(0)
-    assert not task.done(), "register_job should block while DatabaseService is not ready"
-
-    db_ready.set()
-    job_id = await asyncio.wait_for(task, timeout=1.0)
-    assert job_id > 0
+    db_hassette.report_failure.assert_called_once()
+    assert str(listener_id) in db_hassette.report_failure.call_args.kwargs["note"]
+    assert registered_listener_id(executor, reg) == listener_id
 
 
-async def test_concurrent_registrations_do_not_raise(
+async def test_back_to_back_registrations_get_distinct_ids_and_rows(
     db_hassette: AsyncMock,
 ) -> None:
-    """N concurrent register_listener() calls complete without OperationalError.
+    """N registrations issued back to back get distinct ids, and every row lands without OperationalError.
 
-    Regression: before routing writes through database_service.submit(), concurrent
-    callers each called db.execute() + db.commit() directly on the same aiosqlite
-    connection, causing 'cannot start a transaction within a transaction' OperationalError.
-
-    After the fix, all writes are serialized through the DatabaseService worker, so
-    concurrent callers wait their turn and every call returns a valid positive ID.
+    Row writes queue in issue order on the DatabaseService worker, so no two share an open transaction.
     """
     db_service = DatabaseService(db_hassette, parent=db_hassette)
     await db_service.on_initialize()
@@ -534,12 +524,35 @@ async def test_concurrent_registrations_do_not_raise(
         batch_size = 10
         regs = [make_listener_registration(topic=f"test.topic.{i}") for i in range(batch_size)]
 
-        ids = await asyncio.gather(*[exc.register_listener(reg) for reg in regs])
+        ids = [exc.register_listener(reg) for reg in regs]
 
-        assert len(ids) == batch_size
+        assert len(set(ids)) == batch_size
         assert all(isinstance(id_, int) and id_ > 0 for id_ in ids), f"All IDs must be positive ints, got: {ids}"
+        await drain_db_writes(db_hassette.database_service)
+        assert await count_rows(db_service.db, "listeners") == batch_size
+        db_hassette.report_failure.assert_not_called()
     finally:
         await db_service.on_shutdown()
+
+
+async def test_registration_burst_past_capacity_drops_nothing_and_withdraws_no_awaited_write(
+    executor: CommandExecutor,
+    db_hassette: AsyncMock,
+    initialized_db: tuple[DatabaseService, int],
+) -> None:
+    """A spike-scale burst of registration rows lands in full, and an awaited write issued behind it still runs."""
+    db_service, _session_id = initialized_db
+    assert db_hassette.config.database.telemetry_write_queue_max < SPIKE_SCALE_BURST
+
+    for i in range(SPIKE_SCALE_BURST):
+        executor.register_listener(make_listener_registration(topic=f"burst.{i}"))
+
+    async def count_listeners() -> int:
+        return await count_rows(db_service.db, "listeners")
+
+    # submit() raises TimeoutError if it's withdrawn before the worker starts it.
+    assert await db_service.submit(count_listeners()) == SPIKE_SCALE_BURST
+    db_hassette.report_failure.assert_not_called()
 
 
 async def test_fk_preserved_across_restart(
@@ -555,10 +568,11 @@ async def test_fk_preserved_across_restart(
 
     # Register listener (first "session")
     reg = make_listener_registration()
-    listener_id = await executor.register_listener(reg)
+    listener_id = registered_listener_id(executor, reg)
     assert listener_id > 0
 
-    # Create an execution history row
+    # Create an execution history row (its FK needs the listener row written first)
+    await drain_db_writes(executor.hassette.database_service)
     await db_service.db.execute(
         "INSERT INTO executions (kind, listener_id, session_id, execution_start_ts, duration_ms, status)"
         " VALUES ('handler', ?, ?, ?, ?, ?)",
@@ -567,7 +581,8 @@ async def test_fk_preserved_across_restart(
     await db_service.db.commit()
 
     # Simulate restart: re-register with same natural key (upsert)
-    new_id = await executor.register_listener(reg)
+    new_id = registered_listener_id(executor, reg)
+    await drain_db_writes(executor.hassette.database_service)
 
     # Must return the SAME ID — FK reference in executions is preserved
     assert new_id == listener_id, (
@@ -591,6 +606,61 @@ async def test_fk_preserved_across_restart(
     # dup-ignore-end
 
 
+async def restarted_executor(db_hassette: AsyncMock) -> CommandExecutor:
+    """A second ``CommandExecutor`` on the same database, as after a process restart, loading ids from stored rows."""
+    exc = CommandExecutor(db_hassette, parent=db_hassette)
+    await exc.on_initialize()
+    return exc
+
+
+@pytest.mark.parametrize(
+    ("source_tier", "app_key", "instance_name"),
+    [("app", "test_app", "test_instance"), ("framework", f"{FRAMEWORK_APP_KEY_PREFIX}BusService", None)],
+)
+async def test_restart_reuses_the_stored_row_id(
+    executor: CommandExecutor,
+    db_hassette: AsyncMock,
+    source_tier: SourceTier,
+    app_key: str,
+    instance_name: str | None,
+) -> None:
+    """After a restart, registering an existing natural key returns its stored row id, framework rows included."""
+    reg = make_listener_registration(source_tier=source_tier, app_key=app_key, instance_name=instance_name)
+    job_reg = make_job_registration(source_tier=source_tier, app_key=app_key, instance_name=instance_name)
+    listener_id = registered_listener_id(executor, reg)
+    job_id = executor.register_job(job_reg)
+    assert job_id is not None
+    await drain_db_writes(db_hassette.database_service)
+
+    restarted = await restarted_executor(db_hassette)
+    try:
+        assert restarted.register_listener(reg) == listener_id
+        assert restarted.register_job(job_reg) == job_id
+    finally:
+        await restarted.on_shutdown()
+
+
+async def test_restart_never_reuses_a_deleted_rows_id(
+    executor: CommandExecutor,
+    db_hassette: AsyncMock,
+    initialized_db: tuple[DatabaseService, int],
+) -> None:
+    """A new key after a restart gets an id above every id the table ever used, including deleted rows'."""
+    db_service, _session_id = initialized_db
+    kept = registered_listener_id(executor, make_listener_registration(topic="topic.kept"))
+    deleted = registered_listener_id(executor, make_listener_registration(topic="topic.deleted"))
+    await drain_db_writes(db_hassette.database_service)
+    assert deleted > kept
+    await db_service.db.execute("DELETE FROM listeners WHERE id = ?", (deleted,))
+    await db_service.db.commit()
+
+    restarted = await restarted_executor(db_hassette)
+    try:
+        assert registered_listener_id(restarted, make_listener_registration(topic="topic.new")) > deleted
+    finally:
+        await restarted.on_shutdown()
+
+
 async def test_reconciliation_ordering(
     executor: CommandExecutor,
     initialized_db: tuple[DatabaseService, int],
@@ -610,8 +680,9 @@ async def test_reconciliation_ordering(
         topic="topic.b",
         name="test_app.on_event_b",
     )
-    id_a = await executor.register_listener(reg_a)
-    id_b = await executor.register_listener(reg_b)
+    id_a = registered_listener_id(executor, reg_a)
+    id_b = registered_listener_id(executor, reg_b)
+    await drain_db_writes(executor.hassette.database_service)
 
     # Create history for id_b (so it gets retired, not deleted)
     await db_service.db.execute(
@@ -650,9 +721,9 @@ async def test_reconcile_registrations_forwards_instance_name(
     """
     db_service, _session_id = initialized_db
 
-    id_target = await executor.register_listener(make_listener_registration(instance_name="instance_0"))
-    id_sibling = await executor.register_listener(
-        make_listener_registration(instance_name="instance_1", handler_method="test_app.on_event_sibling")
+    id_target = registered_listener_id(executor, make_listener_registration(instance_name="instance_0"))
+    id_sibling = registered_listener_id(
+        executor, make_listener_registration(instance_name="instance_1", handler_method="test_app.on_event_sibling")
     )
 
     # Reconcile only instance_0 with no live IDs: id_target should be retired (stale),

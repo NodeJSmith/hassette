@@ -18,7 +18,6 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core import app_lifecycle_instances
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.exceptions import ResourceFailedError
 from hassette.resources.shutdown_deadline import deadline_in
@@ -53,7 +52,7 @@ class TestRemoveInstanceRegistrations:
         """Bus listener cleanup failure does not prevent scheduler job cleanup."""
         mock_app_instance.bus.remove_all_listeners.side_effect = RuntimeError("bus exploded")
 
-        await lifecycle_service.remove_instance_registrations(mock_app_instance)
+        lifecycle_service.remove_instance_registrations(mock_app_instance)
 
         mock_app_instance.scheduler.remove_all_jobs.assert_called_once()
 
@@ -63,22 +62,22 @@ class TestRemoveInstanceRegistrations:
         Uses a real Scheduler (not a mock) so the manual job actually lives only in
         the scheduler's own registry, never on the heap — exactly the case a heap-only
         scan by owner string could not reach.
-        Asserting SchedulerService.remove_jobs() was awaited with the manual job proves
+        Asserting SchedulerService.remove_jobs() was called with the manual job proves
         cleanup goes through the same identity-checked, registry-aware path as
         normal shutdown (Scheduler.remove_all_jobs), not the heap-only owner scan.
         """
         hassette = make_mock_hassette(sealed=False)
 
-        async def _add_job(job: Job) -> None:
+        def _add_job(job: Job, _registration: object) -> None:
             job.mark_registered(1)
 
-        hassette.scheduler_service.add_job = AsyncMock(side_effect=_add_job)
+        hassette.scheduler_service.add_job = Mock(side_effect=_add_job)
 
         scheduler = Scheduler(hassette, parent=make_mock_parent())
         await scheduler.initialize()
 
         # Manual jobs have no trigger and never touch the heap.
-        job = await scheduler.register(noop, name="manual_job")
+        job = scheduler.register(noop, name="manual_job")
 
         registry = MagicMock()
         lifecycle_service = AppLifecycleService(hassette, parent=None, registry=registry)
@@ -88,9 +87,9 @@ class TestRemoveInstanceRegistrations:
         inst.bus.remove_all_listeners = Mock()
         inst.scheduler = scheduler
 
-        await lifecycle_service.remove_instance_registrations(inst)
+        lifecycle_service.remove_instance_registrations(inst)
 
-        hassette.scheduler_service.remove_jobs.assert_awaited_once_with([job])
+        hassette.scheduler_service.remove_jobs.assert_called_once_with([job])
 
 
 class TestShutdownInstance:
@@ -267,37 +266,6 @@ class TestShutdownInstanceEntryDeadline:
         assert "timed out" in reason
         assert "app was force-terminated; work may still be running" in reason
         assert app_state_payloads(event_capture, ResourceStatus.STOPPED) == []
-
-    async def test_a_walk_away_whose_cleanup_hangs_still_ends_and_records_the_instance(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_app_instance: AsyncMock,
-        mock_hassette: MagicMock,
-        mock_registry: MagicMock,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Removing a walked-away instance's registrations is bounded by ``WALK_AWAY_CLEANUP_TIMEOUT_SECONDS``,
-        so a wedged scheduler can't hold the stop past its deadline.
-        """
-        monkeypatch.setattr(app_lifecycle_instances, "WALK_AWAY_CLEANUP_TIMEOUT_SECONDS", 0.1)
-
-        async def hang(*_args, **_kwargs) -> ShutdownOutcome:
-            await asyncio.Event().wait()
-            return ShutdownOutcome()
-
-        mock_app_instance.shutdown = AsyncMock(side_effect=hang)
-        mock_app_instance._force_terminal = Mock()
-        mock_app_instance.scheduler.remove_all_jobs = AsyncMock(side_effect=hang)
-
-        await asyncio.wait_for(
-            lifecycle_service.shutdown_instance(
-                mock_app_instance, deadline=deadline_in(0.1), outcomes=AnyNameOutcomes()
-            ),
-            timeout=5,
-        )
-
-        mock_app_instance._force_terminal.assert_called_once()
-        assert len(failure_writes(mock_registry)) == 1
 
     # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_a_timed_out_hook_reports_failed_without_walking_away(

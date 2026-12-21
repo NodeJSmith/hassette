@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -20,7 +19,6 @@ class ScheduleEntity(BaseEntity[ScheduleState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(ScheduleEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def get_schedule(self) -> Coroutine[Any, Any, ServiceResponse]:
         """Retrieves the configured time ranges of one or multiple schedules."""
         return self.api.call_service(

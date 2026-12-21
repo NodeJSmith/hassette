@@ -9,7 +9,7 @@ class DebounceSensorApp(App[AppConfig]):
     """Log when a burst of rising temperature readings settles at or above a threshold."""
 
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.outdoor_temperature",
             changed=C.Increased(),
             handler=self.on_temperature_stable,

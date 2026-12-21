@@ -241,7 +241,10 @@ class Job:
     """
 
     db_id: int | None = field(default=None, compare=False)
-    """Database row ID for this job. Set by the executor after persistence; None until then."""
+    """Database row ID, allocated when the job is registered. ``None`` only before registration.
+
+    When its row lands: [Operating hassette](https://hassette.readthedocs.io/en/stable/pages/operating/).
+    """
 
     source_location: str = field(default="", compare=False)
     """Captured source location (file:line) of the user code that scheduled this job."""
@@ -300,7 +303,7 @@ class Job:
     invariant ever changed."""
 
     _dequeued: bool = field(default=False, repr=False, compare=False)
-    """True after the job has been synchronously removed from the heap via dequeue_job()."""
+    """True after ``SchedulerService.remove_job()`` has taken the job off the heap."""
 
     _pending_entity_time_transition: "ZonedDateTime | _WaitingSentinel | None" = field(
         default=None, repr=False, compare=False
@@ -318,8 +321,8 @@ class Job:
     Each ``run_job_with_guard`` call for single/restart/queued parks the outer dispatch task on
     a future that resolves when the invocation actually runs (or is dropped/released). A queued
     invocation accepted into the guard deque has no live child until drain time, so its future
-    would hang forever if the job is cancelled first. ``SchedulerService._finish_removal`` calls
-    ``release_and_drain(job.guard, job.pending_done)`` so those dispatch tasks unwind.
+    would hang forever if the job is cancelled first. ``SchedulerService.remove_job`` passes it to
+    ``job.guard.release()``, which resolves those futures so the dispatch tasks unwind.
     """
 
     def __hash__(self) -> int:
@@ -367,7 +370,7 @@ class Job:
             self._scheduler._on_job_removed(self)
 
     def mark_registered(self, db_id: int) -> None:
-        """Set the database ID. Called by SchedulerService.add_job() after persistence.
+        """Set the database ID. Called by SchedulerService.add_job() with the allocated id.
 
         First call wins — a second call keeps the original id and logs a WARNING so a
         retry or double-registration is surfaced rather than silently swallowed.

@@ -9,7 +9,7 @@ class WatchdogConfig(AppConfig):
 
 class WatchdogApp(App[WatchdogConfig]):
     async def on_initialize(self):
-        await self.bus.on_hassette_service_failed(
+        self.bus.on_hassette_service_failed(
             handler=self.on_service_failed, name="service_watchdog"
         )
 

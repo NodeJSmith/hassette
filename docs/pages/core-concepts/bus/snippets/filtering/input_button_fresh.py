@@ -4,7 +4,7 @@ from hassette import A, App, P
 class NaptimeButtonApp(App):
     async def on_initialize(self):
         # Ignore HA restart replays, restart-time placeholder states, and entity removal
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "input_button.naptime",
             handler=self.on_button_pressed,
             where=(

@@ -16,13 +16,13 @@ class MotionLights(App[MotionLightsConfig]):
     # --8<-- [start:split_handlers]
     async def on_initialize(self) -> None:
         self.off_job = None
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             self.app_config.motion_sensor,
             handler=self.on_motion_detected,
             changed_to="on",
             name="motion_on",
         )
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             self.app_config.motion_sensor,
             handler=self.on_motion_cleared,
             changed_to="off",
@@ -36,7 +36,7 @@ class MotionLights(App[MotionLightsConfig]):
         await self.api.turn_on(self.app_config.light, domain="light")
 
     async def on_motion_cleared(self):
-        self.off_job = await self.scheduler.run_in(
+        self.off_job = self.scheduler.run_in(
             self.turn_off_light,
             delay=self.app_config.off_delay_seconds,
             name=OFF_JOB_NAME,

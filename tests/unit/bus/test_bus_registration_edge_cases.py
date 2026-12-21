@@ -60,13 +60,13 @@ class TestModeAndBackpressureEnumPassthrough:
     async def test_on_accepts_execution_mode_enum_directly(self, bus: "Bus") -> None:
         """mode= already an ExecutionMode instance (not a string) is stored as-is."""
         with mock_add_listener(bus):
-            sub = await bus.on(topic="test.topic", handler=handler_a, name="enum_mode", mode=ExecutionMode.RESTART)
+            sub = bus.on(topic="test.topic", handler=handler_a, name="enum_mode", mode=ExecutionMode.RESTART)
         assert sub.listener.options.mode is ExecutionMode.RESTART
 
     async def test_on_accepts_backpressure_enum_directly(self, bus: "Bus") -> None:
         """backpressure= already a BackpressurePolicy instance (not a string) is stored as-is."""
         with mock_add_listener(bus):
-            sub = await bus.on(
+            sub = bus.on(
                 topic="test.topic", handler=handler_a, name="enum_bp", backpressure=BackpressurePolicy.DROP_NEWEST
             )
         assert sub.listener.options.backpressure is BackpressurePolicy.DROP_NEWEST
@@ -78,7 +78,7 @@ class TestModeAndBackpressureEnumPassthrough:
         __post_init__ coercion, which runs later on the already-resolved value).
         """
         with mock_add_listener(bus), pytest.raises(ValueError, match="bogus_policy") as exc_info:
-            await bus.on(topic="test.topic", handler=handler_a, name="bad_bp", backpressure="bogus_policy")
+            bus.on(topic="test.topic", handler=handler_a, name="bad_bp", backpressure="bogus_policy")
         msg = str(exc_info.value)
         assert "block" in msg
         assert "drop_newest" in msg
@@ -90,14 +90,14 @@ class TestOnInternalDirectNameCheck:
         bypassing the public on()/on_state_change() wrappers that normally catch this first.
         """
         with pytest.raises(ListenerNameRequiredError):
-            await bus._on_internal(topic="test.topic", handler=handler_a, name=None)
+            bus._on_internal(topic="test.topic", handler=handler_a, name=None)
 
 
 class TestOnCallServiceWhereVariants:
     async def test_where_mapping_builds_service_data_where(self, bus: "Bus") -> None:
         """where=<Mapping> is wrapped in ServiceDataWhere, matching only calls with that service_data."""
         with mock_add_listener(bus):
-            sub = await bus.on_call_service(handler=handler_a, name="svc_mapping", where={"entity_id": "light.kitchen"})
+            sub = bus.on_call_service(handler=handler_a, name="svc_mapping", where={"entity_id": "light.kitchen"})
 
         matching = create_call_service_event(
             domain="light", service="turn_on", service_data={"entity_id": "light.kitchen"}
@@ -117,7 +117,7 @@ class TestOnCallServiceWhereVariants:
             return True
 
         with mock_add_listener(bus):
-            sub = await bus.on_call_service(handler=handler_a, name="svc_callable", where=custom_pred)
+            sub = bus.on_call_service(handler=handler_a, name="svc_callable", where=custom_pred)
 
         event = create_call_service_event(domain="light", service="turn_on")
         assert sub.listener.matches(event) is True
@@ -128,7 +128,7 @@ class TestOnCallServiceWhereVariants:
         and skips the extra-predicate branch entirely (no non-Mapping items to combine).
         """
         with mock_add_listener(bus):
-            sub = await bus.on_call_service(
+            sub = bus.on_call_service(
                 handler=handler_a,
                 name="svc_mapping_list",
                 where=[{"entity_id": "light.kitchen"}],  # pyright: ignore[reportArgumentType]
@@ -148,21 +148,19 @@ class TestDurationGlobRejection:
     async def test_on_state_change_rejects_glob_with_duration(self, bus: "Bus") -> None:
         """duration= with a glob entity_id raises ValueError (glob entities can't hold a single timer)."""
         with pytest.raises(ValueError, match=r"'duration'.*glob"):
-            await bus.on_state_change("light.*", handler=handler_a, duration=5.0, name="glob_duration")
+            bus.on_state_change("light.*", handler=handler_a, duration=5.0, name="glob_duration")
 
     async def test_on_attribute_change_rejects_glob_with_duration(self, bus: "Bus") -> None:
         """Same rejection applies to on_attribute_change's duration= parameter."""
         with pytest.raises(ValueError, match=r"'duration'.*glob"):
-            await bus.on_attribute_change(
-                "light.*", "brightness", handler=handler_a, duration=5.0, name="glob_attr_duration"
-            )
+            bus.on_attribute_change("light.*", "brightness", handler=handler_a, duration=5.0, name="glob_attr_duration")
 
 
 class TestOnAttributeChangeChangedFalse:
     async def test_changed_false_omits_attr_did_change_predicate(self, bus: "Bus") -> None:
         """changed=False skips AttrDidChange — the listener fires even when the attribute is unchanged."""
         with mock_add_listener(bus):
-            sub = await bus.on_attribute_change(
+            sub = bus.on_attribute_change(
                 "light.kitchen", "brightness", handler=handler_a, changed=False, name="attr_changed_false"
             )
 
@@ -177,7 +175,7 @@ class TestComponentServiceAppKeyFilters:
     async def test_on_component_loaded_with_component_filters(self, bus: "Bus") -> None:
         """component= adds a ValueIs predicate that only matches that component's load event."""
         with mock_add_listener(bus):
-            sub = await bus.on_component_loaded(component="mqtt", handler=handler_a, name="mqtt_loaded")
+            sub = bus.on_component_loaded(component="mqtt", handler=handler_a, name="mqtt_loaded")
 
         matching = create_component_loaded_event("mqtt")
         other = create_component_loaded_event("zwave")
@@ -187,7 +185,7 @@ class TestComponentServiceAppKeyFilters:
     async def test_on_component_loaded_without_component_matches_any(self, bus: "Bus") -> None:
         """Omitting component= matches every component_loaded event."""
         with mock_add_listener(bus):
-            sub = await bus.on_component_loaded(handler=handler_a, name="any_loaded")
+            sub = bus.on_component_loaded(handler=handler_a, name="any_loaded")
 
         assert sub.listener.matches(create_component_loaded_event("mqtt")) is True
         assert sub.listener.matches(create_component_loaded_event("zwave")) is True
@@ -195,7 +193,7 @@ class TestComponentServiceAppKeyFilters:
     async def test_on_hassette_message_with_message_filters(self, bus: "Bus") -> None:
         """message= adds a ValueIs predicate that only matches messages with that name."""
         with mock_add_listener(bus):
-            sub = await bus.on_hassette_message("tracker_done", handler=handler_a, name="tracker_done")
+            sub = bus.on_hassette_message("tracker_done", handler=handler_a, name="tracker_done")
 
         assert sub.listener.matches(create_hassette_message_event("tracker_done")) is True
         assert sub.listener.matches(create_hassette_message_event("other")) is False
@@ -203,7 +201,7 @@ class TestComponentServiceAppKeyFilters:
     async def test_on_hassette_message_without_message_matches_any(self, bus: "Bus") -> None:
         """Omitting message= matches every hassette_message event."""
         with mock_add_listener(bus):
-            sub = await bus.on_hassette_message(handler=handler_a, name="any_message")
+            sub = bus.on_hassette_message(handler=handler_a, name="any_message")
 
         assert sub.listener.matches(create_hassette_message_event("tracker_done")) is True
         assert sub.listener.matches(create_hassette_message_event("other")) is True
@@ -211,7 +209,7 @@ class TestComponentServiceAppKeyFilters:
     async def test_on_service_registered_with_domain_and_service_filters(self, bus: "Bus") -> None:
         """domain= and service= together only match the exact (domain, service) pair."""
         with mock_add_listener(bus):
-            sub = await bus.on_service_registered(
+            sub = bus.on_service_registered(
                 domain="light", service="turn_on", handler=handler_a, name="light_turn_on_registered"
             )
 
@@ -225,7 +223,7 @@ class TestComponentServiceAppKeyFilters:
     async def test_on_app_state_changed_with_app_key_filters(self, bus: "Bus") -> None:
         """app_key= adds a ValueIs predicate that only matches that app's state-change events."""
         with mock_add_listener(bus):
-            sub = await bus.on_app_state_changed(handler=handler_a, app_key="my_app", name="my_app_state")
+            sub = bus.on_app_state_changed(handler=handler_a, app_key="my_app", name="my_app_state")
 
         matching_event = HassetteAppStateEvent.from_change(running_change(app_key="my_app"))
         other_event = HassetteAppStateEvent.from_change(running_change(app_key="other_app"))
@@ -238,7 +236,7 @@ class TestStateChangeComparisonCondition:
     async def test_changed_with_comparison_condition_builds_state_comparison(self, bus: "Bus") -> None:
         """changed=<ComparisonCondition> (not True/False) builds a StateComparison predicate."""
         with mock_add_listener(bus):
-            sub = await bus.on_state_change("sensor.temp", handler=handler_a, changed=C.Increased(), name="temp_up")
+            sub = bus.on_state_change("sensor.temp", handler=handler_a, changed=C.Increased(), name="temp_up")
 
         increased = create_state_change_event(entity_id="sensor.temp", old_value=20, new_value=25)
         decreased = create_state_change_event(entity_id="sensor.temp", old_value=25, new_value=20)

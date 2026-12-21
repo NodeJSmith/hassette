@@ -1,5 +1,12 @@
 # REVIEW.md — scheduler/
 
+## Natural Key Consistency
+A job row's natural key `(app_key, instance_name, job_name)` is the SQL unique
+index in `src/hassette/migrations_sql/018.sql`, the `INSERT ... ON CONFLICT` upsert
+in `src/hassette/core/telemetry/repository.py`, and the id-map key built by
+`job_key()` in `src/hassette/core/registration_ids.py`. When any of these changes,
+do the others still match? A mismatch hands a registration an id that isn't its row's.
+
 ## Collision Field Coverage
 Bus and scheduler both use `if_exists` collision policies (`error`/`skip`/
 `replace`). Does `Job.matches()` in `src/hassette/scheduler/classes.py` cover
@@ -34,7 +41,8 @@ unconditionally by natural key?
 ## Execution Guard Drain Parity
 The bus releases guards via `Listener.cancel()` → `invoker.release_guard()` in
 `src/hassette/bus/listeners.py`. The scheduler releases guards in
-`SchedulerService.remove_job()` / `_remove_jobs()` in
-`src/hassette/core/scheduler_service.py`. Do both paths drain `pending_done`
-futures after releasing the guard (via `release_and_drain` from
-`src/hassette/execution_mode.py`), or does one subsystem skip the drain?
+`SchedulerService.remove_job()` / `remove_for_replace()` in
+`src/hassette/core/scheduler_service.py`. Do both paths pass `pending_done` to
+`ExecutionModeGuard.release()` / `release_keeping_caller()` in
+`src/hassette/execution_mode.py` so parked dispatch futures resolve, or does one
+subsystem skip them?

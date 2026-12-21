@@ -8,7 +8,7 @@ machinery; the guard decides whether and when to call it, retains the returned t
 cancellable handle, and (for ``queued``) drains pending factories one at a time.
 
 This module also provides the stateless dispatch-bridge helpers — ``run_with_stall_watch``,
-``run_through_guard``, ``run_parallel``, ``release_and_drain`` (wrapping ``drain_pending_done``) — that both the
+``run_through_guard``, ``run_parallel``, ``drain_pending_done`` — that both the
 bus (``HandlerInvoker``) and the scheduler (``SchedulerService``) call to wrap the guard with a
 completion-future bridge, a stall watchdog, and the drain. The module also provides
 ``resolve_execution_mode()``, the tier-aware mode resolution shared by both subsystems'
@@ -119,9 +119,9 @@ class InvocationSkipped(Exception):  # noqa: N818 - a control signal, not an err
 
 
 class ExecutionModeGuard:
-    """Per-listener overlap state machine for the four execution modes.
+    """Per-listener (or per-job) overlap state machine for the four execution modes.
 
-    One instance exists per listener. The guard tracks at most one running invocation for
+    One instance exists per listener or job. The guard tracks at most one running invocation for
     ``single``/``restart``/``queued`` and serializes its critical section with an internal lock
     so concurrently-spawned dispatch tasks cannot interleave a ``restart`` cancel-and-replace.
 
@@ -131,7 +131,7 @@ class ExecutionModeGuard:
     ``RuntimeError`` for a parallel guard.
     """
 
-    __slots__ = ("_cap", "_lock", "_mode", "current_task", "dropped", "pending", "suppressed")
+    __slots__ = ("_cap", "_lock", "_mode", "current_task", "dropped", "pending", "released", "suppressed", "unwinding")
 
     def __init__(self, mode: ExecutionMode, cap: int = DEFAULT_QUEUE_DEPTH) -> None:
         self._mode: Final[ExecutionMode] = mode
@@ -144,6 +144,10 @@ class ExecutionModeGuard:
         self.pending: deque[RunAndTrack] = deque()
         self.suppressed = 0
         self.dropped = 0
+        self.released = False
+        """Set by ``release()`` / ``release_keeping_caller()``. A released guard starts no further run."""
+        self.unwinding: asyncio.Task[None] | None = None
+        """The run ``detach()`` took from ``current_task``. A repeated release waits on it, not on nothing."""
 
     async def run(self, run_and_track: RunAndTrack) -> GuardOutcome:
         """Apply the listener's mode to one trigger.
@@ -155,11 +159,15 @@ class ExecutionModeGuard:
         Raises:
             RuntimeError: The guard is in ``parallel`` mode. Parallel invocations go through
                 ``run_parallel()``, not this method.
+            InvocationSkipped: The guard was released, before this trigger arrived or while a
+                ``restart`` waited for the previous run to unwind.
         """
         if self._mode is ExecutionMode.PARALLEL:
             raise RuntimeError("parallel invocations go through run_parallel(), not ExecutionModeGuard.run()")
 
         async with self._lock:
+            if self.released:
+                raise InvocationSkipped
             if self._mode is ExecutionMode.SINGLE:
                 return self.run_single(run_and_track)
             if self._mode is ExecutionMode.RESTART:
@@ -192,6 +200,9 @@ class ExecutionModeGuard:
             # than propagating it into this awaiting coroutine — the lock stays held throughout so no
             # third trigger interleaves the cancel-and-replace.
             await asyncio.gather(task, return_exceptions=True)
+            # A release during that wait means the guard's owner is gone: start nothing.
+            if self.released:
+                raise InvocationSkipped
         self.current_task = run_and_track()
         return GuardOutcome.RAN
 
@@ -225,8 +236,8 @@ class ExecutionModeGuard:
         ``current_task``/``pending`` access here cannot race the lock-held paths in ``run`` —
         adding a lock would deadlock (the callback fires synchronously from task completion).
         """
-        # ``release()`` clears ``pending`` and detaches ``current_task``; if it ran, drain nothing.
-        if self.current_task is not done_task:
+        # A release clears ``pending`` and detaches ``current_task``; if one ran, drain nothing.
+        if self.released or self.current_task is not done_task:
             return
         self.current_task = None
         # Drain in arrival order. If a factory raises synchronously, drop it and try the next so a
@@ -251,34 +262,67 @@ class ExecutionModeGuard:
         """Return True while the tracked invocation task exists and has not finished."""
         return self.current_task is not None and not self.current_task.done()
 
-    async def release(self, *, detach_self: bool = False) -> asyncio.Task[None] | None:
-        """Cancel the tracked task and drop all pending factories, retaining no references.
+    def release(self, pending_done: set[asyncio.Future[None]]) -> None:
+        """Cancel the tracked run and drop every pending trigger. The guard starts no further run.
 
-        Called when a listener is cancelled or re-registered. Pending ``queued`` factories are
-        discarded rather than run, even when ``release`` is called mid-drain.
+        Called when a listener is cancelled or a job is removed. The tracked run is cancelled even
+        when ``release`` is called from inside it, so a bus handler that cancels its own subscription
+        is stopped, as ``Listener.cancel`` promises. Nothing waits for the cancelled run to unwind:
+        it lives in its owner's ``TaskBucket``, whose task-cancel stage settles it at shutdown.
 
-        With ``detach_self`` (a scheduler job replacing itself), a release issued from the tracked
-        invocation's own callback detaches that task instead of cancelling it. Without it the
-        task is always cancelled — a bus handler that cancels its own subscription is stopped,
-        as ``Listener.cancel`` promises. For an async callback ``release`` runs inside the
-        tracked task, so cancelling and gathering it would wait on itself forever; for a sync
-        callback it runs in a facade task while the tracked task awaits the worker thread, so
-        cancelling would abandon the callback mid-run. ``CURRENT_INVOCATION`` covers both.
-
-        Returns:
-            The detached tracked task when ``release`` ran from its callback, otherwise ``None``.
+        ``pending_done`` holds the completion futures of dispatch tasks parked on this guard. They
+        resolve once the cancelled run has finished unwinding, or at once when no run is live. A repeated
+        release finds no tracked run, so it waits on the run the first release detached while that run is
+        still unwinding (``unwinding``). A run that is already being cancelled, such as one a restart is
+        waiting on, isn't cancelled again, so a second cancellation can't cut its cleanup short. A handler that
+        swallows its cancellation therefore keeps running after release; its bucket's shutdown stage settles it.
         """
-        async with self._lock:
-            self.pending.clear()
-            task = self.current_task
-            self.current_task = None
-            if task is None or task.done():
-                return None
-            if detach_self and (task is asyncio.current_task() or task is CURRENT_INVOCATION.get()):
-                return task
+        task = self.detach()
+        if task is not None and not task.cancelling():
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        resolve_after(task or self.live_unwinding(), pending_done)
+
+    def release_keeping_caller(self, pending_done: set[asyncio.Future[None]]) -> None:
+        """Release like ``release()``, but leave the tracked run going when it is the caller.
+
+        Used only by scheduler replace, so a job that replaces itself from its own callback keeps
+        running (#2650). For an async callback the caller is the tracked task itself; for a sync
+        callback it is a facade task, recognized through ``CURRENT_INVOCATION``. Any other tracked
+        run is cancelled as in ``release()``, unless it is already being cancelled. As in ``release()``, a
+        repeated call waits on the run an earlier release detached while it is still unwinding.
+        """
+        task = self.detach()
+        if (
+            task is not None
+            and not task.cancelling()
+            and task is not asyncio.current_task()
+            and task is not CURRENT_INVOCATION.get()
+        ):
+            task.cancel()
+        resolve_after(task or self.live_unwinding(), pending_done)
+
+    def detach(self) -> asyncio.Task[None] | None:
+        """Mark the guard released, drop pending triggers, and return the live tracked run, if any.
+
+        Released is permanent: the guard starts no further run, and a later trigger is skipped. The
+        returned run is also recorded in ``unwinding``, so a repeated release can still wait on it.
+        """
+        self.released = True
+        self.pending.clear()
+        task = self.current_task
+        self.current_task = None
+        if task is None or task.done():
             return None
+        self.unwinding = task
+        return task
+
+    def live_unwinding(self) -> asyncio.Task[None] | None:
+        """Return the run an earlier release detached while it hasn't finished, else None."""
+        task = self.unwinding
+        if task is None or task.done():
+            self.unwinding = None
+            return None
+        return task
 
 
 async def run_with_stall_watch(
@@ -348,16 +392,11 @@ async def run_through_guard(
       never reach a caller: ``guard.drain_next`` drops such a factory and keeps draining.
       Resolving here rather than in ``drain_next`` is not a preference — ``drain_next`` holds
       only the opaque factory and never sees ``pending_done``.
-    - ``drain_pending_done(pending_done)``, which must run after every ``guard.release()`` to
-      cover futures whose factory was dropped without ever running (the QUEUED_ACCEPTED-then-
-      released case). Callers use ``release_and_drain``, which does both.
+    - ``guard.release()`` / ``guard.release_keeping_caller()``, which drain ``pending_done`` once the
+      released run has ended, covering futures whose factory was dropped without ever running (the
+      QUEUED_ACCEPTED-then-released case).
 
     A future missed by all three parks its outer task forever.
-
-    Note: the ``drain_next``/``release`` interleave edge (a task spawned by ``drain_next``
-    concurrently with ``release()`` may detach rather than cancel) applies to every caller
-    that reaches release through a detached spawn — both the bus and the scheduler. Not
-    fixed here; tracked in issue #1099.
     """
     loop = asyncio.get_running_loop()
     done: asyncio.Future[None] = loop.create_future()
@@ -390,6 +429,8 @@ async def run_through_guard(
     try:
         outcome = await guard.run(run_and_track)
     except InvocationSkipped:
+        # The guard itself raises this when it was released, and no factory ran to resolve ``done``.
+        resolve_done()
         return GuardOutcome.OWNER_STOPPED
     if outcome in (GuardOutcome.SUPPRESSED, GuardOutcome.DROPPED):
         resolve_done()
@@ -420,21 +461,16 @@ async def run_parallel(
         task.result()
 
 
-async def release_and_drain(
-    guard: ExecutionModeGuard, pending_done: set[asyncio.Future[None]], *, detach_self: bool = False
-) -> None:
-    """Release ``guard``, then resolve every completion future in ``pending_done``.
+def resolve_after(task: asyncio.Task[None] | None, pending_done: set[asyncio.Future[None]]) -> None:
+    """Drain ``pending_done`` once ``task`` has finished, or at once when there is no task.
 
-    ``detach_self`` is forwarded to ``ExecutionModeGuard.release``. When the release detached the
-    tracked invocation, the drain waits for that invocation to finish: resolving its future now
-    would unpark its dispatch task while the callback is still running, so the dispatch would
-    report completion early. In that case this returns before the drain has run.
+    Resolving while a released run is still unwinding would unpark its dispatch task early, so the
+    dispatch would report completion before the run ended.
     """
-    detached = await guard.release(detach_self=detach_self)
-    if detached is None:
+    if task is None:
         drain_pending_done(pending_done)
     else:
-        detached.add_done_callback(lambda _t: drain_pending_done(pending_done))
+        task.add_done_callback(lambda _t: drain_pending_done(pending_done))
 
 
 def drain_pending_done(pending_done: set[asyncio.Future[None]]) -> None:

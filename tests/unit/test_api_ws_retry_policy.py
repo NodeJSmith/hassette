@@ -11,9 +11,6 @@ import pytest
 
 from tests.unit.conftest import awaited_kwargs, make_api
 
-# Drains dropped handles after each test — see tests/unit/conftest.py.
-pytestmark = pytest.mark.usefixtures("drain_forgotten_await_handles")
-
 
 async def test_fire_event_does_not_retry_on_timeout() -> None:
     api = make_api()

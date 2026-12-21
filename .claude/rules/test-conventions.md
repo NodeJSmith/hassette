@@ -39,7 +39,7 @@ The authoritative registry is `SHARED_FACTORIES` in `tools/check_test_factories.
 - `make_mock_executor(run=None)` — `MagicMock` with `execute = AsyncMock()`; `run=` is awaited by each `execute` in place of the handler
 - `make_mock_invoking_executor()` — `MagicMock` executor whose `execute` runs the command's handler for its event, untracked
 - `make_mock_listener(**kw)` — `MagicMock` stand-in for a `Listener` (invoke wiring, identity fields, registration fields)
-- `make_scheduler(**kw)` — real `Scheduler` via dynamic subclass, mocked service; params: `wire_dequeue`, `source_tier`, `app_key`
+- `make_scheduler(**kw)` — real `Scheduler` via dynamic subclass, mocked service; params: `wire_removal`, `source_tier`, `app_key`
 - `make_mock_event()` — `MagicMock(spec=Event)`
 - `make_recording_api(states=None)` — `RecordingApi` wired to a mock hassette + state proxy
 - `make_hassette_event(topic=..., data=...)` — `Event` carrying a `HassettePayload`
@@ -87,7 +87,10 @@ The authoritative registry is `SHARED_FACTORIES` in `tools/check_test_factories.
 - `first_json_record_containing(stream, text)` — parse the first JSON log record whose raw line contains `text`
 - `prime_guard(guard, spawn, pending_done, *, invoke_queued=None, hang_guard_timeout=10.0)` — start one running invocation through an `ExecutionModeGuard`, optionally park a queued one behind it; returns `PrimedGuard(gate, running_task, queued_task)` with the deterministic waits already completed
 
-`tests/support/await_marks.py` — `unmarked_awaitable_defs(cls)` (public plain defs returning an awaitable without `inspect.markcoroutinefunction`) and `resolve_return_annotation(method)` (a method's return annotation, evaluated in its own module)
+`tests/support/registration_rows.py` — `listeners`/`scheduled_jobs` rows and write draining:
+
+- `registration_ids_for(repo)`, `register_listener_row(repo, reg)`, `register_job_row(repo, reg)` — row ids as production allocates them
+- `drain_db_writes(database_service)` — wait until every queued `hassette.db` write has run
 
 `tests/support/scheduler_dispatch_helpers.py` — dispatch scheduled jobs by hand from `AppTestHarness` tests:
 

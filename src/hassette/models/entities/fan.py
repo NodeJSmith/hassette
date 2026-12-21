@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any, Literal
 
@@ -21,7 +20,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(FanEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def set_preset_mode(
         self,
         *,
@@ -39,7 +37,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             preset_mode=preset_mode,
         )
 
-    @inspect.markcoroutinefunction
     def set_percentage(
         self,
         *,
@@ -57,7 +54,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             percentage=percentage,
         )
 
-    @inspect.markcoroutinefunction
     def turn_on(
         self,
         *,
@@ -78,7 +74,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             preset_mode=preset_mode,
         )
 
-    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Turns off a fan."""
         return self.api.call_service(
@@ -87,7 +82,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def oscillate(
         self,
         *,
@@ -105,7 +99,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             oscillating=oscillating,
         )
 
-    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Toggles a fan on/off."""
         return self.api.call_service(
@@ -114,7 +107,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def set_direction(
         self,
         *,
@@ -132,7 +124,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             direction=direction,
         )
 
-    @inspect.markcoroutinefunction
     def increase_speed(
         self,
         *,
@@ -150,7 +141,6 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
             percentage_step=percentage_step,
         )
 
-    @inspect.markcoroutinefunction
     def decrease_speed(
         self,
         *,

@@ -8,7 +8,7 @@ class MotionLightsConfig(AppConfig):
 
 class MotionLights(App[MotionLightsConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             self.app_config.motion_entity,
             changed_to="on",
             handler=self.lights_on,

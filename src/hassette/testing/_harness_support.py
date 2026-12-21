@@ -128,3 +128,19 @@ async def harness_dispatch(
                 await result
         except Exception as handler_exc:
             report(handler_exc, note="raised by an error handler")
+
+
+async def wait_tasks(tasks: "list[asyncio.Task[Any]]", deadline: float) -> bool:
+    """Wait for ``tasks`` until ``deadline``; return False if any is still pending.
+
+    Its own frame holds the task list, so it is gone before the caller raises ``DrainTimeout``: a
+    traceback that kept it alive would hold a failed task's last reference past the harness's exit read,
+    and its failure would go unreported. It does not retrieve exceptions.
+    """
+    if not tasks:
+        return True
+    remaining = deadline - asyncio.get_running_loop().time()
+    if remaining <= 0:
+        return False
+    _done, still_pending = await asyncio.wait(tasks, timeout=remaining)
+    return not still_pending

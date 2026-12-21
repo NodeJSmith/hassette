@@ -16,11 +16,6 @@ from hassette.api.service_calls import normalize_notifier
 from tests.unit.conftest import as_async_mock, make_api
 
 
-@pytest.fixture(autouse=True)
-def _drain(drain_forgotten_await_handles: None) -> None:
-    """Drain dropped handles after each test (shared fixture in tests/unit/conftest.py)."""
-
-
 def sent_payload(api) -> dict:
     """Return the single payload passed to the mocked ws_send_json."""
     assert api.ws_send_json.await_count == 1, (

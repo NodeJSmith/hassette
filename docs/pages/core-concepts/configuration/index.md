@@ -161,22 +161,6 @@ The file watcher reloads apps when their source files change (in `dev_mode`, or 
 
 The [`StateManager`](../states/index.md) — the local entity-state cache apps access via `self.states` — keeps a copy of all entity states. `state_proxy_poll_interval_seconds` in `[hassette]` controls how often that cache refreshes via a full API pull, supplementing the WebSocket event stream. The poll always runs, because it recovers state changes the event stream missed.
 
-## Developer Settings {#developer-settings}
-
-- **`forgotten_await_behavior`** (string): Controls what happens when a protected method is called without `await`. Valid values: `"ignore"`, `"warn"`, `"error"`. See [Forgotten `await`](../../troubleshooting.md#forgotten-await) for the full list of protected methods.
-    - Default: not set (effective behavior: `"warn"`)
-    - `"ignore"` — suppresses the warning entirely.
-    - `"warn"` — emits a [`HassetteForgottenAwaitWarning`][hassette.exceptions.HassetteForgottenAwaitWarning] naming the app and call site when the coroutine is GC'd.
-    - `"error"` — emits the warning in a form that `filterwarnings("error")` / `-W error` escalates to a raised exception. The raised exception occurs inside `__del__` and is visible as `Exception ignored in: ...`; the process does not stop.
-
-    The global value is the default for all apps. Each app can override it with its own `forgotten_await_behavior` field — see [App Configuration](../apps/configuration.md#developer-settings). Use `"error"` for apps under active development and `"warn"` for stable ones.
-
-    ```toml
-    --8<-- "pages/core-concepts/configuration/snippets/forgotten_await_config.toml"
-    ```
-
-    See [Forgotten `await`](../../troubleshooting.md#forgotten-await) for diagnosis and [Pyright](../../troubleshooting.md#enabling-pyright) for the earliest static signal.
-
 ## Blocking-Call Detection {#blocking-io-detection}
 
 `[hassette.blocking_io]` controls both detection tiers. See [Blocking-Call Detection](../blocking-io-detection.md) for how the two tiers work and how to fix detected calls.

@@ -2,8 +2,7 @@
 
 The scheduler runs functions after a delay, at a specific time, or on a repeating interval. `self.scheduler` is available on every [App](../apps/index.md) instance. Hassette creates it at startup and runs all jobs in the async event loop. Sync callables are wrapped automatically.
 
-!!! warning "All scheduling methods must be awaited"
-    Every `run_*`, `schedule()`, and `add_job()` call returns a coroutine. Without `await`, the job is never scheduled and no error is raised. A forgotten `await` produces a [`HassetteForgottenAwaitWarning`][hassette.exceptions.HassetteForgottenAwaitWarning] naming the offending app when the coroutine is GC'd (subject to [configuration](../../troubleshooting.md#forgotten-await)). Pyright's `reportUnusedCoroutine` catches this at edit time — see [Enabling Pyright](../../troubleshooting.md#enabling-pyright).
+Scheduling methods are plain calls and take no `await`. Each returns its [`Job`][hassette.scheduler.classes.Job] as soon as the job is registered.
 
 ## How It Works
 
@@ -62,7 +61,7 @@ A manual-only job is still a fully live registration: it shows up in `list_jobs(
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_register_manual.py:submit"
 ```
 
-`submit()` is synchronous, unlike the scheduling methods. It queues the run and returns `None` immediately, so the call takes no `await`.
+`submit()` is a plain call, like the scheduling methods. It queues the run and returns `None` at once.
 
 Use `register()` for maintenance routines, on-demand reports, or any job that should carry a name, group, and telemetry history without ever firing by itself. [Job Management](management.md#schedule-status) covers the full set of schedule statuses a job can carry.
 

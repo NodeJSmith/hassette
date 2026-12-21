@@ -14,9 +14,10 @@ paths:
 
 - `from tests.support.factories import make_mock_parent` — owning-App stand-in, used to set `bus.parent`
 - `from tests.support.helpers import create_attr_change_event` — builds a state-change event where a single attribute moves and the state itself doesn't (`entity_id="light.office"`, state `"on"` → `"on"` by default, `attr_name="brightness"` by default). Collapses the repeated `create_state_change_event(entity_id=..., old_attrs={"brightness": X}, new_attrs={"brightness": Y})` shape used across `test_accessors.py`, `test_predicates.py`, and `test_predicate_details.py`'s attribute-predicate tests. Override `entity_id`/`old_value`/`new_value`/`attr_name` for the few cases that vary the base state or attribute.
-- `mock_add_listener(bus)` (local contextmanager) — swaps `bus.hassette.bus_service.add_listener` for an `AsyncMock`, restores on exit
+- `mock_add_listener(bus)` (local contextmanager) — swaps `bus.hassette.bus_service.add_listener` for a `MagicMock` that leaves `db_id` unset, restores on exit
 - `listener_key(bus, *, name="my_listener", topic="test.topic")` (local) — returns the `(app_key, instance_name, name, topic)` natural key `bus._registered_listeners` stores a listener under
-- `capture_bus_spawns(bus, *, add_listener=None, mark_listener_cancelled=None)` (local contextmanager) — replaces `bus.hassette.bus_service.task_bucket.spawn` with a stub that records each spawned coroutine, optionally swaps in the given `add_listener` / `mark_listener_cancelled` stubs, and restores all three on exit. Yields the captured-coroutine list; the test awaits the coroutines itself to run the spawned `mark_listener_cancelled` work. Pass an `add_listener` stub that calls `listener.mark_registered(...)` when the test needs a `db_id` (and therefore a spawn); omit `mark_registered` to exercise the `db_id is None` no-spawn branch
+- `stub_bus_service(bus, *, add_listener=None, mark_listener_cancelled=None)` (local contextmanager) — swaps in the given `add_listener` / `mark_listener_cancelled` stubs on `bus.hassette.bus_service` and restores both on exit. Pass an `add_listener` stub that calls `listener.mark_registered(...)` when the test needs a `db_id` (and so a `removed_at` write on removal)
+- `record_cancelled_writes(bus, add_listener)` (local contextmanager) — `stub_bus_service` with the given `add_listener`, yielding the list of db_ids each `removed_at` write was queued for
 
 ## Key conventions
 

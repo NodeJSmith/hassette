@@ -1,17 +1,14 @@
 """Service-call and event-firing methods of :class:`~hassette.api.api.Api`."""
 
-import inspect
 import typing
-from collections.abc import Coroutine, Mapping  # Coroutine is needed at runtime for annotation inspection
+from collections.abc import Mapping
 from enum import StrEnum
 from logging import Logger
 from typing import Any, Literal, overload
 
 from hassette.api.writes import ApiWrite, WsRequest, service_call_data, service_call_target
 from hassette.models.services import ServiceResponse
-from hassette.utils.await_guard import guard_await
 from hassette.utils.request_utils import unwrap_secrets
-from hassette.utils.source_capture import capture_source_location
 
 if typing.TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -80,15 +77,12 @@ class ApiServiceCallsMixin:
             """Type-checking stub for :meth:`Api.get_services`, which returns every registered service by domain."""
             ...
 
-    @inspect.markcoroutinefunction
-    def fire_event(
+    async def fire_event(
         self,
         event_type: str,
         event_data: dict[str, Any] | None = None,
-    ) -> "Coroutine[Any, Any, dict[str, Any]]":
+    ) -> dict[str, Any]:
         """Fire a custom event in Home Assistant.
-
-        Must be awaited — a forgotten ``await`` is reported per ``forgotten_await_behavior`` (default: warn).
 
         Args:
             event_type: The type of the event to fire (e.g., "custom_event").
@@ -97,23 +91,6 @@ class ApiServiceCallsMixin:
         Returns:
             The response from Home Assistant.
         """
-        # Cheap path: no DB-record telemetry on api fire-and-forget methods
-        # (unlike bus/scheduler listeners) — only warning attribution needs the location here.
-        source_location = capture_source_location()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._fire_event(event_type, event_data),
-            owner=self.parent,
-            source_location=source_location,
-            method_name="fire_event",
-        )
-
-    async def _fire_event(
-        self,
-        event_type: str,
-        event_data: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Async body for fire_event."""
         payload: dict[str, Any] = {"type": "fire_event", "event_type": event_type}
         if event_data:
             payload["event_data"] = unwrap_secrets(event_data)
@@ -136,7 +113,7 @@ class ApiServiceCallsMixin:
     # silently flips the inferred return type — covered by tests/pyright_probes.
     # dup-ignore-start: @overload signatures necessarily mirror the implementation param list
     @overload
-    def call_service(
+    async def call_service(
         self,
         domain: str,
         service: str,
@@ -145,10 +122,10 @@ class ApiServiceCallsMixin:
         *,
         wait_for_ack: bool = False,
         **data: Any,
-    ) -> "Coroutine[Any, Any, None]": ...
+    ) -> None: ...
 
     @overload
-    def call_service(
+    async def call_service(
         self,
         domain: str,
         service: str,
@@ -157,13 +134,12 @@ class ApiServiceCallsMixin:
         *,
         wait_for_ack: bool = False,
         **data: Any,
-    ) -> "Coroutine[Any, Any, ServiceResponse]": ...
+    ) -> ServiceResponse: ...
 
     # dup-ignore-end
 
     # dup-ignore-start: @overload signatures necessarily mirror the implementation param list
-    @inspect.markcoroutinefunction
-    def call_service(
+    async def call_service(
         self,
         domain: str,
         service: str,
@@ -172,11 +148,9 @@ class ApiServiceCallsMixin:
         *,
         wait_for_ack: bool = False,
         **data: Any,
-    ) -> "Coroutine[Any, Any, ServiceResponse | None]":
+    ) -> ServiceResponse | None:
         # dup-ignore-end
         """Call a Home Assistant service.
-
-        Must be awaited — a forgotten ``await`` is reported per ``forgotten_await_behavior`` (default: warn).
 
         Args:
             domain: The domain of the service (e.g., "light").
@@ -202,29 +176,6 @@ class ApiServiceCallsMixin:
             ResponseTimeoutError: If ``return_response`` or ``wait_for_ack`` is set and times out.
                 Never re-sent, since Home Assistant may already have applied it.
         """
-        # Cheap path — see fire_event (same rationale for all api methods)
-        source_location = capture_source_location()
-        # Coroutine[...] supertype annotation is load-bearing — see hassette/utils/await_guard.py / design/071.
-        return guard_await(
-            self._call_service(domain, service, target, return_response, wait_for_ack=wait_for_ack, **data),
-            owner=self.parent,
-            source_location=source_location,
-            method_name="call_service",
-        )
-
-    # dup-ignore-start: async body mirrors the sync overloads' param list — see call_service above
-    async def _call_service(
-        self,
-        domain: str,
-        service: str,
-        target: Mapping[str, str | list[str]] | None = None,
-        return_response: bool | None = False,
-        *,
-        wait_for_ack: bool = False,
-        **data: Any,
-    ) -> ServiceResponse | None:
-        # dup-ignore-end
-        """Async body for call_service."""
         payload: dict[str, Any] = {
             "type": "call_service",
             "domain": domain,
@@ -256,11 +207,8 @@ class ApiServiceCallsMixin:
         )
         return ServiceResponse(**resp) if return_response else None
 
-    @inspect.markcoroutinefunction
-    def turn_on(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> "Coroutine[Any, Any, None]":
+    async def turn_on(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> None:
         """Turn on a specific entity in Home Assistant.
-
-        Must be awaited — a forgotten ``await`` is reported per ``forgotten_await_behavior`` (default: warn).
 
         Args:
             entity_id: The ID of the entity to turn on (e.g., "light.office").
@@ -270,13 +218,10 @@ class ApiServiceCallsMixin:
                 generic (deprecated) service.
             **data: Additional service data forwarded to the service call.
         """
-        return self._entity_service("turn_on", entity_id, domain, data)
+        await self._entity_service("turn_on", entity_id, domain, data)
 
-    @inspect.markcoroutinefunction
-    def turn_off(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> "Coroutine[Any, Any, None]":
+    async def turn_off(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> None:
         """Turn off a specific entity in Home Assistant.
-
-        Must be awaited — a forgotten ``await`` is reported per ``forgotten_await_behavior`` (default: warn).
 
         Args:
             entity_id: The ID of the entity to turn off (e.g., "light.office").
@@ -286,13 +231,10 @@ class ApiServiceCallsMixin:
                 generic (deprecated) service.
             **data: Additional service data forwarded to the service call.
         """
-        return self._entity_service("turn_off", entity_id, domain, data)
+        await self._entity_service("turn_off", entity_id, domain, data)
 
-    @inspect.markcoroutinefunction
-    def toggle(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> "Coroutine[Any, Any, None]":
+    async def toggle(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> None:
         """Toggle a specific entity in Home Assistant.
-
-        Must be awaited — a forgotten ``await`` is reported per ``forgotten_await_behavior`` (default: warn).
 
         Args:
             entity_id: The ID of the entity to toggle (e.g., "light.office").
@@ -302,33 +244,27 @@ class ApiServiceCallsMixin:
                 generic (deprecated) service.
             **data: Additional service data forwarded to the service call.
         """
-        return self._entity_service("toggle", entity_id, domain, data)
+        await self._entity_service("toggle", entity_id, domain, data)
 
-    def _entity_service(
+    async def _entity_service(
         self, service: str, entity_id: str | StrEnum, domain: str | None, data: dict[str, Any]
-    ) -> "Coroutine[Any, Any, None]":
-        """Call ``<domain>.<service>`` targeting ``entity_id``, deriving the domain from it when None.
-
-        Returns the guarded ``call_service`` coroutine unawaited, so forgotten-await reporting still applies.
-        """
+    ) -> None:
+        """Call ``<domain>.<service>`` targeting ``entity_id``, deriving the domain from it when None."""
         entity_id = str(entity_id)
         if domain is None:
             domain = entity_id.split(".", 1)[0]
-        return self.call_service(domain=domain, service=service, target={"entity_id": entity_id}, **data)
+        await self.call_service(domain=domain, service=service, target={"entity_id": entity_id}, **data)
 
-    @inspect.markcoroutinefunction
-    def notify(
+    async def notify(
         self,
         message: str,
         notifier: str,
         title: str | None = None,
         data: dict[str, Any] | None = None,
-    ) -> "Coroutine[Any, Any, None]":
+    ) -> None:
         """Send a notification through a Home Assistant notify service.
 
         Shorthand for ``call_service("notify", notifier, message=..., title=..., data=...)``.
-
-        Must be awaited — a forgotten ``await`` is reported per ``forgotten_await_behavior`` (default: warn).
 
         Args:
             message: The notification body.
@@ -344,7 +280,7 @@ class ApiServiceCallsMixin:
             ValueError: If ``notifier`` is blank, or qualified with a domain other than ``notify``.
         """
         service = normalize_notifier(notifier)
-        return self.call_service(NOTIFY_DOMAIN, service, message=message, title=title, data=data)
+        await self.call_service(NOTIFY_DOMAIN, service, message=message, title=title, data=data)
 
     async def get_notify_services(self) -> list[str]:
         """Get the notify services available on this Home Assistant instance.

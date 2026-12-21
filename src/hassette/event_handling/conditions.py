@@ -17,7 +17,7 @@ Examples:
     ```python
     from hassette import C
 
-    await self.bus.on_state_change(
+    self.bus.on_state_change(
         "sensor.my_phone_location",
         handler=handler,
         changed_to=C.Regex(r"^1101 Main .*"),
@@ -30,7 +30,7 @@ Examples:
     ```python
     from hassette import C
 
-    await self.bus.on_state_change(
+    self.bus.on_state_change(
         "sensor.my_phone_activity",
         handler=handler,
         changed_to=C.IsIn(["walking", "running"]),
@@ -43,7 +43,7 @@ Examples:
     ```python
     from hassette import C
 
-    await self.bus.on_state_change(
+    self.bus.on_state_change(
         "zone.home",
         handler=handler,
         changed=C.Increased(),

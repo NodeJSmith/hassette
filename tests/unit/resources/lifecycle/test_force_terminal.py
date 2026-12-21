@@ -17,7 +17,7 @@ Verifies:
 """
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import MagicMock, call, patch
 
 from hassette_wire import ResourceStatus
 
@@ -34,28 +34,27 @@ from .conftest import HangingChild, PendingTaskChild, ShutdownCounter, SimplePar
 
 
 async def test_scheduler_on_shutdown_dequeues_all_jobs():
-    """Scheduler.on_shutdown() awaits remove_all_jobs (via remove_jobs)."""
+    """Scheduler.on_shutdown() removes this scheduler's own jobs (via remove_all_jobs)."""
     hassette = make_mock_hassette(sealed=False)
 
-    # add_job is now awaited inline — must be an AsyncMock
-    async def _add_job(job: Job) -> None:
+    def _add_job(job: Job, _registration: object) -> None:
         job.mark_registered(1)
 
-    hassette.scheduler_service.add_job = AsyncMock(side_effect=_add_job)
+    hassette.scheduler_service.add_job = MagicMock(side_effect=_add_job)
     scheduler = Scheduler(hassette, parent=hassette)
 
     await scheduler.initialize()
 
     # Add a job so we know there's something to remove
     job = make_scheduled_job(owner_id=scheduler.owner_id, name="test_job")
-    await scheduler.add_job(job)
+    scheduler.add_job(job)
 
     await scheduler.shutdown()
 
     # remove_jobs is called by remove_all_jobs with this scheduler's own owned jobs
     # (including waiting/completed/manual jobs that a heap-only scan by owner string
     # would miss), and it's on the mock service.
-    hassette.scheduler_service.remove_jobs.assert_awaited_once_with([job])
+    hassette.scheduler_service.remove_jobs.assert_called_once_with([job])
 
 
 async def test_app_shutdown_propagates_to_bus_and_scheduler():

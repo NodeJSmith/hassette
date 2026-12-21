@@ -29,8 +29,8 @@ class ErrorHandlerApp(App[AppConfig]):
         self.scheduler_errors = []
         self.bus.on_error(self.record_bus_error)
         self.scheduler.on_error(self.record_scheduler_error)
-        await self.bus.on_state_change("light.kitchen", handler=self.failing_handler, name="failing_listener")
-        await self.scheduler.run_in(self.failing_job, 60, name="failing_job")
+        self.bus.on_state_change("light.kitchen", handler=self.failing_handler, name="failing_listener")
+        self.scheduler.run_in(self.failing_job, 60, name="failing_job")
 
     async def failing_handler(self) -> None:
         raise RuntimeError("handler failed")
@@ -116,7 +116,7 @@ async def test_duplicate_name_after_startup_raises_by_default() -> None:
         app = harness.app
 
         with pytest.raises(DuplicateListenerError):
-            await app.bus.on_state_change("light.kitchen", handler=app.failing_handler, name="failing_listener")
+            app.bus.on_state_change("light.kitchen", handler=app.failing_handler, name="failing_listener")
 
         assert len(app.bus.get_listeners()) == 1
 
@@ -127,7 +127,7 @@ async def test_if_exists_after_startup_sees_listener_from_init_hook(if_exists: I
     async with AppTestHarness(RegistersInOnInitialize, config=HOOK_APP_CONFIG) as harness:
         app = harness.app
 
-        await app.bus.on_state_change(
+        app.bus.on_state_change(
             "light.kitchen",
             handler=app.failing_handler,
             name="failing_listener",

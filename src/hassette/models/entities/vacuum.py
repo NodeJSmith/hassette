@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -19,7 +18,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(VacuumEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def stop(self) -> Coroutine[Any, Any, None]:
         """Stops a vacuum cleaner's current task."""
         return self.api.call_service(
@@ -28,7 +26,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def locate(self) -> Coroutine[Any, Any, None]:
         """Locates a vacuum cleaner."""
         return self.api.call_service(
@@ -37,7 +34,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def start(self) -> Coroutine[Any, Any, None]:
         """Starts or resumes a vacuum cleaner's cleaning task."""
         return self.api.call_service(
@@ -46,7 +42,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def pause(self) -> Coroutine[Any, Any, None]:
         """Pauses a vacuum cleaner's current task."""
         return self.api.call_service(
@@ -55,7 +50,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def return_to_base(self) -> Coroutine[Any, Any, None]:
         """Sends a vacuum cleaner back to its dock."""
         return self.api.call_service(
@@ -64,7 +58,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def clean_spot(self) -> Coroutine[Any, Any, None]:
         """Tells a vacuum cleaner to do a spot clean-up."""
         return self.api.call_service(
@@ -73,7 +66,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def clean_area(
         self,
         *,
@@ -91,7 +83,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             cleaning_area_id=cleaning_area_id,
         )
 
-    @inspect.markcoroutinefunction
     def send_command(
         self,
         *,
@@ -112,7 +103,6 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
             params=params,
         )
 
-    @inspect.markcoroutinefunction
     def set_fan_speed(
         self,
         *,

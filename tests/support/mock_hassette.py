@@ -73,7 +73,11 @@ def make_mock_hassette(
         - ``.event_streams_closed``: ``False``
         - ``.loop_thread_id``: current thread ident
         - ``.loop``: running event loop (or ``None`` if ``set_loop=False``)
-        - ``.scheduler_service``: an :class:`~unittest.mock.AsyncMock` child with no stubbed methods
+        - ``.scheduler_service``: an :class:`~unittest.mock.AsyncMock` child whose synchronous registration and
+          removal methods (``build_registration``, ``add_job``, ``remove_job``, ``remove_jobs``,
+          ``remove_for_replace``, ``mark_job_removed``) are :class:`~unittest.mock.Mock`
+        - ``.bus_service.build_registration``, ``.add_listener``, ``.remove_listener``,
+          ``.mark_listener_cancelled``: :class:`~unittest.mock.Mock`
         - ``.bus_service.remove_listeners_by_owner``: :class:`~unittest.mock.Mock`
         - ``.bus_service.get_listeners_by_owner``: :class:`~unittest.mock.Mock` returning ``[]``
         - ``.integration_service.release``, ``.claim``: :class:`~unittest.mock.Mock`;
@@ -148,13 +152,23 @@ def make_mock_hassette(
     else:
         hassette.loop = None
 
-    # Scheduler service — production reads the public scheduler_service accessor. seal() blocks creating new children,
-    # so the child is created here: a Scheduler stores it at construction but calls nothing on it until a job is added.
-    _ = hassette.scheduler_service
+    # Scheduler service — production reads the public scheduler_service accessor. Registration and removal are
+    # synchronous, so those members are plain Mocks; an AsyncMock child would hand back never-awaited coroutines.
+    for name in (
+        "build_registration",
+        "add_job",
+        "remove_job",
+        "remove_jobs",
+        "remove_for_replace",
+        "mark_job_removed",
+    ):
+        setattr(hassette.scheduler_service, name, Mock())
 
     # Bus service stubs — production reads the public bus_service accessor.
     hassette.bus_service.remove_listeners_by_owner = Mock()
     hassette.bus_service.get_listeners_by_owner = Mock(return_value=[])
+    for name in ("build_registration", "add_listener", "remove_listener", "mark_listener_cancelled"):
+        setattr(hassette.bus_service, name, Mock())
 
     # Integration service stubs — an app's Integration child reads these synchronously at commit and shutdown.
     hassette.integration_service.release = Mock()

@@ -46,8 +46,7 @@ class BusSyncEventShortcuts(Resource):
     ) -> Subscription:
         """Subscribe to component loaded events.
 
-        Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             component: The component to filter load events (e.g., "light").
@@ -61,8 +60,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_component_loaded(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_component_loaded(
                 component, handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -81,8 +80,7 @@ class BusSyncEventShortcuts(Resource):
     ) -> Subscription:
         """Subscribe to service registered events.
 
-        Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             domain: The domain to filter service registrations (e.g., "light").
@@ -97,8 +95,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_service_registered(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_service_registered(
                 domain, service, handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -120,8 +118,7 @@ class BusSyncEventShortcuts(Resource):
         ``data`` mapping. Annotate the handler's parameter as ``D.MessageData[T]`` to receive ``data``
         validated into ``T``.
 
-        Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             message: Only messages sent with this ``name`` (e.g. ``"tracker_done"``). ``None`` matches every message.
@@ -135,8 +132,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_hassette_message(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_hassette_message(
                 message, handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -166,8 +163,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_homeassistant_restart(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_homeassistant_restart(
                 handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -197,8 +194,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_homeassistant_start(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_homeassistant_start(
                 handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -228,8 +225,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_homeassistant_stop(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_homeassistant_stop(
                 handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -247,8 +244,7 @@ class BusSyncEventShortcuts(Resource):
     ) -> Subscription:
         """Subscribe to hassette service status events.
 
-        Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             status: The status to filter events (e.g., ResourceStatus.RUNNING).
@@ -265,8 +261,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_hassette_service_status(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_hassette_service_status(
                 status, handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -297,8 +293,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_hassette_service_failed(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_hassette_service_failed(
                 handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -328,8 +324,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_hassette_service_crashed(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_hassette_service_crashed(
                 handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -359,8 +355,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_hassette_service_started(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_hassette_service_started(
                 handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -390,8 +386,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_websocket_connected(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_websocket_connected(
                 handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -421,8 +417,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_websocket_disconnected(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_websocket_disconnected(
                 handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -441,8 +437,7 @@ class BusSyncEventShortcuts(Resource):
     ) -> Subscription:
         """Subscribe to app instance state change events.
 
-        Registration completes before the call returns.
-        ``sub.listener.db_id`` is a valid integer immediately on return.
+        The listener is routable, and ``sub.listener.db_id`` set, when the call returns.
 
         Args:
             handler: The function to call when the event matches.
@@ -457,8 +452,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_app_state_changed(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_app_state_changed(
                 handler=handler,
                 app_key=app_key,
                 status=status,
@@ -497,8 +492,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_app_running(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_app_running(
                 handler=handler, app_key=app_key, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
@@ -530,8 +525,8 @@ class BusSyncEventShortcuts(Resource):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.task_bucket.run_sync(
-            self._bus.on_app_stopping(
+        return self.task_bucket.run_callback_sync(
+            lambda: self._bus.on_app_stopping(
                 handler=handler, app_key=app_key, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )

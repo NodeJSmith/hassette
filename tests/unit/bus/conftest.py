@@ -2,9 +2,9 @@
 
 import contextlib
 import typing
-from collections.abc import Callable, Coroutine, Generator
-from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock, Mock
+from collections.abc import Callable, Generator
+from typing import cast
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -14,6 +14,7 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette, HassetteConfig
     from hassette.bus.bus import Bus
     from hassette.bus.listeners import Listener
+    from hassette.core.registration import ListenerRegistration
     from hassette.testing import HassetteHarness
 
 
@@ -43,14 +44,13 @@ def bus(hassette_with_bus: "Hassette") -> "Bus":
 
 @contextlib.contextmanager
 def mock_add_listener(bus: "Bus") -> Generator[Mock]:
-    """Replace the root's bus_service.add_listener with an AsyncMock, restoring on exit.
+    """Replace the root's bus_service.add_listener with a MagicMock, restoring on exit.
 
-    Default return is 1 (a fake db_id). Unlike the real add_listener, this does NOT call
-    listener.mark_registered, so listeners stay at db_id=None and removal paths take the
-    no-spawn branch. Tests that assert on the mark_listener_cancelled spawn must use an
-    inline mock that calls mark_registered (see test_once_listener_tracking.py).
+    Unlike the real add_listener, this does NOT call listener.mark_registered, so listeners stay
+    at db_id=None and removal paths skip the ``removed_at`` write. Tests that assert on that write
+    must use an inline stub that calls mark_registered (see test_once_listener_tracking.py).
     """
-    mock = AsyncMock(return_value=1)
+    mock = MagicMock()
     original = bus.hassette.bus_service.add_listener
     bus.hassette.bus_service.add_listener = mock
     try:
@@ -68,36 +68,36 @@ def listener_key(
 
 
 @contextlib.contextmanager
-def capture_bus_spawns(
+def stub_bus_service(
     bus: "Bus",
     *,
-    add_listener: "Callable[[Listener], Coroutine[Any, Any, int]] | None" = None,
-    mark_listener_cancelled: "Callable[[int], Coroutine[Any, Any, None]] | None" = None,
-) -> Generator[list[Coroutine[Any, Any, Any]]]:
-    """Capture coroutines passed to `bus.hassette.bus_service.task_bucket.spawn`, optionally swapping collaborators.
+    add_listener: "Callable[[Listener, ListenerRegistration], None] | None" = None,
+    mark_listener_cancelled: "Callable[[int], None] | None" = None,
+) -> Generator[None]:
+    """Swap `bus.hassette.bus_service.add_listener` / `mark_listener_cancelled` for the given stubs, restoring on exit.
 
-    Yields the list the captured coroutines are appended to; the test awaits them itself to run the
-    spawned work (e.g. `mark_listener_cancelled`). `add_listener` / `mark_listener_cancelled` replace
-    the matching `bus.hassette.bus_service` attribute when given. All three are restored on exit.
+    Pass an `add_listener` stub that calls `listener.mark_registered(...)` when the test needs a `db_id` (and so a
+    `removed_at` write on removal); omit it to keep the real one.
     """
     service = bus.hassette.bus_service
     original_add = service.add_listener
     original_mark = service.mark_listener_cancelled
-    original_spawn = service.task_bucket.spawn
-    spawned: list[Coroutine[Any, Any, Any]] = []
-
-    def capture_spawn(coro: Coroutine[Any, Any, Any], **_kwargs: Any) -> MagicMock:
-        spawned.append(coro)
-        return MagicMock()
-
     if add_listener is not None:
         service.add_listener = add_listener  # pyright: ignore[reportAttributeAccessIssue]
     if mark_listener_cancelled is not None:
         service.mark_listener_cancelled = mark_listener_cancelled  # pyright: ignore[reportAttributeAccessIssue]
-    service.task_bucket.spawn = capture_spawn
     try:
-        yield spawned
+        yield
     finally:
         service.add_listener = original_add
         service.mark_listener_cancelled = original_mark
-        service.task_bucket.spawn = original_spawn
+
+
+@contextlib.contextmanager
+def record_cancelled_writes(
+    bus: "Bus", add_listener: "Callable[[Listener, ListenerRegistration], None]"
+) -> Generator[list[int]]:
+    """`stub_bus_service` with `add_listener`, yielding the list of db_ids each `removed_at` write was queued for."""
+    cancelled_db_ids: list[int] = []
+    with stub_bus_service(bus, add_listener=add_listener, mark_listener_cancelled=cancelled_db_ids.append):
+        yield cancelled_db_ids

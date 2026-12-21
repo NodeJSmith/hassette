@@ -3,7 +3,7 @@
 This page covers migrating AppDaemon event listeners and state change listeners to Hassette's event bus (`self.bus`).
 
 !!! note "Coming from synchronous AppDaemon?"
-    All registration methods (`on_state_change`, `on_attribute_change`, `on_call_service`, `on`) are `async` and must be awaited — see [Async Basics](async-basics.md) if that shift is new to you.
+    All registration methods (`on_state_change`, `on_attribute_change`, `on_call_service`, `on`) are plain calls: don't `await` them, just as you don't in AppDaemon. [`wait_for`](../core-concepts/bus/methods.md#wait_fortopic), `emit`, and I/O such as `self.api.*` calls are still awaited — see [Async Basics](async-basics.md) if that shift is new to you.
 
 ## Breaking Change: Once-listener name collision now raises
 
@@ -19,13 +19,13 @@ This change affects any app that registers duplicate once-listeners intentionall
 
 ```python
 # Before: silently registered two listeners — unpredictable behavior
-await self.bus.on_state_change(
+self.bus.on_state_change(
     "binary_sensor.motion",
     handler=self.on_motion,
     name="motion_once",
     once=True,
 )
-await self.bus.on_state_change(
+self.bus.on_state_change(
     "binary_sensor.motion",
     handler=self.on_motion,
     name="motion_once",
@@ -33,13 +33,13 @@ await self.bus.on_state_change(
 )
 
 # After option 1: distinct names
-await self.bus.on_state_change(
+self.bus.on_state_change(
     "binary_sensor.motion",
     handler=self.on_motion,
     name="motion_once_a",
     once=True,
 )
-await self.bus.on_state_change(
+self.bus.on_state_change(
     "binary_sensor.motion",
     handler=self.on_motion,
     name="motion_once_b",
@@ -47,7 +47,7 @@ await self.bus.on_state_change(
 )
 
 # After option 2: idempotent skip
-await self.bus.on_state_change(
+self.bus.on_state_change(
     "binary_sensor.motion",
     handler=self.on_motion,
     name="motion_once",
@@ -81,7 +81,7 @@ This is the most common cause of breakage when porting AppDaemon apps. Add `name
 
 ## State Change Listeners
 
-AppDaemon uses `self.listen_state()` with a fixed five-argument callback signature. Hassette uses `self.bus.on_state_change()`, which is `async` and must be awaited. Handler signatures are flexible: instead of AppDaemon's fixed `(entity, attribute, old, new, kwargs)`, declare only the parameters the handler needs and give them type hints — Hassette reads the hints and passes the matching values in. This pattern is called dependency injection.
+AppDaemon uses `self.listen_state()` with a fixed five-argument callback signature. Hassette uses `self.bus.on_state_change()`, which is a plain call with no `await`. Handler signatures are flexible: instead of AppDaemon's fixed `(entity, attribute, old, new, kwargs)`, declare only the parameters the handler needs and give them type hints — Hassette reads the hints and passes the matching values in. This pattern is called dependency injection.
 
 === "AppDaemon"
 
@@ -127,7 +127,7 @@ The method signature is `on_attribute_change(entity_id, attr, *, handler, name, 
 
 ## Service Call Listeners
 
-AppDaemon uses `self.listen_event("call_service", ...)` with a callback that receives raw dicts. Hassette uses `self.bus.on_call_service()`, which is `async` and must be awaited.
+AppDaemon uses `self.listen_event("call_service", ...)` with a callback that receives raw dicts. Hassette uses `self.bus.on_call_service()`, which is a plain call with no `await`.
 
 === "AppDaemon"
 
@@ -173,7 +173,7 @@ AppDaemon returns an opaque handle from `listen_state()` and requires a separate
     --8<-- "pages/migration/snippets/bus_cancel_subscription.py"
     ```
 
-All registration methods (`on_state_change`, `on_attribute_change`, `on_call_service`, `on`) are `async` and must be awaited. `.cancel()` on the returned `Subscription` is synchronous.
+All registration methods (`on_state_change`, `on_attribute_change`, `on_call_service`, `on`) are plain calls that return the `Subscription` directly. `.cancel()` is synchronous too.
 
 ## Common Migration Patterns
 

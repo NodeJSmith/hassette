@@ -75,7 +75,7 @@ async def test_framework_listener_registers_with_source_tier(harness_config: Has
             pass
 
         bus = harness.bus
-        await bus.on(
+        bus.on(
             topic="test.topic",
             handler=test_handler,
             name="hassette.test.listener",
@@ -102,7 +102,7 @@ async def test_framework_job_registers_with_db(framework_hassette: MagicMock) ->
         handler_method="__hassette__.test_job",
         source_tier="framework",
     )
-    job_id = await executor.register_job(reg)
+    job_id = executor.register_job(reg)
 
     # Verify job ID was returned
     assert isinstance(job_id, int)
@@ -158,7 +158,7 @@ async def test_command_executor_job_registration_with_source_tier(framework_hass
         handler_method="__hassette__.test_job",
         source_tier="framework",
     )
-    job_id = await executor.register_job(reg)
+    job_id = executor.register_job(reg)
 
     # Verify persisted with correct source_tier
     rows = await db_service.submit(
@@ -181,7 +181,7 @@ async def test_queue_persistence_via_drain_and_persist(framework_hassette: Magic
 
     # Register a listener to get valid listener_id
     reg = make_listener_registration()
-    listener_id = await executor.register_listener(reg)
+    listener_id = executor.register_listener(reg)
 
     # Queue an invocation record
     listener = MagicMock()
@@ -226,11 +226,11 @@ async def test_reconciliation_excludes_framework_app_key(framework_hassette: Mag
         name="__hassette__.on_event",
         source_tier="framework",
     )
-    fw_listener_id = await executor.register_listener(fw_reg)
+    fw_listener_id = executor.register_listener(fw_reg)
 
     # Register an app listener
     app_reg = make_listener_registration(topic="test.topic")
-    await executor.register_listener(app_reg)
+    executor.register_listener(app_reg)
 
     # Reconcile only the app (not the framework)
     await executor.reconcile_registrations(

@@ -20,7 +20,7 @@ class TrackerDone:
 class TrackerApp(App[AppConfig]):
     async def on_initialize(self) -> None:
         self.received: list[TrackerDone] = []
-        await self.bus.on_hassette_message("tracker_done", handler=self.on_tracker_done, name="tracker.done")
+        self.bus.on_hassette_message("tracker_done", handler=self.on_tracker_done, name="tracker.done")
 
     async def on_tracker_done(self, data: D.MessageData[TrackerDone]) -> None:
         self.received.append(data)

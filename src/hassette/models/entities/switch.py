@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -19,7 +18,6 @@ class SwitchEntity(BaseEntity[SwitchState, BoolStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(SwitchEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Turns on a switch."""
         return self.api.call_service(
@@ -28,7 +26,6 @@ class SwitchEntity(BaseEntity[SwitchState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Turns off a switch."""
         return self.api.call_service(
@@ -37,7 +34,6 @@ class SwitchEntity(BaseEntity[SwitchState, BoolStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Toggles a switch on/off."""
         return self.api.call_service(

@@ -8,6 +8,7 @@ from hassette.core.telemetry.repository import (
     TelemetryRepository,
 )
 from tests.support.factories import DEFAULT_TEST_APP_KEY, make_job_registration, make_listener_registration
+from tests.support.registration_rows import register_job_row, register_listener_row
 from tests.support.sql import insert_execution_row
 
 from .conftest import (
@@ -29,8 +30,8 @@ async def test_reconcile_retires_stale_listener_and_deletes_stale_job_without_hi
     telemetry_db: aiosqlite.Connection,
 ) -> None:
     """reconcile_registrations() never deletes a listener; a stale job with no history is deleted."""
-    listener_id = await telemetry_repo.register_listener(make_listener_registration())
-    job_id = await telemetry_repo.register_job(make_job_registration())
+    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
+    job_id = await register_job_row(telemetry_repo, make_job_registration())
 
     await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [])
 
@@ -47,8 +48,8 @@ async def test_reconcile_retires_stale_with_history(
 ) -> None:
     """reconcile_registrations() sets retired_at on stale rows that have execution history."""
     # dup-ignore-end
-    listener_id = await telemetry_repo.register_listener(make_listener_registration())
-    job_id = await telemetry_repo.register_job(make_job_registration())
+    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
+    job_id = await register_job_row(telemetry_repo, make_job_registration())
 
     # Create history in the unified executions table
     await insert_committed_execution(telemetry_db, telemetry_session_id, kind="handler", listener_id=listener_id)
@@ -70,8 +71,8 @@ async def test_reconcile_leaves_live_listeners_unretired(
     """reconcile_registrations() preserves listeners whose IDs are in the live set."""
     reg_a = make_listener_registration(topic="topic.a", name="test_app.on_event_a")
     reg_b = make_listener_registration(topic="topic.b", name="test_app.on_event_b")
-    id_a = await telemetry_repo.register_listener(reg_a)
-    id_b = await telemetry_repo.register_listener(reg_b)
+    id_a = await register_listener_row(telemetry_repo, reg_a)
+    id_b = await register_listener_row(telemetry_repo, reg_b)
 
     await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [id_a], [])
 
@@ -87,8 +88,10 @@ async def test_reconcile_retires_non_live_once_listener(
 
     Deleting a once=True listener that already ran is ``SessionManager.cleanup_stale_once_listeners``'s job.
     """
-    live_id = await telemetry_repo.register_listener(make_listener_registration(topic="topic.live", name="live"))
-    once_id = await telemetry_repo.register_listener(make_listener_registration(once=True, name=ONCE_LISTENER_NAME))
+    live_id = await register_listener_row(telemetry_repo, make_listener_registration(topic="topic.live", name="live"))
+    once_id = await register_listener_row(
+        telemetry_repo, make_listener_registration(once=True, name=ONCE_LISTENER_NAME)
+    )
 
     await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [live_id], [])
 
@@ -113,7 +116,7 @@ async def test_reconcile_resets_retired_at_on_reupsert(
     """After a row is retired, re-upserting it (same natural key) resets retired_at to NULL."""
     # dup-ignore-end
     reg = make_listener_registration()
-    listener_id = await telemetry_repo.register_listener(reg)
+    listener_id = await register_listener_row(telemetry_repo, reg)
 
     # Create history so reconciliation retires rather than deletes
     await insert_committed_execution(telemetry_db, telemetry_session_id, kind="handler", listener_id=listener_id)
@@ -123,7 +126,7 @@ async def test_reconcile_resets_retired_at_on_reupsert(
     retired_at = await fetch_listener_field(telemetry_db, listener_id, "retired_at")
     assert retired_at is not None, "Row should be retired after reconciliation"
 
-    new_id = await telemetry_repo.register_listener(reg)
+    new_id = await register_listener_row(telemetry_repo, reg)
     assert new_id == listener_id, "Re-upsert should return the same ID"
 
     retired_at = await fetch_listener_field(telemetry_db, listener_id, "retired_at")
@@ -135,8 +138,8 @@ async def test_reconcile_deletes_stale_job_not_in_live_set(
     telemetry_db: aiosqlite.Connection,
 ) -> None:
     """reconcile_registrations() deletes stale jobs NOT in live_job_ids when live_job_ids is non-empty."""
-    job_id_a = await telemetry_repo.register_job(make_job_registration(job_name="job_a"))
-    job_id_b = await telemetry_repo.register_job(make_job_registration(job_name="job_b"))
+    job_id_a = await register_job_row(telemetry_repo, make_job_registration(job_name="job_a"))
+    job_id_b = await register_job_row(telemetry_repo, make_job_registration(job_name="job_b"))
 
     await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [job_id_a])
 
@@ -155,8 +158,8 @@ async def test_reconcile_retires_stale_job_with_history_non_empty_live_set(
 ) -> None:
     """reconcile_registrations() retires stale jobs with history when live_job_ids is non-empty."""
     # dup-ignore-end
-    job_id_a = await telemetry_repo.register_job(make_job_registration(job_name="job_a"))
-    job_id_b = await telemetry_repo.register_job(make_job_registration(job_name="job_b"))
+    job_id_a = await register_job_row(telemetry_repo, make_job_registration(job_name="job_a"))
+    job_id_b = await register_job_row(telemetry_repo, make_job_registration(job_name="job_b"))
 
     await insert_execution_row(
         telemetry_db,
@@ -182,11 +185,11 @@ async def test_reconcile_scopes_listener_retirement_by_instance_name(
     telemetry_db: aiosqlite.Connection,
 ) -> None:
     """reconcile_registrations(instance_name=...) retires only the target instance's stale listeners."""
-    stale_instance_0 = await telemetry_repo.register_listener(
-        make_listener_registration(instance_name="instance_0", name="test_app.on_a")
+    stale_instance_0 = await register_listener_row(
+        telemetry_repo, make_listener_registration(instance_name="instance_0", name="test_app.on_a")
     )
-    stale_instance_1 = await telemetry_repo.register_listener(
-        make_listener_registration(instance_name="instance_1", name="test_app.on_a")
+    stale_instance_1 = await register_listener_row(
+        telemetry_repo, make_listener_registration(instance_name="instance_1", name="test_app.on_a")
     )
 
     await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [], instance_name="instance_0")
@@ -204,11 +207,11 @@ async def test_reconcile_without_instance_name_affects_all_instances(
     Matches pre-existing app_key-only-scoped behavior — every instance's stale rows are
     reconciled together.
     """
-    listener_instance_0 = await telemetry_repo.register_listener(
-        make_listener_registration(instance_name="instance_0", name="test_app.on_a")
+    listener_instance_0 = await register_listener_row(
+        telemetry_repo, make_listener_registration(instance_name="instance_0", name="test_app.on_a")
     )
-    listener_instance_1 = await telemetry_repo.register_listener(
-        make_listener_registration(instance_name="instance_1", name="test_app.on_a")
+    listener_instance_1 = await register_listener_row(
+        telemetry_repo, make_listener_registration(instance_name="instance_1", name="test_app.on_a")
     )
 
     await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [])
@@ -227,11 +230,11 @@ async def test_reconcile_scopes_job_deletion_by_instance_name(
     target instance — the scheduled_jobs analogue of
     test_reconcile_scopes_listener_retirement_by_instance_name.
     """
-    stale_job_instance_0 = await telemetry_repo.register_job(
-        make_job_registration(instance_name="instance_0", job_name="job_a")
+    stale_job_instance_0 = await register_job_row(
+        telemetry_repo, make_job_registration(instance_name="instance_0", job_name="job_a")
     )
-    stale_job_instance_1 = await telemetry_repo.register_job(
-        make_job_registration(instance_name="instance_1", job_name="job_a")
+    stale_job_instance_1 = await register_job_row(
+        telemetry_repo, make_job_registration(instance_name="instance_1", job_name="job_a")
     )
 
     await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [], instance_name="instance_0")

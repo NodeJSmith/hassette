@@ -20,12 +20,11 @@ async def blocked_wait(_):
     await gate.wait()
 
 mock_service.wait_for_ready = AsyncMock(side_effect=blocked_wait)
-task = asyncio.create_task(executor.register_listener(...))
+task = asyncio.create_task(executor.reconcile_registrations(...))
 await asyncio.wait_for(entered.wait(), timeout=1)  # deterministic: task reached the block
 assert not task.done()                             # the gate is actually blocking it
 gate.set()
-result = await task
-assert result > 0                                  # registration succeeded after unblocking
+await task                                         # reconcile completed after unblocking
 ```
 
 ## Config-driven real-clock timeouts

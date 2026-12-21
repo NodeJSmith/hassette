@@ -12,6 +12,7 @@ from hassette.scheduler.triggers import Every
 from hassette.testing import HassetteHarness, wait_for
 from hassette.types.enums import Topic
 from tests.support.factories import make_job_registration, make_scheduled_job
+from tests.support.registration_rows import drain_db_writes
 
 if typing.TYPE_CHECKING:
     from collections.abc import Callable
@@ -38,15 +39,17 @@ async def test_app_load_completed_clears_timing_of_unregistered_job(
 
     live_job = make_scheduled_job(name="live_job", trigger=Every(minutes=5), jitter=30.0)
     live_job.app_key = "my_app"
-    await scheduler_service.add_job(live_job)
+    scheduler_service.add_job(live_job, scheduler_service.build_registration(live_job))
     assert live_job.db_id is not None
+    await drain_db_writes(db_hassette.database_service)
     live_timing = await fetch_timing(db_service, live_job.db_id)
     assert live_timing[0] is not None
 
     removed_reg = replace(
         make_job_registration(app_key="removed_app", job_name="removed_job"), next_run=500.0, fire_at=502.0, jitter=5.0
     )
-    removed_id = await executor.register_job(removed_reg)
+    removed_id = executor.register_job(removed_reg)
+    assert removed_id is not None
 
     await scheduler_service.on_app_load_completed()
 
@@ -60,7 +63,7 @@ async def test_app_load_completed_event_triggers_clear_with_live_job_ids(
 ) -> None:
     """The listener registered in on_initialize() routes APP_LOAD_COMPLETED to the clear with every live job id."""
     async with hassette_harness(test_config) as harness:
-        job = await harness.scheduler.run_in(lambda: None, delay=600, name="stale_timing_live_job")
+        job = harness.scheduler.run_in(lambda: None, delay=600, name="stale_timing_live_job")
         service = harness.scheduler_service
         clear = harness.mock_executor.clear_stale_job_timing
         # start() returns before app bootstrap finishes, so wait for the startup clear before resetting.

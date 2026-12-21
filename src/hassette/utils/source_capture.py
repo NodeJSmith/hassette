@@ -1,9 +1,11 @@
 """Utilities for capturing the source location and code of a registration call."""
 
 import ast
+import asyncio
 import builtins
 import functools
 import inspect
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,14 @@ DEFAULT_FRAME_LIMIT = 8
 # Frames at the top of inspect.stack() that belong to the walk itself: _walk_to_caller, then the
 # public walker (find_caller_frame or find_caller_stack_frame) that called it.
 _WALKER_FRAMES = 2
+
+CALLER_REGISTRATION_SOURCE: ContextVar[tuple[str, str | None] | None] = ContextVar(
+    "CALLER_REGISTRATION_SOURCE", default=None
+)
+"""A registration source already captured on the caller's thread, for a call hopped onto the loop.
+
+``TaskBucket.run_callback_sync`` sets it before scheduling the call, so the registration running on the loop thread,
+whose stack no longer holds the caller's frames, reports the caller's line instead of the loop's."""
 
 
 def is_internal_frame(frame: Any) -> bool:
@@ -161,18 +171,6 @@ def pick_caller_frame(frames: list[inspect.FrameInfo], limit: int | None) -> ins
     return frames[-1] if frames else None
 
 
-def capture_source_location(*, frames_to_skip: int = 0, limit: int | None = DEFAULT_FRAME_LIMIT) -> str:
-    """Capture only the ``"<file>:<lineno>"`` of the calling frame — no file read, no AST parse.
-
-    The cheap path for call sites with no DB-record telemetry (api fire-and-forget
-    methods, ``add_listener``): they need only warning attribution and would
-    discard the ``registration_source`` snippet that
-    ``capture_registration_source`` computes.
-    """
-    filename, lineno = find_caller_frame(frames_to_skip=frames_to_skip, limit=limit)
-    return f"{filename}:{lineno}"
-
-
 def capture_registration_source(
     *, frames_to_skip: int = 0, limit: int | None = DEFAULT_FRAME_LIMIT
 ) -> tuple[str, str | None]:
@@ -185,8 +183,9 @@ def capture_registration_source(
     Attribution uses the module-name check, not filesystem path fragments, so
     it works from site-packages, on Windows, and with any directory layout.
 
-    Runs synchronously on the caller's thread — the event loop — for every registration,
-    including runtime ones made from handlers, not just during initialization. The stack
+    Runs synchronously on the caller's thread for every registration, including runtime ones made from handlers,
+    not just during initialization. A registration hopped onto the loop from a worker thread (the sync facades)
+    returns ``CALLER_REGISTRATION_SOURCE``, captured on the worker thread before the hop. The stack
     walk is always done; the snippet lookup is cached, so the file is read and parsed once
     per modification (``SOURCE_CACHE_MAX_SIZE`` files) and each call site's snippet is
     extracted once per modification (``CALL_SOURCE_CACHE_MAX_SIZE`` sites). Repeat calls
@@ -215,6 +214,8 @@ def capture_registration_source(
         - ``registration_source`` is the source snippet of the Call node, or
           ``None`` if unavailable.
     """
+    if (captured := CALLER_REGISTRATION_SOURCE.get()) is not None and not in_task():
+        return captured
     filename, lineno = find_caller_frame(frames_to_skip=frames_to_skip, limit=limit)
     source_location = f"{filename}:{lineno}"
 
@@ -224,3 +225,15 @@ def capture_registration_source(
 
     registration_source = find_call_source(filename, lineno)
     return (source_location, registration_source)
+
+
+def in_task() -> bool:
+    """Whether the caller runs inside an asyncio task.
+
+    ``CALLER_REGISTRATION_SOURCE`` belongs to the loop callback a thread hop runs, which is never a task. A task
+    spawned during that callback inherits the variable, but registrations made from it have their own call site.
+    """
+    try:
+        return asyncio.current_task() is not None
+    except RuntimeError:  # no running loop on this thread
+        return False

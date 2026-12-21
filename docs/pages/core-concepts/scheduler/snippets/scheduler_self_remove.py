@@ -6,7 +6,7 @@ class PollApp(App[AppConfig]):
     poll_job: Job | None = None
 
     async def on_initialize(self):
-        self.poll_job = await self.scheduler.run_every(
+        self.poll_job = self.scheduler.run_every(
             self.wait_for_device,
             seconds=10,
             name="device_poll",

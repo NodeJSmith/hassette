@@ -9,8 +9,6 @@ Verifies:
 - convenience methods forward mode= to schedule()
 """
 
-import asyncio
-
 import pytest
 from hassette_wire import ExecutionMode, ScheduleStatus
 from whenever import SYSTEM_TZ, ZonedDateTime
@@ -95,7 +93,7 @@ class TestSchedulerModeViaHarness:
 
     async def test_framework_tier_omitted_mode_resolves_to_parallel(self, running_harness) -> None:
         """Framework-tier schedule with mode=None resolves to ExecutionMode.PARALLEL."""
-        job = await running_harness.scheduler.schedule(
+        job = running_harness.scheduler.schedule(
             noop, Every(seconds=3600), name="framework_tier_omitted_mode_resolves_to__schedule"
         )
         assert job.mode is ExecutionMode.PARALLEL
@@ -104,7 +102,7 @@ class TestSchedulerModeViaHarness:
     async def test_explicit_mode_enum_passes_through(self, running_harness) -> None:
         """An explicit ExecutionMode enum is stored unchanged."""
         for mode in ExecutionMode:
-            job = await running_harness.scheduler.schedule(
+            job = running_harness.scheduler.schedule(
                 noop, Every(seconds=3600), mode=mode, name=f"passthrough_{mode.value}"
             )
             assert job.mode is mode
@@ -119,7 +117,7 @@ class TestSchedulerModeViaHarness:
             ("queued", ExecutionMode.QUEUED),
         ]
         for string_val, expected in cases:
-            job = await running_harness.scheduler.schedule(
+            job = running_harness.scheduler.schedule(
                 noop, Every(seconds=3600), mode=string_val, name=f"coerce_{string_val}"
             )
             assert job.mode is expected, f"mode={string_val!r}: expected {expected}, got {job.mode}"
@@ -128,7 +126,7 @@ class TestSchedulerModeViaHarness:
     async def test_invalid_string_raises_value_error(self, running_harness) -> None:
         """An invalid mode string raises ValueError naming all valid values."""
         with pytest.raises(ValueError, match="Invalid execution mode") as exc_info:
-            await running_harness.scheduler.schedule(
+            running_harness.scheduler.schedule(
                 noop, Every(seconds=60), mode="bogus", name="invalid_string_raises_value_error_schedule"
             )
         msg = str(exc_info.value)
@@ -139,14 +137,14 @@ class TestSchedulerModeViaHarness:
         """ValueError is raised before any job is registered."""
         count_before = len(running_harness.scheduler.list_jobs())
         with pytest.raises(ValueError, match="Invalid execution mode"):
-            await running_harness.scheduler.schedule(
+            running_harness.scheduler.schedule(
                 noop, Every(seconds=60), mode="not_a_mode", name="invalid_string_raises_before_register_schedule"
             )
         assert len(running_harness.scheduler.list_jobs()) == count_before
 
     async def test_guard_present_on_scheduled_job(self, running_harness) -> None:
         """The scheduled job has an ExecutionModeGuard created from its mode."""
-        job = await running_harness.scheduler.schedule(
+        job = running_harness.scheduler.schedule(
             noop, Every(seconds=3600), mode=ExecutionMode.SINGLE, name="guard_check"
         )
         assert isinstance(job.guard, ExecutionModeGuard)
@@ -159,7 +157,7 @@ class TestSchedulerModeViaHarness:
 class TestOneShotModeAcceptance:
     async def test_run_in_accepts_mode_no_error(self, running_harness) -> None:
         """run_in accepts mode= keyword argument without raising."""
-        job = await running_harness.scheduler.run_in(
+        job = running_harness.scheduler.run_in(
             noop, delay=3600, mode=ExecutionMode.QUEUED, name="run_in_accepts_mode_no_error_run_in"
         )
         assert job.mode is ExecutionMode.QUEUED
@@ -167,7 +165,7 @@ class TestOneShotModeAcceptance:
 
     async def test_run_once_accepts_mode_no_error(self, running_harness) -> None:
         """run_once accepts mode= keyword argument without raising."""
-        job = await running_harness.scheduler.run_once(
+        job = running_harness.scheduler.run_once(
             noop, at="23:59", mode=ExecutionMode.RESTART, name="run_once_accepts_mode_no_error_run_once"
         )
         assert job.mode is ExecutionMode.RESTART
@@ -175,7 +173,7 @@ class TestOneShotModeAcceptance:
 
     async def test_run_in_string_mode_coerced(self, running_harness) -> None:
         """run_in accepts a string mode and coerces it correctly."""
-        job = await running_harness.scheduler.run_in(
+        job = running_harness.scheduler.run_in(
             noop, delay=3600, mode="parallel", name="run_in_string_mode_coerced_run_in"
         )
         assert job.mode is ExecutionMode.PARALLEL
@@ -184,15 +182,13 @@ class TestOneShotModeAcceptance:
     async def test_run_in_invalid_string_raises(self, running_harness) -> None:
         """run_in with an invalid mode string raises ValueError (delegates to schedule())."""
         with pytest.raises(ValueError, match="Invalid execution mode"):
-            await running_harness.scheduler.run_in(
+            running_harness.scheduler.run_in(
                 noop, delay=3600, mode="bad_mode", name="run_in_invalid_string_raises_run_in"
             )
 
     async def test_run_in_mode_stored_on_job(self, running_harness) -> None:
         """A run_in job with mode= stores the resolved mode and a guard on the job object."""
-        job = await running_harness.scheduler.run_in(
-            noop, delay=3600, mode=ExecutionMode.QUEUED, name="oneshot_mode_stored"
-        )
+        job = running_harness.scheduler.run_in(noop, delay=3600, mode=ExecutionMode.QUEUED, name="oneshot_mode_stored")
         assert job.mode is ExecutionMode.QUEUED
         assert isinstance(job.guard, ExecutionModeGuard)
         running_harness.scheduler.remove_job(job)
@@ -204,45 +200,43 @@ class TestOneShotModeAcceptance:
 class TestConvenienceMethodModeForwarding:
     async def test_run_every_forwards_mode(self, running_harness) -> None:
         """run_every forwards mode= and the resolved mode appears on the job."""
-        job = await running_harness.scheduler.run_every(
-            noop, seconds=60, mode=ExecutionMode.RESTART, name="every_restart"
-        )
+        job = running_harness.scheduler.run_every(noop, seconds=60, mode=ExecutionMode.RESTART, name="every_restart")
         assert job.mode is ExecutionMode.RESTART
         running_harness.scheduler.remove_job(job)
 
     async def test_run_daily_forwards_mode(self, running_harness) -> None:
         """run_daily forwards mode= to schedule()."""
-        job = await running_harness.scheduler.run_daily(noop, at="03:00", mode="queued", name="daily_queued")
+        job = running_harness.scheduler.run_daily(noop, at="03:00", mode="queued", name="daily_queued")
         assert job.mode is ExecutionMode.QUEUED
         running_harness.scheduler.remove_job(job)
 
     async def test_run_cron_forwards_mode(self, running_harness) -> None:
         """run_cron forwards mode= to schedule()."""
-        job = await running_harness.scheduler.run_cron(noop, "0 * * * *", mode=ExecutionMode.SINGLE, name="cron_single")
+        job = running_harness.scheduler.run_cron(noop, "0 * * * *", mode=ExecutionMode.SINGLE, name="cron_single")
         assert job.mode is ExecutionMode.SINGLE
         running_harness.scheduler.remove_job(job)
 
     async def test_run_minutely_forwards_mode(self, running_harness) -> None:
         """run_minutely forwards mode= to schedule()."""
-        job = await running_harness.scheduler.run_minutely(noop, minutes=5, mode="restart", name="minutely_restart")
+        job = running_harness.scheduler.run_minutely(noop, minutes=5, mode="restart", name="minutely_restart")
         assert job.mode is ExecutionMode.RESTART
         running_harness.scheduler.remove_job(job)
 
     async def test_run_hourly_forwards_mode(self, running_harness) -> None:
         """run_hourly forwards mode= to schedule()."""
-        job = await running_harness.scheduler.run_hourly(noop, hours=2, mode=ExecutionMode.QUEUED, name="hourly_queued")
+        job = running_harness.scheduler.run_hourly(noop, hours=2, mode=ExecutionMode.QUEUED, name="hourly_queued")
         assert job.mode is ExecutionMode.QUEUED
         running_harness.scheduler.remove_job(job)
 
     async def test_omitted_mode_default_is_parallel_for_framework(self, running_harness) -> None:
         """Omitting mode= on the framework-tier harness scheduler gives PARALLEL."""
-        jobs = await asyncio.gather(
+        jobs = [
             running_harness.scheduler.run_every(noop, seconds=60, name="fw_j1"),
             running_harness.scheduler.run_daily(noop, at="04:00", name="fw_j2"),
             running_harness.scheduler.run_cron(noop, "0 0 * * *", name="fw_j3"),
             running_harness.scheduler.run_minutely(noop, name="fw_j4"),
             running_harness.scheduler.run_hourly(noop, name="fw_j5"),
-        )
+        ]
         for job in jobs:
             assert job.mode is ExecutionMode.PARALLEL, (
                 f"{job.name} expected PARALLEL (framework default), got {job.mode}"

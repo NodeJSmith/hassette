@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -20,7 +19,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(MediaPlayerEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Turns on the power of a media player."""
         return self.api.call_service(
@@ -29,7 +27,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Turns off the power of a media player."""
         return self.api.call_service(
@@ -38,7 +35,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def toggle(self) -> Coroutine[Any, Any, None]:
         """Toggles a media player on/off."""
         return self.api.call_service(
@@ -47,7 +43,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def volume_up(self) -> Coroutine[Any, Any, None]:
         """Turns up the volume of a media player."""
         return self.api.call_service(
@@ -56,7 +51,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def volume_down(self) -> Coroutine[Any, Any, None]:
         """Turns down the volume of a media player."""
         return self.api.call_service(
@@ -65,7 +59,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def volume_mute(
         self,
         *,
@@ -83,7 +76,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             is_volume_muted=is_volume_muted,
         )
 
-    @inspect.markcoroutinefunction
     def volume_set(
         self,
         *,
@@ -101,7 +93,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             volume_level=volume_level,
         )
 
-    @inspect.markcoroutinefunction
     def media_play_pause(self) -> Coroutine[Any, Any, None]:
         """Toggles play/pause on a media player."""
         return self.api.call_service(
@@ -110,7 +101,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def media_play(self) -> Coroutine[Any, Any, None]:
         """Starts playback on a media player."""
         return self.api.call_service(
@@ -119,7 +109,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def media_pause(self) -> Coroutine[Any, Any, None]:
         """Pauses playback on a media player."""
         return self.api.call_service(
@@ -128,7 +117,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def media_stop(self) -> Coroutine[Any, Any, None]:
         """Stops playback on a media player."""
         return self.api.call_service(
@@ -137,7 +125,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def media_next_track(self) -> Coroutine[Any, Any, None]:
         """Selects the next track on a media player."""
         return self.api.call_service(
@@ -146,7 +133,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def media_previous_track(self) -> Coroutine[Any, Any, None]:
         """Selects the previous track on a media player."""
         return self.api.call_service(
@@ -155,7 +141,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def media_seek(
         self,
         *,
@@ -173,7 +158,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             seek_position=seek_position,
         )
 
-    @inspect.markcoroutinefunction
     def play_media(
         self,
         *,
@@ -197,7 +181,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             enqueue=enqueue,
         )
 
-    @inspect.markcoroutinefunction
     def browse_media(
         self,
         *,
@@ -220,7 +203,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             return_response=True,
         )
 
-    @inspect.markcoroutinefunction
     def search_media(
         self,
         *,
@@ -249,7 +231,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             return_response=True,
         )
 
-    @inspect.markcoroutinefunction
     def select_source(
         self,
         *,
@@ -267,7 +248,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             source=source,
         )
 
-    @inspect.markcoroutinefunction
     def select_sound_mode(
         self,
         *,
@@ -285,7 +265,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             sound_mode=sound_mode,
         )
 
-    @inspect.markcoroutinefunction
     def clear_playlist(self) -> Coroutine[Any, Any, None]:
         """Removes all items from a media player's playlist."""
         return self.api.call_service(
@@ -294,7 +273,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def shuffle_set(
         self,
         *,
@@ -312,7 +290,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             shuffle=shuffle,
         )
 
-    @inspect.markcoroutinefunction
     def repeat_set(
         self,
         *,
@@ -330,7 +307,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             repeat=repeat,
         )
 
-    @inspect.markcoroutinefunction
     def join(
         self,
         *,
@@ -348,7 +324,6 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
             group_members=group_members,
         )
 
-    @inspect.markcoroutinefunction
     def unjoin(self) -> Coroutine[Any, Any, None]:
         """Removes a media player from a group. Only works on platforms which support player groups."""
         return self.api.call_service(

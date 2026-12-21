@@ -4,7 +4,7 @@ from hassette import App, C, P
 class EnergyApp(App):
     async def on_initialize(self):
         # Fire when power consumption rises
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.plug_power",
             handler=self.on_power_increased,
             changed=C.Increased(),
@@ -12,7 +12,7 @@ class EnergyApp(App):
         )
 
         # Fire when battery level drops
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.phone_battery",
             handler=self.on_battery_decreased,
             changed=C.Decreased(),
@@ -20,7 +20,7 @@ class EnergyApp(App):
         )
 
         # Also works with attributes via P.AttrComparison
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "climate.bedroom",
             handler=self.on_temperature_increased,
             where=P.AttrComparison("current_temperature", C.Increased()),

@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -19,7 +18,6 @@ class TimerEntity(BaseEntity[TimerState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(TimerEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def start(
         self,
         *,
@@ -37,7 +35,6 @@ class TimerEntity(BaseEntity[TimerState, StringStateValue]):
             duration=duration,
         )
 
-    @inspect.markcoroutinefunction
     def pause(self) -> Coroutine[Any, Any, None]:
         """Pauses a running timer, retaining the remaining duration for later continuation."""
         return self.api.call_service(
@@ -46,7 +43,6 @@ class TimerEntity(BaseEntity[TimerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def cancel(self) -> Coroutine[Any, Any, None]:
         """Resets a timer's duration to the last known initial value without firing the timer finished event."""
         return self.api.call_service(
@@ -55,7 +51,6 @@ class TimerEntity(BaseEntity[TimerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def finish(self) -> Coroutine[Any, Any, None]:
         """Finishes a running timer earlier than scheduled."""
         return self.api.call_service(
@@ -64,7 +59,6 @@ class TimerEntity(BaseEntity[TimerState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def change(
         self,
         *,

@@ -13,7 +13,7 @@ class DoorbellPressed(BaseModel):
 
 class DoorbellApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on(
+        self.bus.on(
             topic="hass.event.doorbell_pressed",
             handler=self.on_doorbell,
             name="doorbell",

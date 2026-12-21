@@ -7,7 +7,7 @@ from hassette import App, AppConfig, D, states
 class LockApp(App[AppConfig]):
     async def on_initialize(self):
         # App handlers default to single — no mode= needed.
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.front_door",
             changed_to="on",
             handler=self.on_door_opened,
@@ -29,7 +29,7 @@ class LockApp(App[AppConfig]):
 # --8<-- [start:restart]
 class SearchApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "input_text.search_query",
             handler=self.on_query_change,
             name="search_query",
@@ -57,7 +57,7 @@ class SearchApp(App[AppConfig]):
 # --8<-- [start:queued]
 class AuditApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "input_boolean.trigger_audit",
             changed_to="on",
             handler=self.run_audit,
@@ -80,7 +80,7 @@ class AuditApp(App[AppConfig]):
 # --8<-- [start:parallel]
 class MetricApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.*",
             handler=self.record_reading,
             name="all_sensors",
@@ -102,7 +102,7 @@ class MetricApp(App[AppConfig]):
 # --8<-- [start:debounce_single]
 class TempApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.outdoor_temperature",
             handler=self.on_temp_change,
             name="outdoor_temp",
@@ -128,7 +128,7 @@ class StartupApp(App[AppConfig]):
     async def on_initialize(self):
         # once=True fires at most once. The once-guard short-circuits before
         # the mode guard runs — mode has no effect when once=True.
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.front_door",
             changed_to="on",
             handler=self.on_first_open,
@@ -146,7 +146,7 @@ class StartupApp(App[AppConfig]):
 # --8<-- [start:duration_single]
 class OccupancyApp(App[AppConfig]):
     async def on_initialize(self):
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.motion_sensor",
             changed_to="on",
             duration=30.0,
@@ -169,7 +169,7 @@ class OccupancyApp(App[AppConfig]):
 class DoorApp(App[AppConfig]):
     async def on_initialize(self):
         # --8<-- [start:mode_parameter_basic]
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "binary_sensor.front_door",
             changed_to="on",
             handler=self.on_door_opened,
@@ -190,7 +190,7 @@ class DoorApp(App[AppConfig]):
 class ReadingApp(App[AppConfig]):
     async def on_initialize(self):
         # --8<-- [start:migrating_parallel]
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.outdoor_temperature",
             handler=self.record_reading,
             name="temp_readings",

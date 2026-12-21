@@ -38,20 +38,6 @@ class ResourceRole(StrEnum):
     """A user app instance."""
 
 
-class ForgottenAwaitBehavior(StrEnum):
-    """Controls what happens when a protected method is called without ``await``."""
-
-    IGNORE = auto()
-    """Suppress the warning entirely — the forgotten await is silently ignored."""
-
-    WARN = auto()
-    """Emit a ``HassetteForgottenAwaitWarning`` (default). Integrates with ``-W error``."""
-
-    ERROR = auto()
-    """Emit ``HassetteForgottenAwaitWarning`` in a form that ``filterwarnings("error")`` escalates
-    to a raised exception. Under normal filters, behaves identically to ``WARN``."""
-
-
 class BlockingIOBehavior(StrEnum):
     """Controls what happens when a blocking call is detected on the shared event loop."""
 

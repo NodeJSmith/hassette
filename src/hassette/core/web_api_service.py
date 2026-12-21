@@ -162,7 +162,7 @@ class WebApiService(Service):
             self._trusted_proxies = await resolve_trusted_proxies(
                 web_api_config.trusted_proxies, previous=self._trusted_proxies
             )
-            await self.scheduler.run_every(
+            self.scheduler.run_every(
                 self._refresh_trusted_proxies,
                 minutes=_TRUSTED_PROXY_REFRESH_INTERVAL_MINUTES,
                 name=_TRUSTED_PROXY_REFRESH_JOB_NAME,

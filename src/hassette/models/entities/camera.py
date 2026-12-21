@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any, Literal
 
@@ -21,7 +20,6 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(CameraEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def turn_off(self) -> Coroutine[Any, Any, None]:
         """Turns off a camera."""
         return self.api.call_service(
@@ -30,7 +28,6 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def turn_on(self) -> Coroutine[Any, Any, None]:
         """Turns on a camera."""
         return self.api.call_service(
@@ -39,7 +36,6 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def enable_motion_detection(self) -> Coroutine[Any, Any, None]:
         """Enables the motion detection of a camera."""
         return self.api.call_service(
@@ -48,7 +44,6 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def disable_motion_detection(self) -> Coroutine[Any, Any, None]:
         """Disables the motion detection of a camera."""
         return self.api.call_service(
@@ -57,7 +52,6 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
             target={"entity_id": self.entity_id},
         )
 
-    @inspect.markcoroutinefunction
     def snapshot(
         self,
         *,
@@ -75,7 +69,6 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
             filename=filename,
         )
 
-    @inspect.markcoroutinefunction
     def play_stream(
         self,
         *,
@@ -96,7 +89,6 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
             format=format,
         )
 
-    @inspect.markcoroutinefunction
     def record(
         self,
         *,

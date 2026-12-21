@@ -1,16 +1,17 @@
 """Integration tests for the Bus/Scheduler/Api synchronous facades.
 
-``AppSync`` runs its lifecycle hooks in a worker thread. Because the bus,
-scheduler, and api write methods are ``async``, a sync hook cannot await them
-directly. ``self.bus.sync``, ``self.scheduler.sync``, and ``self.api.sync``
-bridge the gap by running each coroutine on the event loop via
-``task_bucket.run_sync``.
+``AppSync`` runs its lifecycle hooks in a worker thread. ``self.bus.sync`` and ``self.scheduler.sync`` run each
+registration on the event loop through ``task_bucket.run_callback_sync``; ``self.api.sync`` drives the Api's
+coroutines there through ``task_bucket.run_sync``.
 
-These tests confirm registration works from ``on_initialize_sync`` (the handle
-passes ``asyncio.iscoroutine`` and ``run_sync`` drives it to completion), and
-that calling a facade from inside the event loop fails fast.
+These tests confirm registration works from ``on_initialize_sync`` and records the caller's own line as its source,
+that removal from a worker thread releases guards on the loop thread, and that calling a facade from inside the
+event loop fails fast.
 """
 
+import asyncio
+import threading
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,9 +21,12 @@ from hassette.app.app import AppSync
 from hassette.app.app_config import AppConfig
 from hassette.events import RawStateChangeEvent
 from hassette.events.base import AnyEvent
+from hassette.execution_mode import ExecutionModeGuard
 from hassette.models.entities.cover import CoverEntity
 from hassette.models.states import CoverState
 from hassette.testing import AppTestHarness
+
+THIS_FILE = str(Path(__file__).resolve())
 
 
 class SyncFacadeConfig(AppConfig):
@@ -112,7 +116,7 @@ async def test_bus_sync_facade_raises_inside_event_loop():
         pass
 
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
-        with pytest.raises(RuntimeError, match="called from within an event loop"):
+        with pytest.raises(RuntimeError, match=r"\(\w+\.on_state_change\) was called from within an event loop"):
             harness.bus.sync.on_state_change("sensor.other", handler=noop, name="loop_call")
 
 
@@ -123,15 +127,14 @@ async def test_scheduler_sync_facade_raises_inside_event_loop():
         pass
 
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
-        with pytest.raises(RuntimeError, match="called from within an event loop"):
+        with pytest.raises(RuntimeError, match=r"\(\w+\.run_in\) was called from within an event loop"):
             harness.scheduler.sync.run_in(noop, 30, name="loop_job")
 
 
 async def test_api_sync_facade_fires_service_from_sync_init() -> None:
     """A service fired via self.api.sync in on_initialize_sync is recorded by RecordingApi.
 
-    The RegistrationHandle passes ``asyncio.iscoroutine`` and
-    ``task_bucket.run_sync`` drives it to completion, so the call reaches
+    ``task_bucket.run_sync`` drives the Api method's coroutine to completion, so the call reaches
     RecordingApi and is appended to api_recorder.calls.
     """
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
@@ -198,3 +201,70 @@ async def test_entity_sync_facade_delegates_to_call_service() -> None:
 
         assert "set_cover_position" in service_calls, f"Expected set_cover_position, got {sorted(service_calls)}"
         assert service_calls["set_cover_position"].kwargs.get("position") == 60
+
+
+async def test_sync_facade_registrations_record_the_callers_line() -> None:
+    """A listener and a job registered through the sync facades record the app's own line as their source."""
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        listener = next(lst for lst in harness.app.bus.get_listeners() if lst.identity.name == "sync_temp")
+        job = next(j for j in harness.app.scheduler.list_jobs() if j.name == "sync_delayed")
+
+        assert listener.identity.source_location.startswith(THIS_FILE)
+        assert job.source_location.startswith(THIS_FILE)
+
+
+async def test_removal_from_a_worker_thread_releases_guards_on_the_loop_thread() -> None:
+    """Removing a listener or a job from a worker thread releases its guard on the loop thread."""
+    loop_thread = threading.get_ident()
+    release_threads: list[int] = []
+    original_release = ExecutionModeGuard.release
+
+    def recording_release(guard: ExecutionModeGuard, pending_done: set[asyncio.Future[None]]) -> None:
+        release_threads.append(threading.get_ident())
+        original_release(guard, pending_done)
+
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        listener = next(lst for lst in harness.app.bus.get_listeners() if lst.identity.name == "sync_temp")
+        job = next(j for j in harness.app.scheduler.list_jobs() if j.name == "sync_delayed")
+
+        with patch.object(ExecutionModeGuard, "release", recording_release):
+            await asyncio.to_thread(harness.app.bus.remove_listener, listener)
+            await asyncio.to_thread(job.remove)
+
+        assert release_threads == [loop_thread, loop_thread]
+        assert listener not in harness.app.bus.get_listeners()
+        assert job not in harness.app.scheduler.list_jobs()
+
+
+@pytest.mark.parametrize(
+    ("register", "facade"),
+    [
+        pytest.param(
+            lambda app: app.bus.on_state_change("sensor.other", handler=app.on_temp, name="off_thread"),
+            "self.bus.sync",
+            id="bus",
+        ),
+        pytest.param(
+            lambda app: app.scheduler.run_in(app.delayed_task, 30, name="off_thread"),
+            "self.scheduler.sync",
+            id="scheduler",
+        ),
+        pytest.param(
+            lambda app: app.integration.add_sensor("off_thread", name="Off thread"),
+            "self.integration.sync",
+            id="integration",
+        ),
+    ],
+)
+async def test_direct_registration_from_a_worker_thread_raises(register, facade: str) -> None:
+    """A direct registration call off the loop thread raises and names the facade, and registers nothing."""
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        app = harness.app
+        listeners_before = list(app.bus.get_listeners())
+        jobs_before = list(app.scheduler.list_jobs())
+
+        with pytest.raises(RuntimeError, match=rf"off the event loop thread.*{facade.replace('.', r'\.')}"):
+            await asyncio.to_thread(register, app)
+
+        assert list(app.bus.get_listeners()) == listeners_before
+        assert list(app.scheduler.list_jobs()) == jobs_before

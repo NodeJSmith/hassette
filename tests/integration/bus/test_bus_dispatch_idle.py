@@ -49,7 +49,7 @@ async def test_idle_waits_for_event_in_transit_through_a_loop_stall(
     """A loop stall while the event is in transit doesn't let await_dispatch_idle return before the handler runs."""
     harness, hassette, bus = bus_harness
     handler, received, _fired = make_collector(hassette)
-    await bus.on_state_change(ENTITY_ID, handler=handler, name="idle_transit_handler")
+    bus.on_state_change(ENTITY_ID, handler=handler, name="idle_transit_handler")
 
     await hassette.send_event(create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on"))
     stall_loop_after(hops)
@@ -66,7 +66,7 @@ async def test_idle_waits_for_duration_timer_to_arm_through_a_loop_stall(
     """A duration listener's timer is armed, with a fresh ``completed`` event, once await_dispatch_idle returns."""
     harness, hassette, bus = bus_harness
     handler, _received, _fired = make_collector(hassette)
-    await bus.on_state_change(
+    bus.on_state_change(
         ENTITY_ID, changed_to="on", handler=handler, duration=LONG_HOLD_SECONDS, name="idle_transit_hold"
     )
     timer = get_duration_timer(harness, ENTITY_ID)

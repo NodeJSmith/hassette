@@ -42,7 +42,7 @@ class BackpressureDemo(App[BackpressureDemoConfig]):
         self.completed = 0
         self.topic = "demo/backpressure/drop_newest"
 
-        await self.bus.on(
+        self.bus.on(
             topic=self.topic,
             handler=self.slow_handler,
             mode=ExecutionMode.PARALLEL,
@@ -50,7 +50,7 @@ class BackpressureDemo(App[BackpressureDemoConfig]):
             name="backpressure_drop_newest",
         )
 
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.drive_burst,
             seconds=self.app_config.drive_every_seconds,
             mode=ExecutionMode.PARALLEL,

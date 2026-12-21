@@ -15,7 +15,7 @@ class IntegrationCommitApp(App[IntegrationCommitConfig]):
     async def on_initialize(self) -> None:
         self.shutdown_hook_ran = False
         self.shutdown_set_error: Exception | None = None
-        self.temp = await self.integration.add_sensor("temp", name="Temp", unit="°C", device_class="temperature")
+        self.temp = self.integration.add_sensor("temp", name="Temp", unit="°C", device_class="temperature")
         await self.temp.set(21.5)
 
     async def on_shutdown(self) -> None:

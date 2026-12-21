@@ -360,7 +360,7 @@ class TestHoldCancelledThroughBusService:
             topic=TOPIC, entity_id=ENTITY_ID, duration=60.0, where=P.StateTo("on"), hold_predicate=P.StateTo("on")
         )
         assert listener.entity_watch is not None
-        await svc.add_listener(listener)
+        svc.add_listener(listener, svc.build_registration(listener))
 
         await svc.dispatch("hass.event.state_changed", state_event("off", "on"))
         await wait_for(lambda: listener.entity_watch is not None and listener.entity_watch.timer.is_active, desc="hold")

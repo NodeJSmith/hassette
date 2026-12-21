@@ -5,7 +5,7 @@ from .shared import LightsSyncedData
 
 class ReceiverApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on(
+        self.bus.on(
             topic="lights_synced",
             handler=self.on_lights_synced,
             name="lights_synced_log",

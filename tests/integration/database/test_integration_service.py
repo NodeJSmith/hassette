@@ -292,11 +292,11 @@ async def test_dispatch_admits_only_a_live_owner_and_a_committed_key(
 ) -> None:
     service = await start_service(db)
     integration = make_integration(service)
-    monkeypatch.setattr(integration, "_register_listener", AsyncMock(return_value=MagicMock()))
-    await integration.add_button("feed", name="Feed", on_press=async_noop)
-    await integration.add_switch("show", name="Show", on_toggle=async_noop)
-    await integration.add_sensor("temp", name="Temp")
-    await integration.add_binary_sensor("home", name="Home")
+    monkeypatch.setattr(integration, "_register_listener", MagicMock(return_value=MagicMock()))
+    integration.add_button("feed", name="Feed", on_press=async_noop)
+    integration.add_switch("show", name="Show", on_toggle=async_noop)
+    integration.add_sensor("temp", name="Temp")
+    integration.add_binary_sensor("home", name="Home")
     hassette = cast("MagicMock", db.hassette)
     hassette.send_event = AsyncMock()
 
@@ -331,8 +331,8 @@ async def test_command_after_a_commit_that_lands_after_shutdown_is_not_running(
     """Process exit landing while the commit is in flight: the commit lands, but nothing owns it."""
     service = await start_service(db)
     integration = make_integration(service)
-    monkeypatch.setattr(integration, "_register_listener", AsyncMock(return_value=MagicMock()))
-    await integration.add_button("feed", name="Feed", on_press=async_noop)
+    monkeypatch.setattr(integration, "_register_listener", MagicMock(return_value=MagicMock()))
+    integration.add_button("feed", name="Feed", on_press=async_noop)
     hassette = cast("MagicMock", db.hassette)
     hassette.send_event = AsyncMock()
     commit, release = await hold_commit(service, integration, monkeypatch)
@@ -372,7 +372,7 @@ async def test_closed_integration_with_nothing_to_commit_does_not_reclaim(db: St
 
 
 async def declare_temp(integration: Integration, value: float | None = None) -> IntegrationSensor:
-    sensor = await integration.add_sensor("temp", name="Temp", unit="°C", device_class="temperature")
+    sensor = integration.add_sensor("temp", name="Temp", unit="°C", device_class="temperature")
     if value is not None:
         await sensor.set(value)
     return sensor
@@ -634,48 +634,35 @@ async def test_read_during_the_commit_returns_the_value_set_during_init(
     assert temp.value == 21.5
 
 
-async def test_declaration_is_recorded_only_once_its_listener_is_registered(
-    db: StateDb, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_declaring_after_the_commit_registers_no_listener(db: StateDb, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A declaration is checked, registered and recorded in one synchronous step, so a closed window never leaks a
+    listener: after the commit, add_button() raises before it registers anything.
+    """
     service = await start_service(db)
     integration = make_integration(service)
     await declare_temp(integration)
-    subscription = MagicMock()
-
-    async def registered(*_: Any) -> Any:
-        return subscription
-
-    monkeypatch.setattr(integration, "_register_listener", registered)
-    entered, release = gate(integration, "_register_listener", monkeypatch)
-    adding = asyncio.create_task(integration.add_button("feed", name="Feed", on_press=async_noop))
-    await asyncio.wait_for(entered.wait(), timeout=1)
-
+    register = MagicMock()
+    monkeypatch.setattr(integration, "_register_listener", register)
     await integration._commit_declarations()
-    release.set()
+
     with pytest.raises(IntegrationDeclarationClosedError):
-        await adding
+        integration.add_button("feed", name="Feed", on_press=async_noop)
 
+    register.assert_not_called()
     assert [entity.declaration.key for entity in service.entities("my_app", "kitchen")] == ["temp"]
-    subscription.cancel.assert_called_once_with()
 
 
-async def test_concurrent_declarations_of_one_key_reject_the_second(
-    db: StateDb, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_second_declaration_of_one_key_is_rejected(db: StateDb, monkeypatch: pytest.MonkeyPatch) -> None:
     service = await start_service(db)
     integration = make_integration(service)
+    register = MagicMock(return_value=MagicMock())
+    monkeypatch.setattr(integration, "_register_listener", register)
+    integration.add_button("feed", name="Feed", on_press=async_noop)
 
-    async def registered(*_: Any) -> Any:
-        await asyncio.sleep(0)
-        return MagicMock()
+    with pytest.raises(ValueError, match="already declared"):
+        integration.add_button("feed", name="Feed", on_press=async_noop)
 
-    monkeypatch.setattr(integration, "_register_listener", registered)
-    first = integration.add_button("feed", name="Feed", on_press=async_noop)
-    second = integration.add_button("feed", name="Feed", on_press=async_noop)
-
-    results = await asyncio.gather(first, second, return_exceptions=True)
-
-    assert sum(isinstance(result, ValueError) for result in results) == 1
+    register.assert_called_once()
     await integration._commit_declarations()
     assert [entity.declaration.key for entity in service.entities("my_app", "kitchen")] == ["feed"]
 

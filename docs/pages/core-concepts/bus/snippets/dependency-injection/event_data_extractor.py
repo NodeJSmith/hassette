@@ -14,7 +14,7 @@ class SensorAlert:
 
 class FreezerWatchApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "sensor.freezer_temperature",
             handler=self.on_temperature_change,
             name="freezer_temperature",
@@ -34,7 +34,7 @@ class FreezerWatchApp(App[AppConfig]):
 # --8<-- [start:receiver]
 class AlertApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on(
+        self.bus.on(
             topic=ALERT_TOPIC,
             handler=self.on_alert,
             name="alert_handler",

@@ -5,7 +5,7 @@ from .shared import LightsSyncedData
 
 class SenderApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             "light.kitchen",
             handler=self.on_kitchen_change,
             name="kitchen_light",

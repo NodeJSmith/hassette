@@ -1,4 +1,3 @@
-import inspect
 from collections.abc import Coroutine
 from typing import Any
 
@@ -19,7 +18,6 @@ class LockEntity(BaseEntity[LockState, StringStateValue]):
         """Return the typed synchronous facade for this entity."""
         return self._get_or_create_sync(LockEntitySyncFacade)
 
-    @inspect.markcoroutinefunction
     def lock(
         self,
         *,
@@ -37,7 +35,6 @@ class LockEntity(BaseEntity[LockState, StringStateValue]):
             code=code,
         )
 
-    @inspect.markcoroutinefunction
     def open(
         self,
         *,
@@ -55,7 +52,6 @@ class LockEntity(BaseEntity[LockState, StringStateValue]):
             code=code,
         )
 
-    @inspect.markcoroutinefunction
     def unlock(
         self,
         *,

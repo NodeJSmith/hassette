@@ -12,7 +12,7 @@ class LightGroupConfig(AppConfig):
 
 class LightGroupApp(App[LightGroupConfig]):
     async def on_initialize(self) -> None:
-        await self.bus.on_call_service(
+        self.bus.on_call_service(
             domain="light",
             service="turn_on",
             handler=self.on_turn_on,

@@ -48,13 +48,13 @@ class EntitiesApp(App[EntitiesConfig]):
         self.presses = 0
         self.toggles: list[bool] = []
         self.init_reads: list[object] = []
-        self.feed = await self.integration.add_button("feed", name="Feed", on_press=self.on_feed)
-        self.show = await self.integration.add_switch("show", name="Show", on_toggle=self.on_show)
-        self.temp = await self.integration.add_sensor("temp", name="Temp", unit="°C", device_class="temperature")
+        self.feed = self.integration.add_button("feed", name="Feed", on_press=self.on_feed)
+        self.show = self.integration.add_switch("show", name="Show", on_toggle=self.on_show)
+        self.temp = self.integration.add_sensor("temp", name="Temp", unit="°C", device_class="temperature")
         self.init_reads.append(self.temp.value)
         await self.temp.set(21.5, attributes={"source": "init"})
         self.init_reads.append(self.temp.value)
-        self.home = await self.integration.add_binary_sensor("home", name="Home", device_class="presence")
+        self.home = self.integration.add_binary_sensor("home", name="Home", device_class="presence")
 
     async def on_feed(self) -> None:
         self.presses += 1
@@ -127,7 +127,7 @@ async def test_a_press_after_the_instance_stopped_raises() -> None:
 async def test_declaring_after_the_commit_raises() -> None:
     async with AppTestHarness(EntitiesApp, config={"instance_name": "entities"}) as harness:
         with pytest.raises(IntegrationDeclarationClosedError):
-            await harness.app.integration.add_sensor("late", name="Late")
+            harness.app.integration.add_sensor("late", name="Late")
 
 
 async def test_set_replaces_attributes_and_identical_set_writes_nothing() -> None:
@@ -199,11 +199,11 @@ class UnavailableAtInitApp(App[EntitiesConfig]):
     """Marks a sensor unavailable during initialization and declares a switch that starts unknown."""
 
     async def on_initialize(self) -> None:
-        self.temp = await self.integration.add_sensor("temp", name="Temp", unit="°C")
+        self.temp = self.integration.add_sensor("temp", name="Temp", unit="°C")
         await self.temp.set(20)
         await self.temp.set_unavailable()
         self.init_unavailable = self.temp.is_unavailable
-        self.show = await self.integration.add_switch("show", name="Show", on_toggle=self.on_show, initial=None)
+        self.show = self.integration.add_switch("show", name="Show", on_toggle=self.on_show, initial=None)
 
     async def on_show(self) -> None:
         pass
@@ -248,7 +248,7 @@ class BadDeclarationsApp(App[EntitiesConfig]):
 
     async def on_initialize(self) -> None:
         self.errors: list[str] = []
-        await self.integration.add_sensor("dup", name="Dup")
+        self.integration.add_sensor("dup", name="Dup")
         for call in (
             lambda: self.integration.add_button("dup", name="Dup", on_press=self.noop),
             lambda: self.integration.add_button("Bad-Key", name="Bad", on_press=self.noop),
@@ -304,7 +304,7 @@ class QueuedButtonApp(App[EntitiesConfig]):
     """Declares a button with a non-default execution mode."""
 
     async def on_initialize(self) -> None:
-        self.feed = await self.integration.add_button("feed", name="Feed", on_press=self.on_feed, mode="queued")
+        self.feed = self.integration.add_button("feed", name="Feed", on_press=self.on_feed, mode="queued")
 
     async def on_feed(self) -> None:
         pass

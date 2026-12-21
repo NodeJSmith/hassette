@@ -7,7 +7,7 @@ class ReportApp(App[AppConfig]):
 
     async def on_initialize(self) -> None:
         # --8<-- [start:register]
-        self.report_job = await self.scheduler.register(
+        self.report_job = self.scheduler.register(
             self.generate_report,
             name="generate_report",
         )

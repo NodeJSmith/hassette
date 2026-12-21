@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import inspect
 import logging
 from collections.abc import Iterator
 from pathlib import Path
@@ -21,10 +22,10 @@ from hassette.scheduler import Scheduler
 from hassette.store import AsyncStore
 from hassette.testing import AppConfigurationError, make_app
 from hassette.utils import date_utils
-from tests.support.await_marks import unmarked_awaitable_defs
 
 START = Instant.from_utc(2026, 1, 2, 3, 4, 5)
 CONFIG = {"instance_name": "lights"}
+AWAITABLE_ANNOTATIONS = ("Coroutine", "Awaitable")
 DOUBLED = {"api": Api, "bus": Bus, "scheduler": Scheduler, "integration": Integration}
 
 
@@ -42,8 +43,8 @@ class LightsApp(App[LightsConfig]):
         await self.api.turn_on(self.app_config.light)
 
     async def watch(self) -> None:
-        await self.bus.on_state_change(self.app_config.light, handler=self.switch_on, name="watch")
-        await self.scheduler.run_in(self.switch_on, 5, name="later")
+        self.bus.on_state_change(self.app_config.light, handler=self.switch_on, name="watch")
+        self.scheduler.run_in(self.switch_on, 5, name="later")
 
 
 class SyncLightsApp(AppSync[LightsConfig]):
@@ -84,8 +85,8 @@ async def test_doubles_are_awaitable_and_record_calls() -> None:
         await app.watch()
         await app.switch_on()
 
-        app.bus.on_state_change.assert_awaited_once()  # pyright: ignore[reportAttributeAccessIssue]
-        app.scheduler.run_in.assert_awaited_once_with(app.switch_on, 5, name="later")  # pyright: ignore[reportAttributeAccessIssue]
+        app.bus.on_state_change.assert_called_once()  # pyright: ignore[reportAttributeAccessIssue]
+        app.scheduler.run_in.assert_called_once_with(app.switch_on, 5, name="later")  # pyright: ignore[reportAttributeAccessIssue]
         app.api.turn_on.assert_awaited_once_with("light.kitchen")  # pyright: ignore[reportAttributeAccessIssue]
 
 
@@ -94,7 +95,7 @@ async def test_doubles_reject_calls_the_real_class_would() -> None:
         with pytest.raises(AttributeError):
             app.api.turn_lights_on("light.kitchen")  # pyright: ignore[reportAttributeAccessIssue]
         with pytest.raises(TypeError):
-            await app.scheduler.run_in(app.switch_on, 5)  # pyright: ignore[reportCallIssue]
+            app.scheduler.run_in(app.switch_on, 5)  # pyright: ignore[reportCallIssue]
 
 
 async def test_states_domain_access_is_stubbable() -> None:
@@ -131,6 +132,17 @@ async def test_sync_facades_and_helpers_are_specced() -> None:
         assert isinstance(app.api.sync.helpers, NonCallableMagicMock)
 
 
+def plain_defs_returning_awaitables(cls: type) -> list[str]:
+    """Public plain ``def``s of ``cls`` annotated to return an awaitable; autospec can't make those ``AsyncMock``s."""
+    return [
+        name
+        for name, member in inspect.getmembers(cls, inspect.isfunction)
+        if not name.startswith("_")
+        and not inspect.iscoroutinefunction(member)
+        and any(kind in str(inspect.signature(member).return_annotation) for kind in AWAITABLE_ANNOTATIONS)
+    ]
+
+
 def walk_doubles(real: Resource, double: object, path: str) -> Iterator[tuple[str, Resource, object]]:
     """``(path, real, double)`` for ``real`` and every child resource under it, each paired with its double.
 
@@ -145,7 +157,7 @@ def walk_doubles(real: Resource, double: object, path: str) -> Iterator[tuple[st
         yield from walk_doubles(child, getattr(double, names[0]), f"{path}.{names[0]}")
 
 
-async def test_every_child_resource_has_a_specced_double_with_its_awaitables_marked() -> None:
+async def test_every_child_resource_has_a_specced_double() -> None:
     async with make_app(SyncLightsApp, CONFIG) as app:
         for attr, cls in DOUBLED.items():
             # app.children still holds the real collaborators the doubles replaced.
@@ -153,7 +165,7 @@ async def test_every_child_resource_has_a_specced_double_with_its_awaitables_mar
             for path, real_child, double in walk_doubles(real, getattr(app, attr), f"app.{attr}"):
                 assert isinstance(double, NonCallableMagicMock), path
                 assert isinstance(double, type(real_child)), path
-                assert not unmarked_awaitable_defs(type(real_child)), path
+                assert not plain_defs_returning_awaitables(type(real_child)), path
 
 
 async def test_states_has_the_mock_api() -> None:

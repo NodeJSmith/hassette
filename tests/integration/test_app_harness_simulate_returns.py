@@ -36,10 +36,10 @@ class CaptureAllApp(App[CaptureConfig]):
 
     async def on_initialize(self) -> None:
         self.received = []
-        await self.bus.on(topic="*", handler=self.capture, name="capture_all")
+        self.bus.on(topic="*", handler=self.capture, name="capture_all")
         # Declared so the press and toggle simulations have entities to target.
-        await self.integration.add_button("feed", name="Feed", on_press=self.ignore)
-        await self.integration.add_switch("show", name="Show", on_toggle=self.ignore)
+        self.integration.add_button("feed", name="Feed", on_press=self.ignore)
+        self.integration.add_switch("show", name="Show", on_toggle=self.ignore)
 
     async def ignore(self) -> None:
         pass

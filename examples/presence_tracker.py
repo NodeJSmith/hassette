@@ -39,14 +39,14 @@ class PresenceTracker(App[PresenceTrackerConfig]):
         self.logger.info("Tracking presence for %s via %s", cfg.person_name, cfg.tracker_entity)
 
         # Watch for tracker state changes
-        await self.bus.on_state_change(
+        self.bus.on_state_change(
             cfg.tracker_entity,
             handler=self.on_tracker_change,
             name="presence_tracker.on_tracker_change",
         )
 
         # Periodic status log — group for easy filtering in the dashboard
-        await self.scheduler.run_every(
+        self.scheduler.run_every(
             self.log_status,
             seconds=cfg.status_interval,
             name=f"{cfg.person_name}_status",
@@ -97,7 +97,7 @@ class PresenceTracker(App[PresenceTrackerConfig]):
 
     async def _subscribe_to_zone(self) -> None:
         """Dynamically subscribe to zone.home occupancy changes."""
-        self._zone_subscription = await self.bus.on_state_change(
+        self._zone_subscription = self.bus.on_state_change(
             "zone.home",
             changed=C.Increased(),
             handler=self.on_zone_occupancy_increased,

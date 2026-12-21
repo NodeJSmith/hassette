@@ -61,7 +61,7 @@ async def test_live_hass_events_parse_into_typed_payloads(ha_container: str, tmp
     async with startup_context(config) as instance:
         for topic, event_cls in TYPED_EVENTS.items():
             received[topic], capture = make_event_collector(event_cls)
-            await instance.bus.on(topic=topic, handler=capture, name=f"payloads_{topic.value}")
+            instance.bus.on(topic=topic, handler=capture, name=f"payloads_{topic.value}")
 
         api = instance.api
 

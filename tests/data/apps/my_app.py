@@ -22,17 +22,15 @@ class MyApp(App[MyAppUserConfig]):
             return
 
         self.logger.info("MyApp is initializing")
-        await self.bus.on_attribute_change(
+        self.bus.on_attribute_change(
             "light.office",
             "rgb_color",
             handler=self.handle_color_change,
             name="office_light_color_change",
         )
-        await self.bus.on_state_change(
-            "input_button.test", handler=self.handle_event_sync, name="test_button_state_change"
-        )
-        await self.scheduler.run_in(self.api.get_states, 1, name="get_states_once")
-        await self.scheduler.run_every(
+        self.bus.on_state_change("input_button.test", handler=self.handle_event_sync, name="test_button_state_change")
+        self.scheduler.run_in(self.api.get_states, 1, name="get_states_once")
+        self.scheduler.run_every(
             self.scheduled_job_example,
             seconds=10,
             name="scheduled_job_example",

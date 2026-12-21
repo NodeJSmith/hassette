@@ -1,22 +1,21 @@
 # Subscription Methods
 
-[`Bus`][hassette.bus.Bus] provides typed subscription methods for each event category Home Assistant and Hassette emit. Each method returns a [`Subscription`][hassette.bus.listeners.Subscription] handle. Calling `sub.cancel()` removes the listener.
+[`Bus`][hassette.bus.Bus] provides typed subscription methods for each event category Home Assistant and Hassette emit. Each method returns a [`Subscription`][hassette.bus.listeners.Subscription] handle. Calling `sub.cancel()` removes the listener. Cancelling cancels a handler run already in flight without waiting for it to unwind, so the handler's cleanup can still be running after `cancel()` returns. A `parallel` listener's run in flight isn't cancelled and runs to completion.
 
-All registration methods are `async` and must be awaited. See [Registration](#registration) for what that guarantees.
+Registration methods are plain calls, not coroutines, and take no `await`. Awaiting one raises `TypeError`. See [Registration](#registration) for what the call guarantees. [`wait_for`](#wait_fortopic) is the exception and is still `async`.
 
-!!! warning "Forgetting `await` registers nothing"
-    A subscription call without `await` returns a coroutine object and registers no listener — the handler never fires, and no error is raised at the call site. When the coroutine is garbage-collected, Hassette emits a [`HassetteForgottenAwaitWarning`][hassette.exceptions.HassetteForgottenAwaitWarning] naming the app and call site (subject to [configuration](../../troubleshooting.md#forgotten-await)), but the message is easy to miss. When a handler never fires, check the registration is awaited, then confirm the listener exists with [`hassette listener --app <key>`](../../cli/commands.md#hassette-listener). A registered listener appears as a row naming its app, target entity or event, and handler:
+When a handler never fires, [`hassette listener --app <key>`](../../cli/commands.md#hassette-listener) lists each registered listener. A registered listener appears as a row naming its app, target entity or event, and handler:
 
-    ```console
-    $ hassette listener --app bus_handler_app
-    ┏━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━┳━━━━━━┳━━━━━┳━━━━━━┓
-    ┃ ID ┃ App              ┃ Target                    ┃ Kind       ┃ Handler              ┃ Total ┃ OK ┃ Fail ┃ Avg ┃ Last ┃
-    ┡━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━╇━━━━━━╇━━━━━╇━━━━━━┩
-    │ 10 │ bus_handler_app  │ light.kitchen_main        │ state_cha… │ on_light_change      │ 0     │ 0  │ 0    │ 0ms │      │
-    └────┴──────────────────┴───────────────────────────┴────────────┴──────────────────────┴───────┴────┴──────┴─────┴──────┘
-    ```
+```console
+$ hassette listener --app bus_handler_app
+┏━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━┳━━━━━━┳━━━━━┳━━━━━━┓
+┃ ID ┃ App              ┃ Target                    ┃ Kind       ┃ Handler              ┃ Total ┃ OK ┃ Fail ┃ Avg ┃ Last ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━╇━━━━━━╇━━━━━╇━━━━━━┩
+│ 10 │ bus_handler_app  │ light.kitchen_main        │ state_cha… │ on_light_change      │ 0     │ 0  │ 0    │ 0ms │      │
+└────┴──────────────────┴───────────────────────────┴────────────┴──────────────────────┴───────┴────┴──────┴─────┴──────┘
+```
 
-    No row for the handler means the registration never ran.
+A missing row doesn't prove the registration never ran. The row can still be pending, or missing because its write failed or was skipped, which Hassette logs as a framework ERROR. See [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
 
 ## Shared Parameters
 
@@ -265,14 +264,14 @@ Raises `asyncio.TimeoutError` when no matching event arrives within `timeout` se
 
 `wait_for` only matches events dispatched *after* the call is awaited. An entity that already reports the target value when `wait_for` starts does not resolve the wait — only a subsequent event does. [`self.states.get()`](../states/index.md#direct-entity-access) reads an entity's current state from Hassette's local cache, which covers the "already true" case; call it first when "already true or wait" is the desired behavior.
 
-`wait_for` skips `guard_await`, the wrapper the other registration methods use to catch a forgotten `await`. It returns an `Event`, not a `Subscription`, so there's no listener handle to silently drop — Python's own `coroutine was never awaited` warning already covers this case.
+Unlike the other registration methods, `wait_for` is `async` and must be awaited. Without `await`, the call returns a coroutine instead of an `Event`, and Python logs `coroutine was never awaited` when it's garbage-collected.
 
 !!! warning "`wait_for` holds resources for the entire wait — prefer a finite `timeout`"
     A pending `wait_for` ties up shared resources until it resolves, times out, or is cancelled. Three cases matter:
 
     - **Dispatch slots.** A handler that calls `wait_for` holds its dispatch slot (`max_concurrent_dispatches`, default 50) for the full duration of the wait. Enough concurrent handlers parked in `wait_for` exhaust all slots and block all new event delivery — including the events the waiters need. The default `mode="single"` helps here — it caps each listener to one in-flight invocation, so a single listener can only park one `wait_for` at a time. Avoid `mode="parallel"` on handlers that call `wait_for`, since every concurrent re-fire spawns another parked wait. Use a finite `timeout` and keep the total number of concurrent `wait_for` calls well below the dispatch limit.
     - **Sync worker threads.** `self.bus.sync.wait_for(topic, timeout=None)` pins one of the small, fixed `SyncExecutor` pool threads with no cancellation path. Always use a finite `timeout` from sync code.
-    - **Shutdown race.** If `remove_all_listeners()` runs while a `wait_for` registration is still completing its DB write (~1ms), the listener misses the sweep. With a finite `timeout` the wait times out normally; with `timeout=None` it hangs until process exit. The window is extremely narrow in practice.
+    - **Shutdown race.** `wait_for` registers its listener when its task first runs. If `remove_all_listeners()` runs before that task has run, the listener misses the sweep. With a finite `timeout` the wait times out normally; with `timeout=None` it hangs until process exit. The window is extremely narrow in practice.
 
 ### Composition Recipes
 
@@ -286,10 +285,7 @@ The `wait_for` task starts *before* the service call, then the caller awaits it 
 --8<-- "pages/core-concepts/bus/snippets/methods/wait_for.py:arm_before_fire"
 ```
 
-The ordering matters. `asyncio.create_task` schedules `wait_for` and starts registering its listener immediately, but registration is not guaranteed to complete before `call_service`'s WebSocket round-trip triggers the event — the listener registration writes to the local SQLite telemetry database (~1ms), which in practice finishes well before the round-trip to Home Assistant (~10ms or more), but the two are not synchronized.
-
-!!! warning "This race is narrowed, not closed"
-    Arming the wait first shrinks the window between registration and the triggering call — it does not close it. Closing it fully requires a primitive that awaits registration before firing the action, tracked as #2286 and not yet available. Until that ships, arm-before-fire is the best available pattern; a stricter primitive is only worth waiting for when the residual race actually matters for a given automation.
+The ordering matters. `asyncio.create_task` schedules `wait_for`, which registers its listener synchronously the first time its task runs. That first run is already queued on the event loop when `call_service` sends its message, so the listener exists before Home Assistant's reply or the triggering event can be dispatched.
 
 #### Confirm started, then wait for idle
 
@@ -407,10 +403,10 @@ The `name` forms a natural key together with the app identifier, instance name, 
 
 ### Synchronous completion
 
-Registration completes before the awaited call returns. `sub.listener.db_id` is a valid integer immediately.
+Registration is complete when the call returns: the listener is routing events, and `sub.listener.db_id` is set. The listener's row in the telemetry database is written afterwards, so it may not be on disk yet; see [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
 
 ```python
---8<-- "pages/core-concepts/bus/snippets/handlers/bus_subscription_patterns.py:await_persistence"
+--8<-- "pages/core-concepts/bus/snippets/handlers/bus_subscription_patterns.py:db_id_on_return"
 ```
 
 ### Cancel-then-resubscribe
