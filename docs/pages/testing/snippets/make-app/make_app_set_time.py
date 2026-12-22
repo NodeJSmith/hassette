@@ -10,7 +10,7 @@ class PorchLight(App[AppConfig]):
             await self.api.turn_on("light.porch")
 
 
-async def test_turns_on_the_light_at_night():
+async def test_turns_on_the_light_after_8pm():
     start = ZonedDateTime(2024, 6, 1, 22, 30, tz="America/Chicago")
     async with make_app(
         PorchLight,
@@ -23,7 +23,7 @@ async def test_turns_on_the_light_at_night():
         app.api.turn_on.assert_awaited_once_with("light.porch")
 
 
-async def test_leaves_the_light_off_during_the_day():
+async def test_leaves_the_light_off_before_8pm():
     start = ZonedDateTime(2024, 6, 1, 14, 0, tz="America/Chicago")
     async with make_app(
         PorchLight,
