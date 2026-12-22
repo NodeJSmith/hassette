@@ -227,6 +227,7 @@ class TestCustomDI:
 class TestWholeEventInjection:
     """Test handlers that take the event itself through a wrapped annotation."""
 
+    # AnnotatedMatcher warns about the "doc" metadata before TypeMatcher injects the event.
     @pytest.mark.filterwarnings("ignore:Invalid Annotated metadata:UserWarning")
     @pytest.mark.parametrize(
         "annotation",

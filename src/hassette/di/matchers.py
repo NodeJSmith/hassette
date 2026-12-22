@@ -1,7 +1,7 @@
 """Built-in `ParameterMatcher` implementations.
 
-`TypeMatcher` matches bare type annotations (including subclasses). `AnnotatedMatcher`
-matches `Annotated[T, metadata]` annotations.
+`TypeMatcher` matches parameters by their annotated type (including subclasses), ignoring `Annotated`
+metadata. `AnnotatedMatcher` matches `Annotated[T, metadata]` annotations by their metadata.
 """
 
 import inspect
@@ -32,7 +32,8 @@ class TypeMatcher:
 
     Parameterized generics (e.g. `Event[EventPayload[Any]]`) are unwrapped to their origin before the
     subclass check. PEP 695 type aliases are unwrapped to their values, and outer `Annotated` layers are
-    stripped, so `type MyEvent = Event` and `Annotated[Event, "doc"]` both match `Event`.
+    stripped, so `type MyEvent = Event` and `Annotated[Event, "doc"]` both match `Event`. The stripped metadata is
+    ignored; to honor an extractor there, list `AnnotatedMatcher` before this matcher.
 
     Union members are checked the same way, so `MyEvent | None` matches, except that an `Annotated` member never
     does: its metadata may be an extractor, which matching it as a plain `match_type` would bypass.
@@ -41,7 +42,7 @@ class TypeMatcher:
     match_type: type
 
     def match(self, param: inspect.Parameter) -> InjectionParam | None:
-        """Match `param` when its annotation, or any union member, is `match_type` or a subclass.
+        """Match `param` when its annotation, or a union member, names `match_type` or a subclass.
 
         Args:
             param: The parameter to inspect.
