@@ -5,7 +5,7 @@ from textwrap import dedent
 
 import pytest
 
-from hassette_codegen.extractors.services import SupportsResponseValue, extract_services
+from hassette_codegen.extractors.services import ExtractedService, SupportsResponseValue, extract_services
 from hassette_codegen.generators.entities import ServiceForTemplate
 from hassette_codegen.type_mapping import map_selector_to_type
 
@@ -29,6 +29,11 @@ def _write_component(
     return comp
 
 
+def _extract_service(comp: Path, name: str) -> ExtractedService:
+    """Extract `comp`'s services and return the one called `name`."""
+    return next(s for s in extract_services(comp) if s.name == name)
+
+
 class TestSupportsResponseExtraction:
     def test_keyword_supports_response(self, tmp_path: Path) -> None:
         comp = _write_component(
@@ -49,8 +54,7 @@ class TestSupportsResponseExtraction:
                 )
             """,
         )
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "get_forecasts")
+        svc = _extract_service(comp, "get_forecasts")
         assert svc.supports_response == "ONLY"
 
     def test_positional_supports_response(self, tmp_path: Path) -> None:
@@ -73,8 +77,7 @@ class TestSupportsResponseExtraction:
                 )
             """,
         )
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "search_media")
+        svc = _extract_service(comp, "search_media")
         assert svc.supports_response == "OPTIONAL"
 
     def test_missing_supports_response_defaults_to_none(self, tmp_path: Path) -> None:
@@ -93,8 +96,7 @@ class TestSupportsResponseExtraction:
                 )
             """,
         )
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "turn_on")
+        svc = _extract_service(comp, "turn_on")
         assert svc.supports_response == "NONE"
 
     def test_no_init_py_defaults_to_none(self, tmp_path: Path) -> None:
@@ -105,8 +107,7 @@ class TestSupportsResponseExtraction:
               fields: {}
             """,
         )
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "turn_on")
+        svc = _extract_service(comp, "turn_on")
         assert svc.supports_response == "NONE"
 
     def test_service_constant_fuzzy_match(self, tmp_path: Path) -> None:
@@ -130,8 +131,7 @@ class TestSupportsResponseExtraction:
                 )
             """,
         )
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "browse_media")
+        svc = _extract_service(comp, "browse_media")
         assert svc.supports_response == "ONLY"
 
     def test_service_constant_resolved_from_const_py(self, tmp_path: Path) -> None:
@@ -155,8 +155,7 @@ class TestSupportsResponseExtraction:
             """,
         )
         (comp / "const.py").write_text('from typing import Final\n\nSERVICE_GET: Final = "get_schedule"\n')
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "get_schedule")
+        svc = _extract_service(comp, "get_schedule")
         assert svc.supports_response == "ONLY"
         assert svc.method_name == "get_schedule"
 
@@ -182,8 +181,7 @@ class TestSupportsResponseExtraction:
                 )
             """,
         )
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "get_items")
+        svc = _extract_service(comp, "get_items")
         assert svc.supports_response == "ONLY"
 
     def test_enum_member_resolved_by_value(self, tmp_path: Path) -> None:
@@ -210,8 +208,7 @@ class TestSupportsResponseExtraction:
                 )
             """,
         )
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "get_schedule")
+        svc = _extract_service(comp, "get_schedule")
         assert svc.supports_response == "ONLY"
 
     def test_ambiguous_enum_member_is_not_resolved(self, tmp_path: Path) -> None:
@@ -240,8 +237,7 @@ class TestSupportsResponseExtraction:
                 )
             """,
         )
-        services = extract_services(comp)
-        svc = next(s for s in services if s.name == "open_cover")
+        svc = _extract_service(comp, "open_cover")
         assert svc.supports_response == "NONE"
 
     def test_registration_in_services_py(self, tmp_path: Path) -> None:
@@ -333,15 +329,13 @@ class TestServiceExtraction:
         assert "oscillate" in names
 
     def test_fan_set_percentage_has_required_field(self) -> None:
-        services = extract_services(_COMPONENTS / "fan")
-        set_pct = next(s for s in services if s.name == "set_percentage")
+        set_pct = _extract_service(_COMPONENTS / "fan", "set_percentage")
         pct_field = next(f for f in set_pct.fields if f.name == "percentage")
         assert pct_field.required is True
         assert pct_field.selector_type == "number"
 
     def test_light_advanced_fields_flattened(self) -> None:
-        services = extract_services(_COMPONENTS / "light")
-        turn_on = next(s for s in services if s.name == "turn_on")
+        turn_on = _extract_service(_COMPONENTS / "light", "turn_on")
         field_names = {f.name for f in turn_on.fields}
         assert "brightness" in field_names or "brightness_pct" in field_names
         assert len(turn_on.fields) >= 5
@@ -351,8 +345,7 @@ class TestServiceExtraction:
         assert services == []
 
     def test_fan_turn_off_has_no_fields(self) -> None:
-        services = extract_services(_COMPONENTS / "fan")
-        turn_off = next(s for s in services if s.name == "turn_off")
+        turn_off = _extract_service(_COMPONENTS / "fan", "turn_off")
         assert turn_off.fields == []
 
     @pytest.mark.parametrize(

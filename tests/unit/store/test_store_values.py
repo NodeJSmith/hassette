@@ -42,6 +42,18 @@ def row_count(db_path: Path) -> int:
         conn.close()
 
 
+def schema_version(db_path: Path) -> int:
+    conn = sqlite3.connect(db_path)
+    try:
+        return conn.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def creation_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Created empty store")]
+
+
 class NoSchema:
     """A plain class pydantic has no schema for."""
 
@@ -144,13 +156,8 @@ async def test_new_file_is_stamped_and_logged(tmp_path: Path, caplog: pytest.Log
         await instance.initialize()
     await instance.close()
 
-    conn = sqlite3.connect(db_path)
-    try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SUPPORTED_SCHEMA_VERSION == 1
-    finally:
-        conn.close()
-    messages = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Created empty store")]
-    assert messages == [f"Created empty store at {db_path}"]
+    assert schema_version(db_path) == SUPPORTED_SCHEMA_VERSION == 1
+    assert creation_messages(caplog) == [f"Created empty store at {db_path}"]
 
 
 async def test_concurrent_first_opens_of_a_shared_store_log_creation_once(
@@ -163,13 +170,8 @@ async def test_concurrent_first_opens_of_a_shared_store_log_creation_once(
         await asyncio.gather(*(instance.initialize() for instance in instances))
     await asyncio.gather(*(instance.close() for instance in instances))
 
-    conn = sqlite3.connect(db_path)
-    try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SUPPORTED_SCHEMA_VERSION
-    finally:
-        conn.close()
-    messages = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Created empty store")]
-    assert messages == [f"Created empty store at {db_path}"]
+    assert schema_version(db_path) == SUPPORTED_SCHEMA_VERSION
+    assert creation_messages(caplog) == [f"Created empty store at {db_path}"]
 
 
 async def test_open_waits_out_a_busy_wal_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -232,7 +234,7 @@ async def test_reopening_an_existing_file_logs_nothing(tmp_path: Path, caplog: p
         await second.initialize()
     await second.close()
 
-    assert [r for r in caplog.records if r.getMessage().startswith("Created empty store")] == []
+    assert creation_messages(caplog) == []
 
 
 async def test_file_left_without_the_table_is_stamped_on_the_next_open(tmp_path: Path) -> None:
@@ -245,8 +247,4 @@ async def test_file_left_without_the_table_is_stamped_on_the_next_open(tmp_path:
     await instance.initialize()
     await instance.close()
 
-    conn = sqlite3.connect(db_path)
-    try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SUPPORTED_SCHEMA_VERSION
-    finally:
-        conn.close()
+    assert schema_version(db_path) == SUPPORTED_SCHEMA_VERSION

@@ -184,18 +184,24 @@ class SlowUnwind:
         return run_and_track
 
 
+async def restart_into_slow_unwind(runs: SlowUnwind) -> tuple[ExecutionModeGuard, "asyncio.Task[GuardOutcome]"]:
+    """Start run 1 on a restart guard, trigger run 2, and return once run 1 is held in its unwind."""
+    guard = ExecutionModeGuard(ExecutionMode.RESTART)
+    await guard.run(runs.make_run_and_track(label=1))
+    await settle()
+
+    restart = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
+    await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+    return guard, restart
+
+
 class TestRestartUnwind:
     """Restart mode waits for the previous run's unwind before starting the next one."""
 
     async def test_release_during_the_unwind_wait_starts_no_new_run(self) -> None:
         """A guard released while a restart waits for the previous run's unwind starts nothing."""
         runs = SlowUnwind()
-        guard = ExecutionModeGuard(ExecutionMode.RESTART)
-        await guard.run(runs.make_run_and_track(label=1))
-        await settle()
-
-        restart = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
-        await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+        guard, restart = await restart_into_slow_unwind(runs)
         guard.release(set())
         runs.finish_unwind.set()
 
@@ -207,12 +213,7 @@ class TestRestartUnwind:
     async def test_release_during_the_unwind_wait_lets_the_cleanup_finish(self) -> None:
         """A release while a restart waits on the old run's unwind doesn't cancel that unwind a second time."""
         runs = SlowUnwind()
-        guard = ExecutionModeGuard(ExecutionMode.RESTART)
-        await guard.run(runs.make_run_and_track(label=1))
-        await settle()
-
-        restart = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
-        await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+        guard, restart = await restart_into_slow_unwind(runs)
         guard.release(set())
         await settle()
         runs.finish_unwind.set()
@@ -224,12 +225,7 @@ class TestRestartUnwind:
     async def test_two_triggers_during_one_unwind_leave_one_live_run(self) -> None:
         """Triggers piling up behind one slow unwind never overlap: one run is live at the end."""
         runs = SlowUnwind()
-        guard = ExecutionModeGuard(ExecutionMode.RESTART)
-        await guard.run(runs.make_run_and_track(label=1))
-        await settle()
-
-        second = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
-        await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+        guard, second = await restart_into_slow_unwind(runs)
         third = asyncio.create_task(guard.run(runs.make_run_and_track(label=3)))
         await settle()
         runs.finish_unwind.set()

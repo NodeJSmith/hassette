@@ -217,9 +217,17 @@ async def test_clear_removes_all_entries(store: AsyncStore) -> None:
     assert await store.get("b") is None
 
 
-async def test_clear_shrinks_the_file_and_leaves_no_free_pages(tmp_path: Path) -> None:
-    """clear() returns the disk space its delete freed, through normal initialization."""
-    db_path = tmp_path / "store.db"
+def create_legacy_store_file(db_path: Path) -> None:
+    """Create a store file the way an older release did, with ``auto_vacuum = NONE``."""
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        conn.execute("PRAGMA auto_vacuum = NONE")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("CREATE TABLE store_entries (key TEXT PRIMARY KEY, value BLOB NOT NULL, expires_at REAL)")
+        assert conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 0
+
+
+async def fill_and_clear(db_path: Path) -> tuple[int, int]:
+    """Open the store, fill it with bulky rows, clear it, and return the on-disk size before and after the clear."""
     instance = AsyncStore(db_path, default_ttl=None)
     await instance.initialize()
     try:
@@ -227,9 +235,15 @@ async def test_clear_shrinks_the_file_and_leaves_no_free_pages(tmp_path: Path) -
             await instance.set(f"key{i}", "x" * 4000)
         size_before = sqlite_disk_bytes(db_path)
         await instance.clear()
-        size_after = sqlite_disk_bytes(db_path)
+        return size_before, sqlite_disk_bytes(db_path)
     finally:
         await instance.close()
+
+
+async def test_clear_shrinks_the_file_and_leaves_no_free_pages(tmp_path: Path) -> None:
+    """clear() returns the disk space its delete freed, through normal initialization."""
+    db_path = tmp_path / "store.db"
+    size_before, size_after = await fill_and_clear(db_path)
 
     assert size_after < size_before * SHRUNK_FRACTION
     with contextlib.closing(sqlite3.connect(db_path)) as conn:
@@ -239,21 +253,8 @@ async def test_clear_shrinks_the_file_and_leaves_no_free_pages(tmp_path: Path) -
 async def test_clear_shrinks_a_file_created_with_auto_vacuum_none(tmp_path: Path) -> None:
     """A legacy store file created with ``auto_vacuum = NONE`` shrinks on clear() too."""
     db_path = tmp_path / "store.db"
-    with contextlib.closing(sqlite3.connect(db_path)) as conn:
-        conn.execute("PRAGMA auto_vacuum = NONE")
-        conn.execute("PRAGMA journal_mode = WAL")
-        conn.execute("CREATE TABLE store_entries (key TEXT PRIMARY KEY, value BLOB NOT NULL, expires_at REAL)")
-        assert conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 0
-    instance = AsyncStore(db_path, default_ttl=None)
-    await instance.initialize()
-    try:
-        for i in range(200):
-            await instance.set(f"key{i}", "x" * 4000)
-        size_before = sqlite_disk_bytes(db_path)
-        await instance.clear()
-        size_after = sqlite_disk_bytes(db_path)
-    finally:
-        await instance.close()
+    create_legacy_store_file(db_path)
+    size_before, size_after = await fill_and_clear(db_path)
 
     assert size_after < size_before * SHRUNK_FRACTION
 
