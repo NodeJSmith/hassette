@@ -104,6 +104,21 @@ def test_an_unrelated_new_group_is_not_excused_by_an_old_one(git_repo: GitRepo, 
     assert gate(base) == 1
 
 
+def test_a_third_copy_is_not_excused_by_a_lookalike_old_group(git_repo: GitRepo, gate) -> None:
+    # Differences spread out, so no shared run is long enough for jscpd to match the two blocks.
+    lookalike = (
+        BLOCK.replace("summarize", "shorten").replace("item.length > limit", "limit < 3").replace("toLowerCase", "trim")
+    )
+    write_copies(git_repo, "a.ts", "b.ts", "c.ts")
+    write_copies(git_repo, "d.ts", "e.ts", block=lookalike)
+    base = git_repo.commit("old group, and two copies that share most of its lines")
+    assert [len(group) for group in check_duplicate_code.find_groups(git_repo.root)] == [3]
+
+    write_copies(git_repo, "f.ts", block=lookalike)
+    git_repo.commit("third copy of the lookalike")
+    assert gate(base) == 1
+
+
 def test_moving_copies_passes(git_repo: GitRepo, gate) -> None:
     git_repo.write("frontend/src/all.ts", f"{BLOCK}\n{OTHER_BLOCK}")
     write_copies(git_repo, "b.ts", "c.ts")

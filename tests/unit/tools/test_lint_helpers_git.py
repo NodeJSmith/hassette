@@ -1,9 +1,9 @@
 """Characterization tests for the git-diff helpers in lint_helpers.py.
 
-These back the "new code" CI gates (file-size and duplicate-code regressions scoped to what a
-PR actually changed) — see check_file_size_regressions.py and check_duplicate_code.py. Pins the
-exact semantics those gates depend on: merge-base (not branch tip) as the comparison point,
-rename-awareness, and deleted/missing files reading as absent rather than erroring.
+These back the "new code" file-size gate, check_file_size_regressions.py; the duplicate-code gate,
+check_duplicate_code.py, uses only the merge-base. Pins the exact semantics those gates depend on:
+merge-base (not branch tip) as the comparison point, rename-awareness, and deleted/missing files
+reading as absent rather than erroring.
 """
 
 import subprocess

@@ -2,9 +2,9 @@
 """CI guard: flag TypeScript copied into 3+ places in ``frontend/src``, in one file or across many.
 
 Python is covered by house-lint's HSL104 (see ``[tool.house-lint]`` in pyproject.toml), which only
-reads Python. This is its frontend half: the same detector (jscpd, installed by the
-``house-lint[duplicates]`` extra, which also pins its version) and the same grouping. The
-``gates:duplicates`` mise task runs both.
+reads Python. This is its frontend half. It uses the same detector (jscpd, installed and pinned by
+the ``house-lint[duplicates]`` extra) and the same grouping of copies, but its own size threshold and
+its own rule for what counts as new. The ``gates:duplicates`` mise task runs both.
 
 Two copies are often parallel structure on purpose; a third usually means the block should have
 been extracted. Imports never count, since no helper can remove a repeated import.
@@ -15,7 +15,8 @@ To keep copies on purpose, wrap each one you're adding in jscpd's own markers, a
     ...block...
     // jscpd:ignore-end
 
-A wrapped copy isn't counted, so the block passes once fewer than three copies are left unwrapped.
+Between JSX elements, write them as ``{/* jscpd:ignore-start - <reason> */}``; a ``//`` line there
+renders as text. A wrapped copy isn't counted.
 
 Usage:
     python tools/check_duplicate_code.py              # report every group, new or old
@@ -39,15 +40,17 @@ from lint_helpers import REPO_ROOT, git_merge_base
 
 SCAN_PATH = "frontend/src"
 
+# Of the sizes tried on past frontend commits, 40 dropped most matches on short test boilerplate that
+# 20 and 30 report, and still caught a block repeated across components that 50 missed.
 MIN_TOKENS = 40
 MIN_LINES = 5
 MIN_OCCURRENCES = 3
-# How much of the shorter of two copies must also be in the other for them to be the same block,
-# before and after an edit.
+# A base copy and a head copy are the same block, possibly edited, when at least this share of the
+# shorter one's lines is also in the other.
 SAME_BLOCK_LINE_SHARE = 0.5
 
 IGNORE_GLOBS = ["**/generated-types.ts", "**/ws-types.ts", "**/*.d.ts", "**/*.generated.ts"]
-# Skips import statements. jscpd splits this option on commas, so the pattern can't contain one.
+# Skips top-level import statements. jscpd splits this option on commas, so the pattern can't contain one.
 IMPORT_PATTERN = r"(?m)^import\s[^;]*;"
 
 JSCPD_TIMEOUT_SECONDS = 60
@@ -68,7 +71,10 @@ class Copy:
 
 
 def run_jscpd(root: Path) -> list[ClonePair]:
-    """Return every clone pair jscpd finds in ``root``'s frontend, with absolute paths."""
+    """Return every clone pair jscpd finds in ``root``'s frontend, with absolute paths.
+
+    Runs jscpd directly because house-lint's own `find_clones` only handles Python.
+    """
     with tempfile.TemporaryDirectory(prefix="check-duplicate-code-") as output:
         command = [
             str(Path(sys.executable).parent / "jscpd"),
@@ -108,7 +114,11 @@ def report_fragment(side: dict) -> Fragment:
 
 
 def find_groups(root: Path) -> list[list[Copy]]:
-    """Return each block with at least ``MIN_OCCURRENCES`` copies, as its sorted copies."""
+    """Return each group of at least ``MIN_OCCURRENCES`` copies, sorted by path and line.
+
+    `clusters` merges overlapping matches and joins pairs that share a copy, so the copies in one
+    group can differ in length.
+    """
     root = root.resolve()
     groups = []
     for cluster in clusters(run_jscpd(root)):
@@ -132,14 +142,26 @@ def find_groups_at_ref(ref: str) -> list[list[Copy]]:
 
 
 def new_groups(head: list[list[Copy]], base: list[list[Copy]]) -> list[list[Copy]]:
-    """Return the head groups that no base group accounts for.
+    """Return the head groups that gained copies since the base.
 
-    A base group accounts for a head group when it had at least as many copies of the same block.
-    Paths play no part, so moving code passes. "The same block" allows for edits, because changing
-    a line in one copy splits the match, and changing it in every copy leaves none of the old text
-    intact, and neither adds a copy.
+    A head group is old when the base had a group of the same block with at least as many copies.
+    Paths play no part, so moving code passes.
+
+    An edit inside a copy can shorten jscpd's match or split one group into several without adding
+    a copy, so a base group that no longer exists as it was may account for any number of head
+    groups that still share enough lines with it (`is_same_block`). A base group that is still
+    there unchanged accounts only for itself, so it can't excuse a new group that looks like it.
     """
-    return [group for group in head if not any(accounts_for(old, group) for old in base)]
+    changed = [old for old in base if not any(is_unchanged(old, new) for new in head)]
+    return [
+        new
+        for new in head
+        if not any(is_unchanged(old, new) for old in base) and not any(accounts_for(old, new) for old in changed)
+    ]
+
+
+def is_unchanged(base: list[Copy], head: list[Copy]) -> bool:
+    return len(base) >= len(head) and {copy.lines for copy in base} == {copy.lines for copy in head}
 
 
 def accounts_for(base: list[Copy], head: list[Copy]) -> bool:
@@ -161,21 +183,21 @@ def main() -> int:
         return 2
 
     groups = find_groups(REPO_ROOT)
-    added = "in total"
+    scope = ""
     if len(sys.argv) == 2:
-        added = "added by this change"
+        scope = " that gained copies in this change"
         if groups:
             groups = new_groups(groups, find_groups_at_ref(git_merge_base(REPO_ROOT, sys.argv[1], "HEAD")))
 
     if not groups:
-        print(f"OK: no frontend code copied into {MIN_OCCURRENCES}+ places {added}.")
+        print(f"OK: no frontend code in {MIN_OCCURRENCES}+ places{scope}.")
         return 0
 
-    print(f"ERROR: {len(groups)} block(s) of frontend code copied into {MIN_OCCURRENCES}+ places {added}:\n")
+    print(f"ERROR: {len(groups)} group(s) of frontend code in {MIN_OCCURRENCES}+ places{scope}:\n")
     print(format_groups(groups))
     print(
         "\nExtract the shared block into a helper, fixture, or component. To keep a copy on purpose, wrap it\n"
-        "in '// jscpd:ignore-start - <reason>' / '// jscpd:ignore-end'."
+        "in '// jscpd:ignore-start - <reason>' / '// jscpd:ignore-end' (between JSX elements: '{/* ... */}')."
     )
     return 1
 

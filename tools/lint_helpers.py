@@ -154,7 +154,7 @@ def iter_python_files(argv: list[str], scan_dirs: list[str] | None = None) -> li
 # Git-diff helpers for "new code" CI gates — checkers that must flag only a violation this PR's
 # own commits introduced, not pre-existing debt the PR happens to sit near. Shared here (rather
 # than duplicated per checker) because the file-size and duplicate-code gates both need to know where
-# the PR actually branched off and which files it renamed.
+# the PR actually branched off. Only the file-size gate uses the rest.
 
 
 def git_merge_base(repo_root: Path, base_ref: str, head_ref: str) -> str:

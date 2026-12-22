@@ -76,6 +76,6 @@ CI and the `check-file-size-regressions` and `check-duplicate-code` pre-push hoo
 Fix a duplicate by extracting the shared code. To keep one on purpose:
 
 - **Python:** put `# house-lint: ignore-next[HSL104] - <reason>` above the statement each reported copy starts in (above its decorators, if any). The pragma needs its own line, at that statement's indentation, and `HSL900 misplaced` means it's somewhere else. Files whose code is generated or repetitive by design are listed for `HSL104` under `[tool.house-lint.per-file-ignores]` in `pyproject.toml`. Moved code passes without either.
-- **Frontend:** wrap the copy you're adding in `// jscpd:ignore-start - <reason>` / `// jscpd:ignore-end`. Moved or edited code passes without it.
+- **Frontend:** wrap the copy you're adding in `// jscpd:ignore-start - <reason>` / `// jscpd:ignore-end` (between JSX elements, `{/* jscpd:ignore-start - <reason> */}`). Moved or edited code passes without it.
 
 See `[tool.house-lint]` in `pyproject.toml` and the module docstrings of `tools/check_file_size_regressions.py` and `tools/check_duplicate_code.py` for the full design.
