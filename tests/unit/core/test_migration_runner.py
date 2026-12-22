@@ -30,6 +30,25 @@ THREAD_JOIN_TIMEOUT_SECONDS = 10
 OVERLAP_WINDOW_SECONDS = 0.3
 
 
+def insert_session(conn: sqlite3.Connection) -> None:
+    conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
+
+
+def insert_listener(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
+        " VALUES ('app', 'my_listener', 'on_x', 'light.x', 'app.py:1')"
+    )
+
+
+def insert_scheduled_job(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "INSERT INTO scheduled_jobs "
+        "(app_key, job_name, handler_method, source_location, source_tier, schedule_status)"
+        " VALUES ('app', 'my_job', 'on_x', 'app.py:1', 'app', 'scheduled')"
+    )
+
+
 def _user_version(db_path: Path) -> int:
     with sqlite_conn(db_path) as conn:
         return conn.execute("PRAGMA user_version").fetchone()[0]
@@ -284,11 +303,8 @@ def test_kind_check_rejects_invalid_values(tmp_path: Path) -> None:
     run_migrations(db_path)
 
     with sqlite_conn(db_path, foreign_keys=True) as conn:
-        conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-        conn.execute(
-            "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
-            " VALUES ('app', 'my_listener', 'on_x', 'light.x', 'app.py:1')"
-        )
+        insert_session(conn)
+        insert_listener(conn)
         conn.commit()
 
         # Valid kind values must succeed
@@ -308,12 +324,8 @@ def test_kind_check_accepts_job(tmp_path: Path) -> None:
     run_migrations(db_path)
 
     with sqlite_conn(db_path, foreign_keys=True) as conn:
-        conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-        conn.execute(
-            "INSERT INTO scheduled_jobs "
-            "(app_key, job_name, handler_method, source_location, source_tier, schedule_status)"
-            " VALUES ('app', 'my_job', 'on_x', 'app.py:1', 'app', 'scheduled')"
-        )
+        insert_session(conn)
+        insert_scheduled_job(conn)
         conn.commit()
 
         insert_execution_row(conn, kind="job", job_id=1, session_id=1, execution_start_ts=1.0, duration_ms=5.0)
@@ -329,7 +341,7 @@ def test_fk_mutex_check_rejects_both_null(tmp_path: Path) -> None:
     run_migrations(db_path)
 
     with sqlite_conn(db_path, foreign_keys=True) as conn:
-        conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
+        insert_session(conn)
         conn.commit()
 
         with pytest.raises(sqlite3.IntegrityError):
@@ -350,16 +362,9 @@ def test_fk_mutex_check_rejects_both_set(tmp_path: Path) -> None:
     run_migrations(db_path)
 
     with sqlite_conn(db_path, foreign_keys=True) as conn:
-        conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-        conn.execute(
-            "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
-            " VALUES ('app', 'my_listener', 'on_x', 'light.x', 'app.py:1')"
-        )
-        conn.execute(
-            "INSERT INTO scheduled_jobs "
-            "(app_key, job_name, handler_method, source_location, source_tier, schedule_status)"
-            " VALUES ('app', 'my_job', 'on_x', 'app.py:1', 'app', 'scheduled')"
-        )
+        insert_session(conn)
+        insert_listener(conn)
+        insert_scheduled_job(conn)
         conn.commit()
 
         with pytest.raises(sqlite3.IntegrityError):

@@ -51,6 +51,12 @@ def make_listener_with_error_handler(error_handler=None, app_resolver=None) -> "
     return listener
 
 
+def record_failure(bs: BusService, listener: "Listener") -> None:
+    """Record a predicate failure on ``listener`` for a throwaway event."""
+    event = make_hassette_event(topic="test.pred")
+    bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
+
+
 class TestRecordPredicateFailure:
     def test_enqueues_error_record_with_correct_fields(self) -> None:
         bs, executor = make_bus_service()
@@ -103,9 +109,8 @@ class TestRecordPredicateFailure:
         bs.hassette.try_session_id = MagicMock(return_value=None)
 
         listener = make_listener_with_error_handler()
-        event = make_hassette_event(topic="test.pred")
 
-        bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
+        record_failure(bs, listener)
 
         record = executor.enqueue_record.call_args[0][0]
         assert record.session_id is None
@@ -117,9 +122,8 @@ class TestRecordPredicateFailure:
             pass
 
         listener = make_listener_with_error_handler(error_handler=on_error)
-        event = make_hassette_event(topic="test.pred")
 
-        bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
+        record_failure(bs, listener)
 
         # Spawned in the listener's owner's bucket, not the service's (spec 170 D2).
         executor.spawn_error_handler.assert_called_once()
@@ -134,9 +138,8 @@ class TestRecordPredicateFailure:
             pass
 
         listener = make_listener_with_error_handler(app_resolver=lambda: app_handler)
-        event = make_hassette_event(topic="test.pred")
 
-        bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
+        record_failure(bs, listener)
 
         # Spawned in the listener's owner's bucket, not the service's (spec 170 D2).
         executor.spawn_error_handler.assert_called_once()
@@ -147,9 +150,8 @@ class TestRecordPredicateFailure:
     def test_no_error_handler_skips_spawn(self) -> None:
         bs, executor = make_bus_service()
         listener = make_listener_with_error_handler()
-        event = make_hassette_event(topic="test.pred")
 
-        bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
+        record_failure(bs, listener)
 
         executor.spawn_error_handler.assert_not_called()
 

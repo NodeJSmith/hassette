@@ -16,7 +16,7 @@ Tests cover:
 import asyncio
 import contextlib
 import time
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -48,6 +48,33 @@ async def run_serve_until(executor: CommandExecutor, stopper_coro: Coroutine[Any
         await stopper
 
 
+def stub_serve_drain(
+    executor: CommandExecutor,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    max_flush_interval: float,
+    on_first_drain: Callable[[], None] | None = None,
+) -> tuple[list[str], asyncio.Event]:
+    """Replace serve()'s drain and final flush with fakes, and give the executor its own shutdown event.
+
+    Returns the drain log (``"timer"`` or ``"item"`` per drain, by what woke serve()) and that event.
+    """
+    drain_calls: list[str] = []
+
+    async def fake_drain(_executor, first_item=None):
+        drain_calls.append("timer" if first_item is None else "item")
+        if on_first_drain is not None and len(drain_calls) == 1:
+            on_first_drain()
+
+    shutdown_event = asyncio.Event()
+    executor.shutdown_event = shutdown_event  # pyright: ignore[reportAttributeAccessIssue]
+
+    monkeypatch.setattr(execution_pipeline, "drain_and_persist", fake_drain)
+    monkeypatch.setattr(execution_pipeline, "flush_queue", AsyncMock())
+    executor.hassette.config.database.max_flush_interval_seconds = max_flush_interval
+    return drain_calls, shutdown_event
+
+
 def make_executor_with_send_event(queue_max: int = 10) -> CommandExecutor:
     """CommandExecutor with hassette.send_event mocked, for emit_completion_events tests."""
     executor = init_executor(queue_max=queue_max)
@@ -60,17 +87,8 @@ async def test_serve_loops_without_blocking_when_queue_empty(monkeypatch: pytest
     executor = init_executor()
 
     # Queue stays empty; the timer should fire and allow the loop to continue (and eventually shut down)
-    drain_calls: list[str] = []
-
-    async def fake_drain(_executor, first_item=None):
-        drain_calls.append("timer" if first_item is None else "item")
-
-    shutdown_event = asyncio.Event()
-    executor.shutdown_event = shutdown_event  # pyright: ignore[reportAttributeAccessIssue]
-
-    monkeypatch.setattr(execution_pipeline, "drain_and_persist", fake_drain)
-    monkeypatch.setattr(execution_pipeline, "flush_queue", AsyncMock())
-    executor.hassette.config.database.max_flush_interval_seconds = 0.05  # very short — timer fires quickly
+    # A very short interval, so the timer fires quickly
+    drain_calls, shutdown_event = stub_serve_drain(executor, monkeypatch, max_flush_interval=0.05)
 
     # Shut down after two timer cycles; if max_flush_interval_seconds is honoured the whole
     # serve() call completes in well under 1s.  If it were ignored (infinite wait),
@@ -96,20 +114,14 @@ async def test_serve_timer_drains_items_added_during_drain(monkeypatch: pytest.M
     inv2 = make_invocation(listener_id=2, session_id=1)
     executor._write_queue.put_nowait(inv1)
 
-    drain_calls: list[str] = []
+    def requeue_deferred_retry() -> None:
+        # Simulate a deferred retry being re-enqueued during the first drain
+        executor._write_queue.put_nowait(inv2)
 
-    async def fake_drain(_executor, first_item=None):
-        drain_calls.append("timer" if first_item is None else "item")
-        if len(drain_calls) == 1:
-            # Simulate a deferred retry being re-enqueued during the first drain
-            executor._write_queue.put_nowait(inv2)
-
-    shutdown_event = asyncio.Event()
-    executor.shutdown_event = shutdown_event  # pyright: ignore[reportAttributeAccessIssue]
-
-    monkeypatch.setattr(execution_pipeline, "drain_and_persist", fake_drain)
-    monkeypatch.setattr(execution_pipeline, "flush_queue", AsyncMock())
-    executor.hassette.config.database.max_flush_interval_seconds = 5.0  # long — rely on item arrival, not timer
+    # A long interval, so drains come from item arrival, not the timer
+    drain_calls, shutdown_event = stub_serve_drain(
+        executor, monkeypatch, max_flush_interval=5.0, on_first_drain=requeue_deferred_retry
+    )
 
     async def stop_after_two_drains():
         for _ in range(200):
@@ -129,17 +141,8 @@ async def test_serve_item_flush_drains_queue_on_arrival(monkeypatch: pytest.Monk
     """serve() drains via first_item path when a queue item arrives before timeout."""
     executor = init_executor()
 
-    drain_calls: list[str] = []
-
-    async def fake_drain(_executor, first_item=None):
-        drain_calls.append("timer" if first_item is None else "item")
-
-    shutdown_event = asyncio.Event()
-    executor.shutdown_event = shutdown_event  # pyright: ignore[reportAttributeAccessIssue]
-
-    monkeypatch.setattr(execution_pipeline, "drain_and_persist", fake_drain)
-    monkeypatch.setattr(execution_pipeline, "flush_queue", AsyncMock())
-    executor.hassette.config.database.max_flush_interval_seconds = 5.0  # long interval — item should arrive first
+    # A long interval, so the item arrives first
+    drain_calls, shutdown_event = stub_serve_drain(executor, monkeypatch, max_flush_interval=5.0)
 
     async def enqueue_then_stop():
         await asyncio.sleep(0.01)

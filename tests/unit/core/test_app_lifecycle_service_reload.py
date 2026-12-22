@@ -36,6 +36,41 @@ def stub_full_restarts(lifecycle_service: AppLifecycleService, mock_registry: Ma
     return stubs
 
 
+class InstanceOpStubs(NamedTuple):
+    stop: AsyncMock
+    create: AsyncMock
+
+
+def stub_instance_ops(lifecycle_service: AppLifecycleService) -> InstanceOpStubs:
+    """Let the app auto-reconcile, and replace the per-instance stop and create steps with mocks."""
+    stubs = InstanceOpStubs(AsyncMock(), AsyncMock())
+    lifecycle_service.should_auto_reconcile = Mock(return_value=True)
+    lifecycle_service._stop_instance_unlocked = stubs.stop  # pyright: ignore[reportAttributeAccessIssue]
+    lifecycle_service._create_instance_unlocked = stubs.create  # pyright: ignore[reportAttributeAccessIssue]
+    return stubs
+
+
+def stub_config_change(
+    mock_registry: MagicMock, old_config: list[dict], new_config: list[dict]
+) -> tuple[MagicMock, MagicMock]:
+    """Build the old and new manifests of an app_config edit, with the registry serving the new one.
+
+    Call it after ``stub_full_restarts()``, which sets its own ``get_manifest``.
+    """
+    old_manifest = MagicMock(app_config=old_config)
+    new_manifest = MagicMock(app_config=new_config)
+    mock_registry.get_manifest = Mock(return_value=new_manifest)
+    return old_manifest, new_manifest
+
+
+async def apply_app_a_reload(
+    lifecycle_service: AppLifecycleService, old_manifest: MagicMock, new_manifest: MagicMock
+) -> None:
+    """Apply a change set that puts only ``app_a`` in the config-reload bucket."""
+    changes = make_change_set(reload_apps={"app_a"})
+    await lifecycle_service.apply_changes(changes, {"app_a": old_manifest}, {"app_a": new_manifest})
+
+
 class TestApplyChanges:
     async def test_orphans_stop_restarts_restart_and_new_apps_start(
         self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock
@@ -373,9 +408,7 @@ class TestApplyChangesPerInstanceRestart:
         lifecycle_service.shutdown_instance = AsyncMock()
         lifecycle_service.initialize_instances = AsyncMock()
 
-        changes = make_change_set(reload_apps={"app_a"})
-
-        await lifecycle_service.apply_changes(changes, {"app_a": old_manifest}, {"app_a": new_manifest})
+        await apply_app_a_reload(lifecycle_service, old_manifest, new_manifest)
 
         # Only "b" was ever stopped — "a" is never touched.
         lifecycle_service.shutdown_instance.assert_called_once_with(app1, deadline=None, outcomes=ANY)
@@ -418,26 +451,19 @@ class TestApplyChangesPerInstanceRestart:
     ) -> None:
         """Adding an instance to the config creates only that instance; the running sibling is not touched."""
         set_registry_apps(mock_registry, {"app_a": {"a": MagicMock()}})
-        old_manifest = MagicMock()
-        old_manifest.app_config = [{"instance_name": "a"}]
-        new_manifest = MagicMock()
-        new_manifest.app_config = [{"instance_name": "a"}, {"instance_name": "b"}]
-
         stubs = stub_full_restarts(lifecycle_service, mock_registry)
-        mock_registry.get_manifest = Mock(return_value=new_manifest)
+        old_manifest, new_manifest = stub_config_change(
+            mock_registry, [{"instance_name": "a"}], [{"instance_name": "a"}, {"instance_name": "b"}]
+        )
 
-        lifecycle_service.should_auto_reconcile = Mock(return_value=True)
-        lifecycle_service._stop_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
-        lifecycle_service._create_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
+        instance_ops = stub_instance_ops(lifecycle_service)
 
-        changes = make_change_set(reload_apps={"app_a"})
-
-        await lifecycle_service.apply_changes(changes, {"app_a": old_manifest}, {"app_a": new_manifest})
+        await apply_app_a_reload(lifecycle_service, old_manifest, new_manifest)
 
         stubs.stop_app_unlocked.assert_not_called()
         stubs.start_app_unlocked.assert_not_called()
-        lifecycle_service._stop_instance_unlocked.assert_called_once_with("app_a", "b", outcomes=ANY)
-        lifecycle_service._create_instance_unlocked.assert_called_once_with("app_a", "b", new_manifest, outcomes=ANY)
+        instance_ops.stop.assert_called_once_with("app_a", "b", outcomes=ANY)
+        instance_ops.create.assert_called_once_with("app_a", "b", new_manifest, outcomes=ANY)
 
     async def test_renamed_instance_takes_selective_reload_path(
         self,
@@ -447,30 +473,23 @@ class TestApplyChangesPerInstanceRestart:
     ) -> None:
         """Renaming one instance stops the old name and creates the new one, not the whole app."""
         set_registry_apps(mock_registry, {"app_a": {"a": MagicMock(), "b": MagicMock()}})
-        old_manifest = MagicMock()
-        old_manifest.app_config = [{"instance_name": "a"}, {"instance_name": "b"}]
-        new_manifest = MagicMock()
-        new_manifest.app_config = [{"instance_name": "a_changed"}, {"instance_name": "b"}]
-
         stubs = stub_full_restarts(lifecycle_service, mock_registry)
-        mock_registry.get_manifest = Mock(return_value=new_manifest)
+        old_manifest, new_manifest = stub_config_change(
+            mock_registry,
+            [{"instance_name": "a"}, {"instance_name": "b"}],
+            [{"instance_name": "a_changed"}, {"instance_name": "b"}],
+        )
 
-        lifecycle_service.should_auto_reconcile = Mock(return_value=True)
-        lifecycle_service._stop_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
-        lifecycle_service._create_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
+        instance_ops = stub_instance_ops(lifecycle_service)
 
-        changes = make_change_set(reload_apps={"app_a"})
-
-        await lifecycle_service.apply_changes(changes, {"app_a": old_manifest}, {"app_a": new_manifest})
+        await apply_app_a_reload(lifecycle_service, old_manifest, new_manifest)
 
         stubs.stop_app_unlocked.assert_not_called()
-        lifecycle_service._stop_instance_unlocked.assert_has_calls(
+        instance_ops.stop.assert_has_calls(
             [call("app_a", "a", outcomes=ANY), call("app_a", "a_changed", outcomes=ANY)], any_order=True
         )
-        assert lifecycle_service._stop_instance_unlocked.await_count == 2
-        lifecycle_service._create_instance_unlocked.assert_called_once_with(
-            "app_a", "a_changed", new_manifest, outcomes=ANY
-        )
+        assert instance_ops.stop.await_count == 2
+        instance_ops.create.assert_called_once_with("app_a", "a_changed", new_manifest, outcomes=ANY)
         mock_hassette.database_service.enqueue_retire_unconfigured_instances.assert_called_once_with()
 
     @pytest.mark.parametrize(
@@ -494,13 +513,9 @@ class TestApplyChangesPerInstanceRestart:
         new_manifest = MagicMock()
         new_manifest.app_config = new_config
         mock_registry.get_manifest = Mock(return_value=new_manifest)
-        lifecycle_service.should_auto_reconcile = Mock(return_value=True)
-        lifecycle_service._stop_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
-        lifecycle_service._create_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
+        stub_instance_ops(lifecycle_service)
 
-        await lifecycle_service.apply_changes(
-            make_change_set(reload_apps={"app_a"}), {"app_a": old_manifest}, {"app_a": new_manifest}
-        )
+        await apply_app_a_reload(lifecycle_service, old_manifest, new_manifest)
 
         mock_hassette.database_service.enqueue_retire_unconfigured_instances.assert_not_called()
 
@@ -541,9 +556,7 @@ class TestApplyChangesPerInstanceRestart:
         order.retire.return_value = True
         mock_hassette.database_service.enqueue_retire_unconfigured_instances = order.retire
 
-        await lifecycle_service.apply_changes(
-            make_change_set(reload_apps={"app_a"}), {"app_a": old_manifest}, {"app_a": new_manifest}
-        )
+        await apply_app_a_reload(lifecycle_service, old_manifest, new_manifest)
 
         steps = [mock_call[0] for mock_call in order.mock_calls]
         assert steps == ["stop", "stop", "stop", "retire", "create", "create"]
@@ -665,20 +678,15 @@ class TestApplyChangesPerInstanceRestart:
         start any instance — should_auto_reconcile gates the whole per-instance branch, not just
         individual instance restarts.
         """
-        old_manifest = MagicMock()
-        old_manifest.app_config = [{"instance_name": "a"}]
-        new_manifest = MagicMock()
-        new_manifest.app_config = [{"instance_name": "a_changed"}]
-
         stubs = stub_full_restarts(lifecycle_service, mock_registry)
-        mock_registry.get_manifest = Mock(return_value=new_manifest)
+        old_manifest, new_manifest = stub_config_change(
+            mock_registry, [{"instance_name": "a"}], [{"instance_name": "a_changed"}]
+        )
 
         lifecycle_service.should_auto_reconcile = Mock(return_value=False)
         lifecycle_service._stop_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
 
-        changes = make_change_set(reload_apps={"app_a"})
-
-        await lifecycle_service.apply_changes(changes, {"app_a": old_manifest}, {"app_a": new_manifest})
+        await apply_app_a_reload(lifecycle_service, old_manifest, new_manifest)
 
         stubs.stop_app_unlocked.assert_not_called()
         stubs.start_app_unlocked.assert_not_called()
@@ -699,9 +707,7 @@ class TestApplyChangesPerInstanceRestart:
         set_registry_apps(mock_registry, {})
 
         stubs = stub_full_restarts(lifecycle_service, mock_registry)
-        lifecycle_service.should_auto_reconcile = Mock(return_value=True)
-        lifecycle_service._stop_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
-        lifecycle_service._create_instance_unlocked = AsyncMock()  # pyright: ignore[reportAttributeAccessIssue]
+        instance_ops = stub_instance_ops(lifecycle_service)
 
         changes = make_change_set(reload_apps={"app_a"})
 
@@ -709,8 +715,8 @@ class TestApplyChangesPerInstanceRestart:
 
         stubs.stop_app_unlocked.assert_called_once_with("app_a", outcomes=ANY)
         stubs.start_app_unlocked.assert_called_once_with("app_a", stubs.manifest, False, outcomes=ANY)
-        lifecycle_service._stop_instance_unlocked.assert_not_called()
-        lifecycle_service._create_instance_unlocked.assert_not_called()
+        instance_ops.stop.assert_not_called()
+        instance_ops.create.assert_not_called()
 
 
 class TestApplyChangesLockScope:

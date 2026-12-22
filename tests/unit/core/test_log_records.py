@@ -22,6 +22,7 @@ from hassette.schemas.log_models import LogRecord
 from hassette.testing.config import LATEST_MIGRATION_VERSION
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.log_factories import make_log_record_dict
+from tests.support.sql import count_rows
 
 from .conftest import TELEMETRY_TEST_DDL as DDL
 
@@ -248,19 +249,13 @@ class TestInsertLogRecords:
         ]
         await db_service.insert_log_records(records)
 
-        cursor = await db.execute("SELECT COUNT(*) FROM log_records")
-        row = await cursor.fetchone()
-        assert row is not None
-        assert row[0] == 2
+        assert await count_rows(db, "log_records") == 2
 
     async def test_insert_empty_list_is_noop(self, db: aiosqlite.Connection, db_service: DatabaseService) -> None:
         """insert_log_records() with empty list does not raise."""
         await db_service.insert_log_records([])
 
-        cursor = await db.execute("SELECT COUNT(*) FROM log_records")
-        row = await cursor.fetchone()
-        assert row is not None
-        assert row[0] == 0
+        assert await count_rows(db, "log_records") == 0
 
     async def test_insert_stores_all_fields(self, db: aiosqlite.Connection, db_service: DatabaseService) -> None:
         """insert_log_records() stores all specified fields correctly."""
@@ -338,10 +333,7 @@ class TestInsertLogRecords:
 
         mock_rollback.assert_called_once()
 
-        cursor = await db.execute("SELECT COUNT(*) FROM log_records")
-        row = await cursor.fetchone()
-        assert row is not None
-        assert row[0] == 0
+        assert await count_rows(db, "log_records") == 0
 
     async def test_insert_reraises_original_error_when_rollback_also_fails(
         self, db: aiosqlite.Connection, db_service: DatabaseService
@@ -364,10 +356,7 @@ class TestInsertLogRecords:
 
         mock_logger.exception.assert_called_once()
 
-        cursor = await db.execute("SELECT COUNT(*) FROM log_records")
-        row = await cursor.fetchone()
-        assert row is not None
-        assert row[0] == 0
+        assert await count_rows(db, "log_records") == 0
 
 
 async def seed_log_records(db_service: DatabaseService) -> None:

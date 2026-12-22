@@ -119,6 +119,15 @@ async def make_initialized_logging_service(**kw) -> LoggingService:
     return svc
 
 
+async def make_logging_service_without_persistence() -> LoggingService:
+    """Initialize a LoggingService whose persistence handler fails to construct."""
+    with patch(
+        "hassette.core.logging_service.LogPersistenceHandler",
+        side_effect=RuntimeError("db unavailable"),
+    ):
+        return await make_initialized_logging_service()
+
+
 async def make_logging_service_with_config(**logging_config: Any) -> LoggingService:
     """Initialize a LoggingService against a real LoggingConfig built from ``logging_config``."""
     hassette = make_mock_hassette(sealed=False, logging=logging_config)
@@ -207,15 +216,7 @@ class TestLoggingServiceOnInitialize:
 
     async def test_on_initialize_persistence_failure_still_starts_pipeline(self, track_service: TrackService) -> None:
         """If persistence handler creation fails, pipeline still starts with stream + capture."""
-        hassette = make_mock_hassette(sealed=False)
-        hassette.database_service = make_db_service()
-        svc = track_service(make_logging_service(hassette=hassette))
-
-        with patch(
-            "hassette.core.logging_service.LogPersistenceHandler",
-            side_effect=RuntimeError("db unavailable"),
-        ):
-            await svc.on_initialize()
+        svc = track_service(await make_logging_service_without_persistence())
 
         assert svc._queue_listener is not None, "Pipeline must start even without persistence"
         assert svc.persistence_handler is None
@@ -242,15 +243,7 @@ class TestLoggingServiceOnInitialize:
         Otherwise the frontend's hint-triggered `/logs/recent` refetch would be told to look for a record
         that can never exist in the database.
         """
-        hassette = make_mock_hassette(sealed=False)
-        hassette.database_service = make_db_service()
-        svc = track_service(make_logging_service(hassette=hassette))
-
-        with patch(
-            "hassette.core.logging_service.LogPersistenceHandler",
-            side_effect=RuntimeError("db unavailable"),
-        ):
-            await svc.on_initialize()
+        svc = track_service(await make_logging_service_without_persistence())
 
         assert svc.persistence_handler is None
         assert svc.capture_handler.hints_enabled is False
@@ -424,15 +417,7 @@ class TestPersistenceActive:
 
     async def test_false_when_persistence_handler_creation_fails(self, track_service: TrackService) -> None:
         """Pipeline runs but persistence is unavailable — DB write drops of 0 is not health."""
-        hassette = make_mock_hassette(sealed=False)
-        hassette.database_service = make_db_service()
-        svc = track_service(make_logging_service(hassette=hassette))
-
-        with patch(
-            "hassette.core.logging_service.LogPersistenceHandler",
-            side_effect=RuntimeError("db unavailable"),
-        ):
-            await svc.on_initialize()
+        svc = track_service(await make_logging_service_without_persistence())
 
         assert svc.db_write_queue_drops == 0
         assert svc.persistence_active is False
@@ -448,16 +433,8 @@ class TestDropCounters:
     """The two queue bottlenecks are counted separately."""
 
     async def test_both_counters_zero_when_no_persistence_handler(self, track_service: TrackService) -> None:
-        hassette = make_mock_hassette(sealed=False)
-        hassette.database_service = make_db_service()
-        svc = track_service(make_logging_service(hassette=hassette))
-
         # With persistence_handler creation failing, the DB counter has nothing to read
-        with patch(
-            "hassette.core.logging_service.LogPersistenceHandler",
-            side_effect=RuntimeError("unavailable"),
-        ):
-            await svc.on_initialize()
+        svc = track_service(await make_logging_service_without_persistence())
 
         assert svc.db_write_queue_drops == 0
         assert svc.log_queue_drops == 0
