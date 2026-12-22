@@ -399,7 +399,7 @@ async def test_drop_during_failure_handling_starts_the_next_attempt_from_connect
     """A socket that drops while its failure is being handled leaves the next attempt starting from CONNECTING.
 
     STOPPING fails the attempt with the socket still open, so the recv task's done-callback can write DISCONNECTED
-    after handle_connection_failure() has already written CONNECTING.
+    after handle_connection_failure() is past its own CONNECTING call.
     """
     fake_ha.core_states = ["STOPPING"]
     transitions = record_transitions(websocket_service)
