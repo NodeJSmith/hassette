@@ -1,4 +1,4 @@
-"""Constants and helpers shared across the telemetry package."""
+"""Constants and helpers for telemetry storage and queries."""
 
 import asyncio
 import contextlib

@@ -1,4 +1,4 @@
-"""TelemetryRepository: the write SQL for the telemetry tables."""
+"""TelemetryRepository: write SQL for registration, execution and other telemetry rows."""
 
 import contextlib
 import time
@@ -78,10 +78,11 @@ _LISTENER_MISS_UPSERT_SQL = f"""
 
 
 class TelemetryRepository:
-    """Holds the write SQL for the telemetry tables.
+    """Holds the SQL that records telemetry rows.
 
     Covers listener and job registrations, executions, app manifests, blocking events, API writes, listener
-    misses and lifecycle events. ``DatabaseService`` writes log records itself.
+    misses and lifecycle events. Log records, session bookkeeping (including its startup and shutdown cleanup)
+    and retention deletes are written elsewhere.
 
     Holds a reference to ``DatabaseService`` and accesses ``db`` lazily inside
     each coroutine body — never at construction time or call sites — so that

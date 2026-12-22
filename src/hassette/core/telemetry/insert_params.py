@@ -183,9 +183,9 @@ def manifest_insert_params(manifest: AppManifest) -> dict[str, Any]:
     Only static metadata is stored. These fields are left out on purpose:
 
     - ``app_config`` is user data, served separately with masking.
-    - ``app_dir`` has no reader: no API response includes it.
+    - ``app_dir`` has no reader for a stored copy: code that needs it uses the in-memory manifest.
     - ``full_path`` is derivable and specific to the machine.
-    - ``store_key`` is a runtime override.
+    - ``store_key`` and ``store_shared`` are runtime store settings.
 
     Args:
         manifest: The app manifest to convert.
