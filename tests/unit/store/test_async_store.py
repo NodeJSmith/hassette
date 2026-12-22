@@ -322,25 +322,25 @@ async def test_close_handles_cancelled_error_and_still_closes_both(store: AsyncS
     assert write_conn is not None
     assert read_conn is not None
 
-    original_read_close = read_conn.close
-    read_close_called = False
+    original_read_stop = read_conn.stop
+    read_stop_called = False
 
     async def cancelled_write_close() -> None:
         raise asyncio.CancelledError()
 
-    async def tracking_read_close() -> None:
-        nonlocal read_close_called
-        read_close_called = True
-        await original_read_close()
+    def tracking_read_stop() -> asyncio.Future[None] | None:
+        nonlocal read_stop_called
+        read_stop_called = True
+        return original_read_stop()
 
     write_conn.close = cancelled_write_close  # pyright: ignore[reportAttributeAccessIssue]
-    read_conn.close = tracking_read_close  # pyright: ignore[reportAttributeAccessIssue]
+    read_conn.stop = tracking_read_stop
 
     try:
         with pytest.raises(asyncio.CancelledError):
             await store.close()
 
-        assert read_close_called, "read connection must still be closed when write close is cancelled"
+        assert read_stop_called, "read connection must still be stopped when write close is cancelled"
         assert store._write is None
         assert store._read is None
     finally:

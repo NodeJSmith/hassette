@@ -216,7 +216,8 @@ async def close_connection_pair(
     - **Close raised:** log it, ``stop()`` the connection, then join as above. There is still a
       time budget, so it is worth waiting for the worker to wind down.
     - **Cancelled** (during either the close or that join): ``stop_connection_sync()``'s short
-      blocking join instead of the long one, and on to the next connection.
+      blocking join instead of the long one. Any connection after it gets the same: the one cancellation
+      has been delivered, so nothing would interrupt another await.
 
     Re-raises the first failure once both connections are handled, a ``CancelledError`` taking
     precedence over a non-cancel error regardless of which connection raised first. Nothing is
@@ -243,9 +244,14 @@ async def close_connection_pair(
         if conn is None:
             continue
 
+        if first_cancel is not None:
+            stop_connection_sync(conn)
+            setattr(owner, attr, None)
+            continue
+
         cancelled: BaseException | None = None
         try:
-            await conn.close()
+            await _close_interruptibly(conn)
         except asyncio.CancelledError as exc:  # noqa: ASYNC103 — re-raised after both connections are handled
             cancelled = exc
         except Exception as exc:
@@ -263,14 +269,32 @@ async def close_connection_pair(
             # further await here. Force the worker down with the short blocking join rather than
             # silently overrunning the caller's hook/cleanup budget by seconds per connection.
             stop_connection_sync(conn)
-            if first_cancel is None:
-                first_cancel = cancelled
+            first_cancel = cancelled
 
         setattr(owner, attr, None)
     if first_cancel is not None:
         raise first_cancel
     if first_error is not None:
         raise first_error
+
+
+async def _close_interruptibly(conn: aiosqlite.Connection) -> None:
+    """Await ``conn.close()``, ending at once if the caller is cancelled while the worker thread is stuck.
+
+    aiosqlite's ``close()`` awaits the worker again while it handles a cancellation. A task is cancelled only
+    once by an expired ``asyncio.timeout()``, so awaiting ``close()`` directly would wait for the stuck close
+    to finish however short the timeout was. Running it as its own task lets this cancel it at every await.
+    """
+    # The constructor, not create_task(): the loop's task factory assigns new tasks to a TaskBucket, and a
+    # bucket that is shutting down cancels them before they run.
+    closing = asyncio.Task(conn.close(), name="aiosqlite:close")
+    try:
+        await asyncio.shield(closing)
+    except asyncio.CancelledError:
+        while not closing.done():
+            closing.cancel()
+            await asyncio.sleep(0)
+        raise
 
 
 async def _join_worker_thread_or_cancellation(
