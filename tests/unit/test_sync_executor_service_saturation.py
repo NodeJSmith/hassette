@@ -42,6 +42,7 @@ from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolE
 from hassette.task_bucket.task_bucket import TaskBucket
 from tests.unit.conftest import (
     TEST_TOKEN,
+    await_worker_ready,
     live_pool,
     make_service,
     make_sync_executor_hassette,
@@ -628,16 +629,17 @@ class TestTrackSubmission:
 
             future = live_pool(sync_executor).submit(blocking_work)
             sync_executor.track_submission(future)
+            # Wrap before the worker can finish: callbacks run in registration order, so the
+            # decrement is queued on the loop ahead of the wrapper's completion.
+            wrapped = asyncio.wrap_future(future)
 
-            ready.wait(timeout=2)
+            await_worker_ready(ready)
             assert sync_executor._outstanding_submissions == 1, (
                 "Outstanding submissions must be 1 while work is running"
             )
 
             blocking_gate.set()
-            await asyncio.wrap_future(future)
-            # Give the scheduled decrement a chance to run on the loop thread
-            await asyncio.sleep(0)
+            await wrapped
             assert sync_executor._outstanding_submissions == 0, (
                 "Outstanding submissions must return to 0 after work completes"
             )
@@ -691,9 +693,16 @@ class TestTrackSubmission:
         sync_executor.rebuild_pool(max_workers=1)
         old_pool = live_pool(sync_executor)
         gate = threading.Event()
+        started = threading.Event()
+
+        def blocking_work() -> None:
+            started.set()
+            gate.wait(timeout=5)
 
         try:
-            future = sync_executor.submit(gate.wait, 5)
+            future = sync_executor.submit(blocking_work)
+            # shutdown() cancels queued jobs, so the worker must already be running this one.
+            await_worker_ready(started)
             old_pool.shutdown(join_threads_or_timeout=False)
             sync_executor.rebuild_pool(max_workers=1)
             sync_executor._outstanding_submissions = 1  # Stands in for a job on the new pool.
