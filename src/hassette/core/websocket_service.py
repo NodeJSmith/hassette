@@ -42,7 +42,7 @@ from hassette.core.websocket_reconnect import (
 )
 from hassette.core.websocket_responses import PendingResponses
 from hassette.events import HassetteSimpleEvent, create_event_from_hass
-from hassette.exceptions import InvalidAuthError
+from hassette.exceptions import InvalidAuthError, WebsocketClosedError
 from hassette.resources.lifecycle import mark_ready, set_ready_reason
 from hassette.resources.service import Service
 from hassette.types import Topic
@@ -638,11 +638,11 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         ws_url = self.hassette.ws_url
 
         with anyio.fail_after(AUTHENTICATION_TIMEOUT_SECONDS):
-            msg = await self._ws.receive_json()
+            msg = await self.receive_auth_message(self._ws)
             if msg["type"] != "auth_required":
                 raise RuntimeError(f"Unexpected authentication response: {msg}")
             await self._ws.send_json({"type": "auth", "access_token": token})
-            msg = await self._ws.receive_json()
+            msg = await self.receive_auth_message(self._ws)
 
             if msg["type"] == "auth_ok":
                 self.logger.debug("Authenticated successfully with Home Assistant at %s", ws_url)
@@ -653,6 +653,20 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
                 raise InvalidAuthError(f"Authentication failed - invalid access token ({truncated_token}) for {ws_url}")
 
             raise RuntimeError(f"Unexpected authentication response: {msg}")
+
+    async def receive_auth_message(self, ws: aiohttp.ClientWebSocketResponse) -> dict[str, typing.Any]:
+        """Read one auth-phase message.
+
+        Raises:
+            WebsocketClosedError: If the socket closed instead of answering.
+            aiohttp.WSMessageTypeError: If a non-text frame arrives on a socket that is still open.
+        """
+        try:
+            return await ws.receive_json()
+        except aiohttp.WSMessageTypeError as exc:
+            if not ws.closed:
+                raise
+            raise WebsocketClosedError("WebSocket closed during authentication", close_code=ws.close_code) from exc
 
     async def send_connection_lost_event(self) -> None:
         """Send a connection lost event to the event bus, once per connection that announced itself.

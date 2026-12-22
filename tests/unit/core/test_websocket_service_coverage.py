@@ -16,7 +16,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
-from aiohttp import WSMsgType
+from aiohttp import WSMessageTypeError, WSMsgType
 from aiohttp.client_exceptions import ClientConnectorError
 
 import hassette.core.websocket_io as websocket_io_module
@@ -576,6 +576,17 @@ class TestAuthenticateUnexpectedResponse:
         websocket_service._ws = fake_ws
 
         with pytest.raises(RuntimeError, match="Unexpected authentication response"):
+            await websocket_service.authenticate()
+
+    async def test_non_text_frame_on_an_open_socket_is_not_reported_as_a_close(
+        self, websocket_service: WebsocketService
+    ) -> None:
+        """A binary frame during auth is a protocol surprise, so WSMessageTypeError propagates unchanged."""
+        fake_ws = build_fake_ws()
+        fake_ws.receive_json = AsyncMock(side_effect=WSMessageTypeError("binary frame"))
+        websocket_service._ws = fake_ws
+
+        with pytest.raises(WSMessageTypeError):
             await websocket_service.authenticate()
 
 

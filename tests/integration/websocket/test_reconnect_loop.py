@@ -14,7 +14,7 @@ Complements test_reconnect.py (partial_cleanup and the connection-lost event).
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Literal
 
 import aiohttp
 import pytest
@@ -223,6 +223,28 @@ async def test_handshake_401_retries_at_slow_pace(
         assert {plan.disposition for plan in plans} == {Disposition.SLOW}
         assert {plan.delay for plan in plans} == {SLOW_TEST_DELAY_SECONDS}
         assert not task.done()
+
+
+@pytest.mark.usefixtures("fast_reconnect")
+@pytest.mark.parametrize("handshake_message", ["auth_required", "auth_ok"])
+async def test_close_during_auth_is_a_lost_connection_not_an_unexpected_error(
+    websocket_service: WebsocketService,
+    fake_ha: FakeHomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    handshake_message: Literal["auth_required", "auth_ok"],
+) -> None:
+    """A socket closed at either handshake read retries Fast, keeps its close code, and logs no traceback."""
+    fake_ha.close_instead_of = handshake_message
+    plans = record_plans(websocket_service)
+
+    async with serving(websocket_service, fake_ha):
+        await wait_for(lambda: len(plans) >= 1, timeout=WAIT_SECONDS, desc="close during auth handled")
+        fake_ha.close_instead_of = None
+        await wait_connected(websocket_service)
+
+    assert plans[0].disposition is Disposition.FAST
+    assert "close code 1001" in plans[0].cause
+    assert "Unexpected error" not in caplog.text
 
 
 @pytest.mark.usefixtures("fast_reconnect")

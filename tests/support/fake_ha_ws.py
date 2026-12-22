@@ -10,7 +10,7 @@ the loop made. Runs on the test's own event loop via ``aiohttp.test_utils.TestSe
 stopped HA container; ``start()`` brings it back on the same port.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from aiohttp import WSCloseCode, web
 from aiohttp.test_utils import TestServer
@@ -30,6 +30,8 @@ class FakeHomeAssistant:
         self.handshake_status: int | None = None
         """When set, answer the upgrade request with this HTTP status instead of a WebSocket."""
         self.auth_valid = True
+        self.close_instead_of: Literal["auth_required", "auth_ok"] | None = None
+        """When set, close the socket with 1001 at the point where this handshake message would be sent."""
         self.core_states: list[str] = ["RUNNING"]
         """States returned by successive ``get_config`` calls on one connection; the last repeats."""
         self.get_states_payload: list[dict[str, Any]] = []
@@ -87,12 +89,18 @@ class FakeHomeAssistant:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         self.connections += 1
+        if self.close_instead_of == "auth_required":
+            await ws.close(code=WSCloseCode.GOING_AWAY)
+            return ws
         await ws.send_json({"type": "auth_required", "ha_version": "2026.10.0"})
         msg = await ws.receive_json()
         self.auth_attempts += 1
         if msg.get("type") != "auth" or not self.auth_valid:
             await ws.send_json({"type": "auth_invalid", "message": "Invalid access token or password"})
             await ws.close()
+            return ws
+        if self.close_instead_of == "auth_ok":
+            await ws.close(code=WSCloseCode.GOING_AWAY)
             return ws
         await ws.send_json({"type": "auth_ok", "ha_version": "2026.10.0"})
 
