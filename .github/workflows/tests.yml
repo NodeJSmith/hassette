@@ -17,7 +17,8 @@ permissions:
 env:
     # The one Python version backend coverage is measured on, and the one combine-and-report must
     # parse the source with: versions disagree on which lines are statements (3.12 counts a
-    # bare class annotation, 3.14 doesn't), so reporting on another version shows false misses. Must be one of the test and system matrix versions.
+    # bare class annotation, 3.14 doesn't), so reporting on another version shows false misses.
+    # Must be one of the test and system matrix versions.
     COVERAGE_PYTHON: "3.14"
 
 jobs:
