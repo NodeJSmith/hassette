@@ -19,15 +19,15 @@ Advancing the clock fires the jobs that come due and waits for them to finish:
 
 ## Choosing the start time
 
-The clock starts at the current wall time unless the harness gets `start=`. The start time is in effect before `on_initialize` runs, so jobs the app schedules at startup are scheduled against it. `timezone=` sets the zone the app runs in (`HassetteConfig.timezone`); it defaults to the system timezone.
+The clock starts at the current wall time unless the harness gets `start_time=`. The start time is in effect before `on_initialize` runs, so jobs the app schedules at startup are scheduled against it. `timezone=` sets the zone the app runs in (`HassetteConfig.timezone`); it defaults to the system timezone.
 
 ```python
 --8<-- "pages/testing/snippets/testing_start_time.py"
 ```
 
-Fire times round to the whole second, so use whole-second `start` values and advances when a test counts on exact delays: `run_in(job, 1)` from a start at `x.6` seconds fires at `x+2`, past a one-second advance.
+Fire times round to the whole second, so use whole-second `start_time` values and advances when a test counts on exact delays: `run_in(job, 1)` from a start at `x.6` seconds fires at `x+2`, past a one-second advance.
 
-Set `timezone=` whenever a test depends on local wall-clock times, such as `run_once(at="07:00")` or `run_daily`. Those resolve in the harness timezone, not in the zone of the `start` value.
+Set `timezone=` whenever a test depends on local wall-clock times, such as `run_once(at="07:00")` or `run_daily`. Those resolve in the harness timezone, not in the zone of the `start_time` value.
 
 ## `advance_time(*, seconds, minutes, hours)`
 
@@ -68,7 +68,7 @@ Earlier releases froze the clock with `freeze_time`, moved it with a synchronous
 
 | Before | After |
 |---|---|
-| `harness.freeze_time(t)` right after entering, to pick the start | `AppTestHarness(..., start=t)` |
+| `harness.freeze_time(t)` right after entering, to pick the start | `AppTestHarness(..., start_time=t)` |
 | `harness.freeze_time(t)` later in the test | `await harness.set_time(t)` |
 | `harness.advance_time(...)` then `await harness.trigger_due_jobs()` | `await harness.advance_time(...)`, which returns the count |
 | `await harness.trigger_due_jobs()` alone | `await harness.advance_time()` |
@@ -76,7 +76,7 @@ Earlier releases froze the clock with `freeze_time`, moved it with a synchronous
 
 A call to `advance_time` that is missing its `await` does nothing and only warns (`RuntimeWarning: coroutine ... was never awaited`). To find them, run `grep -rn "advance_time(" tests | grep -v await`, then run the suite once with `-W error::RuntimeWarning`.
 
-A test that passed a `ZonedDateTime` in a particular zone to `freeze_time` and relies on local times like `run_daily(at="07:00")` also needs `timezone=` set to that zone, since `start` and `set_time` keep the instant but not the zone.
+A test that passed a `ZonedDateTime` in a particular zone to `freeze_time` and relies on local times like `run_daily(at="07:00")` also needs `timezone=` set to that zone, since `start_time` and `set_time` keep the instant but not the zone.
 
 Reading `time_since_last_change`, `time_since_last_update` or `time_since_last_report` on a state built outside a harness (for example with `make_typed_state`) now raises `HassetteNotInitializedError`. Run such tests inside an `AppTestHarness`, or compute the difference from a fixed time.
 

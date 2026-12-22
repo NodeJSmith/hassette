@@ -7,6 +7,6 @@ AppTestHarness(
     config={"instance_name": "my_app"},
     tmp_path=None,  # Optional: Path | None
     store=None,  # Optional: values written to the app's store before it starts
-    start=None,  # Optional: virtual clock start (Instant | ZonedDateTime)
+    start_time=None,  # Optional: virtual clock start (Instant | ZonedDateTime)
     timezone=None,  # Optional: IANA zone name the app runs in
 )

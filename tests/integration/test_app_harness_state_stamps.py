@@ -46,7 +46,7 @@ async def test_simulated_change_stamps_stay_utc_across_a_backward_dst_change():
     """Stamps are UTC, as Home Assistant sends them, whatever the clock's zone, including across a fall-back."""
     before_fall_back = Instant.from_utc(2026, 11, 1, 5, 59, 59)
     async with AppTestHarness(
-        StampApp, config={"instance_name": "sensor_app"}, start=before_fall_back, timezone="America/New_York"
+        StampApp, config={"instance_name": "sensor_app"}, start_time=before_fall_back, timezone="America/New_York"
     ) as harness:
         await harness.simulate_state_change("sensor.test", old_value="1", new_value="2")
         await harness.set_time(Instant.from_utc(2026, 11, 1, 6, 0, 2).to_tz("America/New_York"))
@@ -98,7 +98,7 @@ async def test_second_set_state_for_one_entity_reads_its_new_value():
 async def test_set_state_stamps_the_harness_clock_time():
     """A seeded state looks like one Home Assistant sent at the harness clock's time, not at the epoch."""
     start = Instant.from_utc(2026, 3, 1, 12, 0, 0)
-    async with AppTestHarness(StampApp, config={"instance_name": "sensor_app"}, start=start) as harness:
+    async with AppTestHarness(StampApp, config={"instance_name": "sensor_app"}, start_time=start) as harness:
         await harness.set_state("sensor.test", "1")
 
         stored = harness.require_harness().state_proxy.states["sensor.test"]

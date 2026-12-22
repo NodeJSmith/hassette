@@ -211,7 +211,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             harness.api_recorder  # RecordingApi — records calls your app makes
             harness.states   # StateManager
 
-    Time: the app runs on a virtual clock frozen at ``start`` (default: the current wall time). It moves only
+    Time: the app runs on a virtual clock frozen at ``start_time`` (default: the current wall time). It moves only
     when the test calls ``advance_time`` or ``set_time``, which fire the scheduled jobs that come due.
 
     Failures: the harness collects every failure the app's code causes for its whole life (a handler, job,
@@ -236,7 +236,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         *,
         tmp_path: Path | None = None,
         store: Mapping[str, Any] | None = None,
-        start: Instant | ZonedDateTime | None = None,
+        start_time: Instant | ZonedDateTime | None = None,
         timezone: str | None = None,
     ) -> None:
         """Store args. No resource allocation.
@@ -251,7 +251,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 reads them. Each is written through ``set()`` with no TTL (the app's
                 ``default_store_ttl`` applies) and reads back as JSON, as in production. Read the
                 store during the test through ``harness.app.store``.
-            start: The harness clock's start time, in effect before ``on_initialize`` runs, so jobs the app
+            start_time: The harness clock's start time, in effect before ``on_initialize`` runs, so jobs the app
                 schedules at startup see it. Defaults to the current wall time. The clock stays frozen there
                 until the test calls ``advance_time`` or ``set_time``.
             timezone: IANA timezone for the instance (``HassetteConfig.timezone``): the zone ``now()`` reports
@@ -261,7 +261,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self._config_dict = dict(config)
         self._tmp_path = tmp_path
         self._store_seed = dict(store or {})
-        self._start = start
+        self._start_time = start_time
         self._timezone = timezone
 
         # Set during __aenter__
@@ -284,7 +284,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
     async def _setup(self, scope: "AppTestScope") -> None:
         """Execute all setup steps, registering teardown callbacks as we go."""
-        harness = await start_harness(scope, tmp_path=self._tmp_path, start=self._start, timezone=self._timezone)
+        harness = await start_harness(
+            scope, tmp_path=self._tmp_path, start_time=self._start_time, timezone=self._timezone
+        )
         self._harness = harness
         app = await construct_app(
             harness, self._app_cls, self._config_dict, store=self._store_seed, api_cls=RecordingApi
@@ -543,7 +545,7 @@ async def start_harness(
     scope: AppTestScope,
     *,
     tmp_path: Path | None,
-    start: Instant | ZonedDateTime | None,
+    start_time: Instant | ZonedDateTime | None,
     timezone: str | None,
 ) -> HassetteHarness:
     """Start a ``HassetteHarness`` on a ``ManualClock`` for an app under test, its teardown on ``scope``.
@@ -565,7 +567,7 @@ async def start_harness(
     )
     harness = HassetteHarness(
         hassette_config,
-        clock=ManualClock(start, tz=hassette_config.timezone),
+        clock=ManualClock(start_time, tz=hassette_config.timezone),
         failure_sink=scope.sink,
     )
     # A start that fails partway unwinds itself, so stop() is registered only once the harness is running.

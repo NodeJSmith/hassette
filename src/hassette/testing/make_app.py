@@ -44,7 +44,7 @@ async def make_app(
     *,
     tmp_path: Path | None = None,
     store: Mapping[str, Any] | None = None,
-    start: Instant | ZonedDateTime | None = None,
+    start_time: Instant | ZonedDateTime | None = None,
     timezone: str | None = None,
 ) -> AsyncIterator[AppType]:
     """Build an instance of ``app_cls`` for a unit test, without running its lifecycle.
@@ -57,7 +57,7 @@ async def make_app(
 
     Real, not doubled: ``app.logger`` (assert with pytest's ``caplog``), ``app.store`` (a real store on disk,
     open for the block), and ``app.task_bucket`` (``spawn`` and ``run_in_thread`` run their work). ``app.now()``
-    reads a clock frozen at ``start``.
+    reads a clock frozen at ``start_time``.
 
     ``on_initialize`` never runs on its own and nothing is started. Don't call the app's ``start`` or ``shutdown``:
     they act on the app's real, unstarted children, not the doubles. Call ``on_initialize`` or ``on_shutdown``
@@ -79,7 +79,7 @@ async def make_app(
             ``self.hassette.config.data_dir``. The caller owns it. Defaults to a temp directory removed when the
             block exits.
         store: Values written into the app's store before the block runs, read back as JSON, as in production.
-        start: The instant ``app.now()`` returns. Defaults to the current wall time.
+        start_time: The instant ``app.now()`` returns. Defaults to the current wall time.
         timezone: IANA timezone for the instance. Defaults to the system timezone.
 
     Yields:
@@ -90,7 +90,9 @@ async def make_app(
     """
     scope = AppTestScope("make_app")
     try:
-        app = await build_app(scope, app_cls, config, tmp_path=tmp_path, store=store, start=start, timezone=timezone)
+        app = await build_app(
+            scope, app_cls, config, tmp_path=tmp_path, store=store, start_time=start_time, timezone=timezone
+        )
     except BaseException as exc:
         await scope.unwind(exc)
         raise
@@ -109,11 +111,11 @@ async def build_app(
     *,
     tmp_path: Path | None,
     store: Mapping[str, Any] | None,
-    start: Instant | ZonedDateTime | None,
+    start_time: Instant | ZonedDateTime | None,
     timezone: str | None,
 ) -> AppType:
     """Start the root, build the app on it, open its store and swap in the doubles; teardown goes on ``scope``."""
-    harness = await start_harness(scope, tmp_path=tmp_path, start=start, timezone=timezone)
+    harness = await start_harness(scope, tmp_path=tmp_path, start_time=start_time, timezone=timezone)
 
     app = await construct_app(harness, app_cls, config, store=store)
     await app.store.initialize()

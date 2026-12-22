@@ -575,7 +575,7 @@ The harness starts, runs and stops an app with the same code Hassette runs in pr
 | `config` | `Mapping[str, Any]` | Config values validated against the app's [AppConfig][hassette.app.app_config.AppConfig]. Must set `instance_name`. |
 | `tmp_path` | `Path \| None` | Directory for Hassette data. Auto-created and cleaned up if omitted. |
 | `store` | `Mapping[str, Any] \| None` | Values written to the app's store before the app starts. See [Seeding the App Store](#seeding-the-app-store). |
-| `start` | `Instant \| ZonedDateTime \| None` | The virtual clock's starting time. Defaults to the current wall time, truncated to the second. See [Choosing the start time](time-control.md#choosing-the-start-time). |
+| `start_time` | `Instant \| ZonedDateTime \| None` | The virtual clock's starting time. Defaults to the current wall time, truncated to the second. See [Choosing the start time](time-control.md#choosing-the-start-time). |
 | `timezone` | `str \| None` | IANA zone the app runs in (`HassetteConfig.timezone`). Defaults to the system timezone. |
 
 ### Properties

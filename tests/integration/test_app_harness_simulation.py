@@ -1,4 +1,4 @@
-"""Integration tests for harness time control: ``start=``, ``advance_time`` and ``set_time``.
+"""Integration tests for harness time control: ``start_time=``, ``advance_time`` and ``set_time``.
 
 Every harness runs on a ``ManualClock``. Advancing steps through each due time and waits until the scheduler
 settles; setting an absolute time jumps there and fires each due job once.
@@ -44,7 +44,9 @@ EveryMinuteApp = make_probe_app(lambda app: app.scheduler.run_every(app.task, se
 
 async def test_start_is_in_effect_before_on_initialize():
     """Jobs registered in on_initialize resolve against the start instant, not wall time."""
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START, timezone=CHICAGO) as harness:
+    async with AppTestHarness(
+        SimTestApp, config={"instance_name": "sim"}, start_time=START, timezone=CHICAGO
+    ) as harness:
         jobs = await harness.require_harness().scheduler_service.get_all_jobs()
         daily = next(j for j in jobs if j.name == "daily")
 
@@ -66,20 +68,24 @@ async def test_default_start_is_frozen_wall_time():
 
 async def test_set_time_converts_to_the_clock_timezone():
     """A ZonedDateTime in another zone names the same instant in the clock's zone."""
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START, timezone=CHICAGO) as harness:
+    async with AppTestHarness(
+        SimTestApp, config={"instance_name": "sim"}, start_time=START, timezone=CHICAGO
+    ) as harness:
         await harness.set_time(ZonedDateTime(2026, 4, 7, 9, 0, tz="Europe/London"))
 
         assert date_utils.now() == ZonedDateTime(2026, 4, 7, 3, 0, tz=CHICAGO)
 
 
 async def test_set_time_backwards_raises():
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START) as harness:
+    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start_time=START) as harness:
         with pytest.raises(ValueError, match="cannot move backwards"):
             await harness.set_time(START.subtract(seconds=1))
 
 
 async def test_set_time_fires_a_due_job_and_returns_the_count():
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START, timezone=CHICAGO) as harness:
+    async with AppTestHarness(
+        SimTestApp, config={"instance_name": "sim"}, start_time=START, timezone=CHICAGO
+    ) as harness:
         count = await harness.set_time(ZonedDateTime(2026, 4, 7, 7, 0, 1, tz=CHICAGO))
 
         assert count == 1
@@ -88,7 +94,7 @@ async def test_set_time_fires_a_due_job_and_returns_the_count():
 
 async def test_set_time_jump_fires_a_repeating_job_once():
     """A jump past many periods fires each due job once, as production does after a stall."""
-    async with AppTestHarness(EveryMinuteApp, config={"instance_name": "tick"}, start=START) as harness:
+    async with AppTestHarness(EveryMinuteApp, config={"instance_name": "tick"}, start_time=START) as harness:
         count = await harness.set_time(START.add(hours=1))
 
         assert count == 1
@@ -97,7 +103,7 @@ async def test_set_time_jump_fires_a_repeating_job_once():
 
 async def test_advance_time_steps_through_each_due_time():
     """Advancing one hour over a 60 s job fires it 60 times: advance_time stops at each due time."""
-    async with AppTestHarness(EveryMinuteApp, config={"instance_name": "tick"}, start=START) as harness:
+    async with AppTestHarness(EveryMinuteApp, config={"instance_name": "tick"}, start_time=START) as harness:
         count = await harness.advance_time(hours=1)
 
         assert count == 60
@@ -106,14 +112,14 @@ async def test_advance_time_steps_through_each_due_time():
 
 
 async def test_advance_time_moves_the_clock_by_hours_and_minutes():
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START) as harness:
+    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start_time=START) as harness:
         await harness.advance_time(hours=1, minutes=30)
 
         assert date_utils.now().to_instant() == START.add(hours=1, minutes=30)
 
 
 async def test_zero_advance_returns_zero_with_nothing_due():
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START) as harness:
+    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start_time=START) as harness:
         assert await harness.advance_time() == 0
 
 
@@ -132,7 +138,7 @@ async def test_advance_waits_for_chained_work_due_now():
         async def second(self) -> None:
             self.ran.append("second")
 
-    async with AppTestHarness(ChainApp, config={"instance_name": "chain"}, start=START) as harness:
+    async with AppTestHarness(ChainApp, config={"instance_name": "chain"}, start_time=START) as harness:
         count = await harness.advance_time(seconds=10)
 
         assert harness.app.ran == ["first", "second"]
@@ -144,7 +150,7 @@ async def test_firing_count_is_consistent_when_another_job_registers():
 
     Registering a second job kicks serve(); the due job it then fires must still be counted.
     """
-    async with AppTestHarness(DueInAMinuteApp, config={"instance_name": "probe"}, start=START) as harness:
+    async with AppTestHarness(DueInAMinuteApp, config={"instance_name": "probe"}, start_time=START) as harness:
         harness.app.scheduler.run_in(harness.app.task, 3600, name="other")
         count = await harness.advance_time(seconds=120)
 
@@ -161,21 +167,21 @@ async def test_firing_count_is_consistent_when_another_job_registers():
     ],
 )
 async def test_advance_time_rejects_non_finite_values(field: str, value: float):
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START) as harness:
+    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start_time=START) as harness:
         with pytest.raises(ValueError, match=rf"{field} must be finite"):
             await harness.advance_time(**{field: value})
 
 
 async def test_advance_time_rejects_negative_total_duration():
     """advance_time is forward-only even when multiple units are combined."""
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START) as harness:
+    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start_time=START) as harness:
         with pytest.raises(ValueError, match="total duration must be non-negative"):
             await harness.advance_time(minutes=1, seconds=-61)
 
 
 async def test_advance_time_rejects_overflowed_total_duration():
     """Individually finite units cannot overflow into an infinite total delta."""
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START) as harness:
+    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start_time=START) as harness:
         with pytest.raises(ValueError, match="total duration must be finite"):
             await harness.advance_time(hours=1e308)
 
@@ -193,7 +199,7 @@ async def test_a_job_due_only_on_the_wall_clock_does_not_run_during_teardown():
             ran.append("verify")
 
     past = Instant.from_utc(2026, 1, 1, 12, 0)
-    async with AppTestHarness(PendingJobApp, config={"instance_name": "pending_job"}, start=past) as harness:
+    async with AppTestHarness(PendingJobApp, config={"instance_name": "pending_job"}, start_time=past) as harness:
         # Due 90 s after the start, which is long past on the wall clock.
         harness.app.scheduler.run_in(harness.app.verify, 90, name="verify")
 
@@ -203,7 +209,7 @@ async def test_a_job_due_only_on_the_wall_clock_does_not_run_during_teardown():
 
 async def test_now_raises_after_the_harness_exits():
     """Outside any instance, the current time has no owner."""
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START):
+    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start_time=START):
         pass
 
     with pytest.raises(HassetteNotInitializedError):
@@ -213,7 +219,9 @@ async def test_now_raises_after_the_harness_exits():
 async def test_once_resolves_against_the_registration_time():
     """A Once built outside any instance resolves its day when the job is scheduled, not when built."""
     trigger = Once(at="05:00")
-    async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}, start=START, timezone=CHICAGO) as harness:
+    async with AppTestHarness(
+        SimTestApp, config={"instance_name": "sim"}, start_time=START, timezone=CHICAGO
+    ) as harness:
         job = harness.app.scheduler.schedule(harness.app.daily_task, trigger, name="once")
 
         # START is 01:00 in Chicago, so 05:00 is later the same day.
@@ -250,7 +258,7 @@ def iso(moments: list[ZonedDateTime]) -> list[str]:
 async def test_advance_across_spring_forward_fires_a_gap_time_once_after_the_gap():
     """A daily 02:30 job on the spring-forward day fires once, at 03:30 CDT, as the trigger resolves it."""
     async with AppTestHarness(
-        DailyInTheGapApp, config={"instance_name": "gap"}, start=SPRING_FORWARD_START, timezone=CHICAGO
+        DailyInTheGapApp, config={"instance_name": "gap"}, start_time=SPRING_FORWARD_START, timezone=CHICAGO
     ) as harness:
         await harness.advance_time(hours=3)
 
@@ -260,7 +268,7 @@ async def test_advance_across_spring_forward_fires_a_gap_time_once_after_the_gap
 async def test_advance_the_day_after_spring_forward_returns_to_the_normal_wall_time():
     """Rescheduling from the shifted fire lands on 02:30 CDT the next day, not 03:30."""
     async with AppTestHarness(
-        DailyInTheGapApp, config={"instance_name": "gap"}, start=SPRING_FORWARD_START, timezone=CHICAGO
+        DailyInTheGapApp, config={"instance_name": "gap"}, start_time=SPRING_FORWARD_START, timezone=CHICAGO
     ) as harness:
         await harness.advance_time(hours=3)
         await harness.advance_time(hours=24)
@@ -274,7 +282,7 @@ async def test_advance_the_day_after_spring_forward_returns_to_the_normal_wall_t
 async def test_advance_across_fall_back_fires_a_fold_time_once_after_the_transition():
     """A daily 01:30 job on the fall-back day fires once, at the post-transition 01:30 CST, not once per 01:30."""
     async with AppTestHarness(
-        DailyInTheFoldApp, config={"instance_name": "fold"}, start=FALL_BACK_START, timezone=CHICAGO
+        DailyInTheFoldApp, config={"instance_name": "fold"}, start_time=FALL_BACK_START, timezone=CHICAGO
     ) as harness:
         await harness.advance_time(hours=4)
 
@@ -284,7 +292,7 @@ async def test_advance_across_fall_back_fires_a_fold_time_once_after_the_transit
 async def test_advance_across_fall_back_fires_an_interval_job_once_per_elapsed_hour():
     """The repeated 01:00 wall-clock hour neither adds nor drops an hourly fire."""
     async with AppTestHarness(
-        HourlyApp, config={"instance_name": "hourly"}, start=FALL_BACK_START, timezone=CHICAGO
+        HourlyApp, config={"instance_name": "hourly"}, start_time=FALL_BACK_START, timezone=CHICAGO
     ) as harness:
         await harness.advance_time(hours=4)
 
@@ -299,7 +307,7 @@ async def test_advance_across_fall_back_fires_an_interval_job_once_per_elapsed_h
 async def test_set_time_past_the_spring_forward_gap_fires_a_due_gap_time_job_once():
     """Jumping past the gap fires the 02:30 job once and reschedules it to 02:30 CDT the next day."""
     async with AppTestHarness(
-        DailyInTheGapApp, config={"instance_name": "gap"}, start=SPRING_FORWARD_START, timezone=CHICAGO
+        DailyInTheGapApp, config={"instance_name": "gap"}, start_time=SPRING_FORWARD_START, timezone=CHICAGO
     ) as harness:
         count = await harness.set_time(ZonedDateTime(2026, 3, 8, 4, 0, tz=CHICAGO))
 

@@ -152,7 +152,7 @@ class TimeControlMixin:
         Unlike ``advance_time``, a repeating job fires once however many periods the jump crosses, as it
         would after a real stall or clock jump. A ``ZonedDateTime`` is converted to the clock's timezone,
         which comes from the harness config's ``timezone``. To start the app at a chosen time, pass
-        ``AppTestHarness(start=...)`` instead.
+        ``AppTestHarness(start_time=...)`` instead.
 
         Args:
             instant: The time to jump to.

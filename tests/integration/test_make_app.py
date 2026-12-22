@@ -324,7 +324,7 @@ async def test_a_block_where_nothing_goes_wrong_logs_no_warning(
 
 
 async def test_clock_is_frozen_at_start() -> None:
-    async with make_app(LightsApp, CONFIG, start=START, timezone="UTC") as app:
+    async with make_app(LightsApp, CONFIG, start_time=START, timezone="UTC") as app:
         first = app.now()
         await asyncio.sleep(0.01)
         assert app.now() == first
@@ -332,7 +332,7 @@ async def test_clock_is_frozen_at_start() -> None:
 
 
 async def test_date_utils_reads_the_frozen_clock_inside_the_block() -> None:
-    async with make_app(LightsApp, CONFIG, start=START, timezone="UTC"):
+    async with make_app(LightsApp, CONFIG, start_time=START, timezone="UTC"):
         assert date_utils.now().to_instant() == START
 
 
