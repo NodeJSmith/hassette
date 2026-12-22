@@ -11,18 +11,20 @@ import pytest
 from hassette.core.database_service import DatabaseService
 
 from ._fixtures_retention import (
-    SOURCE_TIER_APP,
     SOURCE_TIER_FRAMEWORK,
     count_rows,
     db,
     db_service_writer,
     insert_blocking_event,
+    insert_one_row_per_tier,
     insert_tiered_execution,
+    insert_tiered_executions,
     make_failing_execute,
     make_log_record_row,
     mock_hassette_for_db,
     retention_service,
     run_size_failsafe,
+    set_failsafe_caps,
 )
 
 __all__ = ["db", "db_service_writer", "mock_hassette_for_db", "retention_service"]  # re-exposed as fixtures
@@ -49,15 +51,13 @@ class TestSizeFailsafeFailureIsolation:
         fix (see ``test_stale_row_probe_failure_isolated_to_target``) but was itself initially
         left unguarded, reproducing the exact bug class this PR exists to fix.
         """
-        retention_service.hassette.config.database.size_failsafe_max_iterations = 2
-        retention_service.hassette.config.database.size_failsafe_delete_batch = 2
+        set_failsafe_caps(retention_service)
 
         now = time.time()
         # Framework tier: far more rows than the 2-iteration * 2-row cap (4) can ever drain —
         # every iteration deletes a full batch, so the loop runs to completion and reaches the
         # probe instead of breaking early via group_deleted == 0.
-        for i in range(20):
-            await insert_tiered_execution(db, now - i, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [now - i for i in range(20)], SOURCE_TIER_FRAMEWORK)
         # A lower-priority tier the run can still reach after the framework tier's probe fails.
         await insert_blocking_event(db, now - 1)
         await db.commit()
@@ -98,8 +98,7 @@ class TestSizeFailsafeFailureIsolation:
         drop to 0, not stay at 1. Run 3 fully exhausts again — the counter must read 1 (a fresh
         streak), not 2 (as if run 2's interruption never happened).
         """
-        retention_service.hassette.config.database.size_failsafe_max_iterations = 2
-        retention_service.hassette.config.database.size_failsafe_delete_batch = 2
+        set_failsafe_caps(retention_service)
 
         now = time.time()
         # Every run below goes through run_size_failsafe's always-over-limit size mock, so every
@@ -119,8 +118,7 @@ class TestSizeFailsafeFailureIsolation:
         # Run 2: a framework backlog far larger than the 2-iteration * 2-row cap (4) can ever
         # drain — the tier hits its iteration cap, the stale-row probe finds rows remain, and the
         # cycle stops early instead of advancing. This is the capped path, not a genuine drain.
-        for i in range(20):
-            await insert_tiered_execution(db, now - i, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [now - i for i in range(20)], SOURCE_TIER_FRAMEWORK)
         await db.commit()
 
         await run_size_failsafe(retention_service, mock_hassette_for_db)
@@ -151,9 +149,7 @@ class TestSizeFailsafeFailureIsolation:
         ``TestRetentionCleanup.test_per_target_failure_isolation``.
         """
         now = time.time()
-        await insert_tiered_execution(db, now - 10, SOURCE_TIER_FRAMEWORK)
-        await insert_blocking_event(db, now - 10)
-        await insert_tiered_execution(db, now - 10, SOURCE_TIER_APP)
+        await insert_one_row_per_tier(db, now - 10)
         await db.commit()
 
         original_execute = db.execute

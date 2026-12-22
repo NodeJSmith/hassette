@@ -1,8 +1,8 @@
 """Retention-cleanup fixtures for tests/unit/core/: an in-memory telemetry DB and a real
 ``DatabaseService`` wired to it.
 
-Also holds the shared size-failsafe arrange/act helpers (``run_size_failsafe``) and the
-``count_rows`` assertion helper.
+Also holds the shared arrange/act helpers for retention and size-failsafe tests (row seeding, per-cycle
+caps, and ``run_size_failsafe`` / ``run_retention_cleanup``) and the ``count_rows`` assertion helper.
 
 Not re-exported from ``conftest.py`` -- a directory-wide ``db`` fixture name would shadow too
 easily. Consumers import directly from this module instead: ``test_log_records_retention.py``,
@@ -13,7 +13,7 @@ easily. Consumers import directly from this module instead: ``test_log_records_r
 
 import logging
 import sqlite3
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -90,6 +90,37 @@ async def insert_tiered_execution(db: aiosqlite.Connection, timestamp: float, so
         "INSERT INTO executions (kind, listener_id, execution_start_ts, source_tier) VALUES ('handler', 1, ?, ?)",
         (timestamp, source_tier),
     )
+
+
+async def insert_tiered_executions(db: aiosqlite.Connection, timestamps: Iterable[float], source_tier: str) -> None:
+    """Insert one ``insert_tiered_execution()`` row per timestamp, in order."""
+    for timestamp in timestamps:
+        await insert_tiered_execution(db, timestamp, source_tier)
+
+
+async def insert_one_row_per_tier(db: aiosqlite.Connection, timestamp: float) -> None:
+    """Insert one framework execution, one blocking event and one app execution, without committing."""
+    await insert_tiered_execution(db, timestamp, SOURCE_TIER_FRAMEWORK)
+    await insert_blocking_event(db, timestamp)
+    await insert_tiered_execution(db, timestamp, SOURCE_TIER_APP)
+
+
+def set_failsafe_caps(retention_service: DatabaseService, *, max_iterations: int = 2, delete_batch: int = 2) -> None:
+    """Shrink the size failsafe's per-run iteration budget and delete batch so a few rows exercise them."""
+    retention_service.hassette.config.database.size_failsafe_max_iterations = max_iterations
+    retention_service.hassette.config.database.size_failsafe_delete_batch = delete_batch
+
+
+def set_retention_caps(retention_service: DatabaseService, *, delete_batch: int = 2, max_batches: int = 3) -> None:
+    """Shrink retention cleanup's delete batch and per-target batch cap so a few rows exercise them."""
+    retention_service.hassette.config.database.retention_delete_batch = delete_batch
+    retention_service.hassette.config.database.retention_max_batches_per_target = max_batches
+
+
+async def run_retention_cleanup(retention_service: DatabaseService, caplog: pytest.LogCaptureFixture) -> None:
+    """Run one retention-cleanup cycle, capturing its INFO-and-above logs in ``caplog``."""
+    with caplog.at_level(logging.INFO):
+        await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
 
 
 def make_failing_execute(

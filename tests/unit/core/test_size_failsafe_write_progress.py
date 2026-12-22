@@ -16,9 +16,11 @@ from ._fixtures_retention import (
     count_rows,
     db,
     insert_tiered_execution,
+    insert_tiered_executions,
     mock_hassette_for_db,
     retention_service,
     run_size_failsafe,
+    set_failsafe_caps,
 )
 
 __all__ = ["db", "mock_hassette_for_db", "retention_service"]  # re-exposed as fixtures
@@ -31,12 +33,10 @@ async def test_size_failsafe_advances_write_progress_once_per_successful_delete(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Every DELETE that executes advances the counter by exactly one; a DELETE that raises does not."""
-    retention_service.hassette.config.database.size_failsafe_delete_batch = 2
-    retention_service.hassette.config.database.size_failsafe_max_iterations = 10
+    set_failsafe_caps(retention_service, max_iterations=10)
     now = time.time()
     await insert_tiered_execution(db, now - 10, SOURCE_TIER_FRAMEWORK)
-    for i in range(5):
-        await insert_tiered_execution(db, now - i, SOURCE_TIER_APP)
+    await insert_tiered_executions(db, [now - i for i in range(5)], SOURCE_TIER_APP)
     await db.commit()
 
     original_execute = db.execute

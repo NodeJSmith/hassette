@@ -3,7 +3,7 @@
 # house-lint: ignore-file[HSL104] - the Scheduler class repeats the Bus class's test shapes by design
 
 import asyncio
-from typing import cast
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -17,21 +17,38 @@ from .conftest import drain_spawned_tasks, make_execute_job_cmd, make_executor, 
 pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
 
 
+async def errors_seen_by_listener_handler(side_effect: Any) -> list[BusErrorContext]:
+    """Run one listener handler with a per-registration error handler; return the contexts it received."""
+    executor = make_executor()
+    received: list[BusErrorContext] = []
+
+    async def error_handler(ctx: BusErrorContext) -> None:
+        received.append(ctx)
+
+    listener = make_mock_cmd_listener(side_effect=side_effect, error_handler=error_handler)
+    await executor.execute_handler(make_invoke_handler_cmd(listener=listener))
+    await drain_spawned_tasks()
+    return received
+
+
+async def errors_seen_by_job_handler(side_effect: Any) -> list[SchedulerErrorContext]:
+    """Run one job with a per-job error handler; return the contexts it received."""
+    executor = make_executor()
+    received: list[SchedulerErrorContext] = []
+
+    async def error_handler(ctx: SchedulerErrorContext) -> None:
+        received.append(ctx)
+
+    cmd = make_execute_job_cmd(side_effect=side_effect, job_error_handler=error_handler)
+    await executor.execute_job(cmd)
+    await drain_spawned_tasks()
+    return received
+
+
 class TestBusErrorHandlerInvocation:
     async def test_error_handler_invoked_on_exception(self) -> None:
         """When handler raises, error handler is called with a BusErrorContext."""
-        executor = make_executor()
-        received_ctx: list[BusErrorContext] = []
-
-        async def error_handler(ctx: BusErrorContext) -> None:
-            received_ctx.append(ctx)
-
-        listener = make_mock_cmd_listener(error_handler=error_handler)
-        listener.invoker.invoke = AsyncMock(side_effect=RuntimeError("boom"))
-        cmd = make_invoke_handler_cmd(listener=listener)
-
-        await executor.execute_handler(cmd)
-        await drain_spawned_tasks()
+        received_ctx = await errors_seen_by_listener_handler(RuntimeError("boom"))
 
         assert len(received_ctx) == 1
         ctx = received_ctx[0]
@@ -68,20 +85,7 @@ class TestBusErrorHandlerInvocation:
 
     async def test_error_handler_not_invoked_on_success(self) -> None:
         """No error handler call when handler completes successfully."""
-        executor = make_executor()
-        called = []
-
-        async def error_handler(ctx: BusErrorContext) -> None:
-            called.append(ctx)
-
-        listener = make_mock_cmd_listener(error_handler=error_handler)
-        listener.invoker.invoke = AsyncMock(return_value=None)
-        cmd = make_invoke_handler_cmd(listener=listener)
-
-        await executor.execute_handler(cmd)
-        await drain_spawned_tasks()
-
-        assert called == []
+        assert await errors_seen_by_listener_handler(None) == []
 
     async def test_error_handler_not_invoked_on_cancelled(self) -> None:
         """CancelledError does not invoke the error handler (re-raised from _execute)."""
@@ -103,18 +107,7 @@ class TestBusErrorHandlerInvocation:
 
     async def test_error_handler_invoked_on_timeout(self) -> None:
         """TimeoutError invokes the error handler (result.exc is populated)."""
-        executor = make_executor()
-        called = []
-
-        async def error_handler(ctx: BusErrorContext) -> None:
-            called.append(ctx)
-
-        listener = make_mock_cmd_listener(error_handler=error_handler)
-        listener.invoker.invoke = AsyncMock(side_effect=TimeoutError("timed out"))
-        cmd = make_invoke_handler_cmd(listener=listener)
-
-        await executor.execute_handler(cmd)
-        await drain_spawned_tasks()
+        called = await errors_seen_by_listener_handler(TimeoutError("timed out"))
 
         assert len(called) == 1
         assert isinstance(called[0].exception, TimeoutError)
@@ -307,17 +300,7 @@ class TestBusErrorHandlerInvocation:
 class TestSchedulerErrorHandlerInvocation:
     async def test_error_handler_invoked_on_exception(self) -> None:
         """When job raises, error handler is called with a SchedulerErrorContext."""
-        executor = make_executor()
-        received_ctx: list[SchedulerErrorContext] = []
-
-        async def error_handler(ctx: SchedulerErrorContext) -> None:
-            received_ctx.append(ctx)
-
-        cmd = make_execute_job_cmd(job_error_handler=error_handler)
-        cmd.callable = AsyncMock(side_effect=RuntimeError("job boom"))
-
-        await executor.execute_job(cmd)
-        await drain_spawned_tasks()
+        received_ctx = await errors_seen_by_job_handler(RuntimeError("job boom"))
 
         assert len(received_ctx) == 1
         ctx = received_ctx[0]
@@ -354,19 +337,7 @@ class TestSchedulerErrorHandlerInvocation:
 
     async def test_error_handler_not_invoked_on_success(self) -> None:
         """No error handler call when job succeeds."""
-        executor = make_executor()
-        called = []
-
-        async def error_handler(ctx: SchedulerErrorContext) -> None:
-            called.append(ctx)
-
-        cmd = make_execute_job_cmd(job_error_handler=error_handler)
-        cmd.callable = AsyncMock(return_value=None)
-
-        await executor.execute_job(cmd)
-        await drain_spawned_tasks()
-
-        assert called == []
+        assert await errors_seen_by_job_handler(None) == []
 
     async def test_per_registration_handler_wins_over_app_level(self) -> None:
         """Per-job error_handler takes priority over app_level_error_handler."""

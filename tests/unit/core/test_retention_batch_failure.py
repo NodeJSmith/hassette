@@ -17,9 +17,11 @@ from ._fixtures_retention import (
     count_rows,
     db,
     insert_tiered_execution,
+    insert_tiered_executions,
     make_failing_execute,
     mock_hassette_for_db,
     retention_service,
+    set_retention_caps,
 )
 
 __all__ = ["db", "mock_hassette_for_db", "retention_service"]  # re-exposed as fixtures
@@ -35,12 +37,10 @@ async def seed_and_fail_third_executions_delete(
     With 2-row batches, the framework target's third batch fails after two batches (4 rows) have
     committed. Returns the exception that the patched DELETE raises.
     """
-    retention_service.hassette.config.database.retention_delete_batch = 2
-    retention_service.hassette.config.database.retention_max_batches_per_target = 5
+    set_retention_caps(retention_service, max_batches=5)
 
     now = time.time()
-    for _ in range(6):
-        await insert_tiered_execution(db, now - (5 * SECONDS_PER_DAY), SOURCE_TIER_FRAMEWORK)
+    await insert_tiered_executions(db, [now - (5 * SECONDS_PER_DAY)] * 6, SOURCE_TIER_FRAMEWORK)
     await insert_tiered_execution(db, now - (10 * SECONDS_PER_DAY), SOURCE_TIER_APP)
     await db.commit()
 
@@ -115,11 +115,9 @@ async def test_each_committed_batch_advances_write_progress(
     db: aiosqlite.Connection,
 ) -> None:
     """A multi-batch pass advances the counter once per committed batch, including the short final one."""
-    retention_service.hassette.config.database.retention_delete_batch = 2
-    retention_service.hassette.config.database.retention_max_batches_per_target = 5
+    set_retention_caps(retention_service, max_batches=5)
     now = time.time()
-    for _ in range(5):
-        await insert_tiered_execution(db, now - (5 * SECONDS_PER_DAY), SOURCE_TIER_FRAMEWORK)
+    await insert_tiered_executions(db, [now - (5 * SECONDS_PER_DAY)] * 5, SOURCE_TIER_FRAMEWORK)
     await db.commit()
     before = retention_service.write_queue.progress_count  # pyright: ignore[reportPrivateUsage]
 

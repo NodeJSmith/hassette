@@ -18,11 +18,14 @@ from ._fixtures_retention import (
     db,
     db_service_writer,
     insert_blocking_event,
+    insert_one_row_per_tier,
     insert_tiered_execution,
+    insert_tiered_executions,
     make_log_record_row,
     mock_hassette_for_db,
     retention_service,
     run_size_failsafe,
+    set_failsafe_caps,
 )
 
 __all__ = ["db", "db_service_writer", "mock_hassette_for_db", "retention_service"]  # re-exposed as fixtures
@@ -43,9 +46,7 @@ class TestSizeFailsafeIterationCap:
         the consecutive exhaustion count.
         """
         now = time.time()
-        await insert_tiered_execution(db, now - 10, SOURCE_TIER_FRAMEWORK)
-        await insert_blocking_event(db, now - 10)
-        await insert_tiered_execution(db, now - 10, SOURCE_TIER_APP)
+        await insert_one_row_per_tier(db, now - 10)
         await db.commit()
         await db_service_writer.insert_log_records([make_log_record_row(1, now - 10, "log")])
 
@@ -79,13 +80,11 @@ class TestSizeFailsafeIterationCap:
         advancing to lower-priority tiers — deleting app/log data while the higher-priority
         tier's own backlog remains would defeat the priority ordering the tiers exist for.
         """
-        retention_service.hassette.config.database.size_failsafe_max_iterations = 2
-        retention_service.hassette.config.database.size_failsafe_delete_batch = 2
+        set_failsafe_caps(retention_service)
 
         now = time.time()
         # Framework tier: far more rows than the 2-iteration * 2-row cap (4) can ever drain.
-        for i in range(20):
-            await insert_tiered_execution(db, now - i, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [now - i for i in range(20)], SOURCE_TIER_FRAMEWORK)
         await db.commit()
         await db_service_writer.insert_log_records([make_log_record_row(1, now - 1, "log")])
 
@@ -120,8 +119,7 @@ class TestSizeFailsafeIterationCap:
         Regression test for the original if/capped-elif-incomplete structure, which could only
         ever report one cause and silently dropped the other from the aggregate warning.
         """
-        retention_service.hassette.config.database.size_failsafe_max_iterations = 2
-        retention_service.hassette.config.database.size_failsafe_delete_batch = 2
+        set_failsafe_caps(retention_service)
 
         now = time.time()
         # Framework tier: its DELETE always fails below.
@@ -130,8 +128,7 @@ class TestSizeFailsafeIterationCap:
         # can ever drain, so it hits the iteration cap. Framework's failed attempt and blocking
         # events' empty-tier check both cost nothing against the shared budget, so app still
         # gets the full 2 iterations.
-        for i in range(20):
-            await insert_tiered_execution(db, now - i, SOURCE_TIER_APP)
+        await insert_tiered_executions(db, [now - i for i in range(20)], SOURCE_TIER_APP)
         await db.commit()
 
         original_execute = db.execute
@@ -182,22 +179,19 @@ class TestSizeFailsafeIterationCap:
         of delete batches and drain every tier in one cycle instead of stopping once the
         configured total was spent.
         """
-        retention_service.hassette.config.database.size_failsafe_max_iterations = 2
-        retention_service.hassette.config.database.size_failsafe_delete_batch = 2
+        set_failsafe_caps(retention_service)
 
         now = time.time()
         # Framework tier and blocking events: exactly 2 rows each —
         # 1 productive iteration apiece, fully consuming the 2-iteration shared budget between
         # them with nothing "wasted" on an empty-tier check.
-        for i in range(2):
-            await insert_tiered_execution(db, now - i, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [now - i for i in range(2)], SOURCE_TIER_FRAMEWORK)
         for i in range(2):
             await insert_blocking_event(db, now - i)
         # App executions: seeded so an untouched count is provable, but must never
         # be reached once the budget is spent on the two higher-priority tiers above. The log
         # records below are seeded for the same reason, but survive by exemption, not by budget.
-        for i in range(5):
-            await insert_tiered_execution(db, now - i, SOURCE_TIER_APP)
+        await insert_tiered_executions(db, [now - i for i in range(5)], SOURCE_TIER_APP)
         await db.commit()
         await db_service_writer.insert_log_records([make_log_record_row(i, now - i, "log") for i in range(5)])
 
@@ -240,8 +234,7 @@ class TestSizeFailsafeIterationCap:
         Regression test: ``iterations_used`` was originally incremented unconditionally at
         the top of every attempt, before knowing whether the DELETE removed anything.
         """
-        retention_service.hassette.config.database.size_failsafe_max_iterations = 1
-        retention_service.hassette.config.database.size_failsafe_delete_batch = 2
+        set_failsafe_caps(retention_service, max_iterations=1)
 
         now = time.time()
         # Framework tier: no rows -- the steady state a deployment settles into
@@ -282,14 +275,12 @@ class TestSizeFailsafeIterationCap:
         iteration loop ran to the cap while the database stayed oversized, without checking
         whether the tier's own rows were actually exhausted.
         """
-        retention_service.hassette.config.database.size_failsafe_max_iterations = 2
-        retention_service.hassette.config.database.size_failsafe_delete_batch = 2
+        set_failsafe_caps(retention_service)
 
         now = time.time()
         # Framework tier: exactly 2 iterations * 2 rows = 4 rows — the final full batch drains
         # the tier's own last row, consuming the run's entire 2-iteration shared budget.
-        for i in range(4):
-            await insert_tiered_execution(db, now - i, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [now - i for i in range(4)], SOURCE_TIER_FRAMEWORK)
         # Blocking events: the sole reason the DB stays over limit after the
         # framework tier drains — correctly capped, since no budget remains this cycle.
         await insert_blocking_event(db, now - 1)

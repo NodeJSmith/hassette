@@ -20,8 +20,8 @@ shadow one or the other. `test_database_service.py`, `test_database_service_toct
 `._fixtures_database_service` instead.
 
 `_fixtures_retention.py` (in-memory telemetry `db`, `mock_hassette_for_db`, `retention_service`,
-`db_service_writer`, plus the `run_size_failsafe`, `count_rows`, `make_log_record_row` and
-`insert_blocking_event` helpers) is likewise imported directly, by `test_log_records_retention.py`,
+`db_service_writer`, plus helpers that seed rows, shrink the per-cycle caps, run one cleanup or
+size-failsafe cycle, and count rows; check there before writing a retention test's setup) is likewise imported directly, by `test_log_records_retention.py`,
 `test_retention_batch_failure.py`, `test_size_failsafe_write_progress.py`, and the
 `test_size_failsafe_{priority,iteration_cap,failure_isolation}.py` files,
 to keep its generic `db` fixture name out of the directory-wide namespace.
