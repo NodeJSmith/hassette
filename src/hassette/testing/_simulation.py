@@ -170,8 +170,7 @@ class SimulationMixin:
     ) -> RawStateChangeEvent:
         """Create a state change event and send it through the bus.
 
-        Waits for all triggered handlers to complete by polling the task bucket
-        until empty, with a configurable timeout.
+        Waits for all triggered handlers to complete, with a configurable timeout.
 
         The new state is stamped with the harness clock's time, so repeated changes to one entity need no
         ``advance_time`` between them.
@@ -698,7 +697,7 @@ class SimulationMixin:
             if not await wait_handlers_idle(harness, deadline):
                 self._raise_drain_timeout(timeout, harness, app)
 
-            # Step 2: wait for any pending tasks in the app's task_bucket.
+            # Step 2: the app's own tasks.
             if not await wait_bucket_tasks(app.task_bucket, deadline):
                 self._raise_drain_timeout(timeout, harness, app)
 

@@ -58,33 +58,13 @@ _LIFECYCLE_METHODS = frozenset(
 )
 """``CommandExecutor`` methods ``HarnessCommandExecutor`` keeps real: its lifecycle hooks, not its commands."""
 
-_EXECUTION_METHODS = frozenset({"execute", "execute_handler", "execute_job", "invoke_error_handler"})
-"""Coroutine ``CommandExecutor`` methods the double runs for real: running a handler, a job or an error handler."""
-
-_PERSISTING_METHODS = frozenset(
-    {"upsert_app_manifest", "mark_job_status", "clear_stale_job_timing", "reconcile_registrations"}
-)
-"""Coroutine ``CommandExecutor`` methods that write to the database, so the double mocks them without calling through.
-
-Every public coroutine method outside ``_LIFECYCLE_METHODS`` is in exactly one of this set and
-``_EXECUTION_METHODS``; the double raises on one in neither, so a new one can't silently do nothing."""
-
-_UNWRAPPED_SYNC_METHODS = frozenset(
+_REAL_METHODS = frozenset(
     {
-        "enqueue_record",
-        "register_listener",
-        "register_job",
-        "mark_listener_cancelled",
-        "mark_job_removed",
-        "write_queue_open_or_report",
-        "queue_row_write",
-    }
-)
-"""Synchronous ``CommandExecutor`` methods whose real body would write to the database, so the double mocks them
-without calling through."""
-
-_WRAPPED_SYNC_METHODS = frozenset(
-    {
+        "execute",
+        "execute_handler",
+        "execute_job",
+        "invoke_error_handler",
+        "spawn_error_handler",
         "bind_execution_context",
         "unbind_execution_context",
         "get_drop_counters",
@@ -93,14 +73,31 @@ _WRAPPED_SYNC_METHODS = frozenset(
         "handle_failed_result",
         "log_timeout_rate_limited",
         "record_blocking_event",
-        "spawn_error_handler",
     }
 )
-"""Synchronous ``CommandExecutor`` methods safe to run for real in the double: they write no database row.
+"""``CommandExecutor`` methods the double's mocks call through to: they write no database row."""
 
-Every synchronous public method is in exactly one of this set and ``_UNWRAPPED_SYNC_METHODS``; the double raises on
-one in neither, so a new public database writer can't run for real unnoticed. A private helper is covered only by
-the public method that calls it, so one that writes must be reached only from ``_UNWRAPPED_SYNC_METHODS``."""
+_STUBBED_METHODS = frozenset(
+    {
+        "enqueue_record",
+        "register_listener",
+        "register_job",
+        "mark_listener_cancelled",
+        "mark_job_removed",
+        "mark_job_status",
+        "clear_stale_job_timing",
+        "reconcile_registrations",
+        "upsert_app_manifest",
+        "write_queue_open_or_report",
+        "queue_row_write",
+    }
+)
+"""``CommandExecutor`` methods whose real body would write to the database, so the double's mocks don't call through.
+
+Every public method outside ``_LIFECYCLE_METHODS`` is in exactly one of this set and ``_REAL_METHODS``; the double
+raises on one in neither, so a new database writer can't run for real, and a new execution method can't silently do
+nothing. A private helper is covered only by the public method that calls it, so one that writes must be reached only
+from ``_STUBBED_METHODS``."""
 
 
 class OfflineHomeAssistantError(HassetteError):
@@ -370,21 +367,14 @@ class HarnessCommandExecutor(HarnessExecution):
                 continue
             # Looked up on self, so a mock calls HarnessExecution's override where there is one.
             bound = getattr(self, name)
-            if name in _EXECUTION_METHODS:
-                setattr(self, name, AsyncMock(spec=bound, side_effect=bound))
-            elif name in _PERSISTING_METHODS:
-                setattr(self, name, AsyncMock(spec=bound))
-            elif name in _UNWRAPPED_SYNC_METHODS:
-                # Not wrapped: the real method would queue a write for the database, which the double has none of.
-                setattr(self, name, MagicMock(spec=bound))
-            elif name in _WRAPPED_SYNC_METHODS:
-                setattr(self, name, MagicMock(spec=bound, wraps=bound))
-            else:
+            if name not in _REAL_METHODS | _STUBBED_METHODS:
                 raise TypeError(
-                    f"CommandExecutor.{name} is in none of the harness's method sets; add a coroutine to "
-                    "_EXECUTION_METHODS or _PERSISTING_METHODS, a sync method to _WRAPPED_SYNC_METHODS or "
-                    "_UNWRAPPED_SYNC_METHODS, by whether its real body writes to the database"
+                    f"CommandExecutor.{name} is in neither _REAL_METHODS nor _STUBBED_METHODS; "
+                    "add it to the one that says whether its real body writes to the database"
                 )
+            mock_cls = AsyncMock if inspect.iscoroutinefunction(member) else MagicMock
+            side_effect = bound if name in _REAL_METHODS else None
+            setattr(self, name, mock_cls(spec=bound, side_effect=side_effect))
         # Ids follow production's rule (same key, same id) from the double's own unloaded RegistrationIds.
         self.register_listener.side_effect = self.registration_ids.row_id_for_listener
         self.register_job.side_effect = self.registration_ids.row_id_for_job

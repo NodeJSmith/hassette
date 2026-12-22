@@ -240,3 +240,4 @@ Where things live:
 - `test_predicate_receives_scheduled_job` gets the same assertion change as `test_job_without_predicate_executes_unconditionally`. The probe missed it because `test_run_job_calls_executor` left a fake `execute` on the shared harness, so which tests ran the real one depended on test order. That test no longer replaces `execute`.
 - `docs/pages/testing/harness.md` and the `simulate_*` docstrings said a longer `timeout=` waits for a debounced handler. It never did (#4736), so they now say to poll for its effects.
 - The same page said a framework service failure at entry raises `ResourceFailedError` or `TimeoutError`. Both cases raise `FatalError` (checked with a probe), so that section was corrected alongside the app-startup text.
+- The method lists in `HarnessCommandExecutor` are two sets, `_REAL_METHODS` and `_STUBBED_METHODS`, covering async methods as well as sync ones, so an unclassified async method now raises too.

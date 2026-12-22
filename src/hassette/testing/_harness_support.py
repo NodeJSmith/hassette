@@ -21,7 +21,7 @@ class Timeouts:
 
     # How long HassetteHarness.start() waits for all children to become ready.
     # 5 s gives enough headroom for slow CI machines without masking real hangs.
-    # The app under test's own startup limit is not this one: start_harness() puts the same constant in the config.
+    # Patching this doesn't change the app under test's startup limit, which start_harness() sets in the config.
     # Shared with hassette.testing._reset via WAIT_FOR_READY_TIMEOUT_SECONDS in
     # hassette.testing.config (that module, not this one, is the single source of truth —
     # see the comment there for why).

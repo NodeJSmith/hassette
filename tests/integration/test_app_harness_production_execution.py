@@ -16,8 +16,8 @@ from hassette.testing._harness_resources import HarnessIntegrationService
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 from tests.support.factories import make_hassette_event
 
-ERROR_HANDLER_SECONDS = 0.05
-"""How long each slow error handler below awaits; the wait under test must outlast it."""
+SLOW_CALLBACK_SECONDS = 0.05
+"""How long each slow handler, error handler and task below awaits; the wait under test must outlast it."""
 
 
 class ExecutionConfig(AppConfig):
@@ -52,11 +52,11 @@ class SlowErrorHandlerApp(App[ExecutionConfig]):
         raise ValueError("boom")
 
     async def on_bus_error(self, ctx: BusErrorContext) -> None:
-        await asyncio.sleep(ERROR_HANDLER_SECONDS)
+        await asyncio.sleep(SLOW_CALLBACK_SECONDS)
         self.handled.append(f"{type(ctx.exception).__name__} from {ctx.topic}")
 
     async def on_job_error(self, ctx: SchedulerErrorContext) -> None:
-        await asyncio.sleep(ERROR_HANDLER_SECONDS)
+        await asyncio.sleep(SLOW_CALLBACK_SECONDS)
         self.handled.append(f"{type(ctx.exception).__name__} from {ctx.job_name}")
 
 
@@ -96,16 +96,16 @@ class ErrorHandlerStartsWorkApp(App[ExecutionConfig]):
         raise ValueError("boom")
 
     async def on_error(self, ctx: BusErrorContext) -> None:
-        await asyncio.sleep(ERROR_HANDLER_SECONDS)
+        await asyncio.sleep(SLOW_CALLBACK_SECONDS)
         await self.hassette.send_event(make_hassette_event(topic="test.follow_up"))
         self.task_bucket.spawn(self.background(), name="background")
 
     async def on_follow_up(self) -> None:
-        await asyncio.sleep(ERROR_HANDLER_SECONDS)
+        await asyncio.sleep(SLOW_CALLBACK_SECONDS)
         self.done.append("event")
 
     async def background(self) -> None:
-        await asyncio.sleep(ERROR_HANDLER_SECONDS)
+        await asyncio.sleep(SLOW_CALLBACK_SECONDS)
         self.done.append("task")
 
 
@@ -147,7 +147,7 @@ async def test_a_drain_timeout_names_the_error_handler_still_running() -> None:
 
 
 async def run_an_error_handler_past_its_limit(collected: list[BaseException]) -> None:
-    async with AppTestHarness(HungErrorHandlerApp, config={"instance_name": "slow_error_handler"}) as harness:
+    async with AppTestHarness(HungErrorHandlerApp, config={"instance_name": "hung_error_handler"}) as harness:
         harness.require_harness().hassette.config.lifecycle.error_handler_timeout_seconds = 0.05
         await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
         collected.extend(harness.app_failures())
@@ -215,7 +215,7 @@ class StatusWatcherApp(App[ExecutionConfig]):
         self.bus.on_app_running(handler=self.on_running, app_key=self.app_key, name="running")
 
     async def on_running(self) -> None:
-        await asyncio.sleep(ERROR_HANDLER_SECONDS)
+        await asyncio.sleep(SLOW_CALLBACK_SECONDS)
         self.running_events += 1
 
     async def on_shutdown(self) -> None:
@@ -318,7 +318,7 @@ class FailingRunningHandlerApp(App[ExecutionConfig]):
         raise ValueError("boom")
 
     async def on_running_error(self, ctx: BusErrorContext) -> None:
-        await asyncio.sleep(ERROR_HANDLER_SECONDS)
+        await asyncio.sleep(SLOW_CALLBACK_SECONDS)
         self.handled = True
 
 
