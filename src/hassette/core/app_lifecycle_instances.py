@@ -433,8 +433,8 @@ class AppInstanceLifecycleMixin:
     ) -> None:
         """Settle a stop that failed, timed out or left work running: one log line, a FAILED write, maybe a flag.
 
-        Called for a stop whose hook or ``cleanup()`` failed, that timed out, or that left work running; a
-        clean stop is STOPPED and never reaches here. A restart-safe stop (nothing still pending) can be
+        Called for a stop whose hook, ``cleanup()`` or store close failed, that timed out, or that left work
+        running; a clean stop is STOPPED and never reaches here. A restart-safe stop (nothing still pending) can be
         restarted: only work left running sets the needs-restart flag.
         """
         name = inst.instance_name
@@ -447,9 +447,9 @@ class AppInstanceLifecycleMixin:
                 level = ERROR
             else:
                 # The caller routes a restart-safe stop here only when it timed out or its result is FAILED, so this
-                # is a hook or cleanup() that raised. That failure was reported where it happened, with its
-                # traceback; this exception is only the registry's error record, never raised or reported, and the
-                # line below is a summary of it, so it stays below ERROR.
+                # is a hook that raised, or a cleanup() or store close that raised or timed out. That failure was
+                # reported where it happened, with its traceback; this exception is only the registry's error
+                # record, never raised or reported, and the line below is a summary of it, so it stays below ERROR.
                 exc = RuntimeError(f"stop of app '{name}' failed: {outcome.reason}")
                 detail = f"failed ({outcome.reason})"
                 level = WARNING
