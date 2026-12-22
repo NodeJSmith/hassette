@@ -84,7 +84,7 @@ Use Serena MCP tools for verification (load via ToolSearch first):
 - `mcp__serena__find_symbol` — find a specific symbol and read its signature
 
 Key source files:
-- Bus methods & params: src/hassette/bus/bus.py
+- Bus methods & params: src/hassette/bus/bus.py, plus its mixins in src/hassette/bus/entity_subscriptions.py and src/hassette/bus/event_shortcuts.py
 - Scheduler methods: src/hassette/scheduler/scheduler.py
 - Api methods: src/hassette/api/api.py, plus its mixins in src/hassette/api/service_calls.py and src/hassette/api/entity_data.py
 - App class: src/hassette/app/app.py

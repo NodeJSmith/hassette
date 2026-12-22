@@ -35,7 +35,7 @@ remove the heap entry?
 `Scheduler._on_job_removed()` in `src/hassette/scheduler/scheduler.py`
 identity-checks `self._jobs_by_name.get(job.name) is job` before popping, to
 handle a stale job sharing its natural key. Does the bus `_on_listener_removed()` in
-`src/hassette/bus/bus.py` apply the same identity check, or does it pop
+`src/hassette/bus/listener_registry.py` apply the same identity check, or does it pop
 unconditionally by natural key?
 
 ## Execution Guard Drain Parity

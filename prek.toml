@@ -257,7 +257,7 @@ name = "Generate BusSyncFacade"
 language = "system"
 entry = "uv run python codegen/src/hassette_codegen/sync_facade/ --target bus"
 pass_filenames = false
-files = '(src/hassette/bus/bus\.py|src/hassette/bus/options\.py|codegen/src/hassette_codegen/sync_facade/)'
+files = '(src/hassette/bus/(bus|listener_registry|entity_subscriptions|event_shortcuts|options)\.py|codegen/src/hassette_codegen/sync_facade/)'
 stages = ["pre-push"]
 
 [[repos.hooks]]
@@ -362,7 +362,7 @@ id = "check-registration-signatures"
 name = "Check registration method signatures"
 language = "system"
 entry = "./tools/check_registration_signatures.py"
-files = '^src/hassette/(bus/bus|scheduler/scheduler)\.py$'
+files = '^src/hassette/(bus/(bus|listener_registry|entity_subscriptions|event_shortcuts)|scheduler/scheduler)\.py$'
 pass_filenames = false
 stages = ["pre-commit", "pre-push"]
 

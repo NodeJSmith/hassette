@@ -97,7 +97,7 @@ Group confirmed gaps by area, high severity first:
 ## bus — N gaps (M items inventoried)
 
 - **[missing / high]** `Bus.on_attribute_change(attr=...)` glob support
-  Source: src/hassette/bus/bus.py:812
+  Source: src/hassette/bus/entity_subscriptions.py:182
   Why: app authors filtering attributes need to know globs are rejected here
   Suggested home: core-concepts/bus/methods.md
 ```

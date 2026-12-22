@@ -17,7 +17,6 @@ from hassette_codegen.sync_facade.ast_utils import (
 from hassette_codegen.sync_facade.cli import main
 from hassette_codegen.sync_facade.generic import (
     BUS_CLASS_HEADER,
-    BUS_EVENT_SHORTCUTS,
     BUS_EVENT_SHORTCUTS_CLASS_HEADER,
     BUS_EVENT_SHORTCUTS_HEADER,
     BUS_HEADER,
@@ -46,7 +45,6 @@ from hassette_codegen.sync_facade.recording_transform import (
 __all__ = [
     "BUILTIN_NAMES",
     "BUS_CLASS_HEADER",
-    "BUS_EVENT_SHORTCUTS",
     "BUS_EVENT_SHORTCUTS_CLASS_HEADER",
     "BUS_EVENT_SHORTCUTS_HEADER",
     "BUS_HEADER",

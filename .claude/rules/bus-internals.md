@@ -5,6 +5,10 @@ paths:
 
 # Bus — Internals
 
+## Module layout
+
+`Bus` (`bus.py`) inherits its registration and removal methods from mixins in sibling modules. The tools that read `Bus`'s source name each module, and mostly pass silently when one is missing. When adding a mixin, update `bus_sources` in `codegen/src/hassette_codegen/sync_facade/generic.py`, `TARGET_FILES` in `tools/check_registration_signatures.py`, `EXTRA_PAGE_IDENTIFIERS` in `tools/docs/gen_ref_pages.py`, and the `generate_bus_sync_facade` and `check-registration-signatures` file patterns in `prek.toml`. Tests that list `Bus`'s methods use `own_members` (`tests/unit/conftest.py`), since `vars(Bus)` leaves out the mixins.
+
 ## Listener structure
 
 The internal `Listener` dataclass composes four sub-structs:

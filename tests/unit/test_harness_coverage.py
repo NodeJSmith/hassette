@@ -15,6 +15,8 @@ from hassette.testing import AppTestHarness
 from hassette.testing._simulation import SimulationMixin
 from hassette.types import Topic
 
+from .conftest import own_members
+
 SIMULATION_TIMEOUT_CASES: list[tuple[str, tuple, dict]] = [
     ("simulate_state_change", ("sensor.test",), {"old_value": "off", "new_value": "on"}),
     (
@@ -43,13 +45,15 @@ def test_all_bus_subscriptions_have_simulate_counterparts():
     # Methods on Bus that are not event subscriptions (no simulate counterpart needed)
     non_subscription_methods = {"on_error"}
 
-    # Get on_* methods defined directly on Bus, excluding those inherited from Resource
+    # Get on_* methods defined on Bus or its mixins, excluding those inherited from Resource
     # and non-subscription methods like on_error (handler registration, not event subscription)
     bus_methods = {
         name.removeprefix("on_")
-        for name in Bus.__dict__
+        for name in own_members(Bus)
         if name.startswith("on_") and name not in resource_methods and name not in non_subscription_methods
     }
+
+    assert "state_change" in bus_methods, "Bus's subscription methods weren't found, so this test checks nothing"
 
     # Get simulate_* methods available on AppTestHarness (including inherited from SimulationMixin)
     harness_methods = {name.removeprefix("simulate_") for name in dir(AppTestHarness) if name.startswith("simulate_")}

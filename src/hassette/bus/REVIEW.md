@@ -2,7 +2,7 @@
 
 ## Natural Key Consistency
 The natural key `(app_key, instance_name, name, topic)` is defined in
-`_listener_natural_key()` in `src/hassette/bus/bus.py`, matches the SQL unique
+`_listener_natural_key()` in `src/hassette/bus/listener_registry.py`, matches the SQL unique
 index in `src/hassette/migrations_sql/018.sql`, is replicated in the
 `INSERT ... ON CONFLICT` upsert in `src/hassette/core/telemetry/repository.py`, and
 is the id-map key built by `listener_key()` in `src/hassette/core/registration_ids.py`
@@ -11,7 +11,7 @@ definitions changes, do the other three still match?
 
 ## Removal Path Parity
 `Bus.remove_listener()` and the `_on_listener_removed()` callback in
-`src/hassette/bus/bus.py` both queue the `mark_listener_cancelled` row write, guarded
+`src/hassette/bus/listener_registry.py` both queue the `mark_listener_cancelled` row write, guarded
 by the identity check `_registered_listeners.get(natural_key) is listener` (which
 `remove_all_listeners`' pre-clear makes fail) to avoid double-writes. Does a concurrent once-fire during
 shutdown still produce exactly one `removed_at`/`retired_at` write per listener?

@@ -15,18 +15,21 @@ from hassette.bus.bus import Bus
 from hassette.bus.sync import BusSyncFacade
 from hassette.bus.sync_events import BusSyncEventShortcuts
 
+from .conftest import own_members
+
 
 def public_bus_methods() -> set[str]:
-    """Every public method defined on Bus itself that the facade is expected to mirror."""
+    """Every public method Bus defines itself or via its mixins, which the facade is expected to mirror."""
     return {
         name
-        for name, obj in vars(Bus).items()
+        for name, obj in own_members(Bus).items()
         if inspect.isfunction(obj) and not name.startswith("_") and name not in LIFECYCLE_METHODS
     }
 
 
 def test_facade_mirrors_every_public_bus_method() -> None:
     """No Bus method is lost when the facade is split across two generated modules."""
+    assert "on_state_change" in public_bus_methods(), "Bus's methods weren't found, so this test checks nothing"
     missing = sorted(name for name in public_bus_methods() if not hasattr(BusSyncFacade, name))
     assert not missing, f"BusSyncFacade is missing Bus methods: {missing}"
 

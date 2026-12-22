@@ -54,7 +54,7 @@ def _atomic_write_generated(out_path: Path, content: str) -> None:
     if written_lines > MAX_GENERATED_LINES:
         print(
             f"WARNING: {out_path} is {written_lines} lines (over {MAX_GENERATED_LINES}) — "
-            "split the facade across another generated module, as BUS_EVENT_SHORTCUTS does for the bus.",
+            "split the facade across another generated module, as bus/sync_events.py does for the bus.",
             file=sys.stderr,
         )
 
@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> None:
         "--bus-path",
         type=Path,
         default=_REPO_ROOT / "src" / "hassette" / "bus" / "bus.py",
-        help="Path to bus.py (default: hassette/bus/bus.py)",
+        help="Path to bus.py; the Bus mixins are read from the same directory (default: hassette/bus/bus.py)",
     )
     parser.add_argument(
         "--scheduler-path",
