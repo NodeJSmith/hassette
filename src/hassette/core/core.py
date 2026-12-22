@@ -156,7 +156,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         self._command_executor = self._build_command_executor()
         self._bus_service = self.add_child(BusService, executor=self._command_executor)
         self._scheduler_service = self.add_child(SchedulerService, executor=self._command_executor)
-        self._session_manager = self.add_child(SessionManager, database_service=self._database_service)
+        self._session_manager = self._build_session_manager()
         self._websocket_service = self._build_websocket_service()
         self._file_watcher = self._build_file_watcher()
         self._web_ui_watcher = self._build_web_ui_watcher()
@@ -214,6 +214,9 @@ class Hassette(HassetteAccessorsMixin, Resource):
 
     def _build_command_executor(self) -> CommandExecutor:
         return self.add_child(CommandExecutor)
+
+    def _build_session_manager(self) -> SessionManager:
+        return self.add_child(SessionManager, database_service=self._database_service)
 
     def _build_websocket_service(self) -> WebsocketService:
         return self.add_child(WebsocketService)

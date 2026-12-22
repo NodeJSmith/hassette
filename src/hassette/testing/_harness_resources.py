@@ -29,7 +29,9 @@ from hassette.core.failure_report import FailureSinkT
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import IntegrationService
 from hassette.core.integration_store import InstanceKey, StoredRow
+from hassette.core.session_manager import SessionManager
 from hassette.core.state_proxy import StateProxy
+from hassette.core.telemetry.lifecycle_rows import LifecycleChange
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.core.web_api_service import WebApiService
 from hassette.core.web_ui_watcher import WebUiWatcherService
@@ -149,6 +151,9 @@ class HarnessHassette(Hassette):
     def _build_command_executor(self) -> CommandExecutor:
         return self.add_child(HarnessCommandExecutor)
 
+    def _build_session_manager(self) -> SessionManager:
+        return self.add_child(HarnessSessionManager, database_service=self._database_service)
+
     def _build_websocket_service(self) -> WebsocketService:
         return self.add_child(HarnessWebsocketService)
 
@@ -225,6 +230,20 @@ class HarnessDatabaseService(ParkedServeMixin, DatabaseService):
     def enqueue_if_ready(self, make_coro: Callable[[], Coroutine[Any, Any, Any]]) -> bool:
         make_coro().close()
         return True
+
+
+class HarnessSessionManager(SessionManager):
+    """Session-manager double: with no session, discards lifecycle rows instead of reporting each as dropped.
+
+    In production a row with no session is a real loss. Under the harness, ``HarnessDatabaseService`` never gives out
+    a session id, so every row would be reported as one. A test that builds the root on a real database and creates a
+    session gets production's writes.
+    """
+
+    def write_lifecycle_row(self, build: Callable[[], LifecycleChange]) -> None:
+        if self._session_id is None:
+            return
+        super().write_lifecycle_row(build)
 
 
 class HarnessCommandExecutor(CommandExecutor):
