@@ -620,6 +620,11 @@ class BusService(Service):
         return self.dispatch_tracker.is_idle
 
     @property
+    def dispatch_inbound_count(self) -> int:
+        """Number of sent events that ``serve`` has not yet dispatched."""
+        return self.dispatch_tracker.inbound_events
+
+    @property
     def dispatch_pending_count(self) -> int:
         """Number of dispatched handler tasks that have not yet completed."""
         return self.dispatch_tracker.pending_tasks

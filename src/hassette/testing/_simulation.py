@@ -74,6 +74,17 @@ async def wait_handlers_idle(harness: "HassetteHarness", deadline: float) -> boo
             return True
 
 
+def describe_handler_work(harness: "HassetteHarness") -> str:
+    """Describe what ``wait_handlers_idle`` is waiting on, for timeout messages."""
+    bus_service = harness.bus_service
+    error_handler_names = [t.get_name() for t in harness.mock_executor.pending_error_handlers()]
+    return (
+        f"events in transit: {bus_service.dispatch_inbound_count}, "
+        f"handler tasks running: {bus_service.dispatch_pending_count}, "
+        f"error handlers running: {error_handler_names}"
+    )
+
+
 class SimulationMixin:
     """Mixin providing event simulation and drain mechanics for ``AppTestHarness``.
 
@@ -723,26 +734,22 @@ class SimulationMixin:
                 return
 
     def _raise_drain_timeout(self, timeout: float, harness: "HassetteHarness", app: "App") -> typing.NoReturn:
-        """Raise a diagnostic DrainTimeout naming pending tasks and running error handlers.
+        """Raise a diagnostic DrainTimeout describing the outstanding handler work and app tasks.
 
         Args:
             timeout: The drain timeout that elapsed.
-            harness: The harness to query for dispatch state and running error handlers.
+            harness: The harness to query for outstanding handler work.
             app: The app whose task_bucket to query.
 
         Raises:
             DrainTimeout: Always.
         """
         task_names = [t.get_name() for t in app.task_bucket.pending_tasks()]
-        error_handler_names = [t.get_name() for t in harness.mock_executor.pending_error_handlers()]
 
         base = (
             f"AppTestHarness drain did not reach quiescence within {timeout}s "
-            f"(bus dispatch pending: {harness.bus_service.dispatch_pending_count}, "
-            f"task_bucket pending: {len(task_names)}, error handlers running: {len(error_handler_names)})"
+            f"({describe_handler_work(harness)}, task_bucket pending: {len(task_names)})"
         )
         if task_names:
             base += f"; pending task names: {task_names}"
-        if error_handler_names:
-            base += f"; running error handlers: {error_handler_names}"
         raise DrainTimeout(base)

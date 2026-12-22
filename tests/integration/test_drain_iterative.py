@@ -5,7 +5,7 @@ Covers:
 - Perpetually-spawning handler timeout
 - Spawned-task exceptions raised when the harness block exits (the drain only waits)
 - Multiple spawned-task exceptions: the first raised, the rest as notes
-- Timeout message includes pending task names
+- Timeout message includes pending task names, events still in transit and hung handlers
 - Public accessors only (no private attribute access in drain source)
 """
 
@@ -20,7 +20,7 @@ import pytest
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.events import RawStateChangeEvent
-from hassette.testing import AppTestHarness, DrainTimeout
+from hassette.testing import AppTestHarness, DrainTimeout, create_state_change_event
 
 FAILING_TASK_NAME = "fail_and_hang:fails"
 
@@ -168,6 +168,42 @@ async def test_drain_timeout_message_includes_pending_task_names() -> None:
         msg = str(exc_info.value)
         # The task names should appear in the diagnostic message
         assert "my_handler" in msg or "pending task names" in msg
+
+
+async def test_drain_timeout_message_counts_an_event_still_in_transit() -> None:
+    """A drain that runs out before the bus takes the event reports it, though no handler task exists yet."""
+    async with AppTestHarness(Depth1App, config={"instance_name": "depth1_app"}) as harness:
+        with pytest.raises(DrainTimeout, match="events in transit: 1, handler tasks running: 0"):
+            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on", timeout=0)
+        await harness.drain_task_bucket()  # let the handler finish before teardown
+
+
+class HangingHandlerApp(App[DrainTestConfig]):
+    """Handler that runs until the test releases it."""
+
+    release: asyncio.Event
+
+    async def on_initialize(self) -> None:
+        self.release = asyncio.Event()
+        self.bus.on_state_change("sensor.test", handler=self.on_change, name="hanging_test")
+
+    async def on_change(self, event: RawStateChangeEvent) -> None:
+        await self.release.wait()
+
+
+async def test_drain_times_out_on_a_handler_triggered_by_an_app_task() -> None:
+    """An event sent by an app task is waited for after the task has finished, and a hung handler times out."""
+    async with AppTestHarness(HangingHandlerApp, config={"instance_name": "hanging_app"}) as harness:
+        hassette = harness.require_harness().hassette
+        event = create_state_change_event(entity_id="sensor.test", old_value="off", new_value="on")
+        harness.app.task_bucket.spawn(hassette.send_event(event), name="send_trigger")
+
+        with pytest.raises(
+            DrainTimeout, match=r"handler tasks running: 1, error handlers running: .*task_bucket pending: 0"
+        ):
+            await harness.drain_task_bucket(timeout=0.2)
+        harness.app.release.set()
+        await harness.drain_task_bucket()
 
 
 # A secondary task's failure doesn't interrupt the drain: the harness collects it and raises it when the

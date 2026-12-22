@@ -47,7 +47,12 @@ from hassette.testing._harness import HassetteHarness
 from hassette.testing._harness_support import add_note
 from hassette.testing._hermetic import HermeticSources
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
-from hassette.testing._simulation import DEFAULT_SIMULATE_TIMEOUT, SimulationMixin, wait_handlers_idle
+from hassette.testing._simulation import (
+    DEFAULT_SIMULATE_TIMEOUT,
+    SimulationMixin,
+    describe_handler_work,
+    wait_handlers_idle,
+)
 from hassette.testing._time_control import ManualClock, TimeControlMixin
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS, make_test_config
 from hassette.testing.recording_api import RECORD_TYPE_TO_DOMAIN, RecordingApi
@@ -301,12 +306,10 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         deadline = asyncio.get_running_loop().time() + STARTUP_HANDLER_WAIT_SECONDS
         if not await wait_handlers_idle(harness, deadline):
             LOGGER.warning(
-                "AppTestHarness: the app's startup handlers were still running after %ss (bus dispatch pending: %d, "
-                "error handlers running: %s); continuing. Each later drain waits for them too, so a DrainTimeout "
-                "in this test may come from one of them",
+                "AppTestHarness: the app's startup handlers were still running after %ss (%s); continuing. "
+                "Each later drain waits for them too, so a DrainTimeout in this test may come from one of them",
                 STARTUP_HANDLER_WAIT_SECONDS,
-                harness.bus_service.dispatch_pending_count,
-                [task.get_name() for task in harness.mock_executor.pending_error_handlers()],
+                describe_handler_work(harness),
             )
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
