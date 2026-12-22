@@ -336,9 +336,10 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 self._policy = ReconnectPolicy()
                 self._outage_log = OutageLog(self.logger, self.url)
-                self.set_connection_state(ConnectionState.CONNECTING)
 
                 while True:
+                    # A socket that drops while its failure is being handled leaves the state DISCONNECTED.
+                    self.set_connection_state(ConnectionState.CONNECTING)
                     try:
                         await self.run_connection(session)
                         return  # run_connection always raises; only a test stub returns
