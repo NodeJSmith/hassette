@@ -25,7 +25,14 @@ from tests.support.cancel_probe import UnwindProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
 from tests.support.registration_rows import drain_db_writes
 
-from .helpers import ENTITY, fire, make_gated_handler, pump_event_loop, seed
+from .helpers import (
+    ENTITY,
+    fire,
+    make_gated_handler,
+    pump_event_loop,
+    seed,
+    start_blocked_queued_run,
+)
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -112,6 +119,14 @@ async def real_executor(
     return exc
 
 
+async def read_backpressure(db_service: DatabaseService, name: str) -> str:
+    """The persisted ``backpressure`` column of the listener row called ``name``."""
+    cursor = await db_service.db.execute("SELECT backpressure FROM listeners WHERE name = ?", (name,))
+    row = await cursor.fetchone()
+    assert row is not None
+    return row[0]
+
+
 async def test_backpressure_policy_persisted_on_registration(
     real_executor: CommandExecutor,
     initialized_db: tuple[DatabaseService, int],
@@ -139,13 +154,8 @@ async def test_backpressure_policy_persisted_on_registration(
     real_executor.register_listener(reg_drop)
     await drain_db_writes(db_hassette.database_service)
 
-    cursor = await db_service.db.execute(
-        "SELECT backpressure FROM listeners WHERE name = ?",
-        ("bp_test_drop_newest",),
-    )
-    row = await cursor.fetchone()
-    assert row is not None
-    assert row[0] == "drop_newest", f"Expected 'drop_newest', got {row[0]!r}"
+    policy = await read_backpressure(db_service, "bp_test_drop_newest")
+    assert policy == "drop_newest", f"Expected 'drop_newest', got {policy!r}"
 
     block_listener = create_listener(
         handler,
@@ -158,13 +168,8 @@ async def test_backpressure_policy_persisted_on_registration(
     real_executor.register_listener(reg_block)
     await drain_db_writes(db_hassette.database_service)
 
-    cursor = await db_service.db.execute(
-        "SELECT backpressure FROM listeners WHERE name = ?",
-        ("bp_test_block",),
-    )
-    row = await cursor.fetchone()
-    assert row is not None
-    assert row[0] == "block", f"Expected 'block', got {row[0]!r}"
+    policy = await read_backpressure(db_service, "bp_test_block")
+    assert policy == "block", f"Expected 'block', got {policy!r}"
 
 
 async def test_backpressure_policy_updated_on_replace_registration(
@@ -194,13 +199,7 @@ async def test_backpressure_policy_updated_on_replace_registration(
     real_executor.register_listener(reg_first)
     await drain_db_writes(db_hassette.database_service)
 
-    cursor = await db_service.db.execute(
-        "SELECT backpressure FROM listeners WHERE name = ?",
-        ("bp_replace_test",),
-    )
-    row = await cursor.fetchone()
-    assert row is not None
-    assert row[0] == "block"
+    assert await read_backpressure(db_service, "bp_replace_test") == "block"
 
     # Re-register with the same name + topic (triggers ON CONFLICT) but with DROP_NEWEST.
     second = create_listener(
@@ -214,13 +213,8 @@ async def test_backpressure_policy_updated_on_replace_registration(
     real_executor.register_listener(reg_second)
     await drain_db_writes(db_hassette.database_service)
 
-    cursor = await db_service.db.execute(
-        "SELECT backpressure FROM listeners WHERE name = ?",
-        ("bp_replace_test",),
-    )
-    row = await cursor.fetchone()
-    assert row is not None
-    assert row[0] == "drop_newest", f"Expected 'drop_newest' after replace, got {row[0]!r}"
+    policy = await read_backpressure(db_service, "bp_replace_test")
+    assert policy == "drop_newest", f"Expected 'drop_newest' after replace, got {policy!r}"
 
 
 async def test_stall_watchdog_emits_warning_for_non_parallel(
@@ -489,23 +483,7 @@ async def test_queued_trigger_pending_done_resolved_on_release(
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
 
-    first_started = asyncio.Event()
-    release_first = asyncio.Event()
-
-    async def handler(_event: RawStateChangeEvent) -> None:
-        if not first_started.is_set():
-            first_started.set()
-            await release_first.wait()
-
-    sub = bus.on_state_change(
-        ENTITY,
-        handler=handler,
-        name="queued_drain_pin",
-        mode="queued",
-    )
-
-    await fire(harness, "v0", "a")  # starts the first handler — blocks on release_first
-    await asyncio.wait_for(first_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    sub, record = await start_blocked_queued_run(harness, bus, "queued_drain_pin")
 
     # Queue a second trigger while the first is running.
     await fire(harness, "a", "b")
@@ -529,7 +507,7 @@ async def test_queued_trigger_pending_done_resolved_on_release(
     assert len(sub.listener.invoker.pending_done) == 0, (
         "release must resolve every pending_done future so outer dispatch tasks unwind"
     )
-    release_first.set()
+    record.release_first.set()
 
 
 async def test_repeated_release_waits_for_the_unwinding_run(
