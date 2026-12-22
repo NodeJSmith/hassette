@@ -2,6 +2,8 @@
 
 import asyncio
 import sqlite3
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import get_args
 from unittest.mock import MagicMock, patch
@@ -22,6 +24,18 @@ from tests.support.sql import (
     sqlite_conn,
     table_columns,
 )
+
+
+@contextmanager
+def seeded_conn(
+    db_path: Path, insert_parent_row: Callable[[sqlite3.Connection], None]
+) -> Generator[sqlite3.Connection, None, None]:
+    """Open ``db_path`` with foreign keys on, holding a committed session and the parent row for an execution."""
+    with sqlite_conn(db_path, foreign_keys=True) as conn:
+        insert_session_row(conn)
+        insert_parent_row(conn)
+        conn.commit()
+        yield conn
 
 
 class TestSourceTierType:
@@ -62,27 +76,20 @@ class TestFreshMigration:
 
     def test_check_constraints_reject_invalid_status(self, migrated_db_path: Path) -> None:
         """Executions with invalid status raises IntegrityError."""
-        with sqlite_conn(migrated_db_path, foreign_keys=True) as conn:
-            insert_session_row(conn)
-            insert_listener_row(conn)
-            conn.commit()
-            with pytest.raises(sqlite3.IntegrityError):
-                insert_execution_row(
-                    conn,
-                    kind="handler",
-                    listener_id=1,
-                    session_id=1,
-                    execution_start_ts=1.0,
-                    duration_ms=10.0,
-                    status="invalid",
-                )
+        with seeded_conn(migrated_db_path, insert_listener_row) as conn, pytest.raises(sqlite3.IntegrityError):
+            insert_execution_row(
+                conn,
+                kind="handler",
+                listener_id=1,
+                session_id=1,
+                execution_start_ts=1.0,
+                duration_ms=10.0,
+                status="invalid",
+            )
 
     def test_check_constraints_accept_skipped_status(self, migrated_db_path: Path) -> None:
         """Executions with status='skipped' is accepted by the CHECK constraint (added in 009.sql)."""
-        with sqlite_conn(migrated_db_path, foreign_keys=True) as conn:
-            insert_session_row(conn)
-            insert_job_row(conn)
-            conn.commit()
+        with seeded_conn(migrated_db_path, insert_job_row) as conn:
             insert_execution_row(
                 conn, kind="job", job_id=1, session_id=1, execution_start_ts=1.0, duration_ms=0.0, status="skipped"
             )
@@ -100,10 +107,7 @@ class TestFreshMigration:
         every member makes the claim enforceable: adding a member without a migration that widens
         the CHECK fails here instead of at a raw insert against a real database.
         """
-        with sqlite_conn(migrated_db_path, foreign_keys=True) as conn:
-            insert_session_row(conn)
-            insert_listener_row(conn)
-            conn.commit()
+        with seeded_conn(migrated_db_path, insert_listener_row) as conn:
             insert_execution_row(
                 conn,
                 kind="handler",
@@ -120,21 +124,14 @@ class TestFreshMigration:
 
     def test_check_constraints_reject_negative_duration(self, migrated_db_path: Path) -> None:
         """Executions with negative duration_ms raises IntegrityError."""
-        with sqlite_conn(migrated_db_path, foreign_keys=True) as conn:
-            insert_session_row(conn)
-            insert_listener_row(conn)
-            conn.commit()
-            with pytest.raises(sqlite3.IntegrityError):
-                insert_execution_row(
-                    conn, kind="handler", listener_id=1, session_id=1, execution_start_ts=1.0, duration_ms=-1.0
-                )
+        with seeded_conn(migrated_db_path, insert_listener_row) as conn, pytest.raises(sqlite3.IntegrityError):
+            insert_execution_row(
+                conn, kind="handler", listener_id=1, session_id=1, execution_start_ts=1.0, duration_ms=-1.0
+            )
 
     def test_nullable_listener_id_allows_null(self, migrated_db_path: Path) -> None:
         """Executions must allow NULL listener_id when job_id is set."""
-        with sqlite_conn(migrated_db_path, foreign_keys=True) as conn:
-            insert_session_row(conn)
-            insert_job_row(conn)
-            conn.commit()
+        with seeded_conn(migrated_db_path, insert_job_row) as conn:
             insert_execution_row(conn, kind="job", job_id=1, session_id=1, execution_start_ts=1.0, duration_ms=10.0)
             conn.commit()
             cursor = conn.execute("SELECT listener_id FROM executions WHERE id = 1")
