@@ -266,7 +266,7 @@ name = "Generate SchedulerSyncFacade"
 language = "system"
 entry = "uv run python codegen/src/hassette_codegen/sync_facade/ --target scheduler"
 pass_filenames = false
-files = '(src/hassette/scheduler/scheduler\.py|codegen/src/hassette_codegen/sync_facade/)'
+files = '(src/hassette/scheduler/(scheduler|convenience|job_management)\.py|codegen/src/hassette_codegen/sync_facade/)'
 stages = ["pre-push"]
 
 # ---------------------------------------------------------------------------
@@ -362,7 +362,7 @@ id = "check-registration-signatures"
 name = "Check registration method signatures"
 language = "system"
 entry = "./tools/check_registration_signatures.py"
-files = '^src/hassette/(bus/(bus|listener_registry|entity_subscriptions|event_shortcuts)|scheduler/scheduler)\.py$'
+files = '^src/hassette/(bus/(bus|listener_registry|entity_subscriptions|event_shortcuts)|scheduler/(scheduler|convenience|job_management))\.py$'
 pass_filenames = false
 stages = ["pre-commit", "pre-push"]
 

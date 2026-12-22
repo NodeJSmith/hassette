@@ -85,7 +85,7 @@ Use Serena MCP tools for verification (load via ToolSearch first):
 
 Key source files:
 - Bus methods & params: src/hassette/bus/bus.py, plus its mixins in src/hassette/bus/entity_subscriptions.py and src/hassette/bus/event_shortcuts.py
-- Scheduler methods: src/hassette/scheduler/scheduler.py
+- Scheduler methods: src/hassette/scheduler/scheduler.py, plus its mixins in src/hassette/scheduler/convenience.py and src/hassette/scheduler/job_management.py
 - Api methods: src/hassette/api/api.py, plus its mixins in src/hassette/api/service_calls.py and src/hassette/api/entity_data.py
 - App class: src/hassette/app/app.py
 - Predicates (P): src/hassette/event_handling/predicates.py

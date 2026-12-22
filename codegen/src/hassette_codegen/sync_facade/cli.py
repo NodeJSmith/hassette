@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> None:
         "--scheduler-path",
         type=Path,
         default=_REPO_ROOT / "src" / "hassette" / "scheduler" / "scheduler.py",
-        help="Path to scheduler.py (default: hassette/scheduler/scheduler.py)",
+        help="Path to scheduler.py; its mixins are read from the same directory (default: scheduler/scheduler.py)",
     )
     parser.add_argument(
         "--target",

@@ -24,7 +24,7 @@ the run's occurrence from timestamps; it was tried and dropped (see
 `design/research/2026-10-16-sun-relative-scheduling/prior-art.md`).
 
 ## EntityTime Registration-to-Listener Gap
-`_add_job_and_watch_entity()` in `src/hassette/scheduler/scheduler.py` registers
+`_add_job_and_watch_entity()` in `src/hassette/scheduler/job_management.py` registers
 the job, then creates the entity watcher (a state-change listener, or an
 attribute-change listener when `attribute=` is set), then re-reads the entity to close
 the window. If the entity changes during the re-read and produces a `WAITING`
@@ -32,7 +32,7 @@ result while the job is already `SCHEDULED`, does `reschedule_job()` correctly
 remove the heap entry?
 
 ## Removal Callback Identity Check
-`Scheduler._on_job_removed()` in `src/hassette/scheduler/scheduler.py`
+`Scheduler._on_job_removed()` in `src/hassette/scheduler/job_management.py`
 identity-checks `self._jobs_by_name.get(job.name) is job` before popping, to
 handle a stale job sharing its natural key. Does the bus `_on_listener_removed()` in
 `src/hassette/bus/listener_registry.py` apply the same identity check, or does it pop

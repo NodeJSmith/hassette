@@ -33,8 +33,8 @@ other current and future Bus/Scheduler method still requires a keyword-only, no-
 Usage:
     python tools/check_registration_signatures.py
 
-No arguments — the scanned files (``TARGET_FILES``: the modules that define ``Bus``, its mixins and
-``Scheduler``) are hardcoded, matching the design's fixed scope.
+No arguments — the scanned files (``TARGET_FILES``: the modules that define ``Bus``, ``Scheduler`` and
+their mixins) are hardcoded, matching the design's fixed scope.
 """
 
 import ast
@@ -49,6 +49,8 @@ TARGET_FILES = [
     REPO_ROOT / "src" / "hassette" / "bus" / "entity_subscriptions.py",
     REPO_ROOT / "src" / "hassette" / "bus" / "event_shortcuts.py",
     REPO_ROOT / "src" / "hassette" / "scheduler" / "scheduler.py",
+    REPO_ROOT / "src" / "hassette" / "scheduler" / "convenience.py",
+    REPO_ROOT / "src" / "hassette" / "scheduler" / "job_management.py",
 ]
 
 EXEMPT_METHODS = frozenset({("Bus", "wait_for")})
