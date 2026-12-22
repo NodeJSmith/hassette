@@ -25,11 +25,9 @@ the run's occurrence from timestamps; it was tried and dropped (see
 
 ## EntityTime Registration-to-Listener Gap
 `_add_job_and_watch_entity()` in `src/hassette/scheduler/job_management.py` registers
-the job, then creates the entity watcher (a state-change listener, or an
-attribute-change listener when `attribute=` is set), then re-reads the entity to close
-the window. If the entity changes during the re-read and produces a `WAITING`
-result while the job is already `SCHEDULED`, does `reschedule_job()` correctly
-remove the heap entry?
+the job and then its entity watcher in one synchronous step, so no state change can land
+between them. Does any change add an `await` between the two, opening a gap where a
+state change is missed?
 
 ## Removal Callback Identity Check
 `Scheduler._on_job_removed()` in `src/hassette/scheduler/job_management.py`

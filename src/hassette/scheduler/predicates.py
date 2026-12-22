@@ -64,7 +64,7 @@ class _AllPredicates:
         return " and ".join(callable_stable_name(pred) for pred, _ in self.predicates)
 
 
-def normalize_where(
+def resolve_where_predicate(
     where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None",
 ) -> tuple["SchedulerPredicate | None", CallableInvoker | None]:
     """Normalize a ``where=`` clause into a stored predicate and its DI invoker.

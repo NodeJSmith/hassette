@@ -89,7 +89,7 @@ from hassette.utils.source_capture import capture_registration_source
 from .classes import Job
 from .convenience import SchedulerConvenienceMixin
 from .job_management import SchedulerJobManagementMixin
-from .predicates import normalize_where
+from .predicates import resolve_where_predicate
 from .sync import SchedulerSyncFacade
 from .triggers import EntityTime, _WaitingSentinel
 
@@ -506,7 +506,7 @@ class Scheduler(SchedulerConvenienceMixin, SchedulerJobManagementMixin, Resource
                 "Use hassette.scheduler.triggers (After, Once, Every, Daily, Cron, EntityTime)"
             )
 
-        predicate, predicate_invoker = normalize_where(where)
+        predicate, predicate_invoker = resolve_where_predicate(where)
 
         if isinstance(trigger, EntityTime):
             # Bind before first_run_time — an unbound EntityTime resolves to WAITING.

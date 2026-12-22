@@ -1,7 +1,7 @@
 """Tests for Scheduler where= parameter: normalization, DI plan building, and forwarding.
 
-Covers ``normalize_where()`` and ``build_predicate_invoker()`` (module-level helpers in
-``hassette.scheduler.scheduler``) plus ``where=`` forwarding through ``schedule()`` and
+Covers ``resolve_where_predicate()`` and ``build_predicate_invoker()`` (module-level helpers in
+``hassette.scheduler.predicates``) plus ``where=`` forwarding through ``schedule()`` and
 all seven convenience methods. Mirrors the pattern in ``test_scheduler_error_handler.py``
 for ``on_error=`` forwarding.
 """
@@ -12,7 +12,7 @@ import pytest
 
 from hassette.exceptions import DependencyInjectionError
 from hassette.scheduler.classes import Job
-from hassette.scheduler.predicates import build_predicate_invoker, normalize_where
+from hassette.scheduler.predicates import build_predicate_invoker, resolve_where_predicate
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every
 from tests.support.helpers import noop
@@ -188,10 +188,10 @@ class TestBuildPredicateInvoker:
 
 
 class TestNormalizeWhere:
-    """Unit tests for `normalize_where()` — the single entry point used by `schedule()`."""
+    """Unit tests for `resolve_where_predicate()` — the single entry point used by `schedule()`."""
 
     def test_none_returns_none_predicate_and_none_invoker(self) -> None:
-        predicate, invoker = normalize_where(None)
+        predicate, invoker = resolve_where_predicate(None)
         assert predicate is None
         assert invoker is None
 
@@ -199,7 +199,7 @@ class TestNormalizeWhere:
         def pred() -> bool:
             return True
 
-        predicate, invoker = normalize_where(pred)
+        predicate, invoker = resolve_where_predicate(pred)
         assert predicate is pred
         assert invoker is not None
         assert len(invoker.params) == 0
@@ -208,7 +208,7 @@ class TestNormalizeWhere:
         def pred(_job: Job) -> bool:
             return True
 
-        predicate, invoker = normalize_where(pred)
+        predicate, invoker = resolve_where_predicate(pred)
         assert predicate is pred
         assert invoker is not None
         assert len(invoker.params) == 1
@@ -224,7 +224,7 @@ class TestNormalizeWhere:
             calls.append("false")
             return False
 
-        predicate, invoker = normalize_where([pred_true, pred_false])
+        predicate, invoker = resolve_where_predicate([pred_true, pred_false])
 
         assert invoker is not None
         assert len(invoker.params) == 1, "Combinator invoker should inject the job"
@@ -236,7 +236,7 @@ class TestNormalizeWhere:
         assert calls == ["true", "false"]
 
     def test_sequence_all_true_predicates_returns_true(self) -> None:
-        predicate, invoker = normalize_where([lambda: True, lambda: True])
+        predicate, invoker = resolve_where_predicate([lambda: True, lambda: True])
         assert predicate is not None
         assert invoker is not None
         kwargs = invoker.invoke({Job: MagicMock(spec=Job)})
@@ -247,7 +247,7 @@ class TestNormalizeWhere:
             return True
 
         with pytest.raises(TypeError, match="synchronous"):
-            normalize_where([lambda: True, async_pred])  # pyright: ignore[reportArgumentType]
+            resolve_where_predicate([lambda: True, async_pred])  # pyright: ignore[reportArgumentType]
 
     def test_sequence_member_with_scheduled_job_annotation_receives_job(self) -> None:
         seen: list[str] = []
@@ -256,7 +256,7 @@ class TestNormalizeWhere:
             seen.append(job.name)
             return job.name == "expected"
 
-        predicate, invoker = normalize_where([lambda: True, job_pred])
+        predicate, invoker = resolve_where_predicate([lambda: True, job_pred])
         assert predicate is not None
         assert invoker is not None
 
@@ -268,7 +268,7 @@ class TestNormalizeWhere:
 
     def test_sequence_summarize_joins_member_names(self) -> None:
         # Module-level predicates: callable_stable_name renders <callable> for test-local closures.
-        predicate, _ = normalize_where([is_home, is_dark])
+        predicate, _ = resolve_where_predicate([is_home, is_dark])
         assert predicate is not None
         assert predicate.summarize() == "is_home and is_dark"  # pyright: ignore[reportFunctionMemberAccess]
 
@@ -279,8 +279,8 @@ class TestNormalizeWhere:
         def p2() -> bool:
             return False
 
-        pred_a, _ = normalize_where([p1, p2])
-        pred_b, _ = normalize_where([p1, p2])
+        pred_a, _ = resolve_where_predicate([p1, p2])
+        pred_b, _ = resolve_where_predicate([p1, p2])
         assert pred_a == pred_b
 
     def test_sequence_predicates_with_different_members_compare_unequal(self) -> None:
@@ -290,14 +290,14 @@ class TestNormalizeWhere:
         def p2() -> bool:
             return False
 
-        pred_a, _ = normalize_where([p1])
-        pred_b, _ = normalize_where([p1, p2])
+        pred_a, _ = resolve_where_predicate([p1])
+        pred_b, _ = resolve_where_predicate([p1, p2])
         assert pred_a != pred_b
 
     def test_sequence_combinator_captures_tuple_not_mutable_list(self) -> None:
         preds: list = [lambda: True]
 
-        predicate, invoker = normalize_where(preds)
+        predicate, invoker = resolve_where_predicate(preds)
         preds.append(lambda: False)
 
         assert predicate is not None
