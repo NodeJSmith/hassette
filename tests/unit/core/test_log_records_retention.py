@@ -1,7 +1,6 @@
 """Unit tests for log_records retention and LogPersistenceHandler wiring."""
 
 import asyncio
-import logging
 import sqlite3
 import time
 from typing import Any
@@ -25,10 +24,13 @@ from ._fixtures_retention import (
     db_service_writer,
     insert_blocking_event,
     insert_tiered_execution,
+    insert_tiered_executions,
     make_failing_execute,
     make_log_record_row,
     mock_hassette_for_db,
     retention_service,
+    run_retention_cleanup,
+    set_retention_caps,
 )
 
 __all__ = ["db", "db_service_writer", "mock_hassette_for_db", "retention_service"]  # re-exposed as fixtures
@@ -199,8 +201,7 @@ class TestRetentionCleanup:
 
         monkeypatch.setattr(db, "execute", make_failing_execute(db, "DELETE FROM blocking_events"))
 
-        with caplog.at_level(logging.INFO):
-            await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
+        await run_retention_cleanup(retention_service, caplog)
 
         # blocking_events row survives — its target's DELETE raised and was rolled back.
         assert await count_rows(db, "blocking_events") == 1
@@ -263,8 +264,7 @@ class TestRetentionCleanup:
         """
         monkeypatch.setattr(db, "execute", make_failing_execute(db, "DELETE FROM listeners"))
 
-        with caplog.at_level(logging.INFO):
-            await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
+        await run_retention_cleanup(retention_service, caplog)
 
         assert "Retention cleanup failed for parent-guard deletes" in caplog.text
         assert "Retention cleanup summary" in caplog.text
@@ -280,8 +280,7 @@ class TestRetentionCleanup:
         now = time.time()
         old_ts = now - (5 * SECONDS_PER_DAY)  # older than framework_retention_days=1
         row_count = 1200  # > _RETENTION_DELETE_BATCH (1000)
-        for _ in range(row_count):
-            await insert_tiered_execution(db, old_ts, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [old_ts] * row_count, SOURCE_TIER_FRAMEWORK)
         await db.commit()
 
         original_execute = db.execute
@@ -314,18 +313,15 @@ class TestRetentionCleanup:
         cycle — so a chronically-behind target is visible rather than indistinguishable from
         one that's merely converging.
         """
-        retention_service.hassette.config.database.retention_delete_batch = 2
-        retention_service.hassette.config.database.retention_max_batches_per_target = 3
+        set_retention_caps(retention_service)
 
         now = time.time()
         old_ts = now - (5 * SECONDS_PER_DAY)  # older than framework_retention_days=1
         row_count = 10  # > cap (3 batches * 2 rows = 6)
-        for _ in range(row_count):
-            await insert_tiered_execution(db, old_ts, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [old_ts] * row_count, SOURCE_TIER_FRAMEWORK)
         await db.commit()
 
-        with caplog.at_level(logging.INFO):
-            await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
+        await run_retention_cleanup(retention_service, caplog)
 
         assert (
             await count_rows(db, "executions", source_tier="framework") == 4
@@ -351,8 +347,7 @@ class TestRetentionCleanup:
         the guard's own NOT EXISTS check), not-yet-deleted children lose their only surviving
         FK reference.
         """
-        retention_service.hassette.config.database.retention_delete_batch = 2
-        retention_service.hassette.config.database.retention_max_batches_per_target = 3
+        set_retention_caps(retention_service)
 
         now = time.time()
         old_retired = now - (10 * SECONDS_PER_DAY)  # older than retention_days=7
@@ -380,8 +375,7 @@ class TestRetentionCleanup:
             )
         await db.commit()
 
-        with caplog.at_level(logging.INFO):
-            await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
+        await run_retention_cleanup(retention_service, caplog)
 
         # The listener survives: parent-guard was gated off because the framework target hit
         # the batch cap, even though no exception was raised.
@@ -410,8 +404,7 @@ class TestRetentionCleanup:
         now = time.time()
         old_ts = now - (5 * SECONDS_PER_DAY)  # older than framework_retention_days=1
         row_count = 1200  # > _RETENTION_DELETE_BATCH (1000) — forces 2 batches for this target
-        for _ in range(row_count):
-            await insert_tiered_execution(db, old_ts, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [old_ts] * row_count, SOURCE_TIER_FRAMEWORK)
         await db.commit()
 
         original_execute = db.execute
@@ -427,8 +420,7 @@ class TestRetentionCleanup:
 
         monkeypatch.setattr(db, "execute", failing_second_batch_execute)
 
-        with caplog.at_level(logging.INFO):
-            await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
+        await run_retention_cleanup(retention_service, caplog)
 
         # First batch (1000 rows) committed and is durable; only the 2nd batch's attempt failed.
         assert (
@@ -455,18 +447,15 @@ class TestRetentionCleanup:
         ``break``, even when the final full batch deleted the very last matching row. That
         falsely skipped parent-guard cleanup and warned about a backlog that no longer exists.
         """
-        retention_service.hassette.config.database.retention_delete_batch = 2
-        retention_service.hassette.config.database.retention_max_batches_per_target = 3
+        set_retention_caps(retention_service)
 
         now = time.time()
         old_ts = now - (5 * SECONDS_PER_DAY)  # older than framework_retention_days=1
         row_count = 6  # exactly 3 batches * 2 rows — the last batch removes the last stale row
-        for _ in range(row_count):
-            await insert_tiered_execution(db, old_ts, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [old_ts] * row_count, SOURCE_TIER_FRAMEWORK)
         await db.commit()
 
-        with caplog.at_level(logging.INFO):
-            await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
+        await run_retention_cleanup(retention_service, caplog)
 
         assert await count_rows(db, "executions", source_tier="framework") == 0  # all 6 rows deleted, nothing left over
 
@@ -490,14 +479,12 @@ class TestRetentionCleanup:
         ``_do_run_retention_cleanup()``'s per-target failure handling, aborting the entire
         cleanup run.
         """
-        retention_service.hassette.config.database.retention_delete_batch = 2
-        retention_service.hassette.config.database.retention_max_batches_per_target = 3
+        set_retention_caps(retention_service)
 
         now = time.time()
         old_framework_ts = now - (5 * SECONDS_PER_DAY)  # older than framework_retention_days=1
         row_count = 6  # exactly 3 batches * 2 rows — every batch runs full-sized, reaching the probe
-        for _ in range(row_count):
-            await insert_tiered_execution(db, old_framework_ts, SOURCE_TIER_FRAMEWORK)
+        await insert_tiered_executions(db, [old_framework_ts] * row_count, SOURCE_TIER_FRAMEWORK)
         # A second target's old row, to prove it still gets processed despite the framework
         # target's probe failure.
         old_app_ts = now - (10 * SECONDS_PER_DAY)  # older than retention_days=7
@@ -508,8 +495,7 @@ class TestRetentionCleanup:
         # batched DELETE's inner subselect ("... SELECT id FROM executions WHERE ...").
         monkeypatch.setattr(db, "execute", make_failing_execute(db, "SELECT 1 FROM executions"))
 
-        with caplog.at_level(logging.INFO):
-            await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
+        await run_retention_cleanup(retention_service, caplog)
 
         # All 3 batches for the framework target committed before the probe raised — that
         # progress is real and durable despite the probe failure.
@@ -534,8 +520,7 @@ class TestRetentionCleanup:
         await insert_tiered_execution(db, old_ts, SOURCE_TIER_APP)
         await db.commit()
 
-        with caplog.at_level(logging.INFO):
-            await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
+        await run_retention_cleanup(retention_service, caplog)
 
         assert "framework executions in" in caplog.text
         assert "app executions in" in caplog.text

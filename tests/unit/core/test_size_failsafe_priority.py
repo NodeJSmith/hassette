@@ -17,6 +17,7 @@ from ._fixtures_retention import (
     db,
     db_service_writer,
     insert_blocking_event,
+    insert_one_row_per_tier,
     insert_tiered_execution,
     make_log_record_row,
     mock_hassette_for_db,
@@ -201,14 +202,12 @@ class TestSizeFailsafePriority:
         the limit the DB stays.
         """
         now = time.time()
-        await insert_tiered_execution(db, now - 10, SOURCE_TIER_FRAMEWORK)
-        await insert_blocking_event(db, now - 10)
+        await insert_one_row_per_tier(db, now - 10)
         await db.execute(
             "INSERT INTO api_writes (write_id, app_key, instance_name, kind, outcome, sent_ts)"
             " VALUES ('w1', 'app', 'app', 'call_service', 'success', ?)",
             (now - 10,),
         )
-        await insert_tiered_execution(db, now - 10, SOURCE_TIER_APP)
         await db.execute(
             "INSERT INTO listener_misses (listener_id, hour_ts, reason, count, first_ts, last_ts)"
             " VALUES (1, ?, 'throttled', 1, ?, ?)",
