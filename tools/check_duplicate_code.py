@@ -31,6 +31,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -149,19 +150,20 @@ def new_groups(head: list[list[Copy]], base: list[list[Copy]]) -> list[list[Copy
 
     An edit inside a copy can shorten jscpd's match or split one group into several without adding
     a copy, so a base group that no longer exists as it was may account for any number of head
-    groups that still share enough lines with it (`is_same_block`). A base group that is still
-    there unchanged accounts only for itself, so it can't excuse a new group that looks like it.
+    groups that still share enough lines with it (`is_same_block`). A base group whose copies are
+    all still there accounts only for them, so it can't excuse a new group that looks like it.
     """
-    changed = [old for old in base if not any(is_unchanged(old, new) for new in head)]
+    changed = [old for old in base if not any(is_intact(old, new) for new in head)]
     return [
         new
         for new in head
-        if not any(is_unchanged(old, new) for old in base) and not any(accounts_for(old, new) for old in changed)
+        if not any(is_intact(new, old) for old in base) and not any(accounts_for(old, new) for old in changed)
     ]
 
 
-def is_unchanged(base: list[Copy], head: list[Copy]) -> bool:
-    return len(base) >= len(head) and {copy.lines for copy in base} == {copy.lines for copy in head}
+def is_intact(group: list[Copy], other: list[Copy]) -> bool:
+    """Whether every copy in ``group`` is in ``other`` with the same lines, counting repeats."""
+    return Counter(copy.lines for copy in group) <= Counter(copy.lines for copy in other)
 
 
 def accounts_for(base: list[Copy], head: list[Copy]) -> bool:

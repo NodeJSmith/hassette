@@ -20,6 +20,10 @@ export function summarize(items: string[], limit: number): string[] {
   return out.filter((value) => value !== "").map((value) => value.trim());
 }
 """
+# Differences from BLOCK spread out, so no shared run is long enough for jscpd to match the two.
+LOOKALIKE_BLOCK = (
+    BLOCK.replace("summarize", "shorten").replace("item.length > limit", "limit < 3").replace("toLowerCase", "trim")
+)
 OTHER_BLOCK = """\
 export class Counter {
   private total = 0;
@@ -105,16 +109,12 @@ def test_an_unrelated_new_group_is_not_excused_by_an_old_one(git_repo: GitRepo, 
 
 
 def test_a_third_copy_is_not_excused_by_a_lookalike_old_group(git_repo: GitRepo, gate) -> None:
-    # Differences spread out, so no shared run is long enough for jscpd to match the two blocks.
-    lookalike = (
-        BLOCK.replace("summarize", "shorten").replace("item.length > limit", "limit < 3").replace("toLowerCase", "trim")
-    )
     write_copies(git_repo, "a.ts", "b.ts", "c.ts")
-    write_copies(git_repo, "d.ts", "e.ts", block=lookalike)
+    write_copies(git_repo, "d.ts", "e.ts", block=LOOKALIKE_BLOCK)
     base = git_repo.commit("old group, and two copies that share most of its lines")
     assert [len(group) for group in check_duplicate_code.find_groups(git_repo.root)] == [3]
 
-    write_copies(git_repo, "f.ts", block=lookalike)
+    write_copies(git_repo, "f.ts", block=LOOKALIKE_BLOCK)
     git_repo.commit("third copy of the lookalike")
     assert gate(base) == 1
 
@@ -141,6 +141,16 @@ def test_editing_old_copies_passes(git_repo: GitRepo, gate, edited: tuple[str, .
     write_copies(git_repo, *edited, block=old.replace("private total = 0;", "private total = 1 + 2;"))
     git_repo.commit("edit")
     assert gate() == 1, "the edit must leave a group behind, or this proves nothing"
+    assert gate(base) == 0
+
+
+def test_splitting_an_old_group_by_editing_half_its_copies_passes(git_repo: GitRepo, gate) -> None:
+    write_copies(git_repo, "a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts")
+    base = git_repo.commit("old group of six")
+
+    write_copies(git_repo, "d.ts", "e.ts", "f.ts", block=LOOKALIKE_BLOCK)
+    git_repo.commit("edit three copies the same way")
+    assert [len(group) for group in check_duplicate_code.find_groups(git_repo.root)] == [3, 3]
     assert gate(base) == 0
 
 
