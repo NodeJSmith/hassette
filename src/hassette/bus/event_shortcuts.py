@@ -88,6 +88,44 @@ class BusEventShortcutsMixin:
             """Type-checking stub for :meth:`Bus.on_call_service`, which subscribes to service calls."""
             ...
 
+    def _subscribe_named_event(
+        self,
+        *,
+        log_label: str,
+        topic: Topic,
+        handler: "HandlerType",
+        scope: list["Predicate"],
+        filter_params: Mapping[str, Any],
+        where: WhereClause,
+        kwargs: Mapping[str, Any] | None,
+        name: str,
+        on_error: "BusErrorHandlerType | None",
+        **opts: Unpack[Options],
+    ) -> Subscription:
+        """Register a named-event shortcut that built its own ``scope`` predicates.
+
+        ``filter_params`` are the shortcut's own filter arguments, for the debug log.
+
+        Must stay a plain ``def`` that the public method calls directly: the source capture walks the
+        stack for the caller's frame, which has to still be on it.
+        """
+        require_name(name, handler, str(topic))
+        source_location, registration_source = capture_registration_source()
+        return self._subscribe(
+            log_label=log_label,
+            topic=topic,
+            handler=handler,
+            scope=scope,
+            where=where,
+            kwargs=kwargs,
+            log_params={**filter_params, "where": where},
+            name=name,
+            on_error=on_error,
+            source_location=source_location,
+            registration_source=registration_source,
+            **opts,
+        )
+
     def on_component_loaded(
         self,
         component: str | None = None,
@@ -115,25 +153,21 @@ class BusEventShortcutsMixin:
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        require_name(name, handler, str(Topic.HASS_EVENT_COMPONENT_LOADED))
         preds: list[Predicate] = []
 
         if component is not None:
             preds.append(P.ValueIs(source=get_path("payload.data.component"), condition=component))
 
-        source_location, registration_source = capture_registration_source()
-        return self._subscribe(
+        return self._subscribe_named_event(
             log_label="component_loaded",
             topic=Topic.HASS_EVENT_COMPONENT_LOADED,
             handler=handler,
             scope=preds,
+            filter_params={"component": component},
             where=where,
             kwargs=kwargs,
-            log_params={"component": component, "where": where},
             name=name,
             on_error=on_error,
-            source_location=source_location,
-            registration_source=registration_source,
             **opts,
         )
 
@@ -166,7 +200,6 @@ class BusEventShortcutsMixin:
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        require_name(name, handler, str(Topic.HASS_EVENT_SERVICE_REGISTERED))
         preds: list[Predicate] = []
 
         if domain is not None:
@@ -175,19 +208,16 @@ class BusEventShortcutsMixin:
         if service is not None:
             preds.append(P.ServiceMatches(service))
 
-        source_location, registration_source = capture_registration_source()
-        return self._subscribe(
+        return self._subscribe_named_event(
             log_label="service_registered",
             topic=Topic.HASS_EVENT_SERVICE_REGISTERED,
             handler=handler,
             scope=preds,
+            filter_params={"domain": domain, "service": service},
             where=where,
             kwargs=kwargs,
-            log_params={"domain": domain, "service": service, "where": where},
             name=name,
             on_error=on_error,
-            source_location=source_location,
-            registration_source=registration_source,
             **opts,
         )
 
@@ -222,26 +252,22 @@ class BusEventShortcutsMixin:
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        require_name(name, handler, str(Topic.HASS_EVENT_HASSETTE_MESSAGE))
         preds: list[Predicate] = []
 
         if message is not None:
             # payload.data is the HassetteMessagePayload; its .name is the message's name.
             preds.append(P.ValueIs(source=get_path("payload.data.name"), condition=message))
 
-        source_location, registration_source = capture_registration_source()
-        return self._subscribe(
+        return self._subscribe_named_event(
             log_label="hassette_message",
             topic=Topic.HASS_EVENT_HASSETTE_MESSAGE,
             handler=handler,
             scope=preds,
+            filter_params={"message": message},
             where=where,
             kwargs=kwargs,
-            log_params={"message": message, "where": where},
             name=name,
             on_error=on_error,
-            source_location=source_location,
-            registration_source=registration_source,
             **opts,
         )
 
@@ -383,25 +409,21 @@ class BusEventShortcutsMixin:
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        require_name(name, handler, str(Topic.HASSETTE_EVENT_SERVICE_STATUS))
         preds: list[Predicate] = []
 
         if status is not None:
             preds.append(P.ValueIs(source=get_path("payload.data.status"), condition=status))
 
-        source_location, registration_source = capture_registration_source()
-        return self._subscribe(
+        return self._subscribe_named_event(
             log_label="hassette.service_status",
             topic=Topic.HASSETTE_EVENT_SERVICE_STATUS,
             handler=handler,
             scope=preds,
+            filter_params={"status": status},
             where=where,
             kwargs=kwargs,
-            log_params={"status": status, "where": where},
             name=name,
             on_error=on_error,
-            source_location=source_location,
-            registration_source=registration_source,
             **opts,
         )
 
@@ -610,7 +632,6 @@ class BusEventShortcutsMixin:
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        require_name(name, handler, str(Topic.HASSETTE_EVENT_APP_STATE_CHANGED))
         preds: list[Predicate] = []
 
         if app_key is not None:
@@ -619,19 +640,16 @@ class BusEventShortcutsMixin:
         if status is not None:
             preds.append(P.ValueIs(source=get_path("payload.data.status"), condition=status))
 
-        source_location, registration_source = capture_registration_source()
-        return self._subscribe(
+        return self._subscribe_named_event(
             log_label="app_state_changed",
             topic=Topic.HASSETTE_EVENT_APP_STATE_CHANGED,
             handler=handler,
             scope=preds,
+            filter_params={"app_key": app_key, "status": status},
             where=where,
             kwargs=kwargs,
-            log_params={"app_key": app_key, "status": status, "where": where},
             name=name,
             on_error=on_error,
-            source_location=source_location,
-            registration_source=registration_source,
             **opts,
         )
 
