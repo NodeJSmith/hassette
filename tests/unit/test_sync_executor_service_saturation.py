@@ -626,8 +626,7 @@ class TestTrackSubmission:
                 ready.set()
                 blocking_gate.wait(timeout=5)
 
-            loop = asyncio.get_running_loop()
-            future: asyncio.Future[None] = loop.run_in_executor(live_pool(sync_executor), blocking_work)
+            future = live_pool(sync_executor).submit(blocking_work)
             sync_executor.track_submission(future)
 
             ready.wait(timeout=2)
@@ -637,13 +636,76 @@ class TestTrackSubmission:
 
             blocking_gate.set()
             await asyncio.wrap_future(future)
-            # Give the done-callback a chance to fire on the loop thread
+            # Give the scheduled decrement a chance to run on the loop thread
             await asyncio.sleep(0)
             assert sync_executor._outstanding_submissions == 0, (
                 "Outstanding submissions must return to 0 after work completes"
             )
 
         finally:
+            live_pool(sync_executor).shutdown(join_threads_or_timeout=False)
+
+    @pytest.mark.anyio
+    async def test_timed_out_submissions_stay_counted_until_workers_finish(self) -> None:
+        """A pool full of timed-out but still blocked workers keeps warning about saturation."""
+        sync_executor = SyncExecutor()
+        # A zero rate limit lets the final check warn even though the submissions already did.
+        sync_executor.rebuild_pool(max_workers=2, saturation_warn_rate_limit_seconds=0.0)
+        gate = threading.Event()
+        workers_started = threading.Barrier(3)
+
+        def blocking_work() -> None:
+            workers_started.wait(timeout=5)
+            gate.wait(timeout=5)
+
+        try:
+            futures = [sync_executor.submit(blocking_work) for _ in range(2)]
+            workers_started.wait(timeout=5)
+            for future in futures:
+                with pytest.raises(TimeoutError):
+                    await asyncio.wait_for(future, timeout=0.01)
+            # Let any decrement the timeouts wrongly scheduled run before checking the count.
+            await asyncio.sleep(0)
+
+            assert sync_executor._outstanding_submissions == 2, "Blocked workers must stay counted after a timeout"
+
+            warning_calls = _capture_saturation_warnings(sync_executor)
+            sync_executor.log_saturation_rate_limited()
+            assert any("approaching saturation" in str(c) for c in warning_calls), (
+                f"Expected saturation WARNING; got calls: {warning_calls}"
+            )
+
+            gate.set()
+            # Joining the workers guarantees both decrements are already scheduled on the loop.
+            await asyncio.to_thread(live_pool(sync_executor).shutdown)
+            await asyncio.sleep(0)
+            assert sync_executor._outstanding_submissions == 0, "Finished workers must be released"
+        finally:
+            gate.set()
+            live_pool(sync_executor).shutdown(join_threads_or_timeout=False)
+
+    @pytest.mark.anyio
+    async def test_worker_from_replaced_pool_does_not_lower_new_count(self) -> None:
+        """A worker that outlives its pool must not lower the count of the pool that replaced it."""
+        sync_executor = SyncExecutor()
+        sync_executor.rebuild_pool(max_workers=1)
+        old_pool = live_pool(sync_executor)
+        gate = threading.Event()
+
+        try:
+            future = sync_executor.submit(gate.wait, 5)
+            old_pool.shutdown(join_threads_or_timeout=False)
+            sync_executor.rebuild_pool(max_workers=1)
+            sync_executor._outstanding_submissions = 1  # Stands in for a job on the new pool.
+
+            gate.set()
+            # submit() registers the count callback before the asyncio wrapper's, so its decrement
+            # is queued on the loop first and has run once the future resolves.
+            await asyncio.wait_for(future, timeout=2)
+
+            assert sync_executor._outstanding_submissions == 1
+        finally:
+            gate.set()
             live_pool(sync_executor).shutdown(join_threads_or_timeout=False)
 
     @pytest.mark.anyio
