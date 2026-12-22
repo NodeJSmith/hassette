@@ -2,8 +2,8 @@
 
 Scenario modules (siblings of this one) interact with the database exclusively through
 ``SeedContext`` and the ``seed_*`` helpers below -- they never write raw SQL. See the
-package docstring in ``__init__.py`` for the duplicate-detector rationale behind the
-``dup-ignore-file`` markers those modules carry.
+package docstring in ``__init__.py`` for why some of those modules are exempt from duplicate
+detection.
 """
 
 import json

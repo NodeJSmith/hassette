@@ -244,7 +244,6 @@ class TestStartApp:
 
         assert call_order == ["prune", "create_instances"]
 
-    # dup-ignore-start: pytest test function signature
     async def test_emits_stopped_event_for_pruned_stale_failed_entries(
         self,
         real_registry_service: AppLifecycleService,
@@ -252,7 +251,6 @@ class TestStartApp:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """Pruned entries must not be discarded silently — without a STOPPED event, the WS
         status cache for that instance stays on FAILED until a refetched snapshot outranks it —
         the same vulnerability shape as the discarded-on-stop bug this mirrors.
@@ -269,7 +267,6 @@ class TestStartApp:
         assert stopped_payloads[0].previous_status is ResourceStatus.FAILED
         assert "stale_instance" not in registry.tracked_names("test_app")
 
-    # dup-ignore-start: pytest test function signature
     async def test_emits_state_event_for_pre_instantiation_failure(
         self,
         real_registry_service: AppLifecycleService,
@@ -278,7 +275,6 @@ class TestStartApp:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """create_instances() returns failures that occur before an App object exists (invalid
         instance_name, config validation, class load error), and the start writes each as FAILED
         through the one write path, so it reaches WS subscribers as an ordinary transition (spec 154 D1).
@@ -313,7 +309,6 @@ class TestStartApp:
 
         mock_registry.get_live_apps.assert_not_called()
 
-    # dup-ignore-start: pytest test function signature
     async def test_does_not_reinitialize_pre_existing_instances(
         self,
         lifecycle_service: AppLifecycleService,
@@ -342,7 +337,6 @@ class TestStartApp:
         # Only the newly created instance should be initialized.
         new_app.initialize.assert_awaited_once()
         existing_app.initialize.assert_not_awaited()
-        # dup-ignore-end
 
 
 class TestStartAppStaleManifestRace:
@@ -457,8 +451,6 @@ class TestStopApp:
         real_registry_service.shutdown_instances.assert_not_called()
         assert registry.tracked_names("failed_only_app") == set()
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_emits_stopped_event_for_discarded_failed_entries(
         self,
         real_registry_service: AppLifecycleService,
@@ -481,7 +473,6 @@ class TestStopApp:
         assert len(stopped_payloads) == 1
         assert stopped_payloads[0].app_key == "mixed_app"
         assert stopped_payloads[0].previous_status == ResourceStatus.FAILED
-        # dup-ignore-end
 
     async def test_flagged_instance_keeps_its_entry_and_sends_no_event(
         self,

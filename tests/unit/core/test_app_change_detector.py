@@ -338,8 +338,6 @@ class TestAppChangeDetector:
         assert "app1" not in changes.orphans
         assert "app1" not in changes.new_apps
 
-    # dup-ignore-start: only_apps guarantee -- new-app metadata still surfaces outside the selection;
-    # the sibling only_apps tests share this two-config/detect shape but assert different buckets.
     def test_only_apps_does_not_hide_new_app_metadata_outside_selection(
         self, detector: AppChangeDetector, make_manifest: Callable
     ) -> None:
@@ -354,7 +352,6 @@ class TestAppChangeDetector:
 
         assert "app2" not in changes.new_apps
         assert changes.metadata_apps == frozenset({"app2"})
-        # dup-ignore-end
 
     def test_disabling_an_app_is_still_an_orphan_not_metadata(
         self, detector: AppChangeDetector, make_manifest: Callable
@@ -413,8 +410,6 @@ class TestAppChangeDetector:
         assert "app1" in changes.new_apps
         assert "app1" not in changes.reload_apps
 
-    # dup-ignore-start: only_apps guarantee -- a non-selected app reads as an orphan;
-    # the sibling only_apps tests share this two-config/detect shape but assert different buckets.
     def test_only_apps_parameter_excludes_other_apps(
         self, detector: AppChangeDetector, make_manifest: Callable
     ) -> None:
@@ -426,7 +421,6 @@ class TestAppChangeDetector:
 
         # app2 should be seen as orphan since it's filtered out of current
         assert "app2" in changes.orphans
-        # dup-ignore-end
 
     def test_only_apps_parameter_allows_target_apps(self, detector: AppChangeDetector, make_manifest: Callable) -> None:
         """Passing only_apps to detect_changes allows every named app through the filter."""
@@ -520,8 +514,6 @@ class TestAppChangeDetector:
         assert changes.reimport_apps == frozenset({"app2"})
         assert changes.reload_apps == frozenset({"app3"})
 
-    # dup-ignore-start: only_apps guarantee -- a non-selected app's config change stays out of reload_apps;
-    # the sibling only_apps tests share this two-config/detect shape but assert different buckets.
     def test_only_apps_excludes_reload_for_non_target(
         self, detector: AppChangeDetector, make_manifest: Callable
     ) -> None:
@@ -542,7 +534,6 @@ class TestAppChangeDetector:
         assert "app1" in changes.reload_apps
         assert "app2" not in changes.reload_apps
         assert "app3" not in changes.reload_apps
-        # dup-ignore-end
 
     @pytest.mark.parametrize(
         ("field", "old_value", "new_value"),

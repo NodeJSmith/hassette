@@ -41,15 +41,6 @@ async def test_duration_fires_after_held(
     hold_clock: HoldClock,
 ) -> None:
     """State held for duration → handler fires with the original triggering event."""
-    # dup-ignore-start: base duration positive-fire case — registers on_state_change(light.kitchen,
-    # changed_to="on", duration=DURATION, name="duration_fires_after_held"), drives the transition,
-    # and asserts one fire. Nearly every other test in this file registers the same overall shape
-    # with a different entity, changed_to/changed_from, duration value, once/on_error kwarg, or
-    # trigger mechanism (see this file's other dup-ignore blocks for specifics per test) — a shared
-    # helper here would need as many parameters as bus.on_state_change itself, and would obscure
-    # which registration variant a given test actually exercises. This block and its siblings below
-    # cover the residual "arrange" and "trigger+wait+assert" shapes that the make_collector and
-    # send_state_change helpers don't cover.
     harness, hassette, bus = bus_harness
 
     handler, received, fired = make_collector(hassette)
@@ -64,7 +55,6 @@ async def test_duration_fires_after_held(
     await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
 
     assert len(received) == 1
-    # dup-ignore-end
     assert received[0].payload.data.new_state is not None
     assert received[0].payload.data.new_state["state"] == "on"
 
@@ -72,13 +62,6 @@ async def test_duration_fires_after_held(
 @pytest.mark.usefixtures("hold_clock")
 async def test_duration_cancelled_on_state_exit(bus_harness: tuple[HassetteHarness, "Hassette", "Bus"]) -> None:
     """State changes away before duration elapses → no fire."""
-    # dup-ignore-start: registration arrange for the "exits before duration elapses" case —
-    # light.kitchen/changed_to="on"/duration=DURATION with name="duration_cancelled_on_exit". Several
-    # tests below happen to reuse this same entity/changed_to/duration combination (their tests just
-    # differ in what happens *after* registration), but many others in this file target a different
-    # entity, changed_from, or duration value — a helper scoped to only the coincidentally-identical
-    # subset would still leave the rest as raw calls, an inconsistent abstraction that hides which
-    # variant is under test without actually reducing the total call-site count meaningfully.
     harness, hassette, bus = bus_harness
 
     handler, received, _fired = make_collector(hassette)
@@ -86,7 +69,6 @@ async def test_duration_cancelled_on_state_exit(bus_harness: tuple[HassetteHarne
     bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancelled_on_exit"
     )
-    # dup-ignore-end
 
     # State enters "on" — timer starts
     await send_state_change(harness, "light.kitchen", "off", "on")
@@ -105,10 +87,6 @@ async def test_duration_resets_on_re_entry(
     hold_clock: HoldClock,
 ) -> None:
     """State leaves and returns → timer restarts from zero, fires after second hold."""
-    # dup-ignore-start: registration arrange, same shape as test_duration_fires_after_held above
-    # (light.kitchen/changed_to="on"/duration=DURATION) but a different name= ("duration_resets_on_reentry")
-    # — see the file-level note on test_duration_fires_after_held for why a shared helper isn't
-    # worthwhile across this file's differing entities/predicates.
     harness, hassette, bus = bus_harness
 
     handler, received, fired = make_collector(hassette)
@@ -116,7 +94,6 @@ async def test_duration_resets_on_re_entry(
     bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_resets_on_reentry"
     )
-    # dup-ignore-end
 
     # First entry — timer starts
     await send_state_change(harness, "light.kitchen", "off", "on")
@@ -124,11 +101,6 @@ async def test_duration_resets_on_re_entry(
     # Hold half the duration
     hold_clock.advance(NEAR_HALF_HOLD)
 
-    # dup-ignore-start: this test's whole point is the exit/re-enter pair below, which resets the
-    # duration timer and forces it to complete a *second* hold before firing — structurally similar
-    # to the single-trigger "drive, wait, assert one fire" tail used by simpler tests in this file,
-    # but collapsing it into that same shared shape would erase the extra exit/re-enter step this
-    # test exists to verify.
     # Exit — timer cancelled
     await send_state_change(harness, "light.kitchen", "on", "off")
 
@@ -147,11 +119,7 @@ async def test_duration_double_check_before_fire(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
     hold_clock: HoldClock,
 ) -> None:
-    # dup-ignore-end (PMD's reported fragment for the marker above extends into this line — see
-    # tools/check_duplicate_code.py's docstring; the ignore range must cover PMD's actual match)
     """State reverts between timer start and fire → no fire (state re-verification)."""
-    # dup-ignore-start: registration arrange, same light.kitchen/changed_to="on"/duration=DURATION
-    # shape with name="duration_double_check" — see test_duration_fires_after_held's note above.
     harness, hassette, bus = bus_harness
 
     handler, received, _fired = make_collector(hassette)
@@ -159,7 +127,6 @@ async def test_duration_double_check_before_fire(
     bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_double_check"
     )
-    # dup-ignore-end
 
     # Trigger timer start
     await send_state_change(harness, "light.kitchen", "off", "on")
@@ -184,10 +151,6 @@ async def test_duration_with_once_fires_exactly_once(
     hold_clock: HoldClock,
 ) -> None:
     """once=True + duration: fires once; subsequent trigger does not fire."""
-    # dup-ignore-start: registration arrange, same light.kitchen/changed_to="on"/duration=DURATION
-    # shape as this file's other duration tests, but this one adds once=True — the extra kwarg that
-    # makes a shared helper's parameter list grow to match bus.on_state_change's own signature, per
-    # the note on test_duration_fires_after_held above.
     harness, hassette, bus = bus_harness
 
     handler, received, _fired = make_collector(hassette)
@@ -195,7 +158,6 @@ async def test_duration_with_once_fires_exactly_once(
     bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler, duration=DURATION, once=True, name="duration_once_fires_once"
     )
-    # dup-ignore-end
 
     # The timer is attached at registration time, so it's safe to capture before
     # any trigger — the same DurationTimer instance is reused across its lifecycle.
@@ -301,8 +263,6 @@ async def test_duration_not_cancelled_by_attribute_refresh(
     hold_clock: HoldClock,
 ) -> None:
     """Attribute-only state_changed (same state value) does NOT cancel timer for on_state_change."""
-    # dup-ignore-start: registration arrange, same light.kitchen/changed_to="on"/duration=DURATION
-    # shape as this file's other duration tests — see the note on test_duration_fires_after_held.
     harness, hassette, bus = bus_harness
 
     handler, received, fired = make_collector(hassette)
@@ -314,19 +274,12 @@ async def test_duration_not_cancelled_by_attribute_refresh(
         duration=DURATION,
         name="duration_not_cancelled_by_attr_refresh",
     )
-    # dup-ignore-end
 
     # Enter target state
     await send_state_change(harness, "light.kitchen", "off", "on")
 
     hold_clock.advance(PARTIAL_HOLD)
 
-    # dup-ignore-start: this test deliberately triggers via a raw create_state_change_event +
-    # send_event + await_dispatch_idle (an attribute-only refresh that leaves the state value
-    # unchanged) instead of send_state_change, which always sends a state-value change — the whole
-    # point is that the entity's state value never moves. The trailing
-    # wait_for(fired)+assert shape looks like the single-trigger tail used elsewhere in this file,
-    # but the trigger mechanism it follows is not interchangeable with theirs.
     # Send attribute-only refresh: state remains "on", only attributes change
     event = create_state_change_event(
         entity_id="light.kitchen",
@@ -347,8 +300,6 @@ async def test_duration_multiple_listeners_independent(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
     hold_clock: HoldClock,
 ) -> None:
-    # dup-ignore-end (PMD's reported fragment for the marker above extends into this line — see
-    # tools/check_duplicate_code.py's docstring; the ignore range must cover PMD's actual match)
     """Two listeners with different durations on same entity maintain independent timers."""
     harness, hassette, bus = bus_harness
 
@@ -446,10 +397,6 @@ async def test_duration_attribute_change_cancel_only_on_predicate_fail(
     hold_clock: HoldClock,
 ) -> None:
     """For on_attribute_change, unrelated attribute changes do not cancel the timer."""
-    # dup-ignore-start: registration arrange, but via on_attribute_change (not on_state_change) with
-    # a predicate on the attribute itself (changed_to=200 on "brightness") — a different bus method
-    # and predicate shape than every other arrange block in this file, so it can't share a helper
-    # with the on_state_change-based ones even where the entity happens to match.
     harness, hassette, bus = bus_harness
 
     handler, received, fired = make_collector(hassette)
@@ -463,14 +410,7 @@ async def test_duration_attribute_change_cancel_only_on_predicate_fail(
         duration=DURATION,
         name="duration_attr_cancel_predicate_fail",
     )
-    # dup-ignore-end
 
-    # dup-ignore-start: two raw create_state_change_event + send_event + await_dispatch_idle
-    # triggers (one relevant attribute change, one deliberately unrelated) followed by the usual
-    # wait_for(fired)+assert tail. The double-trigger sequence and the specific old/new brightness
-    # and color_temp attrs are the actual point of this test (proving an unrelated attribute change
-    # doesn't cancel the timer) — collapsing it into the single-trigger tail shape used elsewhere in
-    # this file would erase that distinction.
     # Trigger: brightness changes to 200
     event = create_state_change_event(
         entity_id="light.kitchen",
@@ -505,14 +445,7 @@ async def test_duration_handler_receives_original_triggering_event(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
     hold_clock: HoldClock,
 ) -> None:
-    # dup-ignore-end (PMD's reported fragment for the marker above extends into this line — see
-    # tools/check_duplicate_code.py's docstring; the ignore range must cover PMD's actual match)
     """Handler receives the original triggering event, not a synthetic recheck event."""
-    # dup-ignore-start: registration + trigger + wait + first assert share the base shape from
-    # test_duration_fires_after_held (light.kitchen/changed_to="on"/duration=DURATION), but the
-    # actual point of this test is the ev.payload.data assertions immediately below — hiding the
-    # registration/trigger lines behind a helper wouldn't reduce anything meaningful here since
-    # what's being proven is what the handler receives, not that it fires.
     harness, hassette, bus = bus_harness
 
     handler, received, fired = make_collector(hassette)
@@ -527,7 +460,6 @@ async def test_duration_handler_receives_original_triggering_event(
     await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
 
     assert len(received) == 1
-    # dup-ignore-end
     ev = received[0]
     assert ev.payload.data.old_state is not None, "handler should receive original event with old_state"
     assert ev.payload.data.old_state["state"] == "off"
@@ -540,9 +472,6 @@ async def test_changed_from_with_duration_fires(
     hold_clock: HoldClock,
 ) -> None:
     """changed_from + duration: timer fires when entity holds target state (hold-predicate split)."""
-    # dup-ignore-start: registration arrange, but with changed_from="closed" in addition to
-    # changed_to="open", and a different entity ("door.front") — the hold-predicate split this test
-    # exercises has no equivalent among the light.kitchen-only arrange blocks above.
     harness, hassette, bus = bus_harness
 
     handler, received, fired = make_collector(hassette)
@@ -555,12 +484,7 @@ async def test_changed_from_with_duration_fires(
         duration=DURATION,
         name="changed_from_duration_fires",
     )
-    # dup-ignore-end
 
-    # dup-ignore-start: single-trigger wait+assert tail, same idiom as test_duration_fires_after_held
-    # above but for the door.front/changed_from case — kept inline rather than routed through a
-    # shared "wait and assert" helper for consistency with every other positive-fire test in this
-    # file, where the assertion is the point of the test and stays visible at the call site.
     await send_state_change(harness, "door.front", "closed", "open")
     hold_clock.advance(DURATION)
 
@@ -572,12 +496,7 @@ async def test_changed_from_with_duration_fires(
 async def test_changed_from_with_duration_cancels_on_revert(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
-    # dup-ignore-end (PMD's reported fragment for the marker above extends into this line — see
-    # tools/check_duplicate_code.py's docstring; the ignore range must cover PMD's actual match)
     """changed_from + duration: timer cancelled when entity reverts before duration elapses."""
-    # dup-ignore-start: same changed_from/changed_to/door.front shape as
-    # test_changed_from_with_duration_fires above, differing only in name= — this test's point is
-    # the revert-before-elapse behavior verified by the trigger sequence below, not the registration.
     harness, hassette, bus = bus_harness
 
     handler, received, _fired = make_collector(hassette)
@@ -590,7 +509,6 @@ async def test_changed_from_with_duration_cancels_on_revert(
         duration=DURATION,
         name="changed_from_duration_cancels_on_revert",
     )
-    # dup-ignore-end
 
     await send_state_change(harness, "door.front", "closed", "open")
 

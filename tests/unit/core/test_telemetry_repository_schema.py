@@ -30,15 +30,12 @@ from tests.support.factories import (
 from tests.support.registration_rows import register_job_row, register_listener_row
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_inserts_handler_records(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """persist_execution_batch() inserts handler ExecutionRecords into the executions table."""
-    # dup-ignore-end
     listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
 
     now = time.time()
@@ -71,15 +68,12 @@ async def test_persist_execution_batch_inserts_handler_records(
     assert rows[1]["kind"] == "handler"
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_inserts_job_records(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """persist_execution_batch() inserts job ExecutionRecords into the executions table."""
-    # dup-ignore-end
     job_id = await register_job_row(telemetry_repo, make_job_registration())
 
     now = time.time()
@@ -96,10 +90,6 @@ async def test_persist_execution_batch_inserts_job_records(
 
     await telemetry_repo.persist_execution_batch(records)
 
-    # dup-ignore-start: shares the "fetch one row, assert count then fields" shape with
-    # tests/integration/test_command_executor.py's post-drain assertions — different test tier
-    # (unit vs. integration) exercising unrelated code paths (TelemetryRepository.persist_execution_batch
-    # here vs. execution_pipeline.drain_and_persist there); not extractable across that boundary.
     cursor = await telemetry_db.execute(
         "SELECT status, job_id, kind FROM executions WHERE job_id = ?",
         (job_id,),
@@ -109,7 +99,6 @@ async def test_persist_execution_batch_inserts_job_records(
     assert rows[0]["status"] == "success"
     assert rows[0]["job_id"] == job_id
     assert rows[0]["kind"] == "job"
-    # dup-ignore-end
 
 
 async def test_persist_execution_batch_handles_empty_list(
@@ -125,15 +114,12 @@ async def test_persist_execution_batch_handles_empty_list(
     assert row["count"] == 0
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_unified(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """persist_execution_batch() inserts ExecutionRecord rows into executions with correct kind."""
-    # dup-ignore-end
     listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     job_id = await register_job_row(telemetry_repo, make_job_registration())
 

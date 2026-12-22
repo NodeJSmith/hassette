@@ -334,7 +334,6 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
             # The pending-reply entry owns the record, including not_sent when the frame never goes out.
             await self.hassette.api_service.ws_conn.send_fire_and_forget(record.resolve, **data)
 
-    # dup-ignore-start: send_write signature restated in the write hosts' stubs
     async def send_write(
         self,
         write: ApiWrite,
@@ -342,7 +341,6 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         prepare: Callable[[], Awaitable[WireRequest]] | None = None,
         on_rejected: Callable[[CommandRejectedError, WsRequest], Exception] | None = None,
     ) -> Any:
-        # dup-ignore-end
         """Record a named write and send it once, over the transport its wire request names.
 
         Internal send step, unsupported for app code. Use a named ``Api`` method instead.
@@ -424,7 +422,6 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
                 raise
             raise on_rejected(exc, request) from exc
 
-    # dup-ignore-start: overrides and stubs must repeat Api.rest_request's signature
     async def rest_request(
         self,
         method: str,
@@ -434,7 +431,6 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         suppress_error_message: bool = False,
         **kwargs: Any,
     ) -> aiohttp.ClientResponse:
-        # dup-ignore-end
         """Make a REST request to the Home Assistant API.
 
         Internal transport method, unsupported for app code. Use a named ``Api`` method instead.

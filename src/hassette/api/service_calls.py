@@ -61,7 +61,7 @@ class ApiServiceCallsMixin:
     logger: Logger
 
     if typing.TYPE_CHECKING:
-        # dup-ignore-start: send_write signature restated in the write hosts' stubs
+
         async def send_write(
             self,
             write: ApiWrite,
@@ -69,7 +69,6 @@ class ApiServiceCallsMixin:
             prepare: "Callable[[], Awaitable[WireRequest]] | None" = None,
             on_rejected: "Callable[[CommandRejectedError, WsRequest], Exception] | None" = None,
         ) -> Any:
-            # dup-ignore-end
             """Type-checking stub for :meth:`Api.send_write`, which records a named write and sends it."""
             ...
 
@@ -111,7 +110,6 @@ class ApiServiceCallsMixin:
     # that default never makes it the chosen overload for an omitted return_response,
     # because the None overload above matches first. Reordering or dropping the default
     # silently flips the inferred return type — covered by tests/pyright_probes.
-    # dup-ignore-start: @overload signatures necessarily mirror the implementation param list
     @overload
     async def call_service(
         self,
@@ -136,9 +134,6 @@ class ApiServiceCallsMixin:
         **data: Any,
     ) -> ServiceResponse: ...
 
-    # dup-ignore-end
-
-    # dup-ignore-start: @overload signatures necessarily mirror the implementation param list
     async def call_service(
         self,
         domain: str,
@@ -149,7 +144,6 @@ class ApiServiceCallsMixin:
         wait_for_ack: bool = False,
         **data: Any,
     ) -> ServiceResponse | None:
-        # dup-ignore-end
         """Call a Home Assistant service.
 
         Args:

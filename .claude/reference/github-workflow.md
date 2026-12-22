@@ -68,9 +68,14 @@ A red `file-sizes` or `duplicate-code` check on a PR is always a real regression
 
 Each job in `.github/workflows/lint.yml` runs two steps with different scopes:
 
-- **The new-code gate** (`Check for new file-size regressions` / `Check duplicate code (new-code gate)`, PR events only) has no `continue-on-error` and determines the job's conclusion on a PR. It fails only when the PR's diff grew an already-oversized file, created a new oversized file, or introduced a new 3+-way duplicate block (majority overlap with the PR's added lines; see `new_code_violations()` in `tools/check_duplicate_code.py`).
-- **The backlog step** (`Check file sizes (full backlog)` / `Check duplicate code (full backlog)`) tracks the already-triaged historical backlog (the `Decompose *` issues) and cannot affect a PR's conclusion: it has `continue-on-error: true` for `file-sizes`, and for `duplicate-code` it doesn't run on PR events at all (the gate step does its own head-tree scan and reports the backlog for context).
+- **The new-code gate** (`Check for new file-size regressions` / `Check duplicate code (new-code gate)`, PR events only) has no `continue-on-error` and determines the job's conclusion on a PR. It fails only when the PR's diff grew an already-oversized file, created a new oversized file, or added a 3rd+ copy of a code block. Python copies are found by house-lint's `HSL104`, frontend copies by `tools/check_duplicate_code.py` (PMD CPD, until #4835).
+- **The backlog step** (`Check file sizes (full backlog)` / `Check Python duplicate code (full backlog)` and `Check frontend duplicate code (full backlog)`) tracks the already-triaged historical backlog (the `Decompose *` issues) and cannot affect a PR's conclusion: it has `continue-on-error: true` for `file-sizes`, and for `duplicate-code` it doesn't run on PR events at all.
 
 CI and the `check-file-size-regressions` and `check-duplicate-code` pre-push hooks in `prek.toml` all run the new-code gates through the `gates:file-sizes` and `gates:duplicates` mise tasks (`mise run gates` runs both); locally they diff against `origin/HEAD`. A local pass can still disagree with CI; the comment above those hooks lists when.
 
-See the module docstrings of `tools/check_file_size_regressions.py` and `tools/check_duplicate_code.py` for the full design.
+Fix a duplicate by extracting the shared code. To keep one on purpose:
+
+- **Python:** put `# house-lint: ignore-next[HSL104] - <reason>` above the statement each reported copy starts in (above its decorators, if any). The pragma needs its own line, at that statement's indentation, and `HSL900 misplaced` means it's somewhere else. Files whose code is generated or repetitive by design are listed for `HSL104` under `[tool.house-lint.per-file-ignores]` in `pyproject.toml`. Moved code passes without either.
+- **Frontend:** wrap every copy in `// dup-ignore-start: <reason>` / `// dup-ignore-end`, or put the `lint:duplicate-code-allowed` label on the PR. The label does nothing for Python.
+
+See `[tool.house-lint]` in `pyproject.toml` and the module docstrings of `tools/check_file_size_regressions.py` and `tools/check_duplicate_code.py` for the full design.

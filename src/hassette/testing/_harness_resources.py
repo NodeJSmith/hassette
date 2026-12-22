@@ -413,7 +413,6 @@ class OfflineApiResource(ApiResource):
     async def on_shutdown(self) -> None:
         pass
 
-    # dup-ignore-start: overrides and stubs must repeat Api.rest_request's signature
     async def rest_request(
         self,
         method: str,
@@ -423,7 +422,6 @@ class OfflineApiResource(ApiResource):
         suppress_error_message: bool = False,
         **kwargs: Any,
     ) -> aiohttp.ClientResponse:
-        # dup-ignore-end
         if method.upper() != "GET":
             raise offline_write_error(f"REST {method.upper()} {url}")
         path = url.strip("/")

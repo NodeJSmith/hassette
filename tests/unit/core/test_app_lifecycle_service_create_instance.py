@@ -21,7 +21,6 @@ from .conftest import app_state_payloads, failure_writes, make_mock_app_instance
 
 
 class TestCreateInstanceUnlockedSynchronousFailure:
-    # dup-ignore-start: pytest test function signature
     async def test_returns_early_without_initializing_when_create_single_instance_fails_synchronously(
         self,
         real_registry_service: AppLifecycleService,
@@ -30,7 +29,6 @@ class TestCreateInstanceUnlockedSynchronousFailure:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """create_single_instance() can return a failure (e.g. a config validation error at
         instance-creation time, not a class-load error) without raising. _create_instance_unlocked
         must write it as FAILED, which sends its event, and return early rather than proceeding to
@@ -56,7 +54,6 @@ class TestCreateInstanceUnlockedSynchronousFailure:
 
 
 class TestCreateInstanceUnlockedPostRegistrationFailure:
-    # dup-ignore-start: pytest test function signature
     async def test_initialized_phantom_is_shut_down_with_its_own_hooks(
         self,
         lifecycle_service: AppLifecycleService,
@@ -64,7 +61,6 @@ class TestCreateInstanceUnlockedPostRegistrationFailure:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """An app that initialized before something after it raised (reconciliation) gets its
         ``on_shutdown``: the phantom is shut down with the cause, without the hook skip.
         """
@@ -86,7 +82,6 @@ class TestCreateInstanceUnlockedPostRegistrationFailure:
         lifecycle_service.shutdown_instance.assert_awaited_once_with(mock_inst, cause=failure, outcomes=ANY)
         assert mock_inst._skip_own_shutdown_hooks is False
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_phantom_already_gone_records_the_real_failure(
         self,
         lifecycle_service: AppLifecycleService,
@@ -94,7 +89,6 @@ class TestCreateInstanceUnlockedPostRegistrationFailure:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """When nothing is registered under the name any more, there is nothing to shut down; the
         caught exception is recorded as the failure, in the FAILED entry and the request outcome,
         so the instance doesn't silently look stopped and the real reason reaches the UI and CLI.

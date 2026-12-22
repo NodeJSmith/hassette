@@ -70,6 +70,8 @@ Examples:
         job.remove()
 """
 
+# house-lint: ignore-file[HSL104] - too many run_* delegates share one signature by design for per-copy pragmas
+
 import typing
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -415,7 +417,6 @@ class Scheduler(Resource):
 
         return app_key, source_tier, instance_name, resolved_mode
 
-    # dup-ignore-start: _build_job, register, schedule, and convenience methods share param signatures by design
     def _build_job(
         self,
         func: "JobCallable",
@@ -1167,8 +1168,6 @@ class Scheduler(Resource):
             kwargs=kwargs,
             where=where,
         )
-
-    # dup-ignore-end
 
 
 def _build_predicate_invoker(predicate: "SchedulerPredicate") -> CallableInvoker:

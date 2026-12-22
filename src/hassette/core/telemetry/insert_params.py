@@ -193,9 +193,7 @@ def manifest_insert_params(manifest: AppManifest) -> dict[str, Any]:
     Returns:
         A dict of named parameters ready for ``db.execute()``.
     """
-    # dup-ignore-start: DB-params layer output, asserted against verbatim by
-    # tests/unit/core/test_manifest_repository.py. Why it overlaps app_summary_from() on purpose:
-    # see the comment there.
+    # DB-params layer. Why it overlaps app_summary_from() on purpose: see the comment there.
     return {
         "app_key": manifest.app_key,
         "class_name": manifest.class_name,
@@ -205,7 +203,6 @@ def manifest_insert_params(manifest: AppManifest) -> dict[str, Any]:
         "enabled": manifest.enabled,
         "autostart": manifest.autostart,
     }
-    # dup-ignore-end
 
 
 async def try_insert_execution_row(

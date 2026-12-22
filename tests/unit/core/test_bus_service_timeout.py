@@ -27,14 +27,10 @@ async def dispatch_and_get_cmd(
     event = event if event is not None else make_mock_event()
     executor = executor if executor is not None else make_mock_executor()
 
-    # dup-ignore-start: BusService-level fire-and-extract-cmd tail mirrors invoke_and_get_cmd in
-    # tests/unit/bus/test_delivery.py — same Delivery.invoke behavior verified at two
-    # integration points (Bus vs BusService) by design, not copy-paste.
     await Delivery(listener, event, "test.topic").invoke(executor, lambda: TEST_CONFIG_TIMEOUT_SECONDS)
 
     cmd = executor.execute.call_args[0][0]
     assert isinstance(cmd, InvokeHandler)
-    # dup-ignore-end
     return cmd
 
 

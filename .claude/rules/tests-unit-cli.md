@@ -98,7 +98,7 @@ code, stderr = runner.usage_error(client, cmd_log, instance="0")  # expects Syst
 ```
 
 Reach for these instead of hand-rolling the `patch(...)` / `capture_*()` context-manager stack —
-`tools/check_duplicate_code.py` flags that boilerplate once it appears in three tests.
+the duplicate-code gate flags that boilerplate once it appears in three tests.
 
 ## File layout
 

@@ -88,6 +88,8 @@ Examples:
     ```
 """
 
+# house-lint: ignore-file[HSL104] - too many on_* delegates share one signature by design for per-copy pragmas
+
 import asyncio
 import logging
 import threading
@@ -435,7 +437,6 @@ class Bus(Resource):
         event = Event(topic=topic, payload=payload)
         await self.hassette.send_event(event)
 
-    # dup-ignore-start: on() shares the Unpack[Options] signature and _on_internal forwarding with the Shape B delegates
     def on(
         self,
         *,
@@ -493,8 +494,6 @@ class Bus(Resource):
             registration_source=registration_source,
             **opts,
         )
-
-    # dup-ignore-end
 
     def _on_internal(
         self,
@@ -672,7 +671,6 @@ class Bus(Resource):
                 hold_predicate=P.AllOf.ensure_iterable(hold_preds) if hold_preds else None,
             )
 
-        # dup-ignore-start: forwards the same registration kwargs as the Shape B delegates' _subscribe() calls
         sub = self._on_internal(
             topic=topic,
             handler=handler,
@@ -686,7 +684,6 @@ class Bus(Resource):
             registration_source=registration_source,
             **opts,
         )
-        # dup-ignore-end
         # After registration succeeds, so a rejected registration never warns.
         if entity_id and name:
             warn_if_unknown_entity(self.logger, self.parent, self.hassette.state_proxy, entity_id, name)
@@ -714,7 +711,6 @@ class Bus(Resource):
             if other:
                 preds.append(P.AllOf.ensure_iterable(other))
 
-    # dup-ignore-start: Shape B delegates — each mirrors _subscribe() delegation
     def on_state_change(
         self,
         entity_id: str,
@@ -1613,8 +1609,6 @@ class Bus(Resource):
             on_error=on_error,
             **opts,
         )
-
-    # dup-ignore-end
 
     async def wait_for(
         self,

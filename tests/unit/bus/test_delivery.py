@@ -39,15 +39,10 @@ async def invoke_and_get_cmd(
     listener = listener if listener is not None else create_listener(topic=topic)
     event = event if event is not None else make_mock_event()
 
-    # dup-ignore-start: Bus-layer helper's fire-and-extract-cmd tail mirrors the BusService-level
-    # dispatch tests in tests/unit/core/test_bus_service_error_handler.py and
-    # test_bus_service_timeout.py — same Delivery.invoke behavior verified at two
-    # integration points (Bus vs BusService) by design, not copy-paste.
     await Delivery(listener, event, topic, is_synthetic=is_synthetic).invoke(executor, config_resolver)
 
     cmd = executor.execute.call_args[0][0]
     assert isinstance(cmd, InvokeHandler)
-    # dup-ignore-end
     return cmd
 
 

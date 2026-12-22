@@ -5,9 +5,6 @@ seeder writes telemetry only -- ``ManifestStatus`` is derived live by ``AppRegis
 this scenario does not by itself make a live dashboard badge show ``DEGRADED``.
 """
 
-# dup-ignore-file: per-instance scenario blocks repeat the same seed-helper call shape by design
-# -- see the package docstring in __init__.py.
-
 from seed_scenarios.base import (
     STATE_CHANGED_TOPIC,
     SeedContext,

@@ -110,11 +110,9 @@ def instance_outcome_from(outcome: CoreInstanceOutcome) -> InstanceOutcome:
 
 def app_summary_from(manifest: AppManifestInfo) -> AppSummary:
     """Convert an ``AppManifestInfo`` snapshot to ``AppSummary``."""
-    # dup-ignore-start: API-response layer output. Shares field names with
-    # hassette.core.telemetry.insert_params.manifest_insert_params() (DB-params layer, asserted
-    # against verbatim by tests/unit/core/test_manifest_repository.py) by coincidence — same
-    # source model, different consumer/field subset; coupling the two layers to satisfy the
-    # checker would be the wrong direction.
+    # API-response layer. The fields overlap manifest_insert_params() in
+    # hassette.core.telemetry.insert_params (DB-params layer), but the two serve different consumers
+    # and field subsets, so they stay separate.
     return AppSummary(
         app_key=manifest.app_key,
         class_name=manifest.class_name,
@@ -133,7 +131,6 @@ def app_summary_from(manifest: AppManifestInfo) -> AppSummary:
         in_current_config=manifest.in_current_config,
         needs_restart_count=manifest.needs_restart_count,
     )
-    # dup-ignore-end
 
 
 def app_list_response_from(full: AppFullSnapshot, *, boot_id: str, entity_revision: int) -> AppListResponse:

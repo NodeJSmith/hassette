@@ -128,8 +128,6 @@ def cmd_app_health(
     cli_output.render_detail(result, json_mode=ctx.json_mode)
 
 
-# dup-ignore-start: cyclopts derives each command's flags from its signature, so a shared
-# filter set has to be restated per command — declaration, not copy-pasted logic.
 def cmd_app_activity(
     key: str,
     instance: InstanceArg = None,
@@ -139,7 +137,6 @@ def cmd_app_activity(
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
     """Show recent activity for an app (GET /api/telemetry/app/{key}/activity)."""
-    # dup-ignore-end
     client = make_client(ctx)
     params = query_params(
         instance_name=client.known_instance_or_none(key, instance),

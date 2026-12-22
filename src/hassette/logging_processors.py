@@ -94,13 +94,11 @@ def identity_label(event_dict: Mapping[str, Any]) -> str:
     return " ".join(part for part in (label, short_id) if part)
 
 
-# dup-ignore-start: structlog fixes the processor signature
 def console_identity(
     _logger: object,
     _method_name: str,
     event_dict: structlog.types.EventDict,
 ) -> structlog.types.EventDict:
-    # dup-ignore-end
     """Structlog processor: reduce a console line to its timestamp, level, identity column and event.
 
     Every other key is dropped; JSON output and the DB keep them.
@@ -138,13 +136,11 @@ def console_renderer(*, compact: bool) -> structlog.dev.ConsoleRenderer:
     return renderer
 
 
-# dup-ignore-start: structlog fixes the processor signature
 def add_execution_id(
     _logger: object,
     _method_name: str,
     event_dict: structlog.types.EventDict,
 ) -> structlog.types.EventDict:
-    # dup-ignore-end
     """Structlog processor: stamp execution_id from CURRENT_EXECUTION_ID context var.
 
     Runs after the timestamp in both the native chain and ``foreign_pre_chain`` so structlog-native callers
@@ -179,13 +175,11 @@ def record_timestamper(fmt: str) -> Callable[[object, str, structlog.types.Event
     return stamp
 
 
-# dup-ignore-start: structlog fixes the processor signature
 def extract_record_fields(
     _logger: object,
     _method_name: str,
     event_dict: structlog.types.EventDict,
 ) -> structlog.types.EventDict:
-    # dup-ignore-end
     """Copy the LogRecord's identity fields and a stdlib caller's ``extra=`` fields into the event dict.
 
     The identity fields are the ones LogIdentityFilter and CorrelationFilter stamp. An ``extra=`` field never
@@ -216,13 +210,11 @@ def structlog_event_dict(record: logging.LogRecord) -> dict[str, Any] | None:
     return None
 
 
-# dup-ignore-start: structlog fixes the processor signature
 def stack_info_to_stack(
     _logger: object,
     _method_name: str,
     event_dict: structlog.types.EventDict,
 ) -> structlog.types.EventDict:
-    # dup-ignore-end
     """Move a stdlib caller's formatted stack from ``stack_info`` to ``stack``.
 
     ``stack`` is where StackInfoRenderer puts a structlog-native caller's stack and the key ConsoleRenderer
@@ -239,13 +231,11 @@ def stack_info_to_stack(
     return out
 
 
-# dup-ignore-start: structlog fixes the processor signature
 def resolve_exc_info(
     _logger: object,
     _method_name: str,
     event_dict: structlog.types.EventDict,
 ) -> structlog.types.EventDict:
-    # dup-ignore-end
     """Replace a structlog-native caller's ``exc_info`` value with the exception tuple it refers to.
 
     ``exc_info=True`` means "the exception being handled", which only ``sys.exc_info()`` in the caller's

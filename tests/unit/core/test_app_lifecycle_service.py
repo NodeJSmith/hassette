@@ -92,8 +92,6 @@ class TestBootstrapAppsAdmission:
         mock_hassette.app_bootstrap_coordinator.wait_released.assert_not_awaited()
         lifecycle_service.start_apps.assert_awaited_once_with(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_bootstrap_replays_deferred_reconciliation_after_startup(
         self,
         lifecycle_service: AppLifecycleService,
@@ -126,10 +124,7 @@ class TestBootstrapAppsAdmission:
         lifecycle_service.apply_changes.assert_awaited_once()
         assert lifecycle_service._pending_reconciliation is None
         assert_load_completed_count(event_capture, 1)
-        # dup-ignore-end
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_bootstrap_replays_deferred_reconciliation_when_no_manifests(
         self,
         lifecycle_service: AppLifecycleService,
@@ -163,7 +158,6 @@ class TestBootstrapAppsAdmission:
         lifecycle_service.apply_changes.assert_awaited_once()
         assert lifecycle_service._pending_reconciliation is None
         assert_load_completed_count(event_capture, 1)
-        # dup-ignore-end
 
 
 class TestAppLifecycleServiceProperties:
@@ -196,8 +190,6 @@ class TestBootstrapApps:
 
         lifecycle_service.start_apps.assert_not_called()
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_emits_load_completed_when_no_manifests(
         self,
         lifecycle_service: AppLifecycleService,
@@ -215,10 +207,7 @@ class TestBootstrapApps:
         await lifecycle_service.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
 
         assert_load_completed_count(event_capture, 1)
-        # dup-ignore-end
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_emits_load_completed_event(
         self,
         lifecycle_service: AppLifecycleService,
@@ -235,7 +224,6 @@ class TestBootstrapApps:
         await lifecycle_service.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
 
         assert_load_completed_count(event_capture, 1)
-        # dup-ignore-end
 
     async def test_failure_propagates_without_changing_this_resource(
         self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock

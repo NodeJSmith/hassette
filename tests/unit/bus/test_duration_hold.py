@@ -411,12 +411,6 @@ class TestHoldMatches:
             where=always_false,
         )
         # No hold_predicate — falls back to listener.matches()
-        # dup-ignore-start: hold_matches fallback tests share an "assert entity_watch
-        # precondition, build a mock event, call hold_matches, assert result" shape, but each
-        # proves a different fallback trigger — this one confirms fallback when entity_watch
-        # is present but hold_predicate is unset — and needs `event` afterward to assert the
-        # underlying where= predicate mock was actually invoked, which a result-only helper
-        # would swallow. See also the two other occurrences of this shape below in this class.
         assert listener.entity_watch is not None
         assert listener.entity_watch.hold_predicate is None
 
@@ -426,7 +420,6 @@ class TestHoldMatches:
         # listener.matches() called always_false, which returned False
         assert result is False
         always_false.assert_called_once_with(event)
-        # dup-ignore-end
 
     def test_uses_hold_predicate_when_set(self) -> None:
         """hold_matches calls hold_predicate directly when it is set."""
@@ -467,19 +460,12 @@ class TestHoldMatches:
             duration=5.0,
             where=bad_pred,
         )
-        # dup-ignore-start: same "assert precondition, build event, call hold_matches, assert
-        # result" shape as the other two occurrences in this class — this one proves fallback to
-        # listener.matches() still happens when entity_watch is present but hold_predicate
-        # isn't set, and the *listener*-level predicate raises. Forcing this into a shared helper
-        # with the "no hold_predicate" and "no entity_watch" cases would need a branch per
-        # precondition, hiding the specific invariant each test checks.
         assert listener.entity_watch is not None
         assert listener.entity_watch.hold_predicate is None
 
         event = MagicMock()
         result = manager.hold_matches(listener, event)
         assert result is None
-        # dup-ignore-end
 
     def test_falls_back_when_no_entity_watch(self) -> None:
         """hold_matches falls back to listener.matches when entity_watch is None.
@@ -490,11 +476,6 @@ class TestHoldMatches:
         manager = make_manager()
         always_true = MagicMock(return_value=True)
         listener = create_listener(topic="test.topic", where=always_true)
-        # dup-ignore-start: same "assert precondition, build event, call hold_matches, assert
-        # result" shape as the other two occurrences in this class — this one is the only case
-        # where entity_watch is entirely absent (no entity_id passed), and needs `event`
-        # afterward to assert the where= predicate mock was invoked, same as the first occurrence.
-        # No entity_watch (no entity_id passed)
         assert listener.entity_watch is None
 
         event = MagicMock()
@@ -502,7 +483,6 @@ class TestHoldMatches:
 
         assert result is True
         always_true.assert_called_once_with(event)
-        # dup-ignore-end
 
 
 class TestCreateCancelListener:

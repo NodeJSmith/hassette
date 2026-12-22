@@ -110,7 +110,6 @@ class TestGetAppRecentActivity:
 
     async def test_source_tier_filtering(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
         """source_tier='framework' returns only framework-tier entries, not app-tier."""
-        # dup-ignore-start: tier-scoping cases share this setup and differ only in the timestamps/statuses each probes
         db_svc, session_id = db
 
         base_ts = BASE_TS
@@ -127,7 +126,6 @@ class TestGetAppRecentActivity:
             execution_start_ts=base_ts + 20.0,
             source_tier="framework",
         )
-        # dup-ignore-end
 
         results = await recent_activity(query_service, source_tier="framework")
 
@@ -165,7 +163,6 @@ class TestGetAppRecentActivity:
 
     async def test_isolates_to_app_key(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
         """Results are scoped to the requested app_key only."""
-        # dup-ignore-start: cross-app cases share this setup and differ only in the timestamps/statuses each probes
         db_svc, session_id = db
 
         base_ts = BASE_TS
@@ -173,7 +170,6 @@ class TestGetAppRecentActivity:
 
         await insert_invocation(db_svc, listener_a, session_id, status="success", execution_start_ts=base_ts + 10.0)
         await insert_invocation(db_svc, listener_b, session_id, status="success", execution_start_ts=base_ts + 20.0)
-        # dup-ignore-end
 
         results = await recent_activity(query_service, app_key="app_a")
 
@@ -292,7 +288,6 @@ class TestGetPerAppActivityBuckets:
 
     async def test_cross_app_isolation(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
         """One app's errors do not leak into another app's buckets."""
-        # dup-ignore-start: cross-app cases share this setup and differ only in the timestamps/statuses each probes
         db_svc, session_id = db
 
         base_ts = BASE_TS
@@ -303,7 +298,6 @@ class TestGetPerAppActivityBuckets:
             db_svc, listener_a, session_id, status="error", execution_start_ts=base_ts + 1.0, error_type="ValueError"
         )
         await insert_invocation(db_svc, listener_b, session_id, status="success", execution_start_ts=base_ts + 2.0)
-        # dup-ignore-end
 
         result = await query_service.get_per_app_activity_buckets(since=base_ts, now=base_ts + 10.0, num_buckets=1)
 
@@ -314,7 +308,6 @@ class TestGetPerAppActivityBuckets:
         self, query_service: TelemetryQueryService, db: DbFixture
     ) -> None:
         """source_tier='app' (the default) excludes framework-tier executions."""
-        # dup-ignore-start: tier-scoping cases share this setup and differ only in the timestamps/statuses each probes
         db_svc, session_id = db
 
         base_ts = BASE_TS
@@ -331,7 +324,6 @@ class TestGetPerAppActivityBuckets:
             execution_start_ts=base_ts + 5.0,
             source_tier="framework",
         )
-        # dup-ignore-end
 
         result = await query_service.get_per_app_activity_buckets(
             since=base_ts, now=base_ts + 10.0, num_buckets=1, source_tier="app"
@@ -343,7 +335,6 @@ class TestGetPerAppActivityBuckets:
 class TestGetPerAppLastErrors:
     async def test_returns_most_recent_error_per_app(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
         """Multiple errors per app resolve to the one with the latest timestamp."""
-        # dup-ignore-start: cross-app cases share this setup and differ only in the timestamps/statuses each probes
         db_svc, session_id = db
 
         base_ts = BASE_TS
@@ -376,7 +367,6 @@ class TestGetPerAppLastErrors:
             error_type="KeyError",
             error_message="b_error",
         )
-        # dup-ignore-end
 
         result = await query_service.get_per_app_last_errors()
 
@@ -391,7 +381,6 @@ class TestGetPerAppLastErrors:
         self, query_service: TelemetryQueryService, db: DbFixture
     ) -> None:
         """An app whose only error predates the since threshold is excluded entirely."""
-        # dup-ignore-start: cross-app cases share this setup and differ only in the timestamps/statuses each probes
         db_svc, session_id = db
 
         base_ts = BASE_TS
@@ -415,7 +404,6 @@ class TestGetPerAppLastErrors:
             error_type="KeyError",
             error_message="in_window",
         )
-        # dup-ignore-end
 
         result = await query_service.get_per_app_last_errors(since=base_ts + 15.0)
 
@@ -426,7 +414,6 @@ class TestGetPerAppLastErrors:
         self, query_service: TelemetryQueryService, db: DbFixture
     ) -> None:
         """source_tier='app' (the default) ignores later framework-tier errors."""
-        # dup-ignore-start: tier-scoping cases share this setup and differ only in the timestamps/statuses each probes
         db_svc, session_id = db
 
         base_ts = BASE_TS
@@ -453,7 +440,6 @@ class TestGetPerAppLastErrors:
             error_message="fw_err",
             source_tier="framework",
         )
-        # dup-ignore-end
 
         result = await query_service.get_per_app_last_errors(source_tier="app")
 

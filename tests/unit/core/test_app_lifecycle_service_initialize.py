@@ -111,7 +111,6 @@ class TestInitializeInstances:
         assert write.args[:2] == ("test_app", "test_instance")
         assert write.kwargs["needs_restart"] is not None
 
-    # dup-ignore-start: pytest test function signature
     async def test_failed_init_event_is_failed_from_starting(
         self,
         real_registry_service: AppLifecycleService,
@@ -120,7 +119,6 @@ class TestInitializeInstances:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """STARTING is sent before init; no STOPPING event is sent for a failed init, and FAILED comes from STARTING."""
         event_capture.install(mock_hassette)
         mock_app_instance.initialize.side_effect = ValueError("boom")
@@ -293,7 +291,6 @@ class TestInitializeInstances:
         app2.initialize.assert_awaited_once()
         mock_mark_ready.assert_called_once_with(app2, reason="initialized")
 
-    # dup-ignore-start: pytest test function signature
     async def test_emits_running_event_on_success(
         self,
         real_registry_service: AppLifecycleService,
@@ -302,7 +299,6 @@ class TestInitializeInstances:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """Emits HASSETTE_EVENT_APP_STATE_CHANGED with RUNNING status on success, from STARTING."""
         event_capture.install(mock_hassette)
         seed_running(real_registry_service.registry, "test_app", mock_app_instance, status=ResourceStatus.NOT_STARTED)
@@ -315,7 +311,6 @@ class TestInitializeInstances:
         running_calls = app_state_payloads(event_capture, ResourceStatus.RUNNING)
         assert [p.previous_status for p in running_calls] == [ResourceStatus.STARTING]
 
-    # dup-ignore-start: pytest test function signature
     async def test_emits_failed_event_on_error(
         self,
         real_registry_service: AppLifecycleService,
@@ -324,7 +319,6 @@ class TestInitializeInstances:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """Emits HASSETTE_EVENT_APP_STATE_CHANGED with FAILED status on error."""
         event_capture.install(mock_hassette)
         mock_app_instance.initialize.side_effect = ValueError("boom")

@@ -82,7 +82,7 @@ Changelog = "https://github.com/nodejsmith/hassette/blob/main/CHANGELOG.md"
 dev = [
     "bcrypt>=4.0",
     "hassette-codegen",
-    "house-lint>=0.7.0",
+    "house-lint[duplicates]>=0.7.1",
     "libcst>=1.5.0",
     "pyright>=1.1.408",
     "shot-scraper>=1.5",
@@ -234,11 +234,41 @@ output = "coverage.xml"
 # HSL101 leaked spec-artifact tokens (AC#/FR#/NFR#/WP#/T##) in comments, docstrings, filenames
 # HSL102 files over max_lines (tracked separately in CI, see above)
 # HSL103 except-handler bindings that aren't named 'exc' or '*_exc'
+# HSL104 code copied into 3+ places (jscpd). Not in `select`: only copies a PR adds are gated, by
+#        `mise run gates:duplicates` (pre-push hook and the `duplicate-code` job in lint.yml)
 # HSL105 bracketed "# type: ignore[code]" comments (bare ones are Ruff's PGH003, in ruff.toml)
 # HSL901 stale suppression pragmas (unused, for a disabled rule, or overlapping another)
 [tool.house-lint]
 include = ["src", "tests", "scripts", "tools", "codegen", "wire", "client", "docs", "examples"]
 select = ["HSL001", "HSL002", "HSL003", "HSL004", "HSL101", "HSL102", "HSL103", "HSL105", "HSL901"]
+
+# Files HSL104 leaves out of its comparison, so their code never counts as a copy of anything. To
+# excuse copies but keep them counted, use an `ignore-next[HSL104]` or `ignore-file[HSL104]` pragma.
+[tool.house-lint.per-file-ignores]
+# Generated code (the two directory globs also skip the few hand-written modules in them).
+"src/hassette/models/entities/**" = ["HSL104"]
+"src/hassette/models/states/**" = ["HSL104"]
+"src/hassette/api/sync.py" = ["HSL104"]
+"src/hassette/api/sync_helpers.py" = ["HSL104"]
+"src/hassette/bus/sync.py" = ["HSL104"]
+"src/hassette/bus/sync_events.py" = ["HSL104"]
+"src/hassette/scheduler/sync.py" = ["HSL104"]
+"src/hassette/scheduler/sync_convenience.py" = ["HSL104"]
+"src/hassette/testing/_sync_facade.py" = ["HSL104"]
+# HA helper models: the Record/Create/Update classes share fields by API design.
+"src/hassette/models/helpers/**" = ["HSL104"]
+# Mirror Api's method signatures by design.
+"src/hassette/core/api_resource.py" = ["HSL104"]
+"src/hassette/testing/recording_api.py" = ["HSL104"]
+# Per-app blocks repeat the seed-helper call shape by design (see the package docstring).
+"scripts/seed_scenarios/adversarial.py" = ["HSL104"]
+"scripts/seed_scenarios/degraded.py" = ["HSL104"]
+"scripts/seed_scenarios/error.py" = ["HSL104"]
+"scripts/seed_scenarios/lifecycle.py" = ["HSL104"]
+"scripts/seed_scenarios/mixed_instance.py" = ["HSL104"]
+# Each example stands alone for the reader, so repetition between them is the point.
+"docs/**" = ["HSL104"]
+"examples/**" = ["HSL104"]
 
 [tool.house-lint.rules.HSL102]
 max_lines = 800

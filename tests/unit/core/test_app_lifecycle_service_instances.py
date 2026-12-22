@@ -99,7 +99,6 @@ class TestShutdownInstance:
 
         mock_app_instance.shutdown.assert_awaited_once()
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_catches_exceptions_and_flags_the_instance(
         self,
         real_registry_service: AppLifecycleService,
@@ -107,7 +106,6 @@ class TestShutdownInstance:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """A raised shutdown doesn't raise here: it is FAILED with a failure entry and flagged, since the
         coordinator's stored outcome is INCOMPLETE.
         """
@@ -176,7 +174,6 @@ class TestShutdownInstance:
 
         assert order == ["teardown", ResourceStatus.FAILED]
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_emits_stopped_event(
         self,
         real_registry_service: AppLifecycleService,
@@ -184,7 +181,6 @@ class TestShutdownInstance:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """Emits HASSETTE_EVENT_APP_STATE_CHANGED with STOPPED status, and the instance leaves the registry."""
         event_capture.install(mock_hassette)
         seed_running(real_registry_service.registry, "test_app", mock_app_instance)
@@ -220,7 +216,6 @@ class TestShutdownInstanceEntryDeadline:
 
         assert mock_app_instance._shutdown_deadline == outer
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_walks_away_from_a_stop_that_outlives_its_deadline(
         self,
         real_registry_service: AppLifecycleService,
@@ -228,7 +223,6 @@ class TestShutdownInstanceEntryDeadline:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """On expiry the instance is force-terminated, its listeners and jobs are removed by owner, and it is
         reported FAILED with a registry failure entry and a needs-restart reason naming the forced terminal.
         """
@@ -267,7 +261,6 @@ class TestShutdownInstanceEntryDeadline:
         assert "app was force-terminated; work may still be running" in reason
         assert app_state_payloads(event_capture, ResourceStatus.STOPPED) == []
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_a_timed_out_hook_reports_failed_without_walking_away(
         self,
         real_registry_service: AppLifecycleService,
@@ -275,7 +268,6 @@ class TestShutdownInstanceEntryDeadline:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """A stop that finished but whose hook was cut off at its bound is FAILED with a registry entry."""
         event_capture.install(mock_hassette)
         seed_running(real_registry_service.registry, "test_app", mock_app_instance)
@@ -343,7 +335,6 @@ class TestShutdownInstanceEntryDeadline:
         reason = failure_writes(mock_registry)[0].kwargs["needs_restart"].reason
         assert re.fullmatch(expected_pattern, reason), reason
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_a_stop_that_left_tasks_pending_is_failed_and_flagged_without_timing_out(
         self,
         real_registry_service: AppLifecycleService,
@@ -351,7 +342,6 @@ class TestShutdownInstanceEntryDeadline:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """A stop that finished in time but left work running is FAILED and flagged, not STOPPED."""
         event_capture.install(mock_hassette)
         seed_running(real_registry_service.registry, "test_app", mock_app_instance)
@@ -386,7 +376,6 @@ class TestShutdownInstanceEntryDeadline:
         [write] = failure_writes(mock_registry)
         assert write.kwargs["needs_restart"] is not None
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_a_raised_hook_reports_a_failed_stop_that_allows_restart(
         self,
         real_registry_service: AppLifecycleService,
@@ -394,7 +383,6 @@ class TestShutdownInstanceEntryDeadline:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """A shutdown hook that raised is a failed stop (FAILED, outcomes.failed), still restart-safe (spec 170 D9)."""
         event_capture.install(mock_hassette)
         seed_running(real_registry_service.registry, "test_app", mock_app_instance)
@@ -483,7 +471,6 @@ class TestShutdownInstances:
         app1.shutdown.assert_awaited_once()
         app2.shutdown.assert_awaited_once()
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_emits_stopping_event(
         self,
         real_registry_service: AppLifecycleService,
@@ -491,7 +478,6 @@ class TestShutdownInstances:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """Emits STOPPING event for each instance before shutting down."""
         event_capture.install(mock_hassette)
         seed_running(real_registry_service.registry, "test_app", mock_app_instance)

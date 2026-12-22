@@ -197,9 +197,8 @@ class SummaryQueriesMixin:
             raise TelemetryUnavailableError(str(exc)) from exc
         return results
 
-    # dup-ignore-start: filter param list intentionally mirrors the e2e test double in
-    # tests/e2e/conftest.py that stands in for this method — signature drift between them
-    # would silently break e2e log filtering.
+    # The e2e test double in tests/e2e/conftest.py stands in for this method, so its filter params must
+    # match these: drift would silently break e2e log filtering.
     async def get_log_records(
         self,
         *,
@@ -216,7 +215,6 @@ class SummaryQueriesMixin:
         ``author=None`` applies the default view (see ``log_author_clause``) before the ``LIMIT``, so
         hidden framework lines never use up the row cap.
         """
-        # dup-ignore-end
         clauses, params = log_record_filter_clauses(
             since=since,
             app_key=app_key,

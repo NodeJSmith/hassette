@@ -29,4 +29,4 @@ Everything else lives in this directory's `helpers.py`. Check it before writing 
 ## Key conventions
 
 - Always override `db_hassette` locally when a test needs the web API reachable — don't set `web_api.run` on the shared `integration/conftest.py` version.
-- `tools/check_duplicate_code.py` scans this directory. Where repetition is genuinely parallel test structure — the same setup varying only the data each case probes — wrap **every** occurrence in `# dup-ignore-start: <specific reason>` / `# dup-ignore-end`; partial annotation does not suppress the finding.
+- The duplicate-code gate (house-lint `HSL104`) covers this directory. Where repetition is genuinely parallel test structure — the same setup varying only the data each case probes — put `# house-lint: ignore-next[HSL104] - <specific reason>` above each reported copy (placement: `.claude/reference/github-workflow.md`, "PR checks").

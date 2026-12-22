@@ -89,7 +89,7 @@
       "allowedVersions": "!/^\\d+\\.\\d+\\.\\d+\\+\\d{3,}(\\.|$)/"
     },
     {
-      "description": "Java only runs PMD CPD (tools/check_duplicate_code.py), so it stays on an LTS major. Renovate keeps the current major patched; moving to the next LTS is a hand edit to mise.toml",
+      "description": "Java only runs PMD CPD over the frontend (tools/check_duplicate_code.py), so it stays on an LTS major. Renovate keeps the current major patched; moving to the next LTS is a hand edit to mise.toml",
       "matchDepNames": ["java"],
       "matchUpdateTypes": ["major"],
       "enabled": false
