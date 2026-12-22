@@ -89,11 +89,13 @@ class FakeConnection:
 class StalledSqliteConnection:
     """Wraps a ``sqlite3.Connection`` whose ``close()`` blocks its thread until released, like a hung disk."""
 
-    def __init__(self, conn: sqlite3.Connection | None, release: threading.Event) -> None:
+    def __init__(self, conn: sqlite3.Connection | None, started: threading.Event, release: threading.Event) -> None:
         self._conn = conn
+        self._started = started
         self._release = release
 
     def close(self) -> None:
+        self._started.set()
         self._release.wait(STALL_LIMIT_SECONDS)
         if self._conn is not None:
             self._conn.close()
@@ -150,35 +152,38 @@ async def test_cancelled_close_skips_the_long_join() -> None:
 
 
 @pytest.mark.parametrize("stalled", [("_write",), ("_read",), ATTRS])
-async def test_a_timeout_interrupts_a_close_stuck_in_the_worker_thread(
+async def test_a_cancellation_interrupts_a_close_stuck_in_the_worker_thread(
     tmp_path: Path, stalled: tuple[str, ...]
 ) -> None:
-    """A close stuck on the disk is abandoned at the caller's timeout instead of being waited out.
+    """A close stuck on the disk is abandoned when the caller is cancelled instead of being waited out.
 
     Uses real connections, because the wait being tested happens inside aiosqlite.
     """
     owner = SimpleNamespace()
+    started = threading.Event()
     release = threading.Event()
     threads: list[threading.Thread] = []
     for attr in ATTRS:
         conn = await connect_daemon(tmp_path / "stalled.db")
         threads.append(conn._thread)
         if attr in stalled:
-            conn._connection = StalledSqliteConnection(conn._connection, release)  # pyright: ignore[reportAttributeAccessIssue]
+            conn._connection = StalledSqliteConnection(conn._connection, started, release)  # pyright: ignore[reportAttributeAccessIssue]
         setattr(owner, attr, conn)
 
     try:
+        closing = asyncio.create_task(close_connection_pair(owner, ATTRS, logger))
+        assert await asyncio.to_thread(started.wait, STALL_LIMIT_SECONDS), "the stuck close never started"
         start = time.monotonic()
-        with pytest.raises(TimeoutError):
-            async with asyncio.timeout(0.05):
-                await close_connection_pair(owner, ATTRS, logger)
+        closing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await closing
         elapsed = time.monotonic() - start
     finally:
         release.set()
         for thread in threads:
             await asyncio.to_thread(thread.join, STALL_LIMIT_SECONDS)
 
-    assert elapsed < STALL_LIMIT_SECONDS / 2, "the timeout must not wait for the stuck close to finish"
+    assert elapsed < STALL_LIMIT_SECONDS / 2, "the cancellation must not wait for the stuck close to finish"
     assert owner._write is None
     assert owner._read is None
 
