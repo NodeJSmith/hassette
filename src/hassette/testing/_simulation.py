@@ -146,8 +146,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            Only ``app.task_bucket`` is drained. If handlers use ``debounce=`` or
-            ``throttle=``, pass a ``timeout=`` larger than the debounce window.
+            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
+            with ``hassette.testing.wait_for``.
             See :meth:`drain_task_bucket` for details.
         """
         self._validate_timeout(timeout)
@@ -402,8 +402,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            Only ``app.task_bucket`` is drained. If handlers use ``debounce=`` or
-            ``throttle=``, pass a ``timeout=`` larger than the debounce window.
+            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
+            with ``hassette.testing.wait_for``.
             See :meth:`drain_task_bucket` for details.
         """
         event = HassetteServiceEvent.from_service_status(
@@ -518,8 +518,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            Only ``app.task_bucket`` is drained. If handlers use ``debounce=`` or
-            ``throttle=``, pass a ``timeout=`` larger than the debounce window.
+            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
+            with ``hassette.testing.wait_for``.
             See :meth:`drain_task_bucket` for details.
         """
         event = HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED)
@@ -541,8 +541,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            Only ``app.task_bucket`` is drained. If handlers use ``debounce=`` or
-            ``throttle=``, pass a ``timeout=`` larger than the debounce window.
+            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
+            with ``hassette.testing.wait_for``.
             See :meth:`drain_task_bucket` for details.
         """
         event = HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_WEBSOCKET_DISCONNECTED)
@@ -577,8 +577,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            Only ``app.task_bucket`` is drained. If handlers use ``debounce=`` or
-            ``throttle=``, pass a ``timeout=`` larger than the debounce window.
+            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
+            with ``hassette.testing.wait_for``.
             See :meth:`drain_task_bucket` for details.
         """
         self._validate_timeout(timeout)
@@ -726,7 +726,7 @@ class SimulationMixin:
                 return
 
     def _raise_drain_timeout(self, timeout: float, harness: "HassetteHarness", app: "App") -> typing.NoReturn:
-        """Raise a diagnostic DrainTimeout with pending task names and a debounce hint.
+        """Raise a diagnostic DrainTimeout naming pending tasks and running error handlers, with a debounce hint.
 
         Args:
             timeout: The drain timeout that elapsed.

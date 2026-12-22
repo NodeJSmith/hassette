@@ -60,7 +60,8 @@ _LIFECYCLE_METHODS = frozenset(
 
 _EXECUTION_METHODS = frozenset({"execute", "execute_handler", "execute_job", "invoke_error_handler"})
 """Coroutine ``CommandExecutor`` methods the double runs for real: running a handler, a job or an error handler.
-Every other coroutine method writes to the database, so the double mocks it without calling through."""
+Every other coroutine method writes to the database, so the double mocks it without calling through. Nothing checks
+that: a new coroutine method that must run for real has to be added here."""
 
 _UNWRAPPED_SYNC_METHODS = frozenset(
     {

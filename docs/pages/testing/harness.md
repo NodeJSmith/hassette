@@ -191,10 +191,11 @@ All drain triggered handlers before returning, like the other `simulate_*`
 methods.
 
 The app under test also receives its own real status events, as in production.
-Its `RUNNING` event fires during startup, before the `async with` body runs, so
-a test that then calls `simulate_app_running()` sees the handler run twice. Its
-`STOPPING` event fires as the block exits, and the app's shutdown doesn't wait
-for that handler: it may finish, be cancelled, or never start.
+Its `RUNNING` event fires during startup, before the `async with` body runs.
+A later `simulate_app_running()` then runs the handler a second time.
+
+Its `STOPPING` event fires as the block exits. The app's shutdown doesn't wait
+for that handler, which may finish, be cancelled, or never start.
 `simulate_app_stopping()` runs the handler to completion, so use it to test one.
 
 ### Declared Buttons, Switches and Sensors
@@ -315,8 +316,12 @@ Without the drain, the handler task may still be pending at the assertion.
 `drain_task_bucket()` raises `DrainTimeout`, a subclass of `DrainFailure`
 (`from hassette.testing import DrainTimeout, DrainFailure`). The drain only
 waits: it never raises an app's failures (see [Failures at Exit](#failures-at-exit)). The `simulate_*` methods raise the same exceptions; see
-[Timeouts](#timeouts). When debounced handlers are involved, pass a
-`timeout=` larger than the debounce window.
+[Timeouts](#timeouts).
+
+No drain waits for a handler registered with `debounce=`, because the debounce
+timer isn't part of the dispatch queue or the app's task bucket. To check one,
+poll for its effect with `await wait_for(lambda: ...)`
+(`from hassette.testing import wait_for`).
 
 ### Timeouts
 
@@ -332,11 +337,10 @@ and the app's task bucket are all quiescent.
 
 | Exception | Meaning |
 |---|---|
-| `DrainTimeout` | Handlers, error handlers or app tasks did not finish within the deadline. The message names the tasks still running. |
+| `DrainTimeout` | Handlers, error handlers or app tasks did not finish within the deadline. The message counts the pending handlers and names the error handlers and app tasks still running. |
 | `DrainFailure` | Base class for drain failures |
 
-When tasks include debounce handlers, the `timeout=` value should exceed the
-debounce window. [Concurrency](concurrency.md) covers task chain draining in
+[Concurrency](concurrency.md) covers task chain draining in
 detail.
 
 ## Failures at Exit
@@ -358,7 +362,7 @@ When the `async with` block exits cleanly, the harness raises the first collecte
 
 Handler, job and error-handler timeouts apply in tests as they do in production:
 
-- **A handler or job that exceeds its `timeout=`** is cancelled, and its error handler runs with a `TimeoutError`. Production doesn't treat that as a failure, so the test doesn't fail. Assert on the work the handler should have done, or on what the error handler did.
+- **A handler or job that exceeds its `timeout=`** is cancelled, and its error handler runs with a `TimeoutError`. Production doesn't treat a timeout as a failure, so the test doesn't fail. A sync handler's or job's thread can't be stopped, so its code keeps running. Assert on the work the handler should have done, or on what the error handler did.
 - **An error handler that exceeds `lifecycle.error_handler_timeout_seconds`** (5 seconds by default) is cancelled and reported as the app's failure, so the test fails.
 
 These timeouts run on real time. [`advance_time()`](time-control.md) moves the virtual clock and never triggers one. Give the handler under test a short `timeout=`, such as `0.05`, to reach the timeout quickly.
@@ -534,16 +538,14 @@ from `simulate_*` methods and `drain_task_bucket()`.
 --8<-- "pages/testing/snippets/testing_startup_failure.py"
 ```
 
-A framework service whose initialization fails while the harness starts its
-components raises [`ResourceFailedError`][hassette.exceptions.ResourceFailedError]
-from harness entry, naming the failed service. Its `original` is the exception the
-service raised. The wrapper names which framework service failed; your app's own
-failure needs no wrapper, so it raises as itself.
+A framework service that fails while the harness starts its components raises
+[`FatalError`][hassette.exceptions.FatalError] from harness entry. The message
+names the service. Your app's own failure raises as itself.
 
-A required service whose `serve()` fails before the service is ready never becomes
-ready, so harness entry times out with a plain `TimeoutError` after
-`WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`). The `TimeoutError`
-doesn't carry the cause: look in the log for the service's `serve()` failure.
+A required service whose `serve()` fails before the service is ready also ends in
+`FatalError`, after `lifecycle.startup_timeout_seconds` (30 seconds by default).
+That message doesn't carry the cause: look in the log for the service's `serve()`
+failure.
 
 ## How the Harness Differs from Production
 
@@ -551,10 +553,10 @@ The harness starts, runs and stops an app with the same code Hassette runs in pr
 
 - **Home Assistant and time.** The app's API writes go to the `RecordingApi`, and its clock moves only when the test moves it.
 - **Startup limit.** `on_initialize()` gets `WAIT_FOR_READY_TIMEOUT_SECONDS` instead of `lifecycle.app_startup_timeout_seconds`, so a hung test fails quickly.
-- **Startup handlers.** Entry waits up to 2 seconds for handlers of the app's own `RUNNING` event, so the first line of a test doesn't race them. A handler still running after that logs a warning, and the test continues.
+- **Startup handlers.** Entry waits up to 2 seconds for the handlers that startup triggers, such as one for the app's own `RUNNING` event, so the first line of a test doesn't race them. A handler still running after that logs a warning, and the test continues.
 - **`pytest.fail()`.** A handler, job or error handler that calls `pytest.fail()` fails the test. Production has no handling for such an exception, since only test code raises one.
 - **Nothing is saved.** Execution records, listener and job rows, and declared entities stay out of the database. Rows left by an earlier run aren't cleaned up either.
-- **Log context.** During `on_initialize()`, lines from loggers other than the app's own, such as a library's, don't carry the app's key and instance name. Lines from `self.logger` do.
+- **Log context.** During `on_initialize()`, lines from loggers other than the app's own, such as a library's, don't carry the app's key and instance name. Assert on app context only in lines from `self.logger`.
 
 ## Harness Constructor and Properties
 

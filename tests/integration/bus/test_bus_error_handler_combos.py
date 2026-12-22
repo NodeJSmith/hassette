@@ -561,8 +561,8 @@ async def test_on_app_running_on_error_passthrough() -> None:
             await errors.record(self.hassette, ctx)
 
     async def run() -> None:
-        async with AppTestHarness(AppRunningErrorApp, config={"instance_name": "app_running_error_app"}) as harness:
-            await harness.simulate_app_running()
+        # Startup sends the app's own RUNNING event, so the test simulates none.
+        async with AppTestHarness(AppRunningErrorApp, config={"instance_name": "app_running_error_app"}):
             await errors.wait()
             await settle()
 

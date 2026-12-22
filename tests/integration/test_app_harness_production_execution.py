@@ -252,7 +252,7 @@ class HungRunningHandlerApp(App[ExecutionConfig]):
 
 async def test_entry_continues_when_a_startup_handler_waits_on_the_test(monkeypatch: pytest.MonkeyPatch) -> None:
     """Entry's wait is bounded: the test body still runs and can release the handler (D8)."""
-    monkeypatch.setattr(app_harness, "DEFAULT_SIMULATE_TIMEOUT", 0.1)
+    monkeypatch.setattr(app_harness, "STARTUP_HANDLER_WAIT_SECONDS", 0.1)
     async with AppTestHarness(HungRunningHandlerApp, config={"instance_name": "hung_running"}) as harness:
         assert not harness.app.finished
         harness.app.release.set()
@@ -267,7 +267,7 @@ class EndlessTaskApp(App[ExecutionConfig]):
 
 async def test_entry_does_not_wait_for_the_apps_own_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
     """An app may start a task that never ends, so entry waits only for handlers (D8)."""
-    monkeypatch.setattr(app_harness, "DEFAULT_SIMULATE_TIMEOUT", 60.0)
+    monkeypatch.setattr(app_harness, "STARTUP_HANDLER_WAIT_SECONDS", 60.0)
     async with asyncio.timeout(30), AppTestHarness(EndlessTaskApp, config={"instance_name": "endless"}):
         pass
 

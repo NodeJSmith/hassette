@@ -41,8 +41,8 @@ class DrainTimeout(DrainFailure):
     """Raised when AppTestHarness drain does not reach quiescence within its deadline.
 
     Carries a diagnostic message built by ``_raise_drain_timeout`` that
-    includes pending task counts, pending task names, and — when applicable —
-    a hint about debounce windows.
+    includes the counts and names of pending tasks and running error handlers,
+    and — when applicable — a hint about debounce windows.
 
     Does NOT inherit from :class:`TimeoutError`: a drain timeout is a
     test-harness failure, caught as ``DrainTimeout`` or ``DrainFailure``.

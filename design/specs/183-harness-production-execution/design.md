@@ -227,8 +227,8 @@ Where things live:
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
@@ -237,3 +237,6 @@ Where things live:
 - `wait_for_scheduler_settled` re-checks error handlers and due jobs, but doesn't wait for the bus handlers of an event an error handler sends, or for tasks it starts. `drain_task_bucket` does. `advance_time` already leaves a job's bus handlers to the drain, and the drain's contract is #1346's.
 - An app stopped while it is still starting leaves no error in the registry, so harness entry raises a `RuntimeError` with the start's recorded outcome instead of handing over an app that isn't running.
 - The hang test shortens `AppLifecycleService.startup_timeout` directly, since the config field takes whole seconds.
+- `test_predicate_receives_scheduled_job` gets the same assertion change as `test_job_without_predicate_executes_unconditionally`. The probe missed it because `test_run_job_calls_executor` left a fake `execute` on the shared harness, so which tests ran the real one depended on test order. That test no longer replaces `execute`.
+- `docs/pages/testing/harness.md` and the `simulate_*` docstrings said a longer `timeout=` waits for a debounced handler. It never did (#4736), so they now say to poll for its effects.
+- The same page said a framework service failure at entry raises `ResourceFailedError` or `TimeoutError`. Both cases raise `FatalError` (checked with a probe), so that section was corrected alongside the app-startup text.

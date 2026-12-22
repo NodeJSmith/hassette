@@ -59,6 +59,9 @@ if TYPE_CHECKING:
 LOGGER = getLogger(__name__)
 AppType = TypeVar("AppType", bound=App)
 
+STARTUP_HANDLER_WAIT_SECONDS = DEFAULT_SIMULATE_TIMEOUT
+"""How long harness entry waits for the handlers startup triggered, before it warns and continues."""
+
 
 # Each AppConfig class's hermetic subclass is written onto that (user-owned) class itself, so a config class
 # defined inside a test is garbage-collected together with its hermetic subclass. A WeakKeyDictionary can't do
@@ -288,17 +291,19 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
     @staticmethod
     async def _wait_for_startup_handlers(harness: HassetteHarness) -> None:
-        """Let the handlers of the app's own RUNNING event finish, so a test's first line never races them.
+        """Let the handlers startup triggered finish, so a test's first line never races them.
+
+        The app's own RUNNING event triggers one in every app that listens for it.
 
         Bounded, and only a warning when it runs out: a startup handler may wait for something only the test sends.
         Doesn't wait for the app's own tasks, since an app may start one that never ends.
         """
-        deadline = asyncio.get_running_loop().time() + DEFAULT_SIMULATE_TIMEOUT
+        deadline = asyncio.get_running_loop().time() + STARTUP_HANDLER_WAIT_SECONDS
         if not await wait_handlers_idle(harness, deadline):
             LOGGER.warning(
                 "AppTestHarness: the app's startup handlers were still running after %ss (bus dispatch pending: %d, "
                 "error handlers running: %s); continuing",
-                DEFAULT_SIMULATE_TIMEOUT,
+                STARTUP_HANDLER_WAIT_SECONDS,
                 harness.bus_service.dispatch_pending_count,
                 [task.get_name() for task in harness.mock_executor.pending_error_handlers()],
             )
@@ -626,7 +631,8 @@ async def start_app(harness: HassetteHarness, app: App) -> None:
         raise RuntimeError(f"AppTestHarness: {label} didn't start: {reasons}")
     failure = unwrap_failure(info.error)
     add_note(failure, f"AppTestHarness: {label} failed during startup")
-    # A TimeoutError the app raised itself arrives wrapped; a bare one is the startup timeout's, with no message.
+    # The startup timeout's TimeoutError has no message. One the app raised itself arrives wrapped, and the harness's
+    # in-memory declaration commit has nothing to time out, so a bare one is the startup timeout's.
     if isinstance(info.error, TimeoutError):
         add_note(failure, f"on_initialize didn't finish within {lifecycle.startup_timeout}s")
     raise failure
