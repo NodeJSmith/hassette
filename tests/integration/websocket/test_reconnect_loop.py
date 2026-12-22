@@ -393,6 +393,44 @@ async def test_core_shutting_down_mid_wait_leaves_waiting_for_core_for_connectin
 
 
 @pytest.mark.usefixtures("fast_reconnect")
+async def test_drop_during_failure_handling_starts_the_next_attempt_from_connecting(
+    websocket_service: WebsocketService, fake_ha: FakeHomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A socket that drops while its failure is being handled leaves the next attempt starting from CONNECTING.
+
+    STOPPING fails the attempt with the socket still open, so the recv task's done-callback can write DISCONNECTED
+    after handle_connection_failure() is past its own CONNECTING call.
+    """
+    fake_ha.core_states = ["STOPPING"]
+    transitions = record_transitions(websocket_service)
+    original_report = websocket_service.report_connection_status
+    dropped = False
+
+    async def drop_on_first_failure(reason: str) -> None:
+        nonlocal dropped
+        if not dropped and reason == NOT_CONNECTED_REASON:
+            dropped = True
+            fake_ha.core_states = ["RUNNING"]
+            await fake_ha.drop_all()
+            await wait_for_state(websocket_service, ConnectionState.DISCONNECTED, "drop detected mid-handling")
+        await original_report(reason)
+
+    websocket_service.report_connection_status = drop_on_first_failure  # pyright: ignore[reportAttributeAccessIssue]
+
+    async with serving(websocket_service, fake_ha):
+        await wait_connected(websocket_service)
+
+        assert transitions == [
+            (ConnectionState.DISCONNECTED, ConnectionState.CONNECTING),
+            (ConnectionState.CONNECTING, ConnectionState.DISCONNECTED),
+            (ConnectionState.DISCONNECTED, ConnectionState.CONNECTING),
+            (ConnectionState.CONNECTING, ConnectionState.CONNECTED),
+        ]
+
+    assert "Invalid WebSocket connection state transition" not in caplog.text
+
+
+@pytest.mark.usefixtures("fast_reconnect")
 async def test_drop_during_running_wait_retries_and_replaces_the_waiting_reason(
     websocket_service: WebsocketService, fake_ha: FakeHomeAssistant
 ) -> None:

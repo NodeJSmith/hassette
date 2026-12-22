@@ -74,7 +74,8 @@ CLEANUP_TIMEOUT_SECONDS = 2.0
 # CONNECTING → CONNECTED: Home Assistant's core state was RUNNING on the first read
 # CONNECTING → WAITING_FOR_CORE: the first get_config read reported a core state short of RUNNING
 # CONNECTING → AUTH_FAILED: the token was rejected and serve() parked
-# CONNECTING → DISCONNECTED: the recv task died during the first get_config read, or shutdown
+# CONNECTING → DISCONNECTED: the recv task died during the first get_config read or while a failure was
+#   being handled, or shutdown
 # WAITING_FOR_CORE → CONNECTED: Home Assistant's core state reached RUNNING
 # WAITING_FOR_CORE → CONNECTING: serve() handles a failure on the waiting socket
 # WAITING_FOR_CORE → DISCONNECTED: the recv task died during the wait or a recheck read, or shutdown
@@ -336,9 +337,11 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 self._policy = ReconnectPolicy()
                 self._outage_log = OutageLog(self.logger, self.url)
-                self.set_connection_state(ConnectionState.CONNECTING)
 
                 while True:
+                    # Some failures leave the socket open. If it then drops while they are handled, the state is
+                    # DISCONNECTED here.
+                    self.set_connection_state(ConnectionState.CONNECTING)
                     try:
                         await self.run_connection(session)
                         return  # run_connection always raises; only a test stub returns
