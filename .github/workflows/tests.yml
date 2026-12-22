@@ -14,6 +14,13 @@ concurrency:
 permissions:
     contents: read
 
+env:
+    # The one Python version backend coverage is measured on, and the one combine-and-report must
+    # parse the source with: versions disagree on which lines are statements (3.12 counts a
+    # bare class annotation, 3.14 doesn't), so reporting on another version shows false misses.
+    # Must be one of the test and system matrix versions.
+    COVERAGE_PYTHON: "3.14"
+
 jobs:
     changes:
         runs-on: ubuntu-latest
@@ -185,19 +192,19 @@ jobs:
 
             - run: uv sync
 
-            # Coverage collected on 3.14 only — no version-gated code paths in
-            # the source, so one version gives the same coverage data as four.
-            # 3.14 also gets sysmon (PEP 669) automatically, the fastest backend.
+            # Coverage collected on COVERAGE_PYTHON only — no version-gated code paths in
+            # the source, so measuring on one version misses nothing the others would run.
+            # Python 3.14+ also gets sysmon (PEP 669) automatically, the fastest backend.
             - name: Run tests with coverage
-              if: matrix.python-version == '3.14'
+              if: matrix.python-version == env.COVERAGE_PYTHON
               run: uv run nox -t coverage -p ${{ matrix.python-version }}
 
             - name: Run tests without coverage
-              if: matrix.python-version != '3.14'
+              if: matrix.python-version != env.COVERAGE_PYTHON
               run: uv run nox -s tests -p ${{ matrix.python-version }}
 
             - name: Upload coverage data
-              if: matrix.python-version == '3.14'
+              if: matrix.python-version == env.COVERAGE_PYTHON
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: .coverage.${{ matrix.python-version }}
@@ -303,17 +310,17 @@ jobs:
 
             - run: uv sync
 
-            # Same coverage-on-3.14-only rationale as the test job.
+            # Same single-version coverage rationale as the test job.
             - name: Run system tests with coverage
-              if: matrix.python-version == '3.14'
+              if: matrix.python-version == env.COVERAGE_PYTHON
               run: uv run nox -s system_with_coverage -p ${{ matrix.python-version }}
 
             - name: Run system tests without coverage
-              if: matrix.python-version != '3.14'
+              if: matrix.python-version != env.COVERAGE_PYTHON
               run: uv run nox -s system -p ${{ matrix.python-version }}
 
             - name: Upload coverage data
-              if: matrix.python-version == '3.14'
+              if: matrix.python-version == env.COVERAGE_PYTHON
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: .coverage.system.${{ matrix.python-version }}
@@ -336,7 +343,7 @@ jobs:
             - name: Install uv and set the Python version
               uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
               with:
-                  python-version: 3.12
+                  python-version: ${{ env.COVERAGE_PYTHON }}
 
             - name: Install coverage
               run: |
