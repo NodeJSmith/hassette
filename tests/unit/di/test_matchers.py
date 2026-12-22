@@ -220,7 +220,7 @@ class TestAnnotatedMatcher:
         def handler(value: Annotated[str, "not_callable"]):
             pass
 
-        # build_injection_plan puts a second hassette frame between the matcher and this file.
+        # Calling through build_injection_plan means its frame has to be skipped too, not just the matcher's.
         with pytest.warns(UserWarning, match="Invalid Annotated metadata on parameter 'value'") as caught:
             build_injection_plan(get_typed_signature(handler), [AnnotatedMatcher(source_type=Event)])
 
