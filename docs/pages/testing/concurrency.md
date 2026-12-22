@@ -18,7 +18,9 @@ Harness startup timeouts raise `TimeoutError`, not a `DrainFailure` subclass. A 
 
 ## Same-Class Concurrency (Always Applies)
 
-`AppTestHarness` synthesizes a fresh manifest for each app instance and passes it to the constructor. Nothing is written to the shared [App][hassette.app.app.App] class, so multiple harnesses for the same class run concurrently via `asyncio.gather()` without interfering. No lock guards this path — there is no shared mutable state to protect.
+`AppTestHarness` synthesizes a fresh manifest for each app instance and passes it to the constructor. Nothing is written to the shared [App][hassette.app.app.App] class, so multiple harnesses for the same class run concurrently via `asyncio.gather()` without interfering.
+
+The first harness for a config class also caches a subclass on that [AppConfig][hassette.app.app_config.AppConfig] class. That subclass validates the test's config without reading environment variables, `.env` files, or TOML. A lock guards this one-time write, and later harnesses reuse the cached subclass.
 
 ## Time Control and Concurrency
 
