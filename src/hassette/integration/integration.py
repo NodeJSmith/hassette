@@ -174,7 +174,6 @@ class Integration(Resource):
             IntegrationDeclarationClosedError: The instance's declarations were already committed.
         """
         platform = IntegrationPlatform.BUTTON
-        # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         declaration = base_declaration(
             self._check_declarable(key, platform),
             platform,
@@ -183,7 +182,6 @@ class Integration(Resource):
             entity_category=entity_category,
             icon=icon,
         )
-        # dup-ignore-end
         source_location, registration_source = capture_registration_source()
         return self._declare_with_handler(
             declaration, on_press, mode, IntegrationButton, source_location, registration_source
@@ -237,7 +235,6 @@ class Integration(Resource):
         platform = IntegrationPlatform.SWITCH
         if initial is not None and not isinstance(initial, bool):
             raise ValueError(f"switch {key!r} initial must be a bool or None, got {initial!r}")
-        # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         base = base_declaration(
             self._check_declarable(key, platform),
             platform,
@@ -247,7 +244,6 @@ class Integration(Resource):
             icon=icon,
         )
         declaration = replace(base, initial=initial)
-        # dup-ignore-end
         source_location, registration_source = capture_registration_source()
         return self._declare_with_handler(
             declaration, on_toggle, mode, IntegrationSwitch, source_location, registration_source
@@ -301,7 +297,6 @@ class Integration(Resource):
         """
         platform = IntegrationPlatform.SENSOR
         key = self._check_declarable(key, platform)
-        # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         base = base_declaration(
             key,
             platform,
@@ -319,7 +314,6 @@ class Integration(Resource):
                 key, device_class=device_class, state_class=state_class, unit=unit, options=options
             ),
         )
-        # dup-ignore-end
         return self._declare_app_set(declaration, IntegrationSensor)
 
     def add_binary_sensor(
@@ -363,7 +357,6 @@ class Integration(Resource):
         """
         platform = IntegrationPlatform.BINARY_SENSOR
         key = self._check_declarable(key, platform)
-        # dup-ignore-start: every add_* forwards the same keyword-only shared fields to base_declaration
         base = base_declaration(
             key,
             platform,
@@ -373,7 +366,6 @@ class Integration(Resource):
             icon=icon,
         )
         declaration = replace(base, device_class=validate_binary_sensor_device_class(key, device_class))
-        # dup-ignore-end
         return self._declare_app_set(declaration, IntegrationBinarySensor)
 
     def _check_declarable(self, key: object, platform: IntegrationPlatform) -> str:

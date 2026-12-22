@@ -72,8 +72,6 @@ JOB_LIST_COLUMNS: list[Column] = [
 ]
 
 
-# dup-ignore-start: cyclopts derives each command's flags from its signature, so a shared
-# filter set has to be restated per command — declaration, not copy-pasted logic.
 def cmd_job(
     job_id: int | None = None,
     app: AppKeyArg = None,
@@ -84,7 +82,6 @@ def cmd_job(
     *,
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
-    # dup-ignore-end
     """List scheduled jobs, or show execution history for a specific job."""
     client = make_client(ctx)
 

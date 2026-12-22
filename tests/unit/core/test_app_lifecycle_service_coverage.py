@@ -96,8 +96,6 @@ class ChangeEventLockRace:
 
 
 class TestBootstrapAppsSuccessLogging:
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_emits_load_completed_when_apps_running(
         self,
         lifecycle_service: AppLifecycleService,
@@ -114,7 +112,6 @@ class TestBootstrapAppsSuccessLogging:
         await lifecycle_service.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
 
         assert_load_completed_count(event_capture, 1)
-        # dup-ignore-end
 
 
 class TestStartAppSpecificFactoryErrors:
@@ -238,8 +235,6 @@ class TestHandleChangeEventBranches:
         apply_changes.assert_not_called()
         assert_load_completed_count(event_capture, expected_broadcasts)
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_unblocked_apps_are_folded_into_new_apps(
         self,
         lifecycle_service: AppLifecycleService,
@@ -269,10 +264,7 @@ class TestHandleChangeEventBranches:
         assert applied[0].new_apps == frozenset({"unblocked_app"})
 
         assert_load_completed_count(event_capture, 1)
-        # dup-ignore-end
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     def test_fold_unblocked_apps_preserves_metadata_apps(
         self,
         lifecycle_service: AppLifecycleService,
@@ -290,7 +282,6 @@ class TestHandleChangeEventBranches:
 
         assert folded.new_apps == frozenset({"unblocked_app"})
         assert folded.metadata_apps == frozenset({"other_app"})
-        # dup-ignore-end
 
     def test_fold_unblocked_apps_skips_disabled_and_orphaned_apps(
         self,
@@ -315,8 +306,6 @@ class TestHandleChangeEventBranches:
         assert folded.new_apps == frozenset({"enabled_app"})
         assert folded.orphans == frozenset({"orphaned_app"})
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_pre_release_changes_are_deferred_and_coalesced(
         self,
         lifecycle_service: AppLifecycleService,
@@ -337,7 +326,6 @@ class TestHandleChangeEventBranches:
         assert pending.current_apps_config is not None
         assert pending.changed_paths == frozenset({Path("/tmp/first.py"), Path("/tmp/second.py")})
         assert event_capture.by_topic(Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED) == []
-        # dup-ignore-end
 
     async def test_stale_pre_release_diff_is_merged_into_post_release_change(
         self,
@@ -412,8 +400,6 @@ class TestHandleChangeEventBranches:
 
 
 class TestReplayPreReleaseReconciliationBranches:
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_metadata_only_replay_broadcasts_without_applying(
         self,
         lifecycle_service: AppLifecycleService,
@@ -436,10 +422,7 @@ class TestReplayPreReleaseReconciliationBranches:
 
         apply_changes.assert_not_called()
         assert_load_completed_count(event_capture, 1)
-        # dup-ignore-end
 
-    # dup-ignore-start: pytest test function signature — Python has no way to share a function
-    # signature between separate test functions (see .claude/rules/tests-unit-core.md).
     async def test_no_change_replay_does_not_broadcast(
         self,
         lifecycle_service: AppLifecycleService,
@@ -458,7 +441,6 @@ class TestReplayPreReleaseReconciliationBranches:
 
         apply_changes.assert_not_called()
         assert event_capture.by_topic(Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED) == []
-        # dup-ignore-end
 
 
 class TestReplayPreReleaseReconciliationSerialization:
@@ -515,14 +497,11 @@ class TestRefreshConfigFailure:
         self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_registry: MagicMock
     ) -> None:
         """config.reload() raising is caught; refresh_config still returns a valid (original, current) pair."""
-        # dup-ignore-start: single-use manifest arrange block — no third copy to extract
-        # (see .claude/rules/tests-unit-core.md).
         manifest1 = MagicMock()
         manifest1.enabled = True
         mock_registry.manifests = {"app_a": manifest1}
         mock_hassette.config.apps.manifests = {"app_a": manifest1}
         object.__setattr__(mock_hassette.config, "reload", Mock(side_effect=RuntimeError("disk error")))
-        # dup-ignore-end
 
         original, current = await lifecycle_service.refresh_config()
 
@@ -581,10 +560,6 @@ class TestReconcileAppRegistrationsDegradedPaths:
         await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": mock_app_instance})
         mock_hassette.command_executor.reconcile_registrations.assert_not_called()
 
-    # dup-ignore-start: reconcile_app_registrations ID-collection tests, each arranging one
-    # collaborator to fail (or succeed) and asserting a different slice of the resulting
-    # executor call; the shared arrange/act/assert shape is already down to three lines and
-    # parametrizing it would need a setup callable per row to say less than the bodies do.
     async def test_router_safety_guard_unions_listener_ids(
         self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_app_instance: AsyncMock
     ) -> None:
@@ -597,12 +572,7 @@ class TestReconcileAppRegistrationsDegradedPaths:
         call_kwargs = await reconcile_one_instance(lifecycle_service, mock_hassette, mock_app_instance)
         # Bus-collected (1) unioned with router-collected (2); the None-db_id router listener excluded.
         assert set(call_kwargs.args[1]) == {1, 2}
-        # dup-ignore-end
 
-    # dup-ignore-start: reconcile_app_registrations ID-collection tests, each arranging one
-    # collaborator to fail (or succeed) and asserting a different slice of the resulting
-    # executor call; the shared arrange/act/assert shape is already down to three lines and
-    # parametrizing it would need a setup callable per row to say less than the bodies do.
     async def test_collects_live_listener_and_job_ids(
         self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_app_instance: AsyncMock
     ) -> None:
@@ -615,4 +585,3 @@ class TestReconcileAppRegistrationsDegradedPaths:
         call_kwargs = await reconcile_one_instance(lifecycle_service, mock_hassette, mock_app_instance)
         assert set(call_kwargs.args[1]) == {42}
         assert call_kwargs.args[2] == [7, 8]
-        # dup-ignore-end

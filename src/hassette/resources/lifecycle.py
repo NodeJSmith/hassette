@@ -274,7 +274,6 @@ def redispatch_to_loop_thread(resource: LifecycleMixin, fn: "Callable[[Lifecycle
     return True
 
 
-# dup-ignore-start: lifecycle state handlers share guard → transition → emit-event structure by design
 async def handle_stop(resource: LifecycleMixin) -> None:
     """Transition the resource to STOPPED and emit a status event.
 
@@ -378,9 +377,6 @@ async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
     resource.status = ResourceStatus.CRASHED
     mark_not_ready(resource, "Crashed")
     await send_failure_status(resource, ResourceStatus.CRASHED, exception)
-
-
-# dup-ignore-end
 
 
 async def send_failure_status(resource: LifecycleMixin, status: ResourceStatus, exception: BaseException) -> None:

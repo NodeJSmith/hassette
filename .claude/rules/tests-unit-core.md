@@ -68,20 +68,3 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 ## Key conventions
 
 - Service factories (`make_bus_service`, `make_scheduler_service`) bypass `__init__` via `__new__` — set every attribute the real `__init__` would set.
-- `# dup-ignore-start: pytest test function signature` markers precede most test functions in this
-  directory's `test_telemetry_repository_*.py`, `test_manifest_repository.py`,
-  `test_app_lifecycle_service.py`, `test_app_lifecycle_service_coverage.py`, and
-  `test_app_lifecycle_service_start_stop.py` files. Python has no way to share a function
-  signature between separate test functions, so every test re-declares whichever fixtures it
-  needs (`telemetry_repo`, `telemetry_db`, `telemetry_session_id`, `tmp_path`, etc.) even when an
-  adjacent test declares the identical set — `tools/check_duplicate_code.py` would otherwise flag
-  that repetition. The marker's inline reason stays a one-line pointer back to this note rather
-  than repeating the full explanation at every site.
-- Two additional `dup-ignore` reason categories appear in `test_app_lifecycle_service_coverage.py`:
-  - `pyright null-narrowing guard` — the `pending = ...; assert pending is not None` two-line
-    idiom that lets pyright narrow `| None` before subsequent attribute access. Only two copies
-    exist (no third to extract into a helper).
-  - `single-use manifest arrange block` — a short arrange sequence that builds mock manifests
-    for one test. Only two copies exist, each in a different test class with different surrounding
-    setup, so extraction would add indirection without reducing duplication below the checker's
-    threshold.

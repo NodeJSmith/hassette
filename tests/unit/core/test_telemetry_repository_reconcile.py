@@ -39,15 +39,12 @@ async def test_reconcile_retires_stale_listener_and_deletes_stale_job_without_hi
     await assert_job_count(telemetry_db, job_id, 0, "Stale job without history should be deleted")
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_reconcile_retires_stale_with_history(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """reconcile_registrations() sets retired_at on stale rows that have execution history."""
-    # dup-ignore-end
     listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     job_id = await register_job_row(telemetry_repo, make_job_registration())
 
@@ -106,15 +103,12 @@ async def test_reconcile_empty_ids_no_crash(
     await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [])
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_reconcile_resets_retired_at_on_reupsert(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """After a row is retired, re-upserting it (same natural key) resets retired_at to NULL."""
-    # dup-ignore-end
     reg = make_listener_registration()
     listener_id = await register_listener_row(telemetry_repo, reg)
 
@@ -149,15 +143,12 @@ async def test_reconcile_deletes_stale_job_not_in_live_set(
     )
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_reconcile_retires_stale_job_with_history_non_empty_live_set(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """reconcile_registrations() retires stale jobs with history when live_job_ids is non-empty."""
-    # dup-ignore-end
     job_id_a = await register_job_row(telemetry_repo, make_job_registration(job_name="job_a"))
     job_id_b = await register_job_row(telemetry_repo, make_job_registration(job_name="job_b"))
 

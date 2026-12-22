@@ -57,10 +57,6 @@ def make_executor_with_send_event(queue_max: int = 10) -> CommandExecutor:
 
 async def test_serve_loops_without_blocking_when_queue_empty(monkeypatch: pytest.MonkeyPatch):
     """serve() does not block indefinitely when the queue is empty — the timer causes it to loop."""
-    # dup-ignore-start: executor + recorder-stub setup (drain_calls list + fake_drain callback)
-    # repeated across the serve() loop tests below. test_serve_timer_drains_items_added_during_drain
-    # needs bespoke re-enqueue logic inside its callback, so a shared factory would still need
-    # an escape hatch for that one case — not worth the indirection to save these lines twice.
     executor = init_executor()
 
     # Queue stays empty; the timer should fire and allow the loop to continue (and eventually shut down)
@@ -68,8 +64,6 @@ async def test_serve_loops_without_blocking_when_queue_empty(monkeypatch: pytest
 
     async def fake_drain(_executor, first_item=None):
         drain_calls.append("timer" if first_item is None else "item")
-
-    # dup-ignore-end
 
     shutdown_event = asyncio.Event()
     executor.shutdown_event = shutdown_event  # pyright: ignore[reportAttributeAccessIssue]
@@ -95,10 +89,6 @@ async def test_serve_timer_drains_items_added_during_drain(monkeypatch: pytest.M
     """Items put back into the queue during drain_and_persist (e.g. deferred retries) are
     picked up on the next loop iteration, not lost.
     """
-    # dup-ignore-start: executor + recorder-stub setup — see the matching comment in
-    # test_serve_loops_without_blocking_when_queue_empty above. This occurrence needs its own
-    # bespoke re-enqueue branch inside fake_drain, which is exactly why a shared factory isn't
-    # worth it across all three serve() loop tests.
     executor = init_executor()
 
     # First item to seed the initial drain
@@ -113,8 +103,6 @@ async def test_serve_timer_drains_items_added_during_drain(monkeypatch: pytest.M
         if len(drain_calls) == 1:
             # Simulate a deferred retry being re-enqueued during the first drain
             executor._write_queue.put_nowait(inv2)
-
-    # dup-ignore-end
 
     shutdown_event = asyncio.Event()
     executor.shutdown_event = shutdown_event  # pyright: ignore[reportAttributeAccessIssue]
@@ -139,16 +127,12 @@ async def test_serve_timer_drains_items_added_during_drain(monkeypatch: pytest.M
 
 async def test_serve_item_flush_drains_queue_on_arrival(monkeypatch: pytest.MonkeyPatch):
     """serve() drains via first_item path when a queue item arrives before timeout."""
-    # dup-ignore-start: executor + recorder-stub setup — see the matching comment in
-    # test_serve_loops_without_blocking_when_queue_empty above.
     executor = init_executor()
 
     drain_calls: list[str] = []
 
     async def fake_drain(_executor, first_item=None):
         drain_calls.append("timer" if first_item is None else "item")
-
-    # dup-ignore-end
 
     shutdown_event = asyncio.Event()
     executor.shutdown_event = shutdown_event  # pyright: ignore[reportAttributeAccessIssue]

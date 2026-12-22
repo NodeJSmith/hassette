@@ -565,7 +565,6 @@ class TestGetAllAppSummariesSourceTier:
         self, query_service: TelemetryQueryService, db: DbFixture
     ) -> None:
         """Framework invocations don't inflate app-tier counts in get_all_app_summaries."""
-        # dup-ignore-start: tier-scoping cases share this setup and differ only in the timestamps/statuses each probes
         db_svc, session_id = db
 
         # App-tier listener for "my_app"
@@ -585,7 +584,6 @@ class TestGetAllAppSummariesSourceTier:
         await insert_invocation(
             db_svc, fw_listener, session_id, status="error", execution_start_ts=base_ts + 3.0, source_tier="framework"
         )
-        # dup-ignore-end
 
         result = await query_service.get_all_app_summaries()
         assert "my_app" in result

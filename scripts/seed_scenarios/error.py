@@ -1,8 +1,5 @@
 """The ``error`` scenario: 5 apps failing hard, with crashed sessions and error logs."""
 
-# dup-ignore-file: per-app scenario blocks repeat the same seed-helper call shape by design
-# -- see the package docstring in __init__.py.
-
 from seed_scenarios.base import (
     APP_TIME_SPACING_SECONDS,
     STATE_CHANGED_TOPIC,

@@ -44,10 +44,6 @@ def test_manifest_insert_params_produces_correct_dict(tmp_path: Path) -> None:
 
     params = manifest_insert_params(manifest)
 
-    # dup-ignore-start: asserts against manifest_insert_params()'s literal output (DB-params layer,
-    # SQLite stores its bools as 0/1). Shares field names with mappers.py's app_summary_from()
-    # (API-response layer) by coincidence — same source model, different consumer/field subset;
-    # extracting a shared dict-builder here would wrongly couple the DB layer to the response layer.
     assert params == {
         "app_key": manifest.app_key,
         "class_name": manifest.class_name,
@@ -57,7 +53,6 @@ def test_manifest_insert_params_produces_correct_dict(tmp_path: Path) -> None:
         "enabled": 0,
         "autostart": 0,
     }
-    # dup-ignore-end
 
 
 async def test_manifest_insert_params_schema_parity(
@@ -79,15 +74,12 @@ async def test_manifest_insert_params_schema_parity(
     assert set(params) == expected_keys
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_upsert_app_manifest_creates_new_row(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """upsert_app_manifest() inserts a new row and returns a valid positive integer ID."""
-    # dup-ignore-end
     manifest = create_app_manifest("new", tmp_path)
 
     manifest_id = await telemetry_repo.upsert_app_manifest(manifest)
@@ -106,15 +98,12 @@ async def test_upsert_app_manifest_creates_new_row(
     assert row["filename"] == manifest.filename
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_upsert_app_manifest_updates_existing_row_preserves_id(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """Re-upserting the same app_key updates the row in place and preserves the row ID."""
-    # dup-ignore-end
     manifest = create_app_manifest("update", tmp_path)
     first_id = await telemetry_repo.upsert_app_manifest(manifest)
 
@@ -136,15 +125,12 @@ async def test_upsert_app_manifest_updates_existing_row_preserves_id(
     assert row["count"] == 1, "Upsert should produce a single row, not two inserts"
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_upsert_app_manifest_persists_and_clears_description(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """The description is stored on insert, and a re-upsert without one clears it rather than keeping the old text."""
-    # dup-ignore-end
     manifest = create_app_manifest("described", tmp_path)
     manifest.description = "Turns on the porch light at sunset"
     manifest_id = await telemetry_repo.upsert_app_manifest(manifest)
@@ -163,8 +149,6 @@ async def test_upsert_app_manifest_persists_and_clears_description(
     assert row["description"] is None
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_upsert_app_manifest_refreshes_updated_at_on_conflict(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
@@ -175,7 +159,6 @@ async def test_upsert_app_manifest_refreshes_updated_at_on_conflict(
     Column DEFAULT expressions only fire on INSERT, not on DO UPDATE SET -- this guards
     against the DO UPDATE SET clause silently omitting the explicit updated_at refresh.
     """
-    # dup-ignore-end
     manifest = create_app_manifest("touch", tmp_path)
     manifest_id = await telemetry_repo.upsert_app_manifest(manifest)
 
@@ -199,15 +182,12 @@ async def test_upsert_app_manifest_refreshes_updated_at_on_conflict(
     )
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_get_all_app_manifests_returns_all_rows(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """get_all_app_manifests() returns every persisted manifest row as a dict."""
-    # dup-ignore-end
     manifest_a = create_app_manifest("a", tmp_path)
     manifest_b = create_app_manifest("b", tmp_path)
     await telemetry_repo.upsert_app_manifest(manifest_a)
@@ -220,15 +200,12 @@ async def test_get_all_app_manifests_returns_all_rows(
     assert app_keys == {manifest_a.app_key, manifest_b.app_key}
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_get_app_manifest_returns_single_row_or_none(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """get_app_manifest() returns the matching row for a known app_key, None otherwise."""
-    # dup-ignore-end
     manifest = create_app_manifest("solo", tmp_path)
     await telemetry_repo.upsert_app_manifest(manifest)
 

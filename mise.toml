@@ -2,7 +2,7 @@
 prek = "0.6.1"
 python = ["3.14.10"]
 uv = "latest"
-java = "temurin-25.0.5+8.0.LTS" # PMD CPD (tools/check_duplicate_code.py) is a JVM tool
+java = "temurin-25.0.5+8.0.LTS" # PMD CPD (tools/check_duplicate_code.py) is a JVM tool; goes with #4835
 # Single version pin for these CLIs: CI installs them from this file via jdx/mise-action.
 # oasdiff: tools/check_wire_compat.py and tools/check_client_floor.py (.github/actions/setup-oasdiff).
 "github:oasdiff/oasdiff" = "1.46.0"
@@ -36,8 +36,7 @@ fi
 # autofix recipe's prose (.github/autofix.toml) all run these tasks, so the gate commands live
 # only here.
 # Both compare BASE..HEAD (default origin/HEAD..HEAD) and judge only code the change touched.
-# Running under `mise run` puts the real Java on PATH, which the duplicate gate's PMD CPD needs
-# from the temp dir it re-scans the base tree in, where the `java` shim can't resolve.
+# Running under `mise run` puts the pinned Java on PATH for the duplicate gate's PMD CPD.
 [tasks."gates:file-sizes"]
 description = "New-code gate: fail if BASE..HEAD grows a file past the size limit"
 usage = '''
@@ -47,22 +46,31 @@ arg "[head]" default="HEAD"
 run = 'uv run python tools/check_file_size_regressions.py "$usage_base" "$usage_head"'
 
 [tasks."gates:duplicates"]
-description = "New-code gate: fail if BASE..HEAD adds a 3rd+ copy of a code block (PMD CPD)"
+description = "New-code gate: fail if BASE..HEAD adds a 3rd+ copy of a code block (Python: house-lint HSL104, frontend: PMD CPD)"
+# No head argument, unlike the file-size gate: house-lint --base always judges the HEAD commit.
 usage = '''
 arg "[base]" default="origin/HEAD"
-arg "[head]" default="HEAD"
-'''
-run = 'uv run python tools/check_duplicate_code.py --gate-new-code "$usage_base" "$usage_head"'
-
-[tasks.gates]
-description = "Both new-code gates; runs each even if the first fails"
-usage = '''
-arg "[base]" default="origin/HEAD"
-arg "[head]" default="HEAD"
 '''
 run = '''
 status=0
-mise run gates:file-sizes "$usage_base" "$usage_head" || status=1
-mise run gates:duplicates "$usage_base" "$usage_head" || status=1
+python=passed
+frontend=passed
+uv run house-lint check --select HSL104 --base "$usage_base" || { python=FAILED; status=1; }
+uv run python tools/check_duplicate_code.py --gate-new-code "$usage_base" HEAD || { frontend=FAILED; status=1; }
+echo
+echo "Duplicate-code gate: Python (HSL104, above) $python, frontend (PMD CPD) $frontend."
+[ "$status" = 0 ] || echo "How to fix or excuse a copy: .claude/reference/github-workflow.md, 'PR checks'."
+exit $status
+'''
+
+[tasks.gates]
+description = "Both new-code gates on the HEAD commit; runs each even if the first fails"
+usage = '''
+arg "[base]" default="origin/HEAD"
+'''
+run = '''
+status=0
+mise run gates:file-sizes "$usage_base" || status=1
+mise run gates:duplicates "$usage_base" || status=1
 exit $status
 '''

@@ -90,8 +90,6 @@ def cmd_log(
     cli_output.render_table(entries, LOG_COLUMNS, json_mode=ctx.json_mode)
 
 
-# dup-ignore-start: cyclopts derives each command's flags from its signature, so a shared
-# filter set has to be restated per command — declaration, not copy-pasted logic.
 def cmd_execution(
     execution_id: str,
     limit: LimitArg = None,
@@ -99,7 +97,6 @@ def cmd_execution(
     *,
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
-    # dup-ignore-end
     """Show an execution's summary, its trigger, the API writes it made, and its logs.
 
     Reads GET /api/executions/{execution_id}. ``--limit`` caps the writes and the logs separately, and

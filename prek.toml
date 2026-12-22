@@ -322,9 +322,10 @@ stages = ["pre-push"]
 # Local runs of the `file-sizes` and `duplicate-code` PR gates in lint.yml, through the same mise
 # tasks (mise.toml), so a regression shows up before the push instead of as a red check. They can
 # disagree with CI in three ways: they diff against the merge-base with the local origin/HEAD
-# (stale, or wrong for a branch stacked on another branch); they scan the working tree, not the
-# pushed ref, so push from a clean checkout of the branch being pushed; and they fail the push
-# outright when origin/HEAD is missing. `SKIP=<hook-id> git push` bypasses one.
+# (stale, or wrong for a branch stacked on another branch); they scan what's checked out (HSL104 the
+# HEAD commit, the others the working tree), not the pushed ref, so push from a clean checkout of the
+# branch being pushed; and they fail the push outright when origin/HEAD is missing.
+# `SKIP=<hook-id> git push` bypasses one.
 # CI keeps the gates because pushes from machines without these hooks (Renovate, --no-verify)
 # never run them. The CI `python` job `--skip`s both: the dedicated jobs already gate the PR
 # against its exact base/head SHAs, and the `python` job has no Java for PMD CPD.
@@ -340,7 +341,7 @@ stages = ["pre-push"]
 
 [[repos.hooks]]
 id = "check-duplicate-code"
-name = "Check for new 3+-way duplicate code (PMD CPD)"
+name = "Check for new 3+-way duplicate code (HSL104, PMD CPD)"
 language = "system"
 entry = "mise run gates:duplicates"
 pass_filenames = false

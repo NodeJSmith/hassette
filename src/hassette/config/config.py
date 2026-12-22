@@ -108,7 +108,6 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         nested_model_default_partial_update=True,
     )
 
-    # dup-ignore-start: pydantic-settings fixes the settings_customise_sources override signature
     @classmethod
     def settings_customise_sources(
         cls,
@@ -118,7 +117,6 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,  # noqa: ARG003 - pydantic-settings fixes the signature
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        # dup-ignore-end
         """Replace pydantic-settings' default sources with the active build's resolved locations.
 
         Highest priority first: the resolved ``config_dir``, init kwargs with paths anchored at the build's

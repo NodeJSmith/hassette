@@ -414,7 +414,7 @@ jobs:
                   HEAD_SHA: ${{ github.event.pull_request.head.sha }}
               run: mise run gates:file-sizes "$BASE_SHA" "$HEAD_SHA"
 
-    # PMD CPD scans both Python and TypeScript — trigger on either.
+    # house-lint HSL104 covers Python, PMD CPD covers TypeScript — trigger on either.
     duplicate-code:
         needs: changes
         if: needs.changes.outputs.python == 'true' || needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
@@ -432,8 +432,8 @@ jobs:
                   # needs this PR's merge-base, not just the default shallow history.
                   fetch-depth: 0
                   # See the matching comment in the file-sizes job above — pin the checkout to the
-                  # raw head commit, not GitHub's ephemeral pull_request merge commit, so the PMD
-                  # scan below and the HEAD_SHA it's diffed against describe the same tree.
+                  # raw head commit, not GitHub's ephemeral pull_request merge commit, so HEAD,
+                  # which the gate step below judges, is the PR's own commit.
                   ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
             # mise installs the repo's pinned tools (Python, uv, Java for PMD CPD), so the gate task
@@ -443,28 +443,30 @@ jobs:
 
             - run: uv sync
 
-            - name: Check duplicate code (full backlog)
-              # Informational only (continue-on-error) — tracks the full backlog without
-              # blocking. Runs only when there's no PR to gate against; on a PR, the step below
-              # does its own head-tree scan and reports both the backlog (for context) and the
-              # gate verdict, then a second merge-base-tree scan only when the head scan actually
-              # found something to disambiguate (see check_duplicate_code.py's scan_tree_at_ref).
+            # The two backlog steps are informational only (continue-on-error): they track the full
+            # backlog when there's no PR to gate against.
+            - name: Check Python duplicate code (full backlog)
+              if: github.event_name != 'pull_request'
+              continue-on-error: true
+              run: uv run house-lint check --select HSL104
+
+            - name: Check frontend duplicate code (full backlog)
               if: github.event_name != 'pull_request'
               continue-on-error: true
               run: uv run python tools/check_duplicate_code.py
 
             - name: Check duplicate code (new-code gate)
-              # The script resolves the actual merge-base itself from these raw refs.
+              # Both tools resolve the actual merge-base themselves from this raw ref.
               if: github.event_name == 'pull_request'
-              # A failing result passes when the PR carries the script's ALLOW_LABEL; labels are
+              # A failing frontend result passes when the PR carries the script's ALLOW_LABEL (the
+              # Python half has no label: excuse a copy with an `ignore-next[HSL104]` pragma). Labels are
               # read live via `gh pr view` (PR_NUMBER), not from the event payload, which a re-run
               # reuses unchanged.
               env:
                   PR_NUMBER: ${{ github.event.pull_request.number }}
                   GH_TOKEN: ${{ github.token }}
                   BASE_SHA: ${{ github.event.pull_request.base.sha }}
-                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-              run: mise run gates:duplicates "$BASE_SHA" "$HEAD_SHA"
+              run: mise run gates:duplicates "$BASE_SHA"
 
     lint-complete:
         needs: [secrets, python, frontend, codegen-freshness, ha-version-staleness, security, lockfile-fresh, slotscheck, link-check, file-sizes, duplicate-code]

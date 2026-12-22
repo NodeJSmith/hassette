@@ -238,9 +238,8 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
     (exact equality per column, not range-based).
     """
 
-    # dup-ignore-start: param list intentionally mirrors TelemetryQueryService.get_log_records
-    # — this test double stands in for it, so its filter signature must not drift from the
-    # real method's.
+    # Stands in for TelemetryQueryService.get_log_records, so its filter params must match the real
+    # method's.
     async def _get_log_records(
         *,
         limit: int = 100,
@@ -251,7 +250,6 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
         author: QueryAuthor | None = None,
         instance_name: str | None = None,
     ) -> list[dict]:
-        # dup-ignore-end
         entries: list[LogRecordEntry] = handler.captured
         # LogEntry.id is a DB-only concept LogRecordEntry doesn't carry (it's the in-memory
         # pre-persistence capture). seq is already a unique, monotonic per-session counter, so it

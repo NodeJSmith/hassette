@@ -400,18 +400,12 @@ class TestErrorHandlerExecutionIdInheritance:
 
         listener = make_mock_cmd_listener(side_effect=capture_main)
         listener.invoker.error_handler = error_handler
-        # dup-ignore-start: shares the execute_handler()/drain_tasks()/assert arrange-act
-        # boilerplate with TestBusErrorHandlerInvocation in test_command_executor_error_handler.py
-        # (that class is annotated as a whole for its Bus/Scheduler mirror); this is a single,
-        # isolated occurrence here testing execution_id inheritance specifically, not worth a
-        # cross-file helper for one call site.
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
         await drain_spawned_tasks()
 
         assert len(main_id) == 1
-        # dup-ignore-end
         assert len(handler_id) == 1
         assert main_id[0] is not None
         assert main_id[0] == handler_id[0]

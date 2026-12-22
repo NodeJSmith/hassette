@@ -15,7 +15,6 @@ from hassette_codegen.rendering import UnsafeGeneratedValueError
 from .conftest import assert_compiles, generate_wrapper_or_fail
 
 
-# dup-ignore-start: fan domain factories share the ExtractedDomain(name="fan") preamble by design
 def _fan_single_service_domain() -> ExtractedDomain:
     return ExtractedDomain(
         name="fan",
@@ -38,9 +37,6 @@ def _fan_turn_off_domain() -> ExtractedDomain:
             ExtractedService(name="turn_off", method_name="turn_off", fields=[]),
         ],
     )
-
-
-# dup-ignore-end
 
 
 def _cover_domain() -> ExtractedDomain:
@@ -66,7 +62,6 @@ def _cover_domain() -> ExtractedDomain:
 
 
 class TestEntityWrapperGenerator:
-    # dup-ignore-start: multi-service fan domain with unique field combos, not extractable to a shared factory
     def test_fan_entity(self) -> None:
         domain = ExtractedDomain(
             name="fan",
@@ -107,8 +102,6 @@ class TestEntityWrapperGenerator:
         assert "Coroutine" not in output
         assert "from typing import Any" not in output
 
-    # dup-ignore-end
-
     def test_all_params_keyword_only(self) -> None:
         output = generate_wrapper_or_fail(_fan_single_service_domain())
         assert "self,\n        *," in output
@@ -139,9 +132,6 @@ class TestEntityWrapperGenerator:
         assert "media_type" in output
         assert "media_content_type" not in output.split("call_service")[0]
 
-    # dup-ignore-start: selector-field tests each build domains with deliberately varied options
-    # to test alias dedup, collision, and list-wrapping — the ServiceField/ExtractedService
-    # constructor syntax repeats but the specific option values and selector types are the inputs
     def test_same_param_name_different_literals_get_distinct_aliases(self) -> None:
         # Two services share the param name "mode" but expose different Literal sets.
         # Keying the alias cache by param name alone would emit two `Mode = ...` lines,
@@ -281,8 +271,6 @@ class TestEntityWrapperGenerator:
         assert "status: list[TodoStatus] | None" in output
         assert "status: TodoStatus | None" in output
         assert "list[Literal[" not in output  # inner literal is aliased, not inlined
-
-    # dup-ignore-end
 
     def test_output_compiles(self) -> None:
         assert_compiles(generate_wrapper_or_fail(_fan_single_service_domain()))
@@ -458,7 +446,6 @@ class TestStrEnumMatching:
         assert "hvac_mode: HVACMode" in output
         assert "import ClimateAttributes, HVACMode" in output
 
-    # dup-ignore-start: select-field service construction shares structure with other selector tests
     def test_value_based_match_literal_to_strenum(self) -> None:
         domain = _domain(
             "media_player",
@@ -484,9 +471,6 @@ class TestStrEnumMatching:
         # Literal alias should NOT be generated — StrEnum supersedes it
         assert "MediaPlayerRepeat = Literal" not in output
 
-    # dup-ignore-end
-
-    # dup-ignore-start: status select field shares structure with test_multiple_select_aliases_inner_literal above
     def test_value_based_match_list_literal_to_strenum(self) -> None:
         domain = _domain(
             "todo",
@@ -508,8 +492,6 @@ class TestStrEnumMatching:
         output = generate_wrapper_or_fail(domain)
         assert "status: list[TodoItemStatus] | None" in output
         assert "TodoStatus = Literal" not in output
-
-    # dup-ignore-end
 
     def test_metadata_enums_excluded_from_matching(self) -> None:
         domain = _domain(
@@ -563,7 +545,6 @@ class TestStrEnumMatching:
         # Renamed param "media_type" should match StrEnum "MediaType"
         assert "media_type: MediaType | None" in output
 
-    # dup-ignore-start: select-field service construction shares structure with other selector tests
     def test_collision_renamed_enum_uses_value_suffix(self) -> None:
         """StrEnums renamed by the state generator (name collides with Pydantic class) use the renamed name."""
         domain = _domain(
@@ -589,8 +570,6 @@ class TestStrEnumMatching:
         assert "SceneStateValue" in output
         assert "import SceneAttributes, SceneStateValue" in output
 
-    # dup-ignore-end
-
     def test_output_compiles_with_enum_imports(self) -> None:
         assert_compiles(generate_wrapper_or_fail(_hvac_mode_domain()))
 
@@ -602,7 +581,6 @@ class TestEntityWrapperEscaping:
     params), so every assertion here checks all occurrences rather than the first.
     """
 
-    # dup-ignore-start: fan domain factory with hostile-input overrides, shares preamble with module factories
     @staticmethod
     def _domain(
         service_name: str = "turn_on", method_name: str = "turn_on", field_name: str = "percentage"
@@ -619,8 +597,6 @@ class TestEntityWrapperEscaping:
                 ExtractedService(name=service_name, method_name=f"{method_name}_bare", fields=[]),
             ],
         )
-
-    # dup-ignore-end
 
     def test_quote_in_service_name_stays_one_literal_at_every_site(self) -> None:
         hostile = 'turn_on", target={"entity_id": "light.evil'

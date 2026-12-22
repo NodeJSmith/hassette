@@ -49,8 +49,6 @@ MISSES_HELP = (
 )
 
 
-# dup-ignore-start: cyclopts derives each command's flags from its signature, so a shared
-# filter set has to be restated per command — declaration, not copy-pasted logic.
 def cmd_listener(
     listener_id: int | None = None,
     app: AppKeyArg = None,
@@ -62,7 +60,6 @@ def cmd_listener(
     misses: Annotated[bool, Parameter(help=MISSES_HELP, negative=[])] = False,
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
-    # dup-ignore-end
     """List listeners, or show invocation history (or near-misses) for a specific listener."""
     client = make_client(ctx)
 

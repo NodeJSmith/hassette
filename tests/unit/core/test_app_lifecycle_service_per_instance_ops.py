@@ -19,7 +19,6 @@ from .conftest import app_state_payloads, assert_acquires_app_key_lock_once, sta
 
 
 class TestReloadInstanceEvents:
-    # dup-ignore-start: pytest test function signature
     async def test_reload_instance_emits_state_event_scoped_to_failed_instance(
         self,
         real_registry_service: AppLifecycleService,
@@ -28,7 +27,6 @@ class TestReloadInstanceEvents:
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
-        # dup-ignore-end
         """Per-instance reload emits a HassetteAppStateEvent with the correct
         instance identity (app_key, instance_name) for the target instance only.
         """
@@ -74,7 +72,6 @@ class TestStopInstanceFailure:
 
 
 class TestStopInstanceBehavior:
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_stops_running_instance_of_target_name(
         self,
         lifecycle_service: AppLifecycleService,
@@ -82,7 +79,6 @@ class TestStopInstanceBehavior:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """stop_instance shuts down the running instance of the target name only, leaving its
         STOPPED write to shutdown_instance (after the teardown).
         """
@@ -97,7 +93,6 @@ class TestStopInstanceBehavior:
         assert status_writes(mock_registry) == []
         lifecycle_service.shutdown_instances.assert_called_once_with([app1], outcomes=ANY)
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_unconfigured_name_skips_cleanly(
         self,
         lifecycle_service: AppLifecycleService,
@@ -105,7 +100,6 @@ class TestStopInstanceBehavior:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """stop_instance no-ops for a name that is neither configured nor tracked."""
         mock_manifest.app_config = [{"instance_name": "a"}]
         mock_registry.get_manifest = Mock(return_value=mock_manifest)
@@ -115,7 +109,6 @@ class TestStopInstanceBehavior:
 
         assert status_writes(mock_registry) == []
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_tracked_unconfigured_name_is_still_stopped(
         self,
         lifecycle_service: AppLifecycleService,
@@ -123,7 +116,6 @@ class TestStopInstanceBehavior:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """An instance orphaned by a config shrink (still tracked, name no longer configured) stays
         stoppable — stale-failure pruning only removes *failed* entries, so refusing
         here would leave it running with no way to shut it down.
@@ -139,7 +131,6 @@ class TestStopInstanceBehavior:
 
         lifecycle_service.shutdown_instances.assert_called_once_with([orphan], outcomes=ANY)
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_succeeds_without_admission_check_before_bootstrap_release(
         self,
         lifecycle_service: AppLifecycleService,
@@ -147,7 +138,6 @@ class TestStopInstanceBehavior:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """stop_instance does not call _admit_start — it works before bootstrap release,
         matching the existing stop_app convention (design.md Edge Cases: "The stop endpoint
         does not go through admission").
@@ -162,7 +152,6 @@ class TestStopInstanceBehavior:
 
 
 class TestStartInstanceFailure:
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_create_instance_failure_does_not_raise(
         self,
         lifecycle_service: AppLifecycleService,
@@ -170,7 +159,6 @@ class TestStartInstanceFailure:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """An exception from create_single_instance is caught and logged, not propagated.
 
         Mirrors TestStopInstanceFailure.test_registry_lookup_failure_does_not_raise but for
@@ -187,7 +175,6 @@ class TestStartInstanceFailure:
 
 
 class TestStartInstanceBehavior:
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_creates_and_initializes_target_instance(
         self,
         lifecycle_service: AppLifecycleService,
@@ -195,7 +182,6 @@ class TestStartInstanceBehavior:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """start_instance creates and initializes the target instance only."""
         mock_manifest.app_config = [{"instance_name": "a"}, {"instance_name": "b"}]
         mock_registry.get_manifest = Mock(return_value=mock_manifest)
@@ -228,7 +214,6 @@ class TestStartInstanceBehavior:
 
         mock_factory.create_single_instance.assert_not_called()
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_unconfigured_name_skips_cleanly(
         self,
         lifecycle_service: AppLifecycleService,
@@ -236,7 +221,6 @@ class TestStartInstanceBehavior:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """start_instance no-ops for a name the current manifest does not configure."""
         mock_manifest.app_config = [{"instance_name": "a"}]
         mock_registry.get_manifest = Mock(return_value=mock_manifest)
@@ -245,7 +229,6 @@ class TestStartInstanceBehavior:
 
         mock_factory.create_single_instance.assert_not_called()
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_blocked_app_skips_without_creating(
         self,
         lifecycle_service: AppLifecycleService,
@@ -253,7 +236,6 @@ class TestStartInstanceBehavior:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """A manual start_instance() for an app excluded by the --app filter must not bypass
         that exclusion — regression test for the P1 finding on PR #1873:
         build_manifest_info() now gives a blocked app's not-yet-tracked configured instances a
@@ -308,7 +290,6 @@ class TestPerInstanceLifecycleLocking:
             lifecycle_service, "test_app", lambda: lifecycle_service.stop_instance("test_app", "a")
         )
 
-    # dup-ignore-start: pytest test function signature (see .claude/rules/tests-unit-core.md)
     async def test_start_instance_acquires_app_key_lock_once(
         self,
         lifecycle_service: AppLifecycleService,
@@ -316,7 +297,6 @@ class TestPerInstanceLifecycleLocking:
         mock_factory: MagicMock,
         mock_manifest: MagicMock,
     ) -> None:
-        # dup-ignore-end
         """start_instance acquires the per-app-key lock exactly once."""
         mock_manifest.app_config = [{"instance_name": "a"}]
         mock_registry.get_manifest = Mock(return_value=mock_manifest)

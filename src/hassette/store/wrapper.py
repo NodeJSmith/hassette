@@ -216,7 +216,6 @@ class AsyncStore:
             (key, blob, expires_at),
         )
 
-    # dup-ignore-start: @overloads and user-facing docstring must repeat on each store class
     @overload
     async def get(self, key: str, *, type: type[ValueT]) -> ValueT | None: ...
     @overload
@@ -253,7 +252,6 @@ class AsyncStore:
                 a row that doesn't fit ``type``, as pydantic's ``ValidationError`` (a ``ValueError``) with a note
                 naming the key. The row is kept either way.
         """
-        # dup-ignore-end
         value = await self._lookup(key, type)
         return default if value is MISSING else value
 
@@ -282,7 +280,6 @@ class AsyncStore:
         validate_key(key)
         await self._write_conn.execute(f"DELETE FROM {TABLE} WHERE key = ?", (key,))  # noqa: S608
 
-    # dup-ignore-start: @overloads and user-facing docstring must repeat on each store class
     @overload
     async def get_or_set(
         self, key: str, creator: Callable[[], Awaitable[ValueT]], ttl: int | None = None, *, type: type[ValueT]
@@ -325,7 +322,6 @@ class AsyncStore:
                 called; a result that doesn't fit is not stored.
             TypeError: Pydantic can't serialize *creator*'s result.
         """
-        # dup-ignore-end
         value = await self._lookup(key, type)
         if value is not MISSING:
             return value

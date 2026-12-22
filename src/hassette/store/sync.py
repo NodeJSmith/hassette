@@ -108,7 +108,6 @@ class SyncStore:
         finally:
             conn.close()
 
-    # dup-ignore-start: @overloads and user-facing docstring must repeat on each store class
     @overload
     def get(self, key: str, *, type: type[ValueT]) -> ValueT | None: ...
     @overload
@@ -145,7 +144,6 @@ class SyncStore:
                 a row that doesn't fit ``type``, as pydantic's ``ValidationError`` (a ``ValueError``) with a note
                 naming the key. The row is kept either way.
         """
-        # dup-ignore-end
         guard_not_in_event_loop("SyncStore.get")
         value = self._lookup(key, type)
         return default if value is MISSING else value
@@ -181,7 +179,6 @@ class SyncStore:
         finally:
             conn.close()
 
-    # dup-ignore-start: @overloads and user-facing docstring must repeat on each store class
     @overload
     def get_or_set(
         self, key: str, creator: Callable[[], ValueT], ttl: int | None = None, *, type: type[ValueT]
@@ -218,7 +215,6 @@ class SyncStore:
                 called; a result that doesn't fit is not stored.
             TypeError: Pydantic can't serialize *creator*'s result.
         """
-        # dup-ignore-end
         guard_not_in_event_loop("SyncStore.get_or_set")
         value = self._lookup(key, type)
         if value is not MISSING:

@@ -1,8 +1,5 @@
 """The ``degraded`` scenario: 5 apps in the warning band between healthy and critical."""
 
-# dup-ignore-file: per-app scenario blocks repeat the same seed-helper call shape by design
-# -- see the package docstring in __init__.py.
-
 from hassette_wire import ExecutionStatus
 
 from seed_scenarios.base import (

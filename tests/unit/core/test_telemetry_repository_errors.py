@@ -82,15 +82,12 @@ async def test_failed_rollback_is_logged_and_original_error_reraised(
     telemetry_repo._db_service.logger.exception.assert_called_once()  # pyright: ignore[reportAttributeAccessIssue]
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_with_fk_fallback_success_path(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """persist_execution_batch_with_fk_fallback() inserts records when no FK violations occur."""
-    # dup-ignore-end
     listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     job_id = await register_job_row(telemetry_repo, make_job_registration())
 
@@ -128,8 +125,6 @@ async def test_persist_execution_batch_with_fk_fallback_success_path(
     assert row[1] == "job"
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_with_fk_fallback_drops_on_listener_fk_violation(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
@@ -139,7 +134,6 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_listener_fk_vio
 
     An execution must point at exactly one listener or job row, so one whose row is missing is dropped.
     """
-    # dup-ignore-end
     now = time.time()
     record = make_execution_record(
         listener_id=NONEXISTENT_FK_ID, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
@@ -157,15 +151,12 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_listener_fk_vio
     assert row[0] == 0, "Row should be dropped — its listener/job row is missing"
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_with_fk_fallback_mixed_batch_returns_only_dropped(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """In a batch with one valid and one FK-violating record, the valid row commits and only the bad one is returned."""
-    # dup-ignore-end
     listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     now = time.time()
     kept = make_execution_record(listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=now)
@@ -182,8 +173,6 @@ async def test_persist_execution_batch_with_fk_fallback_mixed_batch_returns_only
     assert [r[0] for r in rows] == [listener_id]
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_with_fk_fallback_drops_on_job_fk_violation(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
@@ -193,7 +182,6 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_job_fk_violatio
 
     An execution must point at exactly one listener or job row, so one whose row is missing is dropped.
     """
-    # dup-ignore-end
     now = time.time()
     record = ExecutionRecord(
         kind="job",
@@ -216,14 +204,11 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_job_fk_violatio
     assert row[0] == 0, "Row should be dropped — its listener/job row is missing"
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_with_fk_fallback_counts_repeat_drops_for_one_missing_row(
     telemetry_repo: TelemetryRepository,
     telemetry_session_id: int,
 ) -> None:
     """Several records for one missing listener row are all dropped; only the first drop is logged, the rest counted."""
-    # dup-ignore-end
     now = time.time()
     records = [
         make_execution_record(
@@ -240,15 +225,12 @@ async def test_persist_execution_batch_with_fk_fallback_counts_repeat_drops_for_
     assert registration_ids.counters.get(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION) == 2
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_with_fk_fallback_does_not_retry_a_non_fk_integrity_error(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """A non-FK IntegrityError drops the record without reporting a missing registration row."""
-    # dup-ignore-end
     listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     record = make_execution_record(
         listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=time.time(), duration_ms=5.0
@@ -282,15 +264,12 @@ async def test_persist_execution_batch_with_fk_fallback_empty_list(
     assert dropped == []
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_with_fk_fallback_rollback_on_exception(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """persist_execution_batch_with_fk_fallback() rolls back on unexpected errors."""
-    # dup-ignore-end
     now = time.time()
     record = make_execution_record(
         listener_id=None, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
@@ -311,15 +290,12 @@ async def test_persist_execution_batch_with_fk_fallback_rollback_on_exception(
         await telemetry_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
 
 
-# dup-ignore-start: pytest test function signature — Python has no way to share a function
-# signature between separate test functions (see .claude/rules/tests-unit-core.md).
 async def test_persist_execution_batch_rollback_on_exception(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
     telemetry_session_id: int,
 ) -> None:
     """persist_execution_batch() rolls back and re-raises on unexpected error."""
-    # dup-ignore-end
     listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
     now = time.time()
     record = make_execution_record(listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=now)

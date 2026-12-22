@@ -33,7 +33,7 @@ checks = """
 
 **New-code gates.** `mise run gates` runs both, the same tasks CI runs on every PR:
 - `gates:file-sizes` fails if your change grows a file past 800 lines, or grows one that's already over. Fix by splitting the file or moving code out, not by adding a suppression pragma.
-- `gates:duplicates` fails if your change adds a 3rd+ copy of a code block (it takes about a minute). Fix by extracting the shared block into a helper or fixture, not by adding `dup-ignore` markers.
+- `gates:duplicates` fails if your change adds a 3rd+ copy of a code block (it takes about a minute). Fix by extracting the shared block into a helper or fixture, not by adding `ignore-next[HSL104]` pragmas or `dup-ignore` markers.
 """
 # Inserted into the ship prompt as its "Repo checks" section.
 ship_checks = """

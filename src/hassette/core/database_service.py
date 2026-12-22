@@ -48,12 +48,6 @@ _STARTUP_CLEANUP_BUDGET_FRACTION = 0.5
 """Share of ``startup_timeout_seconds`` the startup cleanup catch-up may spend before it yields
 to the hourly cleanup loop, leaving the rest of the readiness budget for the remaining startup."""
 
-# dup-ignore-start: production source of truth for the log_records column set, asserted against
-# verbatim by tests/unit/core/test_log_records.py and mirrored independently in
-# tests/integration/database/test_database_service_migrations.py's EXPECTED_TABLES literal (a
-# different test tier). A test asserting against this production tuple's contents is not real
-# duplication with the tuple itself, and merging the two test-tier literals would couple
-# otherwise-independent test suites.
 LOG_RECORD_COLUMNS = (
     "seq",
     "timestamp",
@@ -70,7 +64,6 @@ LOG_RECORD_COLUMNS = (
 )
 """log_records table columns (excluding the autoincrement id). Public so `scripts/seed_db.py`
 can import the single source of truth instead of hand-keeping a duplicate tuple."""
-# dup-ignore-end
 
 _LOG_INSERT_SQL = (
     f"INSERT INTO log_records ({', '.join(LOG_RECORD_COLUMNS)}) "

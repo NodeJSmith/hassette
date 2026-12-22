@@ -276,9 +276,6 @@ class TestDependencyInjectionTypeConversionHandlesComplexTypes:
 
     @pytest.mark.parametrize(
         ("old_attrs", "new_attrs", "annotation", "expected"),
-        # dup-ignore-start: rows of one pytest.param table — the repeated shape *is* the table,
-        # and each row is a distinct conversion case. Collapsing rows would delete test cases,
-        # not duplication.
         [
             pytest.param(
                 {"rgb_color": [255, 0, 0]},
@@ -351,7 +348,6 @@ class TestDependencyInjectionTypeConversionHandlesComplexTypes:
                 id="dict_str_int_or_str_converts_each_value",
             ),
         ],
-        # dup-ignore-end
     )
     async def test_nested_annotation_converts_elements(
         self,

@@ -8,10 +8,9 @@ means adding a module here and registering its function in ``SCENARIOS`` -- the 
 
 Scenario functions call into the shared seed helpers (``seed_listener``, ``seed_job``,
 ``seed_app_blocking_event``, etc.) repeatedly with the same call shape, differing only in
-literal ``app_key``/``class_name``/offset arguments. PMD's clone detector treats these calls
-as duplicate fragments, so a scenario module whose per-app blocks trip it carries a
-``dup-ignore-file`` marker (see ``tools/check_duplicate_code.py``) rather than being forced
-into a data-driven loop, which would obscure the per-app literal values scenario authors need
+literal ``app_key``/``class_name``/offset arguments. A scenario module whose per-app blocks read as
+duplicate code is exempted from HSL104 (``per-file-ignores`` in ``pyproject.toml``) rather than being
+forced into a data-driven loop, which would obscure the per-app literal values scenario authors need
 to read and edit directly.
 """
 

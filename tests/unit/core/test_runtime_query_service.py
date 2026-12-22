@@ -728,15 +728,12 @@ class TestServiceStatusMapping:
         assert data["ready_phase"] == "Connected and authenticated"
 
     async def test_on_service_status_defaults_ready_false(self, runtime: RuntimeQueryService, sent: list[dict]) -> None:
-        # dup-ignore-start: builds a HassetteServiceEvent via from_service_status like other
-        # service-status tests, but exercises RuntimeQueryService's web-layer broadcast mapping.
 
         event = HassetteServiceEvent.from_service_status(
             resource_name="SomeService",
             role=ResourceRole.SERVICE,
             status=ResourceStatus.STARTING,
         )
-        # dup-ignore-end
         await runtime.on_service_status(event)
 
         assert len(sent) == 1

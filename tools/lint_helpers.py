@@ -7,7 +7,6 @@ directory on ``sys.path``), so a bare ``from lint_helpers import ...`` resolves 
 both contexts.
 """
 
-import ast
 import io
 import re
 import subprocess
@@ -94,21 +93,6 @@ def extract_comments(source: str) -> dict[int, str]:
     return comments
 
 
-def docstring_spans(tree: ast.AST) -> list[tuple[int, int]]:
-    """Return (start, end) 1-based line spans of every docstring in the tree."""
-    spans: list[tuple[int, int]] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        body = getattr(node, "body", [])
-        if not body:
-            continue
-        first = body[0]
-        if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
-            spans.append((first.value.lineno, first.value.end_lineno or first.value.lineno))
-    return spans
-
-
 def iter_py_files(repo_root: Path, scan_dirs: list[str]) -> list[Path]:
     """Return every first-party .py file under the given repo-relative directories, sorted.
 
@@ -188,9 +172,8 @@ def iter_python_files(argv: list[str], scan_dirs: list[str] | None = None) -> li
 
 # Git-diff helpers for "new code" CI gates — checkers that must flag only a violation this PR's
 # own commits introduced, not pre-existing debt the PR happens to sit near. Shared here (rather
-# than duplicated per checker) because both the file-size and duplicate-code gates need the same
-# three primitives: where the PR actually branched off, which lines it added, and what a file
-# looked like before it did.
+# than duplicated per checker) because the file-size and duplicate-code gates both need to know where
+# the PR actually branched off and which files it renamed.
 
 
 def git_merge_base(repo_root: Path, base_ref: str, head_ref: str) -> str:
