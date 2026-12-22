@@ -2,7 +2,7 @@
 """Tests for Maybe/Required annotations and custom dependency injection extractors."""
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeAliasType
 
 import pytest
 
@@ -13,6 +13,9 @@ from hassette.events import AnyEvent, CallServiceEvent, Event, RawStateChangeEve
 from hassette.exceptions import DependencyResolutionError
 from hassette.models import states
 from hassette.utils.type_utils import get_type_and_details, get_typed_signature
+
+# Equivalent to `type MyStateEvent = RawStateChangeEvent` (PEP 695, 3.12+).
+MyStateEvent = TypeAliasType("MyStateEvent", RawStateChangeEvent)
 
 
 def get_extractor(annotation: Any) -> Callable[[Any], Any]:
@@ -219,6 +222,27 @@ class TestCustomDI:
         expected_brightness = new_state.get("attributes", {}).get("brightness")
 
         assert result == expected_brightness, f"Expected brightness {expected_brightness}, got {result}"
+
+
+class TestWholeEventInjection:
+    """Test handlers that take the event itself through a wrapped annotation."""
+
+    @pytest.mark.filterwarnings("ignore:Invalid Annotated metadata:UserWarning")
+    @pytest.mark.parametrize(
+        "annotation",
+        [MyStateEvent | None, Annotated[RawStateChangeEvent, "doc"]],
+        ids=["alias_in_union", "annotated"],
+    )
+    def test_event_is_injected(self, annotation: Any, state_change_events: list[RawStateChangeEvent]):
+        def handler(event):
+            pass
+
+        handler.__annotations__["event"] = annotation
+        event = state_change_events[0]
+
+        injector = ParameterInjector("test_handler", get_typed_signature(handler))
+
+        assert injector.inject_parameters(event)["event"] is event
 
 
 class TestSourceTypeLookup:
