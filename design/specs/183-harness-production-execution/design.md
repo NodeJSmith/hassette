@@ -1,7 +1,7 @@
 # Design: Run production execution and app start in AppTestHarness
 
 **Date:** 2026-12-22
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4737
 **Prior art:** design/research/2026-12-22-harness-execution-fidelity/prior-art.md
@@ -229,7 +229,7 @@ Where things live:
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 

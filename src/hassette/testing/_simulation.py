@@ -710,15 +710,14 @@ class SimulationMixin:
             # Step 4: exit condition: step 3 left the handlers idle with no yield since, so only the app's own
             # tasks can be pending.
             if not app.task_bucket.pending_tasks():
-                # Warn if bus-level tasks are still pending. These live in bus_service.task_bucket and
-                # are NOT drained by this method. They arise from listeners registered directly at the Bus
-                # level (outside an App), including debounce/throttle callbacks.
+                # Dispatch is idle, so a task still pending in the bus service's own bucket is deferred work this
+                # drain doesn't wait for, such as a duration= timer.
                 bus_pending = bus_service.task_bucket.pending_tasks()
                 if bus_pending:
                     LOGGER.warning(
                         "drain_task_bucket: drain is quiescent for app.task_bucket, "
                         "but %d bus-level task(s) are still pending and were NOT drained: %s. "
-                        "Register listeners through App.bus to include them in the drain.",
+                        "Poll for their effects with hassette.testing.wait_for.",
                         len(bus_pending),
                         [t.get_name() for t in bus_pending],
                     )
