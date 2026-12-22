@@ -48,8 +48,9 @@ class HassetteHarness:
     ``start()`` builds a ``HarnessHassette``, makes it the current root, and starts its whole service tree in
     production's startup waves; ``stop()`` stops it through production's shutdown and restores the previous root.
     Doubles replace only the services that touch the outside world: the websocket (reporting a live connection),
-    the HA REST transport (offline unless ``with_api_mock()``), the database, the web API, and the file and web-UI
-    watchers (unless ``with_file_watcher()``).
+    the HA REST transport (offline unless ``with_api_mock()``), the database, command executor and session manager
+    (which persist nothing), the web API, and the file and web-UI watchers (the file watcher unless
+    ``with_file_watcher()``).
 
     A harness runs once. ``start()`` registers everything it acquires on one exit stack and unwinds it itself when
     startup fails, so a failed start leaves nothing running and no root current; ``stop()`` unwinds the same stack
