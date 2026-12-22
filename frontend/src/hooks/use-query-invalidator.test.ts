@@ -25,13 +25,6 @@ describe("exported constants", () => {
 describe("useQueryInvalidator", () => {
   useFakeTimersForEachTest();
 
-  // dup-ignore-start: these debounce/max-wait test bodies open with a render+trigger+advance (or advance+expect) call
-  // sequence that PMD's literal/identifier-normalizing tokenizer treats as equivalent to unrelated short call
-  // sequences elsewhere in the repo (e.g. use-log-filters.test.ts's expect()/toContain() chains, use-scoped-query.test.ts
-  // and use-telemetry-health.test.ts's own render+assert openings, use-roving-tab-index.test.ts's ref/DOM setup) —
-  // coincidental token-shape overlap between genuinely unrelated, distinct test bodies, not unresolved boilerplate.
-  // The actual shared setup (QueryClient + spy + hook render, fake-timer lifecycle, event-firing, clock-advancing) is
-  // already extracted into renderInvalidatorHook / useFakeTimersForEachTest / triggerEvent / advanceTime above.
   it("does not invalidate on mount (no spurious initial fetch)", () => {
     const filterFn = vi.fn().mockReturnValue(true);
     const { invalidateSpy } = renderInvalidatorHook<string | null>(
@@ -199,5 +192,4 @@ describe("useQueryInvalidator", () => {
     // No invalidation should have occurred — both timers were cleared on unmount
     expect(invalidateSpy).not.toHaveBeenCalled();
   });
-  // dup-ignore-end
 });

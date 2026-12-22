@@ -33,7 +33,7 @@ checks = """
 
 **New-code gates.** `mise run gates` runs both, the same tasks CI runs on every PR:
 - `gates:file-sizes` fails if your change grows a file past 800 lines, or grows one that's already over. Fix by splitting the file or moving code out, not by adding a suppression pragma.
-- `gates:duplicates` fails if your change adds a 3rd+ copy of a code block (it takes about a minute). Fix by extracting the shared block into a helper or fixture, not by adding `ignore-next[HSL104]` pragmas or `dup-ignore` markers.
+- `gates:duplicates` fails if your change adds a 3rd+ copy of a code block. Fix by extracting the shared block into a helper or fixture, not by adding `ignore-next[HSL104]` pragmas or `jscpd:ignore` markers.
 """
 # Inserted into the ship prompt as its "Repo checks" section.
 ship_checks = """
@@ -41,7 +41,7 @@ ship_checks = """
 
 **Lint and type checks.** `prek -a --no-group frontend`. If the change touches anything under `frontend/`, use plain `prek -a` instead, so the frontend hooks run too.
 
-**New-code gates.** `mise run gates` (the duplicate-code half takes about a minute).
+**New-code gates.** `mise run gates`.
 
 **Repairs the repair pass may make**, besides a formatter or a lint rule's `--fix`:
 - a drift snapshot (`tools/check_cli_drift.py`) whose drift is the change this branch meant to make: run `uv run python tools/check_cli_drift.py --update`. This is the one repair that may go beyond the failing file: also update the docs page describing that CLI surface, since the snapshot only proves the code matches itself.

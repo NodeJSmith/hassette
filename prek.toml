@@ -328,7 +328,7 @@ stages = ["pre-push"]
 # `SKIP=<hook-id> git push` bypasses one.
 # CI keeps the gates because pushes from machines without these hooks (Renovate, --no-verify)
 # never run them. The CI `python` job `--skip`s both: the dedicated jobs already gate the PR
-# against its exact base/head SHAs, and the `python` job has no Java for PMD CPD.
+# against its exact base/head SHAs.
 [[repos.hooks]]
 id = "check-file-size-regressions"
 name = "Check for new file-size regressions"
@@ -341,7 +341,7 @@ stages = ["pre-push"]
 
 [[repos.hooks]]
 id = "check-duplicate-code"
-name = "Check for new 3+-way duplicate code (HSL104, PMD CPD)"
+name = "Check for new 3+-way duplicate code"
 language = "system"
 entry = "mise run gates:duplicates"
 pass_filenames = false

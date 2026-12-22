@@ -9,9 +9,6 @@ import { DEFAULT_SORT, RENDER_CAP, SEARCH_DEBOUNCE_MS } from "./constants";
 import type { FilterState, LevelFilter } from "./types";
 import { filterLogEntries, useLogFilters } from "./use-log-filters";
 
-// dup-ignore-start: vi.mock("wouter", ...) must be written literally in every consumer file for
-// Vitest's hoisting transform to detect it (see mock-wouter.ts's createWouterMock docstring) —
-// also present in use-correct-url.test.ts and use-query-params.test.ts (T07)
 let mockSearch = "";
 const mockNavigate = vi.fn();
 
@@ -21,7 +18,6 @@ vi.mock("wouter", () =>
     useLocation: () => ["/logs", mockNavigate],
   }),
 );
-// dup-ignore-end
 
 function entry(overrides: Partial<LogEntry> = {}) {
   return createLogEntry({ app_key: "my_app", message: "hello world", ...overrides });

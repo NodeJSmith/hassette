@@ -1,12 +1,9 @@
-// dup-ignore-start: shared import prologue also present in use-telemetry-health.test.ts and
-// use-websocket.test.ts (T04/T02); import statements can't be extracted into a shared helper
 import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "../state/store";
 import { useFakeTimersForEachTest, waitForCallCount } from "../test/query-test-utils";
 import { expectFetchSince, renderAndWaitForFirstFetch, renderScopedQuery } from "../test/scoped-query-test-utils";
-// dup-ignore-end
 
 const BASE_TIMESTAMP_SECONDS = 1_700_000_000;
 
@@ -20,10 +17,6 @@ describe("useScopedQuery", () => {
   it("blocks fetches until uptimeSeconds is available for since-restart preset", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
-    // dup-ignore-start: this render+advance-timers+assert-call-count sequence is a genuinely
-    // distinct scenario (asserts the fetch is still BLOCKED) from the near-identical-looking
-    // "no refetch after this timer advance" sequences later in this file (uptime-not-in-key,
-    // urlWindowParam-override) — coincidental token-shape overlap, not unresolved boilerplate.
     const { result } = renderScopedQuery("test-key", fetcher, { storeOverrides: { timePreset: "since-restart" } });
 
     // Advance time — should still not fetch
@@ -32,7 +25,6 @@ describe("useScopedQuery", () => {
     });
 
     expect(fetcher).toHaveBeenCalledTimes(0);
-    // dup-ignore-end
     expect(result.current.isPending).toBe(true);
   });
 
@@ -146,10 +138,6 @@ describe("useScopedQuery", () => {
     });
 
     // uptimeSeconds changes — should NOT cause a refetch for fixed-window preset
-    // dup-ignore-start: this advance-timers+assert-call-count sequence is a genuinely distinct
-    // scenario (no refetch after an uptimeSeconds change on a fixed-window preset) from the
-    // near-identical-looking "still blocked" and "no refetch after urlWindowParam override" checks
-    // elsewhere in this file — coincidental token-shape overlap, not unresolved boilerplate.
     act(() => {
       useAppStore.setState({ uptimeSeconds: 9999 });
     });
@@ -159,7 +147,6 @@ describe("useScopedQuery", () => {
 
     // Still just the one fetch
     expect(fetcher).toHaveBeenCalledTimes(1);
-    // dup-ignore-end
   });
 
   it("fetches immediately with since=null (all-time) when waitForUptime is false and uptime is unavailable", async () => {
@@ -208,10 +195,6 @@ describe("useScopedQuery", () => {
 
     // Changing timePreset while urlWindowParam is active should not refetch
     // because effectiveTimePreset (urlWindowParam = "7d") hasn't changed
-    // dup-ignore-start: this advance-timers+assert-call-count sequence is a genuinely distinct
-    // scenario (no refetch after a timePreset change while urlWindowParam overrides it) from the
-    // near-identical-looking "still blocked" and "no refetch after uptimeSeconds change" checks
-    // elsewhere in this file — coincidental token-shape overlap, not unresolved boilerplate.
     act(() => {
       useAppStore.setState({ timePreset: "24h" });
     });
@@ -220,6 +203,5 @@ describe("useScopedQuery", () => {
     });
 
     expect(fetcher).toHaveBeenCalledTimes(1);
-    // dup-ignore-end
   });
 });
