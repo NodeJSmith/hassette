@@ -4,7 +4,8 @@ import asyncio
 import copy
 import inspect
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractAsyncContextManager
 from itertools import islice
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock, call, seal
@@ -24,7 +25,7 @@ from hassette.resources.base import Resource
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
-from hassette.testing import AppConfigurationError, make_app
+from hassette.testing import AppConfigurationError, AppTestHarness, make_app
 from hassette.utils import date_utils
 
 START = Instant.from_utc(2026, 1, 2, 3, 4, 5)
@@ -311,6 +312,15 @@ async def test_logger_is_the_apps_own(caplog: pytest.LogCaptureFixture) -> None:
         with caplog.at_level(logging.INFO):
             app.logger.info("hello from the app")
     assert "hello from the app" in caplog.text
+
+
+@pytest.mark.parametrize("build", [make_app, AppTestHarness])
+async def test_a_block_where_nothing_goes_wrong_logs_no_warning(
+    build: Callable[..., AbstractAsyncContextManager[object]], caplog: pytest.LogCaptureFixture
+) -> None:
+    async with build(LightsApp, CONFIG):
+        pass
+    assert [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING] == []
 
 
 async def test_clock_is_frozen_at_start() -> None:
