@@ -184,7 +184,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         if self.accepting_state_changes:
             return
         self.accepting_state_changes = True
-        self.hassette.websocket_service.connected_observers.add(self._on_websocket_connected)
+        self.hassette.websocket_service.connected_observers.add(self.on_websocket_connected)
         self.hassette.websocket_service.disconnected_observers.add(self._on_websocket_disconnected)
 
     async def _install_poll_job(self) -> None:
@@ -213,7 +213,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         resets synchronization bookkeeping (freshness, maintained generation, the initial-state
         capability latch); clears the state cache; and marks the resource not-ready.
         """
-        self.hassette.websocket_service.connected_observers.remove(self._on_websocket_connected)
+        self.hassette.websocket_service.connected_observers.remove(self.on_websocket_connected)
         self.hassette.websocket_service.disconnected_observers.remove(self._on_websocket_disconnected)
 
         await cancel_and_drain(self._bootstrap_task)
@@ -408,18 +408,15 @@ class StateProxy(StateProxyWriteHints, Resource):
         else:
             self._cache_freshness = StateCacheFreshness.UNAVAILABLE
 
-    async def on_reconnect(self) -> None:
-        """Handle websocket reconnection by requesting a synchronization for the new generation.
+    async def on_websocket_connected(self, generation: int) -> None:
+        """Request a synchronization for a newly connected websocket generation.
 
-        A no-op if the websocket has no current connected generation (e.g. a subsequent
-        disconnect already invalidated it by the time this handler runs).
+        ``WebsocketService`` calls this through ``connected_observers``. A connection made before
+        ``start_event_intake`` registers it is picked up by ``_bootstrap_initial_sync`` instead.
+
+        Args:
+            generation: The connection generation that just became externally ready.
         """
-        generation = self.hassette.websocket_service.get_connected_generation()
-        if generation is None:
-            return
-        await self._request_connected_synchronization(generation)
-
-    async def _on_websocket_connected(self, generation: int) -> None:
         await self._request_connected_synchronization(generation)
 
     async def _on_websocket_disconnected(self) -> None:
