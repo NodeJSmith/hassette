@@ -15,11 +15,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-import hassette.app.app as app_module
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
 from hassette.config.classes import AppManifest
 from hassette.resources.base import Resource
+from hassette.resources.shutdown_deadline import CLEANUP_SECONDS
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
 from hassette.store import AsyncStore
 from tests.support.factories import make_bare_app, make_sync_executor
@@ -147,11 +147,29 @@ class TestStoreClosesAfterChildren:
         assert outcome.is_restart_safe
         report.assert_called_once_with(app, close_error)
 
+    async def test_a_slow_store_close_that_completes_is_not_a_failure(
+        self, app: App, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The close checkpoints the WAL, so a slow disk can push it past the short cap ``cleanup()`` gets."""
+        monkeypatch.setattr(Resource, "_shutdown_children", AsyncMock(return_value=ShutdownOutcome()))
+
+        async def slow_close() -> None:
+            await asyncio.sleep(CLEANUP_SECONDS + 0.1)
+
+        app.store.close = slow_close  # pyright: ignore[reportAttributeAccessIssue]
+        report = Mock()
+        monkeypatch.setattr(app.hassette, "report_failure", report)
+
+        outcome = await app._shutdown_children()
+
+        assert outcome.result is ShutdownResult.DONE
+        report.assert_not_called()
+
     async def test_a_store_close_overrunning_its_bound_fails_the_outcome(
         self, app: App, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(Resource, "_shutdown_children", AsyncMock(return_value=ShutdownOutcome()))
-        monkeypatch.setattr(app_module, "CLEANUP_SECONDS", 0.01)
+        monkeypatch.setattr(app.hassette.config.lifecycle, "shutdown_timeout_seconds", 0.01)
 
         async def hangs() -> None:
             await asyncio.Event().wait()
