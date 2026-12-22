@@ -5,9 +5,6 @@ import { createWouterMock } from "../test/mock-wouter";
 import { renderAndSet } from "../test/query-params-test-utils";
 import { useQueryParams } from "./use-query-params";
 
-// dup-ignore-start: vi.mock("wouter", ...) must be written literally in every consumer file for
-// Vitest's hoisting transform to detect it (see mock-wouter.ts's createWouterMock docstring) —
-// also present in use-log-filters.test.ts and use-correct-url.test.ts (T07)
 let mockSearch = "";
 const mockNavigate = vi.fn();
 
@@ -17,7 +14,6 @@ vi.mock("wouter", () =>
     useLocation: () => ["/", mockNavigate],
   }),
 );
-// dup-ignore-end
 
 beforeEach(() => {
   mockSearch = "";

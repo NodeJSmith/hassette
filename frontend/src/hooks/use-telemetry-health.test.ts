@@ -1,10 +1,8 @@
-// dup-ignore-start: shared 5-line import prologue also present in use-scoped-query.test.ts and use-websocket.test.ts (T05/T02); import statements can't be extracted into a shared helper
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getTelemetryStatus } from "../api/endpoints";
 import { useAppStore } from "../state/store";
 import { createWouterMock } from "../test/mock-wouter";
-// dup-ignore-end
 import { advanceTime, useFakeTimersForEachTest, waitForCallCount } from "../test/query-test-utils";
 import {
   expectFirstPollDegraded,

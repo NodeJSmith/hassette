@@ -41,9 +41,6 @@ export async function renderLoadedLogData(entries: LogEntry[] = [], props: Param
  * idiom `format.test.ts`/`time-window.test.ts` use for synchronous-only fake-clock tests) does
  * not provide. */
 export function useFakeTimersForLogData(): void {
-  // dup-ignore-start: bare vi.useFakeTimers()/vi.useRealTimers() pair — same idiom as
-  // format.test.ts and time-window.test.ts use; nothing left to extract once it's already its
-  // own function.
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
@@ -51,7 +48,6 @@ export function useFakeTimersForLogData(): void {
   afterEach(() => {
     vi.useRealTimers();
   });
-  // dup-ignore-end
 }
 
 /** Stubs a GET `endpoint` handler that counts its own calls and delegates the response to

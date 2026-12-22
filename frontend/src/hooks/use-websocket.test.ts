@@ -1,4 +1,3 @@
-// dup-ignore-start: shared 5-line import prologue also present in use-scoped-query.test.ts and use-telemetry-health.test.ts (T04/T05); import statements can't be extracted into a shared helper
 import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,7 +6,6 @@ import { getSystemStatus, type SystemStatus, WS_PATH } from "../api/endpoints";
 import { resolveWsUrl } from "../lib/base-path";
 import { useAppStore } from "../state/store";
 import { createSystemStatus } from "../test/factories";
-// dup-ignore-end
 import { createWouterMock } from "../test/mock-wouter";
 import {
   expectLogHintVersionIncrementedBy,
