@@ -216,6 +216,16 @@ class TestAnnotatedMatcher:
 
         assert result is None
 
+    def test_invalid_metadata_warning_is_reported_at_first_caller_outside_hassette(self):
+        def handler(value: Annotated[str, "not_callable"]):
+            pass
+
+        # build_injection_plan puts a second hassette frame between the matcher and this file.
+        with pytest.warns(UserWarning, match="Invalid Annotated metadata on parameter 'value'") as caught:
+            build_injection_plan(get_typed_signature(handler), [AnnotatedMatcher(source_type=Event)])
+
+        assert [w.filename for w in caught] == [__file__]
+
     def test_propagates_converter(self):
         def extractor(_source: AnyEvent) -> str:
             return "extracted"
