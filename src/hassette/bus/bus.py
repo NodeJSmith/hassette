@@ -88,8 +88,6 @@ Examples:
     ```
 """
 
-# house-lint: ignore-file[HSL104] - too many on_* delegates share one signature by design for per-copy pragmas
-
 import asyncio
 import logging
 import typing
@@ -109,7 +107,6 @@ from hassette.utils.func_utils import callable_name, callable_short_name
 from hassette.utils.source_capture import capture_registration_source
 
 from .entity_registration import warn_if_unknown_entity
-from .entity_subscriptions import BusEntitySubscriptionsMixin
 from .event_shortcuts import BusEventShortcutsMixin
 from .invoker import HandlerInvoker
 from .listener_registry import BusListenerRegistryMixin
@@ -131,8 +128,12 @@ WAIT_FOR_PENDING_WARNING_THRESHOLD = 20
 """Pending `wait_for` future count that triggers a leak-observability WARNING (FR#11)."""
 
 
-class Bus(BusEntitySubscriptionsMixin, BusEventShortcutsMixin, BusListenerRegistryMixin, Resource):
+class Bus(BusEventShortcutsMixin, BusListenerRegistryMixin, Resource):
     """Individual event bus instance for a specific owner (e.g., App or Service)."""
+
+    # State, attribute and service-call subscriptions are in entity_subscriptions.py, named-event shortcuts in
+    # event_shortcuts.py, and listener tracking and removal in listener_registry.py. Several tools list these modules
+    # by name; .claude/rules/bus-internals.md says which to update when adding one.
 
     sync: BusSyncFacade
     """Synchronous facade for registering listeners from sync code (e.g. ``AppSync`` hooks)."""

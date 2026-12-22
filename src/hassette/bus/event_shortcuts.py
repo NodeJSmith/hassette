@@ -18,46 +18,23 @@ from hassette.types import Topic
 from hassette.types.types import WhereClause
 from hassette.utils.source_capture import capture_registration_source
 
+from .entity_subscriptions import BusEntitySubscriptionsMixin
 from .listeners import Subscription
 from .options import Options
 from .validation import require_name
 
 if typing.TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from hassette.types import ChangeType, HandlerType, Predicate
+    from hassette.types import HandlerType, Predicate
     from hassette.types.types import BusErrorHandlerType
 
 
-class BusEventShortcutsMixin:
-    """Named-event shortcuts on :class:`~hassette.bus.bus.Bus`."""
+class BusEventShortcutsMixin(BusEntitySubscriptionsMixin):
+    """Named-event shortcuts on :class:`~hassette.bus.bus.Bus`.
+
+    Extends the entity subscriptions because the ``on_homeassistant_*`` shortcuts are ``on_call_service`` calls.
+    """
 
     if typing.TYPE_CHECKING:
-
-        def _subscribe(
-            self,
-            *,
-            log_label: str,
-            topic: str,
-            handler: "HandlerType",
-            scope: "list[Predicate]",
-            filters: "list[Predicate] | None" = None,
-            where: WhereClause = None,
-            kwargs: Mapping[str, Any] | None = None,
-            log_params: Mapping[str, Any] | None = None,
-            immediate: bool = False,
-            duration: float | None = None,
-            entity_id: str | None = None,
-            attribute: str | None = None,
-            hold_preds: "list[Predicate] | None" = None,
-            name: str | None = None,
-            on_error: "BusErrorHandlerType | None" = None,
-            source_location: str = "",
-            registration_source: str | None = None,
-            **opts: Unpack[Options],
-        ) -> Subscription:
-            """Type-checking stub for :meth:`Bus._subscribe`, the tail every filtered registration ends in."""
-            ...
 
         def on(
             self,
@@ -73,21 +50,6 @@ class BusEventShortcutsMixin:
             """Type-checking stub for :meth:`Bus.on`, which subscribes to a raw topic."""
             ...
 
-        def on_call_service(
-            self,
-            domain: str | None = None,
-            service: str | None = None,
-            *,
-            handler: "HandlerType",
-            where: "Predicate | Sequence[Predicate] | Mapping[str, ChangeType] | None" = None,
-            kwargs: Mapping[str, Any] | None = None,
-            name: str,
-            on_error: "BusErrorHandlerType | None" = None,
-            **opts: Unpack[Options],
-        ) -> Subscription:
-            """Type-checking stub for :meth:`Bus.on_call_service`, which subscribes to service calls."""
-            ...
-
     def _subscribe_named_event(
         self,
         *,
@@ -95,7 +57,7 @@ class BusEventShortcutsMixin:
         topic: Topic,
         handler: "HandlerType",
         scope: list["Predicate"],
-        filter_params: Mapping[str, Any],
+        log_params: Mapping[str, Any],
         where: WhereClause,
         kwargs: Mapping[str, Any] | None,
         name: str,
@@ -104,10 +66,10 @@ class BusEventShortcutsMixin:
     ) -> Subscription:
         """Register a named-event shortcut that built its own ``scope`` predicates.
 
-        ``filter_params`` are the shortcut's own filter arguments, for the debug log.
+        ``log_params`` are the shortcut's own filter arguments; ``where`` is added here.
 
-        Must stay a plain ``def`` that the public method calls directly: the source capture walks the
-        stack for the caller's frame, which has to still be on it.
+        Must stay a plain ``def``, as must every shortcut that reaches it: the source capture walks the stack
+        for the user's frame, which an ``async def`` would have left by the time it ran.
         """
         require_name(name, handler, str(topic))
         source_location, registration_source = capture_registration_source()
@@ -118,7 +80,7 @@ class BusEventShortcutsMixin:
             scope=scope,
             where=where,
             kwargs=kwargs,
-            log_params={**filter_params, "where": where},
+            log_params={**log_params, "where": where},
             name=name,
             on_error=on_error,
             source_location=source_location,
@@ -163,7 +125,7 @@ class BusEventShortcutsMixin:
             topic=Topic.HASS_EVENT_COMPONENT_LOADED,
             handler=handler,
             scope=preds,
-            filter_params={"component": component},
+            log_params={"component": component},
             where=where,
             kwargs=kwargs,
             name=name,
@@ -213,7 +175,7 @@ class BusEventShortcutsMixin:
             topic=Topic.HASS_EVENT_SERVICE_REGISTERED,
             handler=handler,
             scope=preds,
-            filter_params={"domain": domain, "service": service},
+            log_params={"domain": domain, "service": service},
             where=where,
             kwargs=kwargs,
             name=name,
@@ -263,7 +225,7 @@ class BusEventShortcutsMixin:
             topic=Topic.HASS_EVENT_HASSETTE_MESSAGE,
             handler=handler,
             scope=preds,
-            filter_params={"message": message},
+            log_params={"message": message},
             where=where,
             kwargs=kwargs,
             name=name,
@@ -419,7 +381,7 @@ class BusEventShortcutsMixin:
             topic=Topic.HASSETTE_EVENT_SERVICE_STATUS,
             handler=handler,
             scope=preds,
-            filter_params={"status": status},
+            log_params={"status": status},
             where=where,
             kwargs=kwargs,
             name=name,
@@ -645,7 +607,7 @@ class BusEventShortcutsMixin:
             topic=Topic.HASSETTE_EVENT_APP_STATE_CHANGED,
             handler=handler,
             scope=preds,
-            filter_params={"app_key": app_key, "status": status},
+            log_params={"app_key": app_key, "status": status},
             where=where,
             kwargs=kwargs,
             name=name,

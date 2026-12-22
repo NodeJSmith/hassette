@@ -22,7 +22,8 @@ if typing.TYPE_CHECKING:
 class BusListenerRegistryMixin:
     """Adding, removing and listing the listeners one :class:`~hassette.bus.bus.Bus` owns."""
 
-    # Provided by Resource / Bus; declared here for type narrowing within the mixin.
+    # Provided by Resource / Bus; declared here for type narrowing within the mixin. Bus.wait_for fills
+    # _wait_for_futures, and Bus.on_shutdown sets the two shutdown fields that _on_listener_removed reads.
     hassette: "Hassette"
     logger: "logging.Logger"
     task_bucket: "TaskBucket"

@@ -29,6 +29,7 @@ def public_bus_methods() -> set[str]:
 
 def test_facade_mirrors_every_public_bus_method() -> None:
     """No Bus method is lost when the facade is split across two generated modules."""
+    assert "on_state_change" in public_bus_methods(), "Bus's methods weren't found, so this test checks nothing"
     missing = sorted(name for name in public_bus_methods() if not hasattr(BusSyncFacade, name))
     assert not missing, f"BusSyncFacade is missing Bus methods: {missing}"
 
