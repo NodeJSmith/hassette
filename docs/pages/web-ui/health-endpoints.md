@@ -7,7 +7,7 @@ Hassette exposes three HTTP health endpoints and a telemetry-specific status end
 | Restart automation | `/api/health/live` (or non-zero exit + restart policy) | Docker healthcheck, systemd, autoheal |
 | Traffic routing | `/api/health/ready` | Load balancer, reverse proxy |
 | Human inspection | `/api/health` (requires a credential) | Dashboards, `hassette status`, manual checks |
-| Telemetry health | `/api/telemetry/status` | Monitoring whether the telemetry DB is functional |
+| Telemetry health | `/api/telemetry/status` (requires a credential) | Monitoring whether the telemetry DB is functional |
 
 ## Quick Check
 
@@ -67,6 +67,25 @@ The full status endpoint returns HTTP 200 in all states while the process can se
 The handler never returns 503. This endpoint is not suitable as a restart or routing signal.
 
 The response body also includes `bootstrap_released` (bool): whether `AppBootstrapCoordinator` has released app bootstrap. It is a one-time latch — once `true`, it stays `true` for the rest of the process lifetime even across a later WebSocket disconnect. While it is `false`, configured autostart apps have not started yet; `boot_issues` includes a `warn`-severity entry ("Apps pending on Home Assistant") in that case.
+
+## Telemetry status: `/api/telemetry/status`
+
+The telemetry status endpoint reports whether the telemetry database answers queries. It requires the same credential as `/api/health`, and a request without one gets a 401. This example reads the web API token from a `HASSETTE_TOKEN` shell variable:
+
+```bash
+--8<-- "pages/web-ui/snippets/telemetry-status.sh"
+```
+
+[Enabling and Accessing](index.md#enabling-and-accessing) covers where the token comes from.
+
+| `degraded` body field | HTTP | Meaning |
+|---|---|---|
+| `false` | 200 | The database answers queries |
+| `true` | 503 | The database does not answer queries |
+
+A database monitor alerts on the 503. The `status` field of `/api/health` ignores the database, so it cannot replace this check.
+
+The body also carries counters for dropped records and failed error handlers. [`hassette telemetry`](../cli/commands.md#hassette-telemetry) explains each one. On a 503 every counter reads `0`, because the endpoint responds before collecting them.
 
 ## Fatal exit
 
