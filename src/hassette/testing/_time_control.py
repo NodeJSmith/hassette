@@ -127,9 +127,10 @@ class TimeControlMixin:
         next step, so a job every 60 s advanced one hour fires 60 times. ``await harness.advance_time()`` with
         no arguments fires whatever is already due.
 
-        Only scheduled jobs are waited for. Bus handlers a job triggers are not drained; call a
-        ``simulate_*`` method or ``drain_task_bucket`` before asserting on them. A job that waits on real
-        time (``asyncio.sleep``, ``bus.wait_for(timeout=...)``) holds the advance open that long.
+        Scheduled jobs are waited for, and so is every running error handler, such as a failed job's
+        ``on_error``. Bus handlers a job triggers are not drained; call a ``simulate_*`` method or
+        ``drain_task_bucket`` before asserting on them. A job or error handler that waits on real time
+        (``asyncio.sleep``, ``bus.wait_for(timeout=...)``) holds the advance open that long.
 
         Args:
             seconds: Seconds to advance.

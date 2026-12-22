@@ -138,6 +138,10 @@ excluded — they are recreated fresh for each test, so no cleanup is needed.
 Bus and Scheduler are siblings of StateProxy — not children of it. Resetting
 StateProxy does not clear bus listeners or scheduler jobs, so each is reset explicitly.
 
+`reset()` then cancels the error handlers still running and waits for them, and for the runs that removing listeners
+and jobs cancelled, to finish unwinding. It raises `DrainTimeout` if one doesn't
+(`_cancel_error_handlers_and_wait` in `src/hassette/testing/_harness.py`).
+
 Reset functions are defined in `src/hassette/testing/_reset.py`.
 
 ## Factory Naming Convention (`make_*` / `create_*` / `build_*`)

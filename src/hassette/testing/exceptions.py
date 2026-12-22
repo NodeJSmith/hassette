@@ -38,11 +38,9 @@ class DrainFailure(Exception):  # noqa: N818  # base class; its concrete subclas
 
 
 class DrainTimeout(DrainFailure):
-    """Raised when AppTestHarness drain does not reach quiescence within its deadline.
+    """Raised when an AppTestHarness drain, or a harness reset, does not finish within its deadline.
 
-    Carries a diagnostic message built by ``_raise_drain_timeout`` that
-    includes pending task counts, pending task names, and — when applicable —
-    a hint about debounce windows.
+    The message describes the work still outstanding.
 
     Does NOT inherit from :class:`TimeoutError`: a drain timeout is a
     test-harness failure, caught as ``DrainTimeout`` or ``DrainFailure``.

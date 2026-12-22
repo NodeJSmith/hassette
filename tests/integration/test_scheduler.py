@@ -81,17 +81,7 @@ async def test_run_job_calls_executor(running_harness: HassetteHarness) -> None:
     async def target() -> None:
         running_harness.task_bucket.post_to_loop(job_executed.set)
 
-    # Reset the mock call history and set up a stub that also runs the job
     executor = running_harness.mock_executor
-
-    executed_cmds: list[ExecuteJob] = []
-
-    async def _capturing_execute(cmd: object) -> None:
-        if isinstance(cmd, ExecuteJob):
-            executed_cmds.append(cmd)
-            await cmd.callable()
-
-    executor.execute.side_effect = _capturing_execute
     executor.execute.reset_mock()
 
     scheduled_job = running_harness.scheduler.run_in(target, delay=1, name="run_job_calls_executor_run_in")
@@ -102,9 +92,10 @@ async def test_run_job_calls_executor(running_harness: HassetteHarness) -> None:
     await asyncio.wait_for(job_executed.wait(), timeout=3)
     scheduled_job.remove()
 
-    assert len(executed_cmds) == 1, f"Expected executor.execute() called once, got {len(executed_cmds)} calls"
-    assert isinstance(executed_cmds[0], ExecuteJob), "Expected ExecuteJob command"
-    assert executed_cmds[0].job is scheduled_job, "ExecuteJob.job should be the scheduled job"
+    executor.execute.assert_called_once()
+    cmd = executor.execute.call_args[0][0]
+    assert isinstance(cmd, ExecuteJob), "Expected ExecuteJob command"
+    assert cmd.job is scheduled_job, "ExecuteJob.job should be the scheduled job"
 
 
 async def test_run_job_non_app_routes_through_executor(running_harness: HassetteHarness) -> None:
@@ -611,7 +602,8 @@ async def test_predicate_receives_scheduled_job(running_harness: HassetteHarness
     await scheduler_service.dispatch_and_log(job)
 
     await asyncio.wait_for(job_ran.wait(), timeout=1)
-    executor.enqueue_record.assert_not_called()
+    executor.enqueue_record.assert_called_once()
+    assert executor.enqueue_record.call_args.args[0].status is ExecutionStatus.SUCCESS
 
 
 async def test_job_without_predicate_executes_unconditionally(running_harness: HassetteHarness) -> None:
@@ -630,7 +622,8 @@ async def test_job_without_predicate_executes_unconditionally(running_harness: H
     await scheduler_service.dispatch_and_log(job)
 
     await asyncio.wait_for(job_ran.wait(), timeout=1)
-    executor.enqueue_record.assert_not_called()
+    executor.enqueue_record.assert_called_once()
+    assert executor.enqueue_record.call_args.args[0].status is ExecutionStatus.SUCCESS
 
 
 async def test_manual_submission_does_not_consume_pending_one_shot(

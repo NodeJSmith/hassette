@@ -41,7 +41,8 @@ numbered file to migrations_sql/."""
 TEST_SYNC_EXECUTOR_SHUTDOWN_TIMEOUT_SECONDS = 5.0
 
 # Shared by hassette.testing._reset and hassette.testing._harness_support (Timeouts.WAIT_FOR_READY)
-# for waiting on StateProxy initial state capability during test setup/reset. Lives here rather
+# for waiting on StateProxy initial state capability during test setup/reset, and by app_harness.py as
+# the startup timeout of the app under test (a whole-second config field). Lives here rather
 # than in either of those two modules because _harness.py imports _reset.py at load time, so a
 # constant defined in either one and imported by the other would form a circular import.
 WAIT_FOR_READY_TIMEOUT_SECONDS: float = 5.0

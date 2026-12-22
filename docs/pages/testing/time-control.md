@@ -39,12 +39,12 @@ Set `timezone=` whenever a test depends on local wall-clock times, such as `run_
 
 The clock steps through each due time on the way: it moves to the next job's run time, waits until that job and anything it scheduled for the same moment have finished, then takes the next step. A job that runs every minute fires 60 times when the test advances one hour, each time at its own scheduled minute. `await harness.advance_time()` with no arguments fires whatever is already due.
 
-`advance_time` waits only for scheduled jobs. If a job sends events through the bus, the handlers it triggers are spawned but not drained. `await harness.drain_task_bucket()` waits for them before assertions run (see [Test Harness](harness.md)).
+`advance_time` waits for scheduled jobs and for every running error handler, such as a failed job's. If a job sends events through the bus, the handlers it triggers are spawned but not drained. `await harness.drain_task_bucket()` waits for them before assertions run (see [Test Harness](harness.md)).
 
 !!! warning "Real-time waits inside a job hold the advance open"
-    A job that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. Nothing times out an advance, and pytest has no per-test timeout by default, so a hung advance blocks until interrupted. Installing `pytest-timeout` and setting `timeout` in the pytest config turns such a hang into a failed test.
+    A job that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. `advance_time` has no timeout of its own. A hung job holds it until the job's `timeout=` cancels the job, after 10 real minutes by default, and that timeout doesn't fail the test. Installing `pytest-timeout` and setting a shorter `timeout` in the pytest config turns such a hang into a failed test.
 
-    A job that waits on something the test only supplies after the advance, such as a `bus.wait_for(...)` with no timeout that a later `simulate_*` call would satisfy, never finishes, so the advance never returns. Give such waits a timeout, or supply the event before advancing.
+    A job that waits on something the test only supplies after the advance, such as a `bus.wait_for(...)` with no timeout that a later `simulate_*` call would satisfy, blocks the advance until the job's timeout cancels it. Give such waits a short timeout, or supply the event before advancing.
 
 ## `set_time(instant)`
 

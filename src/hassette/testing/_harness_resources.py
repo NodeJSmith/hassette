@@ -7,17 +7,15 @@ production one.
 """
 
 import asyncio
+import contextlib
 import inspect
 import itertools
-import traceback
-from collections.abc import Callable, Coroutine
-from functools import partial
+from collections.abc import Callable, Coroutine, Generator
 from typing import Any, ClassVar, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
 
-from hassette.bus.error_context import BusErrorContext
 from hassette.clock import Clock
 from hassette.commands import ExecuteJob, InvokeHandler
 from hassette.config import HassetteConfig
@@ -36,13 +34,13 @@ from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.core.web_api_service import WebApiService
 from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket_service import WebsocketService
+from hassette.error_context import ErrorContext
 from hassette.exceptions import EntityNotFoundError, HassetteError
 from hassette.integration.declarations import Declaration, EntityState
+from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
-from hassette.scheduler.error_context import SchedulerErrorContext
-from hassette.task_bucket.task_bucket import bucket_owner
-from hassette.testing._harness_support import harness_dispatch
+from hassette.task_bucket.task_bucket import TaskBucket, bucket_owner
 from hassette.testing._ws_mocks import mark_websocket_service_connected
 from hassette.testing.config import TEST_TOKEN
 
@@ -60,22 +58,13 @@ _LIFECYCLE_METHODS = frozenset(
 )
 """``CommandExecutor`` methods ``HarnessCommandExecutor`` keeps real: its lifecycle hooks, not its commands."""
 
-_UNWRAPPED_SYNC_METHODS = frozenset(
+_REAL_METHODS = frozenset(
     {
-        "enqueue_record",
-        "register_listener",
-        "register_job",
-        "mark_listener_cancelled",
-        "mark_job_removed",
-        "write_queue_open_or_report",
-        "queue_row_write",
-    }
-)
-"""Synchronous ``CommandExecutor`` methods whose real body would write to the database, so the double mocks them
-without calling through."""
-
-_WRAPPED_SYNC_METHODS = frozenset(
-    {
+        "execute",
+        "execute_handler",
+        "execute_job",
+        "invoke_error_handler",
+        "spawn_error_handler",
         "bind_execution_context",
         "unbind_execution_context",
         "get_drop_counters",
@@ -86,11 +75,29 @@ _WRAPPED_SYNC_METHODS = frozenset(
         "record_blocking_event",
     }
 )
-"""Synchronous ``CommandExecutor`` methods safe to run for real in the double: they write no database row.
+"""``CommandExecutor`` methods the double's mocks call through to: they write no database row."""
 
-Every synchronous public method is in exactly one of this set and ``_UNWRAPPED_SYNC_METHODS``; the double raises on
-one in neither, so a new public database writer can't run for real unnoticed. A private helper is covered only by
-the public method that calls it, so one that writes must be reached only from ``_UNWRAPPED_SYNC_METHODS``."""
+_STUBBED_METHODS = frozenset(
+    {
+        "enqueue_record",
+        "register_listener",
+        "register_job",
+        "mark_listener_cancelled",
+        "mark_job_removed",
+        "mark_job_status",
+        "clear_stale_job_timing",
+        "reconcile_registrations",
+        "upsert_app_manifest",
+        "write_queue_open_or_report",
+        "queue_row_write",
+    }
+)
+"""``CommandExecutor`` methods whose real body would write to the database, so the double's mocks don't call through.
+
+Every public method outside ``_LIFECYCLE_METHODS`` is in exactly one of this set and ``_REAL_METHODS``; the double
+raises on one in neither, so a new database writer can't run for real, and a new execution method can't silently do
+nothing. A private helper is covered only by the public method that calls it, so one that writes must be reached only
+from ``_STUBBED_METHODS``."""
 
 
 class OfflineHomeAssistantError(HassetteError):
@@ -246,15 +253,80 @@ class HarnessSessionManager(SessionManager):
         super().write_lifecycle_row(build)
 
 
-class HarnessCommandExecutor(CommandExecutor):
+class HarnessExecution(CommandExecutor):
+    """Production's execution with the two hooks a test needs: ``pytest.fail()`` reporting and error-handler tracking.
+
+    Kept apart from ``HarnessCommandExecutor``, which replaces these methods with mocks that call them.
+    """
+
+    required: ClassVar[bool] = True
+
+    def __init__(self, hassette: Hassette, *, parent: Any = None) -> None:
+        super().__init__(hassette, parent=parent)
+        self._error_handler_tasks: set[asyncio.Task[None]] = set()
+
+    async def execute(self, cmd: InvokeHandler | ExecuteJob) -> None:
+        """Run production's ``execute``, reporting a ``pytest.fail()`` in the handler or job with its owner."""
+        with self.reporting_test_failure(command_owner(cmd, fallback=self.task_bucket)):
+            await super().execute(cmd)
+
+    async def invoke_error_handler(self, handler: Callable[..., Any], ctx: ErrorContext, owner: Resource) -> None:
+        """Run production's ``invoke_error_handler``, reporting a ``pytest.fail()`` in the handler with ``owner``."""
+        with self.reporting_test_failure(owner):
+            await super().invoke_error_handler(handler, ctx, owner)
+
+    @contextlib.contextmanager
+    def reporting_test_failure(self, owner: Resource) -> Generator[None, None, None]:
+        """Report a failure production lets escape, such as ``pytest.fail()``'s, with ``owner`` and stop it there.
+
+        Production absorbs only an ``Exception``. Anything else would surface when its task is garbage-collected, or
+        be blamed on the framework service that dispatched a ``parallel`` run, and the test could pass. Cancellation
+        and the interpreter's own exits propagate.
+        """
+        try:
+            yield
+        except (Exception, asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as exc:
+            self.hassette.report_failure(owner, exc)
+
+    def spawn_error_handler(
+        self, handler: Callable[..., Any], ctx: ErrorContext, owner_bucket: TaskBucket, *, name: str
+    ) -> asyncio.Task[None] | None:
+        """Spawn the error handler as production does, keeping its task until it finishes so a wait can find it."""
+        task = super().spawn_error_handler(handler, ctx, owner_bucket, name=name)
+        if task is not None:
+            self._error_handler_tasks.add(task)
+            task.add_done_callback(self._error_handler_tasks.discard)
+        return task
+
+    def pending_error_handlers(self) -> "list[asyncio.Task[None]]":
+        """The spawned error handlers still running.
+
+        They run in the app's ``Bus`` and ``Scheduler`` buckets, which can't be waited for whole: those also hold
+        debounce and duration-hold timers.
+        """
+        return [task for task in self._error_handler_tasks if not task.done()]
+
+
+class HarnessCommandExecutor(HarnessExecution):
     """Command-executor double shared by the bus and the scheduler, as production shares the real one.
 
+    Handlers, jobs and error handlers run through production's own execution (timeouts, execution context, failure
+    reports, error handlers spawned in their owner's bucket). Two things differ:
+
+    - A failure production doesn't absorb, such as ``pytest.fail()``'s, is reported with its owner
+      (``HarnessExecution.reporting_test_failure``), so the test fails.
+    - Nothing is persisted. The methods that would write a row (``enqueue_record``, the register and removal methods)
+      do nothing, the register methods return ids by production's rule (the same natural key keeps its id), and no
+      stored ids are loaded at startup.
+
+    "How the Harness Differs from Production" in ``docs/pages/testing/harness.md`` lists every difference app authors
+    can see; keep it current when changing this class.
+
     Each public method ``CommandExecutor`` defines is a mock built from the real method's spec, so tests can replace
-    ``side_effect``s and assert calls: an ``AsyncMock`` for a coroutine method, a ``MagicMock`` that wraps the real
-    one for a sync method (so sync members stay sync). ``execute`` runs each command's handler or job through
-    ``harness_dispatch``, the register methods return ids by production's rule (the same natural key keeps its id),
-    and the methods that would write a row (``enqueue_record``, the register and removal methods) persist nothing.
-    It loads no stored ids at startup.
+    ``side_effect``s and assert calls: an ``AsyncMock`` for a coroutine method, a ``MagicMock`` for a sync one (so
+    sync members stay sync). The ones that touch no database call through to the real method.
     """
 
     required: ClassVar[bool] = True
@@ -272,6 +344,7 @@ class HarnessCommandExecutor(CommandExecutor):
     execute_handler: AsyncMock
     execute_job: AsyncMock
     invoke_error_handler: AsyncMock
+    spawn_error_handler: MagicMock
     enqueue_record: MagicMock
     bind_execution_context: MagicMock
     unbind_execution_context: MagicMock
@@ -290,27 +363,18 @@ class HarnessCommandExecutor(CommandExecutor):
             return next(ids)
 
         for name, member in vars(CommandExecutor).items():
-            if (
-                name.startswith("_")
-                or name in _LIFECYCLE_METHODS
-                or name == "execute"
-                or not inspect.isfunction(member)
-            ):
+            if name.startswith("_") or name in _LIFECYCLE_METHODS or not inspect.isfunction(member):
                 continue
-            bound = member.__get__(self)
-            if inspect.iscoroutinefunction(member):
-                setattr(self, name, AsyncMock(spec=bound))
-            elif name in _UNWRAPPED_SYNC_METHODS:
-                # Not wrapped: the real method would queue a write for the database, which the double has none of.
-                setattr(self, name, MagicMock(spec=bound))
-            elif name in _WRAPPED_SYNC_METHODS:
-                setattr(self, name, MagicMock(spec=bound, wraps=bound))
-            else:
+            # Looked up on self, so a mock calls HarnessExecution's override where there is one.
+            bound = getattr(self, name)
+            if name not in _REAL_METHODS | _STUBBED_METHODS:
                 raise TypeError(
-                    f"CommandExecutor.{name} is in neither _UNWRAPPED_SYNC_METHODS nor _WRAPPED_SYNC_METHODS; "
+                    f"CommandExecutor.{name} is in neither _REAL_METHODS nor _STUBBED_METHODS; "
                     "add it to the one that says whether its real body writes to the database"
                 )
-        self.execute = AsyncMock(spec=CommandExecutor.execute.__get__(self), side_effect=self.dispatch)
+            mock_cls = AsyncMock if inspect.iscoroutinefunction(member) else MagicMock
+            side_effect = bound if name in _REAL_METHODS else None
+            setattr(self, name, mock_cls(spec=bound, side_effect=side_effect))
         # Ids follow production's rule (same key, same id) from the double's own unloaded RegistrationIds.
         self.register_listener.side_effect = self.registration_ids.row_id_for_listener
         self.register_job.side_effect = self.registration_ids.row_id_for_job
@@ -323,39 +387,12 @@ class HarnessCommandExecutor(CommandExecutor):
         mark_ready(self, reason="Harness command executor double")
         await self.shutdown_event.wait()
 
-    async def dispatch(self, cmd: InvokeHandler | ExecuteJob) -> None:
-        """Run the command's handler or job and its error handler, reporting a failure to its owner."""
-        if isinstance(cmd, InvokeHandler):
-            invoker = cmd.listener.invoker
-            await harness_dispatch(
-                invoke_fn=lambda: invoker.invoke(cmd.event),
-                error_handler=invoker.error_handler or cmd.app_level_error_handler,
-                make_error_context=lambda exc: BusErrorContext(
-                    exception=exc,
-                    traceback="".join(traceback.format_exception(exc)),
-                    topic=cmd.topic,
-                    listener_name=repr(cmd.listener),
-                    event=cmd.event,
-                ),
-                report=partial(self.hassette.report_failure, bucket_owner(invoker.task_bucket)),
-            )
-            return
-        await harness_dispatch(
-            invoke_fn=cmd.callable,
-            error_handler=cmd.job.error_handler or cmd.app_level_error_handler,
-            make_error_context=lambda exc: SchedulerErrorContext(
-                exception=exc,
-                traceback="".join(traceback.format_exception(exc)),
-                job_name=cmd.job.name,
-                job_group=cmd.job.group,
-                args=cmd.job.args,
-                kwargs=dict(cmd.job.kwargs),
-            ),
-            report=partial(
-                self.hassette.report_failure,
-                bucket_owner(job_owner_bucket(cmd, fallback=self.hassette.task_bucket)),
-            ),
-        )
+
+def command_owner(cmd: InvokeHandler | ExecuteJob, *, fallback: TaskBucket) -> Resource:
+    """The resource whose handler or job ``cmd`` runs, as production's failure report names it."""
+    if isinstance(cmd, InvokeHandler):
+        return bucket_owner(cmd.listener.invoker.task_bucket)
+    return bucket_owner(job_owner_bucket(cmd, fallback=fallback))
 
 
 class HarnessWebsocketService(ParkedServeMixin, WebsocketService):

@@ -39,5 +39,5 @@ async def test_drain_specific_handling():
                 "binary_sensor.motion", old_value="off", new_value="on"
             )
         except DrainTimeout:
-            # diagnostic message includes pending task names and a debounce hint
+            # the message names the tasks and error handlers still running
             raise

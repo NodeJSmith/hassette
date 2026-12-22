@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 import pydantic
+from hassette_wire import ResourceStatus
 from pydantic import BaseModel
 from whenever import Instant, ZonedDateTime
 
@@ -35,28 +36,36 @@ from hassette.app.app_config import AppConfig
 from hassette.app.utils import get_app_config_class
 from hassette.bus import Bus
 from hassette.config.classes import AppManifest
+from hassette.core.app_lifecycle_common import ActionOutcomes
 from hassette.core.failure_report import describe_exception
-from hassette.exceptions import ResourceFailedError
 from hassette.resources.base import Resource
-from hassette.resources.lifecycle import start
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing._factories import clock_stamp, make_state_dict
 from hassette.testing._harness import HassetteHarness
-from hassette.testing._harness_support import Timeouts, add_note
+from hassette.testing._harness_support import add_note
 from hassette.testing._hermetic import HermeticSources
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
-from hassette.testing._simulation import SimulationMixin
+from hassette.testing._simulation import (
+    DEFAULT_SIMULATE_TIMEOUT,
+    SimulationMixin,
+    describe_handler_work,
+    wait_handlers_idle,
+)
 from hassette.testing._time_control import ManualClock, TimeControlMixin
-from hassette.testing.config import make_test_config
+from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS, make_test_config
 from hassette.testing.recording_api import RECORD_TYPE_TO_DOMAIN, RecordingApi
+from hassette.utils.exception_utils import unwrap_failure
 
 if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 LOGGER = getLogger(__name__)
 AppType = TypeVar("AppType", bound=App)
+
+STARTUP_HANDLER_WAIT_SECONDS = DEFAULT_SIMULATE_TIMEOUT
+"""How long harness entry waits for the handlers startup triggered, before it warns and continues."""
 
 
 # Each AppConfig class's hermetic subclass is written onto that (user-owned) class itself, so a config class
@@ -282,33 +291,26 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         )
         self._app = app
 
-        # Registered last so it unwinds first (LIFO): the app shuts down before harness.stop() runs.
-        # Wrapped to prevent shutdown exceptions from masking the original test failure.
-        scope.exit_stack.push_async_callback(self._safe_app_shutdown, app)
-
-        await start_app(app)
-        # The lifecycle commits an instance's declared entities once initialize() has finished (so after the app
-        # resource reaches RUNNING, as here) and before the registry's RUNNING write, which the harness doesn't have.
-        # The harness starts the app directly, so it commits here.
-        await app.integration._commit_declarations()
+        await start_app(harness, app)
+        await self._wait_for_startup_handlers(harness)
 
     @staticmethod
-    async def _safe_app_shutdown(app: App) -> None:
-        """Shut down the app, logging but not re-raising exceptions.
+    async def _wait_for_startup_handlers(harness: HassetteHarness) -> None:
+        """Let the handlers startup triggered finish, so a test's first line never races them.
 
-        Prevents a crashing ``app.shutdown()`` from masking the original test
-        failure during ``AsyncExitStack`` teardown.
+        The app's own RUNNING event triggers one in every app that listens for it.
+
+        Bounded, and only a warning when it runs out: a startup handler may wait for something only the test sends.
+        Doesn't wait for the app's own tasks, since an app may start one that never ends.
         """
-        try:
-            await app.shutdown()
-        except Exception:
-            LOGGER.warning("AppTestHarness: app.shutdown() raised during teardown", exc_info=True)
-        # Backstop for a shutdown that never reached App._shutdown_children() (e.g. its coordinator failed
-        # first); after a normal shutdown the store is already closed and this is a no-op.
-        try:
-            await app.store.close()
-        except Exception:
-            LOGGER.warning("AppTestHarness: app.store.close() raised during teardown", exc_info=True)
+        deadline = asyncio.get_running_loop().time() + STARTUP_HANDLER_WAIT_SECONDS
+        if not await wait_handlers_idle(harness, deadline):
+            LOGGER.warning(
+                "AppTestHarness: the app's startup handlers were still running after %ss (%s); continuing. "
+                "Each later drain waits for them too, so a DrainTimeout in this test may come from one of them",
+                STARTUP_HANDLER_WAIT_SECONDS,
+                describe_handler_work(harness),
+            )
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         """Tear down (LIFO), then raise the app's collected failures; see the class docstring."""
@@ -555,7 +557,12 @@ async def start_harness(
         data_dir = Path(tempfile.mkdtemp(prefix="hassette_test_"))
         scope.exit_stack.callback(cleanup_tmpdir, data_dir)
 
-    hassette_config = make_test_config(data_dir=data_dir, timezone=timezone)
+    hassette_config = make_test_config(
+        data_dir=data_dir,
+        timezone=timezone,
+        # Shorter than production's default, so a hung on_initialize fails its test quickly.
+        lifecycle={"app_startup_timeout_seconds": int(WAIT_FOR_READY_TIMEOUT_SECONDS)},
+    )
     harness = HassetteHarness(
         hassette_config,
         clock=ManualClock(start, tz=hassette_config.timezone),
@@ -600,37 +607,38 @@ def has_app_ancestor(resource: Resource) -> bool:
     return False
 
 
-async def start_app(app: App) -> None:
-    """Start ``app`` and wait for its initialization attempt to finish.
+async def start_app(harness: HassetteHarness, app: App) -> None:
+    """Register ``app`` with the root and start it as production does, raising what stopped it.
 
-    Waits on the attempt's own task rather than polling for RUNNING, so a failed ``on_initialize`` raises at once.
+    Runs ``AppLifecycleService.initialize_instance`` whole, so a change to production's start reaches the harness.
+    From then on the root owns the app: its shutdown stops it.
 
     Raises:
-        BaseException: The exception the app's initialization raised (``ResourceFailedError.original``), with a
-            note naming the app. Raised as itself so ``pytest.raises(TheAppsError)`` matches.
-        TimeoutError: The attempt didn't finish within ``Timeouts.WAIT_FOR_READY``. It keeps running; harness
-            teardown shuts the app down.
+        Exception: The exception that failed the app's start, with a note naming the app. A failed ``on_initialize``
+            raises as itself (``ResourceFailedError.original``) so ``pytest.raises(TheAppsError)`` matches.
+        TimeoutError: ``on_initialize`` didn't finish within the startup timeout; the note names the limit.
+        RuntimeError: The app was stopped while it was starting.
     """
-    attempt = start(app)
-    if attempt is None:
-        # start() returns None only when called off the loop thread, where it redispatches and can't be joined.
-        raise RuntimeError("AppTestHarness must start the app on the event loop thread")
-    try:
-        # Shielded: a timeout ends the wait, not the attempt, which teardown's shutdown then handles.
-        await asyncio.wait_for(asyncio.shield(attempt), timeout=Timeouts.WAIT_FOR_READY)
+    registry = harness.app_handler.registry
+    lifecycle = harness.app_handler.lifecycle
+    name = app.instance_name
+    await lifecycle.set_app_status(app.app_key, name, ResourceStatus.NOT_STARTED, app=app)
+    outcomes = ActionOutcomes([name])
+    await lifecycle.initialize_instance(app, app.class_name, outcomes=outcomes)
+
+    info = registry.resolve_instance_info(app.app_key, name)
+    if info is not None and info.status is ResourceStatus.RUNNING:
         return
-    except TimeoutError:
-        raise TimeoutError(
-            f"Timed out waiting for {app.class_name} to finish initializing after {Timeouts.WAIT_FOR_READY}s"
-        ) from None
-    except ResourceFailedError as exc:
-        failure = exc.original
-    # Raised outside the except block so the app's exception keeps its own __cause__/__context__.
-    add_note(
-        failure,
-        f"AppTestHarness: {app.class_name} (app_key={app.app_key!r}, instance={app.instance_name!r})"
-        " failed during startup",
-    )
+    label = f"{app.class_name} (app_key={app.app_key!r}, instance={name!r})"
+    if info is None or info.error is None:
+        reasons = [outcome.reason for outcome in outcomes.finish()]
+        raise RuntimeError(f"AppTestHarness: {label} didn't start: {reasons}")
+    failure = unwrap_failure(info.error)
+    add_note(failure, f"AppTestHarness: {label} failed during startup")
+    # The startup timeout's TimeoutError has no message. One the app raised itself arrives wrapped, and the harness's
+    # in-memory declaration commit has nothing to time out, so a bare one is the startup timeout's.
+    if isinstance(info.error, TimeoutError):
+        add_note(failure, f"on_initialize didn't finish within {lifecycle.startup_timeout}s")
     raise failure
 
 

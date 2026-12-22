@@ -7,7 +7,7 @@ Covers ``DurationHoldManager.hold_matches`` (reached via the duration-fire reche
 
 import asyncio
 from typing import TYPE_CHECKING, Any, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 from hassette_wire import ExecutionStatus
@@ -37,7 +37,6 @@ def make_service_with_state() -> BusService:
     """BusService whose duration-hold manager reads an 'on' state and records via the real path."""
     svc = make_bus_service()
     cast("MagicMock", svc.hassette).try_session_id.return_value = 7
-    svc._executor.invoke_error_handler = AsyncMock()
     svc._duration_hold.state_reader = lambda _entity_id: cast("HassStateDict", make_state_dict(ENTITY_ID, "on"))
     return svc
 
@@ -82,10 +81,10 @@ def assert_error_recorded_and_routed(svc: BusService, listener: Listener) -> Non
     assert record.trigger_old_value is None
     assert record.trigger_new_value == "on"
 
-    executor_mock(svc).invoke_error_handler.assert_awaited_once()
-    handler, ctx, owner = executor_mock(svc).invoke_error_handler.await_args[0]
+    executor_mock(svc).spawn_error_handler.assert_called_once()
+    handler, ctx, owner_bucket = executor_mock(svc).spawn_error_handler.call_args[0]
     assert handler is on_error
-    assert owner is listener.invoker.task_bucket.parent
+    assert owner_bucket is listener.invoker.task_bucket
     assert isinstance(ctx, BusErrorContext)
     assert isinstance(ctx.exception, ValueError)
     assert ctx.topic == TOPIC
@@ -144,7 +143,7 @@ async def test_synthetic_event_build_failure_is_log_only() -> None:
     await asyncio.sleep(0)
 
     executor_mock(svc).enqueue_record.assert_not_called()
-    executor_mock(svc).invoke_error_handler.assert_not_called()
+    executor_mock(svc).spawn_error_handler.assert_not_called()
 
 
 async def test_post_predicate_failure_on_immediate_fire_is_log_only() -> None:
@@ -161,7 +160,7 @@ async def test_post_predicate_failure_on_immediate_fire_is_log_only() -> None:
     await asyncio.sleep(0)
 
     executor_mock(svc).enqueue_record.assert_not_called()
-    executor_mock(svc).invoke_error_handler.assert_not_called()
+    executor_mock(svc).spawn_error_handler.assert_not_called()
 
 
 async def test_raising_hold_predicate_on_cancel_event_is_recorded_and_routed() -> None:
@@ -209,8 +208,8 @@ async def test_raising_hold_predicate_on_cancel_event_is_recorded_and_routed() -
     assert record.listener_id == listener.db_id
     # The cancel listener evaluates the live event, so the row is not labelled synthetic.
     assert record.trigger_origin != SYNTHETIC_ORIGIN
-    executor_mock(svc).invoke_error_handler.assert_awaited_once()
-    assert executor_mock(svc).invoke_error_handler.await_args[0][0] is on_error
+    executor_mock(svc).spawn_error_handler.assert_called_once()
+    assert executor_mock(svc).spawn_error_handler.call_args[0][0] is on_error
     # A raise is an error run, not a near-miss.
     reporter = svc._miss_recorder.reporter_for.return_value
     assert all(call.args[0] != "hold_cancelled" for call in reporter.call_args_list)

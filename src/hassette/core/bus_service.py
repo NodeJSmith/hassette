@@ -13,7 +13,7 @@ from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.error_context import BusErrorContext
 from hassette.bus.listeners import MATCHED, Listener, Subscription
 from hassette.bus.router import Router
-from hassette.core.command_executor import CommandExecutor, spawn_error_handler
+from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.dispatch_tracker import DISPATCH_IDLE_DEFAULT_TIMEOUT, DispatchTracker
 from hassette.core.duration_hold_adapters import (
@@ -565,8 +565,8 @@ class BusService(Service):
                 listener_name=repr(listener),
                 event=event,
             )
-            spawn_error_handler(
-                self._executor, error_handler, ctx, listener.invoker.task_bucket, name="bus:predicate_error_handler"
+            self._executor.spawn_error_handler(
+                error_handler, ctx, listener.invoker.task_bucket, name="bus:predicate_error_handler"
             )
 
     async def _dispatch(self, delivery: Delivery) -> None:
@@ -618,6 +618,11 @@ class BusService(Service):
     def is_dispatch_idle(self) -> bool:
         """Whether no event is in transit to ``serve`` and no dispatched handler task is pending."""
         return self.dispatch_tracker.is_idle
+
+    @property
+    def dispatch_inbound_count(self) -> int:
+        """Number of sent events that ``serve`` has not yet dispatched."""
+        return self.dispatch_tracker.inbound_events
 
     @property
     def dispatch_pending_count(self) -> int:

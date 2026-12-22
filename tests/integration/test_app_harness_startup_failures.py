@@ -3,10 +3,12 @@
 import asyncio
 
 import pytest
+from hassette_wire import ResourceStatus
 
 from hassette import context
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
+from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.testing import AppTestHarness
 from hassette.testing._harness import HassetteHarness
 from hassette.testing._harness_support import Timeouts
@@ -103,23 +105,28 @@ async def test_appsync_initialize_failure_raises_original():
 
 
 async def test_initialize_hang_still_times_out(monkeypatch: pytest.MonkeyPatch):
-    """An ``on_initialize`` that never returns still ends in the readiness ``TimeoutError``."""
-    harness_start = HassetteHarness.start
-
-    async def start_then_shorten_app_timeout(self: HassetteHarness) -> None:
-        # Shorten only the app's readiness wait; the harness's own services keep the full timeout.
-        await harness_start(self)
-        monkeypatch.setattr(Timeouts, "WAIT_FOR_READY", 0.2)
-
-    monkeypatch.setattr(HassetteHarness, "start", start_then_shorten_app_timeout)
+    """An ``on_initialize`` that never returns ends in a ``TimeoutError`` whose note names the app and the limit."""
+    monkeypatch.setattr(AppLifecycleService, "startup_timeout", 0.2)
 
     class HangsApp(App[SensorConfig]):
         async def on_initialize(self) -> None:
             await asyncio.Event().wait()
 
-    with pytest.raises(TimeoutError, match="HangsApp"):
+    with pytest.raises(TimeoutError, match=r"HangsApp(.|\n)*within 0\.2s"):
         async with AppTestHarness(HangsApp, config={"instance_name": "hangs"}):
             pass
+
+
+class StoppedWhileStartingApp(App[SensorConfig]):
+    async def on_initialize(self) -> None:
+        self.hassette.app_handler.registry.set_status(self.app_key, self.instance_name, ResourceStatus.STOPPING)
+
+
+async def test_an_app_stopped_while_starting_fails_entry():
+    """Production records no error for such an app; entry must not hand over an app that isn't running."""
+    with pytest.raises(RuntimeError, match=r"StoppedWhileStartingApp .* didn't start"):
+        async with AppTestHarness(StoppedWhileStartingApp, config={"instance_name": "stopped"}):
+            pytest.fail("entry should have failed")
 
 
 async def test_teardown_failure_does_not_mask_startup_failure(monkeypatch: pytest.MonkeyPatch):

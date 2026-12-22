@@ -4,6 +4,7 @@ Tests cover:
 
 - ``is_dispatch_idle`` — reports the bus's ``DispatchTracker`` idle state.
 - ``dispatch_pending_count`` — reports the tracker's pending handler-task count.
+- ``dispatch_inbound_count`` — reports the tracker's count of events in transit.
 
 These properties are the recommended public surface for drain helpers and test
 infrastructure. The counting itself is covered in ``test_dispatch_tracker.py``.
@@ -30,6 +31,7 @@ def test_fresh_service_is_idle_with_nothing_pending(bus_service: BusService) -> 
     """A freshly constructed BusService reports idle with no pending dispatch tasks."""
     assert bus_service.is_dispatch_idle is True
     assert bus_service.dispatch_pending_count == 0
+    assert bus_service.dispatch_inbound_count == 0
 
 
 def test_accessors_report_the_dispatch_tracker(bus_service: BusService) -> None:
@@ -44,3 +46,18 @@ def test_accessors_report_the_dispatch_tracker(bus_service: BusService) -> None:
     tracker.task_finished()
     assert bus_service.is_dispatch_idle is True
     assert bus_service.dispatch_pending_count == 0
+
+
+def test_dispatch_inbound_count_reports_events_in_transit(bus_service: BusService) -> None:
+    """dispatch_inbound_count counts a sent event until it is finished, apart from the handler tasks."""
+    tracker = bus_service.dispatch_tracker
+    event = object()
+    tracker.inbound_started(event)
+    assert bus_service.dispatch_inbound_count == 1
+    assert bus_service.dispatch_pending_count == 0
+    assert bus_service.is_dispatch_idle is False
+
+    assert tracker.claim_inbound(event) is True
+    tracker.inbound_finished()
+    assert bus_service.dispatch_inbound_count == 0
+    assert bus_service.is_dispatch_idle is True
