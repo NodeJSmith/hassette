@@ -107,6 +107,7 @@ dashboard_app.default(cmd_dashboard)
 config_app.default(cmd_config)
 
 apps_app.default(cmd_app)
+apps_app.command(cmd_app, name="list")
 apps_app.command(cmd_app_instances, name="instances")
 apps_app.command(cmd_app_health, name="health")
 apps_app.command(cmd_app_activity, name="activity")

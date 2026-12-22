@@ -44,6 +44,8 @@ List and inspect apps.
 │ debug      Turn debug capture on or off for an app or app instance (PUT /api/apps/{key}/debug).  │
 │ health     Show health metrics for an app instance (GET /api/telemetry/app/{key}/health).        │
 │ instances  List an app's instances with status and restart flag (GET /api/apps/{key}).           │
+│ list       List all apps with their invocations over the last hour (GET                          │
+│            /api/telemetry/app-grid).                                                             │
 │ reload     Reload an app or app instance (POST /api/apps/{key}/reload).                          │
 │ source     Show app source code (GET /api/apps/{key}/source).                                    │
 │ start      Start an app or app instance (POST /api/apps/{key}/start).                            │
@@ -177,6 +179,27 @@ List an app's instances with status and restart flag (GET /api/apps/{key}).
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
 │ *  KEY --key  [required]                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
+│                               home of the apps directory.                                        │
+│ --config-file -c PATH         Path to the TOML configuration file, instead of searching.         │
+│ --env-file --env -e PATH      Path to the .env file, instead of searching.                       │
+│ --json                        Output results as JSON. [default: False]                           │
+│ --debug                       Show full HTTP response on CLI errors. [default: False]            │
+│ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
+│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
+│ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
+│                               --no-verify-ssl to disable.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+$ hassette app list --help
+Usage: hassette app list [OPTIONS]
+
+List all apps with their invocations over the last hour (GET /api/telemetry/app-grid).
+
+Reads the app grid rather than GET /api/apps because the app summary carries no activity: the grid
+is the one apps-with-activity view, the same the Apps page shows.
+
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
 │ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
 │                               home of the apps directory.                                        │

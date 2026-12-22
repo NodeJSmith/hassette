@@ -29,6 +29,7 @@ class TestSubcommandRouting:
         ("argv", "expected_name"),
         [
             pytest.param(["app"], "cmd_app", id="app"),
+            pytest.param(["app", "list"], "cmd_app", id="app-list"),
             pytest.param(["app", "health", "test-app"], "cmd_app_health", id="app-health"),
             pytest.param(["app", "activity", "test-app"], "cmd_app_activity", id="app-activity"),
             pytest.param(["app", "config", "test-app"], "cmd_app_config", id="app-config"),
