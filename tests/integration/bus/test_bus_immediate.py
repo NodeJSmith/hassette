@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from hassette_wire import ExecutionStatus
-from whenever import SYSTEM_TZ, ZonedDateTime
+from whenever import ZonedDateTime
 
 from hassette.core.execution_record import SYNTHETIC_ORIGIN
 from hassette.core.execution_record_builder import build_execution_record
@@ -272,7 +272,7 @@ async def test_immediate_duration_fires_when_elapsed_exceeds(
     harness, hassette, bus = bus_harness
 
     # Seed state with last_changed 10 seconds ago
-    past = ZonedDateTime.now(SYSTEM_TZ).subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
+    past = hassette.clock.now().subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
     await seed(harness, "switch.boiler", "on", last_changed=past.format_iso())
 
     handler, received, fired = make_collector(hassette)
@@ -299,7 +299,7 @@ async def test_immediate_duration_starts_timer_for_remaining(
     harness, hassette, bus = bus_harness
 
     # Seed state with last_changed 3 seconds ago
-    past = ZonedDateTime.now(SYSTEM_TZ).subtract(seconds=ELAPSED_REMAINING_OFFSET_SECONDS)
+    past = hassette.clock.now().subtract(seconds=ELAPSED_REMAINING_OFFSET_SECONDS)
     await seed(harness, "switch.fan", "on", last_changed=past.format_iso())
 
     handler, received, fired = make_collector(hassette)
@@ -354,7 +354,7 @@ async def test_immediate_duration_negative_elapsed_clamped(
     harness, hassette, bus = bus_harness
 
     # Seed state with last_changed 10 seconds in the FUTURE (clock skew)
-    future = ZonedDateTime.now(SYSTEM_TZ).add(seconds=10)
+    future = hassette.clock.now().add(seconds=10)
     await seed(harness, "switch.heater", "on", last_changed=future.format_iso())
 
     handler, received, _fired = make_collector(hassette)
@@ -379,7 +379,7 @@ async def test_immediate_duration_attribute_change_always_zero(
     harness, hassette, bus = bus_harness
 
     # Seed state with last_changed 30 seconds ago — would normally fire immediately
-    past = ZonedDateTime.now(SYSTEM_TZ).subtract(seconds=30)
+    past = hassette.clock.now().subtract(seconds=30)
     await seed(harness, "light.lamp", "on", attributes={"brightness": 200}, last_changed=past.format_iso())
 
     handler, received, _fired = make_collector(hassette)
@@ -406,7 +406,7 @@ async def test_immediate_duration_once_fires_exactly_once(
     harness, hassette, bus = bus_harness
 
     # Seed state with last_changed 10s ago (duration=5 → fires immediately)
-    past = ZonedDateTime.now(SYSTEM_TZ).subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
+    past = hassette.clock.now().subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
     await seed(harness, "switch.oven", "on", last_changed=past.format_iso())
 
     handler, received, fired = make_collector(hassette)
