@@ -85,7 +85,7 @@ Read this value with `log_persistence_active`; the counter changes only while pe
 
 ## `hassette app`
 
-Lists all loaded apps with key, status, display name, instance count, restart flags, debug capture, handler invocations over the last hour, enabled state, autostart setting, and source file. **Restart** counts the app's instances that [need a Hassette restart](../operating/index.md#instances-that-need-a-restart), and is blank when none do. **Debug** reads `on` when any instance of the app has [debug capture](#hassette-app-debug-key-onoff) on. The app key is the `[hassette.apps.<key>]` section name from `hassette.toml`, and it is the identifier every `--app` flag takes. An instance is one running copy of an app class; most apps run a single instance, but the same class can run multiple times, each with its own config and `instance_name`.
+`hassette app` and `hassette app list` are the same command. It lists all loaded apps with key, status, display name, instance count, restart flags, debug capture, handler invocations over the last hour, enabled state, autostart setting, and source file. **Restart** counts the app's instances that [need a Hassette restart](../operating/index.md#instances-that-need-a-restart), and is blank when none do. **Debug** reads `on` when any instance of the app has [debug capture](#hassette-app-debug-key-onoff) on. The app key is the `[hassette.apps.<key>]` section name from `hassette.toml`, and it is the identifier every `--app` flag takes. An instance is one running copy of an app class; most apps run a single instance, but the same class can run multiple times, each with its own config and `instance_name`.
 
 ```console
 $ hassette app
