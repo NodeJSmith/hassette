@@ -350,6 +350,7 @@ async def test_store_is_real_seeded_and_closed_on_exit() -> None:
 
 async def test_tmp_path_holds_the_store_and_is_kept(tmp_path: Path) -> None:
     async with make_app(LightsApp, CONFIG, tmp_path=tmp_path) as app:
+        assert app.hassette.config.data_dir == tmp_path
         await app.store.set("kept", 1)
     async with make_app(LightsApp, CONFIG, tmp_path=tmp_path) as app:
         assert await app.store.get("kept") == 1

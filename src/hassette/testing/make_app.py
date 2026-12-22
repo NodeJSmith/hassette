@@ -59,9 +59,9 @@ async def make_app(
     open for the block), and ``app.task_bucket`` (``spawn`` and ``run_in_thread`` run their work). ``app.now()``
     reads a clock frozen at ``start``.
 
-    ``on_initialize`` never runs and nothing is started. Don't call the app's ``start``, ``shutdown`` or
-    ``cleanup``: they act on the app's real, unstarted children, not the doubles. Call ``on_shutdown`` directly to
-    test it, or use ``AppTestHarness`` for lifecycle behavior.
+    ``on_initialize`` never runs on its own and nothing is started. Don't call the app's ``start`` or ``shutdown``:
+    they act on the app's real, unstarted children, not the doubles. Call ``on_initialize`` or ``on_shutdown``
+    directly to test that hook against the doubles, or use ``AppTestHarness`` for lifecycle behavior.
 
     Failures: a task the app spawned that raised fails the test when the block exits, as under ``AppTestHarness``,
     provided nothing still holds a reference to it. A failed task the app or the test still holds
@@ -75,8 +75,9 @@ async def make_app(
     Args:
         app_cls: The App subclass to build.
         config: Config values validated against the app's config class. Must set ``instance_name``.
-        tmp_path: Directory for the app's data, including its store. The caller owns it. Defaults to a temp
-            directory removed when the block exits.
+        tmp_path: Directory for the app's data, including its store; the app reads it as
+            ``self.hassette.config.data_dir``. The caller owns it. Defaults to a temp directory removed when the
+            block exits.
         store: Values written into the app's store before the block runs, read back as JSON, as in production.
         start: The instant ``app.now()`` returns. Defaults to the current wall time.
         timezone: IANA timezone for the instance. Defaults to the system timezone.
