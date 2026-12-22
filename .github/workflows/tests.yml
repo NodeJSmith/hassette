@@ -15,9 +15,10 @@ permissions:
     contents: read
 
 env:
-    # The one Python version backend coverage is measured on, and the one combine-and-report must
-    # parse the source with: versions disagree on which lines are statements (3.12 counts a
-    # bare class annotation, 3.14 doesn't), so reporting on another version shows false misses.
+    # The one Python version backend coverage is measured on. combine-and-report merges the test and
+    # system jobs' data, both from this version, and must parse the source with it too: versions
+    # disagree on which lines are statements (3.12 counts a bare class annotation, 3.14 doesn't), so
+    # reporting on another version shows false misses.
     # Must be one of the test and system matrix versions.
     COVERAGE_PYTHON: "3.14"
 
@@ -367,12 +368,6 @@ jobs:
                   uv run coverage combine coverage-parts
                   uv run coverage xml -o coverage.xml
                   uv run coverage report
-
-            - name: Upload HTML report (artifact)
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-              with:
-                  name: coverage-html
-                  path: htmlcov
 
             - name: Upload XML for integrations
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
