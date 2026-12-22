@@ -15,12 +15,14 @@ from hassette.bus.bus import Bus
 from hassette.bus.sync import BusSyncFacade
 from hassette.bus.sync_events import BusSyncEventShortcuts
 
+from .conftest import own_members
+
 
 def public_bus_methods() -> set[str]:
-    """Every public method defined on Bus itself that the facade is expected to mirror."""
+    """Every public method Bus defines itself or via its mixins, which the facade is expected to mirror."""
     return {
         name
-        for name, obj in vars(Bus).items()
+        for name, obj in own_members(Bus).items()
         if inspect.isfunction(obj) and not name.startswith("_") and name not in LIFECYCLE_METHODS
     }
 

@@ -99,6 +99,12 @@ EXTRA_PAGE_IDENTIFIERS: dict[str, tuple[str, ...]] = {
     # SchedulerSyncFacade inherits its run_* wrappers from this generated base, so it renders
     # alongside the facade for the same reason.
     "hassette.scheduler": ("hassette.scheduler.sync_convenience.SchedulerSyncConvenience",),
+    # Same for Bus: its registration methods live on mixins in sibling modules.
+    "hassette.bus": (
+        "hassette.bus.entity_subscriptions.BusEntitySubscriptionsMixin",
+        "hassette.bus.event_shortcuts.BusEventShortcutsMixin",
+        "hassette.bus.listener_registry.BusListenerRegistryMixin",
+    ),
     # Same for Api: its service-call and entity-data methods live on mixins in sibling modules.
     "hassette.api": (
         "hassette.api.service_calls.ApiServiceCallsMixin",

@@ -100,30 +100,6 @@ class BusSyncFacade(BusSyncEventShortcuts):
             timeout_seconds=None,
         )
 
-    def add_listener(self, listener: "Listener", *, if_exists: IfExistsPolicy = "error") -> Subscription:
-        """Add a pre-built listener to the bus.
-
-        This is the direct entry point for callers that construct a ``Listener`` externally. The normal registration
-        flow (``on_state_change``, ``on()``, etc.) goes through ``_on_internal`` instead.
-
-        Args:
-            listener: The pre-built listener to add.
-            if_exists: Behavior when a listener with the same natural key already exists.
-                ``"error"`` (default) raises ``DuplicateListenerError``.
-                ``"skip"`` returns a subscription to the existing listener when configs match.
-                ``"replace"`` cancels the existing listener and registers the new one.
-
-        Returns:
-            A subscription to the added listener (or the existing listener on skip).
-
-        Raises:
-            ListenerNameRequiredError: If the listener has no ``name`` (required for all DB-registered
-                listeners, including once-listeners; cancel-listeners bypass this path entirely).
-            DuplicateListenerError: If the listener's natural key is already registered and
-                ``if_exists="error"``.
-        """
-        return self.task_bucket.run_callback_sync(lambda: self._bus.add_listener(listener, if_exists=if_exists))
-
     def on(
         self,
         *,
@@ -170,6 +146,30 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 topic=topic, handler=handler, where=where, kwargs=kwargs, name=name, on_error=on_error, **opts
             )
         )
+
+    def add_listener(self, listener: "Listener", *, if_exists: IfExistsPolicy = "error") -> Subscription:
+        """Add a pre-built listener to the bus.
+
+        This is the direct entry point for callers that construct a ``Listener`` externally. The normal registration
+        flow (``on_state_change``, ``on()``, etc.) goes through ``_on_internal`` instead.
+
+        Args:
+            listener: The pre-built listener to add.
+            if_exists: Behavior when a listener with the same natural key already exists.
+                ``"error"`` (default) raises ``DuplicateListenerError``.
+                ``"skip"`` returns a subscription to the existing listener when configs match.
+                ``"replace"`` cancels the existing listener and registers the new one.
+
+        Returns:
+            A subscription to the added listener (or the existing listener on skip).
+
+        Raises:
+            ListenerNameRequiredError: If the listener has no ``name`` (required for all DB-registered
+                listeners, including once-listeners; cancel-listeners bypass this path entirely).
+            DuplicateListenerError: If the listener's natural key is already registered and
+                ``if_exists="error"``.
+        """
+        return self.task_bucket.run_callback_sync(lambda: self._bus.add_listener(listener, if_exists=if_exists))
 
     def on_state_change(
         self,
