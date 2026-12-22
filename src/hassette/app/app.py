@@ -12,7 +12,7 @@ from hassette.conversion import StateRegistry, TypeRegistry
 from hassette.integration import Integration
 from hassette.logging_ import LogIdentity, set_logger_identity
 from hassette.resources.base import FinalMeta, Resource
-from hassette.resources.shutdown_deadline import CLEANUP_SECONDS, clamp_to_shutdown_deadline
+from hassette.resources.shutdown_deadline import format_bound, shutdown_hook_bound
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, merge_outcomes
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
@@ -342,8 +342,9 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         The store is the one thing a job or listener may still be using while the children stop, so this is
         the only place it closes during shutdown (``_force_terminal()`` covers the walk-away path). The close
         is graceful when the children's outcome is restart-safe. Otherwise their work may still hold the
-        connections, so they are force-closed without waiting. A graceful close that raises or overruns its
-        ``CLEANUP_SECONDS`` bound is reported and makes the outcome ``FAILED``.
+        connections, so they are force-closed without waiting. A graceful close gets the same bound as a
+        shutdown hook, not the short ``cleanup()`` cap, because the WAL checkpoint it runs waits on the disk. A
+        close that raises or overruns that bound is reported and makes the outcome ``FAILED``.
         """
         try:
             outcome = await super()._shutdown_children()
@@ -354,12 +355,12 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
             self.store.force_close()
             return outcome
 
-        close_timeout = clamp_to_shutdown_deadline(self, CLEANUP_SECONDS)
+        close_timeout = shutdown_hook_bound(self)
         try:
             async with asyncio.timeout(close_timeout):
                 await self.store.close()
         except TimeoutError as exc:
-            reason = f"{self.unique_name}: store close timed out after {close_timeout:.2f}s"
+            reason = f"{self.unique_name}: store close timed out after {format_bound(close_timeout)}"
             self.hassette.report_failure(self, exc, note=reason)
             return merge_outcomes(outcome, ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
         except Exception as exc:

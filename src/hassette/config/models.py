@@ -330,7 +330,8 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
 
     shutdown_timeout_seconds: float = Field(default=SHUTDOWN_TIMEOUT_SECONDS, gt=0)
     """Length of time each shutdown hook (an app's or a framework resource's ``on_shutdown`` and the hooks
-    around it) may run before it is cancelled. A hook gets less when its stage has less time left."""
+    around it) may run before it is cancelled. Closing an app's store gets the same limit. Both are
+    shortened when their stage has less time left."""
 
     total_shutdown_timeout_seconds: float = Field(default=45, gt=FOUNDATION_SHUTDOWN_BUDGET_SECONDS)
     """Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (command executor flush,

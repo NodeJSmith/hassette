@@ -559,7 +559,7 @@
         },
         "shutdown_timeout_seconds": {
           "default": 10,
-          "description": "Length of time each shutdown hook (an app's or a framework resource's ``on_shutdown`` and the hooks\naround it) may run before it is cancelled. A hook gets less when its stage has less time left.",
+          "description": "Length of time each shutdown hook (an app's or a framework resource's ``on_shutdown`` and the hooks\naround it) may run before it is cancelled. Closing an app's store gets the same limit. Both are\nshortened when their stage has less time left.",
           "exclusiveMinimum": 0,
           "title": "Shutdown Timeout Seconds",
           "type": "number"

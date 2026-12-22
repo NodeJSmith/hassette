@@ -53,7 +53,7 @@ def clamp_to_shutdown_deadline(resource: LifecycleMixin, cap: float | None) -> f
 
 
 def shutdown_hook_bound(resource: LifecycleMixin) -> float | None:
-    """Bound for one shutdown hook, the serve-task wait, or the initializer observation.
+    """Bound for one shutdown hook, an app's store close, the serve-task wait, or the initializer observation.
 
     ``shutdown_timeout_seconds`` clamped to the deadline, except for a resource whose
     ``shutdown_hook_timeout_applies`` is ``False`` (the foundation services, whose framework steps carry

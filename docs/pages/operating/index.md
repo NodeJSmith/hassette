@@ -190,7 +190,7 @@ Hassette starts its internal components — database, WebSocket connection, bus,
 |---|---|---|
 | `startup_timeout_seconds` | 30s | Each startup wave, from starting its services until all have initialized and are ready. Must be ≥ `app_startup_timeout_seconds`, since app readiness is part of a wave. The database wave also gets `database.migration_timeout_seconds` on top, so a slow migration isn't cut short. |
 | `app_startup_timeout_seconds` | 20s | A single app's `on_initialize`. A slow app times out individually without failing the whole wave budget. A timed-out `on_initialize` is cancelled and its instance shut down, without its own shutdown hooks. |
-| `shutdown_timeout_seconds` | 10s | Each shutdown hook: an app's `before_shutdown`, `on_shutdown` and `after_shutdown`, and each framework component's. |
+| `shutdown_timeout_seconds` | 10s | Each shutdown hook: an app's `before_shutdown`, `on_shutdown` and `after_shutdown`, and each framework component's. Closing an app's [store](../core-concepts/store/index.md) gets the same limit. |
 | `total_shutdown_timeout_seconds` | 45s | The entire shutdown. Must be more than the foundation stage's fixed 25 seconds. |
 | `task_cancellation_timeout_seconds` | 5s | Waiting for cancelled tasks to finish before they are abandoned. |
 
@@ -238,7 +238,7 @@ Python cancellation is cooperative. Hassette can cancel a hook or a task, but it
 - the teardown runs past its limit and Hassette force-terminates it, or the shutdown of one of its parts, such as its bus or scheduler, fails or times out,
 - an exception escapes the stop's own steps, cutting the teardown short before Hassette's steps after the hooks have run. The usual cause is a `CancelledError` escaping `before_shutdown`, `on_shutdown` or `after_shutdown`: a hook that cancels its own task with `task.cancel()` and then `await`s the task directly. Wait for it with `await asyncio.wait([task])` instead. That returns once the task has finished without raising its `CancelledError`, and still lets a real cancellation of the hook through.
 
-A shutdown hook that raised an ordinary exception or timed out, and then ended, doesn't flag the instance. Nothing from it is still running. Neither does a failed `cleanup()`: it's logged at ERROR, and the stop is reported as finished.
+A shutdown hook that raised an ordinary exception or timed out, and then ended, doesn't flag the instance. Nothing from it is still running. Neither does a `cleanup()` or a [store](../core-concepts/store/index.md) close that fails or times out. Each is logged at ERROR, and the stop is reported as failed.
 
 The flag doesn't cover worker threads. A synchronous handler, job or [`AppSync`](../core-concepts/apps/index.md#synchronous-apps) hook that is still running when it's cancelled keeps its thread until the call returns, and the instance isn't flagged for it (see [timeout limitations](#limitations)). Make long-running work `async` so cancellation stops it.
 
