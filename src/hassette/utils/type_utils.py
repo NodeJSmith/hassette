@@ -13,7 +13,7 @@ from pydantic._internal._typing_extra import try_eval_type
 LOGGER = getLogger(__name__)
 
 MAX_ALIAS_DEPTH = 64
-"""Alias expansions `unwrap_type_alias` performs before treating the alias as cyclic."""
+"""Alias expansions in `unwrap_type_alias`, or passes in `normalize_annotation`, before an alias counts as cyclic."""
 
 ELEMENT_CONTAINERS: tuple[Any, ...] = (list, set, frozenset)
 """Single-element-type containers `get_normalized_actual_type_from_value` describes as `container[elem]`."""
@@ -279,7 +279,9 @@ def normalize_annotation(tp: Any, *, constructible: bool = True) -> Any:
     """
     tp = unwrap_annotated(tp)
 
-    while True:
+    # `type X = Annotated[X, ...]` expands to `Annotated[X, ...]`, which strips back to `X`. That never exhausts
+    # `unwrap_type_alias`'s own budget, so the passes here are capped as well.
+    for _ in range(MAX_ALIAS_DEPTH):
         alias_value = unwrap_type_alias(tp)
         # An alias still standing after unwrap_type_alias's expansion budget is cyclic; re-expanding it
         # would restart that budget forever, so stop here.
@@ -293,6 +295,9 @@ def normalize_annotation(tp: Any, *, constructible: bool = True) -> Any:
             return tp
 
         return normalize_constructible(tp) if constructible else tp
+
+    LOGGER.debug("Annotation did not normalize within %d passes; stopping at %r", MAX_ALIAS_DEPTH, tp)
+    return tp
 
 
 def safe_isinstance(value: Any, tp: Any) -> bool:
