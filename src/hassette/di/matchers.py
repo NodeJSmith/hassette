@@ -5,10 +5,12 @@ matches `Annotated[T, metadata]` annotations.
 """
 
 import inspect
+import os
 from dataclasses import dataclass
 from typing import get_args
 from warnings import warn
 
+from hassette.utils.stack_frames import HASSETTE_PACKAGE_DIR
 from hassette.utils.type_utils import (
     get_type_and_details,
     is_annotated_type,
@@ -19,6 +21,9 @@ from hassette.utils.type_utils import (
 )
 
 from .types import AnnotationDetails, InjectionParam, identity
+
+# The trailing separator keeps a sibling directory such as ``hassette_extras`` from matching.
+_HASSETTE_FILE_PREFIXES = (f"{HASSETTE_PACKAGE_DIR}{os.sep}",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,7 +111,7 @@ class AnnotatedMatcher:
             warn(
                 f"Invalid Annotated metadata on parameter {param.name!r}: {metadata!r} is not AnnotationDetails"
                 " or a callable extractor",
-                stacklevel=2,
+                skip_file_prefixes=_HASSETTE_FILE_PREFIXES,
             )
             return None
 
