@@ -163,9 +163,9 @@ async def test_duplicate_startup_and_connected_signals_coalesce_one_initial_sync
     await proxy.on_initialize()
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
-    reconnect_task = asyncio.create_task(proxy.on_websocket_connected(1))
+    connected_task = asyncio.create_task(proxy.on_websocket_connected(1))
     release_snapshot.set()
-    await asyncio.wait_for(reconnect_task, timeout=SYNC_WAIT_TIMEOUT)
+    await asyncio.wait_for(connected_task, timeout=SYNC_WAIT_TIMEOUT)
     ready = await proxy.wait_initial_state_capability(timeout=SYNC_WAIT_TIMEOUT)
 
     assert ready is True
@@ -182,9 +182,9 @@ async def test_duplicate_initial_signal_waiters_do_not_retry_immediately_after_f
 
     await proxy.on_initialize()
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
-    reconnect_task = asyncio.create_task(proxy.on_websocket_connected(1))
+    connected_task = asyncio.create_task(proxy.on_websocket_connected(1))
     release_snapshot.set()
-    await asyncio.wait_for(reconnect_task, timeout=SYNC_WAIT_TIMEOUT)
+    await asyncio.wait_for(connected_task, timeout=SYNC_WAIT_TIMEOUT)
 
     assert proxy.hassette.api.get_states_raw.await_count == 1
     assert proxy.has_initial_state_capability() is False
@@ -215,6 +215,7 @@ async def test_new_generation_is_not_lost_before_active_sync_is_initialized() ->
     task1 = asyncio.create_task(proxy.on_websocket_connected(1))
     await asyncio.wait_for(begin_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
+    # The commit checks the connected generation, so this also makes the generation-1 result get dropped.
     ws_mock(proxy).get_connected_generation.return_value = 2
     task2 = asyncio.create_task(proxy.on_websocket_connected(2))
     release_begin.set()
