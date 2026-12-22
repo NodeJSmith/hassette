@@ -13,6 +13,18 @@ from hassette.config.config import HassetteConfig
 from hassette.testing.config import TEST_TOKEN
 
 
+class EnvOnlyConfig(HassetteConfig):
+    """Config read from init kwargs and environment variables only: no CLI args, TOML or .env."""
+
+    model_config = HassetteConfig.model_config.copy() | {
+        "cli_parse_args": False,
+        "toml_file": None,
+        "env_file": None,
+    }
+
+    token: SecretStr = SecretStr(TEST_TOKEN)
+
+
 class TestHassetteConfigNested:
     """Integration tests: nested model fields accessible on HassetteConfig."""
 
@@ -129,16 +141,7 @@ class TestEnvVarPartialUpdate:
         """HASSETTE__DATABASE__RETENTION_DAYS=60 sets only retention_days."""
         monkeypatch.setenv("HASSETTE__DATABASE__RETENTION_DAYS", "60")
 
-        class EnvDatabaseConfig(HassetteConfig):
-            model_config = HassetteConfig.model_config.copy() | {
-                "cli_parse_args": False,
-                "toml_file": None,
-                "env_file": None,
-            }
-
-            token: SecretStr = SecretStr(TEST_TOKEN)
-
-        config = EnvDatabaseConfig()
+        config = EnvOnlyConfig()
         assert config.database.retention_days == 60
         # Other database defaults are preserved
         assert config.database.max_size_mb == 500
@@ -148,32 +151,14 @@ class TestEnvVarPartialUpdate:
         """HASSETTE__LOGGING__LOG_LEVEL=DEBUG sets only logging.log_level."""
         monkeypatch.setenv("HASSETTE__LOGGING__LOG_LEVEL", "DEBUG")
 
-        class EnvLoggingConfig(HassetteConfig):
-            model_config = HassetteConfig.model_config.copy() | {
-                "cli_parse_args": False,
-                "toml_file": None,
-                "env_file": None,
-            }
-
-            token: SecretStr = SecretStr(TEST_TOKEN)
-
-        config = EnvLoggingConfig()
+        config = EnvOnlyConfig()
         assert config.logging.log_level == "DEBUG"
 
     def test_env_var_cli_server_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """HASSETTE__CLI__SERVER_URL=https://example.com sets only cli.server_url."""
         monkeypatch.setenv("HASSETTE__CLI__SERVER_URL", "https://example.com")
 
-        class EnvCliServerUrlConfig(HassetteConfig):
-            model_config = HassetteConfig.model_config.copy() | {
-                "cli_parse_args": False,
-                "toml_file": None,
-                "env_file": None,
-            }
-
-            token: SecretStr = SecretStr(TEST_TOKEN)
-
-        config = EnvCliServerUrlConfig()
+        config = EnvOnlyConfig()
         assert config.cli.server_url == "https://example.com"
         # Other cli defaults are preserved
         assert config.cli.verify_ssl is True
@@ -182,16 +167,7 @@ class TestEnvVarPartialUpdate:
         """HASSETTE__CLI__VERIFY_SSL=false sets only cli.verify_ssl."""
         monkeypatch.setenv("HASSETTE__CLI__VERIFY_SSL", "false")
 
-        class EnvCliVerifySslConfig(HassetteConfig):
-            model_config = HassetteConfig.model_config.copy() | {
-                "cli_parse_args": False,
-                "toml_file": None,
-                "env_file": None,
-            }
-
-            token: SecretStr = SecretStr(TEST_TOKEN)
-
-        config = EnvCliVerifySslConfig()
+        config = EnvOnlyConfig()
         assert config.cli.verify_ssl is False
         # Other cli defaults are preserved
         assert config.cli.server_url is None
@@ -202,18 +178,8 @@ class TestCrossModelValidation:
 
     def test_log_retention_exceeds_db_retention_raises(self):
         """log_retention_days > retention_days raises ValidationError referencing both paths."""
-
-        class ValidationConfig(HassetteConfig):
-            model_config = HassetteConfig.model_config.copy() | {
-                "cli_parse_args": False,
-                "toml_file": None,
-                "env_file": None,
-            }
-
-            token: SecretStr = SecretStr(TEST_TOKEN)
-
         with pytest.raises((ValidationError, ValueError)) as exc_info:
-            ValidationConfig(
+            EnvOnlyConfig(
                 database={"retention_days": 3, "framework_retention_days": 1},  # pyright: ignore[reportArgumentType]
                 logging={"log_retention_days": 5},  # pyright: ignore[reportArgumentType]
             )

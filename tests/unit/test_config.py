@@ -35,6 +35,21 @@ def cleanup_env(*keys: str) -> None:
         os.environ.pop(key, None)
 
 
+def make_env_file_config_class(*env_files: Path) -> type[HassetteConfig]:
+    """Build a config class whose only file source is ``env_files``: no CLI args, no TOML."""
+
+    class EnvFileConfig(HassetteConfig):
+        model_config = HassetteConfig.model_config.copy() | {
+            "cli_parse_args": False,
+            "env_file": list(env_files),
+            "toml_file": [],
+        }
+
+        token: SecretStr = SecretStr(TEST_TOKEN)
+
+    return EnvFileConfig
+
+
 def test_overrides_are_used(env_file_path: Path, test_config: HassetteConfig) -> None:
     """Configuration values honour overrides from the test TOML and .env."""
     test_config.reload()
@@ -72,16 +87,7 @@ def test_env_files_can_be_configured_as_multiple_files(monkeypatch, tmp_path):
     monkeypatch.delenv("HASSETTE_TEST_ENV_ONE", raising=False)
     monkeypatch.delenv("HASSETTE_TEST_ENV_TWO", raising=False)
 
-    class MultiEnvConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env1, env2],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-
-    config = MultiEnvConfig()
+    config = make_env_file_config_class(env1, env2)()
     assert config.env_files == {env1.resolve(), env2.resolve()}
 
 
@@ -92,17 +98,7 @@ def test_env_file_contributes_to_settings_without_mutating_os_environ(monkeypatc
 
     monkeypatch.delenv("HASSETTE__LOGGING__LOG_LEVEL", raising=False)
 
-    class DotenvOnlyConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env_file],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-        import_dot_env_files: bool = False
-
-    config = DotenvOnlyConfig()
+    config = make_env_file_config_class(env_file)(import_dot_env_files=False)
 
     assert config.logging.log_level == "DEBUG"
     assert os.getenv("HASSETTE__LOGGING__LOG_LEVEL") is None
@@ -114,16 +110,7 @@ async def test_import_dot_env_files_true_loads_vars_into_os_environ(monkeypatch,
     env_file.write_text("HASSETTE_TEST_IMPORTED=from_dotenv\n", encoding="utf-8")
     monkeypatch.delenv("HASSETTE_TEST_IMPORTED", raising=False)
 
-    class ImportingConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env_file],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-
-    config = ImportingConfig(import_dot_env_files=True)
+    config = make_env_file_config_class(env_file)(import_dot_env_files=True)
     run_hassette_startup_tasks(config)
     assert os.getenv("HASSETTE_TEST_IMPORTED") == "from_dotenv"
     cleanup_env("HASSETTE_TEST_IMPORTED")
@@ -135,16 +122,7 @@ async def test_import_dot_env_files_false_does_not_touch_os_environ(monkeypatch,
     env_file.write_text("HASSETTE_TEST_IMPORTED=from_dotenv\n", encoding="utf-8")
     monkeypatch.delenv("HASSETTE_TEST_IMPORTED", raising=False)
 
-    class NonImportingConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env_file],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-
-    config = NonImportingConfig(import_dot_env_files=False)
+    config = make_env_file_config_class(env_file)(import_dot_env_files=False)
     run_hassette_startup_tasks(config)
     assert os.getenv("HASSETTE_TEST_IMPORTED") is None
     cleanup_env("HASSETTE_TEST_IMPORTED")
@@ -157,16 +135,7 @@ async def test_import_dot_env_files_does_not_override_existing_environ(monkeypat
 
     monkeypatch.setenv("HASSETTE_TEST_EXISTING", "preexisting")
 
-    class NonOverridingConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env_file],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-
-    config = NonOverridingConfig(import_dot_env_files=True)
+    config = make_env_file_config_class(env_file)(import_dot_env_files=True)
     run_hassette_startup_tasks(config)
     assert os.getenv("HASSETTE_TEST_EXISTING") == "preexisting"
     cleanup_env("HASSETTE_TEST_EXISTING")
@@ -182,16 +151,7 @@ async def test_multiple_env_files_import_non_conflicting_keys(monkeypatch, tmp_p
     monkeypatch.delenv("HASSETTE_TEST_MULTI_ONE", raising=False)
     monkeypatch.delenv("HASSETTE_TEST_MULTI_TWO", raising=False)
 
-    class MultiImportConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env1, env2],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-
-    config = MultiImportConfig(import_dot_env_files=True)
+    config = make_env_file_config_class(env1, env2)(import_dot_env_files=True)
     run_hassette_startup_tasks(config)
     assert os.getenv("HASSETTE_TEST_MULTI_ONE") == "1"
     assert os.getenv("HASSETTE_TEST_MULTI_TWO") == "2"
@@ -214,16 +174,7 @@ async def test_multiple_env_files_conflicting_key_is_effectively_order_dependent
 
     monkeypatch.delenv("HASSETTE_TEST_CONFLICT", raising=False)
 
-    class MultiConflictConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env1, env2],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-
-    config = MultiConflictConfig(import_dot_env_files=True)
+    config = make_env_file_config_class(env1, env2)(import_dot_env_files=True)
     run_hassette_startup_tasks(config)
 
     assert os.getenv("HASSETTE_TEST_CONFLICT") in {"one", "two"}
@@ -242,16 +193,7 @@ def test_spec_env_files_preserves_declared_order(tmp_path):
     env1.write_text("A=1\n", encoding="utf-8")
     env2.write_text("B=2\n", encoding="utf-8")
 
-    class OrderedEnvConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env1, env2],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-
-    config = OrderedEnvConfig()
+    config = make_env_file_config_class(env1, env2)()
     assert isinstance(config.env_files, (list, tuple))
 
 
@@ -274,16 +216,7 @@ async def test_spec_last_env_file_wins_on_conflicts(monkeypatch, tmp_path):
 
     monkeypatch.delenv("HASSETTE_TEST_CONFLICT_SPEC", raising=False)
 
-    class MultiConflictSpecConfig(HassetteConfig):
-        model_config = HassetteConfig.model_config.copy() | {
-            "cli_parse_args": False,
-            "env_file": [env1, env2],
-            "toml_file": [],
-        }
-
-        token: SecretStr = SecretStr(TEST_TOKEN)
-
-    config = MultiConflictSpecConfig(import_dot_env_files=True)
+    config = make_env_file_config_class(env1, env2)(import_dot_env_files=True)
 
     # Spec requires ordered env_files.
     assert isinstance(config.env_files, (list, tuple))

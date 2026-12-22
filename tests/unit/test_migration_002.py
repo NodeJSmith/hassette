@@ -9,40 +9,25 @@ from pathlib import Path
 
 import pytest
 
-from hassette.core.migration_runner import run_migrations
-from tests.support.sql import sqlite_conn
+from tests.support.sql import insert_job_row, sqlite_conn, table_columns
 
 
 class TestScheduledJobsSchema:
-    def test_migration_creates_trigger_columns(self, tmp_path: Path) -> None:
+    def test_migration_creates_trigger_columns(self, migrated_db_path: Path) -> None:
         """001.sql includes trigger_label and trigger_detail columns in scheduled_jobs."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            cursor = conn.execute("PRAGMA table_info(scheduled_jobs)")
-            columns = {row[1] for row in cursor.fetchall()}
+        with sqlite_conn(migrated_db_path) as conn:
+            columns = table_columns(conn, "scheduled_jobs")
             assert "trigger_label" in columns, "trigger_label column missing from scheduled_jobs"
             assert "trigger_detail" in columns, "trigger_detail column missing from scheduled_jobs"
 
-    def test_insert_with_known_trigger_type_succeeds(self, tmp_path: Path) -> None:
+    def test_insert_with_known_trigger_type_succeeds(self, migrated_db_path: Path) -> None:
         """INSERT with a known trigger_type value must succeed."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            conn.execute(
-                """
-                INSERT INTO scheduled_jobs (
-                    app_key, job_name, handler_method,
-                    trigger_type, trigger_label,
-                    args_json, kwargs_json, source_location, source_tier, schedule_status
-                ) VALUES (
-                    'my_app', 'my_job', 'my_app.MyApp.my_handler',
-                    'once', 'once',
-                    '[]', '{}', 'app.py:10', 'app', 'scheduled'
-                )
-                """
+        with sqlite_conn(migrated_db_path) as conn:
+            insert_job_row(
+                conn,
+                handler_method="my_app.MyApp.my_handler",
+                trigger_type="once",
+                trigger_label="once",
             )
             conn.commit()
 
@@ -52,43 +37,20 @@ class TestScheduledJobsSchema:
             assert row[0] == "once"
             assert row[1] is None
 
-    def test_rejects_unknown_trigger_type(self, tmp_path: Path) -> None:
+    def test_rejects_unknown_trigger_type(self, migrated_db_path: Path) -> None:
         """CHECK constraint on trigger_type rejects unknown values."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn, pytest.raises(sqlite3.IntegrityError):
-            conn.execute(
-                """
-                INSERT INTO scheduled_jobs (
-                    app_key, job_name, handler_method,
-                    trigger_type, trigger_label,
-                    args_json, kwargs_json, source_location, source_tier, schedule_status
-                ) VALUES (
-                    'my_app', 'bad_job', 'my_app.MyApp.my_handler',
-                    'unknown_type', '',
-                    '[]', '{}', 'app.py:10', 'app', 'scheduled'
-                )
-                """
+        with sqlite_conn(migrated_db_path) as conn, pytest.raises(sqlite3.IntegrityError):
+            insert_job_row(
+                conn,
+                handler_method="my_app.MyApp.my_handler",
+                trigger_type="unknown_type",
+                trigger_label="",
             )
 
-    def test_trigger_label_defaults_to_empty_string(self, tmp_path: Path) -> None:
+    def test_trigger_label_defaults_to_empty_string(self, migrated_db_path: Path) -> None:
         """trigger_label defaults to empty string when not supplied explicitly."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            conn.execute(
-                """
-                INSERT INTO scheduled_jobs (
-                    app_key, job_name, handler_method,
-                    args_json, kwargs_json, source_location, source_tier, schedule_status
-                ) VALUES (
-                    'my_app', 'default_job', 'my_app.MyApp.my_handler',
-                    '[]', '{}', 'app.py:20', 'app', 'scheduled'
-                )
-                """
-            )
+        with sqlite_conn(migrated_db_path) as conn:
+            insert_job_row(conn, job_name="default_job", handler_method="my_app.MyApp.my_handler")
             conn.commit()
 
             cursor = conn.execute("SELECT trigger_label FROM scheduled_jobs WHERE job_name = 'default_job'")

@@ -9,6 +9,29 @@ from tests.support.factories import TEST_SOURCE_LOCATION
 from tests.support.web_job_helpers import TEST_EPOCH_B
 
 
+def job_summary_data(job_id: int, **overrides: object) -> dict[str, object]:
+    """Raw ``JobSummary`` input for an interval job that has never run; keywords replace or add fields."""
+    return {
+        "job_id": job_id,
+        "app_key": "test_app",
+        "instance_name": "instance_0",
+        "job_name": "my_job",
+        "handler_method": "run_job",
+        "trigger_type": "interval",
+        "args_json": "[]",
+        "kwargs_json": "{}",
+        "schedule_status": "scheduled",
+        "source_location": TEST_SOURCE_LOCATION,
+        "registration_source": None,
+        "total_executions": 0,
+        "successful": 0,
+        "failed": 0,
+        "last_executed_at": None,
+        "total_duration_ms": 0.0,
+        "avg_duration_ms": 0.0,
+    } | overrides
+
+
 class TestAppHealthSummary:
     def test_app_health_summary_from_dict(self) -> None:
         data = {
@@ -194,25 +217,16 @@ class TestExecution:
 
 class TestJobSummary:
     def test_job_summary_from_dict(self) -> None:
-        data = {
-            "job_id": 5,
-            "app_key": "test_app",
-            "instance_name": "instance_0",
-            "job_name": "my_job",
-            "handler_method": "run_job",
-            "trigger_type": "interval",
-            "args_json": "[]",
-            "kwargs_json": "{}",
-            "schedule_status": "scheduled",
-            "source_location": "app.py:55",
-            "registration_source": None,
-            "total_executions": 3,
-            "successful": 2,
-            "failed": 1,
-            "last_executed_at": TEST_EPOCH_B,
-            "total_duration_ms": 75.0,
-            "avg_duration_ms": 25.0,
-        }
+        data = job_summary_data(
+            5,
+            source_location="app.py:55",
+            total_executions=3,
+            successful=2,
+            failed=1,
+            last_executed_at=TEST_EPOCH_B,
+            total_duration_ms=75.0,
+            avg_duration_ms=25.0,
+        )
         model = JobSummary.model_validate(data)
         assert model.job_id == 5
         assert model.total_executions == 3
@@ -220,25 +234,7 @@ class TestJobSummary:
 
     def test_job_summary_mode_default(self) -> None:
         """Mode defaults to 'single' when not supplied."""
-        data = {
-            "job_id": 6,
-            "app_key": "test_app",
-            "instance_name": "instance_0",
-            "job_name": "my_job",
-            "handler_method": "run_job",
-            "trigger_type": "custom",
-            "args_json": "[]",
-            "kwargs_json": "{}",
-            "schedule_status": "scheduled",
-            "source_location": TEST_SOURCE_LOCATION,
-            "registration_source": None,
-            "total_executions": 0,
-            "successful": 0,
-            "failed": 0,
-            "last_executed_at": None,
-            "total_duration_ms": 0.0,
-            "avg_duration_ms": 0.0,
-        }
+        data = job_summary_data(6, trigger_type="custom")
         model = JobSummary.model_validate(data)
         assert model.mode == DEFAULT_OVERLAP_MODE
         assert model.suppressed_count == 0
@@ -246,28 +242,18 @@ class TestJobSummary:
 
     def test_job_summary_mode_explicit_values(self) -> None:
         """mode, suppressed_count, dropped_count round-trip correctly."""
-        data = {
-            "job_id": 7,
-            "app_key": "test_app",
-            "instance_name": "instance_0",
-            "job_name": "my_job",
-            "handler_method": "run_job",
-            "trigger_type": "interval",
-            "args_json": "[]",
-            "kwargs_json": "{}",
-            "schedule_status": "scheduled",
-            "source_location": TEST_SOURCE_LOCATION,
-            "registration_source": None,
-            "total_executions": 10,
-            "successful": 8,
-            "failed": 2,
-            "last_executed_at": TEST_EPOCH_B,
-            "total_duration_ms": 100.0,
-            "avg_duration_ms": 10.0,
-            "mode": "queued",
-            "suppressed_count": 3,
-            "dropped_count": 1,
-        }
+        data = job_summary_data(
+            7,
+            total_executions=10,
+            successful=8,
+            failed=2,
+            last_executed_at=TEST_EPOCH_B,
+            total_duration_ms=100.0,
+            avg_duration_ms=10.0,
+            mode="queued",
+            suppressed_count=3,
+            dropped_count=1,
+        )
         model = JobSummary.model_validate(data)
         assert model.mode == "queued"
         assert model.suppressed_count == 3
@@ -280,55 +266,25 @@ class TestJobSummary:
 
     def test_job_summary_predicate_description_fields(self) -> None:
         """predicate_description and human_description round-trip correctly."""
-        data = {
-            "job_id": 8,
-            "app_key": "test_app",
-            "instance_name": "instance_0",
-            "job_name": "my_job",
-            "handler_method": "run_job",
-            "trigger_type": "interval",
-            "args_json": "[]",
-            "kwargs_json": "{}",
-            "schedule_status": "scheduled",
-            "source_location": TEST_SOURCE_LOCATION,
-            "registration_source": None,
-            "total_executions": 0,
-            "successful": 0,
-            "failed": 0,
-            "last_executed_at": None,
-            "total_duration_ms": 0.0,
-            "avg_duration_ms": 0.0,
-            "predicate_description": "<function is_home at 0x...>",
-            "human_description": "is_home",
-        }
+        data = job_summary_data(8, predicate_description="<function is_home at 0x...>", human_description="is_home")
         model = JobSummary.model_validate(data)
         assert model.predicate_description == "<function is_home at 0x...>"
         assert model.human_description == "is_home"
 
     def test_job_summary_invariant_with_skipped(self) -> None:
         """Successful + failed + cancelled + timed_out + skipped == total_executions when skipped > 0."""
-        data = {
-            "job_id": 9,
-            "app_key": "test_app",
-            "instance_name": "instance_0",
-            "job_name": "my_job",
-            "handler_method": "run_job",
-            "trigger_type": "interval",
-            "args_json": "[]",
-            "kwargs_json": "{}",
-            "schedule_status": "scheduled",
-            "source_location": TEST_SOURCE_LOCATION,
-            "registration_source": None,
-            "total_executions": 10,
-            "successful": 5,
-            "failed": 1,
-            "cancelled": 1,
-            "timed_out": 1,
-            "skipped": 2,
-            "last_executed_at": TEST_EPOCH_B,
-            "total_duration_ms": 100.0,
-            "avg_duration_ms": 20.0,
-        }
+        data = job_summary_data(
+            9,
+            total_executions=10,
+            successful=5,
+            failed=1,
+            cancelled=1,
+            timed_out=1,
+            skipped=2,
+            last_executed_at=TEST_EPOCH_B,
+            total_duration_ms=100.0,
+            avg_duration_ms=20.0,
+        )
         model = JobSummary.model_validate(data)
         assert model.successful + model.failed + model.cancelled + model.timed_out + model.skipped == 10
         assert model.total_executions == 10
