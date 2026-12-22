@@ -58,7 +58,8 @@ Each value is written with the same `set` the app uses, under the app's default 
 ## Simulating Events
 
 Every `simulate_*` method sends an event through the bus and waits for all
-triggered handlers to complete before returning.
+triggered handlers to complete before returning. When a handler fails, the wait
+includes its error handler.
 
 !!! warning "Forgetting `await` fires nothing"
     Every `simulate_*` method is a coroutine. A call without `await` publishes
@@ -189,6 +190,13 @@ without a live instance:
 All drain triggered handlers before returning, like the other `simulate_*`
 methods.
 
+The app under test also receives its own real status events, as in production.
+Its `RUNNING` event fires during startup, before the `async with` body runs, so
+a test that then calls `simulate_app_running()` sees the handler run twice. Its
+`STOPPING` event fires as the block exits, and the app's shutdown doesn't wait
+for that handler: it may finish, be cancelled, or never start.
+`simulate_app_stopping()` runs the handler to completion, so use it to test one.
+
 ### Declared Buttons, Switches and Sensors
 
 `simulate_button_press(key)` and `simulate_switch_toggle(key, on)` press and
@@ -292,10 +300,11 @@ harness context, such as seeded attributes and the app's own key.
 
 An app's [task bucket](../core-concepts/apps/task-bucket.md) is the tracker
 that owns every background task the app spawns.
-`drain_task_bucket(timeout=2.0)` waits for the bus dispatch queue and the
-app's task bucket to go quiescent without firing an event. Call it after
-[`advance_time()`](time-control.md) when the jobs it fires emit bus events —
-advancing waits for the jobs, not for the handlers they trigger.
+`drain_task_bucket(timeout=2.0)` waits for the bus dispatch queue, running
+error handlers and the app's task bucket to go quiescent without firing an
+event. Call it after [`advance_time()`](time-control.md) when the jobs it fires
+emit bus events. Advancing waits for the jobs and their error handlers, not for
+the bus handlers they trigger.
 
 ```python
 --8<-- "pages/testing/snippets/testing_drain_task_bucket.py"
@@ -318,12 +327,12 @@ parameter overrides this per call.
 --8<-- "pages/testing/snippets/testing_simulate_timeout.py"
 ```
 
-The drain mechanism waits until both the bus dispatch queue and the app's task
-bucket are quiescent.
+The drain mechanism waits until the bus dispatch queue, running error handlers
+and the app's task bucket are all quiescent.
 
 | Exception | Meaning |
 |---|---|
-| `DrainTimeout` | Handlers did not finish within the deadline |
+| `DrainTimeout` | Handlers, error handlers or app tasks did not finish within the deadline. The message names the tasks still running. |
 | `DrainFailure` | Base class for drain failures |
 
 When tasks include debounce handlers, the `timeout=` value should exceed the
@@ -344,6 +353,15 @@ When the `async with` block exits cleanly, the harness raises the first collecte
     A failed task that your app or test still references, such as `self._task = asyncio.create_task(...)`, isn't raised at exit. Python reports a task's exception only when the last reference to the task goes away. The harness keeps the app alive while it reads the failures, and the app keeps your task alive, so the task is never garbage-collected before the check. The same goes for a failed task caught in a reference cycle (for example, one whose exception's traceback holds a local variable that refers back to the task): only Python's cyclic garbage collector frees it, and the harness doesn't force a collection at exit, so avoid keeping a reference to the task in its own coroutine's locals. `asyncio.wait()` doesn't retrieve the exception either. `await` the task, or collect it with `asyncio.gather(..., return_exceptions=True)` and assert on the result. Either way the failure counts as handled, so the harness doesn't also raise it. [Task Failures](../core-concepts/apps/task-bucket.md#task-failures) has the rules for which failures count.
 
 `simulate_*` calls don't raise a handler's failure. The failure surfaces when the block exits, so assertions after a `simulate_*` call still run.
+
+### Timeouts and failures
+
+Handler, job and error-handler timeouts apply in tests as they do in production:
+
+- **A handler or job that exceeds its `timeout=`** is cancelled, and its error handler runs with a `TimeoutError`. Production doesn't treat that as a failure, so the test doesn't fail. Assert on the work the handler should have done, or on what the error handler did.
+- **An error handler that exceeds `lifecycle.error_handler_timeout_seconds`** (5 seconds by default) is cancelled and reported as the app's failure, so the test fails.
+
+These timeouts run on real time. [`advance_time()`](time-control.md) moves the virtual clock and never triggers one. Give the handler under test a short `timeout=`, such as `0.05`, to reach the timeout quickly.
 
 ### Testing an expected failure
 
@@ -508,9 +526,9 @@ failed during startup`), and pytest prints it under the traceback. The harness
 still tears down before the exception reaches your test.
 
 An `on_initialize()` that never returns ends in a plain `TimeoutError` after
-`WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`). This is distinct
-from `DrainTimeout`, which surfaces only from `simulate_*` methods and
-`drain_task_bucket()`.
+`WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`), with a note naming
+the app and the limit. This is distinct from `DrainTimeout`, which surfaces only
+from `simulate_*` methods and `drain_task_bucket()`.
 
 ```python
 --8<-- "pages/testing/snippets/testing_startup_failure.py"
@@ -526,6 +544,17 @@ A required service whose `serve()` fails before the service is ready never becom
 ready, so harness entry times out with a plain `TimeoutError` after
 `WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`). The `TimeoutError`
 doesn't carry the cause: look in the log for the service's `serve()` failure.
+
+## How the Harness Differs from Production
+
+The harness starts, runs and stops an app with the same code Hassette runs in production. These differences remain:
+
+- **Home Assistant and time.** The app's API writes go to the `RecordingApi`, and its clock moves only when the test moves it.
+- **Startup limit.** `on_initialize()` gets `WAIT_FOR_READY_TIMEOUT_SECONDS` instead of `lifecycle.app_startup_timeout_seconds`, so a hung test fails quickly.
+- **Startup handlers.** Entry waits up to 2 seconds for handlers of the app's own `RUNNING` event, so the first line of a test doesn't race them. A handler still running after that logs a warning, and the test continues.
+- **`pytest.fail()`.** A handler, job or error handler that calls `pytest.fail()` fails the test. Production has no handling for such an exception, since only test code raises one.
+- **Nothing is saved.** Execution records, listener and job rows, and declared entities stay out of the database. Rows left by an earlier run aren't cleaned up either.
+- **Log context.** During `on_initialize()`, lines from loggers other than the app's own, such as a library's, don't carry the app's key and instance name. Lines from `self.logger` do.
 
 ## Harness Constructor and Properties
 

@@ -1,7 +1,7 @@
 """Unit tests for BusService._record_predicate_failure and dispatch predicate-error isolation."""
 
 import time
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from hassette_wire import ExecutionStatus
@@ -31,7 +31,6 @@ def make_bus_service() -> tuple[BusService, MagicMock]:
 
     executor = MagicMock()
     executor.enqueue_record = MagicMock()
-    executor.invoke_error_handler = MagicMock()
 
     bs = object.__new__(BusService)
     bs.hassette = hassette
@@ -112,7 +111,7 @@ class TestRecordPredicateFailure:
         assert record.session_id is None
 
     def test_invokes_per_listener_error_handler(self) -> None:
-        bs, _executor = make_bus_service()
+        bs, executor = make_bus_service()
 
         async def on_error(ctx: BusErrorContext) -> None:
             pass
@@ -123,11 +122,13 @@ class TestRecordPredicateFailure:
         bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
 
         # Spawned in the listener's owner's bucket, not the service's (spec 170 D2).
-        cast("MagicMock", listener.invoker.task_bucket).spawn.assert_called_once()
-        cast("MagicMock", bs.task_bucket).spawn.assert_not_called()
+        executor.spawn_error_handler.assert_called_once()
+        handler, _ctx, owner_bucket = executor.spawn_error_handler.call_args.args
+        assert handler is on_error
+        assert owner_bucket is listener.invoker.task_bucket
 
     def test_invokes_app_level_error_handler_as_fallback(self) -> None:
-        bs, _executor = make_bus_service()
+        bs, executor = make_bus_service()
 
         async def app_handler(ctx: BusErrorContext) -> None:
             pass
@@ -138,18 +139,19 @@ class TestRecordPredicateFailure:
         bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
 
         # Spawned in the listener's owner's bucket, not the service's (spec 170 D2).
-        cast("MagicMock", listener.invoker.task_bucket).spawn.assert_called_once()
-        cast("MagicMock", bs.task_bucket).spawn.assert_not_called()
+        executor.spawn_error_handler.assert_called_once()
+        handler, _ctx, owner_bucket = executor.spawn_error_handler.call_args.args
+        assert handler is app_handler
+        assert owner_bucket is listener.invoker.task_bucket
 
     def test_no_error_handler_skips_spawn(self) -> None:
-        bs, _executor = make_bus_service()
+        bs, executor = make_bus_service()
         listener = make_listener_with_error_handler()
         event = make_hassette_event(topic="test.pred")
 
         bs._record_predicate_failure(listener, "test.pred", event, ValueError("x"), time.time(), is_synthetic=False)
 
-        cast("MagicMock", listener.invoker.task_bucket).spawn.assert_not_called()
-        cast("MagicMock", bs.task_bucket).spawn.assert_not_called()
+        executor.spawn_error_handler.assert_not_called()
 
 
 class TestDispatchPredicateRecordingIsolation:

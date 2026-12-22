@@ -286,10 +286,10 @@ class HassetteHarness:
     async def wait_for_scheduler_settled(self) -> None:
         """Wait until the scheduler has no runnable work at the clock's current time.
 
-        Settled means both at once: no job on the heap is due at or before now, and the scheduler's bucket has
-        no pending work besides ``serve()`` and its sleep. Re-checked after each yield, so chained work (a job
-        that schedules ``run_in(0)``, a repeating job re-enqueuing itself) is waited for too. Relies on the
-        invariant stated in ``SchedulerService.serve``.
+        Settled means all at once: no job on the heap is due at or before now, the scheduler's bucket has no
+        pending work besides ``serve()`` and its sleep, and no error handler is still running. Re-checked after
+        each yield, so chained work (a job that schedules ``run_in(0)``, a repeating job re-enqueuing itself) is
+        waited for too. Relies on the invariant stated in ``SchedulerService.serve``.
 
         There is no timeout: if ``serve()`` has died with a job still due, this never returns, and the test's own
         timeout is what ends it.
@@ -298,7 +298,7 @@ class HassetteHarness:
         while True:
             # Yield first so a kick()'s cancellation reaches serve() and it re-reads the heap before the check.
             await asyncio.sleep(0)
-            if pending := service.pending_work():
+            if pending := [*service.pending_work(), *self.mock_executor.pending_error_handlers()]:
                 await asyncio.wait(pending)
                 continue
             if not service.has_due_job(self.clock.now()):

@@ -232,3 +232,8 @@ Where things live:
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+
+- The three execution overrides (`execute`, `invoke_error_handler`, `spawn_error_handler`) live in `HarnessExecution`, a base class of `HarnessCommandExecutor` in the same file: one class can't declare a name as both a method and the mock that replaces it, and pyright rejects it.
+- `wait_for_scheduler_settled` re-checks error handlers and due jobs, but doesn't wait for the bus handlers of an event an error handler sends, or for tasks it starts. `drain_task_bucket` does. `advance_time` already leaves a job's bus handlers to the drain, and the drain's contract is #1346's.
+- An app stopped while it is still starting leaves no error in the registry, so harness entry raises a `RuntimeError` with the start's recorded outcome instead of handing over an app that isn't running.
+- The hang test shortens `AppLifecycleService.startup_timeout` directly, since the config field takes whole seconds.

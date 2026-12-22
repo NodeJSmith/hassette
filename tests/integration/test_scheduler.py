@@ -630,7 +630,8 @@ async def test_job_without_predicate_executes_unconditionally(running_harness: H
     await scheduler_service.dispatch_and_log(job)
 
     await asyncio.wait_for(job_ran.wait(), timeout=1)
-    executor.enqueue_record.assert_not_called()
+    executor.enqueue_record.assert_called_once()
+    assert executor.enqueue_record.call_args.args[0].status is ExecutionStatus.SUCCESS
 
 
 async def test_manual_submission_does_not_consume_pending_one_shot(

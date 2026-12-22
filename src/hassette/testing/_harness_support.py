@@ -1,20 +1,13 @@
-"""Timeouts, wait helpers, and teardown/dispatch helpers used by the test harness."""
+"""Timeouts, wait helpers, and teardown helpers used by the test harness."""
 
 import asyncio
 import contextlib
-import inspect
 import typing
-from collections.abc import Awaitable, Callable, Generator
-from typing import Any, Protocol
+from collections.abc import Callable, Generator
+from typing import Any
 
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 from hassette.utils.func_utils import is_async_callable
-
-
-class ReportFailureFn(Protocol):
-    """``Hassette.report_failure`` with the owner already bound."""
-
-    def __call__(self, exc: BaseException, *, note: str | None = None) -> None: ...
 
 
 # Do not use raw floats in harness code — reference these constants instead so
@@ -92,42 +85,6 @@ def add_note(exc: BaseException, note: str) -> None:
     """``exc.add_note(note)``, skipped for an exception that can't take one (frozen or slotted)."""
     with contextlib.suppress(Exception):
         exc.add_note(note)
-
-
-async def harness_dispatch(
-    invoke_fn: Callable[[], Awaitable[None]],
-    error_handler: Callable[..., Any] | None,
-    make_error_context: Callable[[Exception], Any],
-    report: ReportFailureFn,
-) -> None:
-    """Shared dispatch logic for bus and scheduler harness stubs.
-
-    Absorbs a handler failure the way production's ``CommandExecutor`` does: ``report`` it (the stubs bind
-    ``Hassette.report_failure`` with the handler's owner), then run the error handler inline, reporting its
-    own failure too. The harness does NOT test timeout enforcement, task spawn isolation, or the failure
-    counter; integration tests cover those via the real CommandExecutor.
-
-    Every ``BaseException`` except cancellation, ``KeyboardInterrupt`` and ``SystemExit`` is reported, so
-    ``pytest.fail()`` inside a handler fails the test at harness exit. The error handler runs only for an
-    ``Exception``, as in production.
-    """
-    try:
-        await invoke_fn()
-    except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
-        raise
-    except BaseException as exc:
-        # Reported, not raised: the harness raises it when the block exits. Raising it at the simulate_* call
-        # instead is #1329.
-        report(exc)
-        if error_handler is None or not isinstance(exc, Exception):
-            return
-        ctx = make_error_context(exc)
-        try:
-            result = error_handler(ctx)
-            if inspect.isawaitable(result):
-                await result
-        except Exception as handler_exc:
-            report(handler_exc, note="raised by an error handler")
 
 
 async def wait_tasks(tasks: "list[asyncio.Task[Any]]", deadline: float) -> bool:

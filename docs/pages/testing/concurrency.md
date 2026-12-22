@@ -6,7 +6,7 @@ Each harness keeps its own app manifest and its own virtual clock. This page cov
 
 `DrainFailure` catches any drain-related failure from a `simulate_*` call that does not settle cleanly. Its concrete subclass, `DrainTimeout`, marks a drain that ran out of time. The drain only waits; a handler's own exception is raised when the harness block exits ([Failures at Exit](harness.md#failures-at-exit)).
 
-`DrainTimeout` fires when the drain does not reach quiescence within the deadline. The exception message includes pending task names and a debounce hint when applicable.
+`DrainTimeout` fires when the drain does not reach quiescence within the deadline. The exception message includes the names of pending tasks and running error handlers, and a debounce hint when applicable.
 
 `DrainTimeout` does not inherit from `TimeoutError`. Test code catches `DrainTimeout` or `DrainFailure` around `simulate_*` calls, not `TimeoutError`.
 

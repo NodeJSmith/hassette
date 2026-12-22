@@ -9,7 +9,6 @@ from hassette_wire import ExecutionMode, ExecutionStatus, ScheduleStatus, Schedu
 from whenever import ZonedDateTime
 
 from hassette.commands import ExecuteJob
-from hassette.core.command_executor import spawn_error_handler
 from hassette.core.execution_record import ExecutionRecord
 from hassette.execution_mode import (
     describe_stall_threshold,
@@ -384,8 +383,8 @@ class SchedulerDispatchMixin:
                 args=job.args,
                 kwargs=dict(job.kwargs),
             )
-            spawn_error_handler(
-                self._executor, error_handler, ctx, self.job_bucket(job), name="scheduler:predicate_error_handler"
+            self._executor.spawn_error_handler(
+                error_handler, ctx, self.job_bucket(job), name="scheduler:predicate_error_handler"
             )
 
     def job_bucket(self, job: "Job") -> "TaskBucket":

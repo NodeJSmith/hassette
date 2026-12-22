@@ -38,7 +38,6 @@ from hassette.types.enums import ResourceRole
 
 if TYPE_CHECKING:
     from hassette.app.app import App
-    from hassette.core.bus_service import BusService
     from hassette.task_bucket import TaskBucket
     from hassette.testing._harness import HassetteHarness
 
@@ -51,6 +50,28 @@ SimulatedEventT = TypeVar("SimulatedEventT", bound=Event[Any])
 async def wait_bucket_tasks(bucket: "TaskBucket", deadline: float) -> bool:
     """Wait for the bucket's pending tasks until ``deadline``; return False if any is still pending."""
     return await wait_tasks(bucket.pending_tasks(), deadline)
+
+
+async def wait_handlers_idle(harness: "HassetteHarness", deadline: float) -> bool:
+    """Wait until every sent event's handlers, and the error handlers of failed callbacks, have finished.
+
+    Returns:
+        False if any is still running at ``deadline``. When it returns True, nothing has yielded since the check.
+    """
+    bus_service = harness.bus_service
+    while True:
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            return False
+        try:
+            await bus_service.await_dispatch_idle(timeout=remaining)
+        except TimeoutError:
+            return False
+        if not await wait_tasks(harness.mock_executor.pending_error_handlers(), deadline):
+            return False
+        # Re-checked together: an error handler can send an event whose handler fails in turn.
+        if bus_service.is_dispatch_idle and not harness.mock_executor.pending_error_handlers():
+            return True
 
 
 class SimulationMixin:
@@ -641,11 +662,11 @@ class SimulationMixin:
         return await self.simulate_call_service("homeassistant", "stop", timeout=timeout)
 
     async def drain_task_bucket(self, *, timeout: float = DEFAULT_SIMULATE_TIMEOUT) -> None:
-        """Wait until bus dispatch queue AND app task_bucket are jointly quiescent.
+        """Wait until bus dispatch, error handlers and the app's task_bucket are jointly quiescent.
 
-        Iterates: wait for bus dispatch idle, wait for task_bucket pending tasks, re-check.
-        Exits only when both are quiescent after a yield cycle. Covers arbitrary-depth
-        task chains (A→B→C).
+        Iterates: wait for bus dispatch and error handlers to go idle, wait for task_bucket pending tasks, re-check.
+        Exits only when all are quiescent at once. Covers arbitrary-depth task chains (A→B→C), including the events
+        an error handler sends and the tasks it starts with ``self.task_bucket``.
 
         The drain only waits. A handler or task failure doesn't raise here: the harness collects the app's
         failures for its whole life and raises them when the ``async with`` block exits.
@@ -654,15 +675,14 @@ class SimulationMixin:
             timeout: Maximum seconds to wait.
 
         Raises:
-            DrainTimeout: If the drain does not reach quiescence within ``timeout``.
+            DrainTimeout: If the drain does not reach quiescence within ``timeout``. It names the tasks and error
+                handlers still running.
 
         Note:
-            Only ``app.task_bucket`` is drained. Tasks spawned by Bus-owned callbacks
-            (including debounce and throttle handlers registered directly at the Bus
-            level, outside an App context) land in ``bus.task_bucket`` and are NOT
-            visible to this drain. For full-fidelity draining, route listeners
-            through App-level registration via ``self.bus.on_state_change`` inside
-            an App.
+            Besides handlers and error handlers, only ``app.task_bucket`` is drained. Tasks spawned by Bus-owned
+            callbacks (including debounce and throttle handlers registered directly at the Bus level, outside an
+            App context) land in ``bus.task_bucket`` and are NOT visible to this drain. For full-fidelity draining,
+            route listeners through App-level registration via ``self.bus.on_state_change`` inside an App.
         """
         self._validate_timeout(timeout)
         harness = self.require_harness()
@@ -675,19 +695,22 @@ class SimulationMixin:
         deadline = loop.time() + timeout
 
         while True:
-            # Step 1: wait for bus dispatch queue to clear.
-            await self._await_dispatch_idle_or_raise(deadline, timeout, bus_service, app)
+            # Step 1: wait for bus dispatch and the error handlers it spawned.
+            if not await wait_handlers_idle(harness, deadline):
+                self._raise_drain_timeout(timeout, harness, app)
 
             # Step 2: wait for any pending tasks in the app's task_bucket.
             if not await wait_bucket_tasks(app.task_bucket, deadline):
-                self._raise_drain_timeout(timeout, bus_service, app)
+                self._raise_drain_timeout(timeout, harness, app)
 
-            # Step 3: wait again for dispatch, which covers events the step-2 tasks sent
+            # Step 3: wait again for handlers, which covers events the step-2 tasks sent
             # (await_dispatch_idle counts each from send_event).
-            await self._await_dispatch_idle_or_raise(deadline, timeout, bus_service, app)
+            if not await wait_handlers_idle(harness, deadline):
+                self._raise_drain_timeout(timeout, harness, app)
 
-            # Step 4: exit condition — both sides quiescent.
-            if not app.task_bucket.pending_tasks() and bus_service.is_dispatch_idle:
+            # Step 4: exit condition: step 3 left the handlers idle with no yield since, so only the app's own
+            # tasks can be pending.
+            if not app.task_bucket.pending_tasks():
                 # Warn if bus-level tasks are still pending. These live in bus_service.task_bucket and
                 # are NOT drained by this method. They arise from listeners registered directly at the Bus
                 # level (outside an App), including debounce/throttle callbacks.
@@ -702,40 +725,29 @@ class SimulationMixin:
                     )
                 return
 
-    async def _await_dispatch_idle_or_raise(
-        self, deadline: float, timeout: float, bus_service: "BusService", app: "App | None"
-    ) -> None:
-        """Wait for bus dispatch to go idle before ``deadline``, raising the drain's own diagnostic if it doesn't."""
-        remaining = deadline - asyncio.get_running_loop().time()
-        if remaining <= 0:
-            self._raise_drain_timeout(timeout, bus_service, app)
-        try:
-            await bus_service.await_dispatch_idle(timeout=remaining)
-        except TimeoutError:
-            self._raise_drain_timeout(timeout, bus_service, app)
-
-    def _raise_drain_timeout(self, timeout: float, bus_service: "BusService", app: "App | None") -> typing.NoReturn:
+    def _raise_drain_timeout(self, timeout: float, harness: "HassetteHarness", app: "App") -> typing.NoReturn:
         """Raise a diagnostic DrainTimeout with pending task names and a debounce hint.
 
         Args:
             timeout: The drain timeout that elapsed.
-            bus_service: The BusService instance to query for dispatch state.
-            app: The app whose task_bucket to query (may be None).
+            harness: The harness to query for dispatch state and running error handlers.
+            app: The app whose task_bucket to query.
 
         Raises:
             DrainTimeout: Always.
         """
-        task_names: list[str] = []
-        if app is not None:
-            task_names = [t.get_name() for t in app.task_bucket.pending_tasks()]
+        task_names = [t.get_name() for t in app.task_bucket.pending_tasks()]
+        error_handler_names = [t.get_name() for t in harness.mock_executor.pending_error_handlers()]
 
         base = (
             f"AppTestHarness drain did not reach quiescence within {timeout}s "
-            f"(bus dispatch pending: {bus_service.dispatch_pending_count}, "
-            f"task_bucket pending: {len(task_names)})"
+            f"(bus dispatch pending: {harness.bus_service.dispatch_pending_count}, "
+            f"task_bucket pending: {len(task_names)}, error handlers running: {len(error_handler_names)})"
         )
         if task_names:
             base += f"; pending task names: {task_names}"
+        if error_handler_names:
+            base += f"; running error handlers: {error_handler_names}"
         if any("debounce" in n for n in task_names):
             base += (
                 " — if tasks include 'handler:debounce', your drain timeout may be shorter "
