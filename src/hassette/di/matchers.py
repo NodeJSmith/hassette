@@ -7,7 +7,7 @@ matches `Annotated[T, metadata]` annotations.
 import inspect
 import os
 from dataclasses import dataclass
-from typing import get_args
+from typing import Any, get_args
 from warnings import warn
 
 from hassette.utils.stack_frames import HASSETTE_PACKAGE_DIR
@@ -31,8 +31,11 @@ class TypeMatcher:
     """Matches parameters whose (unwrapped) annotation is `match_type` or a subclass of it.
 
     Parameterized generics (e.g. `Event[EventPayload[Any]]`) are unwrapped to their origin before the
-    subclass check. Union members are unwrapped the same way, so `AnyEvent | None` matches `Event`. A PEP 695
-    type alias is unwrapped to its value first, so `type MyEvent = Event` matches too.
+    subclass check. PEP 695 type aliases are unwrapped to their values, and outer `Annotated` layers are
+    stripped, so `type MyEvent = Event` and `Annotated[Event, "doc"]` both match `Event`.
+
+    Union members are checked the same way, so `MyEvent | None` matches, except that an `Annotated` member never
+    does: its metadata may be an extractor, which matching it as a plain `match_type` would bypass.
     """
 
     match_type: type
@@ -51,13 +54,8 @@ class TypeMatcher:
         if annotation is inspect.Parameter.empty:
             return None
 
-        annotation = unwrap_type_alias(annotation)
-
-        matched = is_subclass_of(annotation, self.match_type)
-        if not matched and is_union(annotation):
-            matched = any(is_subclass_of(arg, self.match_type) for arg in get_args(annotation))
-
-        if not matched:
+        annotation = normalize_annotation(annotation, constructible=False)
+        if not matches_type(annotation, self.match_type):
             return None
 
         return InjectionParam(
@@ -124,6 +122,17 @@ class AnnotatedMatcher:
             extractor=details.extractor,
             converter=details.converter,
         )
+
+
+def matches_type(annotation: Any, match_type: type) -> bool:
+    """Return whether `annotation`, or any union member at any depth, is `match_type` or a subclass.
+
+    Type aliases are unwrapped at each level; `Annotated` is not.
+    """
+    annotation = unwrap_type_alias(annotation)
+    if is_union(annotation):
+        return any(matches_type(arg, match_type) for arg in get_args(annotation))
+    return is_subclass_of(annotation, match_type)
 
 
 __all__ = ["AnnotatedMatcher", "TypeMatcher"]
