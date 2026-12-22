@@ -132,6 +132,9 @@ class TimeControlMixin:
         ``drain_task_bucket`` before asserting on them. A job or error handler that waits on real time
         (``asyncio.sleep``, ``bus.wait_for(timeout=...)``) holds the advance open that long.
 
+        Works before ``start_app()`` too, where the app has no jobs to fire: seed a state, then advance, and
+        the state is already that old when the app starts.
+
         Args:
             seconds: Seconds to advance.
             minutes: Minutes to advance.
@@ -141,7 +144,7 @@ class TimeControlMixin:
             The number of jobs fired.
 
         Raises:
-            RuntimeError: If the harness is not active.
+            RuntimeError: Outside the ``async with`` block, or when ``start_app()`` failed or hasn't finished.
             ValueError: If any delta is non-finite or the combined delta is negative.
         """
         return await self.require_harness().advance_time(seconds=seconds, minutes=minutes, hours=hours)
@@ -152,7 +155,7 @@ class TimeControlMixin:
         Unlike ``advance_time``, a repeating job fires once however many periods the jump crosses, as it
         would after a real stall or clock jump. A ``ZonedDateTime`` is converted to the clock's timezone,
         which comes from the harness config's ``timezone``. To start the app at a chosen time, pass
-        ``AppTestHarness(start_time=...)`` instead.
+        ``AppTestHarness(start_time=...)`` instead. Works before ``start_app()`` too, as ``advance_time`` does.
 
         Args:
             instant: The time to jump to.
@@ -161,7 +164,7 @@ class TimeControlMixin:
             The number of jobs fired.
 
         Raises:
-            RuntimeError: If the harness is not active.
+            RuntimeError: Outside the ``async with`` block, or when ``start_app()`` failed or hasn't finished.
             ValueError: If ``instant`` is before the current harness time.
         """
         return await self.require_harness().set_time(instant)

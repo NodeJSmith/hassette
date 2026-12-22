@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 class IntegrationSimulationMixin:
     """Simulates Home Assistant pressing the app's declared buttons and toggling its switches.
 
-    Depends on the host providing ``require_harness``, ``require_app`` and ``simulate_event``, which
+    Depends on the host providing ``require_harness``, ``require_started_app`` and ``simulate_event``, which
     ``SimulationMixin`` gives ``AppTestHarness``.
     """
 
@@ -24,7 +24,7 @@ class IntegrationSimulationMixin:
 
         def require_harness(self) -> "HassetteHarness": ...
 
-        def require_app(self) -> "App": ...
+        def require_started_app(self) -> "App": ...
 
         async def simulate_event(
             self, event: IntegrationCommandEvent, *, timeout: float = DEFAULT_SIMULATE_TIMEOUT
@@ -32,8 +32,12 @@ class IntegrationSimulationMixin:
 
     @property
     def integration_entities(self) -> "list[CommittedEntity]":
-        """The app's committed declarations, each with its current state, in key order."""
-        app = self.require_app()
+        """The app's committed declarations, each with its current state, in key order.
+
+        Raises:
+            RuntimeError: Outside the ``async with`` block, or before the app has started.
+        """
+        app = self.require_started_app()
         return self.require_harness().integration_service.entities(app.app_key, app.instance_name)
 
     async def simulate_button_press(
@@ -49,8 +53,9 @@ class IntegrationSimulationMixin:
             The dispatched command event, returned after the handler has drained.
 
         Raises:
-            IntegrationCommandRejectedError: The app instance isn't running (it hasn't started or has stopped), or
-                it declared no button with this key. ``reason`` says which.
+            RuntimeError: Outside the ``async with`` block, or before the app has started.
+            IntegrationCommandRejectedError: The app instance has stopped since it started, or it declared no
+                button with this key. ``reason`` says which.
             DrainTimeout: The drain did not finish within ``timeout``.
         """
         event = self.command_event(key, IntegrationPlatform.BUTTON, None)
@@ -74,8 +79,9 @@ class IntegrationSimulationMixin:
             The dispatched command event, returned after the handler has drained.
 
         Raises:
-            IntegrationCommandRejectedError: The app instance isn't running (it hasn't started or has stopped), or
-                it declared no switch with this key. ``reason`` says which.
+            RuntimeError: Outside the ``async with`` block, or before the app has started.
+            IntegrationCommandRejectedError: The app instance has stopped since it started, or it declared no
+                switch with this key. ``reason`` says which.
             DrainTimeout: The drain did not finish within ``timeout``.
         """
         event = self.command_event(key, IntegrationPlatform.SWITCH, on)
@@ -83,7 +89,7 @@ class IntegrationSimulationMixin:
 
     def command_event(self, key: str, platform: IntegrationPlatform, value: bool | None) -> IntegrationCommandEvent:
         """Build the command event for one of the app's committed buttons or switches, as production admits it."""
-        app = self.require_app()
+        app = self.require_started_app()
         service = self.require_harness().integration_service
         admitted = service.admit_command(app.app_key, app.instance_name, key, platform, value)
         if isinstance(admitted, CommandDispatchResult):

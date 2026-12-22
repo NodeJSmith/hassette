@@ -5,7 +5,7 @@ from hassette.exceptions import HassetteError
 from .declarations import CommandDispatchResult, IntegrationPlatform
 
 REJECTION_REASONS: dict[CommandDispatchResult, str] = {
-    CommandDispatchResult.NOT_RUNNING: "the instance isn't running (it hasn't started or has stopped)",
+    CommandDispatchResult.NOT_RUNNING: "the instance isn't running (it has stopped)",
     CommandDispatchResult.NOT_DECLARED: "the instance declared no such entity",
 }
 """Why ``IntegrationCommandRejectedError`` was raised, keyed by each dispatch result that rejects a command."""
@@ -56,8 +56,8 @@ class IntegrationCommandRejectedError(HassetteError):
     """Raised when ``AppTestHarness`` simulates a button press or switch toggle that production would drop.
 
     Raised by ``simulate_button_press`` and ``simulate_switch_toggle``. Home Assistant's press or toggle is dropped
-    when the app instance isn't running (it hasn't started, or has stopped) or when the instance's committed
-    declarations have no such key on that platform.
+    when the app instance has stopped or when the instance's committed declarations have no such key on that
+    platform. Before the harness has started the app, both raise ``RuntimeError`` instead.
 
     Attributes:
         reason: Why the command was rejected: ``CommandDispatchResult.NOT_RUNNING`` or ``NOT_DECLARED``.

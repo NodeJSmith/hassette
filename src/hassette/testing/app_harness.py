@@ -49,6 +49,7 @@ from hassette.testing._hermetic import HermeticSources
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import (
     DEFAULT_SIMULATE_TIMEOUT,
+    HarnessPhase,
     SimulationMixin,
     describe_handler_work,
     wait_handlers_idle,
@@ -198,7 +199,7 @@ def synthesize_manifest(app_cls: type[App], instance_name: object) -> AppManifes
 class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMixin, Generic[AppType]):
     """Async context manager that wires an App class into Hassette test infrastructure.
 
-    Provides a fully initialized app instance with access to its bus, scheduler,
+    Provides the app instance, started on entry by default, with access to its bus, scheduler,
     api_recorder, and states. Handles teardown in the correct LIFO order via
     AsyncExitStack.
 
@@ -211,6 +212,15 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             harness.api_recorder  # RecordingApi — records calls your app makes
             harness.states   # StateManager
 
+    Entering the block starts the app. To seed what its startup code reads, turn that off, arrange, then start it::
+
+        async with AppTestHarness(MyApp, config={"instance_name": "my_app"}, start_app=False) as harness:
+            await harness.set_state("binary_sensor.door", "on")
+            await harness.start_app()
+
+    One harness serves one ``async with`` block: entering it again raises, and so does every property and method
+    except ``app_failures()`` once the block begins to exit.
+
     Time: the app runs on a virtual clock frozen at ``start_time`` (default: the current wall time). It moves only
     when the test calls ``advance_time`` or ``set_time``, which fire the scheduled jobs that come due.
 
@@ -220,7 +230,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     A failure that isn't an ``Exception`` (``pytest.fail()``'s) is raised in preference. When the block itself
     raised, its exception propagates with each collected failure attached as a note. A teardown failure is
     attached the same way to a startup or block failure that's already propagating; otherwise it raises as
-    itself. Framework services' failures are logged, never raised.
+    itself. Framework services' failures are logged, never raised. An exception ``start_app()`` raised to the test
+    counts as handled, so the exit doesn't raise it again.
 
     Note:
         Holds no shared app state, so it is safe for sequential tests and across xdist workers.
@@ -238,6 +249,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         store: Mapping[str, Any] | None = None,
         start_time: Instant | ZonedDateTime | None = None,
         timezone: str | None = None,
+        start_app: bool = True,
     ) -> None:
         """Store args. No resource allocation.
 
@@ -256,6 +268,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 until the test calls ``advance_time`` or ``set_time``.
             timezone: IANA timezone for the instance (``HassetteConfig.timezone``): the zone ``now()`` reports
                 and ``"HH:MM"`` trigger times resolve in. Defaults to the system timezone.
+            start_app: Whether entering the block starts the app. Pass False to arrange states, helpers and API
+                stubs first, then call ``start_app()``; a block that ends without that call raises.
         """
         self._app_cls = app_cls
         self._config_dict = dict(config)
@@ -263,21 +277,34 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self._store_seed = dict(store or {})
         self._start_time = start_time
         self._timezone = timezone
+        self._start_on_entry = start_app
 
-        # Set during __aenter__
+        self._phase = HarnessPhase.NOT_ENTERED
+        # Set during __aenter__. The scope outlives the block, for app_failures(); the other two are dropped with it.
         self._scope: AppTestScope | None = None
         self._harness: HassetteHarness | None = None
         self._app: AppType | None = None
 
     async def __aenter__(self) -> "AppTestHarness[AppType]":
-        """Set up the harness and the app; a failed setup unwinds what it acquired."""
+        """Set up the harness and the app; a failed setup unwinds what it acquired and closes the harness.
+
+        Raises:
+            RuntimeError: This harness was entered before, whether that block is open, ended or failed to start.
+        """
+        # Not the phase: it stays NOT_ENTERED while the first entry is still building the root and the app.
+        if self._scope is not None:
+            raise RuntimeError("AppTestHarness can be entered only once: build a new one for each 'async with' block.")
         scope = AppTestScope("AppTestHarness")
         self._scope = scope
 
         try:
             await self._setup(scope)
         except BaseException as exc:
-            await scope.unwind(exc)
+            self._phase = HarnessPhase.CLOSED
+            try:
+                await scope.unwind(exc)
+            finally:
+                self._drop_references()
             raise
 
         return self
@@ -287,14 +314,47 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         harness = await start_harness(
             scope, tmp_path=self._tmp_path, start_time=self._start_time, timezone=self._timezone
         )
-        self._harness = harness
-        app = await construct_app(
+        self._app = await construct_app(
             harness, self._app_cls, self._config_dict, store=self._store_seed, api_cls=RecordingApi
         )
-        self._app = app
+        self._harness = harness
+        self._phase = HarnessPhase.ARRANGING
 
-        await start_app(harness, app)
+        if self._start_on_entry:
+            await self.start_app()
+
+    async def start_app(self) -> None:
+        """Start the app as production does, on a harness built with ``start_app=False``.
+
+        Runs ``on_initialize`` against whatever the test arranged, then waits for the handlers startup triggered,
+        as entering the block does by default. The harness refuses seeding, simulation and time control until it
+        returns, and for good if it raises: build a new harness to try again.
+
+        Raises:
+            Exception: Whatever stopped the app from starting, such as the exception ``on_initialize`` raised, as
+                itself. The test has then received it, so the block's exit doesn't raise it again.
+            RuntimeError: The app was already started, or the harness isn't inside its ``async with`` block.
+        """
+        if self._phase in (HarnessPhase.STARTED, HarnessPhase.START_UNFINISHED):
+            raise RuntimeError(
+                "The app was already started, and a harness starts its app once. To start it from the test, build the "
+                "harness with start_app=False; to start it again, build a new one."
+            )
+        harness = self.require_harness()
+        assert self._app is not None
+        assert self._scope is not None
+
+        # Before the first await, so a start that is cancelled or still running needs no handling of its own.
+        self._phase = HarnessPhase.START_UNFINISHED
+        try:
+            await start_app_instance(harness, self._app)
+        except BaseException as exc:
+            self._scope.raised_by_start = exc
+            raise
         await self._wait_for_startup_handlers(harness)
+        # The block can end while a test's own task is still in here, and CLOSED is final.
+        if self._phase is HarnessPhase.START_UNFINISHED:
+            self._phase = HarnessPhase.STARTED
 
     @staticmethod
     async def _wait_for_startup_handlers(harness: HassetteHarness) -> None:
@@ -315,9 +375,43 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             )
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
-        """Tear down (LIFO), then raise the app's collected failures; see the class docstring."""
-        if self._scope is not None:
-            await self._scope.finish(exc)
+        """Tear down (LIFO), then raise the app's collected failures; see the class docstring.
+
+        Raises:
+            RuntimeError: The block didn't raise, and ``start_app()`` never ran.
+        """
+        if self._scope is None:
+            return
+        app_never_started = self._phase is HarnessPhase.ARRANGING
+        self._phase = HarnessPhase.CLOSED
+        try:
+            if app_never_started:
+                await self._finish_without_start(self._scope, exc)
+            else:
+                await self._scope.finish(exc)
+        finally:
+            self._drop_references()
+
+    async def _finish_without_start(self, scope: "AppTestScope", exc: BaseException | None) -> None:
+        """Tear down an app that never started; unless the block raised, raise that the start is missing."""
+        assert self._app is not None
+        # The root doesn't own an unstarted app, so its shutdown would leave the app's tasks running. Only for an
+        # unstarted app: a started one's tasks must live until its own shutdown stops them, after on_shutdown.
+        scope.exit_stack.push_async_callback(self._app.task_bucket.cancel_all)
+        await scope.unwind(exc)
+        if exc is not None:
+            return
+        missing_start = RuntimeError(
+            f"The block ended without starting {type(self._app).__name__}, so this test never ran it. "
+            "Call 'await harness.start_app()', or use make_app to test an app that isn't started."
+        )
+        attach_failure_notes(missing_start, scope.app_failures())
+        raise missing_start
+
+    def _drop_references(self) -> None:
+        """Let go of the stopped root and app, so nothing reaches them through a closed harness."""
+        self._harness = None
+        self._app = None
 
     def app_failures(self) -> list[BaseException]:
         """The collected failures owned by the app under test, in arrival order; still readable after exit."""
@@ -325,9 +419,14 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
     @property
     def app(self) -> AppType:
-        """The fully initialized App instance."""
-        if self._app is None:
-            raise RuntimeError("AppTestHarness is not active — use 'async with AppTestHarness(...) as harness'")
+        """The App instance. Before ``start_app()`` it is built but ``on_initialize`` hasn't run.
+
+        Raises:
+            RuntimeError: Outside the ``async with`` block. It still answers after a failed ``start_app()``, so a
+                test can check what the app did first.
+        """
+        self.require_phase(HarnessPhase.ARRANGING, HarnessPhase.STARTED, HarnessPhase.START_UNFINISHED)
+        assert self._app is not None
         return self._app
 
     @property
@@ -342,7 +441,10 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
     @property
     def api_recorder(self) -> RecordingApi:
-        """The RecordingApi injected into the app (records calls the app makes)."""
+        """The RecordingApi injected into the app (records calls the app makes).
+
+        To check a call ``on_shutdown`` makes, save this inside the block; the saved recorder stays readable after it.
+        """
         api = self.app.api
         if not isinstance(api, RecordingApi):
             raise RuntimeError(
@@ -358,6 +460,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
     async def set_state(self, entity_id: str, state: str, **attributes: Any) -> None:
         """Seed an entity's state in the StateProxy.
+
+        Seed what ``on_initialize`` reads before ``start_app()`` (see ``AppTestHarness(start_app=False)``).
 
         The seeded state's ``last_changed`` and ``last_updated`` are the harness clock's
         current time, in Home Assistant's UTC format.
@@ -381,6 +485,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     def seed_helper(self, record: BaseModel) -> None:
         """Seed a stored helper config for tests that read helper CRUD.
 
+        Seed what ``on_initialize`` reads before ``start_app()`` (see ``AppTestHarness(start_app=False)``).
+
         Domain is derived from the record class. Passing a record of a type
         not registered in RECORD_TYPE_TO_DOMAIN raises ValueError immediately.
 
@@ -395,6 +501,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             ValueError: If the record's type is not a known helper record type,
                 or if a record with the same id is already seeded.
         """
+        # api_recorder, used below, still answers after a failed start, when seeding must not.
+        self.require_harness()
         try:
             domain, _deep_copy = RECORD_TYPE_TO_DOMAIN[type(record)]
         except KeyError as exc:
@@ -426,6 +534,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         Args:
             states: Dict mapping entity_id to state string or (state, attrs) tuple.
         """
+        # set_state checks too, but an empty dict never reaches it.
+        self.require_harness()
         for entity_id, value in states.items():
             if isinstance(value, tuple):
                 state, attrs = value
@@ -452,6 +562,8 @@ class AppTestScope:
         self.tool_name = tool_name
         self.exit_stack = AsyncExitStack()
         self.reported: list[tuple[Resource, BaseException]] = []
+        # The exception a start call raised to the test. The sink collected the same object.
+        self.raised_by_start: BaseException | None = None
         self.unwound = False
 
     def sink(self, owner: Resource, exc: BaseException) -> None:
@@ -462,8 +574,12 @@ class AppTestScope:
         """The collected failures owned by the app under test (an ``App`` ancestor), in arrival order."""
         return [exc for owner, exc in self.reported if has_app_ancestor(owner)]
 
+    def unhandled_failures(self) -> list[BaseException]:
+        """``app_failures`` without the one the test already received from its start call; what an exit reports."""
+        return [exc for exc in self.app_failures() if exc is not self.raised_by_start]
+
     async def unwind(self, exc: BaseException | None) -> None:
-        """Close the exit stack (LIFO teardown), then attach the app's collected failures as notes.
+        """Close the exit stack (LIFO teardown), then attach the app's unhandled failures as notes.
 
         ``exc`` is the startup or test-body failure already propagating, if any. It stays the failure the test
         sees: a teardown ``Exception`` becomes a note on it instead of replacing it. A teardown cancellation or
@@ -480,17 +596,17 @@ class AppTestScope:
                 await self.exit_stack.__aexit__(type(exc), exc, exc.__traceback__)
         except Exception as teardown_exc:
             if exc is None:
-                attach_failure_notes(teardown_exc, self.app_failures())
+                attach_failure_notes(teardown_exc, self.unhandled_failures())
                 raise
             add_note(exc, f"{self.tool_name} teardown also failed: {describe_exception(teardown_exc)}")
         except BaseException as teardown_exc:
-            attach_failure_notes(teardown_exc, self.app_failures())
+            attach_failure_notes(teardown_exc, self.unhandled_failures())
             raise
         if exc is not None:
-            attach_failure_notes(exc, self.app_failures())
+            attach_failure_notes(exc, self.unhandled_failures())
 
     async def finish(self, exc: BaseException | None) -> None:
-        """Unwind at the block's exit; when the block didn't raise, raise the app's first collected failure.
+        """Unwind at the block's exit; when the block didn't raise, raise the app's first unhandled failure.
 
         A failure that isn't an ``Exception`` (``pytest.fail()``'s) is raised in preference, with each other
         failure attached as a note. Does nothing on a scope that has already unwound.
@@ -500,7 +616,7 @@ class AppTestScope:
         await self.unwind(exc)
         if exc is not None:
             return
-        failures = self.app_failures()
+        failures = self.unhandled_failures()
         if not failures:
             return
         primary = next((f for f in failures if not isinstance(f, Exception)), failures[0])
@@ -609,7 +725,7 @@ def has_app_ancestor(resource: Resource) -> bool:
     return False
 
 
-async def start_app(harness: HassetteHarness, app: App) -> None:
+async def start_app_instance(harness: HassetteHarness, app: App) -> None:
     """Register ``app`` with the root and start it as production does, raising what stopped it.
 
     Runs ``AppLifecycleService.initialize_instance`` whole, so a change to production's start reaches the harness.

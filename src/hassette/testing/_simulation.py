@@ -8,6 +8,7 @@ import asyncio
 import math
 import typing
 from collections.abc import Mapping
+from enum import Enum, auto
 from logging import getLogger
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -45,6 +46,40 @@ LOGGER = getLogger(__name__)
 DEFAULT_SIMULATE_TIMEOUT = 2.0
 
 SimulatedEventT = TypeVar("SimulatedEventT", bound=Event[Any])
+
+
+class HarnessPhase(Enum):
+    """Where an ``AppTestHarness`` is in its single ``async with`` block; it only moves forward."""
+
+    NOT_ENTERED = auto()
+    """Not usable yet: the block hasn't been entered, or entry is still building the root and the app."""
+
+    ARRANGING = auto()
+    """The app is built but ``start_app()`` hasn't run: the test can seed what startup reads."""
+
+    START_UNFINISHED = auto()
+    """``start_app()`` raised, was cancelled, or is still running."""
+
+    STARTED = auto()
+    """``start_app()`` finished, and the app is under test."""
+
+    CLOSED = auto()
+    """The block began to exit, or entry failed."""
+
+
+UNUSABLE_PHASE_MESSAGES = {
+    HarnessPhase.NOT_ENTERED: "AppTestHarness is not active: use 'async with AppTestHarness(...) as harness'.",
+    HarnessPhase.ARRANGING: "The app under test hasn't started: call 'await harness.start_app()' first.",
+    HarnessPhase.START_UNFINISHED: (
+        "The app under test isn't running: harness.start_app() failed or hasn't finished. "
+        "Wait for it to finish; after a failure, build a new AppTestHarness."
+    ),
+    HarnessPhase.CLOSED: (
+        "AppTestHarness is closed: its 'async with' block has ended or failed to start, and a harness works for one "
+        "block only. Read what you need inside the block, or build a new AppTestHarness."
+    ),
+}
+"""What to do about a harness in a phase that refuses the operation; ``STARTED`` passes every ``require_*`` check."""
 
 
 async def wait_bucket_tasks(bucket: "TaskBucket", deadline: float) -> bool:
@@ -86,43 +121,43 @@ def describe_handler_work(harness: "HassetteHarness") -> str:
 
 
 class SimulationMixin:
-    """Mixin providing event simulation and drain mechanics for ``AppTestHarness``.
+    """Mixin providing event simulation, drain mechanics and the phase checks for ``AppTestHarness``.
 
-    Depends on the host providing ``_harness`` and ``_app`` —
+    Depends on the host providing ``_phase``, ``_harness`` and ``_app`` —
     declared as class-level annotations below, satisfied by ``AppTestHarness``.
     """
 
     # Provided by AppTestHarness; declared here for type narrowing within the mixin.
+    _phase: HarnessPhase
+    # Both are set in every phase from ARRANGING until teardown ends, so a phase check covers their None.
     _harness: "HassetteHarness | None"
     _app: "App | None"
 
+    def require_phase(self, *allowed: HarnessPhase) -> None:
+        """Raise a RuntimeError saying what to do unless the harness is in one of ``allowed``."""
+        if self._phase not in allowed:
+            raise RuntimeError(UNUSABLE_PHASE_MESSAGES[self._phase])
+
     def require_harness(self) -> "HassetteHarness":
-        """Return the active HassetteHarness or raise RuntimeError.
-
-        Returns:
-            The active HassetteHarness.
+        """Return the HassetteHarness, for an operation that works both before and after the app starts.
 
         Raises:
-            RuntimeError: If the harness is not active (i.e., called outside
-                ``async with AppTestHarness(...) as harness:``).
+            RuntimeError: Outside the ``async with`` block, or when ``start_app()`` failed or hasn't finished.
         """
-        harness = self._harness
-        if harness is None:
-            raise RuntimeError("AppTestHarness is not active")
-        return harness
+        self.require_phase(HarnessPhase.ARRANGING, HarnessPhase.STARTED)
+        assert self._harness is not None
+        return self._harness
 
-    def require_app(self) -> "App":
-        """Return the app under test or raise RuntimeError.
+    def require_started_app(self) -> "App":
+        """Return the app under test, for an operation that does nothing useful until the app has started.
 
         Raises:
-            RuntimeError: If the harness is not active, or its app has not been
-                created yet.
+            RuntimeError: Outside the ``async with`` block, before ``start_app()``, or when it failed or hasn't
+                finished.
         """
-        self.require_harness()
-        app = self._app
-        if app is None:
-            raise RuntimeError("AppTestHarness is not active — no app available")
-        return app
+        self.require_phase(HarnessPhase.STARTED)
+        assert self._app is not None
+        return self._app
 
     @staticmethod
     def _validate_timeout(timeout: float) -> None:
@@ -153,7 +188,7 @@ class SimulationMixin:
 
         Raises:
             ValueError: If timeout is non-finite or negative.
-            RuntimeError: If called outside ``async with AppTestHarness(...)``.
+            RuntimeError: Outside the ``async with`` block, or before the app has started.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
@@ -162,10 +197,9 @@ class SimulationMixin:
             See :meth:`drain_task_bucket` for details.
         """
         self._validate_timeout(timeout)
-        harness = self.require_harness()
-        self.require_app()
+        self.require_started_app()
 
-        await harness.hassette.send_event(event)
+        await self.require_harness().hassette.send_event(event)
         await self.drain_task_bucket(timeout=timeout)
         return event
 
@@ -208,6 +242,7 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         self._validate_timeout(timeout)
+        self.require_started_app()
         harness = self.require_harness()
 
         stored = harness.state_proxy.states.get(entity_id)
@@ -265,6 +300,7 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         self._validate_timeout(timeout)
+        self.require_started_app()
         harness = self.require_harness()
 
         # Read both state value and existing attributes from the proxy.
@@ -592,7 +628,7 @@ class SimulationMixin:
             See :meth:`drain_task_bucket` for details.
         """
         self._validate_timeout(timeout)
-        app = self.require_app()
+        app = self.require_started_app()
         event = HassetteAppStateEvent.from_app_status(
             app_key=app.app_key,
             instance_name=app.instance_name,
@@ -687,6 +723,7 @@ class SimulationMixin:
         Raises:
             DrainTimeout: If the drain does not reach quiescence within ``timeout``. It names the tasks and error
                 handlers still running.
+            RuntimeError: Outside the ``async with`` block, or before the app has started.
 
         Note:
             Besides handlers and error handlers, only ``app.task_bucket`` is drained. ``debounce=`` and
@@ -694,12 +731,11 @@ class SimulationMixin:
             ``hassette.testing.wait_for``.
         """
         self._validate_timeout(timeout)
+        app = self.require_started_app()
         harness = self.require_harness()
 
         bus_service = harness.bus_service
 
-        app = self._app
-        assert app is not None, "drain called before app was initialized — is the harness active?"
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
 

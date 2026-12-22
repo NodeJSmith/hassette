@@ -214,8 +214,14 @@ A probe showed this fails: the harness also collected the failure, and raises it
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+
+- The phase the ledger calls "failed to start" is `HarnessPhase.START_UNFINISHED` in code: it also covers a start that is still running, and `START_FAILED` read as "if it failed, mark it started".
+- Re-entry is refused by whether a scope exists, not by the phase: the phase stays "not entered" while the first entry is still building the root, so a concurrent second entry would pass a phase check.
+- `require_app` became `require_started_app`, and the module function `start_app` became `start_app_instance`: the old names would each have meant two things.
+- `IntegrationCommandRejectedError`'s docstring and `NOT_RUNNING` text (`src/hassette/integration/errors.py`) no longer say "hasn't started": only the harness raises it, and it now refuses earlier.
+- `docs/pages/operating/upgrading.md` gained an `AppTestHarness` entry: single use and closed-raises change released behavior.

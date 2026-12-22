@@ -46,6 +46,16 @@ The clock steps through each due time on the way: it moves to the next job's run
 
     A job that waits on something the test only supplies after the advance, such as a `bus.wait_for(...)` with no timeout that a later `simulate_*` call would satisfy, blocks the advance until the job's timeout cancels it. Give such waits a short timeout, or supply the event before advancing.
 
+## Aging a State Before the App Starts
+
+`set_state` stamps a state with the clock's current time. On a harness built with [`start_app=False`](harness.md#arranging-before-the-app-starts), moving the clock between seeding and `start_app()` makes the state older than the app:
+
+```python
+--8<-- "pages/testing/snippets/testing_prestart_clock.py"
+```
+
+`on_initialize` finds a door that has been open for ten minutes. No jobs fire during the advance, because the app hasn't scheduled any yet.
+
 ## `set_time(instant)`
 
 `set_time` jumps the clock to an absolute time and fires each job that is due there once. A repeating job fires once however many periods the jump crosses, which is what happens in production after the machine sleeps or the clock jumps. The `instant` parameter accepts an `Instant` or `ZonedDateTime`; a `ZonedDateTime` is converted to the harness timezone. Moving backwards raises `ValueError`.

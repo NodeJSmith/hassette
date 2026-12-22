@@ -4,7 +4,7 @@ Real issues found while building this feature and intentionally left unfixed.
 
 ## KI-001: A test can't seed anything before the app's startup RUNNING handler runs
 
-Status: open
+Status: resolved — `AppTestHarness(start_app=False)` arranges before the start (#1330)
 Recorded: 2026-12-22 (4737)
 Source: ship-challenge
 Reason not fixed now: out-of-scope

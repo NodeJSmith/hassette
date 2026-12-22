@@ -9,4 +9,5 @@ AppTestHarness(
     store=None,  # Optional: values written to the app's store before it starts
     start_time=None,  # Optional: virtual clock start (Instant | ZonedDateTime)
     timezone=None,  # Optional: IANA zone name the app runs in
+    start_app=True,  # Optional: False waits for harness.start_app()
 )
