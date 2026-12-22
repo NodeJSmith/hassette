@@ -163,9 +163,9 @@ async def test_duplicate_startup_and_connected_signals_coalesce_one_initial_sync
     await proxy.on_initialize()
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
-    reconnect_task = asyncio.create_task(proxy.on_reconnect())
+    connected_task = asyncio.create_task(proxy.on_websocket_connected(1))
     release_snapshot.set()
-    await asyncio.wait_for(reconnect_task, timeout=SYNC_WAIT_TIMEOUT)
+    await asyncio.wait_for(connected_task, timeout=SYNC_WAIT_TIMEOUT)
     ready = await proxy.wait_initial_state_capability(timeout=SYNC_WAIT_TIMEOUT)
 
     assert ready is True
@@ -182,9 +182,9 @@ async def test_duplicate_initial_signal_waiters_do_not_retry_immediately_after_f
 
     await proxy.on_initialize()
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
-    reconnect_task = asyncio.create_task(proxy.on_reconnect())
+    connected_task = asyncio.create_task(proxy.on_websocket_connected(1))
     release_snapshot.set()
-    await asyncio.wait_for(reconnect_task, timeout=SYNC_WAIT_TIMEOUT)
+    await asyncio.wait_for(connected_task, timeout=SYNC_WAIT_TIMEOUT)
 
     assert proxy.hassette.api.get_states_raw.await_count == 1
     assert proxy.has_initial_state_capability() is False
@@ -197,7 +197,7 @@ async def test_new_generation_is_not_lost_before_active_sync_is_initialized() ->
     proxy = build_state_proxy()
     begin_entered = asyncio.Event()
     release_begin = asyncio.Event()
-    calls: list[int | None] = []
+    synced_generations: list[int | None] = []
     original_begin = proxy._begin_synchronization
 
     async def gated_begin(*, request_id: int, generation: int, status: StateSynchronizationStatus) -> None:
@@ -206,21 +206,22 @@ async def test_new_generation_is_not_lost_before_active_sync_is_initialized() ->
         await original_begin(request_id=request_id, generation=generation, status=status)
 
     async def snapshot() -> list[dict[str, object]]:
-        calls.append(ws_mock(proxy).get_connected_generation())
+        synced_generations.append(proxy._sync_generation)
         return [make_light_state_dict("light.kitchen", "on")]
 
     proxy._begin_synchronization = gated_begin  # pyright: ignore[reportAttributeAccessIssue]
     proxy.hassette.api.get_states_raw = AsyncMock(side_effect=snapshot)
 
-    task1 = asyncio.create_task(proxy.on_reconnect())
+    task1 = asyncio.create_task(proxy.on_websocket_connected(1))
     await asyncio.wait_for(begin_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
+    # The commit checks the connected generation, so this also makes the generation-1 result get dropped.
     ws_mock(proxy).get_connected_generation.return_value = 2
-    task2 = asyncio.create_task(proxy.on_reconnect())
+    task2 = asyncio.create_task(proxy.on_websocket_connected(2))
     release_begin.set()
     await asyncio.wait_for(asyncio.gather(task1, task2), timeout=SYNC_WAIT_TIMEOUT)
 
-    assert calls == [2, 2]
+    assert synced_generations == [1, 2]
     assert proxy.maintained_generation == 2
     assert proxy.cache_freshness == StateCacheFreshness.FRESH
 
@@ -230,10 +231,10 @@ async def test_new_generation_is_not_lost_before_active_sync_is_initialized() ->
 async def test_poll_skips_during_active_sync_and_reconnect_afterward_runs_once(state_proxy: StateProxy) -> None:
     gate = asyncio.Event()
     sync_entered = asyncio.Event()
-    calls: list[int | None] = []
+    synced_generations: list[int | None] = []
 
     async def gated_get_states_raw() -> list[dict[str, object]]:
-        calls.append(ws_mock(state_proxy).get_connected_generation())
+        synced_generations.append(state_proxy._sync_generation)
         sync_entered.set()
         await gate.wait()
         return [make_light_state_dict("light.kitchen", "on")]
@@ -246,13 +247,13 @@ async def test_poll_skips_during_active_sync_and_reconnect_afterward_runs_once(s
 
     await state_proxy.load_cache()
     ws_mock(state_proxy).get_connected_generation.return_value = 2
-    reconnect_task_1 = asyncio.create_task(state_proxy.on_reconnect())
-    reconnect_task_2 = asyncio.create_task(state_proxy.on_reconnect())
+    reconnect_task_1 = asyncio.create_task(state_proxy.on_websocket_connected(2))
+    reconnect_task_2 = asyncio.create_task(state_proxy.on_websocket_connected(2))
 
     gate.set()
     await asyncio.wait_for(asyncio.gather(poll_task, reconnect_task_1, reconnect_task_2), timeout=SYNC_WAIT_TIMEOUT)
 
-    assert calls == [1, 2]
+    assert synced_generations == [1, 2]
     assert state_proxy.maintained_generation == 2
     assert state_proxy.cache_freshness == StateCacheFreshness.FRESH
 
@@ -337,7 +338,7 @@ async def test_journaled_updates_and_tombstones_win_over_snapshot(state_proxy: S
     )
 
     state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=gated_get_states_raw)
-    reconnect_task = asyncio.create_task(state_proxy.on_reconnect())
+    reconnect_task = asyncio.create_task(state_proxy.on_websocket_connected(2))
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
     await state_proxy.apply_state_change(
@@ -378,7 +379,7 @@ async def test_pre_sync_state_event_does_not_overwrite_reconnect_snapshot(state_
     )
 
     state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=gated_snapshot)
-    reconnect_task = asyncio.create_task(state_proxy.on_reconnect())
+    reconnect_task = asyncio.create_task(state_proxy.on_websocket_connected(2))
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
     await state_proxy.apply_state_change(stale_event)
@@ -403,7 +404,7 @@ async def test_disconnect_preserves_stale_reads_and_reconnect_failure_keeps_acce
 
     state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=RuntimeError("boom"))
     ws_mock(state_proxy).get_connected_generation.return_value = 2
-    await state_proxy.on_reconnect()
+    await state_proxy.on_websocket_connected(2)
 
     assert state_proxy.accepting_state_changes
     assert state_proxy.cache_freshness == StateCacheFreshness.STALE
@@ -474,7 +475,7 @@ async def test_retry_attempt_resets_when_generation_changes(monkeypatch: pytest.
     ws_mock(proxy).get_connected_generation.return_value = 2
     proxy.hassette.api.get_states_raw = AsyncMock(side_effect=RuntimeError("boom-2"))
 
-    await proxy.on_reconnect()
+    await proxy.on_websocket_connected(2)
 
     assert [call.args[0] for call in compute_retry_delay.call_args_list] == [1, 1]
 
@@ -525,7 +526,7 @@ async def test_poll_enabled_reconnect_failure_converges_through_next_poll(state_
     state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=reconnect_then_successful_snapshot)
     ws_mock(state_proxy).get_connected_generation.return_value = 2
 
-    await state_proxy.on_reconnect()
+    await state_proxy.on_websocket_connected(2)
 
     assert state_proxy.cache_freshness == StateCacheFreshness.STALE
     # The failed reconnect never reaches _commit_candidate_states (the only place that assigns
@@ -548,9 +549,9 @@ async def test_duplicate_reconnect_waiters_do_not_retry_immediately_after_failur
 
     state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=failing_snapshot)
 
-    reconnect_task_1 = asyncio.create_task(state_proxy.on_reconnect())
+    reconnect_task_1 = asyncio.create_task(state_proxy.on_websocket_connected(2))
     await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
-    reconnect_task_2 = asyncio.create_task(state_proxy.on_reconnect())
+    reconnect_task_2 = asyncio.create_task(state_proxy.on_websocket_connected(2))
     release_snapshot.set()
     await asyncio.wait_for(asyncio.gather(reconnect_task_1, reconnect_task_2), timeout=SYNC_WAIT_TIMEOUT)
 
@@ -578,7 +579,7 @@ async def test_disconnect_cancels_active_sync_so_reconnect_can_start_fresh(state
     ws_mock(state_proxy).get_connected_generation.return_value = 2
     state_proxy.hassette.api.get_states_raw = AsyncMock(return_value=[make_light_state_dict("light.kitchen", "off")])
 
-    await asyncio.wait_for(state_proxy.on_reconnect(), timeout=SYNC_WAIT_TIMEOUT)
+    await asyncio.wait_for(state_proxy.on_websocket_connected(2), timeout=SYNC_WAIT_TIMEOUT)
     await asyncio.gather(poll_task, return_exceptions=True)
 
     assert state_proxy.cache_freshness == StateCacheFreshness.FRESH
@@ -614,9 +615,9 @@ async def test_disconnect_mid_sync_returns_connected_waiters_normally(state_prox
     state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=blocked_snapshot)
     ws_mock(state_proxy).get_connected_generation.return_value = 2
 
-    owner_task = asyncio.create_task(state_proxy.on_reconnect())
+    owner_task = asyncio.create_task(state_proxy.on_websocket_connected(2))
     await asyncio.wait_for(sync_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
-    waiter_task = asyncio.create_task(state_proxy.on_reconnect())
+    waiter_task = asyncio.create_task(state_proxy.on_websocket_connected(2))
     await asyncio.sleep(0)  # let waiter_task attach to the active sync before the disconnect cancels it
 
     await state_proxy.on_disconnect()
@@ -657,7 +658,7 @@ async def test_superseded_retry_task_is_canceled_when_new_generation_sync_starts
     ws_mock(proxy).get_connected_generation.return_value = 2
     proxy.hassette.api.get_states_raw = AsyncMock(return_value=[make_light_state_dict("light.kitchen", "on")])
 
-    await proxy.on_reconnect()
+    await proxy.on_websocket_connected(2)
 
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(first_retry, timeout=SYNC_WAIT_TIMEOUT)
