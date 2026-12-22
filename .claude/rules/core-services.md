@@ -9,7 +9,7 @@ paths:
   - "src/hassette/core/runtime_query_service.py"
   - "src/hassette/core/web_api_service.py"
   - "src/hassette/clock.py"
-  - "src/hassette/scheduler/job_queue.py"
+  - "src/hassette/scheduler/**"
   - "src/hassette/core/retention_targets.py"
   - "src/hassette/core/integration_service.py"
   - "src/hassette/core/app_lifecycle_instances.py"
@@ -21,6 +21,8 @@ paths:
 Invariants of the shared services behind the per-app handles. Startup order and readiness are in `core-startup.md`; lifecycle mechanics are in `resource-lifecycle.md`. The published overview is `docs/pages/internals/index.md`.
 
 ## Scheduler
+
+`Scheduler` (`src/hassette/scheduler/scheduler.py`) inherits its `run_*` methods from `convenience.py` and its job tracking, removal and entity-time rescheduling from `job_management.py`. The tools that read its source name each module, and mostly pass silently when one is missing. When adding a mixin, update `scheduler_sources` in `codegen/src/hassette_codegen/sync_facade/generic.py`, `TARGET_FILES` in `tools/check_registration_signatures.py`, `EXTRA_PAGE_IDENTIFIERS` in `tools/docs/gen_ref_pages.py`, and the `generate_scheduler_sync_facade` and `check-registration-signatures` file patterns in `prek.toml`.
 
 - `SchedulerService.serve()` is the only code that pops the heap (`pop_due_and_peek_next`). The test harness's manual clock wakes the same sleep, so jobs fire through the production loop. Don't add a second dispatch path for tests.
 - The loop sleeps on `Clock.sleep_until()`, which steps at most `MAX_SLEEP_SECONDS` (`clock.py`) and re-reads wall time after each step, so a clock change or suspend delays a job by one step at most. `kick()` (`scheduler_dispatch.py`) cancels the sleep on every enqueue or removal.

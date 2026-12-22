@@ -1,7 +1,7 @@
 """Tests for Scheduler where= parameter: normalization, DI plan building, and forwarding.
 
-Covers ``_normalize_where()`` and ``_build_predicate_invoker()`` (module-level helpers in
-``hassette.scheduler.scheduler``) plus ``where=`` forwarding through ``schedule()`` and
+Covers ``resolve_where_predicate()`` and ``build_predicate_invoker()`` (module-level helpers in
+``hassette.scheduler.predicates``) plus ``where=`` forwarding through ``schedule()`` and
 all seven convenience methods. Mirrors the pattern in ``test_scheduler_error_handler.py``
 for ``on_error=`` forwarding.
 """
@@ -12,7 +12,8 @@ import pytest
 
 from hassette.exceptions import DependencyInjectionError
 from hassette.scheduler.classes import Job
-from hassette.scheduler.scheduler import Scheduler, _build_predicate_invoker, _normalize_where
+from hassette.scheduler.predicates import build_predicate_invoker, resolve_where_predicate
+from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.triggers import Every
 from tests.support.helpers import noop
 
@@ -89,7 +90,7 @@ _WHERE_CONVENIENCE_CALLS = [
 
 
 class TestBuildPredicateInvoker:
-    """Unit tests for `_build_predicate_invoker()` — DI-based Job detection."""
+    """Unit tests for `build_predicate_invoker()` — DI-based Job detection."""
 
     @pytest.mark.parametrize(
         ("pred", "expected_param_count"),
@@ -104,15 +105,15 @@ class TestBuildPredicateInvoker:
         ],
     )
     def test_param_count_for_predicate_signature(self, pred, expected_param_count: int) -> None:
-        invoker = _build_predicate_invoker(pred)
+        invoker = build_predicate_invoker(pred)
         assert len(invoker.params) == expected_param_count
 
     def test_annotated_scheduled_job_param_has_source_type(self) -> None:
-        invoker = _build_predicate_invoker(_pred_annotated_job)
+        invoker = build_predicate_invoker(_pred_annotated_job)
         assert invoker.params[0].source_type is Job
 
     def test_scheduled_job_with_extra_optional_param_name(self) -> None:
-        invoker = _build_predicate_invoker(_pred_job_with_extra_optional)
+        invoker = build_predicate_invoker(_pred_job_with_extra_optional)
         assert invoker.params[0].name == "_job"
 
     def test_async_predicate_raises_type_error(self) -> None:
@@ -120,7 +121,7 @@ class TestBuildPredicateInvoker:
             return True
 
         with pytest.raises(TypeError, match="synchronous"):
-            _build_predicate_invoker(pred)  # pyright: ignore[reportArgumentType]
+            build_predicate_invoker(pred)  # pyright: ignore[reportArgumentType]
 
     def test_async_callable_instance_raises_type_error(self) -> None:
         class AsyncPred:
@@ -128,14 +129,14 @@ class TestBuildPredicateInvoker:
                 return True
 
         with pytest.raises(TypeError, match="synchronous"):
-            _build_predicate_invoker(AsyncPred())  # pyright: ignore[reportArgumentType]
+            build_predicate_invoker(AsyncPred())  # pyright: ignore[reportArgumentType]
 
     def test_no_introspectable_signature_defaults_to_empty_plan(self) -> None:
         def pred() -> bool:
             return True
 
-        with patch("hassette.scheduler.scheduler.get_typed_signature", side_effect=ValueError("no signature")):
-            invoker = _build_predicate_invoker(pred)
+        with patch("hassette.scheduler.predicates.get_typed_signature", side_effect=ValueError("no signature")):
+            invoker = build_predicate_invoker(pred)
             assert len(invoker.params) == 0
 
     def test_unresolvable_annotation_raises_instead_of_dropping_injection(self) -> None:
@@ -143,10 +144,10 @@ class TestBuildPredicateInvoker:
             return True
 
         with pytest.raises(TypeError, match="NotDefinedAnywhere"):
-            _build_predicate_invoker(pred)
+            build_predicate_invoker(pred)
 
     def test_lambda_empty_plan(self) -> None:
-        invoker = _build_predicate_invoker(lambda: True)
+        invoker = build_predicate_invoker(lambda: True)
         assert len(invoker.params) == 0
 
     def test_var_positional_predicate_raises_di_error(self) -> None:
@@ -156,21 +157,21 @@ class TestBuildPredicateInvoker:
             return True
 
         with pytest.raises(DependencyInjectionError, match="\\*args"):
-            _build_predicate_invoker(pred)
+            build_predicate_invoker(pred)
 
     def test_positional_only_predicate_error_does_not_blame_di(self) -> None:
         def pred(_value, /) -> bool:
             return True
 
         with pytest.raises(DependencyInjectionError, match="positional-only parameter: _value") as exc:
-            _build_predicate_invoker(pred)
+            build_predicate_invoker(pred)
         assert "dependency injection" not in str(exc.value)
 
     def test_invoker_resolves_kwargs_for_annotated_predicate(self) -> None:
         def pred(job: Job) -> bool:
             return job.name == "test"
 
-        invoker = _build_predicate_invoker(pred)
+        invoker = build_predicate_invoker(pred)
         mock_job = MagicMock(spec=Job)
         mock_job.name = "test"
 
@@ -181,16 +182,16 @@ class TestBuildPredicateInvoker:
         def pred() -> bool:
             return True
 
-        invoker = _build_predicate_invoker(pred)
+        invoker = build_predicate_invoker(pred)
         kwargs = invoker.invoke({Job: MagicMock()})
         assert kwargs == {}
 
 
 class TestNormalizeWhere:
-    """Unit tests for `_normalize_where()` — the single entry point used by `schedule()`."""
+    """Unit tests for `resolve_where_predicate()` — the single entry point used by `schedule()`."""
 
     def test_none_returns_none_predicate_and_none_invoker(self) -> None:
-        predicate, invoker = _normalize_where(None)
+        predicate, invoker = resolve_where_predicate(None)
         assert predicate is None
         assert invoker is None
 
@@ -198,7 +199,7 @@ class TestNormalizeWhere:
         def pred() -> bool:
             return True
 
-        predicate, invoker = _normalize_where(pred)
+        predicate, invoker = resolve_where_predicate(pred)
         assert predicate is pred
         assert invoker is not None
         assert len(invoker.params) == 0
@@ -207,7 +208,7 @@ class TestNormalizeWhere:
         def pred(_job: Job) -> bool:
             return True
 
-        predicate, invoker = _normalize_where(pred)
+        predicate, invoker = resolve_where_predicate(pred)
         assert predicate is pred
         assert invoker is not None
         assert len(invoker.params) == 1
@@ -223,7 +224,7 @@ class TestNormalizeWhere:
             calls.append("false")
             return False
 
-        predicate, invoker = _normalize_where([pred_true, pred_false])
+        predicate, invoker = resolve_where_predicate([pred_true, pred_false])
 
         assert invoker is not None
         assert len(invoker.params) == 1, "Combinator invoker should inject the job"
@@ -235,7 +236,7 @@ class TestNormalizeWhere:
         assert calls == ["true", "false"]
 
     def test_sequence_all_true_predicates_returns_true(self) -> None:
-        predicate, invoker = _normalize_where([lambda: True, lambda: True])
+        predicate, invoker = resolve_where_predicate([lambda: True, lambda: True])
         assert predicate is not None
         assert invoker is not None
         kwargs = invoker.invoke({Job: MagicMock(spec=Job)})
@@ -246,7 +247,7 @@ class TestNormalizeWhere:
             return True
 
         with pytest.raises(TypeError, match="synchronous"):
-            _normalize_where([lambda: True, async_pred])  # pyright: ignore[reportArgumentType]
+            resolve_where_predicate([lambda: True, async_pred])  # pyright: ignore[reportArgumentType]
 
     def test_sequence_member_with_scheduled_job_annotation_receives_job(self) -> None:
         seen: list[str] = []
@@ -255,7 +256,7 @@ class TestNormalizeWhere:
             seen.append(job.name)
             return job.name == "expected"
 
-        predicate, invoker = _normalize_where([lambda: True, job_pred])
+        predicate, invoker = resolve_where_predicate([lambda: True, job_pred])
         assert predicate is not None
         assert invoker is not None
 
@@ -267,7 +268,7 @@ class TestNormalizeWhere:
 
     def test_sequence_summarize_joins_member_names(self) -> None:
         # Module-level predicates: callable_stable_name renders <callable> for test-local closures.
-        predicate, _ = _normalize_where([is_home, is_dark])
+        predicate, _ = resolve_where_predicate([is_home, is_dark])
         assert predicate is not None
         assert predicate.summarize() == "is_home and is_dark"  # pyright: ignore[reportFunctionMemberAccess]
 
@@ -278,8 +279,8 @@ class TestNormalizeWhere:
         def p2() -> bool:
             return False
 
-        pred_a, _ = _normalize_where([p1, p2])
-        pred_b, _ = _normalize_where([p1, p2])
+        pred_a, _ = resolve_where_predicate([p1, p2])
+        pred_b, _ = resolve_where_predicate([p1, p2])
         assert pred_a == pred_b
 
     def test_sequence_predicates_with_different_members_compare_unequal(self) -> None:
@@ -289,14 +290,14 @@ class TestNormalizeWhere:
         def p2() -> bool:
             return False
 
-        pred_a, _ = _normalize_where([p1])
-        pred_b, _ = _normalize_where([p1, p2])
+        pred_a, _ = resolve_where_predicate([p1])
+        pred_b, _ = resolve_where_predicate([p1, p2])
         assert pred_a != pred_b
 
     def test_sequence_combinator_captures_tuple_not_mutable_list(self) -> None:
         preds: list = [lambda: True]
 
-        predicate, invoker = _normalize_where(preds)
+        predicate, invoker = resolve_where_predicate(preds)
         preds.append(lambda: False)
 
         assert predicate is not None

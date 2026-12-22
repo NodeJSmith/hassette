@@ -8,7 +8,7 @@ Your area is the event bus and event handling. Inventory: every public registrat
 
 ## scheduler
 
-Your area is scheduling. Inventory: every public method on `Scheduler` (src/hassette/scheduler/scheduler.py) and its parameters (name, group, jitter, timeout, timeout_disabled, on_error, if_exists, args, kwargs); all trigger classes in triggers.py and `TriggerProtocol`; `ScheduledJob` public attributes and methods; `SchedulerErrorContext`; `SchedulerSyncFacade`; scheduler-related config keys (`[hassette.scheduler]`, job_timeout_seconds).
+Your area is scheduling. Inventory: every public method on `Scheduler` (src/hassette/scheduler/scheduler.py, plus its mixins in src/hassette/scheduler/convenience.py and src/hassette/scheduler/job_management.py) and its parameters (name, group, jitter, timeout, timeout_disabled, on_error, if_exists, args, kwargs); all trigger classes in triggers.py and `TriggerProtocol`; `ScheduledJob` public attributes and methods; `SchedulerErrorContext`; `SchedulerSyncFacade`; scheduler-related config keys (`[hassette.scheduler]`, job_timeout_seconds).
 
 ## api
 

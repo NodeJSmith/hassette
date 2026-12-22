@@ -96,9 +96,13 @@ EXTRA_PAGE_IDENTIFIERS: dict[str, tuple[str, ...]] = {
     # Hassette's public service accessors (api, states, bus, ws_url, ...) live on this mixin, and
     # mkdocstrings doesn't render inherited members, so the mixin renders alongside Hassette.
     "hassette.core.core": ("hassette.core.hassette_accessors.HassetteAccessorsMixin",),
-    # SchedulerSyncFacade inherits its run_* wrappers from this generated base, so it renders
-    # alongside the facade for the same reason.
-    "hassette.scheduler": ("hassette.scheduler.sync_convenience.SchedulerSyncConvenience",),
+    # Scheduler's run_* and job-management methods live on mixins, and SchedulerSyncFacade inherits its run_*
+    # wrappers from a generated base, so they render alongside for the same reason.
+    "hassette.scheduler": (
+        "hassette.scheduler.convenience.SchedulerConvenienceMixin",
+        "hassette.scheduler.job_management.SchedulerJobManagementMixin",
+        "hassette.scheduler.sync_convenience.SchedulerSyncConvenience",
+    ),
     # Same for Bus: its registration methods live on mixins in sibling modules.
     "hassette.bus": (
         "hassette.bus.entity_subscriptions.BusEntitySubscriptionsMixin",
