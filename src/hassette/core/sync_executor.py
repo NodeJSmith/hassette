@@ -19,10 +19,11 @@ the saturation probe loop, and on_shutdown() tears the pool down via shutdown_po
 
 import asyncio
 import threading
+from contextlib import suppress
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
 from logging import getLogger
-from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 
 from hassette.config.models import LifecycleConfig
 from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolExecutor
@@ -30,6 +31,7 @@ from hassette.utils.warn_pacer import WarnPacer
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from concurrent.futures import Future
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -108,7 +110,8 @@ class SyncExecutor:
     """The dedicated thread-pool executor for all sync user code. None until rebuild_pool()."""
 
     _outstanding_submissions: int
-    """Count of futures submitted but not yet completed (loop-thread-only, no lock needed)."""
+    """Count of queued jobs plus busy workers, including workers whose caller already timed out
+    (loop-thread-only, no lock needed)."""
 
     saturation_warn_pacer: WarnPacer
     """Paces the pool-saturation WARNING; reset by ``rebuild_pool()``."""
@@ -212,27 +215,39 @@ class SyncExecutor:
                 handle.active = False
 
         loop = asyncio.get_running_loop()
-        future: asyncio.Future[R] = loop.run_in_executor(self.executor, _call)
-        self.track_submission(cast("asyncio.Future[Any]", future))
-        return future
+        pool_future = self.executor.submit(_call)
+        self.track_submission(pool_future)
+        return asyncio.wrap_future(pool_future, loop=loop)
 
-    def track_submission(self, future: "asyncio.Future[Any]") -> None:
-        """Track an outstanding submission: increment counter and decrement via done-callback.
+    def track_submission(self, pool_future: "Future[Any]") -> None:
+        """Track an outstanding submission until the job finishes or is cancelled while queued.
 
-        Both the increment (called on the event loop thread, immediately after
-        run_in_executor returns) and the done-callback decrement (delivered to the
-        event loop thread when the future resolves) run on the same thread, so
-        no lock is needed.
+        Takes the concurrent future rather than the asyncio one: an execution timeout cancels the
+        asyncio future at once, while the worker thread stays busy until the blocking call returns.
+
+        Must be called on the event loop thread. The increment runs there directly and the
+        decrement is scheduled back onto it, so no lock is needed.
 
         Args:
-            future: The asyncio.Future returned by loop.run_in_executor.
+            pool_future: The future returned by the pool's ``submit()``.
         """
+        loop = asyncio.get_running_loop()
+        pool = self.executor
+
+        def release() -> None:
+            # A worker abandoned at shutdown can finish after rebuild_pool() has reset the count
+            # for a new pool, which its job was never part of.
+            if self.executor is pool:
+                self._outstanding_submissions = max(0, self._outstanding_submissions - 1)
+
+        def on_worker_done(_pool_future: "Future[Any]") -> None:
+            # Usually runs on the worker thread, possibly after the loop has closed at shutdown,
+            # when there is no count left to maintain.
+            with suppress(RuntimeError):
+                loop.call_soon_threadsafe(release)
+
         self._outstanding_submissions += 1
-
-        def _on_done(_f: "asyncio.Future[Any]") -> None:
-            self._outstanding_submissions = max(0, self._outstanding_submissions - 1)
-
-        future.add_done_callback(_on_done)
+        pool_future.add_done_callback(on_worker_done)
         self.log_saturation_rate_limited()
 
     def log_saturation_rate_limited(self) -> None:
