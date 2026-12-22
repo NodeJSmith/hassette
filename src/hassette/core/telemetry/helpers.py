@@ -1,8 +1,4 @@
-"""Shared helpers for telemetry query modules.
-
-Contains clause-builders and row converters used across registration_queries,
-execution_queries, and summary_queries.
-"""
+"""Constants and helpers shared across the telemetry package."""
 
 import asyncio
 import contextlib

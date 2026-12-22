@@ -35,6 +35,8 @@ class TelemetryQueryService(
 
     def __init__(self, hassette: "Hassette", *, parent: Resource | None = None) -> None:
         super().__init__(hassette, parent=parent)
+        # Keeps two _read_summary_snapshot calls from opening BEGIN DEFERRED on the shared read connection at
+        # once, since SQLite can't nest transactions. Single-query reads through execute() don't take it.
         self._snapshot_lock = asyncio.Lock()
 
     @property

@@ -153,8 +153,8 @@ def build_retire_unconfigured_instances_query(
     Removed apps are never reconciled again, and reconciling a renamed instance only covers its new
     name, so this is the only thing that retires those rows. Framework registrations are
     ``source_tier = 'framework'`` and never match. Rows are retired whether or not they have
-    execution history. Returns the ``app_key`` and ``instance_name`` of each
-    retired row.
+    execution history. The statement's ``RETURNING`` clause yields the ``app_key`` and ``instance_name``
+    of each retired row.
 
     Args:
         table: Table to update (``"listeners"`` or ``"scheduled_jobs"``).
@@ -184,7 +184,8 @@ def build_prune_removed_app_manifests_query(live_app_keys: list[str]) -> tuple[s
 
     Executions always belong to a listener or scheduled_job, so "no listeners, jobs, log records, blocking
     events, API writes or lifecycle rows for the app_key" also means no executions. ``app_key`` is the bare key
-    in every table, so the match covers all instances. Returns the ``app_key`` of each deleted row.
+    in every table, so the match covers all instances. The statement's ``RETURNING`` clause yields the ``app_key``
+    of each deleted row.
 
     Args:
         live_app_keys: Every app key retention treats as present (``DatabaseRetentionMixin.live_app_keys``).

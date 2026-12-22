@@ -214,9 +214,7 @@ class SummaryQueriesMixin:
         """Fetch log records with optional filters, ordered by timestamp DESC.
 
         ``author=None`` applies the default view (see ``log_author_clause``) before the ``LIMIT``, so
-        hidden framework lines never use up the row cap. ``session_id`` is intentionally not included
-        in the SELECT — session identity is not exposed in the API. All other log_records columns are
-        returned as-is.
+        hidden framework lines never use up the row cap.
         """
         # dup-ignore-end
         clauses, params = log_record_filter_clauses(

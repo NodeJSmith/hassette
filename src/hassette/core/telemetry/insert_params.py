@@ -180,9 +180,12 @@ def job_insert_params(registration: ScheduledJobRegistration) -> dict[str, Any]:
 def manifest_insert_params(manifest: AppManifest) -> dict[str, Any]:
     """Build the named-parameter dict for an app_manifests UPSERT.
 
-    Only static metadata survives to the DB -- runtime-only fields (app_config, app_dir,
-    full_path, store_key) are intentionally excluded; see the design doc's "Key Constraints"
-    section for why.
+    Only static metadata is stored. These fields are left out on purpose:
+
+    - ``app_config`` is user data, served separately with masking.
+    - ``app_dir`` has no reader: no API response includes it.
+    - ``full_path`` is derivable and specific to the machine.
+    - ``store_key`` is a runtime override.
 
     Args:
         manifest: The app manifest to convert.

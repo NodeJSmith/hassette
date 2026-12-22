@@ -1,4 +1,4 @@
-"""TelemetryRepository: encapsulates all SQL writes for CommandExecutor telemetry."""
+"""TelemetryRepository: the write SQL for the telemetry tables."""
 
 import contextlib
 import time
@@ -78,14 +78,17 @@ _LISTENER_MISS_UPSERT_SQL = f"""
 
 
 class TelemetryRepository:
-    """Encapsulates all write-side SQL for handler and job telemetry.
+    """Holds the write SQL for the telemetry tables.
+
+    Covers listener and job registrations, executions, app manifests, blocking events, API writes, listener
+    misses and lifecycle events. ``DatabaseService`` writes log records itself.
 
     Holds a reference to ``DatabaseService`` and accesses ``db`` lazily inside
     each coroutine body — never at construction time or call sites — so that
     the repository is safe to instantiate before the database is ready.
 
-    All methods are coroutines intended to be submitted via
-    ``DatabaseService.submit(self.repository.method(...))``.
+    The coroutines run on the ``DatabaseService`` write queue. Callers pass them to ``submit()`` to await the
+    write, or to ``enqueue()`` or ``enqueue_never_drop()`` for a fire-and-forget one.
     """
 
     def __init__(self, db_service: "DatabaseService") -> None:
