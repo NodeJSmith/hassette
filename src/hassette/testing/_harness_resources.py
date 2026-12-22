@@ -59,9 +59,15 @@ _LIFECYCLE_METHODS = frozenset(
 """``CommandExecutor`` methods ``HarnessCommandExecutor`` keeps real: its lifecycle hooks, not its commands."""
 
 _EXECUTION_METHODS = frozenset({"execute", "execute_handler", "execute_job", "invoke_error_handler"})
-"""Coroutine ``CommandExecutor`` methods the double runs for real: running a handler, a job or an error handler.
-Every other coroutine method writes to the database, so the double mocks it without calling through. Nothing checks
-that: a new coroutine method that must run for real has to be added here."""
+"""Coroutine ``CommandExecutor`` methods the double runs for real: running a handler, a job or an error handler."""
+
+_PERSISTING_METHODS = frozenset(
+    {"upsert_app_manifest", "mark_job_status", "clear_stale_job_timing", "reconcile_registrations"}
+)
+"""Coroutine ``CommandExecutor`` methods that write to the database, so the double mocks them without calling through.
+
+Every public coroutine method outside ``_LIFECYCLE_METHODS`` is in exactly one of this set and
+``_EXECUTION_METHODS``; the double raises on one in neither, so a new one can't silently do nothing."""
 
 _UNWRAPPED_SYNC_METHODS = frozenset(
     {
@@ -366,7 +372,7 @@ class HarnessCommandExecutor(HarnessExecution):
             bound = getattr(self, name)
             if name in _EXECUTION_METHODS:
                 setattr(self, name, AsyncMock(spec=bound, side_effect=bound))
-            elif inspect.iscoroutinefunction(member):
+            elif name in _PERSISTING_METHODS:
                 setattr(self, name, AsyncMock(spec=bound))
             elif name in _UNWRAPPED_SYNC_METHODS:
                 # Not wrapped: the real method would queue a write for the database, which the double has none of.
@@ -375,8 +381,9 @@ class HarnessCommandExecutor(HarnessExecution):
                 setattr(self, name, MagicMock(spec=bound, wraps=bound))
             else:
                 raise TypeError(
-                    f"CommandExecutor.{name} is in neither _UNWRAPPED_SYNC_METHODS nor _WRAPPED_SYNC_METHODS; "
-                    "add it to the one that says whether its real body writes to the database"
+                    f"CommandExecutor.{name} is in none of the harness's method sets; add a coroutine to "
+                    "_EXECUTION_METHODS or _PERSISTING_METHODS, a sync method to _WRAPPED_SYNC_METHODS or "
+                    "_UNWRAPPED_SYNC_METHODS, by whether its real body writes to the database"
                 )
         # Ids follow production's rule (same key, same id) from the double's own unloaded RegistrationIds.
         self.register_listener.side_effect = self.registration_ids.row_id_for_listener

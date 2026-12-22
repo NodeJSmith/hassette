@@ -302,7 +302,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         if not await wait_handlers_idle(harness, deadline):
             LOGGER.warning(
                 "AppTestHarness: the app's startup handlers were still running after %ss (bus dispatch pending: %d, "
-                "error handlers running: %s); continuing",
+                "error handlers running: %s); continuing. Each later drain waits for them too, so a DrainTimeout "
+                "in this test may come from one of them",
                 STARTUP_HANDLER_WAIT_SECONDS,
                 harness.bus_service.dispatch_pending_count,
                 [task.get_name() for task in harness.mock_executor.pending_error_handlers()],

@@ -146,6 +146,22 @@ async def test_a_drain_timeout_names_the_error_handler_still_running() -> None:
         await drain_past_a_hung_error_handler()
 
 
+async def run_an_error_handler_past_its_limit(collected: list[BaseException]) -> None:
+    async with AppTestHarness(HungErrorHandlerApp, config={"instance_name": "slow_error_handler"}) as harness:
+        harness.require_harness().hassette.config.lifecycle.error_handler_timeout_seconds = 0.05
+        await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        collected.extend(harness.app_failures())
+
+
+async def test_an_error_handler_past_its_limit_is_an_app_failure() -> None:
+    """Production's error-handler timeout applies, and hitting it is reported as the app's failure (D2)."""
+    collected: list[BaseException] = []
+    with pytest.raises(ValueError, match="boom"):
+        await run_an_error_handler_past_its_limit(collected)
+
+    assert [type(exc) for exc in collected] == [ValueError, TimeoutError]
+
+
 class PytestFailApp(App[ExecutionConfig]):
     """Calls ``pytest.fail()`` in the callback named by ``fails_in``."""
 
@@ -234,6 +250,30 @@ async def test_the_app_is_stopped_once_through_productions_path(monkeypatch: pyt
     assert app_handler.registry.get(app.app_key, "watcher") is None
 
 
+class StoppingHandlerFailsApp(App[ExecutionConfig]):
+    """Its STOPPING handler raises; ``on_shutdown`` holds the stop open until that handler has run."""
+
+    stopping_seen: asyncio.Event
+
+    async def on_initialize(self) -> None:
+        self.stopping_seen = asyncio.Event()
+        self.bus.on_app_stopping(handler=self.on_stopping, app_key=self.app_key, name="stopping")
+
+    async def on_stopping(self) -> None:
+        self.stopping_seen.set()
+        raise ValueError("stopping handler failed")
+
+    async def on_shutdown(self) -> None:
+        await self.stopping_seen.wait()
+
+
+async def test_a_stopping_handler_that_raises_at_exit_fails_the_test() -> None:
+    """The app gets its own STOPPING event as the block exits, and its handler's failure is raised (D5)."""
+    with pytest.raises(ValueError, match="stopping handler failed"):
+        async with AppTestHarness(StoppingHandlerFailsApp, config={"instance_name": "stopping_fails"}):
+            pass
+
+
 class HungRunningHandlerApp(App[ExecutionConfig]):
     """Its RUNNING handler waits for something only the test supplies."""
 
@@ -250,14 +290,50 @@ class HungRunningHandlerApp(App[ExecutionConfig]):
         self.finished = True
 
 
-async def test_entry_continues_when_a_startup_handler_waits_on_the_test(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Entry's wait is bounded: the test body still runs and can release the handler (D8)."""
+async def test_entry_continues_when_a_startup_handler_waits_on_the_test(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Entry's wait is bounded: it warns, and the test body still runs and can release the handler (D8)."""
     monkeypatch.setattr(app_harness, "STARTUP_HANDLER_WAIT_SECONDS", 0.1)
     async with AppTestHarness(HungRunningHandlerApp, config={"instance_name": "hung_running"}) as harness:
         assert not harness.app.finished
+        assert "startup handlers were still running" in caplog.text
         harness.app.release.set()
         await harness.drain_task_bucket()
         assert harness.app.finished
+
+
+class FailingRunningHandlerApp(App[ExecutionConfig]):
+    """Its RUNNING handler fails, and the error handler finishes only after a real wait."""
+
+    handled: bool
+
+    async def on_initialize(self) -> None:
+        self.handled = False
+        self.bus.on_app_running(
+            handler=self.on_running, app_key=self.app_key, name="running", on_error=self.on_running_error
+        )
+
+    async def on_running(self) -> None:
+        raise ValueError("boom")
+
+    async def on_running_error(self, ctx: BusErrorContext) -> None:
+        await asyncio.sleep(ERROR_HANDLER_SECONDS)
+        self.handled = True
+
+
+async def read_handled_at_entry(handled: list[bool]) -> None:
+    async with AppTestHarness(FailingRunningHandlerApp, config={"instance_name": "failing_running"}) as harness:
+        handled.append(harness.app.handled)
+
+
+async def test_entry_waits_for_a_failed_startup_handlers_error_handler() -> None:
+    """A startup handler's error handler has finished by the test's first line (D8)."""
+    handled: list[bool] = []
+    with pytest.raises(ValueError, match="boom"):
+        await read_handled_at_entry(handled)
+
+    assert handled == [True]
 
 
 class EndlessTaskApp(App[ExecutionConfig]):
@@ -308,6 +384,27 @@ async def test_a_failed_declaration_commit_fails_entry_and_runs_the_shutdown_hoo
     assert DeclaresEntityApp.stops == 1
 
 
+class FailsToInitializeApp(App[ExecutionConfig]):
+    stops: int = 0
+
+    async def on_initialize(self) -> None:
+        raise ValueError("boom")
+
+    async def on_shutdown(self) -> None:
+        type(self).stops += 1
+
+
+async def test_a_failed_on_initialize_skips_the_shutdown_hook(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As in production, an app that never finished initializing doesn't run its own shutdown hooks (D4)."""
+    monkeypatch.setattr(FailsToInitializeApp, "stops", 0)
+
+    with pytest.raises(ValueError, match="boom"):
+        async with AppTestHarness(FailsToInitializeApp, config={"instance_name": "fails_to_initialize"}):
+            pytest.fail("entry should have failed")
+
+    assert FailsToInitializeApp.stops == 0
+
+
 class ShortTimeoutApp(App[ExecutionConfig]):
     errors: list[type[BaseException]]
     finished: bool
@@ -331,6 +428,33 @@ async def test_a_handler_timeout_applies_and_does_not_fail_the_test() -> None:
     """A handler past its ``timeout=`` is cancelled and its error handler runs; the block exits cleanly (D7)."""
     async with AppTestHarness(ShortTimeoutApp, config={"instance_name": "short_timeout"}) as harness:
         await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+        assert harness.app.errors == [TimeoutError]
+        assert not harness.app.finished
+
+    assert harness.app_failures() == []
+
+
+class ShortJobTimeoutApp(App[ExecutionConfig]):
+    errors: list[type[BaseException]]
+    finished: bool
+
+    async def on_initialize(self) -> None:
+        self.errors = []
+        self.finished = False
+        self.scheduler.run_in(self.job, 60, name="slow_job", timeout=0.05, on_error=self.on_job_error)
+
+    async def job(self) -> None:
+        await asyncio.Event().wait()
+        self.finished = True
+
+    async def on_job_error(self, ctx: SchedulerErrorContext) -> None:
+        self.errors.append(type(ctx.exception))
+
+
+async def test_a_job_timeout_applies_and_does_not_fail_the_test() -> None:
+    """A job past its ``timeout=`` is cancelled and its error handler runs; the block exits cleanly (D7)."""
+    async with AppTestHarness(ShortJobTimeoutApp, config={"instance_name": "short_job_timeout"}) as harness:
+        await harness.advance_time(seconds=60)
         assert harness.app.errors == [TimeoutError]
         assert not harness.app.finished
 

@@ -679,10 +679,9 @@ class SimulationMixin:
                 handlers still running.
 
         Note:
-            Besides handlers and error handlers, only ``app.task_bucket`` is drained. Tasks spawned by Bus-owned
-            callbacks (including debounce and throttle handlers registered directly at the Bus level, outside an
-            App context) land in ``bus.task_bucket`` and are NOT visible to this drain. For full-fidelity draining,
-            route listeners through App-level registration via ``self.bus.on_state_change`` inside an App.
+            Besides handlers and error handlers, only ``app.task_bucket`` is drained. ``debounce=`` and
+            ``duration=`` timers live in other buckets and are not waited for: poll for their effects with
+            ``hassette.testing.wait_for``.
         """
         self._validate_timeout(timeout)
         harness = self.require_harness()
@@ -726,7 +725,7 @@ class SimulationMixin:
                 return
 
     def _raise_drain_timeout(self, timeout: float, harness: "HassetteHarness", app: "App") -> typing.NoReturn:
-        """Raise a diagnostic DrainTimeout naming pending tasks and running error handlers, with a debounce hint.
+        """Raise a diagnostic DrainTimeout naming pending tasks and running error handlers.
 
         Args:
             timeout: The drain timeout that elapsed.
@@ -748,10 +747,4 @@ class SimulationMixin:
             base += f"; pending task names: {task_names}"
         if error_handler_names:
             base += f"; running error handlers: {error_handler_names}"
-        if any("debounce" in n for n in task_names):
-            base += (
-                " — if tasks include 'handler:debounce', your drain timeout may be shorter "
-                "than the handler's debounce window. Pass `timeout=` larger than your largest "
-                "debounce delay."
-            )
         raise DrainTimeout(base)

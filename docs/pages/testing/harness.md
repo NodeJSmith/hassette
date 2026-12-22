@@ -195,8 +195,11 @@ Its `RUNNING` event fires during startup, before the `async with` body runs.
 A later `simulate_app_running()` then runs the handler a second time.
 
 Its `STOPPING` event fires as the block exits. The app's shutdown doesn't wait
-for that handler, which may finish, be cancelled, or never start.
+for that handler, which may finish, be cancelled, or never start. If it runs and
+raises, the test fails at exit.
+
 `simulate_app_stopping()` runs the handler to completion, so use it to test one.
+The handler may then run a second time as the block exits.
 
 ### Declared Buttons, Switches and Sensors
 
@@ -304,8 +307,8 @@ that owns every background task the app spawns.
 `drain_task_bucket(timeout=2.0)` waits for the bus dispatch queue, running
 error handlers and the app's task bucket to go quiescent without firing an
 event. Call it after [`advance_time()`](time-control.md) when the jobs it fires
-emit bus events. Advancing waits for the jobs and their error handlers, not for
-the bus handlers they trigger.
+emit bus events. Advancing waits for the jobs and for every running error
+handler, not for the bus handlers the jobs trigger.
 
 ```python
 --8<-- "pages/testing/snippets/testing_drain_task_bucket.py"
@@ -363,7 +366,7 @@ When the `async with` block exits cleanly, the harness raises the first collecte
 Handler, job and error-handler timeouts apply in tests as they do in production:
 
 - **A handler or job that exceeds its `timeout=`** is cancelled, and its error handler runs with a `TimeoutError`. Production doesn't treat a timeout as a failure, so the test doesn't fail. A sync handler's or job's thread can't be stopped, so its code keeps running. Assert on the work the handler should have done, or on what the error handler did.
-- **An error handler that exceeds `lifecycle.error_handler_timeout_seconds`** (5 seconds by default) is cancelled and reported as the app's failure, so the test fails.
+- **An error handler that exceeds `lifecycle.error_handler_timeout_seconds`** is cancelled and reported as the app's failure, so the test fails. The limit in a test is the default, 5 seconds: the harness doesn't read your `hassette.toml`.
 
 These timeouts run on real time. [`advance_time()`](time-control.md) moves the virtual clock and never triggers one. Give the handler under test a short `timeout=`, such as `0.05`, to reach the timeout quickly.
 
@@ -553,10 +556,10 @@ The harness starts, runs and stops an app with the same code Hassette runs in pr
 
 - **Home Assistant and time.** The app's API writes go to the `RecordingApi`, and its clock moves only when the test moves it.
 - **Startup limit.** `on_initialize()` gets `WAIT_FOR_READY_TIMEOUT_SECONDS` instead of `lifecycle.app_startup_timeout_seconds`, so a hung test fails quickly.
-- **Startup handlers.** Entry waits up to 2 seconds for the handlers that startup triggers, such as one for the app's own `RUNNING` event, so the first line of a test doesn't race them. A handler still running after that logs a warning, and the test continues.
+- **Startup handlers.** Entry waits up to 2 seconds for the handlers that startup triggers, such as one for the app's own `RUNNING` event, so the first line of a test doesn't race them. A handler still running after that logs a warning, and the test continues. Later `simulate_*` calls and drains still wait for that handler, so they raise `DrainTimeout` if it never finishes.
 - **`pytest.fail()`.** A handler, job or error handler that calls `pytest.fail()` fails the test. Production has no handling for such an exception, since only test code raises one.
 - **Nothing is saved.** Execution records, listener and job rows, and declared entities stay out of the database. Rows left by an earlier run aren't cleaned up either.
-- **Log context.** During `on_initialize()`, lines from loggers other than the app's own, such as a library's, don't carry the app's key and instance name. Assert on app context only in lines from `self.logger`.
+- **Log context.** During `on_initialize()` and in tasks it starts, lines from loggers other than the app's own, such as a library's, don't carry the app's key and instance name. Assert on app context only in lines from `self.logger`.
 
 ## Harness Constructor and Properties
 
