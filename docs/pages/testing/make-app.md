@@ -37,7 +37,11 @@ Because `app.api.turn_on` is a mock, `assert_awaited_once_with` checks the call 
 
 The mocks are autospecced: each one has the real class's methods and signatures. A misspelled method raises `AttributeError`, and a call the real method would reject, such as `run_in` without `name=`, raises `TypeError`. Methods the app awaits are async mocks, so `await app.api.turn_on(...)` works and `assert_awaited_once_with` checks it. Registration methods such as `app.bus.on_state_change` and `app.scheduler.run_in` are plain calls, so check them with `assert_called_once_with`.
 
-`app.task_bucket` isn't a mock, so it has no `assert_called_once`. To check what the app spawned, wrap the real method: `with patch.object(app.task_bucket, "spawn", wraps=app.task_bucket.spawn) as spawn:`. The task still runs, and `spawn` records the call.
+`app.task_bucket` isn't a mock, so it has no `assert_called_once`. To check what the app spawned, wrap the real method. The task still runs, and the wrapper records the call:
+
+```python
+--8<-- "pages/testing/snippets/make-app/make_app_spy_spawn.py:spy"
+```
 
 ## Control What the App Reads
 
@@ -83,13 +87,13 @@ The clock stays frozen for the whole block. To test time passing, use `AppTestHa
 
 ## Give Each Test Its Own Config
 
-A pytest fixture builds the app before the test runs, so a test can't pass it a config value. Wrap `make_app` in a context manager that takes the values that vary:
+A pytest fixture builds the app before the test runs. The test can't pass it a config value. Wrap `make_app` in a context manager that takes the values that vary:
 
 ```python
 --8<-- "pages/testing/snippets/make-app/make_app_per_test_config.py"
 ```
 
-Each test names only the setting it cares about. A test that needs two configs opens one block after the other. When every test in a file uses the same config, an async fixture that yields the app from a `make_app` block works too.
+Each test names only the setting it cares about. A test that needs two configs opens one block after the other. A fixture works when every test in a file uses the same config. Make it async, and yield the app from inside the `make_app` block.
 
 ## Check Log Output
 
@@ -117,11 +121,11 @@ Apps that subclass `AppSync` write their hooks and methods as plain `def`s ([Syn
 --8<-- "pages/testing/snippets/make-app/make_app_store.py"
 ```
 
-The stored count starts at 4, so `count_visit` returns 5 and writes it back.
+`asyncio.to_thread` takes the method first, then its arguments. The stored count starts at 4, so `add_visitors(2)` returns 6 and writes it back.
 
-Arguments go after the method: `await asyncio.to_thread(app.reschedule, booking_id)`. A sync method that uses only the mocks, such as `self.api.sync`, can be called directly.
+A sync method that uses only the mocks, such as `self.api.sync`, can be called directly.
 
-Pass `tmp_path=` to keep the app's data in a directory you own. The app sees it as `self.hassette.config.data_dir`, so a test can put files there for the app to read, or check the files the app wrote. A later block with the same app class, `instance_name` and directory reads the store the first one wrote.
+Pass `tmp_path=` to keep the app's data in a directory you own. The app sees it as `self.hassette.config.data_dir`. A test can put files there for the app to read, or check the files the app wrote. A later block with the same app class, `instance_name` and directory reads the store the first one wrote.
 
 ## When the Block Exits
 

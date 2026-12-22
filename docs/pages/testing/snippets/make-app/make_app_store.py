@@ -5,8 +5,8 @@ from hassette.testing import make_app
 
 
 class VisitCounter(AppSync[AppConfig]):
-    def count_visit(self) -> int:
-        visits = self.store.sync.get("visits", 0) + 1
+    def add_visitors(self, count: int) -> int:
+        visits = self.store.sync.get("visits", 0) + count
         self.store.sync.set("visits", visits)
         return visits
 
@@ -15,7 +15,7 @@ async def test_counts_from_the_stored_value():
     async with make_app(
         VisitCounter, {"instance_name": "visits"}, store={"visits": 4}
     ) as app:
-        visits = await asyncio.to_thread(app.count_visit)
+        visits = await asyncio.to_thread(app.add_visitors, 2)
 
-        assert visits == 5
-        assert await app.store.get("visits") == 5
+        assert visits == 6
+        assert await app.store.get("visits") == 6
