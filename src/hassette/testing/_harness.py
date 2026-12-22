@@ -189,7 +189,8 @@ class HassetteHarness:
         The integration service resets before the app handler: re-bootstrapped apps commit their
         declared entities and become owners, so they must land on an already-clean service. The app handler
         resets next: re-bootstrap registers fresh listeners/jobs, then the bus and scheduler resets clear any
-        stale test-added ones, along with the app-level error handlers a test set through ``on_error()``.
+        stale test-added ones, along with the app-level error handlers a test set through ``on_error()``. Error
+        handlers still running are cancelled, since removing listeners and jobs leaves them running.
         """
         reset_integration(self.integration_service)
         await reset_app_handler(self.app_handler, self._original_app_manifests)
@@ -199,34 +200,55 @@ class HassetteHarness:
         self.scheduler.remove_all_jobs()
         try:
             # Cancelled callbacks finish unwinding against the API mock's current expectations.
-            await self._wait_cancelled_runs()
+            await self._cancel_error_handlers_and_wait()
         finally:
             if self.api_mock is not None:
                 self.api_mock.reset()
 
-    async def _wait_cancelled_runs(self, timeout: float = DEFAULT_SIMULATE_TIMEOUT) -> None:
-        """Wait for the runs that removing listeners and jobs cancelled to finish unwinding.
+    async def _cancel_error_handlers_and_wait(self, timeout: float = DEFAULT_SIMULATE_TIMEOUT) -> None:
+        """Cancel the running error handlers, then wait for them and the cancelled guarded runs to finish unwinding.
 
-        Removal cancels an in-flight guarded run without waiting for it. Guarded runs live in the owning bus's
-        and scheduler's task buckets, so their cleanup would otherwise run during the next test. Only tasks
-        being cancelled are waited on: removal can't cancel a ``parallel`` run, so one still in flight is left
-        running rather than waited on, as is a run that called ``uncancel()`` and kept going.
+        Removal cancels an in-flight guarded run without waiting for it, so its cleanup would otherwise run during
+        the next test. Only tasks being cancelled are waited on: removal can't cancel a ``parallel`` run, so one
+        still in flight is left running rather than waited on, and can start its error handler later. So is a run
+        that already called ``uncancel()`` and kept going. A sync error handler's thread can't be cancelled either,
+        so it may still be running when this returns.
 
         Raises:
-            DrainTimeout: A cancelled run is still unwinding after ``timeout`` seconds.
+            DrainTimeout: A cancelled run or error handler is still unwinding after ``timeout`` seconds. A run in
+                that state can still start its error handler afterwards. One that called ``uncancel()`` during the
+                wait also ends here, and isn't named in the message.
         """
         deadline = asyncio.get_running_loop().time() + timeout
-        # The task list is passed, never bound here, so a DrainTimeout traceback can't keep a failed task alive.
-        if not await wait_tasks(self._cancelling_runs(), deadline):
-            names = [t.get_name() for t in self._cancelling_runs()]
-            raise DrainTimeout(
-                f"harness reset: cancelled runs did not finish unwinding within {timeout}s; pending task names: {names}"
-            )
+        self._cancel_error_handlers()
+        # Task lists are passed, never bound here, so a DrainTimeout traceback can't keep a failed task alive.
+        while self._cancelling_tasks():
+            finished = await wait_tasks(self._cancelling_tasks(), deadline)
+            # A run whose cleanup raised has started its error handler by now, even if another is still unwinding.
+            self._cancel_error_handlers()
+            if not finished:
+                names = [t.get_name() for t in self._cancelling_tasks()]
+                raise DrainTimeout(
+                    f"harness reset: cancelled runs or error handlers did not finish unwinding within {timeout}s; "
+                    f"pending task names: {names}"
+                )
 
-    def _cancelling_runs(self) -> "list[asyncio.Task[Any]]":
-        """Return the bus's and scheduler's pending tasks that have a cancellation in progress."""
+    def _cancel_error_handlers(self) -> None:
+        """Cancel each running error handler, unless it is already unwinding: a second cancel would cut that short."""
+        for task in self.mock_executor.pending_error_handlers():
+            if not task.cancelling():
+                task.cancel()
+
+    def _cancelling_tasks(self) -> "list[asyncio.Task[Any]]":
+        """Return the pending runs and error handlers that have a cancellation in progress.
+
+        Reads the root bus's and scheduler's buckets, plus every tracked error handler: an app's error handlers
+        run in that app's own buckets.
+        """
         buckets = (self.bus.task_bucket, self.scheduler.task_bucket)
-        return [t for b in buckets for t in b.pending_tasks() if t.cancelling()]
+        tasks = [t for b in buckets for t in b.pending_tasks()] + self.mock_executor.pending_error_handlers()
+        # A root error handler is in both sources.
+        return list(dict.fromkeys(t for t in tasks if t.cancelling()))
 
     def _require_manual_clock(self) -> ManualClock:
         """Return the harness clock as a ``ManualClock``.
