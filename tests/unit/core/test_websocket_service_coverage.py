@@ -581,7 +581,7 @@ class TestAuthenticateUnexpectedResponse:
     async def test_non_text_frame_on_an_open_socket_is_not_reported_as_a_close(
         self, websocket_service: WebsocketService
     ) -> None:
-        """A binary frame during auth is a protocol surprise, so its own error survives instead of a close."""
+        """A binary frame during auth is a protocol surprise, so WSMessageTypeError propagates unchanged."""
         fake_ws = build_fake_ws()
         fake_ws.receive_json = AsyncMock(side_effect=WSMessageTypeError("binary frame"))
         websocket_service._ws = fake_ws
