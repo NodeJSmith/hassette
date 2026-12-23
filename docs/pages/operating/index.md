@@ -273,11 +273,11 @@ When telemetry database reads fail, the web UI loses its telemetry data. Handler
 
 Sustained write failures do stop them. The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings it back. A database that can't be opened at startup is fatal as well.
 
-Three signals show that the database is failing. Only the logs report write failures:
+Three signals show that the database is failing:
 
 - **Logs.** A failed database health check with no write progress since the previous attempt logs an ERROR such as `Failed to update heartbeat with no write progress since the previous attempt (failure 1/3)`. A failure while other writes still complete logs a WARNING and doesn't count toward the limit.
 - **Telemetry status.** When the read connection can't answer a trivial query, `/api/telemetry/status` returns HTTP 503 with `{"degraded": true}`, and `hassette telemetry` reports the same. The `status` field of `/api/health` ignores the database, so database monitoring polls this endpoint and watches the logs.
-- **Web UI.** On that same 503, a degraded indicator appears in the sidebar footer, or in the status bar when the sidebar is hidden. A "Telemetry is degraded" banner appears with it, and the Diagnostics page shows its [telemetry panel](../web-ui/diagnostics.md#telemetry-health).
+- **Web UI.** On that same 503, a degraded indicator appears in the sidebar footer, or in the status bar when the sidebar is hidden. A "Telemetry is degraded" banner appears with it, and the Diagnostics page shows its [telemetry panel](../web-ui/diagnostics.md#telemetry-health). Records lost to failed writes add to a dropped count in the same places.
 
 [Degraded Mode](../core-concepts/database-telemetry.md#degraded-mode) covers each kind of failure and the recovery steps.
 

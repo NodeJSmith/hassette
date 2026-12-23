@@ -158,7 +158,7 @@ The Apps page stats strip shows accurate counts even after a restart because of 
 
 Two commands check health, each with an API equivalent: `hassette telemetry` and `hassette status`. The commands under **Execution history** below drill into individual runs.
 
-**Telemetry pipeline health.** `hassette telemetry` queries `/api/telemetry/status` and reports whether the database's read connection answers a trivial query. Failed writes and some corruption don't show up here; the logs report those (see [Degraded Mode](#degraded-mode)).
+**Telemetry pipeline health.** `hassette telemetry` queries `/api/telemetry/status` and reports whether the database's read connection answers a trivial query. Failed writes and some corruption don't set `degraded`. Records lost to failed writes raise `dropped_exhausted`, and the logs report the errors (see [Degraded Mode](#degraded-mode)).
 
 | Response | HTTP status | Meaning |
 |---|---|---|
@@ -199,7 +199,7 @@ Failed reads change the web UI until the database recovers:
 
 ### Recovery
 
-Three steps resolve most database failures. The local commands assume the default Linux path; a configured `database.path` replaces it. The Docker commands use `docker compose run`, which works even when the Hassette container has exited. `docker compose logs hassette`, or the terminal for a local install, shows which failure occurred.
+Three steps resolve most database failures. The commands assume the default paths (`/data` in Docker); a configured `database.path` replaces them. The Docker commands use `docker compose run`, which works even when the Hassette container has exited. `docker compose logs hassette`, or the terminal for a local install, shows which failure occurred.
 
 1. **Disk space.** Run `df -h` on the directory that holds the database. Usage near 100% means the disk is full: free some space, or point `database.path` at a larger volume. In Docker, the new path must be on a mounted volume. A new path starts with empty history.
     - Docker: `docker compose run --rm --entrypoint df hassette -h /data`
@@ -221,9 +221,9 @@ Three steps resolve most database failures. The local commands assume the defaul
     --8<-- "pages/core-concepts/snippets/database-telemetry/db_recovery_local.sh"
     ```
 
-Hassette recreates the database on next startup. When step 1 or 2 fixes the problem, only a restart is needed: `docker compose restart hassette`, or `hassette run`.
+Hassette recreates the database on next startup. When step 1 or 2 fixes the problem, only a restart is needed: `docker compose restart hassette`, or `hassette run`. An edited compose file needs `docker compose up -d hassette` instead.
 
-`hassette telemetry` confirms that reads recovered: `degraded` reads `false`, and `/api/telemetry/status` returns HTTP 200. The degraded indicator and banner also disappear. Writes have recovered when the logs show no new `Failed to update heartbeat` errors after a few minutes.
+`hassette telemetry` confirms that reads recovered: `degraded` reads `false`, and `/api/telemetry/status` returns HTTP 200. The degraded indicator and banner also disappear. Writes have recovered when the logs show no new `Failed to update heartbeat` or `Heartbeat write timed out` errors after a few minutes.
 
 ## Related Resources
 
