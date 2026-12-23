@@ -436,7 +436,8 @@ install_project() {
 
     log_phase "project install: installing project package"
     # The reading tar exits 1 when a file or directory changed or vanished while it was read, which any git activity in
-    # a mounted checkout can cause. The copy is still usable, and tar's warning is in the log, so the start goes on.
+    # a mounted checkout can cause. That entry may be incomplete or missing in the copy; it's accepted so a change
+    # during the copy doesn't end the start, and tar's warning in the log names it.
     # Real errors (an unreadable file, a missing directory) exit 2 and still end the script, as does any failure of the
     # extracting tar.
     { tar -C "$PROJECT_DIR" "${PROJECT_COPY_EXCLUDES[@]/#/--exclude=}" -cf - . || [ $? -eq 1 ]; } \

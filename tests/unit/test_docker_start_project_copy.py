@@ -21,7 +21,8 @@ COPY_EXCLUDES = re.compile(r"^PROJECT_COPY_EXCLUDES=\(.*\)$", re.MULTILINE)
 INSTALL_PROJECT = re.compile(r"^install_project\(\) \{\n.*?^\}$", re.MULTILINE | re.DOTALL)
 
 INSTALL_COMPLETE = "project install: complete"
-TAR_WARNING = "tar: ./.git: file changed as we read it"
+# What the stub tar prints whenever it exits non-zero, whichever code that is
+STUB_TAR_STDERR = "tar: message from the stub"
 GIT_HEAD = "ref: refs/heads/main\n"
 
 # install_project's collaborators: the uv steps always succeed
@@ -39,7 +40,7 @@ case " $* " in
     *" -cf "*) code="$READ_EXIT" ;;
     *) code="$EXTRACT_EXIT" ;;
 esac
-[ "$code" -eq 0 ] || echo "{TAR_WARNING}" >&2
+[ "$code" -eq 0 ] || echo "{STUB_TAR_STDERR}" >&2
 exit "$code"
 """
 
@@ -88,15 +89,15 @@ def run_install_project(
     return result, tmp_root
 
 
-@pytest.mark.parametrize("read_exit", [0, 1])
-def test_copy_continues_when_the_project_changed_while_read(tmp_path: Path, read_exit: int) -> None:
+@pytest.mark.parametrize("read_exit", [pytest.param(0, id="clean"), pytest.param(1, id="changed_while_read")])
+def test_copy_continues_on_a_clean_or_changed_read(tmp_path: Path, read_exit: int) -> None:
     """The reading tar's exit 1 (a file changed or vanished mid-read) doesn't end the script, and .git is copied."""
     result, tmp_root = run_install_project(tmp_path, read_exit=read_exit)
 
     assert result.returncode == 0, result.stderr
     assert INSTALL_COMPLETE in result.stdout
     assert [head.read_text() for head in tmp_root.glob("project-build.*/.git/HEAD")] == [GIT_HEAD]
-    assert (TAR_WARNING in result.stderr) == (read_exit == 1)
+    assert (STUB_TAR_STDERR in result.stderr) == (read_exit == 1)
 
 
 @pytest.mark.parametrize(
@@ -113,4 +114,4 @@ def test_copy_fails_the_start_on_any_other_tar_failure(tmp_path: Path, read_exit
 
     assert result.returncode != 0
     assert INSTALL_COMPLETE not in result.stdout
-    assert TAR_WARNING in result.stderr
+    assert STUB_TAR_STDERR in result.stderr
