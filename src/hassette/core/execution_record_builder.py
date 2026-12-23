@@ -1,19 +1,25 @@
-"""Builds unified ExecutionRecord instances from execution results and commands."""
+"""Builds unified ExecutionRecord instances for executed commands and for predicates that skip or raise."""
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any, TypedDict
+import time
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
+
+import uuid_utils
+from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.commands import ExecuteJob, InvokeHandler
 from hassette.core.execution_record import SYNTHETIC_ORIGIN, ExecutionRecord
 from hassette.events.base import HassPayload
 from hassette.events.hass.hass import RawStateChangePayload
+from hassette.utils.exception_utils import exception_message
 from hassette.utils.execution import ExecutionResult
 
 if TYPE_CHECKING:
     from hassette.bus.listeners import Listener
     from hassette.events import AnyEvent
     from hassette.events.hass.raw import HassStateDict
+    from hassette.scheduler.classes import Job
 
 TRIGGER_VALUE_MAX_CHARS = 255
 """Cap, in code points and counting the trailing ellipsis, on a stored old/new trigger value.
@@ -111,6 +117,81 @@ def build_execution_record(
                 execution_id=execution_id,
                 trigger_mode=cmd.trigger_mode,
             )
+
+
+def build_predicate_error_record(
+    *,
+    kind: Literal["handler", "job"],
+    listener_id: int | None,
+    job_id: int | None,
+    app_key: str,
+    source_tier: SourceTier,
+    session_id: int | None,
+    start_ts: float,
+    exc: Exception,
+    error_traceback: str,
+    execution_id: str,
+    trigger_fields: TriggerRecordFields | None = None,
+) -> ExecutionRecord:
+    """Build the 'error' ExecutionRecord for a listener or job whose predicate raised, so its handler never ran.
+
+    The duration is the time from ``start_ts`` to this call.
+
+    Args:
+        kind: 'handler' for a listener's predicate, 'job' for a scheduled job's.
+        listener_id: The listener's database ID, or None for a job.
+        job_id: The job's database ID, or None for a listener.
+        app_key: The app key that owns the listener or job.
+        source_tier: Whether the listener or job belongs to a user app or the framework.
+        session_id: The current session ID, or None if not yet created.
+        start_ts: Unix timestamp when predicate evaluation began.
+        exc: The exception the predicate raised.
+        error_traceback: ``exc``'s formatted traceback, which the caller also passes to its error handler.
+        execution_id: UUIDv7 string for this execution instance.
+        trigger_fields: The triggering event's summary from :func:`summarize_trigger`, or None for a job.
+    """
+    # Widened to Any: pyright rejects unpacking a union of the TypedDict and an empty dict.
+    trigger_kwargs: dict[str, Any] = {**trigger_fields} if trigger_fields is not None else {}
+    return ExecutionRecord(
+        kind=kind,
+        listener_id=listener_id,
+        job_id=job_id,
+        session_id=session_id,
+        execution_start_ts=start_ts,
+        duration_ms=(time.time() - start_ts) * 1000,
+        status=ExecutionStatus.ERROR,
+        app_key=app_key,
+        source_tier=source_tier,
+        error_type=type(exc).__name__,
+        error_message=exception_message(exc),
+        error_traceback=error_traceback,
+        execution_id=execution_id,
+        **trigger_kwargs,
+    )
+
+
+def build_skipped_job_record(job: "Job", *, session_id: int | None) -> ExecutionRecord:
+    """Build the 'skipped' ExecutionRecord for a job whose predicate returned False.
+
+    A skip has no meaningful invocation to time, so ``duration_ms`` is 0.0; duration aggregations exclude
+    ``status='skipped'`` (see ``summary_queries.py``).
+
+    Args:
+        job: The job whose predicate returned False.
+        session_id: The current session ID, or None if not yet created.
+    """
+    return ExecutionRecord(
+        kind="job",
+        listener_id=None,
+        job_id=job.db_id,
+        session_id=session_id,
+        execution_start_ts=time.time(),
+        duration_ms=0.0,
+        status=ExecutionStatus.SKIPPED,
+        app_key=job.app_key,
+        source_tier=job.source_tier,
+        execution_id=str(uuid_utils.uuid7()),
+    )
 
 
 def summarize_trigger(event: "AnyEvent", listener: "Listener", *, is_synthetic: bool) -> TriggerRecordFields:

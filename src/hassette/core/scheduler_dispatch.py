@@ -5,11 +5,11 @@ import traceback
 import typing
 
 import uuid_utils
-from hassette_wire import ExecutionMode, ExecutionStatus, ScheduleStatus, ScheduleStatusReason
+from hassette_wire import ExecutionMode, ScheduleStatus, ScheduleStatusReason
 from whenever import ZonedDateTime
 
 from hassette.commands import ExecuteJob
-from hassette.core.execution_record import ExecutionRecord
+from hassette.core.execution_record_builder import build_predicate_error_record, build_skipped_job_record
 from hassette.execution_mode import (
     describe_stall_threshold,
     resolve_effective_timeout,
@@ -20,7 +20,6 @@ from hassette.scheduler.classes import Job
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.scheduler.triggers import _WaitingSentinel
 from hassette.task_bucket.task_bucket import bucket_owner
-from hassette.utils.exception_utils import exception_message
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -313,26 +312,12 @@ class SchedulerDispatchMixin:
         """Build and enqueue a 'skipped' ExecutionRecord for a job whose predicate returned False.
 
         Bypasses ``CommandExecutor._execute()``/``track_execution()`` entirely — a skip has no
-        meaningful invocation to time. ``duration_ms=0.0`` marks it distinctly in duration
-        aggregations (which exclude ``status='skipped'`` — see ``summary_queries.py``).
+        meaningful invocation to time.
 
         Args:
             job: The job whose predicate returned False.
         """
-        session_id = self.hassette.try_session_id()
-
-        record = ExecutionRecord(
-            kind="job",
-            listener_id=None,
-            job_id=job.db_id,
-            session_id=session_id,
-            execution_start_ts=time.time(),
-            duration_ms=0.0,
-            status=ExecutionStatus.SKIPPED,
-            app_key=job.app_key,
-            source_tier=job.source_tier,
-            execution_id=str(uuid_utils.uuid7()),
-        )
+        record = build_skipped_job_record(job, session_id=self.hassette.try_session_id())
         self._executor.enqueue_record(record)
 
     def _record_predicate_failure(self, job: "Job", exc: Exception, start_ts: float) -> None:
@@ -354,19 +339,16 @@ class SchedulerDispatchMixin:
 
         traceback_str = "".join(traceback.format_exception(exc))
         execution_id = str(uuid_utils.uuid7())
-        record = ExecutionRecord(
+        record = build_predicate_error_record(
             kind="job",
             listener_id=None,
             job_id=job.db_id,
-            session_id=session_id,
-            execution_start_ts=start_ts,
-            duration_ms=(time.time() - start_ts) * 1000,
-            status=ExecutionStatus.ERROR,
-            error_type=type(exc).__name__,
-            error_message=exception_message(exc),
-            error_traceback=traceback_str,
             app_key=job.app_key,
             source_tier=job.source_tier,
+            session_id=session_id,
+            start_ts=start_ts,
+            exc=exc,
+            error_traceback=traceback_str,
             execution_id=execution_id,
         )
         self._executor.enqueue_record(record)
