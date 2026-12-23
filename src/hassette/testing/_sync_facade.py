@@ -26,7 +26,6 @@ from hassette.models.entities.base import BaseEntity
 from hassette.models.history import HistoryEntry
 from hassette.models.services import ServiceResponse
 from hassette.models.states.base import BaseState, Context
-from hassette.testing.api_call import ApiCall
 
 if typing.TYPE_CHECKING:
     from hassette.core.api_write_recorder import ApiWriteHandle
@@ -171,13 +170,7 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
 
     def fire_event(self, event_type: str, event_data: dict[str, Any] | None = None) -> dict[str, Any]:
         """Record a fire_event call. Returns an empty dict stub."""
-        self._parent._record_call(
-            ApiCall(
-                method="fire_event",
-                args=(event_type,),
-                kwargs={"event_type": event_type, "event_data": copy.deepcopy(event_data)},
-            )
-        )
+        self._parent._record_call("fire_event", {"event_type": event_type, "event_data": event_data})
         return {}
 
     def call_service(
@@ -192,18 +185,15 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
     ) -> ServiceResponse | None:
         """Record a call_service call (with return_response and wait_for_ack); stub response if return_response."""
         self._parent._record_call(
-            ApiCall(
-                method="call_service",
-                args=(domain, service),
-                kwargs={
-                    "domain": domain,
-                    "service": service,
-                    "target": copy.deepcopy(dict(target)) if target is not None else None,
-                    "return_response": return_response,
-                    "wait_for_ack": wait_for_ack,
-                    **data,
-                },
-            )
+            "call_service",
+            {
+                "domain": domain,
+                "service": service,
+                "target": target,
+                "return_response": return_response,
+                "wait_for_ack": wait_for_ack,
+                **data,
+            },
         )
         if return_response:
             return ServiceResponse(context=Context(id=None, parent_id=None, user_id=None))
@@ -214,27 +204,21 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
         entity_id = str(entity_id)
         if domain is None:
             domain = entity_id.split(".", 1)[0]
-        self._parent._record_call(
-            ApiCall(method="turn_on", args=(entity_id,), kwargs={"entity_id": entity_id, "domain": domain, **data})
-        )
+        self._parent._record_call("turn_on", {"entity_id": entity_id, "domain": domain, **data})
 
     def turn_off(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> None:
         """Record a turn_off call directly under its own method name."""
         entity_id = str(entity_id)
         if domain is None:
             domain = entity_id.split(".", 1)[0]
-        self._parent._record_call(
-            ApiCall(method="turn_off", args=(entity_id,), kwargs={"entity_id": entity_id, "domain": domain, **data})
-        )
+        self._parent._record_call("turn_off", {"entity_id": entity_id, "domain": domain, **data})
 
     def toggle(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> None:
         """Record a toggle call directly under its own method name."""
         entity_id = str(entity_id)
         if domain is None:
             domain = entity_id.split(".", 1)[0]
-        self._parent._record_call(
-            ApiCall(method="toggle", args=(entity_id,), kwargs={"entity_id": entity_id, "domain": domain, **data})
-        )
+        self._parent._record_call("toggle", {"entity_id": entity_id, "domain": domain, **data})
 
     def notify(self, message: str, notifier: str, title: str | None = None, data: dict[str, Any] | None = None) -> None:
         """Record a notify call directly under its own method name.
@@ -243,13 +227,7 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
         assertions match on the bare service name regardless of which form the app passed.
         """
         notifier = normalize_notifier(notifier)
-        self._parent._record_call(
-            ApiCall(
-                method="notify",
-                args=(message, notifier),
-                kwargs={"message": message, "notifier": notifier, "title": title, "data": copy.deepcopy(data)},
-            )
-        )
+        self._parent._record_call("notify", {"message": message, "notifier": notifier, "title": title, "data": data})
 
     def get_notify_services(self) -> list[str]:
         """Return the notifier names seeded on ``notify_services`` (empty by default)."""
@@ -347,13 +325,7 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
     def set_state(self, entity_id: str | StrEnum, state: Any, attributes: dict[str, Any] | None = None) -> dict:
         """Record a set_state call with the attributes the app passed (production merges them). Returns ``{}``."""
         entity_id = str(entity_id)
-        self._parent._record_call(
-            ApiCall(
-                method="set_state",
-                args=(entity_id, state),
-                kwargs={"entity_id": entity_id, "state": state, "attributes": copy.deepcopy(attributes)},
-            )
-        )
+        self._parent._record_call("set_state", {"entity_id": entity_id, "state": state, "attributes": attributes})
         return {}
 
     def get_camera_image(
@@ -377,7 +349,7 @@ class RecordingSyncFacade:  # pyright: ignore[reportUnusedClass]
 
     def delete_entity(self, entity_id: str) -> None:
         """Record the call and drop the seeded entity; raises EntityNotFoundError (HA's 404) if it isn't seeded."""
-        self._parent._record_call(ApiCall(method="delete_entity", args=(entity_id,), kwargs={"entity_id": entity_id}))
+        self._parent._record_call("delete_entity", {"entity_id": entity_id})
         if self._parent._state_proxy.states.pop(entity_id, None) is None:
             raise EntityNotFoundError(f"Entity '{entity_id}' not found in StateProxy (not seeded).")
 

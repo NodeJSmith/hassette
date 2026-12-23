@@ -40,7 +40,7 @@ from hassette.models.states.base import BaseState, Context
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.testing._sync_facade import RECORDED_API_METHODS, RecordingSyncFacade
-from hassette.testing.api_call import ApiCall, matches_partial
+from hassette.testing.api_call import ApiCall, matches_partial, snapshot
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -359,13 +359,7 @@ class RecordingHelperClient:
         Returns a copy of the new record; raises like :func:`validate_helper_record`.
         """
         domain, deep_copy = RECORD_TYPE_TO_DOMAIN[record_type]
-        self._parent._record_call(
-            ApiCall(
-                method=method_name,
-                args=(),
-                kwargs=params.model_dump(exclude_unset=True),
-            )
-        )
+        self._parent._record_call(method_name, params.model_dump(exclude_unset=True))
         generated_id = self._new_helper_id(domain, params.name)
         record = validate_helper_record(
             record_type, domain, {"id": generated_id, **params.model_dump(exclude_unset=True)}
@@ -383,13 +377,7 @@ class RecordingHelperClient:
                 code='invalid_format' if the update clears a required field.
         """
         domain, deep_copy = RECORD_TYPE_TO_DOMAIN[record_type]
-        self._parent._record_call(
-            ApiCall(
-                method=method_name,
-                args=(helper_id,),
-                kwargs={"helper_id": helper_id, **params.model_dump(exclude_unset=True)},
-            )
-        )
+        self._parent._record_call(method_name, {"helper_id": helper_id, **params.model_dump(exclude_unset=True)})
         if helper_id not in self.helper_definitions[domain]:
             raise CommandRejectedError(
                 f"{domain} helper {helper_id!r} not found. Seed it via harness.seed_helper() first.",
@@ -413,13 +401,7 @@ class RecordingHelperClient:
             CommandRejectedError: With code='not_found' if helper_id is not seeded.
         """
         domain, _deep_copy = RECORD_TYPE_TO_DOMAIN[record_type]
-        self._parent._record_call(
-            ApiCall(
-                method=method_name,
-                args=(helper_id,),
-                kwargs={"helper_id": helper_id},
-            )
-        )
+        self._parent._record_call(method_name, {"helper_id": helper_id})
         if helper_id not in self.helper_definitions[domain]:
             raise CommandRejectedError(
                 f"{domain} helper {helper_id!r} not found.",
@@ -549,39 +531,21 @@ class RecordingApi(Resource):
         entity_id = str(entity_id)
         if domain is None:
             domain = entity_id.split(".", 1)[0]
-        self._record_call(
-            ApiCall(
-                method="turn_on",
-                args=(entity_id,),
-                kwargs={"entity_id": entity_id, "domain": domain, **data},
-            )
-        )
+        self._record_call("turn_on", {"entity_id": entity_id, "domain": domain, **data})
 
     async def turn_off(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> None:
         """Record a turn_off call directly under its own method name."""
         entity_id = str(entity_id)
         if domain is None:
             domain = entity_id.split(".", 1)[0]
-        self._record_call(
-            ApiCall(
-                method="turn_off",
-                args=(entity_id,),
-                kwargs={"entity_id": entity_id, "domain": domain, **data},
-            )
-        )
+        self._record_call("turn_off", {"entity_id": entity_id, "domain": domain, **data})
 
     async def toggle(self, entity_id: str | StrEnum, domain: str | None = None, **data: Any) -> None:
         """Record a toggle call directly under its own method name."""
         entity_id = str(entity_id)
         if domain is None:
             domain = entity_id.split(".", 1)[0]
-        self._record_call(
-            ApiCall(
-                method="toggle",
-                args=(entity_id,),
-                kwargs={"entity_id": entity_id, "domain": domain, **data},
-            )
-        )
+        self._record_call("toggle", {"entity_id": entity_id, "domain": domain, **data})
 
     async def call_service(
         self,
@@ -595,18 +559,15 @@ class RecordingApi(Resource):
     ) -> ServiceResponse | None:
         """Record a call_service call (with return_response and wait_for_ack); stub response if return_response."""
         self._record_call(
-            ApiCall(
-                method="call_service",
-                args=(domain, service),
-                kwargs={
-                    "domain": domain,
-                    "service": service,
-                    "target": copy.deepcopy(dict(target)) if target is not None else None,
-                    "return_response": return_response,
-                    "wait_for_ack": wait_for_ack,
-                    **data,
-                },
-            )
+            "call_service",
+            {
+                "domain": domain,
+                "service": service,
+                "target": target,
+                "return_response": return_response,
+                "wait_for_ack": wait_for_ack,
+                **data,
+            },
         )
         if return_response:
             return ServiceResponse(context=Context(id=None, parent_id=None, user_id=None))
@@ -626,16 +587,8 @@ class RecordingApi(Resource):
         """
         notifier = normalize_notifier(notifier)
         self._record_call(
-            ApiCall(
-                method="notify",
-                args=(message, notifier),
-                kwargs={
-                    "message": message,
-                    "notifier": notifier,
-                    "title": title,
-                    "data": copy.deepcopy(data),
-                },
-            )
+            "notify",
+            {"message": message, "notifier": notifier, "title": title, "data": data},
         )
 
     async def get_notify_services(self) -> list[str]:
@@ -651,15 +604,8 @@ class RecordingApi(Resource):
         """Record a set_state call with the attributes the app passed (production merges them). Returns ``{}``."""
         entity_id = str(entity_id)
         self._record_call(
-            ApiCall(
-                method="set_state",
-                args=(entity_id, state),
-                kwargs={
-                    "entity_id": entity_id,
-                    "state": state,
-                    "attributes": copy.deepcopy(attributes),
-                },
-            )
+            "set_state",
+            {"entity_id": entity_id, "state": state, "attributes": attributes},
         )
         return {}
 
@@ -669,13 +615,7 @@ class RecordingApi(Resource):
         event_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Record a fire_event call. Returns an empty dict stub."""
-        self._record_call(
-            ApiCall(
-                method="fire_event",
-                args=(event_type,),
-                kwargs={"event_type": event_type, "event_data": copy.deepcopy(event_data)},
-            )
-        )
+        self._record_call("fire_event", {"event_type": event_type, "event_data": event_data})
         return {}
 
     def _get_raw_state(self, entity_id: str) -> "HassStateDict":
@@ -786,7 +726,7 @@ class RecordingApi(Resource):
 
     async def delete_entity(self, entity_id: str) -> None:
         """Record the call and drop the seeded entity; raises EntityNotFoundError (HA's 404) if it isn't seeded."""
-        self._record_call(ApiCall(method="delete_entity", args=(entity_id,), kwargs={"entity_id": entity_id}))
+        self._record_call("delete_entity", {"entity_id": entity_id})
         if self._state_proxy.states.pop(entity_id, None) is None:
             raise EntityNotFoundError(f"Entity '{entity_id}' not found in StateProxy (not seeded).")
 
@@ -834,10 +774,14 @@ class RecordingApi(Resource):
             hints.append(f"{name!r}{hint}")
         raise ValueError(f"Unknown assertion keyword(s) for {method!r}: {', '.join(hints)}")
 
-    def _record_call(self, call: ApiCall) -> None:
-        """Record a call after checking it against the assertion contract."""
-        self._validate_recorded_method(call.method)
-        self.calls.append(call)
+    def _record_call(self, method: str, kwargs: dict[str, Any]) -> None:
+        """Record a call after checking ``method`` against the assertion contract.
+
+        Every write records through here. Copying keeps the record as it was at call time when the app later
+        changes a dict or list it passed.
+        """
+        self._validate_recorded_method(method)
+        self.calls.append(ApiCall(method, snapshot(kwargs)))
 
     @staticmethod
     def _describe_closest_call(calls: list[ApiCall], expected: dict[str, Any], *, exact: bool = False) -> str:
@@ -879,7 +823,8 @@ class RecordingApi(Resource):
             method: If given, return only calls for this method name.
 
         Returns:
-            List of ApiCall records (a copy — callers may modify safely).
+            A new list of the recorded ``ApiCall`` objects. The list is yours to change, but the records
+            are the recorder's own: changing one changes what later assertions see.
         """
         if method is None:
             return list(self.calls)
@@ -897,11 +842,10 @@ class RecordingApi(Resource):
 
         Performs **partial** (subset) matching: the call passes if all specified
         ``kwargs`` are present in the recorded call's kwargs with matching values.
-        Extra kwargs in the recorded call are ignored. Positional arguments
-        recorded in ``call.args`` are also checked via the recorded ``kwargs``
-        dict — write methods record their positional args as both ``args`` and
-        ``kwargs`` so assertions like
-        ``assert_called("turn_on", entity_id="light.kitchen")`` work.
+        Extra kwargs in the recorded call are ignored. Arguments are recorded by
+        parameter name however the app passed them, so
+        ``assert_called("turn_on", entity_id="light.kitchen")`` matches
+        ``turn_on("light.kitchen")``.
 
         This is a partial-match alias. See also :meth:`assert_called_partial`
         (identical semantics, explicit name) and :meth:`assert_called_exact`
@@ -925,7 +869,7 @@ class RecordingApi(Resource):
             closest = self._describe_closest_call(matching, kwargs)
             raise AssertionError(
                 f"'{method}' was called {len(matching)} time(s), but none matched kwargs {kwargs!r}. "
-                f"{closest}. Calls recorded: {[{'args': c.args, 'kwargs': c.kwargs} for c in matching]}"
+                f"{closest}. Calls recorded: {[c.kwargs for c in matching]}"
             )
 
     def assert_called_partial(self, method: str, **kwargs: Any) -> None:
@@ -993,7 +937,7 @@ class RecordingApi(Resource):
         closest = self._describe_closest_call(matching, kwargs, exact=True)
         raise AssertionError(
             f"'{method}' was called {len(matching)} time(s), but none matched kwargs exactly {kwargs!r}. "
-            f"{closest}. Calls recorded: {[{'args': c.args, 'kwargs': c.kwargs} for c in matching]}"
+            f"{closest}. Calls recorded: {[c.kwargs for c in matching]}"
         )
 
     def assert_not_called(self, method: str, **kwargs: Any) -> None:
@@ -1018,7 +962,7 @@ class RecordingApi(Resource):
                 raise AssertionError(
                     f"Expected '{method}' not to have been called with kwargs {kwargs!r}, "
                     f"but it was called {len(matching)} matching time(s). "
-                    f"Matching calls: {[{'args': c.args, 'kwargs': c.kwargs} for c in matching]}"
+                    f"Matching calls: {[c.kwargs for c in matching]}"
                 )
             return
         if matching:

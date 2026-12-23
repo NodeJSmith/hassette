@@ -16,6 +16,7 @@ Tests cover:
 """
 
 import copy
+import threading
 from enum import StrEnum
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
@@ -40,7 +41,6 @@ async def test_turn_on_records_call():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "turn_on"
-    assert call.args == ("light.test",)
     assert call.kwargs == {"entity_id": "light.test", "domain": "light", "brightness": 150}
 
 
@@ -74,9 +74,7 @@ async def test_set_state_signature_matches_api():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "set_state"
-    # All three positional args should be present
-    assert "sensor.custom" in call.args
-    assert "active" in call.args
+    assert call.kwargs == {"entity_id": "sensor.custom", "state": "active", "attributes": {"battery": 85}}
 
 
 async def test_fire_event_signature():
@@ -86,7 +84,7 @@ async def test_fire_event_signature():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "fire_event"
-    assert "custom_event" in call.args or call.kwargs.get("event_type") == "custom_event"
+    assert call.kwargs == {"event_type": "custom_event", "event_data": {"key": "value"}}
 
 
 async def test_turn_off_records_call():
@@ -95,7 +93,6 @@ async def test_turn_off_records_call():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "turn_off"
-    assert call.args == ("switch.fan",)
     assert call.kwargs == {"entity_id": "switch.fan", "domain": "switch"}
 
 
@@ -105,7 +102,6 @@ async def test_toggle_records_call():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "toggle"
-    assert call.args == ("light.kitchen",)
     assert call.kwargs == {"entity_id": "light.kitchen", "domain": "light"}
 
 
@@ -303,7 +299,7 @@ async def test_recording_rejects_method_outside_assertion_contract():
     api = make_recording_api()
 
     with pytest.raises(ValueError, match="Unknown recorded API method 'not_recordable'"):
-        api._record_call(ApiCall(method="not_recordable"))
+        api._record_call("not_recordable", {})
 
 
 @pytest.mark.parametrize("assertion", ["assert_called", "assert_not_called", "assert_called_exact"])
@@ -444,7 +440,6 @@ async def test_notify_records_call():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "notify"
-    assert call.args == ("door open", "mobile_app_phone")
     assert call.kwargs == {
         "message": "door open",
         "notifier": "mobile_app_phone",
@@ -517,9 +512,8 @@ def test_protocol_conformance_smoke():
 
 
 def test_api_call_dataclass():
-    call = ApiCall(method="turn_on", args=("light.x",), kwargs={"brightness": 100})
+    call = ApiCall(method="turn_on", kwargs={"brightness": 100})
     assert call.method == "turn_on"
-    assert call.args == ("light.x",)
     assert call.kwargs == {"brightness": 100}
 
 
@@ -617,7 +611,24 @@ async def test_service_data_is_detached_from_caller(method: str, args: tuple[str
     assert api.calls[0].kwargs["rgb_color"] == [255, 0, 0]
 
 
-async def test_call_service_target_dict_is_shallow_copied():
+async def test_read_only_mapping_in_service_data_is_recorded_as_dict():
+    """A MappingProxyType, which deepcopy rejects, records as the dict Home Assistant would receive."""
+    api = make_recording_api()
+    preset = MappingProxyType({"rgb_color": (255, 0, 0)})
+    await api.turn_on("light.kitchen", presets=[preset])
+    assert api.calls[0].kwargs["presets"] == [{"rgb_color": (255, 0, 0)}]
+    assert type(api.calls[0].kwargs["presets"][0]) is dict
+
+
+async def test_uncopyable_argument_raises_and_records_nothing():
+    """A value that can't be copied raises, as Home Assistant's JSON transport would for the same payload."""
+    api = make_recording_api()
+    with pytest.raises(TypeError):
+        await api.fire_event("my_event", {"lock": threading.Lock()})
+    assert api.calls == []
+
+
+async def test_call_service_target_dict_is_copied():
     """call_service records a copy of target; mutating the original does not change the recording."""
     api = make_recording_api()
     target = {"entity_id": "light.kitchen"}
@@ -626,7 +637,7 @@ async def test_call_service_target_dict_is_shallow_copied():
     target["entity_id"] = "light.other"
     recorded_target = api.calls[0].kwargs["target"]
     assert recorded_target == {"entity_id": "light.kitchen"}, (
-        "Recorded target was mutated — call_service must shallow-copy target at record time"
+        "Recorded target was mutated — call_service must copy target at record time"
     )
 
 
@@ -641,7 +652,7 @@ async def test_call_service_mixed_mapping_target_recorded_as_deep_copied_dict():
     assert recorded_target == {"entity_id": "light.porch", "area_id": ["kitchen", "hall"]}
 
 
-async def test_set_state_attributes_dict_is_shallow_copied():
+async def test_set_state_attributes_dict_is_copied():
     """set_state records a copy of attributes; mutating the original does not change the recording."""
     api = make_recording_api()
     attributes = {"brightness": 200}
@@ -650,11 +661,11 @@ async def test_set_state_attributes_dict_is_shallow_copied():
     attributes["brightness"] = 50
     recorded_attrs = api.calls[0].kwargs["attributes"]
     assert recorded_attrs == {"brightness": 200}, (
-        "Recorded attributes was mutated — set_state must shallow-copy attributes at record time"
+        "Recorded attributes was mutated — set_state must copy attributes at record time"
     )
 
 
-async def test_fire_event_event_data_dict_is_shallow_copied():
+async def test_fire_event_event_data_dict_is_copied():
     """fire_event records a copy of event_data; mutating the original does not change the recording."""
     api = make_recording_api()
     event_data = {"zone": "kitchen"}
@@ -663,7 +674,7 @@ async def test_fire_event_event_data_dict_is_shallow_copied():
     event_data["zone"] = "bedroom"
     recorded_event_data = api.calls[0].kwargs["event_data"]
     assert recorded_event_data == {"zone": "kitchen"}, (
-        "Recorded event_data was mutated — fire_event must shallow-copy event_data at record time"
+        "Recorded event_data was mutated — fire_event must copy event_data at record time"
     )
 
 

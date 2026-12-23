@@ -31,13 +31,12 @@ async def test_recording_api_sync_is_recording_sync_facade():
 
 
 async def test_sync_turn_on_records_with_correct_shape():
-    """sync.turn_on records ApiCall with correct method, args, and kwargs."""
+    """sync.turn_on records ApiCall with correct method and kwargs."""
     api = make_recording_api()
     api.sync.turn_on("light.kitchen")
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "turn_on"
-    assert call.args == ("light.kitchen",)
     assert call.kwargs == {"entity_id": "light.kitchen", "domain": "light"}
 
 
@@ -66,24 +65,22 @@ async def test_sync_turn_on_passes_extra_data():
 
 
 async def test_sync_turn_off_records_with_correct_shape():
-    """sync.turn_off records ApiCall with correct method, args, and kwargs."""
+    """sync.turn_off records ApiCall with correct method and kwargs."""
     api = make_recording_api()
     api.sync.turn_off("switch.fan")
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "turn_off"
-    assert call.args == ("switch.fan",)
     assert call.kwargs == {"entity_id": "switch.fan", "domain": "switch"}
 
 
 async def test_sync_toggle_records_with_correct_shape():
-    """sync.toggle records ApiCall with correct method, args, and kwargs."""
+    """sync.toggle records ApiCall with correct method and kwargs."""
     api = make_recording_api()
     api.sync.toggle("light.kitchen")
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "toggle"
-    assert call.args == ("light.kitchen",)
     assert call.kwargs == {"entity_id": "light.kitchen", "domain": "light"}
 
 
@@ -94,7 +91,6 @@ async def test_sync_call_service_records_with_correct_shape():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "call_service"
-    assert call.args == ("light", "turn_on")
     assert call.kwargs == {
         "domain": "light",
         "service": "turn_on",
@@ -126,7 +122,6 @@ async def test_sync_set_state_records_and_returns_empty_dict():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "set_state"
-    assert call.args == ("sensor.temp", "22.5")
     assert call.kwargs == {"entity_id": "sensor.temp", "state": "22.5", "attributes": None}
 
 
@@ -138,7 +133,6 @@ async def test_sync_fire_event_records_and_returns_empty_dict():
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "fire_event"
-    assert call.args == ("custom_event",)
     assert call.kwargs == {"event_type": "custom_event", "event_data": {"key": "value"}}
 
 
@@ -215,7 +209,7 @@ async def test_sync_getattr_raises_notimplementederror_with_default_message_for_
     assert str(exc_info.value) == STUB_MSG_GENERIC.format(name="some_unknown_method")
 
 
-async def test_sync_call_service_target_dict_is_shallow_copied():
+async def test_sync_call_service_target_dict_is_copied():
     """sync.call_service records a copy of target; mutating the original does not change the recording."""
     api = make_recording_api()
     target = {"entity_id": "light.kitchen"}
@@ -224,7 +218,7 @@ async def test_sync_call_service_target_dict_is_shallow_copied():
     target["entity_id"] = "light.other"
     recorded_target = api.calls[0].kwargs["target"]
     assert recorded_target == {"entity_id": "light.kitchen"}, (
-        "Recorded target was mutated — sync.call_service must shallow-copy target at record time"
+        "Recorded target was mutated — sync.call_service must copy target at record time"
     )
 
 
