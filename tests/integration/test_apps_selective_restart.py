@@ -342,8 +342,9 @@ class TestPerInstanceSelectiveRestart:
 
         cursor = await db_service.db.execute("SELECT id, retired_at FROM listeners WHERE app_key = ?", (app_key,))
         listener_retired_at = {row["id"]: row["retired_at"] for row in await cursor.fetchall()}
-        assert listener_retired_at.pop(stale_id) is not None, "the reconcile write must have run"
-        assert listener_retired_at == {during.listener.db_id: None, after.listener.db_id: None}
+        assert listener_retired_at[stale_id] is not None, "the reconcile write must have run"
+        live_retired_at = {row_id: retired for row_id, retired in listener_retired_at.items() if row_id != stale_id}
+        assert live_retired_at == {during.listener.db_id: None, after.listener.db_id: None}
 
         cursor = await db_service.db.execute("SELECT id, retired_at FROM scheduled_jobs WHERE app_key = ?", (app_key,))
         job_retired_at = {row["id"]: row["retired_at"] for row in await cursor.fetchall()}
