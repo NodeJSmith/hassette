@@ -58,7 +58,7 @@ class SnapshotEnvSettingsSource(EnvSettingsSource):
 
     def __call__(self) -> dict[str, Any]:
         """Return the env values, with relative ``Path`` values anchored at the build's working directory."""
-        return anchor_paths(self.settings_cls, super().__call__(), self.build.cwd)
+        return anchor_paths(self.settings_cls, super().__call__(), self.build.locations.cwd)
 
 
 class FileDotEnvSettingsSource(DotEnvSettingsSource):

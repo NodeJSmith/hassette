@@ -16,7 +16,7 @@ from hassette.testing.config import TEST_TOKEN
 def scratch_build() -> ConfigBuild:
     """A build for constructing a TOML source directly; it only collects the tables the source reads."""
     locations = resolve_locations({}, config_file=[], env_file=[])
-    return ConfigBuild({}, locations, locations.cwd)
+    return ConfigBuild({}, locations)
 
 
 def make_config_cls(toml_file: Path) -> type[HassetteConfig]:

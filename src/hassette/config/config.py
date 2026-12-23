@@ -135,7 +135,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         return (
             # the resolver owns config_dir: it decided which files are read
             InitSettingsSource(settings_cls, {"config_dir": locations.config_dir}),
-            InitSettingsSource(settings_cls, anchor_paths(settings_cls, init_kwargs, build.cwd)),
+            InitSettingsSource(settings_cls, anchor_paths(settings_cls, init_kwargs, locations.cwd)),
             SnapshotEnvSettingsSource(settings_cls, build),
             # a later .env file wins, and an earlier source has priority
             *(FileDotEnvSettingsSource(settings_cls, path, build) for path in reversed(locations.env_files)),
@@ -433,7 +433,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         # before construction, so a missing file is reported instead of the errors its absence causes
         if strict_inputs:
             check_explicit_locations(locations)
-        build = ConfigBuild(environ, locations, cwd)
+        build = ConfigBuild(environ, locations)
         try:
             with open_build(build):
                 super().__init__(**kwargs)
