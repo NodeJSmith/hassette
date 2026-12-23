@@ -167,8 +167,6 @@ async def test_raising_hold_predicate_on_cancel_event_is_recorded_and_routed() -
     """A hold predicate raising on a live event during a hold is the held listener's error and ends the hold."""
     svc = make_service_with_state()
     svc._executor.execute = make_mock_invoking_executor().execute
-    # The hold's cancel listener is built on the service's bucket; run its async handler as-is.
-    svc.task_bucket.make_async_adapter = MagicMock(side_effect=lambda fn: fn)
     svc._miss_recorder = MagicMock()
     holds_on = P.StateTo("on")
 

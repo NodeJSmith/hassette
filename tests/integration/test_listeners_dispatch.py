@@ -3,8 +3,8 @@
 import pytest
 
 from hassette.task_bucket import TaskBucket
-from hassette.testing import wait_for
-from tests.support.helpers import create_listener, make_controlled_clock
+from hassette.testing import ManualClock, wait_for
+from tests.support.helpers import advance_clock, create_listener
 
 from .listener_helpers import (
     TEST_DELIVERY,
@@ -65,7 +65,8 @@ class TestListenerIntegration:
 
     async def test_listener_with_debounce(self, bucket: TaskBucket):
         """Test Listener with debounce via rate limiter (as BusService._dispatch would)."""
-        listener, calls = make_recording_listener(bucket, debounce=0.1)
+        clock = ManualClock()
+        listener, calls = make_recording_listener(bucket, debounce=0.1, clock=clock)
 
         assert listener.invoker.rate_limiter is not None
         rl = listener.invoker.rate_limiter
@@ -83,12 +84,13 @@ class TestListenerIntegration:
         await rl.call(TEST_DELIVERY, invoke_fn)
         await rl.call(TEST_DELIVERY, invoke_fn2)
         await rl.call(TEST_DELIVERY, invoke_fn3)
+        advance_clock(clock, 0.1)
 
         await wait_for(lambda: calls == ["3"], desc="debounce fired")
 
     async def test_listener_with_throttle(self, bucket: TaskBucket):
         """Test Listener with throttle via rate limiter (as BusService._dispatch would)."""
-        clock = make_controlled_clock()
+        clock = ManualClock()
 
         listener, calls = make_recording_listener(bucket, throttle=0.1, clock=clock)
 
@@ -108,8 +110,7 @@ class TestListenerIntegration:
         await rl.call(TEST_DELIVERY, make_invoke(events[2]))
         assert calls == ["1"], "First call should be executed immediately"
 
-        # advance the controlled clock past the throttle window before the next call
-        clock.advance_to(1.2)
+        advance_clock(clock, 0.1)
         await rl.call(TEST_DELIVERY, make_invoke(events[3]))
         assert calls == ["1", "4"], "Second call should execute after throttle period"
 
@@ -153,9 +154,11 @@ class TestListenerDispatchAndCancel:
 
     async def test_dispatch_with_debounce_coalesces(self, bucket: TaskBucket):
         """dispatch() with debounce coalesces rapid calls — only last fires."""
-        listener, calls = make_recording_listener(bucket, debounce=0.1)
+        clock = ManualClock()
+        listener, calls = make_recording_listener(bucket, debounce=0.1, clock=clock)
 
         await dispatch_values(listener, "1", "2", "3")
+        advance_clock(clock, 0.1)
 
         await wait_for(lambda: calls == ["3"], desc="debounce fired")
 

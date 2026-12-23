@@ -41,7 +41,6 @@ from hassette.types.enums import ResourceRole
 
 if TYPE_CHECKING:
     from hassette.app.app import App
-    from hassette.task_bucket import TaskBucket
     from hassette.testing._harness import HassetteHarness
 
 LOGGER = getLogger(__name__)
@@ -84,9 +83,9 @@ UNUSABLE_PHASE_MESSAGES = {
 """What to do about a harness in a phase that refuses the operation; ``STARTED`` passes every ``require_*`` check."""
 
 
-async def wait_bucket_tasks(bucket: "TaskBucket", deadline: float) -> bool:
-    """Wait for the bucket's pending tasks until ``deadline``; return False if any is still pending."""
-    return await wait_tasks(bucket.pending_tasks(), deadline)
+def pending_app_tasks(harness: "HassetteHarness", app: "App") -> "list[asyncio.Task[Any]]":
+    """The app's pending tasks: those in ``app.task_bucket``, and the running work in its ``Bus``'s bucket."""
+    return [*app.task_bucket.pending_tasks(), *harness.bus_service.running_work(app.bus)]
 
 
 async def wait_handlers_idle(harness: "HassetteHarness", deadline: float) -> bool:
@@ -194,8 +193,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
-            with ``hassette.testing.wait_for``.
+            A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
+            ``advance_time`` to fire it.
             See :meth:`drain_task_bucket` for details.
         """
         self._validate_timeout(timeout)
@@ -451,8 +450,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
-            with ``hassette.testing.wait_for``.
+            A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
+            ``advance_time`` to fire it.
             See :meth:`drain_task_bucket` for details.
         """
         event = HassetteServiceEvent.from_service_status(
@@ -567,8 +566,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
-            with ``hassette.testing.wait_for``.
+            A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
+            ``advance_time`` to fire it.
             See :meth:`drain_task_bucket` for details.
         """
         event = HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED)
@@ -590,8 +589,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
-            with ``hassette.testing.wait_for``.
+            A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
+            ``advance_time`` to fire it.
             See :meth:`drain_task_bucket` for details.
         """
         event = HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_WEBSOCKET_DISCONNECTED)
@@ -626,8 +625,8 @@ class SimulationMixin:
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
 
         Note:
-            A ``debounce=`` handler is not waited for, whatever the ``timeout``: poll for its effects
-            with ``hassette.testing.wait_for``.
+            A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
+            ``advance_time`` to fire it.
             See :meth:`drain_task_bucket` for details.
         """
         self._validate_timeout(timeout)
@@ -711,11 +710,12 @@ class SimulationMixin:
         return await self.simulate_call_service("homeassistant", "stop", timeout=timeout)
 
     async def drain_task_bucket(self, *, timeout: float = DEFAULT_SIMULATE_TIMEOUT) -> None:
-        """Wait until bus dispatch, error handlers and the app's task_bucket are jointly quiescent.
+        """Wait until bus dispatch, error handlers and the app's tasks are jointly quiescent.
 
-        Iterates: wait for bus dispatch and error handlers to go idle, wait for task_bucket pending tasks, re-check.
+        Iterates: wait for bus dispatch and error handlers to go idle, wait for the app's pending tasks, re-check.
         Exits only when all are quiescent at once. Covers arbitrary-depth task chains (A→B→C), including the events
-        an error handler sends and the tasks it starts with ``self.task_bucket``.
+        an error handler sends. A task counts however a bus handler or its error handler started it: with
+        ``self.task_bucket.spawn`` or with plain ``asyncio.create_task``. One that never ends times the drain out.
 
         The drain only waits. A handler or task failure doesn't raise here: the harness collects the app's
         failures for its whole life and raises them when the ``async with`` block exits.
@@ -729,15 +729,14 @@ class SimulationMixin:
             RuntimeError: Outside the ``async with`` block, or before the app has started.
 
         Note:
-            Besides handlers and error handlers, only ``app.task_bucket`` is drained. ``debounce=`` and
-            ``duration=`` timers live in other buckets and are not waited for: poll for their effects with
-            ``hassette.testing.wait_for``.
+            A ``debounce=`` or ``duration=`` handler whose delay hasn't passed isn't running, so it is not waited
+            for. The clock is frozen: call ``advance_time`` to fire it. Tasks a scheduled job or its
+            error handler starts with plain ``asyncio.create_task`` are not waited for either, since they aren't in
+            either of the app's buckets read here: start those with ``self.task_bucket.spawn``.
         """
         self._validate_timeout(timeout)
         app = self.require_started_app()
         harness = self.require_harness()
-
-        bus_service = harness.bus_service
 
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
@@ -748,7 +747,7 @@ class SimulationMixin:
                 self._raise_drain_timeout(timeout, harness, app)
 
             # Step 2: the app's own tasks.
-            if not await wait_bucket_tasks(app.task_bucket, deadline):
+            if not await wait_tasks(pending_app_tasks(harness, app), deadline):
                 self._raise_drain_timeout(timeout, harness, app)
 
             # Step 3: wait again for handlers, which covers events the step-2 tasks sent
@@ -758,36 +757,27 @@ class SimulationMixin:
 
             # Step 4: exit condition: step 3 left the handlers idle with no yield since, so only the app's own
             # tasks can be pending.
-            if not app.task_bucket.pending_tasks():
-                # Dispatch is idle, so a task still pending in the bus service's own bucket is deferred work this
-                # drain doesn't wait for, such as a duration= timer.
-                bus_pending = bus_service.task_bucket.pending_tasks()
-                if bus_pending:
-                    LOGGER.warning(
-                        "drain_task_bucket: drain is quiescent for app.task_bucket, "
-                        "but %d bus-level task(s) are still pending and were NOT drained: %s. "
-                        "Poll for their effects with hassette.testing.wait_for.",
-                        len(bus_pending),
-                        [t.get_name() for t in bus_pending],
-                    )
+            if not pending_app_tasks(harness, app):
                 return
 
     def _raise_drain_timeout(self, timeout: float, harness: "HassetteHarness", app: "App") -> typing.NoReturn:
         """Raise a diagnostic DrainTimeout describing the outstanding handler work and app tasks.
 
+        The task names cover ``app.task_bucket`` and the app's running bus work.
+
         Args:
             timeout: The drain timeout that elapsed.
             harness: The harness to query for outstanding handler work.
-            app: The app whose task_bucket to query.
+            app: The app whose tasks to query.
 
         Raises:
             DrainTimeout: Always.
         """
-        task_names = [t.get_name() for t in app.task_bucket.pending_tasks()]
+        task_names = [t.get_name() for t in pending_app_tasks(harness, app)]
 
         base = (
             f"AppTestHarness drain did not reach quiescence within {timeout}s "
-            f"({describe_handler_work(harness)}, task_bucket pending: {len(task_names)})"
+            f"({describe_handler_work(harness)}, app tasks pending: {len(task_names)})"
         )
         if task_names:
             base += f"; pending task names: {task_names}"

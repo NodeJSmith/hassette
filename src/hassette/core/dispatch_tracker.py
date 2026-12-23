@@ -8,13 +8,13 @@ DISPATCH_IDLE_DEFAULT_TIMEOUT = 2.0
 
 
 class DispatchTracker:
-    """Counts a bus's outstanding work: events in transit to its drain loop, and the handler tasks it spawned.
+    """Counts a bus's outstanding work: events in transit to its drain loop, and the handler runs it started.
 
     The bus is idle when both counts are zero. Events count from ``Hassette.send_event`` because an event
     spends several loop turns in the channel before any handler task exists. Each counted send is finished
     by exactly one owner, whichever claims it first with ``claim_inbound``: the drain loop as it takes the
     event, or the sender when its send raised. When the drain loop stops, ``drain_stopped`` zeroes what is
-    left instead. Duration-timer callbacks are not counted.
+    left instead. A debounce or hold isn't counted while it waits, only once it has fired and until its run ends.
     """
 
     def __init__(self, logger: logging.Logger) -> None:
@@ -32,11 +32,11 @@ class DispatchTracker:
 
     @property
     def is_idle(self) -> bool:
-        """Whether no event is in transit and no handler task is pending."""
+        """Whether no event is in transit and nothing counted by ``task_started`` is pending."""
         return self.idle_event.is_set()
 
     def task_started(self) -> None:
-        """Count one spawned handler task (or immediate fire) until ``task_finished``."""
+        """Count one spawned handler task, immediate fire, or fired debounce or hold until ``task_finished``."""
         self.pending_tasks += 1
         self.idle_event.clear()
 
@@ -105,8 +105,10 @@ class DispatchTracker:
         if self.inbound_events == 0 and self.pending_tasks == 0:
             self.idle_event.set()
 
-    async def wait_idle(self, *, timeout: float = DISPATCH_IDLE_DEFAULT_TIMEOUT) -> None:
+    async def wait_idle(self, *, timeout: float | None = DISPATCH_IDLE_DEFAULT_TIMEOUT) -> None:
         """Wait until every counted event is dispatched and every counted handler task has finished.
+
+        ``timeout=None`` waits without a limit.
 
         Raises:
             TimeoutError: If events or handler tasks are still outstanding after ``timeout``.

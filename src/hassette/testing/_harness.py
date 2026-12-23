@@ -263,10 +263,10 @@ class HassetteHarness:
         return self.clock
 
     async def advance_time(self, *, seconds: float = 0, minutes: float = 0, hours: float = 0) -> int:
-        """Advance the clock, stepping to each scheduled due time on the way and waiting for what fires.
+        """Advance the clock, stepping to each due time on the way and waiting for what fires.
 
-        Each step moves the clock to the earliest of the next job fire time, the next clock sleeper's deadline
-        and the target, then waits until the scheduler has settled (see ``wait_for_scheduler_settled``).
+        Each step moves the clock to the earliest of the next job fire time, the next debounce or hold, the next
+        clock sleeper's deadline and the target, then waits until everything has settled (see ``wait_until_settled``).
         A zero advance fires whatever is already due.
 
         Returns:
@@ -281,16 +281,16 @@ class HassetteHarness:
         target = clock.now().add(seconds=advance_seconds(seconds, minutes, hours))
         fired_before = self._dispatches_started()
         # Settle first so work already due at the current time runs before the next wake time is read.
-        await self.wait_for_scheduler_settled()
+        await self.wait_until_settled()
         while (step := self._next_wake_time()) is not None and step < target:
             clock.set(step)
-            await self.wait_for_scheduler_settled()
+            await self.wait_until_settled()
         clock.set(target)
-        await self.wait_for_scheduler_settled()
+        await self.wait_until_settled()
         return self._dispatches_started() - fired_before
 
     async def set_time(self, instant: Instant | ZonedDateTime) -> int:
-        """Jump the clock to ``instant`` and wait for the jobs due there, each firing once.
+        """Jump the clock to ``instant`` and wait for the jobs, debounces and holds due there, each firing once.
 
         Returns:
             The number of job dispatches the scheduler started, counted as in ``advance_time``.
@@ -302,37 +302,50 @@ class HassetteHarness:
         clock = self._require_manual_clock()
         fired_before = self._dispatches_started()
         clock.set(instant)
-        await self.wait_for_scheduler_settled()
+        await self.wait_until_settled()
         return self._dispatches_started() - fired_before
 
-    async def wait_for_scheduler_settled(self) -> None:
-        """Wait until the scheduler has no runnable work at the clock's current time.
+    async def wait_until_settled(self) -> None:
+        """Wait until neither the scheduler nor the bus has runnable work at the clock's current time.
 
-        Settled means all at once: no job on the heap is due at or before now, the scheduler's bucket has no
-        pending work besides ``serve()`` and its sleep, and no error handler is still running. Re-checked after
-        each yield, so chained work (a job that schedules ``run_in(0)``, a repeating job re-enqueuing itself) is
-        waited for too. Relies on the invariant stated in ``SchedulerService.serve``.
+        Settled means all at once: no job on the heap and no waiting debounce or hold is due at or before now, the
+        scheduler's bucket has no pending work besides ``serve()`` and its sleep, no error handler is still
+        running, and bus dispatch is idle. Each can start the others (a handler calls ``run_in(0)``, a job sends an
+        event), so all are re-checked after each yield. Relies on the invariant stated in
+        ``SchedulerService.serve``. Tasks a handler left running aren't waited for.
 
-        There is no timeout: if ``serve()`` has died with a job still due, this never returns, and the test's own
-        timeout is what ends it.
+        There is no timeout here. A job or handler awaiting something only a later step or the test itself supplies
+        holds this until its own timeout cancels it. If ``serve()`` died with a job still due, this never returns, and
+        the test's own timeout ends it.
         """
         service = self.hassette.scheduler_service
+        bus_service = self.hassette.bus_service
         while True:
             # Yield first so a kick()'s cancellation reaches serve() and it re-reads the heap before the check.
             await asyncio.sleep(0)
             if pending := [*service.pending_work(), *self.mock_executor.pending_error_handlers()]:
                 await asyncio.wait(pending)
                 continue
-            if not service.has_due_job(self.clock.now()):
+            if not bus_service.is_dispatch_idle:
+                await bus_service.await_dispatch_idle(timeout=None)
+                continue
+            now = self.clock.now()
+            # Due timers are read from the listeners: one the clock just woke isn't counted as dispatch until its
+            # task resumes.
+            if not service.has_due_job(now) and not any(timer.due <= now for timer in bus_service.waiting_timers()):
                 return
 
     def _next_wake_time(self) -> ZonedDateTime | None:
-        """The earliest of the scheduler's next fire time and the clock's next sleeper deadline, if any.
+        """The earliest of the next job fire time, the next debounce or hold, and the clock's next sleeper, if any.
 
-        The heap is read as well as the clock's sleepers because the scheduler's own sleep may not be registered
-        yet when a settle returns. Any sleeper on the clock is stepped to the same way.
+        Jobs and bus timers are read as well as the clock's sleepers because the scheduler's own sleep, or a timer
+        just armed, may not be registered on the clock yet when a settle returns.
         """
-        candidates = [self._require_manual_clock().next_deadline(), self.hassette.scheduler_service.next_fire_time()]
+        candidates = [
+            self._require_manual_clock().next_deadline(),
+            self.hassette.scheduler_service.next_fire_time(),
+            *(timer.due for timer in self.hassette.bus_service.waiting_timers()),
+        ]
         return min((c for c in candidates if c is not None), default=None)
 
     def _dispatches_started(self) -> int:

@@ -1,4 +1,8 @@
-"""Probe: where does bus work land, and what does the harness drain see?"""
+"""Probe: where does bus work land, and what does the harness drain see?
+
+Reads what is waiting and running from ``BusService``, and moves the clock with ``advance_time``. ``../bus.md``
+describes the output before #4736.
+"""
 
 import asyncio
 import logging
@@ -21,10 +25,10 @@ class ProbeApp(App[Cfg]):
         self.raw_done = False
         self.debounce_ran = False
         self.duration_ran = False
-        await self.bus.on_state_change("sensor.raw", handler=self.on_raw, name="raw")
-        await self.bus.on_state_change("sensor.deb", handler=self.on_deb, name="deb", debounce=0.3)
-        await self.bus.on_state_change("sensor.dur", changed_to="on", handler=self.on_dur, name="dur", duration=0.3)
-        await self.bus.on_state_change("sensor.err", handler=self.on_err, name="err")
+        self.bus.on_state_change("sensor.raw", handler=self.on_raw, name="raw")
+        self.bus.on_state_change("sensor.deb", handler=self.on_deb, name="deb", debounce=0.3)
+        self.bus.on_state_change("sensor.dur", changed_to="on", handler=self.on_dur, name="dur", duration=0.3)
+        self.bus.on_state_change("sensor.err", handler=self.on_err, name="err")
 
     async def on_raw(self, event: RawStateChangeEvent) -> None:
         async def later():
@@ -47,6 +51,14 @@ def names(bucket):
     return sorted(t.get_name() for t in bucket.pending_tasks())
 
 
+def waiting(bs, app):
+    return [(t.listener.identity.name, t.kind, t.due.format_iso()) for t in bs.waiting_timers(app.bus)]
+
+
+def running(bs, app):
+    return [t.get_name() for t in bs.running_work(app.bus)]
+
+
 async def main():
     try:
         async with AppTestHarness(ProbeApp, config={"instance_name": "probe"}) as h:
@@ -59,25 +71,26 @@ async def main():
 
             await h.simulate_state_change("sensor.raw", old_value="a", new_value="b")
             RESULTS["raw: drain returned, child done?"] = app.raw_done
-            RESULTS["raw: app.bus bucket"] = names(app.bus.task_bucket)
+            RESULTS["raw: running"] = running(bs, app)
             RESULTS["raw: app bucket"] = names(app.task_bucket)
 
             await h.simulate_state_change("sensor.deb", old_value="a", new_value="b")
             RESULTS["deb: ran after drain?"] = app.debounce_ran
-            RESULTS["deb: app.bus bucket"] = names(app.bus.task_bucket)
+            RESULTS["deb: waiting"] = waiting(bs, app)
+            RESULTS["deb: running"] = running(bs, app)
             RESULTS["deb: bus_service bucket"] = names(bs.task_bucket)
             RESULTS["deb: dispatch idle"] = bs.is_dispatch_idle
 
             await h.simulate_state_change("sensor.dur", old_value="off", new_value="on")
             RESULTS["dur: ran after drain?"] = app.duration_ran
-            RESULTS["dur: app.bus bucket"] = names(app.bus.task_bucket)
+            RESULTS["dur: waiting"] = waiting(bs, app)
+            RESULTS["dur: running"] = running(bs, app)
             RESULTS["dur: bus_service bucket"] = names(bs.task_bucket)
-            RESULTS["dur: timers_active (global counter)"] = bs.duration_timers_active
 
             await h.simulate_state_change("sensor.err", old_value="a", new_value="b")
             RESULTS["err: failures visible mid-test"] = [repr(e) for e in h.app_failures()]
-            await asyncio.sleep(0.5)
-            RESULTS["after sleep: raw/deb/dur"] = (app.raw_done, app.debounce_ran, app.duration_ran)
+            await h.advance_time(seconds=0.5)
+            RESULTS["after advance: raw/deb/dur"] = (app.raw_done, app.debounce_ran, app.duration_ran)
     except Exception as e:
         RESULTS["exit raised"] = f"{type(e).__name__}: {e}"
 

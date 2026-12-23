@@ -200,7 +200,7 @@ async def test_drain_times_out_on_a_handler_triggered_by_an_app_task() -> None:
         harness.app.task_bucket.spawn(hassette.send_event(event), name="send_trigger")
 
         with pytest.raises(
-            DrainTimeout, match=r"handler tasks running: 1, error handlers running: .*task_bucket pending: 0"
+            DrainTimeout, match=r"handler tasks running: 1, error handlers running: .*app tasks pending: 1"
         ):
             await harness.drain_task_bucket(timeout=0.2)
         harness.app.release.set()

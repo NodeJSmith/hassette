@@ -27,7 +27,7 @@ Add this to your `pyproject.toml`:
 --8<-- "pages/testing/snippets/testing_asyncio_mode.toml"
 ```
 
-`asyncio_mode = "auto"` tells pytest-asyncio to treat every `async def test_*` as an async test. Without it, pytest fails each async test with "async def functions are not natively supported".
+`asyncio_mode = "auto"` tells pytest-asyncio to treat every `async def test_*` as an async test. Without it, an async test with no `@pytest.mark.asyncio` marker fails with "async def functions are not natively supported".
 
 ## Write the Test
 

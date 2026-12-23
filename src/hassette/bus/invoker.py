@@ -29,6 +29,7 @@ if typing.TYPE_CHECKING:
     from hassette import TaskBucket
     from hassette.bus.delivery import Delivery
     from hassette.bus.listeners import ListenerOptions
+    from hassette.clock import Clock
     from hassette.core.command_executor import CommandExecutor
     from hassette.events.base import AnyEvent
     from hassette.types import AsyncHandlerType, HandlerType
@@ -121,7 +122,7 @@ class HandlerInvoker:
         options: "ListenerOptions",
         error_handler: "BusErrorHandlerType | None" = None,
         app_error_handler_resolver: "Callable[[], BusErrorHandlerType | None] | None" = None,
-        clock: "Callable[[], float] | None" = None,
+        clock: "Clock | None" = None,
     ) -> "HandlerInvoker":
         """Construct a HandlerInvoker from a handler and options.
 
@@ -134,9 +135,10 @@ class HandlerInvoker:
             options: Behavioral options (once, debounce, throttle).
             error_handler: Optional per-listener error handler.
             app_error_handler_resolver: Closure for app-level error handler resolution.
-            clock: Zero-arg callable returning the current monotonic time, forwarded to the
-                RateLimiter for deterministic throttle timing in tests. Defaults to
-                ``time.monotonic`` when None (see RateLimiter).
+            clock: The instance clock the rate limiter measures on. Required with debounce or throttle.
+
+        Raises:
+            ValueError: If ``options`` sets debounce or throttle and ``clock`` is None.
         """
         handler_name = callable_name(handler)
         signature = get_typed_signature(handler)
@@ -145,12 +147,14 @@ class HandlerInvoker:
 
         rate_limiter: RateLimiter | None = None
         if options.debounce is not None or options.throttle is not None:
+            if clock is None:
+                raise ValueError("debounce and throttle need a clock")
             rate_limiter = RateLimiter(
                 task_bucket=task_bucket,
+                clock=clock,
                 debounce=options.debounce,
                 throttle=options.throttle,
                 handler_name=handler_name,
-                clock=clock,
             )
 
         return cls(

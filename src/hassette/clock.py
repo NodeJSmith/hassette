@@ -1,4 +1,4 @@
-"""The instance clock: what time it is, in which timezone, and how to sleep until a given time.
+"""The instance clock: what time it is, in which timezone, how much time has passed, and how to sleep on either.
 
 Each ``Hassette`` owns one ``Clock`` (``Hassette.clock``). Code without a ``Hassette`` reference reaches it
 through ``hassette.utils.date_utils``, which resolves the current root from ``hassette.context``.
@@ -6,9 +6,10 @@ Test harnesses pass a ``ManualClock`` (``hassette.testing``), whose time moves o
 """
 
 import asyncio
+import time
 from logging import getLogger
 
-from whenever import SYSTEM_TZ, ZonedDateTime
+from whenever import SYSTEM_TZ, TimeDelta, ZonedDateTime
 
 LOGGER = getLogger(__name__)
 
@@ -20,7 +21,10 @@ delays a wake by at most this long."""
 
 
 class Clock:
-    """Wall-clock time in a fixed timezone.
+    """Wall-clock time in a fixed timezone, and elapsed time.
+
+    Times of day (``now``, ``sleep_until``) follow the wall clock. Durations (``monotonic``,
+    ``sleep_until_monotonic``) follow elapsed time, which a system clock change doesn't affect.
 
     Args:
         tz: IANA timezone name. ``None`` uses the system process timezone.
@@ -39,6 +43,19 @@ class Clock:
     def now(self) -> ZonedDateTime:
         """Return the current time in the clock's timezone."""
         return ZonedDateTime.now(self._tz)
+
+    def monotonic(self) -> TimeDelta:
+        """Return an elapsed-time reading. Only the difference between two readings means anything.
+
+        Unaffected by system clock changes. Time the machine spends suspended may not count.
+        """
+        return TimeDelta(nanoseconds=time.monotonic_ns())
+
+    async def sleep_until_monotonic(self, deadline: TimeDelta) -> None:
+        """Sleep until ``monotonic()`` reaches ``deadline``. Returns at once when it already has."""
+        # Re-read after each sleep: the loop can wake a sleeper a clock tick early.
+        while (remaining := (deadline - self.monotonic()).total("seconds")) > 0:  # noqa: ASYNC110 — time, not an event
+            await asyncio.sleep(remaining)
 
     async def sleep_until(self, deadline: ZonedDateTime | None) -> None:
         """Sleep until ``deadline`` has passed, or until cancelled when it is ``None``.
