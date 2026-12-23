@@ -1,4 +1,14 @@
-import { type ColumnDef, flexRender, getCoreRowModel, type SortingState, useReactTable } from "@tanstack/react-table";
+import {
+  type CellData,
+  type ColumnDef,
+  flexRender,
+  type RowData,
+  rowSortingFeature,
+  type SortingState,
+  type TableFeatures,
+  tableFeatures,
+  useTable,
+} from "@tanstack/react-table";
 import { type ReactNode, useMemo } from "react";
 
 import type { LogEntry } from "@/api/endpoints";
@@ -22,11 +32,19 @@ import type { LogTableViewProps } from "./use-log-table";
 // cellClassName/cellProps are declared once, shared with execution-table.tsx,
 // in table-types.ts. This file only adds the field unique to log tables.
 declare module "@tanstack/react-table" {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match TanStack's ColumnMeta<TData, TValue> signature exactly for declaration merging
-  interface ColumnMeta<TData, TValue> {
+  /* eslint-disable @typescript-eslint/no-unused-vars -- must match TanStack's ColumnMeta<TFeatures, TData, TValue> signature exactly for declaration merging */
+  interface ColumnMeta<
+    in out TFeatures extends TableFeatures,
+    in out TData extends RowData,
+    TValue extends CellData = CellData,
+  > {
+    /* eslint-enable @typescript-eslint/no-unused-vars */
     ariaLabel?: string;
   }
 }
+
+// Sorting is registered only for `column.getIsSorted()`; rows arrive already sorted.
+const features = tableFeatures({ rowSortingFeature });
 
 function TimestampCell({ entry, isMobile }: { entry: LogEntry; isMobile: boolean }) {
   // useRelativeTime is a hook, so this content must be a real component
@@ -146,7 +164,7 @@ function buildDataColumns({
   isMobile,
   columnFilters,
   visibleColumns,
-}: BuildColumnsParams): ColumnDef<LogEntry, unknown>[] {
+}: BuildColumnsParams): ColumnDef<typeof features, LogEntry, unknown>[] {
   const handleSort = (next: LogSortState) => {
     if (next.key === DEFAULT_SORT.key && sort.key !== DEFAULT_SORT.key) {
       onSort(DEFAULT_SORT);
@@ -155,7 +173,7 @@ function buildDataColumns({
     onSort(next);
   };
 
-  return visibleColumns.map((id): ColumnDef<LogEntry, unknown> => {
+  return visibleColumns.map((id): ColumnDef<typeof features, LogEntry, unknown> => {
     const col = COLUMN_MAP[id];
     const displayLabel = isMobile && col.shortLabel ? col.shortLabel : col.label;
     const filter = columnFilters[id];
@@ -170,7 +188,7 @@ function buildDataColumns({
       id,
       // No accessorFn: nothing here reads cell.getValue()/row.getValue() — cells
       // render straight from row.original (see renderCell), and getIsSorted()
-      // reads table.getState().sorting directly, not through the accessor.
+      // reads the table's sorting state directly, not through the accessor.
       meta: {
         ariaLabel: col.ariaLabel,
         cellClassName: cellClassNameFor(id),
@@ -210,7 +228,7 @@ export function LogTableView({
     [sort, onSort, isMobile, columnFilters, visibleColumns],
   );
 
-  const detailColumn: ColumnDef<LogEntry, unknown> = useMemo(
+  const detailColumn: ColumnDef<typeof features, LogEntry, unknown> = useMemo(
     () => ({
       id: "detail",
       meta: { ariaLabel: "Detail", cellClassName: "p-0 text-center" },
@@ -240,15 +258,15 @@ export function LogTableView({
     [selectedKey, onRowClick, setActiveIndex, getTabIndex],
   );
 
-  const columns: ColumnDef<LogEntry, unknown>[] = useMemo(
+  const columns: ColumnDef<typeof features, LogEntry, unknown>[] = useMemo(
     () => [...dataColumns, detailColumn],
     [dataColumns, detailColumn],
   );
 
   // Display-only sorting state: bridges hassette's {key, dir} sort shape into
   // TanStack's {id, desc} shape so `column.getIsSorted()` can drive the
-  // header's aria-sort/arrow indicator. We deliberately do NOT call
-  // getSortedRowModel() or provide onSortingChange — the actual sort
+  // header's aria-sort/arrow indicator. We deliberately do NOT register
+  // a sortedRowModel or provide onSortingChange — the actual sort
   // comparator (sortEntries in use-log-filters.ts) already ran on `entries`
   // before they reached this component. Column visibility is also owned
   // externally (useColumnVisibility): `visibleColumns` above pre-filters
@@ -257,12 +275,12 @@ export function LogTableView({
   // viewportHidden has no TanStack equivalent.
   const sorting: SortingState = [{ id: sort.key, desc: sort.dir === "desc" }];
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: entries,
     columns,
     state: { sorting },
     getRowId: (entry) => rowKey(entry),
-    getCoreRowModel: getCoreRowModel(),
   });
 
   return (
@@ -314,7 +332,7 @@ export function LogTableView({
                 onRowClick(entry);
               }}
             >
-              {row.getVisibleCells().map((cell) => {
+              {row.getAllCells().map((cell) => {
                 const meta = cell.column.columnDef.meta;
                 const cellProps = meta?.cellProps?.(entry) ?? {};
                 return (
