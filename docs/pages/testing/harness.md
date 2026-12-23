@@ -515,11 +515,11 @@ keyword. For a helper create or update, `kwargs` holds the params fields the app
 plus `helper_id` for an update. A helper delete holds only `helper_id`.
 Omitting `method` returns all recorded calls.
 
-The recorder copies the arguments when the call is made, so a dict or list the
-app changes afterward doesn't change the record. An argument that can't be
-copied, such as a lock, raises `TypeError` from the app's API call. The records
-themselves aren't copied when you read them: changing one changes what later
-assertions see.
+The recorder copies the arguments when the app makes the call. If the app later
+changes a dict or list it passed, the record stays the same. An argument that
+can't be copied makes the app's API call raise: a lock raises `TypeError`, for
+example. `get_calls()` returns the recorder's own records, not copies. Changing
+one changes what later assertions see.
 
 ```python
 --8<-- "pages/testing/snippets/testing_get_calls.py"
