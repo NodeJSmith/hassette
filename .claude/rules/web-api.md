@@ -43,14 +43,14 @@ async def app_health(app_key: AppKeyPath, telemetry: TelemetryDep, filters: Tele
 FastAPI flattens a dependency's parameters into the operation, so the OpenAPI schema is identical
 to declaring all three inline.
 
-Routes in `routes/apps.py` that take an `app_key` attach `dependencies=[Depends(require_valid_app_key)]`
-(`action_route` and `entity_command_route` already do), except routes with a request body, which call it
-directly; its docstring says why. Telemetry routes use `AppKeyPath`, with no format check.
-
 An omitted `instance_name` means every instance on every route, so the same request means the
 same thing after a config reorder. A multi-instance app's page with no `?instance=` is an app-wide
 overview (`MultiInstanceOverview`) served by that default. A name no row carries answers empty:
 these routes are plain filters, with no registry lookup, so a retired name's history stays readable.
+
+Routes in `routes/apps.py` that take an `app_key` attach `dependencies=[Depends(require_valid_app_key)]`
+(`action_route` and `entity_command_route` already do), except routes with a request body, which call it
+directly; its docstring says why. Telemetry routes use `AppKeyPath`, with no format check.
 
 ## Error Responses
 

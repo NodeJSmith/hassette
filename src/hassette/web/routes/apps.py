@@ -91,7 +91,7 @@ STOP_ACTION_CODES = (
     ProblemCode.ACTION_FAILED,
 )
 """Codes ``require_valid_app_key`` and ``_run_app_action`` raise for ``stop``, which never awaits bootstrap
-release or checks the ``--app`` filter."""
+release or checks the ``--app`` filter. Instance routes also declare ``INSTANCE_ROUTE_CODES``."""
 
 ENTITY_COMMAND_CODES = (
     *APP_KEY_CODES,
@@ -103,7 +103,10 @@ ENTITY_COMMAND_CODES = (
 """Codes ``require_valid_app_key`` and ``send_entity_command`` raise."""
 
 ACTION_CODES = (*STOP_ACTION_CODES, ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemCode.APP_BLOCKED)
-"""Codes ``require_valid_app_key`` and ``_run_app_action`` raise for ``start`` and ``reload``."""
+"""Codes ``require_valid_app_key`` and ``_run_app_action`` raise for ``start`` and ``reload``.
+
+Instance routes also declare ``INSTANCE_ROUTE_CODES``.
+"""
 
 
 router = APIRouter(prefix="/apps", tags=["apps"])
