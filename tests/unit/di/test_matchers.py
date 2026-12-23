@@ -50,6 +50,13 @@ def match_param(
     return matcher.match(get_typed_signature(handler).parameters[name])
 
 
+def match_or_fail(matcher: TypeMatcher | AnnotatedMatcher, handler: Callable[..., Any], name: str) -> InjectionParam:
+    """`match_param` for a parameter the matcher is expected to claim."""
+    result = match_param(matcher, handler, name)
+    assert result is not None
+    return result
+
+
 class TestTypeMatcher:
     """Tests for TypeMatcher.match."""
 
@@ -57,11 +64,7 @@ class TestTypeMatcher:
         def handler(event: AnyEvent):
             pass
 
-        matcher = TypeMatcher(Event)
-
-        result = match_param(matcher, handler, "event")
-
-        assert result is not None
+        result = match_or_fail(TypeMatcher(Event), handler, "event")
         assert result.name == "event"
         assert result.source_type is Event
         assert result.target_type is AnyEvent
@@ -70,11 +73,7 @@ class TestTypeMatcher:
         def handler(event: RawStateChangeEvent):
             pass
 
-        matcher = TypeMatcher(Event)
-
-        result = match_param(matcher, handler, "event")
-
-        assert result is not None
+        result = match_or_fail(TypeMatcher(Event), handler, "event")
         assert result.source_type is Event
         assert result.target_type is RawStateChangeEvent
 
@@ -82,10 +81,7 @@ class TestTypeMatcher:
         def handler(event: RawStateChangeEvent):
             pass
 
-        matcher = TypeMatcher(Event)
-        result = match_param(matcher, handler, "event")
-
-        assert result is not None
+        result = match_or_fail(TypeMatcher(Event), handler, "event")
         sentinel = object()
         assert result.extractor(sentinel) is sentinel
 
@@ -93,11 +89,7 @@ class TestTypeMatcher:
         def handler(event: "Event[EventPayload[Any]]"):
             pass
 
-        matcher = TypeMatcher(Event)
-
-        result = match_param(matcher, handler, "event")
-
-        assert result is not None
+        result = match_or_fail(TypeMatcher(Event), handler, "event")
         assert result.source_type is Event
 
     def test_non_matching_type_returns_none(self):
@@ -128,10 +120,7 @@ class TestTypeMatcher:
         def handler(event: AnyEvent | None):
             pass
 
-        matcher = TypeMatcher(Event)
-
-        result = match_param(matcher, handler, "event")
-        assert result is not None
+        result = match_or_fail(TypeMatcher(Event), handler, "event")
         assert result.source_type is Event
 
     def test_union_without_target_returns_none(self):
@@ -156,9 +145,7 @@ class TestTypeMatcher:
         def handler(event: MyOptionalStateEvent):
             pass
 
-        result = match_param(TypeMatcher(Event), handler, "event")
-
-        assert result is not None
+        result = match_or_fail(TypeMatcher(Event), handler, "event")
         assert result.source_type is Event
 
     def test_parameterized_generic_containing_target_returns_none(self):
@@ -174,21 +161,14 @@ class TestAnnotatedMatcher:
     """Tests for AnnotatedMatcher.match."""
 
     def test_matches_annotation_details_metadata(self):
-        def extractor(_source: AnyEvent) -> str:
-            return "extracted"
-
-        def handler(value: Annotated[str, AnnotationDetails(extractor=extractor)]):
+        def handler(value: Annotated[str, AnnotationDetails(extractor=payload_extractor)]):
             pass
 
-        matcher = AnnotatedMatcher(source_type=Event)
-
-        result = match_param(matcher, handler, "value")
-
-        assert result is not None
+        result = match_or_fail(AnnotatedMatcher(source_type=Event), handler, "value")
         assert result.name == "value"
         assert result.source_type is Event
         assert result.target_type is str
-        assert result.extractor is extractor
+        assert result.extractor is payload_extractor
         assert result.converter is None
 
     def test_auto_wraps_bare_callable(self):
@@ -198,11 +178,7 @@ class TestAnnotatedMatcher:
         def handler(value: Annotated[str, bare_extractor]):
             pass
 
-        matcher = AnnotatedMatcher(source_type=Event)
-
-        result = match_param(matcher, handler, "value")
-
-        assert result is not None
+        result = match_or_fail(AnnotatedMatcher(source_type=Event), handler, "value")
         assert result.extractor is bare_extractor
 
     def test_warns_and_returns_none_for_invalid_metadata(self):
@@ -227,34 +203,20 @@ class TestAnnotatedMatcher:
         assert [w.filename for w in caught] == [__file__]
 
     def test_propagates_converter(self):
-        def extractor(_source: AnyEvent) -> str:
-            return "extracted"
-
         def converter(value: object, _target_type: object) -> object:
             return value
 
-        def handler(value: Annotated[str, AnnotationDetails(extractor=extractor, converter=converter)]):
+        def handler(value: Annotated[str, AnnotationDetails(extractor=payload_extractor, converter=converter)]):
             pass
 
-        matcher = AnnotatedMatcher(source_type=Event)
-
-        result = match_param(matcher, handler, "value")
-
-        assert result is not None
+        result = match_or_fail(AnnotatedMatcher(source_type=Event), handler, "value")
         assert result.converter is converter
 
     def test_source_type_falls_back_to_constructor_default(self):
-        def extractor(_source: AnyEvent) -> str:
-            return "extracted"
-
-        def handler(value: Annotated[str, AnnotationDetails(extractor=extractor)]):
+        def handler(value: Annotated[str, AnnotationDetails(extractor=payload_extractor)]):
             pass
 
-        matcher = AnnotatedMatcher(source_type=Event)
-
-        result = match_param(matcher, handler, "value")
-
-        assert result is not None
+        result = match_or_fail(AnnotatedMatcher(source_type=Event), handler, "value")
         assert result.source_type is Event
 
     def test_annotation_details_source_type_overrides_constructor_default(self):
@@ -267,11 +229,7 @@ class TestAnnotatedMatcher:
         def handler(value: Annotated[str, AnnotationDetails(extractor=extractor, source_type=OtherSource)]):
             pass
 
-        matcher = AnnotatedMatcher(source_type=Event)
-
-        result = match_param(matcher, handler, "value")
-
-        assert result is not None
+        result = match_or_fail(AnnotatedMatcher(source_type=Event), handler, "value")
         assert result.source_type is OtherSource
 
     @pytest.mark.parametrize(
@@ -291,9 +249,7 @@ class TestAnnotatedMatcher:
 
         handler.__annotations__["value"] = alias
 
-        result = match_param(AnnotatedMatcher(source_type=Event), handler, "value")
-
-        assert result is not None
+        result = match_or_fail(AnnotatedMatcher(source_type=Event), handler, "value")
         assert result.extractor is payload_extractor
         assert result.target_type == expected
 

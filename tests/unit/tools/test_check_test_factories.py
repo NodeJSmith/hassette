@@ -12,134 +12,126 @@ import check_test_factories
 import pytest
 from check_test_factories import check_file, iter_paths
 
-
-def test_local_factory_shadows_shared_flagged(write_sample: Callable[[str], Path]) -> None:
-    path = write_sample(
+# Each case: (id, source, line of the flagged def, its name, the shared factory's module).
+FLAGGED_CASES: list[tuple[str, str, int, str, str]] = [
+    (
+        "local_factory_shadows_shared_flagged",
         """\
         def make_mock_event():
             return None
-        """
-    )
-    violations = check_file(path)
-    assert len(violations) == 1
-    lineno, message = violations[0]
-    assert lineno == 1
-    assert message == (
-        "Local 'make_mock_event()' shadows shared factory — use 'from tests.support.factories import make_mock_event'"
-    )
-
-
-def test_local_factory_no_shared_counterpart_not_flagged(write_sample: Callable[[str], Path]) -> None:
-    path = write_sample(
-        """\
-        def make_special_widget():
-            return None
-        """
-    )
-    assert check_file(path) == []
-
-
-def test_exempted_local_factory_not_flagged(write_sample: Callable[[str], Path]) -> None:
-    path = write_sample(
-        """\
-        def make_mock_event():  # factory-local: returns SimpleNamespace
-            return None
-        """
-    )
-    assert check_file(path) == []
-
-
-def test_empty_annotation_does_not_exempt(write_sample: Callable[[str], Path]) -> None:
-    path = write_sample(
+        """,
+        1,
+        "make_mock_event",
+        "tests.support.factories",
+    ),
+    (
+        "empty_annotation_does_not_exempt",
         """\
         def make_mock_event():  # factory-local:
             return None
-        """
-    )
-    assert len(check_file(path)) == 1
-
-
-def test_async_def_flagged(write_sample: Callable[[str], Path]) -> None:
-    path = write_sample(
+        """,
+        1,
+        "make_mock_event",
+        "tests.support.factories",
+    ),
+    (
+        "async_def_flagged",
         """\
         async def noop():
             pass
-        """
-    )
-    violations = check_file(path)
-    assert len(violations) == 1
-    lineno, message = violations[0]
-    assert lineno == 1
-    assert message == ("Local 'noop()' shadows shared factory — use 'from tests.support.helpers import noop'")
+        """,
+        1,
+        "noop",
+        "tests.support.helpers",
+    ),
+    # A def inside an if/try/with block is still bound at module level, and just as importable.
+    (
+        "conditional_def_shadow_flagged",
+        """\
+        if True:
+            def make_execution_record():
+                return None
+        """,
+        2,
+        "make_execution_record",
+        "tests.support.factories",
+    ),
+    # Unlike the lazy-import guard, this one only checks the def's own line.
+    (
+        "annotation_must_be_on_def_line_not_preceding_comment",
+        """\
+        # factory-local: not on the def line
+        def make_mock_event():
+            return None
+        """,
+        2,
+        "make_mock_event",
+        "tests.support.factories",
+    ),
+]
 
 
-def test_async_def_exempted_not_flagged(write_sample: Callable[[str], Path]) -> None:
-    path = write_sample(
+# Each case: (id, source).
+NOT_FLAGGED_CASES: list[tuple[str, str]] = [
+    (
+        "local_factory_no_shared_counterpart_not_flagged",
+        """\
+        def make_special_widget():
+            return None
+        """,
+    ),
+    (
+        "exempted_local_factory_not_flagged",
+        """\
+        def make_mock_event():  # factory-local: returns SimpleNamespace
+            return None
+        """,
+    ),
+    (
+        "async_def_exempted_not_flagged",
         """\
         async def noop():  # factory-local: sync-facade helper needs a real coroutine
             pass
-        """
-    )
-    assert check_file(path) == []
-
-
-def test_class_method_shadow_not_flagged(write_sample: Callable[[str], Path]) -> None:
-    """A class method sharing a registry name is not a top-level shadow -- it isn't importable
-    as a drop-in replacement for the shared factory, so it carries none of the duplication risk
-    this guard exists to catch.
-    """
-    path = write_sample(
+        """,
+    ),
+    # A class method sharing a registry name is not a top-level shadow -- it isn't importable as a
+    # drop-in replacement for the shared factory, so it carries none of the duplication risk.
+    (
+        "class_method_shadow_not_flagged",
         """\
         class Helper:
             def make_manifest(self):
                 return None
-        """
-    )
-    assert check_file(path) == []
-
-
-def test_nested_function_shadow_not_flagged(write_sample: Callable[[str], Path]) -> None:
-    """A closure nested inside another function is scoped to its enclosing call, not a
-    module-level duplicate of the shared factory.
-    """
-    path = write_sample(
+        """,
+    ),
+    # A closure is scoped to its enclosing call, not a module-level duplicate of the shared factory.
+    (
+        "nested_function_shadow_not_flagged",
         """\
         def outer():
             def noop():
                 pass
             return noop
-        """
-    )
-    assert check_file(path) == []
+        """,
+    ),
+]
 
 
-def test_conditional_def_shadow_flagged(write_sample: Callable[[str], Path]) -> None:
-    """A def inside an if/try/with block is still bound at module level -- and just as
-    importable as a bare top-level def -- so it must still be flagged.
-    """
-    path = write_sample(
-        """\
-        if True:
-            def make_execution_record():
-                return None
-        """
-    )
-    violations = check_file(path)
-    assert len(violations) == 1
-    assert violations[0][0] == 2
+def shadow_message(name: str, module: str) -> str:
+    """The violation message for a local `name` that shadows the shared factory in `module`."""
+    return f"Local '{name}()' shadows shared factory — use 'from {module} import {name}'"
 
 
-def test_annotation_must_be_on_def_line_not_preceding_comment(write_sample: Callable[[str], Path]) -> None:
-    # Unlike the lazy-import guard, this one only checks the def's own line —
-    # a preceding comment-only line does not exempt.
-    path = write_sample(
-        """\
-        # factory-local: not on the def line
-        def make_mock_event():
-            return None
-        """
-    )
-    assert len(check_file(path)) == 1
+@pytest.mark.parametrize(
+    ("source", "lineno", "name", "module"), [c[1:] for c in FLAGGED_CASES], ids=[c[0] for c in FLAGGED_CASES]
+)
+def test_shadow_flagged(write_sample: Callable[[str], Path], source: str, lineno: int, name: str, module: str) -> None:
+    assert check_file(write_sample(source)) == [(lineno, shadow_message(name, module))]
+
+
+@pytest.mark.parametrize("source", [c[1] for c in NOT_FLAGGED_CASES], ids=[c[0] for c in NOT_FLAGGED_CASES])
+def test_shadow_not_flagged(write_sample: Callable[[str], Path], source: str) -> None:
+    assert check_file(write_sample(source)) == []
 
 
 def test_canonical_definition_not_flagged_as_self_shadow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -166,14 +158,7 @@ def test_same_name_in_different_file_still_flagged_as_shadow(tmp_path: Path, mon
     other.parent.mkdir(parents=True)
     other.write_text("def make_scheduled_job():\n    return None\n")
 
-    violations = check_file(other)
-    assert len(violations) == 1
-    lineno, message = violations[0]
-    assert lineno == 1
-    assert message == (
-        "Local 'make_scheduled_job()' shadows shared factory — "
-        "use 'from tests.support.factories import make_scheduled_job'"
-    )
+    assert check_file(other) == [(1, shadow_message("make_scheduled_job", "tests.support.factories"))]
 
 
 @pytest.mark.parametrize("path", iter_paths(), ids=lambda p: str(p))

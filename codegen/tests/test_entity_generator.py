@@ -15,28 +15,28 @@ from hassette_codegen.rendering import UnsafeGeneratedValueError
 from .conftest import assert_compiles, generate_wrapper_or_fail
 
 
+def _service(name: str, *fields: ServiceField) -> ExtractedService:
+    """A service whose generated method has the same name as the service."""
+    return ExtractedService(name=name, method_name=name, fields=list(fields))
+
+
+def _select_field(name: str, options: list[str], *, multiple: bool = False, required: bool = False) -> ServiceField:
+    selector_data: dict = {"options": options}
+    if multiple:
+        selector_data["multiple"] = True
+    return ServiceField(name=name, selector_type="select", selector_data=selector_data, required=required)
+
+
+def _fan_domain(*services: ExtractedService) -> ExtractedDomain:
+    return ExtractedDomain(name="fan", base_class="BoolBaseState", services=list(services))
+
+
 def _fan_single_service_domain() -> ExtractedDomain:
-    return ExtractedDomain(
-        name="fan",
-        base_class="BoolBaseState",
-        services=[
-            ExtractedService(
-                name="turn_on",
-                method_name="turn_on",
-                fields=[ServiceField(name="pct", selector_type="number", selector_data={})],
-            ),
-        ],
-    )
+    return _fan_domain(_service("turn_on", ServiceField(name="pct", selector_type="number", selector_data={})))
 
 
 def _fan_turn_off_domain() -> ExtractedDomain:
-    return ExtractedDomain(
-        name="fan",
-        base_class="BoolBaseState",
-        services=[
-            ExtractedService(name="turn_off", method_name="turn_off", fields=[]),
-        ],
-    )
+    return _fan_domain(_service("turn_off"))
 
 
 def _cover_domain() -> ExtractedDomain:
@@ -44,18 +44,15 @@ def _cover_domain() -> ExtractedDomain:
         name="cover",
         base_class="StringBaseState",
         services=[
-            ExtractedService(name="open_cover", method_name="open_cover", fields=[]),
-            ExtractedService(
-                name="set_cover_position",
-                method_name="set_cover_position",
-                fields=[
-                    ServiceField(
-                        name="position",
-                        selector_type="number",
-                        selector_data={"min": 0, "max": 100},
-                        required=True,
-                    ),
-                ],
+            _service("open_cover"),
+            _service(
+                "set_cover_position",
+                ServiceField(
+                    name="position",
+                    selector_type="number",
+                    selector_data={"min": 0, "max": 100},
+                    required=True,
+                ),
             ),
         ],
     )
@@ -63,32 +60,22 @@ def _cover_domain() -> ExtractedDomain:
 
 class TestEntityWrapperGenerator:
     def test_fan_entity(self) -> None:
-        domain = ExtractedDomain(
-            name="fan",
-            base_class="BoolBaseState",
-            services=[
-                ExtractedService(
-                    name="turn_on",
-                    method_name="turn_on",
-                    fields=[
-                        ServiceField(name="percentage", selector_type="number", selector_data={"min": 0, "max": 100}),
-                        ServiceField(name="preset_mode", selector_type="state", selector_data={}),
-                    ],
+        domain = _fan_domain(
+            _service(
+                "turn_on",
+                ServiceField(name="percentage", selector_type="number", selector_data={"min": 0, "max": 100}),
+                ServiceField(name="preset_mode", selector_type="state", selector_data={}),
+            ),
+            _service("turn_off"),
+            _service(
+                "set_percentage",
+                ServiceField(
+                    name="percentage",
+                    selector_type="number",
+                    selector_data={"min": 0, "max": 100},
+                    required=True,
                 ),
-                ExtractedService(name="turn_off", method_name="turn_off", fields=[]),
-                ExtractedService(
-                    name="set_percentage",
-                    method_name="set_percentage",
-                    fields=[
-                        ServiceField(
-                            name="percentage",
-                            selector_type="number",
-                            selector_data={"min": 0, "max": 100},
-                            required=True,
-                        ),
-                    ],
-                ),
-            ],
+            ),
         )
         output = generate_wrapper_or_fail(domain)
         assert "class FanEntity(BaseEntity[FanState, BoolStateValue]):" in output
@@ -115,13 +102,7 @@ class TestEntityWrapperGenerator:
             name="media_player",
             base_class="StringBaseState",
             services=[
-                ExtractedService(
-                    name="play_media",
-                    method_name="play_media",
-                    fields=[
-                        ServiceField(name="media_content_type", selector_type="text", selector_data={}),
-                    ],
-                ),
+                _service("play_media", ServiceField(name="media_content_type", selector_type="text", selector_data={})),
             ],
             override=DomainOverride(
                 domain="media_player",
@@ -140,30 +121,8 @@ class TestEntityWrapperGenerator:
             name="climate",
             base_class="StringBaseState",
             services=[
-                ExtractedService(
-                    name="set_hvac_mode",
-                    method_name="set_hvac_mode",
-                    fields=[
-                        ServiceField(
-                            name="mode",
-                            selector_type="select",
-                            selector_data={"options": ["heat", "cool"]},
-                            required=True,
-                        ),
-                    ],
-                ),
-                ExtractedService(
-                    name="set_fan_mode",
-                    method_name="set_fan_mode",
-                    fields=[
-                        ServiceField(
-                            name="mode",
-                            selector_type="select",
-                            selector_data={"options": ["low", "high"]},
-                            required=True,
-                        ),
-                    ],
-                ),
+                _service("set_hvac_mode", _select_field("mode", ["heat", "cool"], required=True)),
+                _service("set_fan_mode", _select_field("mode", ["low", "high"], required=True)),
             ],
         )
         output = generate_wrapper_or_fail(domain)
@@ -181,30 +140,8 @@ class TestEntityWrapperGenerator:
             name="climate",
             base_class="StringBaseState",
             services=[
-                ExtractedService(
-                    name="set_mode_a",
-                    method_name="set_mode_a",
-                    fields=[
-                        ServiceField(
-                            name="mode",
-                            selector_type="select",
-                            selector_data={"options": ["heat", "cool"]},
-                            required=True,
-                        ),
-                    ],
-                ),
-                ExtractedService(
-                    name="set_mode_b",
-                    method_name="set_mode_b",
-                    fields=[
-                        ServiceField(
-                            name="mode",
-                            selector_type="select",
-                            selector_data={"options": ["heat", "cool"]},
-                            required=True,
-                        ),
-                    ],
-                ),
+                _service("set_mode_a", _select_field("mode", ["heat", "cool"], required=True)),
+                _service("set_mode_b", _select_field("mode", ["heat", "cool"], required=True)),
             ],
         )
         output = generate_wrapper_or_fail(domain)
@@ -217,17 +154,14 @@ class TestEntityWrapperGenerator:
             name="media_player",
             base_class="StringBaseState",
             services=[
-                ExtractedService(
-                    name="join",
-                    method_name="join",
-                    fields=[
-                        ServiceField(
-                            name="group_members",
-                            selector_type="entity",
-                            selector_data={"multiple": True, "domain": "media_player"},
-                            required=True,
-                        ),
-                    ],
+                _service(
+                    "join",
+                    ServiceField(
+                        name="group_members",
+                        selector_type="entity",
+                        selector_data={"multiple": True, "domain": "media_player"},
+                        required=True,
+                    ),
                 ),
             ],
         )
@@ -241,28 +175,8 @@ class TestEntityWrapperGenerator:
             name="todo",
             base_class="StringBaseState",
             services=[
-                ExtractedService(
-                    name="get_items",
-                    method_name="get_items",
-                    fields=[
-                        ServiceField(
-                            name="status",
-                            selector_type="select",
-                            selector_data={"options": ["needs_action", "completed"], "multiple": True},
-                        ),
-                    ],
-                ),
-                ExtractedService(
-                    name="update_item",
-                    method_name="update_item",
-                    fields=[
-                        ServiceField(
-                            name="status",
-                            selector_type="select",
-                            selector_data={"options": ["needs_action", "completed"]},
-                        ),
-                    ],
-                ),
+                _service("get_items", _select_field("status", ["needs_action", "completed"], multiple=True)),
+                _service("update_item", _select_field("status", ["needs_action", "completed"])),
             ],
         )
         output = generate_wrapper_or_fail(domain)
@@ -276,17 +190,9 @@ class TestEntityWrapperGenerator:
         assert_compiles(generate_wrapper_or_fail(_fan_single_service_domain()))
 
     def test_facade_class_emitted(self) -> None:
-        domain = ExtractedDomain(
-            name="fan",
-            base_class="BoolBaseState",
-            services=[
-                ExtractedService(
-                    name="turn_on",
-                    method_name="turn_on",
-                    fields=[ServiceField(name="pct", selector_type="number", selector_data={})],
-                ),
-                ExtractedService(name="turn_off", method_name="turn_off", fields=[]),
-            ],
+        domain = _fan_domain(
+            _service("turn_on", ServiceField(name="pct", selector_type="number", selector_data={})),
+            _service("turn_off"),
         )
         output = generate_wrapper_or_fail(domain)
         assert "class FanEntitySyncFacade(BaseEntitySyncFacade[FanState, BoolStateValue]):" in output
@@ -344,10 +250,9 @@ class TestEntityWrapperGenerator:
             name="remote",
             base_class="BoolBaseState",
             services=[
-                ExtractedService(
-                    name="send_command",
-                    method_name="send_command",
-                    fields=[ServiceField(name="command", selector_type=selector_type, selector_data=selector_data)],
+                _service(
+                    "send_command",
+                    ServiceField(name="command", selector_type=selector_type, selector_data=selector_data),
                 ),
             ],
         )
@@ -411,12 +316,8 @@ def _domain(
 
 def _hvac_mode_service(*, required: bool = True) -> list[ExtractedService]:
     return [
-        ExtractedService(
-            name="set_hvac_mode",
-            method_name="set_hvac_mode",
-            fields=[
-                ServiceField(name="hvac_mode", selector_type="text", selector_data={}, required=required),
-            ],
+        _service(
+            "set_hvac_mode", ServiceField(name="hvac_mode", selector_type="text", selector_data={}, required=required)
         ),
     ]
 
@@ -451,18 +352,7 @@ class TestStrEnumMatching:
             "media_player",
             strenums=[_enum("RepeatMode", ("OFF", "off"), ("ALL", "all"), ("ONE", "one"))],
             services=[
-                ExtractedService(
-                    name="repeat_set",
-                    method_name="repeat_set",
-                    fields=[
-                        ServiceField(
-                            name="repeat",
-                            selector_type="select",
-                            selector_data={"options": ["off", "all", "one"]},
-                            required=True,
-                        ),
-                    ],
-                ),
+                _service("repeat_set", _select_field("repeat", ["off", "all", "one"], required=True)),
             ],
         )
         output = generate_wrapper_or_fail(domain)
@@ -476,17 +366,7 @@ class TestStrEnumMatching:
             "todo",
             strenums=[_enum("TodoItemStatus", ("NEEDS_ACTION", "needs_action"), ("COMPLETED", "completed"))],
             services=[
-                ExtractedService(
-                    name="get_items",
-                    method_name="get_items",
-                    fields=[
-                        ServiceField(
-                            name="status",
-                            selector_type="select",
-                            selector_data={"options": ["needs_action", "completed"], "multiple": True},
-                        ),
-                    ],
-                ),
+                _service("get_items", _select_field("status", ["needs_action", "completed"], multiple=True)),
             ],
         )
         output = generate_wrapper_or_fail(domain)
@@ -498,12 +378,8 @@ class TestStrEnumMatching:
             "climate",
             strenums=[_enum("ClimateEntityStateAttribute", ("FAN_MODE", "fan_mode"), ("PRESET_MODE", "preset_mode"))],
             services=[
-                ExtractedService(
-                    name="set_fan_mode",
-                    method_name="set_fan_mode",
-                    fields=[
-                        ServiceField(name="fan_mode", selector_type="text", selector_data={}, required=True),
-                    ],
+                _service(
+                    "set_fan_mode", ServiceField(name="fan_mode", selector_type="text", selector_data={}, required=True)
                 ),
             ],
         )
@@ -528,13 +404,7 @@ class TestStrEnumMatching:
             "media_player",
             strenums=[_enum("MediaType", ("MUSIC", "music"), ("TVSHOW", "tvshow"))],
             services=[
-                ExtractedService(
-                    name="play_media",
-                    method_name="play_media",
-                    fields=[
-                        ServiceField(name="media_content_type", selector_type="text", selector_data={}),
-                    ],
-                ),
+                _service("play_media", ServiceField(name="media_content_type", selector_type="text", selector_data={})),
             ],
             override=DomainOverride(
                 domain="media_player",
@@ -551,18 +421,7 @@ class TestStrEnumMatching:
             "scene",
             strenums=[_enum("SceneState", ("ACTIVE", "active"), ("INACTIVE", "inactive"))],
             services=[
-                ExtractedService(
-                    name="activate",
-                    method_name="activate",
-                    fields=[
-                        ServiceField(
-                            name="scene_state",
-                            selector_type="select",
-                            selector_data={"options": ["active", "inactive"]},
-                            required=True,
-                        ),
-                    ],
-                ),
+                _service("activate", _select_field("scene_state", ["active", "inactive"], required=True)),
             ],
         )
         output = generate_wrapper_or_fail(domain)
@@ -585,17 +444,13 @@ class TestEntityWrapperEscaping:
     def _domain(
         service_name: str = "turn_on", method_name: str = "turn_on", field_name: str = "percentage"
     ) -> ExtractedDomain:
-        return ExtractedDomain(
-            name="fan",
-            base_class="BoolBaseState",
-            services=[
-                ExtractedService(
-                    name=service_name,
-                    method_name=method_name,
-                    fields=[ServiceField(name=field_name, selector_type="number", selector_data={})],
-                ),
-                ExtractedService(name=service_name, method_name=f"{method_name}_bare", fields=[]),
-            ],
+        return _fan_domain(
+            ExtractedService(
+                name=service_name,
+                method_name=method_name,
+                fields=[ServiceField(name=field_name, selector_type="number", selector_data={})],
+            ),
+            ExtractedService(name=service_name, method_name=f"{method_name}_bare", fields=[]),
         )
 
     def test_quote_in_service_name_stays_one_literal_at_every_site(self) -> None:
