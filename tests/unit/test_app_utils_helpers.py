@@ -111,7 +111,7 @@ class TestFindUserFrame:
 
 
 class TestLogCompactLoadError:
-    def test_logs_with_frame_info(self, tmp_path: Path):
+    def test_logs_with_frame_info(self, tmp_path: Path, caplog: pytest.LogCaptureFixture):
         app_file = tmp_path / "broken_app.py"
         app_file.write_text("raise ImportError('missing module')")
 
@@ -124,13 +124,17 @@ class TestLogCompactLoadError:
         except ImportError as exc:
             log_compact_load_error(manifest, exc)
 
-    def test_logs_without_frame_info(self):
+        assert caplog.messages == [f"Failed to load app 'broken_app':\n\tImportError: missing module (at {app_file}:1)"]
+
+    def test_logs_without_frame_info(self, caplog: pytest.LogCaptureFixture):
         manifest = MagicMock()
         manifest.display_name = "no_traceback_app"
         manifest.app_dir = Path("/nonexistent")
 
         exc = ImportError("missing module")
         log_compact_load_error(manifest, exc)
+
+        assert caplog.messages == ["Failed to load app 'no_traceback_app':\nImportError: missing module"]
 
 
 def raise_suppressing_context() -> None:
