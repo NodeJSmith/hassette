@@ -197,9 +197,10 @@ class SimulationMixin:
             See :meth:`drain_task_bucket` for details.
         """
         self._validate_timeout(timeout)
+        harness = self.require_harness()
         self.require_started_app()
 
-        await self.require_harness().hassette.send_event(event)
+        await harness.hassette.send_event(event)
         await self.drain_task_bucket(timeout=timeout)
         return event
 

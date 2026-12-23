@@ -55,7 +55,7 @@ async def test_start_is_in_effect_before_on_initialize():
 
 
 async def test_default_start_is_frozen_wall_time():
-    """With no start, the clock starts at the wall time, truncated to the second, and stays there until moved."""
+    """With no ``start_time``, the clock starts at the wall time, truncated to the second, and stays there."""
     before = Instant.now().round("second", mode="floor")
     async with AppTestHarness(SimTestApp, config={"instance_name": "sim"}) as harness:
         frozen = date_utils.now()

@@ -66,7 +66,7 @@ LOGGER = getLogger(__name__)
 AppType = TypeVar("AppType", bound=App)
 
 STARTUP_HANDLER_WAIT_SECONDS = DEFAULT_SIMULATE_TIMEOUT
-"""How long harness entry waits for the handlers startup triggered, before it warns and continues."""
+"""How long ``start_app()`` waits for the handlers startup triggered, before it warns and continues."""
 
 
 # Each AppConfig class's hermetic subclass is written onto that (user-owned) class itself, so a config class
