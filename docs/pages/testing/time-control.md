@@ -46,8 +46,18 @@ Each step waits for scheduled jobs, for bus handlers, and for running error hand
 
     Two kinds of wait never finish on their own, because the advance can't move on until the job or handler returns:
 
-    - A wait on something the test only supplies after the advance, such as an event a later `simulate_*` call would send. Supply it before advancing.
+    - A wait on something the test only supplies after the advance, such as an `asyncio.Event` the test sets. Supply it before advancing. An event for `bus.wait_for` is different: see [Handlers That Wait for an Event](#handlers-that-wait-for-an-event).
     - A wait on something a later step of the same advance would produce, such as a handler that schedules `run_in(self.fallback, 30)` and then awaits an `asyncio.Event` that `fallback` sets. Have the scheduled job do the follow-up work itself instead of waiting for it.
+
+### Handlers That Wait for an Event
+
+[`bus.wait_for`](../core-concepts/bus/methods.md#wait_fortopic) only matches events sent after the handler starts waiting. An event sent before the advance is missed, and one sent after it comes too late, because the advance is waiting for the handler. Run the advance as a task and send the event partway through:
+
+```python
+--8<-- "pages/testing/snippets/testing_wait_for_during_advance.py"
+```
+
+`wait_for` from `hassette.testing` polls until its condition is true. Here it waits for the `turn_on` call, the last thing the handler does before `bus.wait_for`. A handler that sleeps or awaits other slow work between the two would still miss the event. Once the door closes, the handler finishes and `await advance` returns.
 
 ## Debounce, Duration and Throttle
 

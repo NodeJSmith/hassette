@@ -339,16 +339,18 @@ harness context, such as seeded attributes and the app's own key.
 
 An app's [task bucket](../core-concepts/apps/task-bucket.md) is the tracker
 that owns every background task the app spawns.
-`drain_task_bucket(timeout=2.0)` waits for the bus dispatch queue, running
-error handlers and the app's background tasks to go quiescent without firing an
-event. It waits for a task a bus handler starts, whether through
-`self.task_bucket.spawn(...)` or plain `asyncio.create_task(...)`. A scheduled
-job or its error handler needs `self.task_bucket.spawn(...)`, because the drain
-doesn't see a task they start with `asyncio.create_task(...)`.
+`drain_task_bucket(timeout=2.0)` waits for the app to go quiet without firing an
+event. It returns once the bus dispatch queue is empty and the app's error
+handlers and background tasks have finished. Those include a task a bus handler
+starts, whether through `self.task_bucket.spawn(...)` or plain
+`asyncio.create_task(...)`. A scheduled job or its error handler needs
+`self.task_bucket.spawn(...)`, because the drain doesn't see a task they start
+with `asyncio.create_task(...)`.
 
-Call `drain_task_bucket()` after [`advance_time()`](time-control.md) when a job
-or handler that fired leaves a background task running. Advancing waits for the
-jobs and handlers themselves, not for the tasks they leave behind.
+A job or handler that fired can leave a background task running.
+[`advance_time()`](time-control.md) waits for the jobs and handlers themselves,
+not for the tasks they leave behind. A `drain_task_bucket()` after it waits for
+those too, with the one exception above.
 
 ```python
 --8<-- "pages/testing/snippets/testing_drain_task_bucket.py"
