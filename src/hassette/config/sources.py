@@ -163,7 +163,7 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
             if value == "":  # unset, as an empty env var is (env_ignore_empty), not Path(".") in the working directory
                 del out[key]
             else:
-                out[key] = anchor(value, base)
+                out[key] = anchored(value, base) if isinstance(value, str | Path) else value
         elif (sub := model_annotation(info.annotation)) is not None and isinstance(value, dict):
             out[key] = anchor_paths(sub, value, base)
     return out
@@ -172,13 +172,6 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
 def config_file_error(path: Path, exc: Exception) -> ConfigError:
     """Return the `ConfigError` to raise (``from exc``) for a config file that can't be read or parsed."""
     return ConfigError(f"Can't load config file {path}: {exc}")
-
-
-def anchor(value: Any, base: Path) -> Any:
-    """Return a str or Path `value` anchored at `base` (see `anchored`); any other value is returned unchanged."""
-    if not isinstance(value, str | Path):
-        return value
-    return anchored(value, base)
 
 
 def record_keys(

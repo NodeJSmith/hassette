@@ -88,6 +88,10 @@ def resolve_locations(
 ) -> ConfigLocations:
     """Resolve the config locations from explicit inputs and the process environment.
 
+    With an explicit `config_dir`, only that directory is searched. Otherwise the search list is
+    the default config dir, then cwd, then ``./config``; later files win. The config home is the
+    explicit `config_dir`, else ``/config`` if it exists, else cwd.
+
     Args:
         environ: The process environment to read ``HASSETTE__CONFIG_DIR`` from.
         config_dir: An explicit config directory (``--config-dir`` or a ``config_dir`` init kwarg).
@@ -95,10 +99,6 @@ def resolve_locations(
         config_file: Replaces the TOML search list (``--config-file``). ``None`` searches.
         env_file: Replaces the ``.env`` search list (``--env-file``). ``None`` searches.
         cwd: Directory relative inputs resolve against. Defaults to the current working directory.
-
-    With an explicit `config_dir`, only that directory is searched. Otherwise the search list is
-    the default config dir, then cwd, then ``./config``; later files win. The config home is the
-    explicit `config_dir`, else ``/config`` if it exists, else cwd.
     """
     cwd = (cwd or Path.cwd()).resolve()
 
