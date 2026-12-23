@@ -1,11 +1,17 @@
-"""Tests for src/hassette/web/utils.py — enrich_jobs_with_live and enrich_jobs_with_live_data."""
+"""Tests for src/hassette/web/utils.py — live job enrichment and peer-address helpers."""
 
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
+from starlette.requests import HTTPConnection
 
-from hassette.web.utils import enrich_jobs_with_live, enrich_jobs_with_live_data
+from hassette.web.utils import (
+    enrich_jobs_with_live,
+    enrich_jobs_with_live_data,
+    peer_address,
+    peer_address_or_unknown,
+)
 from tests.support.web_job_helpers import make_job_summary
 
 
@@ -104,3 +110,18 @@ class TestEnrichJobsWithLive:
         assert result[1] is not healthy_summary
         assert result[1].schedule_status == "waiting"
         assert result[1].suppressed_count == 1
+
+
+@pytest.mark.parametrize("scope_type", ["http", "websocket"])
+def test_peer_address_reads_the_asgi_client_host(scope_type: str) -> None:
+    connection = HTTPConnection({"type": scope_type, "client": ("203.0.113.5", 51000)})
+
+    assert peer_address(connection) == "203.0.113.5"
+    assert peer_address_or_unknown(connection) == "203.0.113.5"
+
+
+def test_peer_address_without_a_client() -> None:
+    connection = HTTPConnection({"type": "http", "client": None})
+
+    assert peer_address(connection) is None
+    assert peer_address_or_unknown(connection) == "unknown"

@@ -7,7 +7,6 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from hassette_wire import LogEntry, LogLevelRequest, LogLevelResponse, ProblemCode
 
-from hassette.web.auth.trusted_proxies import peer_address_or_unknown
 from hassette.web.dependencies import (
     VALID_LOG_LEVEL_NAMES,
     AuthorQuery,
@@ -17,6 +16,7 @@ from hassette.web.dependencies import (
     is_log_level,
 )
 from hassette.web.errors import WebApiError, problem_responses
+from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = logging.getLogger(__name__)
 

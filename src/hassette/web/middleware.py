@@ -36,9 +36,9 @@ from hassette.web.auth.tokens import get_auth_token
 from hassette.web.auth.trusted_proxies import (
     TrustedProxySet,
     get_trusted_proxies,
-    peer_address_or_unknown,
 )
 from hassette.web.errors import problem_response
+from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = getLogger(__name__)
 

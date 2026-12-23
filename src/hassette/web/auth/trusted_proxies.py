@@ -16,7 +16,6 @@ from logging import getLogger
 from types import MappingProxyType
 
 from starlette.datastructures import State
-from starlette.requests import HTTPConnection
 
 from hassette.exceptions import TrustedProxyConfigError
 
@@ -95,23 +94,6 @@ def get_trusted_proxies(state: State) -> TrustedProxySet:
     ``app.state.trusted_proxies`` is set by :func:`hassette.web.app.create_fastapi_app`.
     """
     return getattr(state, "trusted_proxies", None) or EMPTY_TRUSTED_PROXY_SET
-
-
-def peer_address(connection: HTTPConnection) -> str | None:
-    """Raw ASGI peer address for ``connection``, or ``None`` if the transport reports no client.
-
-    Takes ``HTTPConnection`` so HTTP requests and WebSocket handshakes read the peer the same way.
-    """
-    client = connection.client
-    return client.host if client is not None else None
-
-
-def peer_address_or_unknown(connection: HTTPConnection) -> str:
-    """:func:`peer_address`, falling back to the literal ``"unknown"`` when the transport reports no client.
-
-    For logging a source IP, where a missing peer still needs a printable value.
-    """
-    return peer_address(connection) or "unknown"
 
 
 def _parse_literal(entry: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:

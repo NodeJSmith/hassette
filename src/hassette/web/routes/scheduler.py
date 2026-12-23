@@ -11,10 +11,9 @@ from hassette_wire import JobSummary, JobTriggerResponse, ProblemCode
 
 from hassette.exceptions import JobRemovedError, SchedulerStoppedError
 from hassette.types.types import APP_SOURCE_TIER
-from hassette.web.auth.trusted_proxies import peer_address_or_unknown
 from hassette.web.dependencies import SchedulerDep, SinceQuery, SourceTierQuery, TelemetryDep
 from hassette.web.errors import WebApiError, problem_responses
-from hassette.web.utils import enrich_jobs_with_live_data
+from hassette.web.utils import enrich_jobs_with_live_data, peer_address_or_unknown
 
 LOGGER = getLogger(__name__)
 

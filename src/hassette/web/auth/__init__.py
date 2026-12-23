@@ -28,7 +28,8 @@ from hassette.web.auth.session import (
     verify_session_cookie,
 )
 from hassette.web.auth.tokens import get_auth_token
-from hassette.web.auth.trusted_proxies import TrustedProxySet, get_trusted_proxies, is_trusted_peer, peer_address
+from hassette.web.auth.trusted_proxies import TrustedProxySet, get_trusted_proxies, is_trusted_peer
+from hassette.web.utils import peer_address
 
 
 @dataclass(frozen=True)

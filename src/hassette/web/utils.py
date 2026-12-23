@@ -1,12 +1,14 @@
-"""Overlay live runtime state onto persisted telemetry rows for the web layer.
+"""Shared helpers for the Hassette web layer.
 
-Jobs get live scheduler-registry state; listeners get live bus execution counts.
+Live runtime state is overlaid onto persisted telemetry rows: jobs get live scheduler-registry state, listeners get
+live bus execution counts. Peer-address helpers read a connection's raw ASGI peer address.
 """
 
 from logging import getLogger
 from typing import TYPE_CHECKING
 
 from hassette_wire import JobSummary, ListenerSummary
+from starlette.requests import HTTPConnection
 
 from hassette.web.mappers import listener_summary_from
 
@@ -18,6 +20,23 @@ if TYPE_CHECKING:
     from hassette.web.dependencies import TelemetryFilters
 
 LOGGER = getLogger(__name__)
+
+
+def peer_address(connection: HTTPConnection) -> str | None:
+    """Raw ASGI peer address for ``connection``, or ``None`` if the transport reports no client.
+
+    Takes ``HTTPConnection`` so HTTP requests and WebSocket handshakes read the peer the same way.
+    """
+    client = connection.client
+    return client.host if client is not None else None
+
+
+def peer_address_or_unknown(connection: HTTPConnection) -> str:
+    """:func:`peer_address`, falling back to the literal ``"unknown"`` when the transport reports no client.
+
+    For logging a source IP, where a missing peer still needs a printable value.
+    """
+    return peer_address(connection) or "unknown"
 
 
 def enrich_jobs_with_live(
