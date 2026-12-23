@@ -19,8 +19,8 @@ async def blocked_wait(_):
     entered.set()             # signal the moment the dependency is awaited
     await gate.wait()
 
-mock_service.wait_for_ready = AsyncMock(side_effect=blocked_wait)
-task = asyncio.create_task(executor.reconcile_registrations(...))
+hassette.wait_for_ready = AsyncMock(side_effect=blocked_wait)
+task = asyncio.create_task(lifecycle_service.reconcile_app_registrations(...))
 await asyncio.wait_for(entered.wait(), timeout=1)  # deterministic: task reached the block
 assert not task.done()                             # the gate is actually blocking it
 gate.set()
