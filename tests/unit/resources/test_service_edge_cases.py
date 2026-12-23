@@ -38,7 +38,7 @@ from tests.support.helpers import (
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.lifecycle.conftest import ShutdownCounter, SimpleService
 
-from .conftest import build_hassette, wait_for_running
+from .conftest import wait_for_running
 
 BOUNDED_SHUTDOWN_WAIT_SECONDS = 5
 """Outer ``wait_for`` budget proving a shutdown with 0.1s config bounds stays bounded (not tight)."""
@@ -121,7 +121,7 @@ class TestForceTerminalWithoutServeTask:
 
 class TestServiceInitializeDependencyFailure:
     async def test_missing_dependency_calls_handle_failed_and_reraises(self) -> None:
-        hassette = build_hassette()  # hassette.children defaults to []
+        hassette = make_mock_hassette(sealed=False)  # hassette.children defaults to []
         svc = ServiceWithDep(hassette)
 
         with pytest.raises(ResourceFailedError, match="_DepType"):
@@ -130,7 +130,7 @@ class TestServiceInitializeDependencyFailure:
         assert svc.status == ResourceStatus.FAILED
 
     async def test_shutdown_during_dependency_wait_returns_gracefully(self) -> None:
-        hassette = build_hassette()
+        hassette = make_mock_hassette(sealed=False)
         hassette.shutdown_event.set()
         hassette.wait_for_ready = AsyncMock(return_value=False)
         svc, _ = wire_dependent_resource(hassette, ServiceWithDep, _DepType)

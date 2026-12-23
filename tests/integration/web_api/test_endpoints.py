@@ -389,30 +389,13 @@ class TestAppInstanceEndpoints:
         assert response.status_code == 500
         assert response.json()["detail"] == "'inst_0' failed: instance reload blew up"
 
-    async def test_start_instance_out_of_range_returns_404(
-        self, client: "AsyncClient", mock_hassette: MagicMock
+    @pytest.mark.parametrize("action", ["start", "stop", "reload"])
+    async def test_instance_action_out_of_range_returns_404(
+        self, client: "AsyncClient", mock_hassette: MagicMock, action: str
     ) -> None:
         self._seed_manifest(mock_hassette, instance_count=1)
 
-        response = await client.post(instance_action_path("my_app", "instance_5", "start"))
-
-        assert response.status_code == 404
-
-    async def test_stop_instance_out_of_range_returns_404(
-        self, client: "AsyncClient", mock_hassette: MagicMock
-    ) -> None:
-        self._seed_manifest(mock_hassette, instance_count=1)
-
-        response = await client.post(instance_action_path("my_app", "instance_5", "stop"))
-
-        assert response.status_code == 404
-
-    async def test_reload_instance_out_of_range_returns_404(
-        self, client: "AsyncClient", mock_hassette: MagicMock
-    ) -> None:
-        self._seed_manifest(mock_hassette, instance_count=1)
-
-        response = await client.post(instance_action_path("my_app", "instance_5", "reload"))
+        response = await client.post(instance_action_path("my_app", "instance_5", action))
 
         assert response.status_code == 404
 
@@ -691,9 +674,7 @@ class TestBusEndpoints:
 class TestConfigEndpointExpanded:
     async def test_response_has_nested_groups(self, client: "AsyncClient", mock_hassette) -> None:
         """Response envelope contains standard config groups in config_values, including previously-omitted ones."""
-        response = await client.get(CONFIG_PATH)
-        assert response.status_code == 200
-        data = response.json()
+        data = await get_json(client, CONFIG_PATH)
         config_values = data["config_values"]
         assert "web_api" in config_values
         assert "logging" in config_values
@@ -734,16 +715,13 @@ class TestConfigEndpointExpanded:
 
     async def test_dev_mode_present_at_root(self, client: "AsyncClient", mock_hassette) -> None:
         """dev_mode is present in config_values."""
-        response = await client.get(CONFIG_PATH)
-        data = response.json()
+        data = await get_json(client, CONFIG_PATH)
         assert "dev_mode" in data["config_values"]
         assert isinstance(data["config_values"]["dev_mode"], bool)
 
     async def test_dir_fields_present_as_strings(self, client: "AsyncClient", mock_hassette) -> None:
         """data_dir and config_dir are present in config_values; apps.directory is under the apps group."""
-        response = await client.get(CONFIG_PATH)
-        assert response.status_code == 200
-        data = response.json()
+        data = await get_json(client, CONFIG_PATH)
         config_values = data["config_values"]
         assert isinstance(config_values["apps"]["directory"], str)
         assert isinstance(config_values["data_dir"], str)
@@ -751,9 +729,7 @@ class TestConfigEndpointExpanded:
 
     async def test_web_api_fields_nested(self, client: "AsyncClient", mock_hassette) -> None:
         """web_api group in config_values contains host and port fields."""
-        response = await client.get(CONFIG_PATH)
-        assert response.status_code == 200
-        data = response.json()
+        data = await get_json(client, CONFIG_PATH)
         web_api = data["config_values"]["web_api"]
         assert "host" in web_api
         assert "port" in web_api

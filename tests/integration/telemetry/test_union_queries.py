@@ -8,6 +8,7 @@ Covers ``get_app_recent_activity``, ``get_per_app_activity_buckets``, and
 import pytest
 from hassette_wire import ActivityFeedEntry
 
+from hassette.core.database_service import DatabaseService
 from hassette.core.telemetry.query_service import TelemetryQueryService
 
 from .helpers import (
@@ -332,6 +333,28 @@ class TestGetPerAppActivityBuckets:
         assert result["test_app"] == [(1, 0)]
 
 
+async def insert_failure(
+    db_svc: DatabaseService,
+    listener_id: int,
+    session_id: int,
+    at: float,
+    error_type: str,
+    error_message: str,
+    source_tier: str = "app",
+) -> None:
+    """Insert a failed handler run that started at ``at``."""
+    await insert_invocation(
+        db_svc,
+        listener_id,
+        session_id,
+        status="error",
+        execution_start_ts=at,
+        error_type=error_type,
+        error_message=error_message,
+        source_tier=source_tier,
+    )
+
+
 class TestGetPerAppLastErrors:
     async def test_returns_most_recent_error_per_app(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
         """Multiple errors per app resolve to the one with the latest timestamp."""
@@ -340,33 +363,9 @@ class TestGetPerAppLastErrors:
         base_ts = BASE_TS
         listener_a, listener_b = await insert_app_listener_pair(db_svc)
 
-        await insert_invocation(
-            db_svc,
-            listener_a,
-            session_id,
-            status="error",
-            execution_start_ts=base_ts + 10.0,
-            error_type="ValueError",
-            error_message="first",
-        )
-        await insert_invocation(
-            db_svc,
-            listener_a,
-            session_id,
-            status="error",
-            execution_start_ts=base_ts + 20.0,
-            error_type="RuntimeError",
-            error_message="second",
-        )
-        await insert_invocation(
-            db_svc,
-            listener_b,
-            session_id,
-            status="error",
-            execution_start_ts=base_ts + 15.0,
-            error_type="KeyError",
-            error_message="b_error",
-        )
+        await insert_failure(db_svc, listener_a, session_id, base_ts + 10.0, "ValueError", "first")
+        await insert_failure(db_svc, listener_a, session_id, base_ts + 20.0, "RuntimeError", "second")
+        await insert_failure(db_svc, listener_b, session_id, base_ts + 15.0, "KeyError", "b_error")
 
         result = await query_service.get_per_app_last_errors()
 
@@ -386,24 +385,8 @@ class TestGetPerAppLastErrors:
         base_ts = BASE_TS
         listener_a, listener_b = await insert_app_listener_pair(db_svc)
 
-        await insert_invocation(
-            db_svc,
-            listener_a,
-            session_id,
-            status="error",
-            execution_start_ts=base_ts + 10.0,
-            error_type="ValueError",
-            error_message="before_window",
-        )
-        await insert_invocation(
-            db_svc,
-            listener_b,
-            session_id,
-            status="error",
-            execution_start_ts=base_ts + 20.0,
-            error_type="KeyError",
-            error_message="in_window",
-        )
+        await insert_failure(db_svc, listener_a, session_id, base_ts + 10.0, "ValueError", "before_window")
+        await insert_failure(db_svc, listener_b, session_id, base_ts + 20.0, "KeyError", "in_window")
 
         result = await query_service.get_per_app_last_errors(since=base_ts + 15.0)
 
@@ -419,26 +402,10 @@ class TestGetPerAppLastErrors:
         base_ts = BASE_TS
         app_listener, fw_listener = await insert_tiered_listeners(db_svc)
 
-        await insert_invocation(
-            db_svc,
-            app_listener,
-            session_id,
-            status="error",
-            execution_start_ts=base_ts + 10.0,
-            error_type="ValueError",
-            error_message="app_err",
-            source_tier="app",
-        )
+        await insert_failure(db_svc, app_listener, session_id, base_ts + 10.0, "ValueError", "app_err")
         # Later timestamp, but framework tier — must not win over app_err when source_tier="app"
-        await insert_invocation(
-            db_svc,
-            fw_listener,
-            session_id,
-            status="error",
-            execution_start_ts=base_ts + 20.0,
-            error_type="RuntimeError",
-            error_message="fw_err",
-            source_tier="framework",
+        await insert_failure(
+            db_svc, fw_listener, session_id, base_ts + 20.0, "RuntimeError", "fw_err", source_tier="framework"
         )
 
         result = await query_service.get_per_app_last_errors(source_tier="app")

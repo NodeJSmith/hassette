@@ -6,10 +6,12 @@ import time
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock
 
+import aiosqlite
 import pytest
 
 from hassette.core.database_service import DatabaseService
 from hassette.core.session_manager import SessionManager
+from tests.support.sql import insert_execution_row
 
 
 @pytest.fixture
@@ -27,6 +29,22 @@ async def db_service(db_hassette: MagicMock) -> AsyncIterator[DatabaseService]:
 def session_manager(db_hassette: MagicMock, db_service: DatabaseService) -> SessionManager:
     """Create a SessionManager wired to the test DatabaseService."""
     return SessionManager(db_hassette, database_service=db_service, parent=None)
+
+
+async def insert_once_listener_that_ran(db: aiosqlite.Connection, session_id: int, *, ran_at: float) -> int:
+    """Insert a once=True listener and its one execution, which ties it to ``session_id``; return the listener's id."""
+    cursor = await db.execute(
+        """
+        INSERT INTO listeners
+            (app_key, name, handler_method, topic, once, source_location, source_tier)
+        VALUES ('test_app', 'test_once_listener', 'on_event', 'test/topic', 1, 'test.py:1', 'app')
+        """,
+    )
+    listener_id = cursor.lastrowid
+    assert listener_id is not None
+    await insert_execution_row(db, listener_id=listener_id, session_id=session_id, execution_start_ts=ran_at)
+    await db.commit()
+    return listener_id
 
 
 async def test_session_manager_creates_session(session_manager: SessionManager, db_service: DatabaseService) -> None:
@@ -188,28 +206,7 @@ async def test_cleanup_once_listeners_removes_stale_once_listener(
     stopped_session_id = cursor.lastrowid
     assert stopped_session_id is not None
 
-    # Insert a once=True listener owned by the stopped session context (session_id tracked via executions)
-    cursor = await db.execute(
-        """
-        INSERT INTO listeners
-            (app_key, name, handler_method, topic, once, source_location, source_tier)
-        VALUES ('test_app', 'test_once_listener', 'on_event', 'test/topic', 1, 'test.py:1', 'app')
-        """,
-    )
-    await db.commit()
-    listener_id = cursor.lastrowid
-    assert listener_id is not None
-
-    # Insert an executions row for that listener in the stopped session
-    cursor = await db.execute(
-        """
-        INSERT INTO executions
-            (kind, listener_id, session_id, execution_start_ts, duration_ms, status, source_tier)
-        VALUES ('handler', ?, ?, ?, 5.0, 'success', 'app')
-        """,
-        (listener_id, stopped_session_id, now - 400),
-    )
-    await db.commit()
+    listener_id = await insert_once_listener_that_ran(db, stopped_session_id, ran_at=now - 400)
 
     # Create the current running session (no execution for this listener)
     await session_manager.create_session()
@@ -329,28 +326,7 @@ async def test_crashed_session_once_listeners_eligible_after_orphan_mark(
     crashed_session_id = cursor.lastrowid
     assert crashed_session_id is not None
 
-    # Insert a once=True listener
-    cursor = await db.execute(
-        """
-        INSERT INTO listeners
-            (app_key, name, handler_method, topic, once, source_location, source_tier)
-        VALUES ('test_app', 'crashed_once', 'on_event', 'test/topic', 1, 'test.py:1', 'app')
-        """,
-    )
-    await db.commit()
-    listener_id = cursor.lastrowid
-    assert listener_id is not None
-
-    # Insert an execution for that listener in the crashed session
-    cursor = await db.execute(
-        """
-        INSERT INTO executions
-            (kind, listener_id, session_id, execution_start_ts, duration_ms, status, source_tier)
-        VALUES ('handler', ?, ?, ?, 5.0, 'success', 'app')
-        """,
-        (listener_id, crashed_session_id, now - 400),
-    )
-    await db.commit()
+    listener_id = await insert_once_listener_that_ran(db, crashed_session_id, ran_at=now - 400)
 
     # Before orphan-marking: stopped_at is NULL, so the liveness join treats it as live
     cursor = await db.execute("SELECT stopped_at FROM sessions WHERE id = ?", (crashed_session_id,))

@@ -1,6 +1,5 @@
 """Shared fixtures for telemetry integration tests."""
 
-import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -15,7 +14,7 @@ from tests.support.helpers import (
 )
 from tests.support.mock_hassette import make_mock_hassette
 
-from .helpers import DbFixture, open_db_with_session
+from .helpers import DbFixture, make_query_service, open_db_with_session
 
 
 @pytest.fixture
@@ -50,15 +49,5 @@ async def db(db_hassette: MagicMock) -> AsyncIterator[DbFixture]:
 
 @pytest.fixture
 def query_service(db_hassette: MagicMock, db: DbFixture) -> TelemetryQueryService:  # noqa: ARG001
-    """Create a TelemetryQueryService with DatabaseService already wired.
-
-    Skips on_initialize (which waits on DatabaseService) since the fixture
-    provides it directly via db_hassette.database_service.
-    """
-    # Bypass __init__ to avoid waiting on DatabaseService readiness (already wired via db fixture).
-    # Required attrs: hassette, logger, _snapshot_lock — update if TelemetryQueryService.__init__ changes.
-    service = TelemetryQueryService.__new__(TelemetryQueryService)
-    service.hassette = db_hassette
-    service.logger = MagicMock()
-    service._snapshot_lock = asyncio.Lock()
-    return service
+    """A TelemetryQueryService reading the database the ``db`` fixture opened."""
+    return make_query_service(db_hassette)
