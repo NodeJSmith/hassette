@@ -435,7 +435,12 @@ install_project() {
     run_uv_pip_install_guarded "$UV_PROJECT_DEPS_TIMEOUT_SECS" "project" "${label}" -r "${user_deps_file}" || return 0
 
     log_phase "project install: installing project package"
-    tar -C "$PROJECT_DIR" "${PROJECT_COPY_EXCLUDES[@]/#/--exclude=}" -cf - . | tar -C "$tmp_project" -xf -
+    # The reading tar exits 1 when a file or directory changed or vanished while it was read, which any git activity in
+    # a mounted checkout can cause. The copy is still usable, and tar's warning is in the log, so the start goes on.
+    # Real errors (an unreadable file, a missing directory) exit 2 and still end the script, as does any failure of the
+    # extracting tar.
+    { tar -C "$PROJECT_DIR" "${PROJECT_COPY_EXCLUDES[@]/#/--exclude=}" -cf - . || [ $? -eq 1 ]; } \
+        | tar -C "$tmp_project" -xf -
     run_uv_install "$UV_PROJECT_PACKAGE_TIMEOUT_SECS" "project" "${label}" pip install \
         --no-deps "$tmp_project" || return 0
 
