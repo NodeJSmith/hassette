@@ -7,6 +7,7 @@ from hassette.config.config import HassetteConfig
 from hassette.core import state_proxy_sync
 from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness, StateSynchronizationStatus
+from hassette.events import RawStateChangeEvent
 from hassette.exceptions import ResourceNotReadyError
 from hassette.testing import HassetteHarness, build_harness, make_full_state_change_event, make_light_state_dict
 from tests.integration.state_proxy_helpers import (
@@ -14,7 +15,8 @@ from tests.integration.state_proxy_helpers import (
     api_mock,
     build_state_proxy,
     cached_light_state,
-    gated_get_states_raw_factory,
+    initialize_into_gated_snapshot,
+    start_gated_sync,
     with_websocket_generation,
     ws_mock,
 )
@@ -29,6 +31,17 @@ async def finish_bootstrap(proxy: StateProxy) -> None:
     """Wait out the fixture's background bootstrap sync so it can't claim a gate the test installs next."""
     assert proxy._bootstrap_task is not None
     await asyncio.wait_for(proxy._bootstrap_task, timeout=SYNC_WAIT_TIMEOUT)
+
+
+def kitchen_turned_on() -> RawStateChangeEvent:
+    """A state_changed event that adds ``light.kitchen`` as on."""
+    return make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
+
+
+def assert_cold_cache_blocked(proxy: StateProxy) -> None:
+    assert proxy.cache_freshness == StateCacheFreshness.UNAVAILABLE
+    with pytest.raises(ResourceNotReadyError):
+        proxy.get_state("light.kitchen")
 
 
 async def test_successful_empty_snapshot_establishes_initial_capability(state_proxy: StateProxy) -> None:
@@ -52,9 +65,7 @@ async def test_failed_initial_sync_keeps_cold_cache_blocked() -> None:
 
     assert ready is False
     assert proxy.is_ready() is True
-    assert proxy.cache_freshness == StateCacheFreshness.UNAVAILABLE
-    with pytest.raises(ResourceNotReadyError):
-        proxy.get_state("light.kitchen")
+    assert_cold_cache_blocked(proxy)
 
     await proxy.on_shutdown()
 
@@ -96,14 +107,10 @@ async def test_pre_capability_event_does_not_unlock_partial_cold_cache() -> None
     await proxy.on_initialize()
     assert await proxy.wait_initial_state_capability(timeout=NO_SIGNAL_TIMEOUT) is False
 
-    await proxy.apply_state_change(
-        make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
-    )
+    await proxy.apply_state_change(kitchen_turned_on())
 
     assert proxy.states["light.kitchen"]["state"] == "on"
-    assert proxy.cache_freshness == StateCacheFreshness.UNAVAILABLE
-    with pytest.raises(ResourceNotReadyError):
-        proxy.get_state("light.kitchen")
+    assert_cold_cache_blocked(proxy)
 
     await proxy.on_shutdown()
 
@@ -111,9 +118,7 @@ async def test_pre_capability_event_does_not_unlock_partial_cold_cache() -> None
 async def test_state_change_before_event_intake_is_not_applied() -> None:
     proxy = build_state_proxy()
 
-    await proxy.apply_state_change(
-        make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
-    )
+    await proxy.apply_state_change(kitchen_turned_on())
 
     assert proxy.accepting_state_changes is False
     assert "light.kitchen" not in proxy.states
@@ -122,9 +127,7 @@ async def test_state_change_before_event_intake_is_not_applied() -> None:
 async def test_state_change_after_shutdown_is_not_applied(state_proxy: StateProxy) -> None:
     await state_proxy.on_shutdown()
 
-    await state_proxy.apply_state_change(
-        make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
-    )
+    await state_proxy.apply_state_change(kitchen_turned_on())
 
     assert state_proxy.accepting_state_changes is False
     assert state_proxy.states == {}
@@ -132,22 +135,14 @@ async def test_state_change_after_shutdown_is_not_applied(state_proxy: StateProx
 
 async def test_pre_capability_event_during_failed_initial_sync_keeps_cold_cache_blocked() -> None:
     proxy = build_state_proxy()
-    snapshot_entered, release_snapshot, failing_snapshot = gated_get_states_raw_factory(error=RuntimeError("boom"))
+    release_snapshot = await initialize_into_gated_snapshot(proxy, error=RuntimeError("boom"))
 
-    proxy.hassette.api.get_states_raw = AsyncMock(side_effect=failing_snapshot)
-    await proxy.on_initialize()
-    await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
-
-    await proxy.apply_state_change(
-        make_full_state_change_event("light.kitchen", None, make_light_state_dict("light.kitchen", "on"))
-    )
+    await proxy.apply_state_change(kitchen_turned_on())
     release_snapshot.set()
     assert await proxy.wait_initial_state_capability(timeout=NO_SIGNAL_TIMEOUT) is False
 
     assert proxy.states["light.kitchen"]["state"] == "on"
-    assert proxy.cache_freshness == StateCacheFreshness.UNAVAILABLE
-    with pytest.raises(ResourceNotReadyError):
-        proxy.get_state("light.kitchen")
+    assert_cold_cache_blocked(proxy)
 
     await proxy.on_shutdown()
 
@@ -155,13 +150,9 @@ async def test_pre_capability_event_during_failed_initial_sync_keeps_cold_cache_
 async def test_duplicate_startup_and_connected_signals_coalesce_one_initial_sync() -> None:
     """The bootstrap's already-connected check and a connected signal for one generation share a sync."""
     proxy = build_state_proxy()
-    snapshot_entered, release_snapshot, gated_get_states_raw = gated_get_states_raw_factory(
-        result=[make_light_state_dict("light.kitchen", "on")]
+    release_snapshot = await initialize_into_gated_snapshot(
+        proxy, result=[make_light_state_dict("light.kitchen", "on")]
     )
-    proxy.hassette.api.get_states_raw = AsyncMock(side_effect=gated_get_states_raw)
-
-    await proxy.on_initialize()
-    await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
     connected_task = asyncio.create_task(proxy.on_websocket_connected(1))
     release_snapshot.set()
@@ -169,24 +160,19 @@ async def test_duplicate_startup_and_connected_signals_coalesce_one_initial_sync
     ready = await proxy.wait_initial_state_capability(timeout=SYNC_WAIT_TIMEOUT)
 
     assert ready is True
-    assert proxy.hassette.api.get_states_raw.await_count == 1
+    assert api_mock(proxy).get_states_raw.await_count == 1
     assert proxy.cache_freshness == StateCacheFreshness.FRESH
     await proxy.on_shutdown()
 
 
 async def test_duplicate_initial_signal_waiters_do_not_retry_immediately_after_failure() -> None:
     proxy = build_state_proxy()
-    snapshot_entered, release_snapshot, failing_snapshot = gated_get_states_raw_factory(error=RuntimeError("boom"))
-
-    proxy.hassette.api.get_states_raw = AsyncMock(side_effect=failing_snapshot)
-
-    await proxy.on_initialize()
-    await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
+    release_snapshot = await initialize_into_gated_snapshot(proxy, error=RuntimeError("boom"))
     connected_task = asyncio.create_task(proxy.on_websocket_connected(1))
     release_snapshot.set()
     await asyncio.wait_for(connected_task, timeout=SYNC_WAIT_TIMEOUT)
 
-    assert proxy.hassette.api.get_states_raw.await_count == 1
+    assert api_mock(proxy).get_states_raw.await_count == 1
     assert proxy.has_initial_state_capability() is False
     assert proxy._retry_task is not None
 
@@ -260,13 +246,9 @@ async def test_poll_skips_during_active_sync_and_reconnect_afterward_runs_once(s
 
 async def test_obsolete_generation_sync_cannot_publish_freshness_or_capability() -> None:
     proxy = build_state_proxy()
-    snapshot_entered, release_snapshot, gated_get_states_raw = gated_get_states_raw_factory(
-        result=[make_light_state_dict("light.kitchen", "on")]
+    release_snapshot = await initialize_into_gated_snapshot(
+        proxy, result=[make_light_state_dict("light.kitchen", "on")]
     )
-
-    proxy.hassette.api.get_states_raw = AsyncMock(side_effect=gated_get_states_raw)
-    await proxy.on_initialize()
-    await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
     sync_task = proxy._sync_task
     assert sync_task is not None
     ws_mock(proxy).get_connected_generation.return_value = 2
@@ -284,15 +266,9 @@ async def test_obsolete_generation_failure_cannot_publish_freshness(state_proxy:
     state_proxy.states = {"light.kitchen": cached_light_state("light.kitchen", "on")}
     assert state_proxy.cache_freshness == StateCacheFreshness.FRESH
 
-    snapshot_entered, release_snapshot, failing_get_states_raw = gated_get_states_raw_factory(
-        error=RuntimeError("obsolete generation failed")
+    sync_task, release_snapshot = await start_gated_sync(
+        state_proxy, state_proxy.load_cache(), generation=1, error=RuntimeError("obsolete generation failed")
     )
-
-    state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=failing_get_states_raw)
-    ws_mock(state_proxy).get_connected_generation.return_value = 1
-
-    sync_task = asyncio.create_task(state_proxy.load_cache())
-    await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
     ws_mock(state_proxy).get_connected_generation.return_value = 2
     release_snapshot.set()
     await asyncio.wait_for(sync_task, timeout=SYNC_WAIT_TIMEOUT)
@@ -328,18 +304,15 @@ async def test_journaled_updates_and_tombstones_win_over_snapshot(state_proxy: S
         "light.garage": cached_light_state("light.garage", "on", last_updated="2024-01-01T00:00:00+00:00"),
     }
     await state_proxy.on_disconnect()
-    ws_mock(state_proxy).get_connected_generation.return_value = 2
-
-    snapshot_entered, release_snapshot, gated_get_states_raw = gated_get_states_raw_factory(
+    reconnect_task, release_snapshot = await start_gated_sync(
+        state_proxy,
+        state_proxy.on_websocket_connected(2),
+        generation=2,
         result=[
             make_light_state_dict("light.kitchen", "off", last_updated="2024-01-01T00:00:01+00:00"),
             make_light_state_dict("light.garage", "on", last_updated="2024-01-01T00:00:01+00:00"),
-        ]
+        ],
     )
-
-    state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=gated_get_states_raw)
-    reconnect_task = asyncio.create_task(state_proxy.on_websocket_connected(2))
-    await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
     await state_proxy.apply_state_change(
         make_full_state_change_event(
@@ -373,14 +346,12 @@ async def test_pre_sync_state_event_does_not_overwrite_reconnect_snapshot(state_
     )
 
     await state_proxy.on_disconnect()
-    ws_mock(state_proxy).get_connected_generation.return_value = 2
-    snapshot_entered, release_snapshot, gated_snapshot = gated_get_states_raw_factory(
-        result=[make_light_state_dict("light.kitchen", "on", last_updated="2024-01-01T00:00:01+00:00")]
+    reconnect_task, release_snapshot = await start_gated_sync(
+        state_proxy,
+        state_proxy.on_websocket_connected(2),
+        generation=2,
+        result=[make_light_state_dict("light.kitchen", "on", last_updated="2024-01-01T00:00:01+00:00")],
     )
-
-    state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=gated_snapshot)
-    reconnect_task = asyncio.create_task(state_proxy.on_websocket_connected(2))
-    await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
     await state_proxy.apply_state_change(stale_event)
     release_snapshot.set()
@@ -502,7 +473,7 @@ async def test_poll_enabled_initial_failure_converges_through_next_poll() -> Non
     await proxy.load_cache()
 
     assert await proxy.wait_initial_state_capability(timeout=SYNC_WAIT_TIMEOUT) is True
-    assert proxy.hassette.api.get_states_raw.await_count == 2
+    assert api_mock(proxy).get_states_raw.await_count == 2
     assert proxy.cache_freshness == StateCacheFreshness.FRESH
     assert proxy.maintained_generation == 1
 
@@ -544,18 +515,14 @@ async def test_poll_enabled_reconnect_failure_converges_through_next_poll(state_
 async def test_duplicate_reconnect_waiters_do_not_retry_immediately_after_failure(state_proxy: StateProxy) -> None:
     state_proxy.states = {"light.kitchen": cached_light_state("light.kitchen", "on")}
     await state_proxy.on_disconnect()
-    ws_mock(state_proxy).get_connected_generation.return_value = 2
-    snapshot_entered, release_snapshot, failing_snapshot = gated_get_states_raw_factory(error=RuntimeError("boom"))
-
-    state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=failing_snapshot)
-
-    reconnect_task_1 = asyncio.create_task(state_proxy.on_websocket_connected(2))
-    await asyncio.wait_for(snapshot_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
+    reconnect_task_1, release_snapshot = await start_gated_sync(
+        state_proxy, state_proxy.on_websocket_connected(2), generation=2, error=RuntimeError("boom")
+    )
     reconnect_task_2 = asyncio.create_task(state_proxy.on_websocket_connected(2))
     release_snapshot.set()
     await asyncio.wait_for(asyncio.gather(reconnect_task_1, reconnect_task_2), timeout=SYNC_WAIT_TIMEOUT)
 
-    assert state_proxy.hassette.api.get_states_raw.await_count == 1
+    assert api_mock(state_proxy).get_states_raw.await_count == 1
     assert state_proxy.cache_freshness == StateCacheFreshness.STALE
     assert state_proxy._retry_task is not None
 
@@ -563,15 +530,9 @@ async def test_duplicate_reconnect_waiters_do_not_retry_immediately_after_failur
 async def test_disconnect_cancels_active_sync_so_reconnect_can_start_fresh(state_proxy: StateProxy) -> None:
     # The release event is deliberately never set() — the snapshot call blocks forever, so
     # on_disconnect() must cancel it rather than wait for a result.
-    sync_entered, _never_release, blocked_snapshot = gated_get_states_raw_factory(
-        result=[make_light_state_dict("light.kitchen", "on")]
+    poll_task, _never_release = await start_gated_sync(
+        state_proxy, state_proxy.load_cache(), generation=1, result=[make_light_state_dict("light.kitchen", "on")]
     )
-
-    state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=blocked_snapshot)
-    ws_mock(state_proxy).get_connected_generation.return_value = 1
-
-    poll_task = asyncio.create_task(state_proxy.load_cache())
-    await asyncio.wait_for(sync_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
 
     await state_proxy.on_disconnect()
     assert state_proxy._sync_task is None
@@ -590,12 +551,7 @@ async def test_disconnect_mid_poll_returns_normally_and_next_poll_still_syncs(st
     # Cancelling the shared sync task must not surface as CancelledError in the awaiting poll
     # handler — the command executor would record that as a cancelled poll job execution.
     await finish_bootstrap(state_proxy)
-    sync_entered, _never_release, blocked_snapshot = gated_get_states_raw_factory()
-    state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=blocked_snapshot)
-    ws_mock(state_proxy).get_connected_generation.return_value = 1
-
-    poll_task = asyncio.create_task(state_proxy.load_cache())
-    await asyncio.wait_for(sync_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
+    poll_task, _never_release = await start_gated_sync(state_proxy, state_proxy.load_cache(), generation=1)
 
     await state_proxy.on_disconnect()
 
@@ -605,25 +561,22 @@ async def test_disconnect_mid_poll_returns_normally_and_next_poll_still_syncs(st
     state_proxy.hassette.api.get_states_raw = AsyncMock(return_value=[make_light_state_dict("light.kitchen", "on")])
     await asyncio.wait_for(state_proxy.load_cache(), timeout=SYNC_WAIT_TIMEOUT)
 
-    state_proxy.hassette.api.get_states_raw.assert_awaited_once()
+    api_mock(state_proxy).get_states_raw.assert_awaited_once()
     assert state_proxy.cache_freshness == StateCacheFreshness.FRESH
 
 
 async def test_disconnect_mid_sync_returns_connected_waiters_normally(state_proxy: StateProxy) -> None:
     await finish_bootstrap(state_proxy)
-    sync_entered, _never_release, blocked_snapshot = gated_get_states_raw_factory()
-    state_proxy.hassette.api.get_states_raw = AsyncMock(side_effect=blocked_snapshot)
-    ws_mock(state_proxy).get_connected_generation.return_value = 2
-
-    owner_task = asyncio.create_task(state_proxy.on_websocket_connected(2))
-    await asyncio.wait_for(sync_entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
+    owner_task, _never_release = await start_gated_sync(
+        state_proxy, state_proxy.on_websocket_connected(2), generation=2
+    )
     waiter_task = asyncio.create_task(state_proxy.on_websocket_connected(2))
     await asyncio.sleep(0)  # let waiter_task attach to the active sync before the disconnect cancels it
 
     await state_proxy.on_disconnect()
 
     await asyncio.wait_for(asyncio.gather(owner_task, waiter_task), timeout=SYNC_WAIT_TIMEOUT)
-    state_proxy.hassette.api.get_states_raw.assert_awaited_once()
+    api_mock(state_proxy).get_states_raw.assert_awaited_once()
     assert state_proxy.cache_freshness == StateCacheFreshness.STALE
 
 

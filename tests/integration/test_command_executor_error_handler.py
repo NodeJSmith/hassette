@@ -1,6 +1,7 @@
 """Integration tests for CommandExecutor error handler invocation paths."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from unittest.mock import MagicMock
 
 import pytest
@@ -19,31 +20,41 @@ from .conftest import invoke_cmd, make_mock_job, pop_execution_record
 WAIT_TIMEOUT = 2.0
 
 
-def owned_listener(executor: CommandExecutor) -> MagicMock:
+def owned_listener(executor: CommandExecutor, raises: BaseException | None = None) -> MagicMock:
     """A mock listener whose invoker bucket is ``executor``'s real one, so the error handler it spawns runs.
 
     Its identity fields are strings: the executor binds them into structlog's context, which copies them, and a
-    mock there would drag the real bucket into the copy.
+    mock there would drag the real bucket into the copy. ``raises`` makes the handler invocation raise it.
     """
     listener = make_mock_listener()
     listener.identity.app_key = listener.app_key
     listener.identity.instance_name = "test_instance"
     listener.invoker.task_bucket = executor.task_bucket
+    if raises is not None:
+        listener.invoke.side_effect = raises
+        listener.invoker.invoke.side_effect = raises
     return listener
+
+
+def recording_error_handler() -> tuple[
+    Callable[[BusErrorContext], Awaitable[None]], asyncio.Event, list[BusErrorContext]
+]:
+    """An async error handler that records each context it gets, then sets the returned event."""
+    called = asyncio.Event()
+    received: list[BusErrorContext] = []
+
+    async def handler(ctx: BusErrorContext) -> None:
+        received.append(ctx)
+        called.set()
+
+    return handler, called, received
 
 
 async def test_error_handler_runs_after_framework_log(executor: CommandExecutor) -> None:
     """Error handler is invoked after framework logging — not instead of it."""
-    listener = owned_listener(executor)
-    listener.invoke.side_effect = ValueError("handler error")
-    listener.invoker.invoke.side_effect = ValueError("handler error")
+    listener = owned_listener(executor, raises=ValueError("handler error"))
 
-    handler_called = asyncio.Event()
-    received_ctx: list[BusErrorContext] = []
-
-    async def error_handler(ctx: BusErrorContext) -> None:
-        received_ctx.append(ctx)
-        handler_called.set()
+    error_handler, handler_called, received_ctx = recording_error_handler()
 
     cmd = invoke_cmd(listener, topic="test.topic", app_level_error_handler=error_handler)
 
@@ -61,9 +72,7 @@ async def test_error_handler_runs_after_framework_log(executor: CommandExecutor)
 
 async def test_sync_error_handler_wraps_in_thread(executor: CommandExecutor) -> None:
     """A sync error handler is wrapped via make_async_adapter and runs without error."""
-    listener = owned_listener(executor)
-    listener.invoke.side_effect = RuntimeError("sync handler test")
-    listener.invoker.invoke.side_effect = RuntimeError("sync handler test")
+    listener = owned_listener(executor, raises=RuntimeError("sync handler test"))
 
     handler_called = asyncio.Event()
     received_ctx: list[BusErrorContext] = []
@@ -87,9 +96,7 @@ async def test_sync_error_handler_wraps_in_thread(executor: CommandExecutor) -> 
 
 async def test_double_failure_logged_and_counted(executor: CommandExecutor) -> None:
     """When both the listener and its error handler raise, _error_handler_failures is incremented."""
-    listener = owned_listener(executor)
-    listener.invoke.side_effect = ValueError("original error")
-    listener.invoker.invoke.side_effect = ValueError("original error")
+    listener = owned_listener(executor, raises=ValueError("original error"))
 
     handler_ran = asyncio.Event()
 
@@ -109,9 +116,7 @@ async def test_double_failure_logged_and_counted(executor: CommandExecutor) -> N
 
 async def test_cancelled_error_not_routed_to_handler(executor: CommandExecutor) -> None:
     """CancelledError is re-raised and never routed to the user error handler."""
-    listener = owned_listener(executor)
-    listener.invoke.side_effect = asyncio.CancelledError()
-    listener.invoker.invoke.side_effect = asyncio.CancelledError()
+    listener = owned_listener(executor, raises=asyncio.CancelledError())
 
     handler_called = asyncio.Event()
 
@@ -137,12 +142,7 @@ async def test_timeout_error_routed_to_handler(executor: CommandExecutor) -> Non
     listener.invoke = slow_handler
     listener.invoker.invoke = slow_handler
 
-    handler_called = asyncio.Event()
-    received_ctx: list[BusErrorContext] = []
-
-    async def error_handler(ctx: BusErrorContext) -> None:
-        received_ctx.append(ctx)
-        handler_called.set()
+    error_handler, handler_called, received_ctx = recording_error_handler()
 
     cmd = invoke_cmd(listener, effective_timeout=0.05, topic="test.timeout", app_level_error_handler=error_handler)
 
