@@ -1,9 +1,9 @@
 """Shared free functions and constants for the store package.
 
-Module-level functions used by both :class:`~hassette.store.wrapper.AsyncStore` and
+Constants and functions for :class:`~hassette.store.wrapper.AsyncStore` and
 :class:`~hassette.store.sync.SyncStore`. Neither class inherits from a shared base --
-async/sync makes direct inheritance awkward, so DDL, TTL resolution, serialization, and
-key validation live here as free functions that both import and call directly.
+async/sync makes direct inheritance awkward, so the SQL, pragmas, TTL resolution, serialization, and
+key validation live here for them to import directly.
 """
 
 import functools
@@ -38,8 +38,28 @@ MISSING = object()
 TABLE = "store_entries"
 """The table every store file keeps its rows in."""
 
-SCHEMA_DDL = (f"CREATE TABLE IF NOT EXISTS {TABLE} (key TEXT PRIMARY KEY, value BLOB NOT NULL, expires_at REAL)",)
-"""DDL statements to run during store initialization, in order."""
+SCHEMA_DDL = f"CREATE TABLE IF NOT EXISTS {TABLE} (key TEXT PRIMARY KEY, value BLOB NOT NULL, expires_at REAL)"
+"""The DDL statement that creates the store table, run when a file doesn't have it yet."""
+
+# The S608 suppressions below are safe: the only text interpolated into the SQL is the TABLE constant and, in
+# delete_keys_sql(), a run of literal "?" placeholders. Keys and values are always bound as parameters.
+SELECT_ENTRY_SQL = f"SELECT value, expires_at FROM {TABLE} WHERE key = ?"  # noqa: S608
+"""Read one row. Parameters: key."""
+
+UPSERT_ENTRY_SQL = (
+    f"INSERT INTO {TABLE} (key, value, expires_at) VALUES (?, ?, ?) "  # noqa: S608
+    "ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at"
+)
+"""Insert or replace one row. Parameters: key, value, expires_at."""
+
+DELETE_EXPIRED_SQL = f"DELETE FROM {TABLE} WHERE key = ? AND value = ? AND expires_at IS ?"  # noqa: S608
+"""Delete a row only if it is still the one the reader saw. Parameters: key, value, expires_at."""
+
+DELETE_KEY_SQL = f"DELETE FROM {TABLE} WHERE key = ?"  # noqa: S608
+"""Delete one row. Parameters: key."""
+
+DELETE_ALL_SQL = f"DELETE FROM {TABLE}"  # noqa: S608
+"""Delete every row. No parameters."""
 
 SUPPORTED_SCHEMA_VERSION = 1
 """Highest ``PRAGMA user_version`` this code reads; ``AsyncStore.initialize()`` refuses a file stamped higher.
@@ -53,9 +73,12 @@ ADAPTER_CACHE_SIZE = 256
 Bounded so a hot-reloaded app's old classes fall out of the cache instead of being pinned for the process's life.
 """
 
+BUSY_TIMEOUT_PRAGMA = f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}"
+"""How long a connection waits on another's lock before failing. Part of both pragma sets below."""
+
 WRITE_PRAGMAS = (
     "PRAGMA journal_mode = WAL",
-    f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}",
+    BUSY_TIMEOUT_PRAGMA,
     "PRAGMA synchronous = NORMAL",
 )
 """Pragmas every connection that writes a store file sets, in order.
@@ -64,6 +87,15 @@ WRITE_PRAGMAS = (
 ``FULL``: in WAL mode it can't corrupt the file, but a power cut can roll back the last commits. ``journal_mode``
 rewrites the file header, so ``AsyncStore`` runs these only after its open checks pass.
 """
+
+READ_PRAGMAS = ("PRAGMA query_only = ON", BUSY_TIMEOUT_PRAGMA)
+"""Pragmas ``AsyncStore``'s read connection sets, in order."""
+
+
+def delete_keys_sql(count: int) -> str:
+    """Return the statement that deletes every row matching one of *count* keys. Parameters: the keys."""
+    placeholders = ",".join("?" for _ in range(count))
+    return f"DELETE FROM {TABLE} WHERE key IN ({placeholders})"  # noqa: S608
 
 
 def log_checkpoint_outcome(row: Sequence[Any] | None) -> None:
