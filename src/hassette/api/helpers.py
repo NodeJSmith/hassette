@@ -32,6 +32,7 @@ from hassette_wire import LogLevel
 from pydantic import BaseModel
 
 from hassette.api.writes import ApiWrite, WsRequest
+from hassette.api.ws_calls import expect_dict, expect_list
 from hassette.exceptions import CommandRejectedError
 from hassette.models.helpers import (
     CounterRecord,
@@ -61,8 +62,6 @@ from hassette.models.helpers import (
 )
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
-
-from .api import _expect_dict, _expect_list
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -178,7 +177,7 @@ async def fetch_stored_items(api: "Api", domain: str) -> list[Any]:
         items = await api.ws_send_and_wait(type=command)
     except CommandRejectedError as exc:
         raise helper_rejection(exc, WsRequest({"type": command})) from exc
-    return _expect_list(items, command)
+    return expect_list(items, command)
 
 
 class HelperClient(Resource):
@@ -281,8 +280,8 @@ class HelperClient(Resource):
             data=fields or None,
             request=WsRequest({**fields, "type": f"{domain}/create"}),
         )
-        val = await self._api.send_write(write, on_rejected=helper_rejection)
-        record = record_type.model_validate(_expect_dict(val, f"{domain}/create"))
+        response = await self._api.send_write(write, on_rejected=helper_rejection)
+        record = record_type.model_validate(expect_dict(response, f"{domain}/create"))
         self.logger.info("Created %s helper %r", domain, record.id)  # pyright: ignore[reportAttributeAccessIssue]
         return record
 
@@ -349,8 +348,8 @@ class HelperClient(Resource):
                 raise CommandRejectedError(f"{domain} helper {helper_id!r} not found", code="not_found")
             return WsRequest({**merge_update(stored, fields), id_key: helper_id, "type": f"{domain}/update"})
 
-        val = await self._api.send_write(write, prepare=merged_update, on_rejected=helper_rejection)
-        record = record_type.model_validate(_expect_dict(val, f"{domain}/update"))
+        response = await self._api.send_write(write, prepare=merged_update, on_rejected=helper_rejection)
+        record = record_type.model_validate(expect_dict(response, f"{domain}/update"))
         self.logger.info("Updated %s helper %r", domain, helper_id)
         return record
 

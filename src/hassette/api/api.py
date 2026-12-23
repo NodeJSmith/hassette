@@ -63,9 +63,6 @@ Examples:
     ```python
     # Set entity state with attributes
     await self.api.set_state("sensor.custom", "active", {"last_update": "now"})
-
-    # Set state with updated attributes
-    await self.api.set_state("sensor.custom", "active", {"battery": 85})
     ```
 
     Firing custom events
@@ -99,8 +96,6 @@ Examples:
     History and logbook data
 
     ```python
-    from datetime import datetime, timedelta
-
     # Get entity history
     end_time = self.now()
     start_time = end_time.subtract(hours=24)
@@ -156,8 +151,11 @@ import aiohttp
 from hassette_wire import LogLevel
 
 from hassette.api.entity_data import ApiEntityDataMixin
+from hassette.api.helpers import HelperClient
 from hassette.api.service_calls import ApiServiceCallsMixin
+from hassette.api.sync import ApiSyncFacade
 from hassette.api.writes import ApiWrite, RestRequest, WireRequest, WsRequest
+from hassette.api.ws_calls import expect_dict, expect_list
 from hassette.exceptions import (
     CommandNotSentError,
     CommandRejectedError,
@@ -168,37 +166,6 @@ from hassette.exceptions.connection import WS_NOT_CONNECTED_MESSAGE
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.utils.hass_utils import context_id_of
-
-
-def _expect_list(val: Any, context: str) -> list:
-    """Assert that *val* is a list, raising TypeError with context if not.
-
-    Uses TypeError instead of AssertionError so callers can catch it
-    meaningfully, and so it survives ``python -O`` (which strips ``assert``).
-    """
-    if not isinstance(val, list):
-        raise TypeError(f"Expected list from {context}, got {type(val).__name__}: {val!r}")
-    return val
-
-
-def _expect_dict(val: Any, context: str) -> dict:
-    """Assert that *val* is a dict, raising TypeError with context if not."""
-    if not isinstance(val, dict):
-        raise TypeError(f"Expected dict from {context}, got {type(val).__name__}: {val!r}")
-    return val
-
-
-# Imported here (rather than with the other top-of-file imports) because `helpers.py` imports
-# `_expect_list` and `_expect_dict` from this module — importing HelperClient any earlier would
-# create a circular import that fails at runtime (those names would not yet be bound on this
-# module when helpers.py's `from .api import ...` executes).
-from hassette.api.helpers import HelperClient  # noqa: E402
-
-# Also deferred until after the helper functions above are defined: `sync.py` imports
-# `sync_helpers.py`, which imports `helpers.py` (for `HelperDomain`) at runtime — the same
-# transitive path as the `HelperClient` import above, so it is subject to the same ordering
-# constraint.
-from .sync import ApiSyncFacade  # noqa: E402
 
 if typing.TYPE_CHECKING:
     from hassette_wire import ApiWriteKind
@@ -504,8 +471,8 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         Returns:
             A list of states as dictionaries.
         """
-        val = await self.ws_send_and_wait(type="get_states")
-        return _expect_list(val, "get_states")
+        raw_states = await self.ws_send_and_wait(type="get_states")
+        return expect_list(raw_states, "get_states")
 
     async def get_states(self) -> list["BaseState"]:
         """Get all entities in Home Assistant, converted to their appropriate state types.
@@ -517,12 +484,12 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         Returns:
             A list of states, converted to their appropriate state types.
         """
-        val = await self.get_states_raw()
+        raw_states = await self.get_states_raw()
 
         self.logger.debug("Converting states to specific state types")
         converted: list[BaseState] = []
 
-        for raw_state in val:
+        for raw_state in raw_states:
             # the conversion method will handle logging any conversion errors
             with suppress(UnableToConvertStateError):
                 state = self.hassette.state_registry.try_convert_state(raw_state)
@@ -536,8 +503,8 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         Returns:
             The configuration data.
         """
-        val = await self.ws_send_and_wait(type="get_config")
-        return _expect_dict(val, "get_config")
+        config = await self.ws_send_and_wait(type="get_config")
+        return expect_dict(config, "get_config")
 
     async def get_services(self) -> dict[str, Any]:
         """Get the available services in Home Assistant.
@@ -545,8 +512,8 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         Returns:
             The services data.
         """
-        val = await self.ws_send_and_wait(type="get_services")
-        return _expect_dict(val, "get_services")
+        services = await self.ws_send_and_wait(type="get_services")
+        return expect_dict(services, "get_services")
 
     async def get_panels(self) -> dict[str, Any]:
         """Get the available panels in Home Assistant.
@@ -554,5 +521,5 @@ class Api(ApiServiceCallsMixin, ApiEntityDataMixin, Resource):
         Returns:
             The panels data.
         """
-        val = await self.ws_send_and_wait(type="get_panels")
-        return _expect_dict(val, "get_panels")
+        panels = await self.ws_send_and_wait(type="get_panels")
+        return expect_dict(panels, "get_panels")

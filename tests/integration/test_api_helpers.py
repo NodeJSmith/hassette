@@ -1,7 +1,7 @@
 """Integration tests for Api helper CRUD methods and module-level helpers.
 
 Tests cover:
-- Module-level helpers: _expect_list, _expect_dict, fetch_stored_items, helper_rejection
+- Module-level helpers: expect_list, expect_dict, fetch_stored_items, helper_rejection
 - 32 CRUD methods (8 domains x 4 ops): transport-shape and return-type assertions
 - 3 counter service-call shortcuts: correct call args + error propagation
 
@@ -15,9 +15,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from hassette.api.api import Api, _expect_dict, _expect_list
+from hassette.api.api import Api
 from hassette.api.helpers import fetch_stored_items, helper_rejection
 from hassette.api.writes import WsRequest
+from hassette.api.ws_calls import expect_dict, expect_list
 from hassette.exceptions import (
     CommandNotSentError,
     CommandRejectedError,
@@ -91,33 +92,33 @@ async def api(hassette_with_mock_api):
 
 
 def test_expect_list_passes_through_list():
-    """_expect_list returns the list unchanged when val is a list."""
+    """expect_list returns the list unchanged when val is a list."""
     val = [1, 2, 3]
-    result = _expect_list(val, "ctx")
+    result = expect_list(val, "ctx")
     assert result == [1, 2, 3]
     assert result is val  # identity preserved
 
 
 def test_expect_list_raises_on_non_list():
-    """_expect_list raises TypeError with context in the message when val is not a list."""
+    """expect_list raises TypeError with context in the message when val is not a list."""
     with pytest.raises(TypeError) as exc_info:
-        _expect_list({"x": 1}, "input_boolean/list")
+        expect_list({"x": 1}, "input_boolean/list")
     assert "input_boolean/list" in str(exc_info.value)
     assert "dict" in str(exc_info.value)
 
 
 def test_expect_dict_passes_through_dict():
-    """_expect_dict returns the dict unchanged when val is a dict."""
+    """expect_dict returns the dict unchanged when val is a dict."""
     val = {"id": "x", "name": "Test"}
-    result = _expect_dict(val, "ctx")
+    result = expect_dict(val, "ctx")
     assert result == {"id": "x", "name": "Test"}
     assert result is val  # identity preserved
 
 
 def test_expect_dict_raises_on_non_dict():
-    """_expect_dict raises TypeError with context in the message when val is not a dict."""
+    """expect_dict raises TypeError with context in the message when val is not a dict."""
     with pytest.raises(TypeError) as exc_info:
-        _expect_dict([1, 2], "input_number/create")
+        expect_dict([1, 2], "input_number/create")
     assert "input_number/create" in str(exc_info.value)
     assert "list" in str(exc_info.value)
 
