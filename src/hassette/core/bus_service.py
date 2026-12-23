@@ -6,7 +6,7 @@ from collections import defaultdict
 from typing import Any, ClassVar
 
 import uuid_utils
-from hassette_wire import BackpressurePolicy, ExecutionStatus, LogLevel
+from hassette_wire import BackpressurePolicy, LogLevel
 
 from hassette.bus.bus_timer import WaitingTimer
 from hassette.bus.delivery import Delivery
@@ -24,8 +24,7 @@ from hassette.core.duration_hold_adapters import (
     strip_old_state,
 )
 from hassette.core.event_filter import EventFilter
-from hassette.core.execution_record import ExecutionRecord
-from hassette.core.execution_record_builder import summarize_trigger
+from hassette.core.execution_record_builder import build_predicate_error_record, summarize_trigger
 from hassette.core.listener_miss_recorder import ListenerMissRecorder
 from hassette.core.registration import ListenerRegistration
 from hassette.core.registration_ids import require_storable_key
@@ -36,7 +35,6 @@ from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.schemas.live_counts import LiveCounts
 from hassette.task_bucket.task_bucket import bucket_owner
-from hassette.utils.exception_utils import exception_message
 from hassette.utils.func_utils import describe_predicate
 from hassette.utils.hass_utils import split_entity_id, valid_entity_id
 from hassette.utils.warn_pacer import WarnPacer
@@ -560,20 +558,18 @@ class BusService(Service):
 
         traceback_str = "".join(traceback.format_exception(exc))
         execution_id = str(uuid_utils.uuid7())
-        record = ExecutionRecord(
+        record = build_predicate_error_record(
             kind="handler",
             listener_id=listener.db_id,
-            session_id=session_id,
-            execution_start_ts=start_ts,
-            duration_ms=(time.time() - start_ts) * 1000,
-            status=ExecutionStatus.ERROR,
-            error_type=type(exc).__name__,
-            error_message=exception_message(exc),
-            error_traceback=traceback_str,
+            job_id=None,
             app_key=listener.identity.app_key,
             source_tier=listener.identity.source_tier,
+            session_id=session_id,
+            start_ts=start_ts,
+            exc=exc,
+            error_traceback=traceback_str,
             execution_id=execution_id,
-            **summarize_trigger(event, listener, is_synthetic=is_synthetic),
+            trigger_fields=summarize_trigger(event, listener, is_synthetic=is_synthetic),
         )
         self._executor.enqueue_record(record)
 
