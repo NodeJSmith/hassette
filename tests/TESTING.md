@@ -36,7 +36,7 @@ Two parallel systems exist for different testing needs:
 | Unit tests needing a hassette mock with real config | `make_mock_hassette()`                | Real Pydantic validation, sealed by default, no drift |
 | HTTP endpoints, HTML responses, WebSocket frames    | `create_hassette_stub()`              | MagicMock stub — fast, no real services needed       |
 | RuntimeQueryService + event buffer                  | `create_mock_runtime_query_service()` | Bypasses `__init__`, wires to the stub               |
-| FastAPI app from a stub                             | `create_test_fastapi_app()`           | Thin wrapper with optional log handler patch         |
+| FastAPI app from a stub                             | `create_fastapi_app()`                | The production factory, called with the stub         |
 
 ### `HassetteHarness` — real components
 
@@ -182,10 +182,6 @@ Builds a fully-wired MagicMock Hassette stub for web/API tests. Handles all `has
 ### `create_mock_runtime_query_service(mock_hassette, **kwargs)` — `tests/support/web_mocks.py`
 
 Builds a RuntimeQueryService bypassing `__init__`. Use `use_real_lock=False` for session-scoped fixtures on Python 3.12+.
-
-### `create_test_fastapi_app(mock_hassette, *, log_handler=None)` — `tests/support/web_mocks.py`
-
-Thin wrapper around `create_fastapi_app()` with optional log handler patch.
 
 ### `make_manifest(**kwargs)` — `tests/support/web_manifest_helpers.py`
 

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from hassette_wire import ExecutionMode, SourceTier
+from hassette_wire import ExecutionMode, ExecutionStatus, SourceTier
 
 from hassette import Hassette
 from hassette import context as hassette_context
@@ -219,7 +219,7 @@ def pop_user_timeout_error_record(executor: CommandExecutor) -> ExecutionRecord:
     framework's ``timed_out`` status.
     """
     record = pop_execution_record(executor)
-    assert record.status == "error"
+    assert record.status is ExecutionStatus.ERROR
     assert record.error_type == "TimeoutError"
     assert record.error_traceback is not None
     return record

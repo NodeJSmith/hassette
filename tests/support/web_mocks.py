@@ -22,14 +22,13 @@ from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
 from hassette.schemas.app_snapshots import AppManifestInfo, AppStatusSnapshot
 from hassette.schemas.summary_models import AppHealthAggregates
 from hassette.testing._ws_mocks import configure_ready_websocket_mock
-from hassette.web.app import create_fastapi_app
 from hassette.web.auth.trusted_proxies import TrustedProxySet
 from tests.support.state_proxy_mocks import configure_state_proxy_mock
 from tests.support.task_buckets import make_closing_task_bucket
 from tests.support.web_manifest_helpers import STUB_BOOT_ID, STUB_STATUS_REVISION, make_full_snapshot
 
-TEST_START_EPOCH = 1704067200.0
-
+STUB_START_EPOCH = 1704067200.0
+"""2024-01-01T00:00:00Z, the reference time stubs and e2e fixtures share."""
 STUB_BASE_URL = "http://127.0.0.1:8123"
 STUB_DATA_DIR = "/srv/hassette/data"
 STUB_CONFIG_DIR = "/srv/hassette/config"
@@ -408,7 +407,7 @@ def create_hassette_stub(
 def create_mock_runtime_query_service(
     mock_hassette: MagicMock,
     *,
-    start_time: float = TEST_START_EPOCH,
+    start_time: float = STUB_START_EPOCH,
     use_real_lock: bool = True,
 ) -> RuntimeQueryService:
     """Build a RuntimeQueryService wired to the given mock Hassette.
@@ -432,22 +431,3 @@ def create_mock_runtime_query_service(
     svc.logger = MagicMock()
     mock_hassette.runtime_query_service = svc
     return svc
-
-
-def create_test_fastapi_app(
-    mock_hassette: MagicMock,
-    *,
-    log_handler: Any | None = None,
-) -> Any:
-    """Build a FastAPI app from the mock Hassette, optionally wiring a log handler.
-
-    If ``log_handler`` is provided, it is set as the capture handler on the mock
-    Hassette's logging_service so RuntimeQueryService can reach it via
-    ``hassette.logging_service.capture_handler``.
-
-    Returns:
-        The FastAPI application instance.
-    """
-    if log_handler is not None:
-        mock_hassette.logging_service.capture_handler = log_handler
-    return create_fastapi_app(mock_hassette)

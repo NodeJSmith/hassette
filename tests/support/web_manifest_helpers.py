@@ -29,7 +29,7 @@ STUB_STATUS_REVISION = 1_000
 """The ``status_revision`` hand-built manifests and summaries carry by default."""
 
 
-def _tally_statuses(manifests: Sequence[AppManifestInfo | AppSummary]) -> dict[AppStatus, int]:
+def tally_statuses(manifests: Sequence[AppManifestInfo | AppSummary]) -> dict[AppStatus, int]:
     """Count manifests by status.
 
     Delegates to ``tally_app_statuses()`` (schemas.app_snapshots), which only needs
@@ -74,7 +74,7 @@ def make_full_snapshot(
 ) -> AppFullSnapshot:
     """Build an AppFullSnapshot from a list of manifests."""
     manifests = manifests or []
-    counts = _tally_statuses(manifests)
+    counts = tally_statuses(manifests)
     return AppFullSnapshot(
         manifests=tuple(manifests),
         only_apps=tuple(only_apps or ()),
@@ -175,7 +175,7 @@ def make_app_list_response(
 ) -> AppListResponse:
     """Build an AppListResponse from a list of app summaries."""
     apps = apps or []
-    counts = _tally_statuses(apps)
+    counts = tally_statuses(apps)
     return AppListResponse(
         apps=apps,
         total=len(apps),

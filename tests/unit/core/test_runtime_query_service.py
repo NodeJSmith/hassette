@@ -21,6 +21,7 @@ from hassette.events.hassette import (
 from hassette.schemas import NeedsRestartInfo
 from hassette.schemas.app_snapshots import AppFullSnapshot, AppStatusSnapshot
 from hassette.schemas.ws_queue import WsClientSignal
+from hassette.testing.config import TEST_ISO_TIMESTAMP
 from hassette.types.enums import BlockReason, ResourceRole
 from hassette.utils import get_version
 from tests.support.app_registry_helpers import seed_failed, seed_running
@@ -30,7 +31,6 @@ from tests.support.web_manifest_helpers import make_app_instance_info, make_mani
 from tests.support.web_mocks import create_mock_runtime_query_service
 
 SUCCESS = ExecutionStatus.SUCCESS
-STATE_TIMESTAMP = "2024-01-01T00:00:00"
 
 
 async def assert_flushed_single_message(
@@ -76,15 +76,15 @@ def mock_hassette():
             "entity_id": "light.kitchen",
             "state": "on",
             "attributes": {"brightness": 255},
-            "last_changed": STATE_TIMESTAMP,
-            "last_updated": STATE_TIMESTAMP,
+            "last_changed": TEST_ISO_TIMESTAMP,
+            "last_updated": TEST_ISO_TIMESTAMP,
         },
         "sensor.temp": {
             "entity_id": "sensor.temp",
             "state": "21.5",
             "attributes": {"unit_of_measurement": "°C"},
-            "last_changed": STATE_TIMESTAMP,
-            "last_updated": STATE_TIMESTAMP,
+            "last_changed": TEST_ISO_TIMESTAMP,
+            "last_updated": TEST_ISO_TIMESTAMP,
         },
     }
     hassette._state_proxy.is_ready = Mock(return_value=True)

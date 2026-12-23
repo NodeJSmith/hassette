@@ -5,6 +5,7 @@ from copy import deepcopy
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from hassette_wire import AppStatus
 
 from hassette.config.classes import AppManifest
 from hassette.core.app_change_detector import ChangeSet
@@ -231,7 +232,7 @@ class TestApps:
         snapshot = self.app_handler.registry.get_full_snapshot()
         manifest_info = next((m for m in snapshot.manifests if m.app_key == "no_autostart_app"), None)
         assert manifest_info is not None, "no_autostart_app should appear in the snapshot"
-        assert manifest_info.status == "stopped", f"Expected status='stopped', got {manifest_info.status!r}"
+        assert manifest_info.status is AppStatus.STOPPED, f"Expected status='stopped', got {manifest_info.status!r}"
         assert manifest_info.autostart is False, f"Expected autostart=False, got {manifest_info.autostart!r}"
 
     async def test_start_app_starts_autostart_false_app(self) -> None:
@@ -382,4 +383,4 @@ class TestApps:
         snapshot = self.app_handler.registry.get_full_snapshot()
         manifest_info = next((m for m in snapshot.manifests if m.app_key == "disabled_app"), None)
         assert manifest_info is not None, "disabled_app should appear in snapshot"
-        assert manifest_info.status == "disabled", f"Expected status='disabled', got {manifest_info.status!r}"
+        assert manifest_info.status is AppStatus.DISABLED, f"Expected status='disabled', got {manifest_info.status!r}"

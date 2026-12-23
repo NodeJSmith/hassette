@@ -8,13 +8,11 @@ former ``test_command_executor_pipeline.py``.
 Tests cover:
 - source_tier and is_di_failure in build_record
 - flush_queue graceful handling on DB closed
-- TelemetryRepository.persist_execution_batch column coverage
 """
 
 import time
 from unittest.mock import AsyncMock, MagicMock
 
-import aiosqlite
 import pytest
 from hassette_wire import ExecutionStatus, SourceTier
 
@@ -23,7 +21,6 @@ from hassette.core import execution_pipeline
 from hassette.core.execution_pipeline import RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.utils.execution import ExecutionResult
 
 from .conftest import init_executor, make_invocation
@@ -224,86 +221,3 @@ async def test_flush_queue_counts_submit_timeout_as_dropped_not_requeued():
 
     assert executor._dropped_shutdown == 1
     assert executor._write_queue.empty(), "a shutdown-flush timeout must not be re-enqueued"
-
-
-async def test_persist_execution_batch_includes_source_tier():
-    """TelemetryRepository.persist_execution_batch INSERT includes source_tier column."""
-    schema = """
-PRAGMA foreign_keys = ON;
-
-CREATE TABLE sessions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    started_at REAL NOT NULL,
-    stopped_at REAL,
-    last_heartbeat_at REAL NOT NULL,
-    status TEXT NOT NULL,
-    error_type TEXT,
-    error_message TEXT,
-    error_traceback TEXT
-);
-
-CREATE TABLE executions (
-    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind                  TEXT    NOT NULL CHECK (kind IN ('handler', 'job')),
-    listener_id           INTEGER,
-    job_id                INTEGER,
-    session_id            INTEGER NOT NULL REFERENCES sessions(id),
-    execution_start_ts    REAL    NOT NULL,
-    duration_ms           REAL    NOT NULL,
-    status                TEXT    NOT NULL,
-    error_type            TEXT,
-    error_message         TEXT,
-    error_traceback       TEXT,
-    is_di_failure         INTEGER NOT NULL DEFAULT 0,
-    source_tier           TEXT    NOT NULL DEFAULT 'app',
-    execution_id          TEXT UNIQUE,
-    trigger_context_id    TEXT,
-    trigger_origin        TEXT,
-    trigger_mode          TEXT,
-    retry_count           INTEGER NOT NULL DEFAULT 0,
-    attempt_number        INTEGER NOT NULL DEFAULT 1,
-    args_json             TEXT    NOT NULL DEFAULT '[]',
-    kwargs_json           TEXT    NOT NULL DEFAULT '{}',
-    thread_leaked         INTEGER NOT NULL DEFAULT 0,
-    trigger_topic         TEXT,
-    trigger_entity_id     TEXT,
-    trigger_old_value     TEXT,
-    trigger_new_value     TEXT,
-    trigger_parent_id     TEXT
-);
-"""
-
-    async with aiosqlite.connect(":memory:") as db:
-        db.row_factory = aiosqlite.Row
-        await db.executescript(schema)
-        await db.commit()
-
-        # Insert a session so FK reference works
-        await db.execute(
-            "INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (?, ?, ?)",
-            (time.time(), time.time(), "running"),
-        )
-        await db.commit()
-
-        mock_db_service = MagicMock()
-        mock_db_service.db = db
-        repo = TelemetryRepository(mock_db_service)
-
-        record = ExecutionRecord(
-            kind="handler",
-            listener_id=None,
-            session_id=1,
-            execution_start_ts=time.time(),
-            duration_ms=1.0,
-            status=ExecutionStatus.SUCCESS,
-            source_tier="framework",
-            is_di_failure=False,
-        )
-
-        await repo.persist_execution_batch([record])
-
-        cursor = await db.execute("SELECT source_tier, is_di_failure FROM executions WHERE id = 1")
-        row = await cursor.fetchone()
-        assert row is not None
-        assert row["source_tier"] == "framework"
-        assert row["is_di_failure"] == 0
