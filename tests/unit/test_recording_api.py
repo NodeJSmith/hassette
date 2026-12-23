@@ -595,6 +595,28 @@ def test_apicall_import_from_api_call_module():
     assert ApiCall is ApiCallFromInit
 
 
+@pytest.mark.parametrize("sync", [False, True], ids=["async", "sync"])
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("call_service", ("light", "turn_on")),
+        ("turn_on", ("light.kitchen",)),
+        ("turn_off", ("light.kitchen",)),
+        ("toggle", ("light.kitchen",)),
+    ],
+)
+async def test_service_data_is_detached_from_caller(method: str, args: tuple[str, ...], sync: bool):
+    """Changing a nested service-data value after the call does not change the recording."""
+    api = make_recording_api()
+    color = [255, 0, 0]
+    if sync:
+        getattr(api.sync, method)(*args, rgb_color=color)
+    else:
+        await getattr(api, method)(*args, rgb_color=color)
+    color.append(99)
+    assert api.calls[0].kwargs["rgb_color"] == [255, 0, 0]
+
+
 async def test_call_service_target_dict_is_shallow_copied():
     """call_service records a copy of target; mutating the original does not change the recording."""
     api = make_recording_api()
