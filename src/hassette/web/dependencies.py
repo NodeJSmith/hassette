@@ -1,14 +1,16 @@
 """FastAPI dependency injection helpers for the Hassette Web API."""
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, TypedDict, TypeGuard
 
 from fastapi import Depends, Path, Query, Request
-from hassette_wire import LogLevel, QueryAuthor, QuerySourceTier
+from hassette_wire import LogLevel, ProblemCode, QueryAuthor, QuerySourceTier
 
 from hassette.schemas.query_constants import MAX_QUERY_LIMIT
 from hassette.types.types import APP_SOURCE_TIER, LOG_LEVELS
 from hassette.web.auth.tokens import get_auth_token
+from hassette.web.errors import WebApiError
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -18,6 +20,9 @@ if TYPE_CHECKING:
 
 
 VALID_LOG_LEVEL_NAMES: frozenset[str] = frozenset(LOG_LEVELS)
+
+MAX_APP_KEY_LENGTH = 128
+VALID_APP_KEY = re.compile(rf"^[a-zA-Z_][a-zA-Z0-9_.]{{0,{MAX_APP_KEY_LENGTH - 1}}}$")
 
 # Shared query/path parameter annotations — annotate route parameters with these instead of
 # repeating the `Query(...)`/`Path(...)` call in every signature.
@@ -54,6 +59,17 @@ LimitQuery = Annotated[int, Query(ge=1, le=MAX_QUERY_LIMIT)]
 def is_log_level(name: str) -> TypeGuard[LogLevel]:
     """Whether ``name`` is one of the five standard level names. Case-sensitive: upper-case input first."""
     return name in VALID_LOG_LEVEL_NAMES
+
+
+def require_valid_app_key(app_key: str) -> None:
+    """Reject a malformed ``app_key`` path parameter with ``invalid_app_key``.
+
+    Attach it as ``dependencies=[Depends(require_valid_app_key)]``. A route with a request body calls it
+    directly instead: a dependency's error is raised before the body's 422, so it would win when both the
+    key and the body are invalid.
+    """
+    if not VALID_APP_KEY.match(app_key):
+        raise WebApiError(ProblemCode.INVALID_APP_KEY, f"Invalid app_key: {app_key!r}")
 
 
 def get_hassette(request: Request) -> "Hassette":
