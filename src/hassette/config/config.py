@@ -499,7 +499,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         for fname in type(self).model_fields:
             if fname in self.model_fields_set or fname not in defaults:
                 continue
-            # Skip nested group names — they are handled below
+            # Skip nested group names — they are handled below (NESTED_GROUPS is defined at the end of this module)
             if fname in NESTED_GROUPS:
                 continue
             default_value = defaults[fname]
@@ -677,7 +677,7 @@ def warn_on_store_key_collisions(manifests: dict[str, AppManifest]) -> None:
 
 
 NESTED_GROUPS: dict[str, type] = {
-    name: field.annotation
-    for name, field in HassetteConfig.model_fields.items()
-    if isinstance(field.annotation, type) and issubclass(field.annotation, ExcludeExtrasMixin)
+    name: info.annotation
+    for name, info in HassetteConfig.model_fields.items()
+    if isinstance(info.annotation, type) and issubclass(info.annotation, ExcludeExtrasMixin)
 }
