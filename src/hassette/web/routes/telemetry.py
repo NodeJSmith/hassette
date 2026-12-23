@@ -55,9 +55,8 @@ from hassette.web.dependencies import (
     TelemetryDep,
     TelemetryFiltersDep,
 )
-from hassette.web.errors import problem_responses
+from hassette.web.errors import app_not_found, problem_responses
 from hassette.web.mappers import app_activity_stats_from, app_summary_from, last_error_result_from
-from hassette.web.routes.apps import app_not_found
 from hassette.web.telemetry_helpers import build_app_health
 from hassette.web.utils import enrich_jobs_with_live_data, listener_summaries
 

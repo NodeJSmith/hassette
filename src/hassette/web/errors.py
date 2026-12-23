@@ -194,6 +194,24 @@ class WebApiError(HTTPException):
         self.outcomes = outcomes
 
 
+def app_not_found(app_key: str, *, outcomes: list[InstanceOutcome] | None = None) -> WebApiError:
+    """Build the 404 error raised when no app is registered under ``app_key``.
+
+    ``outcomes`` lists what an app action did before it found the app gone.
+    """
+    return WebApiError(ProblemCode.APP_NOT_FOUND, f"App {app_key!r} not found", outcomes=outcomes)
+
+
+def instance_not_found(app_key: str, instance_name: str) -> WebApiError:
+    """Build the 404 error raised when ``app_key``'s config has no instance named ``instance_name``."""
+    return WebApiError(ProblemCode.INSTANCE_NOT_FOUND, f"Instance {instance_name!r} not found for app {app_key!r}")
+
+
+def source_not_found(app_key: str) -> WebApiError:
+    """Build the 404 error raised when an app's source file cannot be found."""
+    return WebApiError(ProblemCode.SOURCE_NOT_FOUND, f"Source file not found for app {app_key!r}")
+
+
 def problem_response(
     code: ProblemCode,
     detail: str,

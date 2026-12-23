@@ -35,7 +35,13 @@ from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.schemas.app_snapshots import AppFullSnapshot
 from hassette.web.config_view import deref_schema, mask_app_config, mask_values, resolve_app_config_cls
 from hassette.web.dependencies import HassetteDep, RuntimeDep, TelemetryDep
-from hassette.web.errors import WebApiError, problem_responses
+from hassette.web.errors import (
+    WebApiError,
+    app_not_found,
+    instance_not_found,
+    problem_responses,
+    source_not_found,
+)
 from hassette.web.mappers import app_list_response_from, app_summary_from, instance_outcome_from
 from hassette.web.utils import peer_address_or_unknown
 
@@ -110,21 +116,6 @@ router = APIRouter(prefix="/apps", tags=["apps"])
 def action_route(path: str, *codes: ProblemCode) -> Callable[[DecoratedCallable], DecoratedCallable]:
     """Register an app lifecycle action route: a POST answering 200 with an ``ActionResponse`` once it finishes."""
     return router.post(path, response_model=ActionResponse, responses=problem_responses(*codes))
-
-
-def app_not_found(app_key: str) -> WebApiError:
-    """Build the 404 error raised when no app is registered under ``app_key``."""
-    return WebApiError(ProblemCode.APP_NOT_FOUND, f"App {app_key!r} not found")
-
-
-def instance_not_found(app_key: str, instance_name: str) -> WebApiError:
-    """Build the 404 error raised when ``app_key``'s config has no instance named ``instance_name``."""
-    return WebApiError(ProblemCode.INSTANCE_NOT_FOUND, f"Instance {instance_name!r} not found for app {app_key!r}")
-
-
-def source_not_found(app_key: str) -> WebApiError:
-    """Build the 404 error raised when an app's source file cannot be found."""
-    return WebApiError(ProblemCode.SOURCE_NOT_FOUND, f"Source file not found for app {app_key!r}")
 
 
 def _validate_app_key(app_key: str) -> None:
@@ -283,9 +274,7 @@ async def _await_operation(
             outcomes=_wire_outcomes_or_none(exc.outcomes),
         ) from exc
     except AppRemovedError as exc:
-        raise WebApiError(
-            ProblemCode.APP_NOT_FOUND, f"App {app_key!r} not found", outcomes=_wire_outcomes_or_none(exc.outcomes)
-        ) from exc
+        raise app_not_found(app_key, outcomes=_wire_outcomes_or_none(exc.outcomes)) from exc
 
 
 def _wire_outcomes_or_none(outcomes: Sequence[CoreInstanceOutcome]) -> list[InstanceOutcome] | None:
