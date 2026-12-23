@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from hassette.bus.listeners import EntityWatch
+from hassette.testing import ManualClock
 
 
 class TestEntityWatchConstruction:
@@ -77,9 +78,8 @@ class TestEntityWatchAttachTimer:
     def attach(watch: EntityWatch) -> None:
         watch.attach_timer(
             task_bucket=MagicMock(),
-            owner_id="test_owner",
+            clock=ManualClock(),
             create_cancel_sub=MagicMock(return_value=MagicMock()),
-            on_cancel=MagicMock(),
         )
 
     def test_attach_timer_stores_timer(self) -> None:

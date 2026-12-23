@@ -5,12 +5,13 @@ Tests cover:
 - cancel() prevents on_fire from running
 - cancel() is idempotent (safe to call multiple times)
 - start() cancels any previous pending task
-- start() recreates the cancellation subscription when it's None
+- start() creates a fresh cancellation subscription for each hold
 - is_active reflects pending state correctly
 - cancel_if_left_state with matching predicates does NOT cancel the timer
 - cancel_if_left_state with non-matching predicates cancels the timer
 - cancel() removes the cancellation subscription synchronously (no task_bucket.spawn)
-- completed is set even when on_fire() raises, and the exception still propagates
+
+The waiting itself (delay, re-arming, counting a fired run) is ``BusTimer``'s: see ``test_bus_timer.py``.
 """
 
 import asyncio
@@ -18,11 +19,16 @@ from collections.abc import Awaitable, Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
-import pytest
-
 from hassette.bus.duration_timer import DurationTimer
-from hassette.testing import wait_for
-from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, async_noop, create_listener, make_task_bucket
+from hassette.testing import ManualClock, wait_for
+from tests.support.helpers import (
+    HANG_GUARD_TIMEOUT_SECONDS,
+    advance_clock,
+    async_noop,
+    create_listener,
+    make_task_bucket,
+    settle,
+)
 
 if TYPE_CHECKING:
     from hassette.events.base import AnyEvent
@@ -33,7 +39,6 @@ def make_timer(
     duration: float = 0.05,
     predicates: "Predicate | None" = None,
     entity_id: str = "light.kitchen",
-    owner_id: str = "test_owner",
     normalize_cancel_event: "Callable[[AnyEvent], AnyEvent] | None" = None,
     create_cancel_sub: MagicMock | None = None,
 ) -> tuple[DurationTimer, MagicMock, MagicMock]:
@@ -61,10 +66,10 @@ def make_timer(
 
     timer = DurationTimer(
         task_bucket=task_bucket_mock,
+        clock=ManualClock(),
         duration=duration,
         predicates=predicates,
         entity_id=entity_id,
-        owner_id=owner_id,
         create_cancel_sub=create_cancel_sub,
         normalize_cancel_event=normalize_cancel_event,
     )
@@ -109,6 +114,12 @@ def make_timer_with_fired_event(
     return timer, fired, on_fire
 
 
+def clock_of(timer: DurationTimer) -> ManualClock:
+    """The ``ManualClock`` that ``make_timer()`` gave ``timer``."""
+    assert isinstance(timer.bus_timer.clock, ManualClock)
+    return timer.bus_timer.clock
+
+
 def make_event() -> MagicMock:  # factory-local: plain MagicMock, no spec=Event
     """Make a mock event."""
     return MagicMock(name="event")
@@ -123,7 +134,7 @@ async def test_start_spawns_task_and_fires_after_delay() -> None:
     # Timer should be active immediately after start
     assert timer.is_active
 
-    # Wait for the delay to elapse
+    advance_clock(clock_of(timer), 0.05)
     await asyncio.wait_for(fired.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert fired.is_set()
 
@@ -134,12 +145,11 @@ async def test_cancel_prevents_fire() -> None:
 
     timer.start(on_fire=on_fire)
     assert timer.is_active
-    task = timer._task
-    assert task is not None
 
     timer.cancel()
 
-    await wait_for(lambda: task.done(), timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="timer task cancelled")
+    advance_clock(clock_of(timer), 0.5)
+    await settle()
     assert not fired.is_set()
 
 
@@ -162,13 +172,13 @@ async def test_start_cancels_previous_task() -> None:
         fire_count += 1
 
     timer.start(on_fire=on_fire)
-    first_task = timer._task
-    assert first_task is not None
+    assert timer.bus_timer.armed is not None
+    first_task = timer.bus_timer.armed.task
 
     # Start again — should cancel the first task
     timer.start(on_fire=on_fire)
-    second_task = timer._task
-    assert second_task is not first_task
+    assert timer.bus_timer.armed is not None
+    assert timer.bus_timer.armed.task is not first_task
 
     await wait_for(lambda: first_task.cancelled(), desc="first timer task cancelled")
     assert first_task.cancelled()
@@ -188,9 +198,6 @@ async def test_start_recreates_cancel_subscription() -> None:
     timer.cancel()
     assert timer._cancel_sub is None
 
-    # Reset _cancelled for a second start cycle
-    timer._cancelled = False
-
     # Second start — _cancel_sub is None so should create cancel_sub_2
     timer.start(on_fire=async_noop)
     assert timer._cancel_sub is cancel_sub_2
@@ -209,7 +216,7 @@ async def test_is_active_reflects_pending_task() -> None:
     # After start: active
     assert timer.is_active
 
-    # Wait for fire
+    advance_clock(clock_of(timer), 0.05)
     await asyncio.wait_for(fired.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     # After fire: task is done, no longer active
     assert not timer.is_active
@@ -235,7 +242,6 @@ async def test_cancel_if_left_state_matching_does_not_cancel() -> None:
 
     # Timer should still be active — predicate matched, no cancel
     assert timer.is_active
-    assert not timer._cancelled
 
     # Cleanup
     timer.cancel()
@@ -251,7 +257,6 @@ async def test_cancel_if_left_state_non_matching_cancels() -> None:
     timer.cancel_if_left_state(make_event(), predicate)
 
     # Timer should be cancelled
-    assert timer._cancelled
     assert not timer.is_active
 
 
@@ -261,7 +266,6 @@ async def test_cancel_if_left_state_raising_predicate_cancels_without_near_miss(
 
     assert timer.cancel_if_left_state(make_event(), MagicMock(return_value=None)) is False
 
-    assert timer._cancelled
     assert not timer.is_active
 
 
@@ -276,7 +280,6 @@ async def test_cancel_if_left_state_none_predicate_does_not_cancel() -> None:
 
     matches.assert_not_called()
     assert timer.is_active
-    assert not timer._cancelled
 
     # Cleanup
     timer.cancel()
@@ -296,130 +299,6 @@ async def test_cancel_removes_cancellation_listener_synchronously() -> None:
 
     # task_bucket.spawn should NOT have been called for sub removal
     task_bucket_mock.spawn.assert_not_called()
-
-
-async def test_cancel_sets_cancelled_flag_first() -> None:
-    """The _cancelled flag is set as the FIRST operation in cancel() (idempotency guard)."""
-    # We verify by checking that _cancelled is True before any other cleanup runs.
-    # Since cancel() is sync, we inspect state after the call.
-    timer, _, cancel_sub = start_timer(duration=0.5)
-
-    # Patch cancel_sub.cancel to capture state at call time
-    cancelled_when_sub_cancelled: list[bool] = []
-
-    def record_state() -> None:
-        cancelled_when_sub_cancelled.append(timer._cancelled)
-
-    cancel_sub.cancel = MagicMock(side_effect=record_state)
-
-    timer.cancel()
-
-    # _cancelled must have been True when cancel_sub.cancel() was called
-    assert len(cancelled_when_sub_cancelled) == 1
-    assert cancelled_when_sub_cancelled[0] is True
-
-
-async def test_restart_while_active_does_not_leak_stale_completed_signal() -> None:
-    """A stale, just-cancelled cycle's completed.set() must not fire the NEW cycle's Event.
-
-    Regression test: start() reassigns self.completed to a new asyncio.Event() synchronously
-    before the event loop has a chance to deliver CancelledError to the just-cancelled cycle's
-    delayed_fire() task. Without capturing the target Event by reference at start() time, the
-    stale coroutine's `self.completed.set()` does a live attribute lookup and spuriously
-    completes the new cycle instead of the one it belongs to.
-    """
-    timer, _, _ = make_timer(duration=1.0)
-
-    async def on_fire() -> None:
-        pass
-
-    timer.start(on_fire=on_fire)
-    old_completed = timer.completed
-
-    # Let the first cycle's task actually start running (reach its sleep) before restarting.
-    await asyncio.sleep(0)
-
-    # Restart while the first cycle is still active — internally cancels the old task.
-    timer.start(on_fire=on_fire)
-    new_completed = timer.completed
-    assert new_completed is not old_completed
-
-    # Give the event loop a couple of ticks to deliver CancelledError to the stale task.
-    await asyncio.sleep(0)
-    await asyncio.sleep(0)
-
-    assert old_completed.is_set(), "old cycle's completed event should be set by its own cancellation"
-    assert not new_completed.is_set(), "new cycle's completed event must not be spuriously set by the stale cycle"
-
-    # Cleanup
-    timer.cancel()
-
-
-async def test_completed_set_when_on_fire_raises() -> None:
-    """`completed` must be set even when on_fire() raises, so waiters don't time out.
-
-    Regression test: delayed_fire() used to call cycle_completed.set() only after
-    `await on_fire()` returned normally, so an exception from on_fire() (e.g. a
-    state-reader, predicate, dispatch, or listener-removal failure) skipped the set
-    entirely even though the timer task had finished. The exception must still
-    propagate out of the task.
-    """
-    timer, _, _ = make_timer(duration=0.05)
-
-    async def on_fire() -> None:
-        raise ValueError("boom")
-
-    timer.start(on_fire=on_fire)
-    task = timer._task
-    assert task is not None
-
-    with pytest.raises(ValueError, match="boom"):
-        await task
-
-    assert timer.completed.is_set()
-
-
-async def test_cancel_during_in_flight_fire_does_not_set_completed_early() -> None:
-    """cancel() during an in-flight on_fire() must not set completed before the callback exits.
-
-    Regression test: delayed_fire() clears self._task before awaiting on_fire(), so a
-    cancel() arriving while on_fire() is still running has no pending task left to
-    interrupt. cancel() used to call self.completed.set() unconditionally regardless,
-    letting a waiter resume while the handler was still executing — contradicting the
-    documented "completed marks every completed timer lifecycle" semantics. cancel()
-    must only set completed when it actually interrupted a pending task; delayed_fire()'s
-    own finally owns setting it for the in-flight case, once on_fire() actually exits.
-    """
-    timer, _, _ = make_timer(duration=0.05)
-
-    on_fire_entered = asyncio.Event()
-    release_on_fire = asyncio.Event()
-
-    async def on_fire() -> None:
-        on_fire_entered.set()
-        await release_on_fire.wait()
-
-    timer.start(on_fire=on_fire)
-    task = timer._task
-    assert task is not None
-
-    await asyncio.wait_for(on_fire_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-
-    # on_fire() is now in flight — delayed_fire() has already cleared self._task.
-    assert timer._task is None
-    assert not timer.is_active
-
-    timer.cancel()
-
-    # cancel() had nothing pending to interrupt, so completed must NOT be set yet —
-    # the handler is still running.
-    assert not timer.completed.is_set()
-
-    release_on_fire.set()
-    await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
-
-    # Only now that on_fire() has exited does delayed_fire()'s finally set completed.
-    assert timer.completed.is_set()
 
 
 def test_listener_create_does_not_build_duration_timer() -> None:
@@ -452,10 +331,10 @@ def test_listener_cancel_cancels_duration_timer() -> None:
         "_timer",
         DurationTimer(
             task_bucket=task_bucket,
+            clock=ManualClock(),
             duration=5.0,
             predicates=None,
             entity_id="light.kitchen",
-            owner_id="test_owner",
             create_cancel_sub=MagicMock(return_value=MagicMock()),
         ),
     )

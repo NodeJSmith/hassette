@@ -4,102 +4,85 @@ Each test builds a fresh harness with bus + state_proxy.  State is seeded into S
 with the local ``seed()`` helper before listeners are registered; after that, dispatch writes
 each event's state to StateProxy before the duration timer's re-check reads it.
 
-Holds run on the ``hold_clock`` virtual clock: a hold ends only when a test calls
-``hold_clock.advance()``, so an event-loop stall can't end one early and no test waits in real
-time. Positive-fire tests advance past the hold and await the handler's ``fired`` event;
-cancellation tests await ``DurationTimer.completed`` (via the ``get_duration_timer()`` helper
-below), which the cancel itself sets.
+Holds run on the harness's frozen clock: a hold ends only when a test calls ``harness.advance_time()``,
+which returns once the handlers it fired have finished. So an event-loop stall can't end a hold early,
+no test waits out a hold in real time, and "must not fire" tests advance past the hold before asserting.
 """
 
 import asyncio
 from typing import TYPE_CHECKING
-
-import pytest
 
 from hassette.events import RawStateChangeEvent
 from hassette.testing import HassetteHarness, create_state_change_event, wait_for
 from tests.support.helpers import entity_topic
 
 from .conftest import (
-    ASYNC_SAFETY_TIMEOUT,
     CANCEL_SETTLE_DELAY,
     DURATION,
     NEAR_HALF_HOLD,
     PARTIAL_HOLD,
     REGISTRATION_SETTLE_DELAY,
-    HoldClock,
 )
-from .helpers import get_duration_timer, make_collector, seed, send_state_change, wait_for_timer_completed
+from .helpers import assert_kitchen_arms_no_hold, make_collector, seed, send_state_change
 
 if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
+    from hassette.bus.listeners import Subscription
+
+
+async def start_kitchen_hold(
+    bus_harness: tuple[HassetteHarness, "Hassette", "Bus"], *, name: str, once: bool = False
+) -> tuple["Subscription", list[RawStateChangeEvent]]:
+    """Register a plain ``duration=DURATION`` listener on the kitchen light and turn it on, arming the hold.
+
+    Returns the subscription and the list its handler appends each event to.
+    """
+    harness, hassette, bus = bus_harness
+    handler, received, _fired = make_collector(hassette)
+    subscription = bus.on_state_change(
+        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, once=once, name=name
+    )
+    await send_state_change(harness, "light.kitchen", "off", "on")
+    return subscription, received
 
 
 async def test_duration_fires_after_held(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """State held for duration → handler fires with the original triggering event."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_fires_after_held"
-    )
-
-    await send_state_change(harness, "light.kitchen", "off", "on")
-    hold_clock.advance(DURATION)
-
-    await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_fires_after_held")
+    await harness.advance_time(seconds=DURATION)
 
     assert len(received) == 1
     assert received[0].payload.data.new_state is not None
     assert received[0].payload.data.new_state["state"] == "on"
 
 
-@pytest.mark.usefixtures("hold_clock")
 async def test_duration_cancelled_on_state_exit(bus_harness: tuple[HassetteHarness, "Hassette", "Bus"]) -> None:
     """State changes away before duration elapses → no fire."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancelled_on_exit"
-    )
-
-    # State enters "on" — timer starts
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_cancelled_on_exit")
 
     # State leaves "on" before duration elapses
     await send_state_change(harness, "light.kitchen", "on", "off")
 
-    # Wait for the timer's cancellation cycle to complete — no fire should occur
-    await wait_for_timer_completed(get_duration_timer(harness, "light.kitchen"))
+    assert not harness.bus_service.waiting_timers(bus)
+    await harness.advance_time(seconds=DURATION)
 
     assert received == []
 
 
 async def test_duration_resets_on_re_entry(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """State leaves and returns → timer restarts from zero, fires after second hold."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_resets_on_reentry"
-    )
-
-    # First entry — timer starts
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_resets_on_reentry")
 
     # Hold half the duration
-    hold_clock.advance(NEAR_HALF_HOLD)
+    await harness.advance_time(seconds=NEAR_HALF_HOLD)
 
     # Exit — timer cancelled
     await send_state_change(harness, "light.kitchen", "on", "off")
@@ -108,28 +91,19 @@ async def test_duration_resets_on_re_entry(
     await send_state_change(harness, "light.kitchen", "off", "on")
 
     # The restarted hold runs a full duration from re-entry, not the first hold's remainder
-    assert hold_clock.deadlines() == [pytest.approx(hold_clock.now + DURATION)]
-    hold_clock.advance(DURATION)
-    await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    [timer] = harness.bus_service.waiting_timers(bus)
+    assert timer.due == harness.clock.now().add(seconds=DURATION)
+    await harness.advance_time(seconds=DURATION)
 
     assert len(received) == 1
 
 
 async def test_duration_double_check_before_fire(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """State reverts between timer start and fire → no fire (state re-verification)."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_double_check"
-    )
-
-    # Trigger timer start
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_double_check")
 
     # Revert the state in StateProxy directly (bypassing the event system) WITHOUT sending a
     # cancel event — simulates the state changing back without the cancellation subscription
@@ -137,10 +111,7 @@ async def test_duration_double_check_before_fire(
     # no difference to the outcome whether the revert happens immediately after arming or
     # partway through — as long as it happens before the full-duration re-check.
     await seed(harness, "light.kitchen", "off")
-    hold_clock.advance(DURATION)
-
-    # Wait for timer to fire, re-verify, and complete its cycle
-    await wait_for_timer_completed(get_duration_timer(harness, "light.kitchen"))
+    await harness.advance_time(seconds=DURATION)
 
     # Handler should NOT have fired because re-check fails
     assert received == []
@@ -148,46 +119,20 @@ async def test_duration_double_check_before_fire(
 
 async def test_duration_with_once_fires_exactly_once(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """once=True + duration: fires once; subsequent trigger does not fire."""
-    harness, hassette, bus = bus_harness
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_once_fires_once", once=True)
+    await harness.advance_time(seconds=DURATION)
 
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, once=True, name="duration_once_fires_once"
-    )
-
-    # The timer is attached at registration time, so it's safe to capture before
-    # any trigger — the same DurationTimer instance is reused across its lifecycle.
-    timer = get_duration_timer(harness, "light.kitchen")
-
-    # First trigger
-    await send_state_change(harness, "light.kitchen", "off", "on")
-    hold_clock.advance(DURATION)
-
-    # Wait for the fire cycle to complete. DurationTimer only sets `completed`
-    # after `on_fire()` (which includes the once-removal finally block) fully
-    # returns, so this guarantees the listener is already removed by the time
-    # this resolves — no need to sleep past the duration to prove it.
-    await wait_for_timer_completed(timer)
     assert len(received) == 1
 
-    # Reset
-    await send_state_change(harness, "light.kitchen", "on", "off")
-
-    # Second trigger — the once-listener was already removed, so no new timer is
-    # armed and the handler cannot fire again.
-    await send_state_change(harness, "light.kitchen", "off", "on")
-
-    assert get_duration_timer(harness, "light.kitchen") is None
+    await assert_kitchen_arms_no_hold(harness)
     assert len(received) == 1, f"once=True handler fired {len(received)} times"
 
 
 async def test_duration_once_removal_on_exception(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """Handler raises → listener still removed (once contract upheld even on exception)."""
     harness, _hassette, bus = bus_harness
@@ -208,64 +153,41 @@ async def test_duration_once_removal_on_exception(
         name="duration_once_removal_on_exception",
     )
 
-    # The timer is attached at registration time, so it's safe to capture before
-    # any trigger — the same DurationTimer instance is reused across its lifecycle.
-    timer = get_duration_timer(harness, "light.kitchen")
-
     await send_state_change(harness, "light.kitchen", "off", "on")
-    hold_clock.advance(DURATION)
+    await harness.advance_time(seconds=DURATION)
 
-    # Wait for the fire cycle to complete. The handler's exception is swallowed by
-    # the executor (see CommandExecutor error isolation), so the once-removal
-    # finally block still runs and `completed` still fires — this guarantees the
-    # listener is already removed by the time this resolves, exception or not.
-    await wait_for_timer_completed(timer)
     assert call_count == 1
-    assert get_duration_timer(harness, "light.kitchen") is None
+    assert not harness.bus_service.waiting_timers()
 
-    # Fire again — the once-listener was already removed, so no new timer is
-    # armed and the handler cannot fire again.
-    await send_state_change(harness, "light.kitchen", "on", "off")
-    await send_state_change(harness, "light.kitchen", "off", "on")
-
-    assert get_duration_timer(harness, "light.kitchen") is None
+    await assert_kitchen_arms_no_hold(harness)
     assert call_count == 1
 
 
 async def test_duration_subscription_cancel_stops_timer(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """Cancel subscription while timer pending → no fire, no leak."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    sub = bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancel_stops_timer"
-    )
-
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, bus = bus_harness
+    sub, received = await start_kitchen_hold(bus_harness, name="duration_cancel_stops_timer")
+    [timer] = harness.bus_service.waiting_timers(bus)
 
     # Cancel before duration elapses
-    hold_clock.advance(PARTIAL_HOLD)
-    timer = get_duration_timer(harness, "light.kitchen")
+    await harness.advance_time(seconds=PARTIAL_HOLD)
     sub.cancel()
 
-    # Wait for the timer's cancellation cycle to complete
-    await wait_for_timer_completed(timer)
+    await harness.advance_time(seconds=DURATION)
 
+    assert timer.task.cancelled()
     assert received == []
 
 
 async def test_duration_not_cancelled_by_attribute_refresh(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """Attribute-only state_changed (same state value) does NOT cancel timer for on_state_change."""
     harness, hassette, bus = bus_harness
 
-    handler, received, fired = make_collector(hassette)
+    handler, received, _fired = make_collector(hassette)
 
     bus.on_state_change(
         "light.kitchen",
@@ -278,7 +200,7 @@ async def test_duration_not_cancelled_by_attribute_refresh(
     # Enter target state
     await send_state_change(harness, "light.kitchen", "off", "on")
 
-    hold_clock.advance(PARTIAL_HOLD)
+    await harness.advance_time(seconds=PARTIAL_HOLD)
 
     # Send attribute-only refresh: state remains "on", only attributes change
     event = create_state_change_event(
@@ -291,14 +213,12 @@ async def test_duration_not_cancelled_by_attribute_refresh(
     await harness.bus_service.await_dispatch_idle()
 
     # Fires at the original deadline: the refresh neither cancelled nor restarted the hold
-    hold_clock.advance(DURATION - PARTIAL_HOLD)
-    await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    await harness.advance_time(seconds=DURATION - PARTIAL_HOLD)
     assert len(received) == 1
 
 
 async def test_duration_multiple_listeners_independent(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """Two listeners with different durations on same entity maintain independent timers."""
     harness, hassette, bus = bus_harness
@@ -306,8 +226,8 @@ async def test_duration_multiple_listeners_independent(
     short = DURATION
     long_duration = DURATION * 3
 
-    handler_short, received_short, short_fired = make_collector(hassette)
-    handler_long, received_long, long_fired = make_collector(hassette)
+    handler_short, received_short, _short_fired = make_collector(hassette)
+    handler_long, received_long, _long_fired = make_collector(hassette)
 
     bus.on_state_change(
         "light.kitchen", changed_to="on", handler=handler_short, duration=short, name="duration_multiple_short"
@@ -319,14 +239,12 @@ async def test_duration_multiple_listeners_independent(
     await send_state_change(harness, "light.kitchen", "off", "on")
 
     # Short fires first
-    hold_clock.advance(short)
-    await asyncio.wait_for(short_fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    await harness.advance_time(seconds=short)
     assert len(received_short) == 1
     assert len(received_long) == 0
 
     # Long fires after
-    hold_clock.advance(long_duration - short)
-    await asyncio.wait_for(long_fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    await harness.advance_time(seconds=long_duration - short)
     assert len(received_long) == 1
 
 
@@ -394,12 +312,11 @@ async def test_duration_cancel_listener_same_owner_id(bus_harness: tuple[Hassett
 
 async def test_duration_attribute_change_cancel_only_on_predicate_fail(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """For on_attribute_change, unrelated attribute changes do not cancel the timer."""
     harness, hassette, bus = bus_harness
 
-    handler, received, fired = make_collector(hassette)
+    handler, received, _fired = make_collector(hassette)
 
     # Monitor brightness specifically: timer starts when brightness changes
     bus.on_attribute_change(
@@ -424,7 +341,7 @@ async def test_duration_attribute_change_cancel_only_on_predicate_fail(
     await seed(harness, "light.kitchen", "on")
 
     # Unrelated attribute change (color_temp only) — should NOT cancel timer
-    hold_clock.advance(PARTIAL_HOLD)
+    await harness.advance_time(seconds=PARTIAL_HOLD)
     unrelated = create_state_change_event(
         entity_id="light.kitchen",
         old_value="on",
@@ -436,28 +353,17 @@ async def test_duration_attribute_change_cancel_only_on_predicate_fail(
     await harness.bus_service.await_dispatch_idle()
 
     # Timer should still fire, at the original deadline
-    hold_clock.advance(DURATION - PARTIAL_HOLD)
-    await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    await harness.advance_time(seconds=DURATION - PARTIAL_HOLD)
     assert len(received) == 1
 
 
 async def test_duration_handler_receives_original_triggering_event(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """Handler receives the original triggering event, not a synthetic recheck event."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_original_triggering_event"
-    )
-
-    await send_state_change(harness, "light.kitchen", "off", "on")
-    hold_clock.advance(DURATION)
-
-    await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_original_triggering_event")
+    await harness.advance_time(seconds=DURATION)
 
     assert len(received) == 1
     ev = received[0]
@@ -469,12 +375,11 @@ async def test_duration_handler_receives_original_triggering_event(
 
 async def test_changed_from_with_duration_fires(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
-    hold_clock: HoldClock,
 ) -> None:
     """changed_from + duration: timer fires when entity holds target state (hold-predicate split)."""
     harness, hassette, bus = bus_harness
 
-    handler, received, fired = make_collector(hassette)
+    handler, received, _fired = make_collector(hassette)
 
     bus.on_state_change(
         "door.front",
@@ -486,13 +391,10 @@ async def test_changed_from_with_duration_fires(
     )
 
     await send_state_change(harness, "door.front", "closed", "open")
-    hold_clock.advance(DURATION)
-
-    await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    await harness.advance_time(seconds=DURATION)
     assert len(received) == 1
 
 
-@pytest.mark.usefixtures("hold_clock")
 async def test_changed_from_with_duration_cancels_on_revert(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
@@ -515,5 +417,6 @@ async def test_changed_from_with_duration_cancels_on_revert(
     # Revert before duration elapses
     await send_state_change(harness, "door.front", "open", "closed")
 
-    await wait_for_timer_completed(get_duration_timer(harness, "door.front"))
+    assert not harness.bus_service.waiting_timers(bus)
+    await harness.advance_time(seconds=DURATION)
     assert len(received) == 0

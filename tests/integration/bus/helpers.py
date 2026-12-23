@@ -13,14 +13,13 @@ from hassette.events import HassStateDict, RawStateChangeEvent
 from hassette.events.base import AnyEvent, Event, EventPayload
 from hassette.testing import HassetteHarness, create_state_change_event, make_state_dict, wait_for
 from hassette.testing._factories import clock_stamp
-from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, entity_topic
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .conftest import ASYNC_SAFETY_TIMEOUT
 
 if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
-    from hassette.bus.duration_timer import DurationTimer
     from hassette.bus.listeners import Subscription
     from hassette.types.types import BusErrorHandlerType
 
@@ -247,6 +246,16 @@ async def send_state_change(
     await harness.bus_service.await_dispatch_idle()
 
 
+async def assert_kitchen_arms_no_hold(harness: HassetteHarness) -> None:
+    """Turn the kitchen light off and on again, and assert that no hold is waiting on any bus.
+
+    For ``once=True`` duration tests: the listener is gone after its first fire, so nothing can arm.
+    """
+    await send_state_change(harness, "light.kitchen", "on", "off")
+    await send_state_change(harness, "light.kitchen", "off", "on")
+    assert not harness.bus_service.waiting_timers()
+
+
 async def send_live_event_and_wait_drain(
     hassette: "Hassette",
     bus: "Bus",
@@ -272,6 +281,7 @@ async def send_through_mock_executor(
     *,
     burst: bool = False,
     drain: ExecutorDrain | None = None,
+    advance: float | None = None,
 ) -> MagicMock:
     """Reset the bus executor mock, send events on ``topic``, and wait for dispatch.
 
@@ -280,7 +290,8 @@ async def send_through_mock_executor(
     module-scoped, so without it ``execute`` would still carry calls from earlier tests in the file.
 
     Sends one event, or ``BURST_PAYLOADS`` back to back when ``burst`` is set (debounce/throttle
-    tests). Waits for the handler to set ``handled`` (1s timeout), then for ``drain`` if given:
+    tests), then moves the harness clock by ``advance`` seconds if given (a debounce fires only then).
+    Waits for the handler to set ``handled`` (1s timeout), then for ``drain`` if given:
     ``"pending_tasks"`` waits until ``bus.task_bucket.pending_tasks()`` is empty, ``"bucket_empty"``
     until ``len(bus.task_bucket) == 0``, and ``"execute_called"`` until ``execute.called``. These
     are not interchangeable, so each call site names the condition it was written against.
@@ -290,6 +301,8 @@ async def send_through_mock_executor(
 
     for payload in BURST_PAYLOADS if burst else ("test-payload",):
         await harness.send_event(Event(topic=topic, payload=EventPayload(data=payload)))
+    if advance is not None:
+        await harness.advance_time(seconds=advance)
 
     await asyncio.wait_for(handled.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
@@ -359,23 +372,3 @@ async def fire(harness: HassetteHarness, old: str, new: str) -> None:
     event = create_state_change_event(entity_id=ENTITY, old_value=old, new_value=new)
     await harness.send_event(event)
     await pump_event_loop()
-
-
-def get_duration_timer(harness: HassetteHarness, entity_id: str) -> "DurationTimer | None":
-    """Get the DurationTimer for the first duration-enabled listener on an entity."""
-    topic = entity_topic(entity_id)
-    for listener in harness.bus_service.router.get_topic_listeners(topic):
-        if listener.entity_watch and listener.entity_watch.timer:
-            return listener.entity_watch.timer
-    return None
-
-
-async def wait_for_timer_completed(timer: "DurationTimer | None", timeout: float = ASYNC_SAFETY_TIMEOUT) -> None:
-    """Assert a timer was found and await its current cycle's completion event.
-
-    Centralizes the "no-fire" wait idiom used by cancellation tests: a timer must
-    exist (the caller looked it up via ``get_duration_timer()``), and its cycle
-    must finish — by firing or by cancellation — within the safety-ceiling timeout.
-    """
-    assert timer is not None
-    await asyncio.wait_for(timer.completed.wait(), timeout=timeout)

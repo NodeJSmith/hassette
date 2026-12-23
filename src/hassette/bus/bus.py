@@ -366,6 +366,7 @@ class Bus(BusEventShortcutsMixin, BusListenerRegistryMixin, Resource):
             options=options,
             error_handler=on_error,
             app_error_handler_resolver=lambda: self._error_handler,
+            clock=self.hassette.clock,
         )
 
         listener = Listener.create(

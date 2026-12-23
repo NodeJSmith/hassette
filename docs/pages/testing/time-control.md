@@ -1,6 +1,6 @@
 # Time Control
 
-Every [`AppTestHarness`](harness.md) runs the app on a virtual clock. The clock starts frozen and moves only when the test moves it, so scheduler-driven behavior is deterministic: a job due in an hour fires when the test advances an hour, not after an hour of waiting. The examples assert with `harness.api_recorder`, the recorder that tracks every write call to the HA API (covered in [Test Harness](harness.md)).
+Every [`AppTestHarness`](harness.md) runs the app on a virtual clock. The clock starts frozen and moves only when the test moves it, so scheduled jobs, `debounce=`, `duration=` and `throttle=` are deterministic: a job due in an hour fires when the test advances an hour, not after an hour of waiting. The examples assert with `harness.api_recorder`, the recorder that tracks every write call to the HA API (covered in [Test Harness](harness.md)).
 
 !!! note "`whenever` is installed automatically"
     Code examples on this page import from [`whenever`](https://whenever.readthedocs.io/en/latest/), Hassette's date/time library. It ships as a direct dependency of `hassette`, so no separate install is needed.
@@ -37,14 +37,37 @@ Set `timezone=` whenever a test depends on local wall-clock times, such as `run_
 --8<-- "pages/testing/snippets/testing_advance_time.py"
 ```
 
-The clock steps through each due time on the way: it moves to the next job's run time, waits until that job and anything it scheduled for the same moment have finished, then takes the next step. A job that runs every minute fires 60 times when the test advances one hour, each time at its own scheduled minute. `await harness.advance_time()` with no arguments fires whatever is already due.
+The clock steps through each due time on the way: it moves to the next time a job, a `debounce=` delay or a `duration=` hold is due, waits until what fires there and anything it scheduled for the same moment have finished, then takes the next step. A job that runs every minute fires 60 times when the test advances one hour, each time at its own scheduled minute. `await harness.advance_time()` with no arguments fires whatever is already due.
 
-`advance_time` waits for scheduled jobs and for every running error handler, such as a failed job's. If a job sends events through the bus, the handlers it triggers are spawned but not drained. `await harness.drain_task_bucket()` waits for them before assertions run (see [Test Harness](harness.md)).
+Each step waits for scheduled jobs, for bus handlers, and for running error handlers. That includes handlers run by a fired debounce or hold, and handlers for events a job sends. A handler that fires at 5 seconds and calls `run_in(job, 2)` therefore schedules its job for 7 seconds, even inside a one-minute advance. Background tasks a job or handler leaves running aren't waited for. `await harness.drain_task_bucket()` waits for them before assertions run. It misses a task that a scheduled job or its error handler started with plain `asyncio.create_task(...)`, so those need `self.task_bucket.spawn(...)` (see [Draining Manually](harness.md#draining-manually)).
 
-!!! warning "Real-time waits inside a job hold the advance open"
-    A job that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. `advance_time` has no timeout of its own. A hung job holds it until the job's `timeout=` cancels the job, after 10 real minutes by default, and that timeout doesn't fail the test. Installing `pytest-timeout` and setting a shorter `timeout` in the pytest config turns such a hang into a failed test.
+!!! warning "Waits inside a job or handler hold the advance open"
+    A job or handler that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. `advance_time` has no timeout of its own. After 10 real seconds on one step, the harness logs a warning that names the jobs and handlers still running, then keeps waiting. A hung job or handler holds it until its `timeout=` cancels it, after 10 real minutes by default, and that timeout doesn't fail the test. Installing `pytest-timeout` and setting a shorter `timeout` in the pytest config turns such a hang into a failed test.
 
-    A job that waits on something the test only supplies after the advance, such as a `bus.wait_for(...)` with no timeout that a later `simulate_*` call would satisfy, blocks the advance until the job's timeout cancels it. Give such waits a short timeout, or supply the event before advancing.
+    Two kinds of wait never finish on their own, because the advance can't move on until the job or handler returns:
+
+    - A wait on something the test only supplies after the advance, such as an `asyncio.Event` the test sets. Supply it before advancing. An event for `bus.wait_for` is different: see [Handlers That Wait for an Event](#handlers-that-wait-for-an-event).
+    - A wait on something a later step of the same advance would produce, such as a handler that schedules `run_in(self.fallback, 30)` and then awaits an `asyncio.Event` that `fallback` sets. Have the scheduled job do the follow-up work itself instead of waiting for it.
+
+### Handlers That Wait for an Event
+
+[`bus.wait_for`](../core-concepts/bus/methods.md#wait_fortopic) only matches events sent after the handler starts waiting. An event sent before the advance is missed, and one sent after it comes too late, because the advance is waiting for the handler. Run the advance as a task and send the event partway through:
+
+```python
+--8<-- "pages/testing/snippets/testing_wait_for_during_advance.py"
+```
+
+`wait_for` from `hassette.testing` polls until its condition is true. Here it waits for the `turn_on` call, the last thing the handler does before `bus.wait_for`. A handler that sleeps or awaits other slow work between the two would still miss the event. Once the door closes, the handler finishes and `await advance` returns.
+
+## Debounce, Duration and Throttle
+
+A handler registered with `debounce=` or `duration=` runs only once the clock has moved past its delay. Send the triggering event, then advance:
+
+```python
+--8<-- "pages/testing/snippets/testing_debounce_hold.py"
+```
+
+`simulate_*` calls and `drain_task_bucket()` return while the delay is still pending, and waiting in real time never fires it. A `throttle=` window reopens the same way: a second event runs the handler only after the clock has moved past the window.
 
 ## Aging a State Before the App Starts
 
@@ -58,11 +81,13 @@ The clock steps through each due time on the way: it moves to the next job's run
 
 ## `set_time(instant)`
 
-`set_time` jumps the clock to an absolute time and fires each job that is due there once. A repeating job fires once however many periods the jump crosses, which is what happens in production after the machine sleeps or the clock jumps. The `instant` parameter accepts an `Instant` or `ZonedDateTime`; a `ZonedDateTime` is converted to the harness timezone. Moving backwards raises `ValueError`.
+`set_time` jumps the clock to an absolute time and fires each job, debounce and hold that is due there once. A repeating job fires once however many periods the jump crosses, which is what happens in production after the machine sleeps or the clock jumps. It waits for what fires as `advance_time` does. The `instant` parameter accepts an `Instant` or `ZonedDateTime`; a `ZonedDateTime` is converted to the harness timezone. Moving backwards raises `ValueError`.
 
 ```python
 --8<-- "pages/testing/snippets/testing_set_time.py"
 ```
+
+In a test, a `set_time` jump counts as elapsed time for `debounce=`, `duration=` and `throttle=`. In production, a system clock change doesn't affect those three.
 
 To test what a job does after an hour of normal running, use `advance_time`. To test how the app recovers from missed runs, use `set_time`.
 
@@ -83,8 +108,9 @@ Earlier releases froze the clock with `freeze_time`, moved it with a synchronous
 | `harness.advance_time(...)` then `await harness.trigger_due_jobs()` | `await harness.advance_time(...)`, which returns the count |
 | `await harness.trigger_due_jobs()` alone | `await harness.advance_time()` |
 | A test that waits in real time (`asyncio.sleep`) for a job to fire | `await harness.advance_time(...)` by the job's delay |
+| A test that sleeps, or polls with `wait_for`, until a `debounce=` or `duration=` handler runs or a `throttle=` window reopens | `await harness.advance_time(...)` by the delay or window |
 
-A call to `advance_time` that is missing its `await` does nothing and only warns (`RuntimeWarning: coroutine ... was never awaited`). To find them, run `grep -rn "advance_time(" tests | grep -v await`, then run the suite once with `-W error::RuntimeWarning`.
+A call to `advance_time` that is missing its `await` does nothing and only warns (`RuntimeWarning: coroutine ... was never awaited`). To find them, run `grep -rn "advance_time(" tests | grep -v await`, then run the suite once and read pytest's warnings summary, which names the file and line.
 
 A test that passed a `ZonedDateTime` in a particular zone to `freeze_time` and relies on local times like `run_daily(at="07:00")` also needs `timezone=` set to that zone, since `start_time` and `set_time` keep the instant but not the zone.
 

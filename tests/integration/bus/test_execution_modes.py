@@ -21,7 +21,7 @@ from hassette.execution_mode import DEFAULT_QUEUE_DEPTH
 from hassette.testing import wait_for
 from tests.support.factories import make_mock_parent
 
-from .conftest import DURATION, HoldClock
+from .conftest import DURATION
 from .helpers import (
     ENTITY,
     fire,
@@ -265,12 +265,13 @@ async def test_debounce_with_single_composes(
     await fire(harness, "0", "1")
     await fire(harness, "1", "2")
     await fire(harness, "2", "3")
+    # Not awaited yet: the advance waits for the handler, which waits on the gate.
+    advance = asyncio.create_task(harness.advance_time(seconds=DURATION))
     await wait_for(lambda: record.started == 1)
 
-    assert record.started == 1
-
     record.gate.set()
-    await harness.bus_service.await_dispatch_idle()
+    await advance
+    assert record.started == 1
 
 
 async def test_once_with_non_single_mode_fires_at_most_once(
@@ -298,7 +299,6 @@ async def test_once_with_non_single_mode_fires_at_most_once(
 
 async def test_duration_hold_with_single_guards_at_expiry(
     bus_harness: "tuple[HassetteHarness, Hassette, Bus]",
-    hold_clock: HoldClock,
 ) -> None:
     """A duration-hold handler with mode='single' applies the overlap guard at hold-expiry dispatch."""
     harness, _hassette, bus = bus_harness
@@ -319,13 +319,14 @@ async def test_duration_hold_with_single_guards_at_expiry(
     await fire(harness, "off", "on")
     await harness.bus_service.await_dispatch_idle()  # the hold is armed; nothing runs until it elapses
     assert record.started == 0  # guard is not applied at trigger arrival
-    hold_clock.advance(DURATION)
+    # Not awaited yet: the advance waits for the handler, which waits on the gate.
+    advance = asyncio.create_task(harness.advance_time(seconds=DURATION))
     await wait_for(lambda: record.started == 1)
 
     assert record.started == 1  # the single guard applies at the delayed hold-expiry dispatch
 
     record.gate.set()
-    await harness.bus_service.await_dispatch_idle()
+    await advance
 
 
 async def test_framework_tier_listener_processes_concurrent_events(

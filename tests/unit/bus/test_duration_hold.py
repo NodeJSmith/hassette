@@ -4,7 +4,7 @@ Tests cover:
 - DurationHoldManager is constructable with mock callbacks (sync)
 - immediate_fire_task calls state_reader, builds a synthetic delivery, dispatches (async)
 - immediate_fire_task returns early when state_reader returns None (async)
-- start_duration_timer increments duration_timers_active and starts timer
+- start_duration_timer starts the timer, unless the listener was removed
 - hold_matches delegates to hold_predicate or falls back to listener.matches
 - create_cancel_listener inserts route and returns Subscription (async)
 - compute_elapsed edge cases (attribute listener → 0.0, missing last_changed → 0.0)
@@ -52,15 +52,12 @@ def make_remove_listener() -> MagicMock:
 def make_manager(
     state: dict[str, Any] | None = None,
     remove_listener: Callable[[Listener], None] | None = None,
-    task_bucket: Any = None,
     executor: Any = None,
     router: Router | None = None,
 ) -> DurationHoldManager:
     """Build a DurationHoldManager with default mocks."""
     if remove_listener is None:
         remove_listener = make_remove_listener()
-    if task_bucket is None:
-        task_bucket = make_task_bucket()
     if executor is None:
         executor = make_mock_executor()
     if router is None:
@@ -71,7 +68,6 @@ def make_manager(
         state_reader=make_state_reader(state),
         remove_listener=remove_listener,
         router=router,
-        task_bucket=task_bucket,
         logger=logging.getLogger("test"),
         make_synthetic_event=make_synthetic_state_event,
         compute_elapsed=compute_elapsed,
@@ -107,37 +103,16 @@ def make_listener_with_mock_timer(
     return listener, mock_timer, task_bucket
 
 
-def arm_duration_timer(
-    *,
-    state: dict[str, Any] | None = None,
-    duration: float = 60.0,
-    remove_listener: Callable[[Listener], None] | None = None,
-) -> tuple[DurationHoldManager, MagicMock, MagicMock]:
-    """Build a manager + light.kitchen duration listener and call start_duration_timer.
+def arm_duration_timer(*, override_duration: float | None = None) -> tuple[MagicMock, MagicMock]:
+    """Call ``start_duration_timer`` for a light.kitchen duration listener whose entity has no cached state.
 
-    Collapses TestStartDurationTimer's shared arrange block: every test in that class builds a
-    manager (optionally state-seeded) with a mock executor and a listener+mock-timer pair
-    before calling start_duration_timer and then asserting on duration_timers_active or
-    triggering the mocked timer's on_fire callback via ``mock_timer.start.call_args[0][0]``.
-    Returns ``(manager, mock_timer, executor)``. ``remove_listener`` lets a caller override
-    ``manager.remove_listener`` before the timer starts, for the one test that needs it.
+    Returns ``(mock_timer, executor)``. Trigger the timer's on_fire callback with ``fire_mock_timer(mock_timer)``.
     """
     executor = make_mock_executor()
-    manager = make_manager(state=state, remove_listener=remove_listener, executor=executor)
-    listener, mock_timer, _task_bucket = make_listener_with_mock_timer(duration=duration)
-    manager.start_duration_timer(make_delivery(listener, make_mock_event()))
-    return manager, mock_timer, executor
-
-
-def arm_remaining_duration_timer(
-    *, state: dict[str, Any] | None = None, duration: float = 60.0, remaining: float = 30.0
-) -> tuple[DurationHoldManager, MagicMock, MagicMock]:
-    """Same as ``arm_duration_timer`` but passes ``override_duration=remaining`` to ``start_duration_timer``."""
-    executor = make_mock_executor()
-    manager = make_manager(state=state, executor=executor)
-    listener, mock_timer, _task_bucket = make_listener_with_mock_timer(duration=duration)
-    manager.start_duration_timer(make_delivery(listener, make_mock_event()), override_duration=remaining)
-    return manager, mock_timer, executor
+    listener, mock_timer, _task_bucket = make_listener_with_mock_timer()
+    delivery = make_delivery(listener, make_mock_event())
+    make_manager(executor=executor).start_duration_timer(delivery, override_duration=override_duration)
+    return mock_timer, executor
 
 
 async def run_immediate_fire(manager: DurationHoldManager, listener: Listener) -> None:
@@ -178,8 +153,8 @@ def single_drop_report(report: MagicMock, reason: str, cached_state: str) -> dic
 async def fire_mock_timer(mock_timer: MagicMock) -> None:
     """Invoke the on_fire callback captured by mock_timer.start (``mock_timer.start.call_args[0][0]``).
 
-    Used after arm_duration_timer/arm_remaining_duration_timer to trigger the timer's fire path;
-    the caller asserts on duration_timers_active (and/or the executor) afterward.
+    Used after arm_duration_timer to trigger the timer's fire path;
+    the caller asserts on the executor afterward.
     """
     on_fire = mock_timer.start.call_args[0][0]
     await on_fire()
@@ -224,12 +199,6 @@ class TestConstruction:
         """DurationHoldManager is constructable with mock callbacks (no BusService import)."""
         manager = make_manager()
         assert manager is not None
-        assert manager.duration_timers_active == 0
-
-    def test_duration_timers_active_starts_at_zero(self) -> None:
-        """duration_timers_active property returns 0 before any timers are started."""
-        manager = make_manager()
-        assert manager.duration_timers_active == 0
 
 
 class TestImmediateFireTask:
@@ -333,66 +302,32 @@ class TestImmediateFireTask:
         manager.record_predicate_failure.assert_called_once()
 
 
-class TestDecrementTimersActive:
-    def test_decrement_from_positive(self) -> None:
-        """decrement_timers_active decreases counter by 1."""
-        manager = make_manager()
-        manager._duration_timers_active = 2
-        manager.decrement_timers_active()
-        assert manager.duration_timers_active == 1
-
-    def test_decrement_floors_at_zero(self) -> None:
-        """decrement_timers_active does not go below zero."""
-        manager = make_manager()
-        assert manager.duration_timers_active == 0
-        manager.decrement_timers_active()
-        assert manager.duration_timers_active == 0
-
-
 class TestStartDurationTimer:
-    def test_increments_duration_timers_active(self) -> None:
-        """start_duration_timer increments duration_timers_active before timer fires."""
-        manager, mock_timer, _executor = arm_duration_timer(remove_listener=make_remove_listener())
+    def test_starts_timer(self) -> None:
+        mock_timer, _executor = arm_duration_timer()
 
-        assert manager.duration_timers_active == 1
-        mock_timer.start.assert_called_once()
+        mock_timer.start.assert_called_once_with(mock_timer.start.call_args[0][0], override_duration=None)
 
-    def test_start_remaining_increments_duration_timers_active(self) -> None:
-        """start_duration_timer with override_duration increments duration_timers_active."""
-        manager, mock_timer, _executor = arm_remaining_duration_timer()
+    def test_starts_timer_for_the_remaining_time(self) -> None:
+        mock_timer, _executor = arm_duration_timer(override_duration=30.0)
 
-        assert manager.duration_timers_active == 1
         mock_timer.start.assert_called_once_with(mock_timer.start.call_args[0][0], override_duration=30.0)
 
-    async def test_duration_fire_decrements_timers_active(self) -> None:
-        """on_duration_fire closure decrements duration_timers_active in finally block."""
-        state = make_state_dict("light.kitchen", "on")
-        manager, mock_timer, _executor = arm_duration_timer(state=state)
-        assert manager.duration_timers_active == 1
+    def test_removed_listener_starts_no_timer(self) -> None:
+        """A removed listener's timer couldn't be listed or cancelled, so it is never armed."""
+        listener, mock_timer, _bucket = make_listener_with_mock_timer()
+        listener.cancel()
+
+        make_manager().start_duration_timer(make_delivery(listener, make_mock_event()))
+
+        mock_timer.start.assert_not_called()
+
+    async def test_fire_with_the_entity_missing_does_not_run_the_handler(self) -> None:
+        mock_timer, executor = arm_duration_timer()
 
         await fire_mock_timer(mock_timer)
 
-        assert manager.duration_timers_active == 0
-
-    async def test_duration_fire_decrements_on_early_return(self) -> None:
-        """on_duration_fire decrements counter even when state_reader returns None (early return)."""
-        manager, mock_timer, executor = arm_duration_timer(state=None)
-        assert manager.duration_timers_active == 1
-
-        await fire_mock_timer(mock_timer)
-
-        assert manager.duration_timers_active == 0
         executor.execute.assert_not_called()
-
-    async def test_remaining_fire_decrements_timers_active(self) -> None:
-        """on_duration_fire decrements counter on an override_duration timer."""
-        state = make_state_dict("light.kitchen", "on")
-        manager, mock_timer, _executor = arm_remaining_duration_timer(state=state)
-        assert manager.duration_timers_active == 1
-
-        await fire_mock_timer(mock_timer)
-
-        assert manager.duration_timers_active == 0
 
 
 class TestHoldMatches:
@@ -489,9 +424,8 @@ class TestCreateCancelListener:
     async def test_inserts_route_and_returns_subscription(self) -> None:
         """create_cancel_listener inserts a route and returns a Subscription."""
         router = Router()
-        task_bucket = make_task_bucket()
-        manager = make_manager(router=router, task_bucket=task_bucket)
-        listener, _mock_timer, _task_bucket = make_listener_with_mock_timer(duration=5.0, task_bucket=task_bucket)
+        manager = make_manager(router=router)
+        listener, _mock_timer, _task_bucket = make_listener_with_mock_timer(duration=5.0)
 
         sub = manager.create_cancel_listener(listener)
 
@@ -505,9 +439,8 @@ class TestCreateCancelListener:
     async def test_subscription_cancel_removes_route(self) -> None:
         """Calling sub.cancel() removes the cancel listener from the router."""
         router = Router()
-        task_bucket = make_task_bucket()
-        manager = make_manager(router=router, task_bucket=task_bucket)
-        listener, _mock_timer, _task_bucket = make_listener_with_mock_timer(duration=5.0, task_bucket=task_bucket)
+        manager = make_manager(router=router)
+        listener, _mock_timer, _task_bucket = make_listener_with_mock_timer(duration=5.0)
 
         sub = manager.create_cancel_listener(listener)
 
@@ -524,9 +457,8 @@ class TestCreateCancelListener:
 
         Cancel-listeners bypass DB registration entirely; no registration_task field.
         """
-        task_bucket = make_task_bucket()
-        manager = make_manager(task_bucket=task_bucket)
-        listener, _mock_timer, _task_bucket = make_listener_with_mock_timer(duration=5.0, task_bucket=task_bucket)
+        manager = make_manager()
+        listener, _mock_timer, _task_bucket = make_listener_with_mock_timer(duration=5.0)
 
         sub = manager.create_cancel_listener(listener)
 

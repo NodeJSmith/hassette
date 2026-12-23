@@ -6,7 +6,7 @@ Each harness keeps its own app manifest and its own virtual clock. This page cov
 
 `DrainFailure` catches any drain-related failure from a `simulate_*` call that does not settle cleanly. Its concrete subclass, `DrainTimeout`, marks a drain that ran out of time. The drain only waits; a handler's own exception is raised when the harness block exits ([Failures at Exit](harness.md#failures-at-exit)).
 
-`DrainTimeout` fires when the drain does not reach quiescence within the deadline. The exception message counts the pending handlers and names the error handlers and app tasks still running.
+`DrainTimeout` fires when the drain does not reach quiescence within the deadline. The exception message counts the pending handlers and names the error handlers and app tasks still running. App tasks include the ones a bus handler started with plain `asyncio.create_task`.
 
 `DrainTimeout` does not inherit from `TimeoutError`. Test code catches `DrainTimeout` or `DrainFailure` around `simulate_*` calls, not `TimeoutError`.
 
@@ -39,7 +39,7 @@ Each xdist worker runs in its own process, and a single worker runs its assigned
 
 ## pytest-asyncio Mode
 
-`asyncio_mode = "auto"` is required. Without it, pytest fails each async test with "async def functions are not natively supported". The [Testing index](index.md#install) covers the setup.
+The examples need `asyncio_mode = "auto"`. Without it, an async test with no `@pytest.mark.asyncio` marker fails with "async def functions are not natively supported". The [Testing index](index.md#install) covers the setup.
 
 ## Next Steps
 

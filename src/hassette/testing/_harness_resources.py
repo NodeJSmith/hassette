@@ -304,7 +304,7 @@ class HarnessExecution(CommandExecutor):
         """The spawned error handlers still running.
 
         They run in the app's ``Bus`` and ``Scheduler`` buckets, which can't be waited for whole: those also hold
-        debounce and duration-hold timers.
+        waiting debounces and holds.
         """
         return [task for task in self._error_handler_tasks if not task.done()]
 

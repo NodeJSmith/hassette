@@ -440,7 +440,7 @@ class SchedulerDispatchMixin:
                 pending_done=job.pending_done,
                 invoke=lambda: self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at),
                 warn=lambda secs, timeout: self.warn_stalled_job(job, secs, timeout),
-                spawn_name="scheduler:mode_invocation",
+                spawn_name=f"scheduler:mode_invocation:{job.name}",
                 resolve_timeout=lambda: self.effective_job_timeout(job),
                 owner_running=lambda: not bucket.shutdown_stage_finished,
             )

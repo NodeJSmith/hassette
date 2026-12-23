@@ -14,7 +14,6 @@ from hassette.types import Topic
 if TYPE_CHECKING:
     import logging
 
-    from hassette import TaskBucket
     from hassette.core.command_executor import CommandExecutor
     from hassette.events.hass.raw import HassStateDict
 
@@ -46,7 +45,6 @@ class DurationHoldManager:
         state_reader: Callable[[str], "HassStateDict | None"],
         remove_listener: Callable[[Listener], None],
         router: Router,
-        task_bucket: "TaskBucket",
         logger: "logging.Logger",
         make_synthetic_event: "Callable[[str, HassStateDict], AnyEvent]",
         compute_elapsed: "Callable[[HassStateDict, EntityWatch], float]",
@@ -63,7 +61,6 @@ class DurationHoldManager:
                 All error handling (ResourceNotReadyError, etc.) is absorbed by the caller.
             remove_listener: Idempotent callable that removes a listener from the router.
             router: Router for synchronous cancel-listener route insertion.
-            task_bucket: TaskBucket for spawning background tasks.
             logger: Logger for structured logging.
             make_synthetic_event: Builds a synthetic state-change event with old_state=None
                 from an entity_id and its current state dict. Injected from core so the bus
@@ -84,22 +81,10 @@ class DurationHoldManager:
         self.state_reader = state_reader
         self.remove_listener = remove_listener
         self.router = router
-        self.task_bucket = task_bucket
         self.logger = logger
         self.make_synthetic_event = make_synthetic_event
         self.compute_elapsed = compute_elapsed
         self.record_predicate_failure = record_predicate_failure
-        self._duration_timers_active: int = 0
-
-    @property
-    def duration_timers_active(self) -> int:
-        """Number of currently active duration timers."""
-        return self._duration_timers_active
-
-    def decrement_timers_active(self) -> None:
-        """Decrement the active timer counter when a timer cycle ends (fired or cancelled)."""
-        if self._duration_timers_active > 0:
-            self._duration_timers_active -= 1
 
     def hold_matches(self, listener: Listener, event: "AnyEvent") -> bool | None:
         """Check hold predicates (state-value only) against an event.
@@ -133,7 +118,7 @@ class DurationHoldManager:
         by the injected ``make_synthetic_event`` factory if the entity is in
         the cache.
 
-        Error contract: any exception is reported through the failure channel at ERROR, owned by the bucket's
+        Error contract: any exception is reported through the failure channel at ERROR, owned by the listener's
         owner; immediate fire becomes a no-op.
         ``state_reader`` handles state-read errors; the outer try/except catches
         everything else (synthetic event build, timer setup, dispatch). A raising
@@ -175,8 +160,9 @@ class DurationHoldManager:
 
             await self.dispatch_and_release_once(delivery)
         except Exception as exc:
-            self.task_bucket.hassette.report_failure(
-                bucket_owner(self.task_bucket),
+            task_bucket = listener.invoker.task_bucket
+            task_bucket.hassette.report_failure(
+                bucket_owner(task_bucket),
                 exc,
                 note=f"immediate fire for {entity_id} did not occur (owner={listener.identity.owner_id})",
             )
@@ -193,6 +179,9 @@ class DurationHoldManager:
     def start_duration_timer(self, delivery: Delivery, override_duration: float | None = None) -> None:
         """Start the hold timer for ``delivery``, a duration listener's; rechecks predicates at fire time.
 
+        Does nothing for a removed listener: its timer would be missing from ``BusService.waiting_timers``, and
+        nothing would cancel it.
+
         ``override_duration`` sleeps for that many seconds instead of the full hold duration
         (the immediate-fire path passes the remaining hold time). A hold that survives the recheck dispatches
         ``delivery`` itself, so the handler receives the event that started the hold.
@@ -205,6 +194,8 @@ class DurationHoldManager:
         entity_watch = listener.entity_watch
         if entity_watch is None:  # only narrows the type: callers pass a delivery for a listener with a watch
             raise RuntimeError("start_duration_timer requires a listener with an entity_watch")
+        if listener.is_cancelled:
+            return
         entity_id = entity_watch.entity_id
 
         async def on_duration_fire() -> None:
@@ -231,11 +222,9 @@ class DurationHoldManager:
                     return
                 await listener.invoker.dispatch(delivery, self.executor, self.config_resolver)
             finally:
-                self.decrement_timers_active()
                 if listener.options.once:
                     self.remove_listener(listener)
 
-        self._duration_timers_active += 1
         entity_watch.timer.start(on_duration_fire, override_duration=override_duration)
 
     def create_cancel_listener(self, main_listener: Listener) -> Subscription:
@@ -281,7 +270,7 @@ class DurationHoldManager:
                 Delivery(main_listener, event, main_listener.topic).drop("hold_cancelled")
 
         cancel_listener = Listener.create_cancel_listener(
-            task_bucket=self.task_bucket,
+            task_bucket=main_listener.invoker.task_bucket,
             owner_id=main_listener.identity.owner_id,
             topic=f"{Topic.HASS_EVENT_STATE_CHANGED!s}.{entity_id}",
             handler=cancel_handler,

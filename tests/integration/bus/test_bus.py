@@ -478,7 +478,7 @@ async def test_debounced_dispatch_coalesces_events_through_executor(running_harn
 
     # Send 3 rapid events — debounce should coalesce into 1 executor call
     execute = await send_through_mock_executor(
-        hassette, "custom.debounce_test", event_handled, burst=True, drain="pending_tasks"
+        hassette, "custom.debounce_test", event_handled, burst=True, drain="pending_tasks", advance=0.1
     )
 
     # Executor should have been called exactly once (debounce coalesced)
@@ -528,7 +528,7 @@ async def test_internal_dispatch_with_debounce_coalesces_events(running_harness:
 
     # Send 3 rapid events — debounce should coalesce into 1 handler call
     execute = await send_through_mock_executor(
-        hassette, "custom.internal_debounce", event_handled, burst=True, drain="bucket_empty"
+        hassette, "custom.internal_debounce", event_handled, burst=True, drain="bucket_empty", advance=0.1
     )
 
     assert call_count == 1, f"Expected 1 call (debounce coalesce), got {call_count}"
@@ -585,7 +585,7 @@ async def test_internal_dispatch_with_debounce_routes_through_executor(
     )
 
     execute = await send_through_mock_executor(
-        hassette, "custom.internal_debounce_error", error_raised, drain="bucket_empty"
+        hassette, "custom.internal_debounce_error", error_raised, drain="bucket_empty", advance=0.05
     )
 
     # Unified dispatch: executor IS called even for debounced non-app handlers
@@ -593,10 +593,7 @@ async def test_internal_dispatch_with_debounce_routes_through_executor(
 
 
 async def test_cancel_during_debounce_prevents_handler_fire(running_harness: "HassetteHarness") -> None:
-    """Cancelling a rate limiter during the debounce sleep window prevents the handler from firing.
-
-    Uses the asyncio.Event gate pattern from regression-test-patterns.md.
-    """
+    """Cancelling a rate limiter during the debounce window prevents the handler from firing."""
     hassette = running_harness
     handler_fired = False
 
@@ -620,18 +617,13 @@ async def test_cancel_during_debounce_prevents_handler_fire(running_harness: "Ha
 
     # Send an event to start the debounce timer
     await hassette.send_event(Event(topic="custom.cancel_debounce", payload="test"))
-    # Wait until the debounce task is actually sleeping
-    await wait_for(lambda: rate_limiter._debounce_task is not None, desc="debounce task spawned")
+    await hassette.bus_service.await_dispatch_idle()
+    assert rate_limiter.bus_timer.armed is not None
 
-    # Cancel the rate limiter while debounce is sleeping
     rate_limiter.cancel()
+    assert rate_limiter.bus_timer.armed is None
 
-    # Wait until the debounce task has been cancelled and cleared
-    await wait_for(
-        lambda: rate_limiter._debounce_task is None or rate_limiter._debounce_task.done(),
-        desc="debounce task cancelled or completed",
-    )
-
+    await hassette.advance_time(seconds=0.5)
     assert not handler_fired, "Handler should not fire after rate limiter cancellation"
 
 

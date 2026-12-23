@@ -25,6 +25,7 @@ from tests.support.cancel_probe import UnwindProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
 from tests.support.registration_rows import drain_db_writes
 
+from .conftest import DURATION
 from .helpers import (
     ENTITY,
     fire,
@@ -412,7 +413,7 @@ async def test_debounced_stall_threshold_uses_timeout_at_fire(
     async def handler(_event: RawStateChangeEvent) -> None:
         await gate.wait()
 
-    bus.on_state_change(ENTITY, handler=handler, name="stall_debounce_reload", mode="single", debounce=0.5)
+    bus.on_state_change(ENTITY, handler=handler, name="stall_debounce_reload", mode="single", debounce=DURATION)
 
     with (
         unittest.mock.patch.object(execution_mode_module, "STALL_THRESHOLD_SECONDS", 0.01),
@@ -423,11 +424,13 @@ async def test_debounced_stall_threshold_uses_timeout_at_fire(
         # The reload lands inside the debounce window, well before the handler starts.
         monkeypatch.setattr(hassette.config.lifecycle, "event_handler_timeout_seconds", 0.25)
 
+        # Not awaited yet: the advance waits for the handler, which waits on the gate.
+        advance = asyncio.create_task(harness.advance_time(seconds=DURATION))
         await wait_for(lambda: mock_warn.call_count >= 1)
         mock_warn.assert_called_once_with(execution_mode_module.stall_threshold(0.25), 0.25)
 
     gate.set()
-    await harness.bus_service.await_dispatch_idle()
+    await advance
 
 
 async def test_prebuilt_listener_stall_threshold_uses_global_timeout(

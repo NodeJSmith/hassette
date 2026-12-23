@@ -23,8 +23,8 @@ from .conftest import (
     ASYNC_SAFETY_TIMEOUT,
     ELAPSED_BOUNDARY_DURATION,
     ELAPSED_EXCEEDS_OFFSET_SECONDS,
+    ELAPSED_REMAINING_HOLD_SECONDS,
     ELAPSED_REMAINING_OFFSET_SECONDS,
-    REMAINING_FIRE_TIMEOUT,
 )
 from .helpers import make_collector, mock_bus_executor, seed, send_live_event_and_wait_drain
 
@@ -198,13 +198,15 @@ async def test_immediate_with_debounce(bus_harness: tuple[HassetteHarness, "Hass
 
     await seed(harness, "sensor.motion", "on")
 
-    handler, received, fired = make_collector(hassette)
+    handler, received, _fired = make_collector(hassette)
 
     bus.on_state_change(
         "sensor.motion", handler=handler, changed=False, immediate=True, debounce=0.05, name="immediate_with_debounce"
     )
 
-    await asyncio.wait_for(fired.wait(), timeout=ASYNC_SAFETY_TIMEOUT)
+    await harness.bus_service.await_dispatch_idle()
+    assert received == []
+    await harness.advance_time(seconds=0.05)
 
     assert len(received) == 1
 
@@ -295,14 +297,14 @@ async def test_immediate_duration_fires_when_elapsed_exceeds(
 async def test_immediate_duration_starts_timer_for_remaining(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
-    """Entity held for 3s, duration=5 → timer fires after remaining 2s (plus margin)."""
+    """Entity held for 3s, duration=5 → timer fires after the remaining 2s."""
     harness, hassette, bus = bus_harness
 
     # Seed state with last_changed 3 seconds ago
     past = hassette.clock.now().subtract(seconds=ELAPSED_REMAINING_OFFSET_SECONDS)
     await seed(harness, "switch.fan", "on", last_changed=past.format_iso())
 
-    handler, received, fired = make_collector(hassette)
+    handler, received, _fired = make_collector(hassette)
 
     bus.on_state_change(
         "switch.fan",
@@ -315,9 +317,10 @@ async def test_immediate_duration_starts_timer_for_remaining(
 
     await settle()
     assert len(received) == 0, "Should not have fired immediately — only 3s elapsed of 5s"
+    [timer] = harness.bus_service.waiting_timers(bus)
+    assert timer.due == harness.clock.now().add(seconds=ELAPSED_REMAINING_HOLD_SECONDS)
 
-    # Should fire after remaining ~2s (plus margin)
-    await asyncio.wait_for(fired.wait(), timeout=REMAINING_FIRE_TIMEOUT)
+    await harness.advance_time(seconds=ELAPSED_REMAINING_HOLD_SECONDS)
     assert len(received) == 1
 
 
@@ -338,12 +341,14 @@ async def test_immediate_duration_last_changed_none(bus_harness: tuple[HassetteH
         handler=handler,
         changed=False,
         immediate=True,
-        duration=60.0,  # long enough that we won't wait for it
+        duration=60.0,
         name="immediate_duration_last_changed_none",
     )
 
     # Should NOT fire immediately — full 60s timer starts
-    await wait_for(lambda: len(bus.task_bucket) <= 2, desc="timer task registered")
+    await harness.bus_service.await_dispatch_idle()
+    [timer] = harness.bus_service.waiting_timers(bus)
+    assert timer.due == harness.clock.now().add(seconds=60)
     assert len(received) == 0, "Should not fire when last_changed is None (elapsed=0)"
 
 

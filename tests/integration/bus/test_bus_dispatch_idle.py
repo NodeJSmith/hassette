@@ -16,14 +16,14 @@ from anyio import ClosedResourceError, create_memory_object_stream
 
 from hassette.testing import HassetteHarness, create_state_change_event, wait_for
 
-from .helpers import get_duration_timer, make_collector
+from .helpers import make_collector
 
 if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
 
 ENTITY_ID = "light.kitchen"
-LONG_HOLD_SECONDS = 30  # any positive value: hold_clock never advances, so the hold never elapses
+LONG_HOLD_SECONDS = 30  # any positive value: the harness clock never moves, so the hold never elapses
 LOOP_STALL_SECONDS = 0.02  # well past the 5 ms the idle wait used to sleep to cover an event in transit
 TRANSIT_HOPS = [0, 1, 2, 3, 4]
 """Loop turns after a send at which to stall. An event spawns its handler task about five turns after the send."""
@@ -58,27 +58,22 @@ async def test_idle_waits_for_event_in_transit_through_a_loop_stall(
     assert len(received) == 1
 
 
-@pytest.mark.usefixtures("hold_clock")  # never advanced, so the hold stays armed through any stall
 @pytest.mark.parametrize("hops", TRANSIT_HOPS)
 async def test_idle_waits_for_duration_timer_to_arm_through_a_loop_stall(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"], hops: int
 ) -> None:
-    """A duration listener's timer is armed, with a fresh ``completed`` event, once await_dispatch_idle returns."""
+    """A duration listener's timer is armed once await_dispatch_idle returns."""
     harness, hassette, bus = bus_harness
     handler, _received, _fired = make_collector(hassette)
     bus.on_state_change(
         ENTITY_ID, changed_to="on", handler=handler, duration=LONG_HOLD_SECONDS, name="idle_transit_hold"
     )
-    timer = get_duration_timer(harness, ENTITY_ID)
-    assert timer is not None
-    completed_before_send = timer.completed
 
     await hassette.send_event(create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on"))
     stall_loop_after(hops)
     await harness.bus_service.await_dispatch_idle()
 
-    assert timer.is_active
-    assert timer.completed is not completed_before_send
+    assert [timer.kind for timer in harness.bus_service.waiting_timers(bus)] == ["hold"]
 
 
 @pytest.mark.parametrize(

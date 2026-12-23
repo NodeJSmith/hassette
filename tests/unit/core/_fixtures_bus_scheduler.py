@@ -27,6 +27,7 @@ def make_bus_service(
     """Create a BusService with mocked internals, bypassing Resource.__init__."""
     svc = BusService.__new__(BusService)
     svc.hassette = MagicMock()
+    svc.hassette.clock = Clock()
     svc.hassette.config.lifecycle.event_handler_timeout_seconds = config_timeout
     svc.hassette.config.lifecycle.max_concurrent_dispatches = max_concurrent_dispatches
     svc.hassette.config.bus_excluded_domains = ()
@@ -55,7 +56,6 @@ def make_bus_service(
         state_reader=lambda _entity_id: None,
         remove_listener=lambda _listener: None,
         router=svc.router,
-        task_bucket=task_bucket,
         logger=svc.logger,
         make_synthetic_event=make_synthetic_state_event,
         compute_elapsed=compute_elapsed,

@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 import uuid_utils
 from hassette_wire import BackpressurePolicy, ExecutionStatus, LogLevel
 
+from hassette.bus.bus_timer import WaitingTimer
 from hassette.bus.delivery import Delivery
 from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.error_context import BusErrorContext
@@ -44,6 +45,7 @@ if typing.TYPE_CHECKING:
     from collections.abc import Callable
 
     from hassette import Hassette
+    from hassette.bus import Bus
     from hassette.events.hass.raw import HassStateDict
     from hassette.resources.base import Resource
 
@@ -107,7 +109,6 @@ class BusService(Service):
             state_reader=self.read_entity_state,
             remove_listener=self.remove_listener,
             router=self.router,
-            task_bucket=self.task_bucket,
             logger=self.logger,
             make_synthetic_event=make_synthetic_state_event,
             compute_elapsed=compute_elapsed,
@@ -163,24 +164,24 @@ class BusService(Service):
         ``registration`` is ``build_registration(listener)``, built by the caller before it changed any state. The
         listener gets its db_id and is routable on return; its row write is queued in issue order
         (``CommandExecutor.register_listener``). For duration listeners, wires the timer and delegates cancel listener
-        creation to ``DurationHoldManager``. Immediate-fire tasks are tracked in ``dispatch_tracker`` so
-        ``await_dispatch_idle`` drains them.
+        creation to ``DurationHoldManager``. Everything the listener runs later (its hold, its immediate fire) runs
+        in its own bucket, so it stops with its owner. Immediate-fire tasks and fired debounces and holds are
+        counted in ``dispatch_tracker`` so ``await_dispatch_idle`` drains them.
         """
         if listener.entity_watch is not None and listener.entity_watch.duration is not None:
 
             def make_cancel_sub() -> Subscription:
                 return self._duration_hold.create_cancel_listener(listener)
 
-            def on_timer_cancel() -> None:
-                self._duration_hold.decrement_timers_active()
-
             listener.entity_watch.attach_timer(
-                task_bucket=self.task_bucket,
-                owner_id=listener.identity.owner_id,
+                task_bucket=listener.invoker.task_bucket,
+                clock=self.hassette.clock,
                 create_cancel_sub=make_cancel_sub,
-                on_cancel=on_timer_cancel,
                 normalize_cancel_event=strip_old_state,
             )
+
+        if listener.bus_timer is not None:
+            listener.bus_timer.tracker = self.dispatch_tracker
 
         listener.mark_registered(self._executor.register_listener(registration))
         listener.invoker.report_drop = self._miss_recorder.reporter_for(listener)
@@ -188,7 +189,7 @@ class BusService(Service):
 
         if listener.entity_watch is not None and listener.entity_watch.immediate:
             self.dispatch_tracker.task_started()
-            immediate_task = self.task_bucket.spawn(
+            immediate_task = listener.invoker.task_bucket.spawn(
                 self._duration_hold.immediate_fire_task(listener, listener.entity_watch),
                 name="bus:immediate_fire",
             )
@@ -243,16 +244,15 @@ class BusService(Service):
         # remove_listener (router.owners is only mutated on the event loop). Do not add an await
         # to this loop without adding synchronization, or the snapshot could tear.
         counts: dict[int, LiveCounts] = {}
-        for listeners in self.router.owners.values():
-            for listener in listeners:
-                if listener.db_id is None:
-                    continue
-                guard = listener.invoker.guard
-                counts[listener.db_id] = LiveCounts(
-                    suppressed=guard.suppressed,
-                    dropped=guard.dropped,
-                    backpressure_dropped=listener.invoker.backpressure_dropped,
-                )
+        for listener in self.all_listeners():
+            if listener.db_id is None:
+                continue
+            guard = listener.invoker.guard
+            counts[listener.db_id] = LiveCounts(
+                suppressed=guard.suppressed,
+                dropped=guard.dropped,
+                backpressure_dropped=listener.invoker.backpressure_dropped,
+            )
         return counts
 
     def mark_listener_cancelled(self, db_id: int) -> None:
@@ -292,6 +292,35 @@ class BusService(Service):
     def get_listeners_by_owner(self, owner: str) -> list["Listener"]:
         """Get all listeners owned by a specific owner."""
         return self.router.get_listeners_by_owner(owner)
+
+    def all_listeners(self) -> list["Listener"]:
+        """Every registered listener, on every bus."""
+        return [listener for owned in self.router.owners.values() for listener in owned]
+
+    def waiting_timers(self, bus: "Bus | None" = None) -> list[WaitingTimer]:
+        """The debounces and holds that haven't fired yet, on ``bus`` or, without one, on every bus.
+
+        The test harness steps its clock by these.
+        """
+        listeners = self.all_listeners() if bus is None else self.get_listeners_by_owner(bus.owner_id)
+        return [timer for listener in listeners if (timer := listener.waiting_timer) is not None]
+
+    def running_work(self, bus: "Bus | None" = None) -> list[asyncio.Task[Any]]:
+        """The bus work running for ``bus``'s owner or, without one, for every owner with a listener, listed by task.
+
+        The test harness's drain waits for one bus's, and its advance names every bus's when a wait runs long.
+        Without ``bus``, buckets are found through registered listeners, so a bus with none left is not covered.
+
+        That is handlers, error handlers, immediate fires, fired debounces and holds, and any task one of those
+        started with ``asyncio.create_task`` and left running. A wait that was just cancelled is listed until its task
+        ends, one loop turn later. A handler's dispatch task isn't included: it runs in this
+        service's own bucket and is counted by ``dispatch_tracker``.
+        """
+        waiting = {timer.task for timer in self.waiting_timers(bus)}
+        buckets = (
+            {listener.invoker.task_bucket for listener in self.all_listeners()} if bus is None else {bus.task_bucket}
+        )
+        return [task for bucket in buckets for task in bucket.pending_tasks() if task not in waiting]
 
     def should_log_event(self, event: "AnyEvent") -> bool:
         """Determine if an event should be logged based on where it came from.
@@ -474,11 +503,6 @@ class BusService(Service):
             return None
         return current_state
 
-    @property
-    def duration_timers_active(self) -> int:
-        """Number of currently active duration timers."""
-        return self._duration_hold.duration_timers_active
-
     def record_predicate_failure_safely(
         self,
         listener: "Listener",
@@ -578,9 +602,6 @@ class BusService(Service):
         """
         listener = delivery.listener
         if listener.entity_watch is not None and listener.entity_watch.duration is not None:
-            if listener.is_cancelled:
-                return
-
             self._duration_hold.start_duration_timer(delivery)
             return
 
@@ -601,10 +622,10 @@ class BusService(Service):
     async def on_shutdown(self) -> None:
         """Write the near-misses accrued since the last flush.
 
-        Waits for in-flight dispatches first so their drops are counted, then stops the flush loop and awaits its
-        last flush; this hook's own shutdown bound caps that wait. The loop gets its own stop event rather than
-        waiting on this service's shutdown event, which is set before dispatch drains. ``ListenerMissRecorder.stop``
-        flushes directly only when no loop is running, so the two never overlap.
+        Waits for in-flight dispatches, fired debounces and fired holds first so their drops are counted, then stops
+        the flush loop and awaits its last flush; this hook's own shutdown bound caps that wait. The loop gets its own
+        stop event rather than waiting on this service's shutdown event, which is set before dispatch drains.
+        ``ListenerMissRecorder.stop`` flushes directly only when no loop is running, so the two never overlap.
         ``DatabaseService`` shuts down after this service (a dependency shuts down after its dependents),
         so the write queue is still live here.
         """
@@ -626,14 +647,15 @@ class BusService(Service):
 
     @property
     def dispatch_pending_count(self) -> int:
-        """Number of dispatched handler tasks that have not yet completed."""
+        """Number of handler tasks, immediate fires, and fired debounces and holds that have not yet completed."""
         return self.dispatch_tracker.pending_tasks
 
-    async def await_dispatch_idle(self, *, timeout: float = DISPATCH_IDLE_DEFAULT_TIMEOUT) -> None:
+    async def await_dispatch_idle(self, *, timeout: float | None = DISPATCH_IDLE_DEFAULT_TIMEOUT) -> None:
         """Wait until every sent event is dispatched and every dispatched handler task has completed.
 
         Events count from ``Hassette.send_event``, so one still in transit through the channel keeps
-        the bus busy. Duration timer callbacks are NOT tracked here.
+        the bus busy. A waiting debounce or hold doesn't; one that has fired does until its run ends.
+        ``timeout=None`` waits without a limit.
 
         Raises:
             TimeoutError: If events or dispatch tasks are still outstanding after ``timeout``.
@@ -658,7 +680,7 @@ class BusService(Service):
                 async for event in stream:
                     owns_count = self.dispatch_tracker.claim_inbound(event)
                     if self.shutdown_event.is_set():
-                        active_timers = self._duration_hold.duration_timers_active
+                        active_timers = sum(timer.kind == "hold" for timer in self.waiting_timers())
                         if active_timers > 0:
                             self.logger.info(
                                 "Shutdown: %d active duration timer(s) will be cancelled",

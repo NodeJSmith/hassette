@@ -25,14 +25,14 @@ from hassette.core.bus_service import BusService
 from hassette.core.duration_hold_adapters import strip_old_state
 from hassette.event_handling import predicates as P
 from hassette.events import AnyEvent
-from hassette.testing import create_state_change_event, wait_for
+from hassette.testing import ManualClock, create_state_change_event, wait_for
 from hassette.utils.warn_pacer import WarnPacer
 from tests.support.factories import make_hassette_event, make_mock_executor, make_mock_invoking_executor
 from tests.support.helpers import (
     HANG_GUARD_TIMEOUT_SECONDS,
+    advance_clock,
     async_noop,
     create_listener,
-    make_controlled_clock,
     make_delivery,
     make_task_bucket,
 )
@@ -264,7 +264,7 @@ class TestHandlerInvokerDrops:
 
 class TestRateLimiterDrops:
     async def test_throttled(self) -> None:
-        clock = make_controlled_clock()
+        clock = ManualClock()
         limiter = RateLimiter(task_bucket=make_task_bucket(), throttle=10.0, clock=clock)
         listener = create_listener()
         reports = bind(listener)
@@ -276,7 +276,8 @@ class TestRateLimiterDrops:
         assert reports.calls == [("throttled", second, None, False)]
 
     async def test_debounce_reports_the_superseded_event_only(self) -> None:
-        limiter = RateLimiter(task_bucket=make_task_bucket(), debounce=0.01)
+        clock = ManualClock()
+        limiter = RateLimiter(task_bucket=make_task_bucket(), debounce=0.01, clock=clock)
         listener = create_listener()
         reports = bind(listener)
         ran = asyncio.Event()
@@ -287,15 +288,16 @@ class TestRateLimiterDrops:
 
         await limiter.call(make_delivery(listener, first), invoke)
         await limiter.call(make_delivery(listener, second), invoke)
+        advance_clock(clock, 0.01)
         await asyncio.wait_for(ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert reports.calls == [("debounce_superseded", first, None, False)]
 
     async def test_synthetic_events_are_reported_as_synthetic(self) -> None:
         """A synthetic event the limiter drops keeps its flag, including one held by a superseded debounce."""
-        clock = make_controlled_clock()
+        clock = ManualClock()
         throttler = RateLimiter(task_bucket=make_task_bucket(), throttle=10.0, clock=clock)
-        debouncer = RateLimiter(task_bucket=make_task_bucket(), debounce=0.01)
+        debouncer = RateLimiter(task_bucket=make_task_bucket(), debounce=0.01, clock=clock)
         listener = create_listener()
         reports = bind(listener)
         throttled, superseded = make_hassette_event(data=1), make_hassette_event(data=2)
@@ -309,12 +311,13 @@ class TestRateLimiterDrops:
         ran.clear()
         await debouncer.call(make_delivery(listener, superseded, is_synthetic=True), invoke)
         await debouncer.call(make_delivery(listener), invoke)
+        advance_clock(clock, 0.01)
         await asyncio.wait_for(ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert reports.calls == [("throttled", throttled, None, True), ("debounce_superseded", superseded, None, True)]
 
     async def test_cancel_records_nothing(self) -> None:
-        limiter = RateLimiter(task_bucket=make_task_bucket(), debounce=10.0)
+        limiter = RateLimiter(task_bucket=make_task_bucket(), debounce=10.0, clock=ManualClock())
         listener = create_listener()
         reports = bind(listener)
 
@@ -331,7 +334,7 @@ class TestHoldCancelled:
             duration=60.0,
             predicates=HOLD_ON,
             entity_id=ENTITY_ID,
-            owner_id="owner",
+            clock=ManualClock(),
             create_cancel_sub=MagicMock,
             normalize_cancel_event=strip_old_state,
         )
@@ -361,8 +364,6 @@ class TestHoldCancelledThroughBusService:
         svc._miss_recorder.reporter_for.return_value = reports
 
         svc._executor.execute = make_mock_invoking_executor().execute
-        # The hold's cancel listener is built on the service's bucket; run its async handler as-is.
-        svc.task_bucket.make_async_adapter = MagicMock(side_effect=lambda fn: fn)
         listener = create_listener(
             topic=TOPIC, entity_id=ENTITY_ID, duration=60.0, where=P.StateTo("on"), hold_predicate=P.StateTo("on")
         )

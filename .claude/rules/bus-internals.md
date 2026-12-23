@@ -22,6 +22,14 @@ The internal `Listener` dataclass composes four sub-structs:
 
 A `Delivery` (`src/hassette/bus/delivery.py`) is one event reaching one listener: listener, event, topic, and whether the event was built from the cached state. It's created where an event reaches a listener (`BusService._match_listeners`, `DurationHoldManager.immediate_fire_task`, a hold's recheck or cancel listener), and every later step takes it rather than a separate event and synthetic flag. `Delivery.invoke` runs the handler through the executor; `Delivery.drop(reason)` records a near-miss through the listener's reporter, read at drop time.
 
+## Debounces and holds
+
+`BusTimer` (`src/hassette/bus/bus_timer.py`) is the one wait behind `debounce=` (`RateLimiter`) and `duration=` (`DurationTimer`). It sleeps on elapsed time of the instance clock (`Clock.sleep_until_monotonic`), so a system clock step never fires one early, and a harness moves it with `advance_time`.
+
+- Everything a listener runs later (its hold, immediate fire, hold cancel listener) runs in its own `invoker.task_bucket`, so it stops with its owner. Don't spawn listener work in `BusService`'s bucket.
+- What an app has waiting is read from its listeners (`BusService.waiting_timers`), and what it has running is its `Bus` bucket minus those (`BusService.running_work`). There is no separate record to keep in step, so a removed listener must never arm a timer (`DurationHoldManager.start_duration_timer` and `RateLimiter.call` both refuse).
+- A waiting timer isn't counted as dispatch. Once it fires, `DispatchTracker` counts it until its run ends, even if the listener is removed meanwhile.
+
 ## Registration
 
 Registration is synchronous: every `Bus` registration method is a plain call that returns its `Subscription`. `sub.listener.db_id` is set before it returns, but the row isn't written yet.

@@ -17,6 +17,7 @@ from hassette_wire import ExecutionMode
 from hassette import TaskBucket
 from hassette.bus.invoker import HandlerInvoker
 from hassette.bus.listeners import Listener, ListenerOptions
+from hassette.testing import ManualClock
 from hassette.types import BusErrorHandlerType, HandlerType
 from tests.support.factories import make_mock_executor
 from tests.support.helpers import create_listener, make_delivery, make_stopped_task_bucket, make_task_bucket
@@ -45,6 +46,7 @@ def make_invoker(
         options=options,
         error_handler=error_handler,
         app_error_handler_resolver=app_error_handler_resolver,
+        clock=ManualClock(),
     )
 
 
@@ -79,6 +81,10 @@ class TestHandlerInvokerCreate:
         invoker = make_invoker(options=ListenerOptions(throttle=2.0))
 
         assert invoker.rate_limiter is not None
+
+    def test_create_with_rate_limiting_and_no_clock_raises(self) -> None:
+        with pytest.raises(ValueError, match="need a clock"):
+            HandlerInvoker.create(make_task_bucket(), simple_handler, None, ListenerOptions(debounce=1.0))
 
     def test_create_without_rate_limiting_no_rate_limiter(self) -> None:
         """HandlerInvoker.create() without debounce/throttle leaves rate_limiter None."""

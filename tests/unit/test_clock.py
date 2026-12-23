@@ -4,7 +4,7 @@ import asyncio
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from whenever import Instant, ZonedDateTime, patch_current_time
+from whenever import Instant, TimeDelta, ZonedDateTime, patch_current_time
 
 from hassette.clock import MAX_SLEEP_SECONDS, Clock
 from hassette.testing import ManualClock
@@ -42,7 +42,40 @@ class TestClockSleepUntil:
             await task
 
 
+class TestClockMonotonic:
+    async def test_wall_clock_step_does_not_end_the_sleep(self) -> None:
+        """A system clock that jumps an hour ahead leaves an elapsed-time sleep waiting."""
+        clock = Clock("UTC")
+        deadline = clock.monotonic() + TimeDelta(hours=1)
+        with patch_current_time(clock.now().add(hours=2), keep_ticking=False):
+            task = asyncio.create_task(clock.sleep_until_monotonic(deadline))
+            await asyncio.sleep(0)
+            assert not task.done()
+        task.cancel()
+
+    async def test_early_wake_sleeps_again(self) -> None:
+        clock = Clock("UTC")
+        readings = iter([TimeDelta(seconds=0), TimeDelta(seconds=9), TimeDelta(seconds=10)])
+        sleep = AsyncMock()
+        with patch.object(clock, "monotonic", side_effect=lambda: next(readings)), patch("asyncio.sleep", sleep):
+            await clock.sleep_until_monotonic(TimeDelta(seconds=10))
+
+        assert [call.args[0] for call in sleep.await_args_list] == [10, 1]
+
+
 class TestManualClock:
+    async def test_every_move_counts_as_elapsed_time(self) -> None:
+        clock = ManualClock(START)
+        assert clock.monotonic() == TimeDelta(seconds=0)
+        sleeper = asyncio.create_task(clock.sleep_until_monotonic(TimeDelta(hours=1)))
+        await asyncio.sleep(0)
+        assert clock.next_deadline() == START.add(hours=1)
+
+        clock.set(START.add(hours=1))
+        await asyncio.wait_for(sleeper, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+        assert clock.monotonic() == TimeDelta(hours=1)
+
     def test_start_is_converted_to_the_clock_timezone(self) -> None:
         clock = ManualClock(START, tz="Europe/London")
 

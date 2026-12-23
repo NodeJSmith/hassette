@@ -1,15 +1,18 @@
 """Rate limiting for event handler calls."""
 
-import asyncio
-import time
 import typing
 from logging import getLogger
+
+from whenever import TimeDelta
+
+from hassette.bus.bus_timer import BusTimer
 
 if typing.TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from hassette import TaskBucket
     from hassette.bus.delivery import Delivery
+    from hassette.clock import Clock
 
 LOGGER = getLogger(__name__)
 
@@ -24,13 +27,16 @@ class RateLimiter:
     silently dropped (not queued). The handler executes outside any lock — no lock is
     needed because the check-and-set is atomic within asyncio's single-threaded event loop.
 
+    Both measure elapsed time on the instance clock, so a system clock change doesn't affect them.
+
     Attributes:
         debounce: Debounce delay in seconds, or None.
         throttle: Throttle interval in seconds, or None.
+        bus_timer: The debounce timer; never armed for a throttle.
 
     Example:
         ```python
-        limiter = RateLimiter(task_bucket=bucket, debounce=1.0, handler_name="my_handler")
+        limiter = RateLimiter(task_bucket=bucket, clock=clock, debounce=1.0, handler_name="my_handler")
         await limiter.call(delivery, run)  # run(delivery) is awaited with the delivery that actually runs
         ```
     """
@@ -38,42 +44,34 @@ class RateLimiter:
     def __init__(
         self,
         task_bucket: "TaskBucket",
+        clock: "Clock",
         debounce: float | None = None,
         throttle: float | None = None,
         handler_name: str = "unknown",
-        clock: "Callable[[], float] | None" = None,
     ) -> None:
         """Initialize the rate limiter.
 
         Args:
             task_bucket: TaskBucket for spawning background tasks.
+            clock: The instance clock both strategies measure elapsed time on.
             debounce: Debounce delay in seconds.
             throttle: Throttle interval in seconds.
             handler_name: Name of the owning handler, used in log messages for diagnostics.
-            clock: Zero-arg callable returning the current monotonic time, used for throttle
-                timestamps. Defaults to ``time.monotonic``. Injectable for deterministic tests.
         """
-        self.task_bucket = task_bucket
+        self.clock = clock
         self.debounce = debounce
         self.throttle = throttle
         self.handler_name = handler_name
-        self._clock = clock or time.monotonic
+        self.bus_timer = BusTimer(task_bucket, clock, "debounce")
 
-        self._debounce_task: asyncio.Task[None] | None = None
         self._debounce_pending: Delivery | None = None
-        """The delivery the pending debounce task would run, reported as superseded if a later one replaces it. None
+        """The delivery the waiting debounce would run, reported as superseded if a later one replaces it. None
         when nothing is pending."""
-        self._throttle_last_time: float | None = None
+        self._throttle_last_time: TimeDelta | None = None
         self._cancelled = False
 
-    def clear_debounce_ref(self, task: "asyncio.Task[None]") -> None:
-        """Done callback: clear _debounce_task if it's still the current task."""
-        if self._debounce_task is task:
-            self._debounce_task = None
-            self._debounce_pending = None
-
     def cancel(self) -> None:
-        """Cancel any pending debounce task.
+        """Cancel any pending debounce.
 
         Called when a listener is removed to prevent dangling tasks from holding
         references to handler objects after the listener's lifecycle has ended.
@@ -81,9 +79,7 @@ class RateLimiter:
         This is a terminal operation -- the RateLimiter should not be reused after cancel().
         """
         self._cancelled = True
-        if self._debounce_task and not self._debounce_task.done():
-            self._debounce_task.cancel()
-            self._debounce_task = None
+        self.bus_timer.cancel()
         self._debounce_pending = None
 
     async def call(self, delivery: "Delivery", run: "Callable[[Delivery], Awaitable[None]]") -> None:
@@ -98,49 +94,29 @@ class RateLimiter:
         if self._cancelled:
             return
         if self.debounce is not None:
-            await self.debounced_call(delivery, run, self.debounce)
+            self.debounced_call(delivery, run, self.debounce)
         elif self.throttle is not None:
             await self.throttled_call(delivery, run, self.throttle)
         else:
             await run(delivery)
 
-    async def debounced_call(
+    def debounced_call(
         self, delivery: "Delivery", run: "Callable[[Delivery], Awaitable[None]]", debounce: float
     ) -> None:
         """Debounced version of the handler call.
 
         Each call replaces the pending delivery, so the debounced run always fires with the latest event data.
         """
-        # Cancel previous debounce task BEFORE spawning the replacement.  This ordering
-        # is critical: the old task holds the old delivery, and the new task will hold the
-        # new delivery (with the latest event).
-        if self._debounce_task and not self._debounce_task.done():
+        if self.bus_timer.armed is not None and self._debounce_pending is not None:
             LOGGER.debug("Debounce reset for handler=%s (window=%.1fs)", self.handler_name, debounce)
-            self._debounce_task.cancel()
-            if self._debounce_pending is not None:
-                self._debounce_pending.drop("debounce_superseded")
+            self._debounce_pending.drop("debounce_superseded")
 
-        async def delayed_call() -> None:
-            try:
-                await asyncio.sleep(debounce)
-            except asyncio.CancelledError:  # noqa: ASYNC103 — debounce reset: a new event superseded this one
-                return  # noqa: ASYNC104
-            # Guard: if cancel() was called while we were sleeping, don't fire the handler.
-            if self._cancelled:
-                return
-            # Quiet period over: from here this is a running invocation, not a pending timer.
-            # Dropping the reference keeps the next debounce reset (and cancel()) from
-            # cancelling the handler mid-run; the execution mode and task bucket own it now.
-            self._debounce_task = None
+        async def run_delivery() -> None:
             self._debounce_pending = None
-            # Handler runs outside the CancelledError catch — if the handler is cancelled
-            # (e.g., during shutdown), it propagates so telemetry can record it as 'cancelled'.
             await run(delivery)
 
-        task = self.task_bucket.spawn(delayed_call(), name="handler:debounce")
-        task.add_done_callback(self.clear_debounce_ref)
-        self._debounce_task = task
         self._debounce_pending = delivery
+        self.bus_timer.arm(debounce, run_delivery)
 
     async def throttled_call(
         self, delivery: "Delivery", run: "Callable[[Delivery], Awaitable[None]]", throttle: float
@@ -148,11 +124,11 @@ class RateLimiter:
         """Throttled version of the handler call.
 
         At most one attempt per window. No lock needed — the check-and-set between
-        ``self._clock()`` and ``self._throttle_last_time = now`` is atomic in asyncio's
+        ``self.clock.monotonic()`` and ``self._throttle_last_time = now`` is atomic in asyncio's
         single-threaded event loop (no await point between them).
         """
-        now = self._clock()
-        if self._throttle_last_time is not None and now - self._throttle_last_time < throttle:
+        now = self.clock.monotonic()
+        if self._throttle_last_time is not None and now - self._throttle_last_time < TimeDelta(seconds=throttle):
             LOGGER.debug("Throttle drop for handler=%s (window=%.1fs)", self.handler_name, throttle)
             delivery.drop("throttled")
             return

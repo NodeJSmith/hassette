@@ -6,6 +6,7 @@ from logging import Logger, getLogger
 
 from hassette_wire import BackpressurePolicy, ExecutionMode, SourceTier
 
+from hassette.bus.bus_timer import BusTimer, WaitingTimer
 from hassette.bus.duration_timer import DurationTimer
 from hassette.bus.invoker import HandlerInvoker
 from hassette.event_handling.predicates import AllOf, normalize_where
@@ -15,6 +16,7 @@ from hassette.utils.func_utils import callable_name, callable_short_name
 
 if typing.TYPE_CHECKING:
     from hassette import TaskBucket
+    from hassette.clock import Clock
     from hassette.events.base import AnyEvent
     from hassette.types import HandlerType, Predicate
 
@@ -191,6 +193,11 @@ class EntityWatch:
             raise RuntimeError("timer not yet attached — call attach_timer() first")
         return self._timer
 
+    @property
+    def attached_timer(self) -> "DurationTimer | None":
+        """The attached DurationTimer, or None before registration and for listeners without a duration."""
+        return self._timer
+
     def cancel_timer(self) -> None:
         """Cancel the attached duration timer if present."""
         if self._timer is not None:
@@ -199,16 +206,14 @@ class EntityWatch:
     def attach_timer(
         self,
         task_bucket: "TaskBucket",
-        owner_id: str,
+        clock: "Clock",
         create_cancel_sub: "Callable[[], Subscription]",
-        on_cancel: Callable[[], None] | None = None,
         normalize_cancel_event: "Callable[[AnyEvent], AnyEvent] | None" = None,
     ) -> None:
         """Construct a DurationTimer and store it.
 
-        BusService calls this method during registration, passing the
-        cancel-subscription factory and on_cancel callback. The
-        active-timer counter lives on DurationHoldManager.
+        BusService calls this method during registration, passing the listener's own
+        bucket, the instance clock and the cancel-subscription factory.
         """
         if self._timer is not None:
             raise RuntimeError("timer already attached — call cancel() before re-attaching")
@@ -216,12 +221,11 @@ class EntityWatch:
             raise RuntimeError("attach_timer() requires a non-None duration")
         self._timer = DurationTimer(
             task_bucket=task_bucket,
+            clock=clock,
             duration=self.duration,
             predicates=self.hold_predicate,
             entity_id=self.entity_id,
-            owner_id=owner_id,
             create_cancel_sub=create_cancel_sub,
-            on_cancel=on_cancel,
             normalize_cancel_event=normalize_cancel_event,
         )
 
@@ -301,6 +305,26 @@ class Listener:
     def is_cancelled(self) -> bool:
         """Whether this listener has been cancelled. Read-only — use cancel() to set."""
         return self._cancelled
+
+    @property
+    def bus_timer(self) -> BusTimer | None:
+        """This listener's one timer: its hold's or its rate limiter's, or None without either.
+
+        A listener can't combine ``duration`` with ``debounce``, so it never has two. A throttle's is never armed.
+        """
+        if self.entity_watch is not None and self.entity_watch.attached_timer is not None:
+            return self.entity_watch.attached_timer.bus_timer
+        if self.invoker.rate_limiter is not None:
+            return self.invoker.rate_limiter.bus_timer
+        return None
+
+    @property
+    def waiting_timer(self) -> WaitingTimer | None:
+        """This listener's debounce or hold that hasn't fired yet, if any."""
+        timer = self.bus_timer
+        if timer is None or timer.armed is None:
+            return None
+        return WaitingTimer(self, timer.kind, timer.armed.due, timer.armed.task)
 
     def mark_registered(self, db_id: int) -> None:
         """Set the database ID. One-time assignment by BusService with the allocated id."""

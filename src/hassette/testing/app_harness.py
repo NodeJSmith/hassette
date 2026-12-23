@@ -223,7 +223,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     except ``app_failures()`` once the block begins to exit.
 
     Time: the app runs on a virtual clock frozen at ``start_time`` (default: the current wall time). It moves only
-    when the test calls ``advance_time`` or ``set_time``, which fire the scheduled jobs that come due.
+    when the test calls ``advance_time`` or ``set_time``, which fire the scheduled jobs, debounces and holds that
+    come due.
 
     Failures: the harness collects every failure the app's code causes for its whole life (a handler, job,
     lifecycle hook or error handler that raised, a task whose exception nobody retrieved) and, when the

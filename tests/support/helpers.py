@@ -31,7 +31,7 @@ from hassette.core.core import Hassette
 from hassette.events import RawStateChangeEvent
 from hassette.events.hassette import HassetteFileWatcherEvent
 from hassette.execution_mode import run_through_guard
-from hassette.testing import create_state_change_event, wait_for
+from hassette.testing import ManualClock, create_state_change_event, wait_for
 from hassette.testing._factories import create_component_loaded_event as create_component_loaded_event
 from hassette.testing._factories import create_hassette_message_event as create_hassette_message_event
 from hassette.testing._factories import create_service_registered_event as create_service_registered_event
@@ -393,12 +393,9 @@ def make_stopped_task_bucket() -> MagicMock:
 
 
 class ControlledClock:
-    """Mutable clock for deterministic `RateLimiter` throttle tests.
+    """Mutable elapsed-seconds clock for code that takes a ``Callable[[], float]``.
 
-    Defaults to starting at 1.0, but a zero-origin clock (`start=0.0`) works too —
-    `RateLimiter` tracks "no prior call" with `_throttle_last_time = None`, not `0.0`, so
-    a monotonic clock that legitimately returns `0.0` on its first call still fires.
-    Callable directly as a `RateLimiter(clock=...)` argument.
+    For code that takes the instance clock, use ``ManualClock``.
     """
 
     def __init__(self, start: float = 1.0) -> None:
@@ -412,8 +409,13 @@ class ControlledClock:
 
 
 def make_controlled_clock(start: float = 1.0) -> ControlledClock:
-    """Create a `ControlledClock` starting at `start` for injecting into `RateLimiter(clock=...)`."""
+    """Create a ``ControlledClock`` starting at ``start``."""
     return ControlledClock(start)
+
+
+def advance_clock(clock: ManualClock, seconds: float) -> None:
+    """Move ``clock`` forward and wake what came due, without waiting for it to run."""
+    clock.set(clock.now().add(seconds=seconds))
 
 
 def make_addrinfo(ip: str) -> tuple[Any, ...]:
@@ -501,7 +503,7 @@ def create_listener(
     source_location: str = "",
     registration_source: str = "",
     logger: Logger | None = None,
-    clock: Callable[[], float] | None = None,
+    clock: Clock | None = None,
 ) -> Listener:
     """Test factory: build a Listener from simple kwargs.
 
@@ -509,9 +511,8 @@ def create_listener(
     Default handler is a sync no-op (`noop`); default task_bucket is a MagicMock.
 
     Args:
-        clock: Zero-arg callable returning the current monotonic time, forwarded to the
-            RateLimiter built for debounce/throttle. Defaults to ``time.monotonic`` when
-            None. Use to inject a controlled clock for deterministic throttle tests.
+        clock: The clock debounce and throttle measure on. Defaults to a real ``Clock``. Pass a
+            ``ManualClock`` to move time from the test.
         scope: Registration-built selection filters (as ``Bus`` builds them), evaluated before ``where``.
     """
     # duration + debounce/throttle incompatibility is validated by Listener.create() below.
@@ -555,7 +556,7 @@ def create_listener(
         options=options,
         error_handler=error_handler,
         app_error_handler_resolver=app_error_handler_resolver,
-        clock=clock,
+        clock=clock or Clock(),
     )
 
     entity_watch: EntityWatch | None = None
