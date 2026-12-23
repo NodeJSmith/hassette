@@ -242,39 +242,21 @@ async def test_create_records_api_call():
     assert call.kwargs["name"] == "vacation_mode"
 
 
-async def test_counter_action_records_api_call_increment():
-    """Increment delegates to call_service (matches HelperClient's real implementation)."""
+@pytest.mark.parametrize(
+    ("service", "entity_id"),
+    [("increment", "counter.foo"), ("decrement", "counter.bar"), ("reset", "counter.baz")],
+)
+async def test_counter_action_records_api_call(service: str, entity_id: str):
+    """Counter actions delegate to call_service (matches HelperClient's real implementation)."""
     api = make_recording_api()
-    await api.helpers.increment("counter.foo")
+    await getattr(api.helpers, service)(entity_id)
 
     assert len(api.calls) == 1
     call = api.calls[0]
     assert call.method == "call_service"
     assert call.kwargs["domain"] == "counter"
-    assert call.kwargs["service"] == "increment"
-    assert call.kwargs["target"] == {"entity_id": "counter.foo"}
-
-
-async def test_counter_action_records_api_call_decrement():
-    api = make_recording_api()
-    await api.helpers.decrement("counter.bar")
-
-    call = api.calls[0]
-    assert call.method == "call_service"
-    assert call.kwargs["domain"] == "counter"
-    assert call.kwargs["service"] == "decrement"
-    assert call.kwargs["target"] == {"entity_id": "counter.bar"}
-
-
-async def test_counter_action_records_api_call_reset():
-    api = make_recording_api()
-    await api.helpers.reset("counter.baz")
-
-    call = api.calls[0]
-    assert call.method == "call_service"
-    assert call.kwargs["domain"] == "counter"
-    assert call.kwargs["service"] == "reset"
-    assert call.kwargs["target"] == {"entity_id": "counter.baz"}
+    assert call.kwargs["service"] == service
+    assert call.kwargs["target"] == {"entity_id": entity_id}
 
 
 def test_slugify_helper_name_fallback_for_empty_slug():

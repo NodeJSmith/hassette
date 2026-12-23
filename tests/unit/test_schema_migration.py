@@ -2,6 +2,8 @@
 
 import asyncio
 import sqlite3
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import get_args
 from unittest.mock import MagicMock, patch
@@ -14,7 +16,26 @@ from hassette.core.database_service import DatabaseService
 from hassette.core.database_write_queue import WriteQueue
 from hassette.core.migration_runner import run_migrations
 from hassette.testing.config import LATEST_MIGRATION_VERSION, TEST_TOKEN
-from tests.support.sql import insert_execution_row, sqlite_conn
+from tests.support.sql import (
+    insert_execution_row,
+    insert_job_row,
+    insert_listener_row,
+    insert_session_row,
+    sqlite_conn,
+    table_columns,
+)
+
+
+@contextmanager
+def seeded_conn(
+    db_path: Path, insert_parent_row: Callable[[sqlite3.Connection], None]
+) -> Generator[sqlite3.Connection, None, None]:
+    """Open ``db_path`` with foreign keys on, holding a committed session and the parent row for an execution."""
+    with sqlite_conn(db_path, foreign_keys=True) as conn:
+        insert_session_row(conn)
+        insert_parent_row(conn)
+        conn.commit()
+        yield conn
 
 
 class TestSourceTierType:
@@ -25,85 +46,50 @@ class TestSourceTierType:
 
 
 class TestFreshMigration:
-    def test_fresh_migration_creates_all_tables(self, tmp_path: Path) -> None:
+    def test_fresh_migration_creates_all_tables(self, migrated_db_path: Path) -> None:
         """Running the migration creates all required tables."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
+        with sqlite_conn(migrated_db_path) as conn:
             cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
             tables = {row[0] for row in cursor.fetchall()}
 
         expected = {"sessions", "listeners", "scheduled_jobs", "executions", "log_records"}
         assert expected.issubset(tables)
 
-    def test_all_tables_have_source_tier_column(self, tmp_path: Path) -> None:
+    def test_all_tables_have_source_tier_column(self, migrated_db_path: Path) -> None:
         """listeners, scheduled_jobs, executions, log_records all have a source_tier column."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
+        with sqlite_conn(migrated_db_path) as conn:
             for table in ("listeners", "scheduled_jobs", "executions"):
-                cursor = conn.execute(f"PRAGMA table_info({table})")
-                cols = {row[1] for row in cursor.fetchall()}
+                cols = table_columns(conn, table)
                 assert "source_tier" in cols, f"source_tier missing from {table}"
 
-    def test_executions_has_kind_column(self, tmp_path: Path) -> None:
+    def test_executions_has_kind_column(self, migrated_db_path: Path) -> None:
         """Executions table has kind column."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            cursor = conn.execute("PRAGMA table_info(executions)")
-            cols = {row[1] for row in cursor.fetchall()}
+        with sqlite_conn(migrated_db_path) as conn:
+            cols = table_columns(conn, "executions")
             assert "kind" in cols
 
-    def test_executions_has_is_di_failure(self, tmp_path: Path) -> None:
+    def test_executions_has_is_di_failure(self, migrated_db_path: Path) -> None:
         """Executions table has is_di_failure column."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            cursor = conn.execute("PRAGMA table_info(executions)")
-            cols = {row[1] for row in cursor.fetchall()}
+        with sqlite_conn(migrated_db_path) as conn:
+            cols = table_columns(conn, "executions")
             assert "is_di_failure" in cols
 
-    def test_check_constraints_reject_invalid_status(self, tmp_path: Path) -> None:
+    def test_check_constraints_reject_invalid_status(self, migrated_db_path: Path) -> None:
         """Executions with invalid status raises IntegrityError."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path, foreign_keys=True) as conn:
-            conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-            conn.execute(
-                "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
-                " VALUES ('app', 'my_listener', 'on_x', 'light.kitchen', 'app.py:1')"
+        with seeded_conn(migrated_db_path, insert_listener_row) as conn, pytest.raises(sqlite3.IntegrityError):
+            insert_execution_row(
+                conn,
+                kind="handler",
+                listener_id=1,
+                session_id=1,
+                execution_start_ts=1.0,
+                duration_ms=10.0,
+                status="invalid",
             )
-            conn.commit()
-            with pytest.raises(sqlite3.IntegrityError):
-                insert_execution_row(
-                    conn,
-                    kind="handler",
-                    listener_id=1,
-                    session_id=1,
-                    execution_start_ts=1.0,
-                    duration_ms=10.0,
-                    status="invalid",
-                )
 
-    def test_check_constraints_accept_skipped_status(self, tmp_path: Path) -> None:
+    def test_check_constraints_accept_skipped_status(self, migrated_db_path: Path) -> None:
         """Executions with status='skipped' is accepted by the CHECK constraint (added in 009.sql)."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path, foreign_keys=True) as conn:
-            conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-            conn.execute(
-                "INSERT INTO scheduled_jobs "
-                "(app_key, job_name, handler_method, source_location, schedule_status)"
-                " VALUES ('app', 'my_job', 'do_thing', 'app.py:1', 'scheduled')"
-            )
-            conn.commit()
+        with seeded_conn(migrated_db_path, insert_job_row) as conn:
             insert_execution_row(
                 conn, kind="job", job_id=1, session_id=1, execution_start_ts=1.0, duration_ms=0.0, status="skipped"
             )
@@ -112,23 +98,16 @@ class TestFreshMigration:
             assert row == ("skipped", 0.0)
 
     @pytest.mark.parametrize("status", list(ExecutionStatus))
-    def test_check_constraints_accept_every_execution_status(self, status: ExecutionStatus, tmp_path: Path) -> None:
+    def test_check_constraints_accept_every_execution_status(
+        self, status: ExecutionStatus, migrated_db_path: Path
+    ) -> None:
         """Every ExecutionStatus member is accepted by the live executions.status CHECK constraint.
 
         ExecutionStatus documents itself as staying in sync with that constraint. Parametrizing over
         every member makes the claim enforceable: adding a member without a migration that widens
         the CHECK fails here instead of at a raw insert against a real database.
         """
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path, foreign_keys=True) as conn:
-            conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-            conn.execute(
-                "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
-                " VALUES ('app', 'my_listener', 'on_x', 'light.kitchen', 'app.py:1')"
-            )
-            conn.commit()
+        with seeded_conn(migrated_db_path, insert_listener_row) as conn:
             insert_execution_row(
                 conn,
                 kind="handler",
@@ -143,49 +122,26 @@ class TestFreshMigration:
             row = conn.execute("SELECT status FROM executions").fetchone()
             assert row == (status,)
 
-    def test_check_constraints_reject_negative_duration(self, tmp_path: Path) -> None:
+    def test_check_constraints_reject_negative_duration(self, migrated_db_path: Path) -> None:
         """Executions with negative duration_ms raises IntegrityError."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path, foreign_keys=True) as conn:
-            conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-            conn.execute(
-                "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
-                " VALUES ('app', 'my_listener', 'on_x', 'light.kitchen', 'app.py:1')"
+        with seeded_conn(migrated_db_path, insert_listener_row) as conn, pytest.raises(sqlite3.IntegrityError):
+            insert_execution_row(
+                conn, kind="handler", listener_id=1, session_id=1, execution_start_ts=1.0, duration_ms=-1.0
             )
-            conn.commit()
-            with pytest.raises(sqlite3.IntegrityError):
-                insert_execution_row(
-                    conn, kind="handler", listener_id=1, session_id=1, execution_start_ts=1.0, duration_ms=-1.0
-                )
 
-    def test_nullable_listener_id_allows_null(self, tmp_path: Path) -> None:
+    def test_nullable_listener_id_allows_null(self, migrated_db_path: Path) -> None:
         """Executions must allow NULL listener_id when job_id is set."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path, foreign_keys=True) as conn:
-            conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-            conn.execute(
-                "INSERT INTO scheduled_jobs "
-                "(app_key, job_name, handler_method, source_location, source_tier, schedule_status)"
-                " VALUES ('app', 'my_job', 'on_x', 'app.py:1', 'app', 'scheduled')"
-            )
-            conn.commit()
+        with seeded_conn(migrated_db_path, insert_job_row) as conn:
             insert_execution_row(conn, kind="job", job_id=1, session_id=1, execution_start_ts=1.0, duration_ms=10.0)
             conn.commit()
             cursor = conn.execute("SELECT listener_id FROM executions WHERE id = 1")
             row = cursor.fetchone()
             assert row[0] is None
 
-    def test_sessions_drop_counters_default_to_zero(self, tmp_path: Path) -> None:
+    def test_sessions_drop_counters_default_to_zero(self, migrated_db_path: Path) -> None:
         """Sessions table defaults drop counters to 0."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
+        with sqlite_conn(migrated_db_path) as conn:
+            insert_session_row(conn)
             conn.commit()
             cursor = conn.execute(
                 "SELECT dropped_overflow, dropped_exhausted, dropped_shutdown FROM sessions WHERE id = 1"
@@ -193,22 +149,15 @@ class TestFreshMigration:
             row = cursor.fetchone()
             assert row == (0, 0, 0)
 
-    def test_sessions_has_no_dropped_no_session_column(self, tmp_path: Path) -> None:
+    def test_sessions_has_no_dropped_no_session_column(self, migrated_db_path: Path) -> None:
         """Sessions table does NOT have dropped_no_session (removed in new schema)."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            cursor = conn.execute("PRAGMA table_info(sessions)")
-            cols = {row[1] for row in cursor.fetchall()}
+        with sqlite_conn(migrated_db_path) as conn:
+            cols = table_columns(conn, "sessions")
             assert "dropped_no_session" not in cols
 
-    def test_views_filter_by_tier(self, tmp_path: Path) -> None:
+    def test_views_filter_by_tier(self, migrated_db_path: Path) -> None:
         """Views active_app_listeners and active_framework_listeners filter by source_tier."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
+        with sqlite_conn(migrated_db_path) as conn:
             conn.execute(
                 "INSERT INTO listeners "
                 "(app_key, name, handler_method, topic, source_location, source_tier) "
@@ -233,48 +182,31 @@ class TestFreshMigration:
             tiers = [row[0] for row in cursor.fetchall()]
             assert tiers == ["app", "framework"]
 
-    def test_user_version_set_after_migration(self, tmp_path: Path) -> None:
+    def test_user_version_set_after_migration(self, migrated_db_path: Path) -> None:
         """PRAGMA user_version is LATEST_MIGRATION_VERSION after all migrations run."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
+        with sqlite_conn(migrated_db_path) as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
 
         assert version == LATEST_MIGRATION_VERSION
 
-    def test_listeners_has_mode_column_default_single(self, tmp_path: Path) -> None:
+    def test_listeners_has_mode_column_default_single(self, migrated_db_path: Path) -> None:
         """003.sql adds a mode column to listeners defaulting to 'single'."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            cursor = conn.execute("PRAGMA table_info(listeners)")
-            cols = {row[1] for row in cursor.fetchall()}
+        with sqlite_conn(migrated_db_path) as conn:
+            cols = table_columns(conn, "listeners")
             assert "mode" in cols
 
-            conn.execute(
-                "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
-                " VALUES ('app', 'my_listener', 'on_x', 'light.kitchen', 'app.py:1')"
-            )
+            insert_listener_row(conn)
             conn.commit()
             row = conn.execute("SELECT mode FROM listeners WHERE name = 'my_listener'").fetchone()
             assert row[0] == "single"
 
-    def test_listeners_has_backpressure_column_default_block(self, tmp_path: Path) -> None:
+    def test_listeners_has_backpressure_column_default_block(self, migrated_db_path: Path) -> None:
         """008.sql adds a backpressure column to listeners defaulting to 'block'."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            cursor = conn.execute("PRAGMA table_info(listeners)")
-            cols = {row[1] for row in cursor.fetchall()}
+        with sqlite_conn(migrated_db_path) as conn:
+            cols = table_columns(conn, "listeners")
             assert "backpressure" in cols
 
-            conn.execute(
-                "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
-                " VALUES ('app', 'my_listener', 'on_x', 'light.kitchen', 'app.py:1')"
-            )
+            insert_listener_row(conn)
             conn.commit()
             row = conn.execute("SELECT backpressure FROM listeners WHERE name = 'my_listener'").fetchone()
             assert row[0] == "block"
@@ -297,36 +229,24 @@ class TestFreshMigration:
             row = conn.execute("SELECT backpressure FROM listeners WHERE name = 'legacy_listener'").fetchone()
             assert row[0] == "block"
 
-    def test_scheduled_jobs_has_mode_column_default_single(self, tmp_path: Path) -> None:
+    def test_scheduled_jobs_has_mode_column_default_single(self, migrated_db_path: Path) -> None:
         """006.sql adds a mode column to scheduled_jobs defaulting to 'single'."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn:
-            cursor = conn.execute("PRAGMA table_info(scheduled_jobs)")
-            cols = {row[1] for row in cursor.fetchall()}
+        with sqlite_conn(migrated_db_path) as conn:
+            cols = table_columns(conn, "scheduled_jobs")
             assert "mode" in cols
 
-            conn.execute(
-                "INSERT INTO scheduled_jobs"
-                " (app_key, job_name, handler_method, source_location, source_tier, schedule_status)"
-                " VALUES ('app', 'my_job', 'on_x', 'app.py:1', 'app', 'scheduled')"
-            )
+            insert_job_row(conn)
             conn.commit()
             row = conn.execute("SELECT mode FROM scheduled_jobs WHERE job_name = 'my_job'").fetchone()
             assert row[0] == "single"
 
-    def test_scheduled_jobs_mode_check_rejects_invalid(self, tmp_path: Path) -> None:
+    def test_scheduled_jobs_mode_check_rejects_invalid(self, migrated_db_path: Path) -> None:
         """scheduled_jobs.mode CHECK constraint rejects invalid values."""
-        db_path = tmp_path / "test.db"
-        run_migrations(db_path)
-
-        with sqlite_conn(db_path) as conn, pytest.raises(sqlite3.IntegrityError):
-            conn.execute(
-                "INSERT INTO scheduled_jobs "
-                "(app_key, job_name, handler_method, source_location, source_tier, mode)"
-                " VALUES ('app', 'bad_job', 'on_x', 'app.py:1', 'app', 'invalid')"
-            )
+        with (
+            sqlite_conn(migrated_db_path) as conn,
+            pytest.raises(sqlite3.IntegrityError, match="CHECK constraint failed: mode"),
+        ):
+            insert_job_row(conn, mode="invalid")
 
 
 class TestDbVersionMismatch:
@@ -367,7 +287,7 @@ class TestSchemaUpgradePreservesData:
         run_migrations(db_path, target=5)
 
         with sqlite_conn(db_path) as conn:
-            conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
+            insert_session_row(conn)
             conn.commit()
 
         svc = DatabaseService.__new__(DatabaseService)

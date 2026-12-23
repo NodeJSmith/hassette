@@ -5,13 +5,9 @@ from pathlib import Path
 import pytest
 
 from hassette.core.migration_runner import run_migrations
-from tests.support.sql import sqlite_conn
+from tests.support.sql import sqlite_conn, table_columns
 
 TABLES = ("log_records", "blocking_events", "listeners", "scheduled_jobs")
-
-
-def columns(conn, table: str) -> set[str]:
-    return {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
 
 
 @pytest.mark.parametrize("table", TABLES)
@@ -19,12 +15,12 @@ def test_the_column_is_gone_and_the_name_stays(tmp_path: Path, table: str) -> No
     db_path = tmp_path / "test.db"
     run_migrations(db_path, target=19)
     with sqlite_conn(db_path) as conn:
-        assert "instance_index" in columns(conn, table)
+        assert "instance_index" in table_columns(conn, table)
 
     run_migrations(db_path)
 
     with sqlite_conn(db_path) as conn:
-        after = columns(conn, table)
+        after = table_columns(conn, table)
     assert "instance_index" not in after
     assert "instance_name" in after
 

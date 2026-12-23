@@ -254,15 +254,19 @@ def make_bad_state_dict(entity_id: str = "light.bad") -> dict:
     )
 
 
+def light_states_returning(state: dict | None) -> DomainStates[LightState]:
+    """``DomainStates[LightState]`` over a proxy whose ``get_state`` answers ``state``."""
+    proxy = MagicMock()
+    proxy.get_state.return_value = state
+    return DomainStates(proxy, LightState)
+
+
 class TestDomainStatesConversionExceptionType:
     """Exception-type normalization and divergence preservation."""
 
     def test_subscript_raises_unable_to_convert_not_validation_error(self) -> None:
         """DomainStates[...] raises UnableToConvertStateError, not pydantic.ValidationError."""
-        proxy = MagicMock()
-        proxy.get_state.return_value = make_bad_state_dict("light.bad")
-
-        ds: DomainStates[LightState] = DomainStates(proxy, LightState)
+        ds = light_states_returning(make_bad_state_dict("light.bad"))
 
         with pytest.raises(UnableToConvertStateError) as exc_info:
             ds["light.bad"]
@@ -275,10 +279,7 @@ class TestDomainStatesConversionExceptionType:
 
     def test_domain_get_raises_unable_to_convert_on_bad_state(self) -> None:
         """DomainStates.get raises UnableToConvertStateError on conversion failure."""
-        proxy = MagicMock()
-        proxy.get_state.return_value = make_bad_state_dict("light.bad")
-
-        ds: DomainStates[LightState] = DomainStates(proxy, LightState)
+        ds = light_states_returning(make_bad_state_dict("light.bad"))
 
         with pytest.raises(UnableToConvertStateError) as exc_info:
             ds.get("light.bad")
@@ -288,10 +289,7 @@ class TestDomainStatesConversionExceptionType:
 
     def test_domain_get_returns_none_for_missing_entity(self) -> None:
         """DomainStates.get returns None for a missing entity (unchanged behavior)."""
-        proxy = MagicMock()
-        proxy.get_state.return_value = None
-
-        ds: DomainStates[LightState] = DomainStates(proxy, LightState)
+        ds = light_states_returning(None)
 
         result = ds.get("light.missing")
         assert result is None

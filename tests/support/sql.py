@@ -37,6 +37,41 @@ def sqlite_conn(db_path: Path, *, foreign_keys: bool = False) -> Generator[sqlit
         conn.close()
 
 
+def table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    """Return the column names of ``table``. ``table`` is interpolated, so pass only literals from test code."""
+    return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def insert_session_row(conn: sqlite3.Connection) -> None:
+    """Insert a running ``sessions`` row for schema tests."""
+    conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
+
+
+def insert_listener_row(conn: sqlite3.Connection) -> None:
+    """Insert a ``listeners`` row named ``my_listener``, leaving every optional column at its schema default."""
+    conn.execute(
+        "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
+        " VALUES ('app', 'my_listener', 'on_x', 'light.kitchen', 'app.py:1')"
+    )
+
+
+def insert_job_row(conn: sqlite3.Connection, **columns: str) -> None:
+    """Insert a ``scheduled_jobs`` row, ``my_job`` unless overridden.
+
+    Keyword arguments add or replace columns. Column names are interpolated, so pass only literals from test code.
+    """
+    row = {
+        "app_key": "app",
+        "job_name": "my_job",
+        "handler_method": "on_x",
+        "source_location": "app.py:1",
+        "source_tier": "app",
+        "schedule_status": "scheduled",
+    } | columns
+    placeholders = ", ".join("?" * len(row))
+    conn.execute(f"INSERT INTO scheduled_jobs ({', '.join(row)}) VALUES ({placeholders})", tuple(row.values()))
+
+
 def insert_execution_row(
     conn: "sqlite3.Connection | aiosqlite.Connection",
     *,

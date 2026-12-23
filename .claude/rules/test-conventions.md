@@ -92,6 +92,8 @@ The authoritative registry is `SHARED_FACTORIES` in `tools/check_test_factories.
 - `registration_ids_for(repo)`, `register_listener_row(repo, reg)`, `register_job_row(repo, reg)` — row ids as production allocates them
 - `drain_db_writes(database_service)` — wait until every queued `hassette.db` write has run
 
+`tests/support/sql.py` — sqlite access for migration, schema, and telemetry tests: opening a connection that closes itself, seeding rows that satisfy the schema, and reading back columns and row counts. Check it before writing raw setup SQL. For a fully migrated database file, `tests/unit/` tests take the `migrated_db_path` fixture (`tests/unit/conftest.py`).
+
 `tests/support/scheduler_dispatch_helpers.py` — dispatch scheduled jobs by hand from `AppTestHarness` tests:
 
 - `get_job_by_name(harness, name)`, `dispatch_at_fire_time(harness, job)`, `scheduler_service_for(harness)`

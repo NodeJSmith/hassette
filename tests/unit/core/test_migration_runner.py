@@ -22,31 +22,20 @@ from hassette.core.migration_runner import (
     run_migrations,
 )
 from hassette.testing.config import LATEST_MIGRATION_VERSION
-from tests.support.sql import insert_execution_row, sqlite_conn
+from tests.support.sql import (
+    insert_execution_row,
+    insert_job_row,
+    insert_listener_row,
+    insert_session_row,
+    sqlite_conn,
+    table_columns,
+)
 
 THREAD_SYNC_TIMEOUT_SECONDS = 5
 THREAD_JOIN_TIMEOUT_SECONDS = 10
 # How long an unserialized second run gets to reach its own first migration.
 OVERLAP_WINDOW_SECONDS = 0.3
-
-
-def insert_session(conn: sqlite3.Connection) -> None:
-    conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1.0, 1.0, 'running')")
-
-
-def insert_listener(conn: sqlite3.Connection) -> None:
-    conn.execute(
-        "INSERT INTO listeners (app_key, name, handler_method, topic, source_location)"
-        " VALUES ('app', 'my_listener', 'on_x', 'light.x', 'app.py:1')"
-    )
-
-
-def insert_scheduled_job(conn: sqlite3.Connection) -> None:
-    conn.execute(
-        "INSERT INTO scheduled_jobs "
-        "(app_key, job_name, handler_method, source_location, source_tier, schedule_status)"
-        " VALUES ('app', 'my_job', 'on_x', 'app.py:1', 'app', 'scheduled')"
-    )
+EXACTLY_ONE_PARENT_CHECK = r"CHECK constraint failed: \(listener_id IS NOT NULL\) \+ \(job_id IS NOT NULL\) = 1"
 
 
 def _user_version(db_path: Path) -> int:
@@ -62,8 +51,7 @@ def tables(db_path: Path) -> set[str]:
 
 def columns(db_path: Path, table: str) -> set[str]:
     with sqlite_conn(db_path) as conn:
-        cursor = conn.execute(f"PRAGMA table_info({table})")
-        return {row[1] for row in cursor.fetchall()}
+        return table_columns(conn, table)
 
 
 def test_collect_migrations_finds_sql_files(tmp_path: Path) -> None:
@@ -303,8 +291,8 @@ def test_kind_check_rejects_invalid_values(tmp_path: Path) -> None:
     run_migrations(db_path)
 
     with sqlite_conn(db_path, foreign_keys=True) as conn:
-        insert_session(conn)
-        insert_listener(conn)
+        insert_session_row(conn)
+        insert_listener_row(conn)
         conn.commit()
 
         # Valid kind values must succeed
@@ -324,8 +312,8 @@ def test_kind_check_accepts_job(tmp_path: Path) -> None:
     run_migrations(db_path)
 
     with sqlite_conn(db_path, foreign_keys=True) as conn:
-        insert_session(conn)
-        insert_scheduled_job(conn)
+        insert_session_row(conn)
+        insert_job_row(conn)
         conn.commit()
 
         insert_execution_row(conn, kind="job", job_id=1, session_id=1, execution_start_ts=1.0, duration_ms=5.0)
@@ -341,18 +329,15 @@ def test_fk_mutex_check_rejects_both_null(tmp_path: Path) -> None:
     run_migrations(db_path)
 
     with sqlite_conn(db_path, foreign_keys=True) as conn:
-        insert_session(conn)
+        insert_session_row(conn)
         conn.commit()
 
-        with pytest.raises(sqlite3.IntegrityError):
-            insert_execution_row(
-                conn,
-                kind="handler",
-                listener_id=None,
-                job_id=None,
-                session_id=1,
-                execution_start_ts=1.0,
-                duration_ms=5.0,
+        # Raw SQL because insert_execution_row fills in a listener_id when both are None.
+        with pytest.raises(sqlite3.IntegrityError, match=EXACTLY_ONE_PARENT_CHECK):
+            conn.execute(
+                "INSERT INTO executions "
+                "(kind, listener_id, job_id, session_id, execution_start_ts, duration_ms, status)"
+                " VALUES ('handler', NULL, NULL, 1, 1.0, 5.0, 'success')"
             )
 
 
@@ -362,12 +347,12 @@ def test_fk_mutex_check_rejects_both_set(tmp_path: Path) -> None:
     run_migrations(db_path)
 
     with sqlite_conn(db_path, foreign_keys=True) as conn:
-        insert_session(conn)
-        insert_listener(conn)
-        insert_scheduled_job(conn)
+        insert_session_row(conn)
+        insert_listener_row(conn)
+        insert_job_row(conn)
         conn.commit()
 
-        with pytest.raises(sqlite3.IntegrityError):
+        with pytest.raises(sqlite3.IntegrityError, match=EXACTLY_ONE_PARENT_CHECK):
             insert_execution_row(
                 conn, kind="handler", listener_id=1, job_id=1, session_id=1, execution_start_ts=1.0, duration_ms=5.0
             )

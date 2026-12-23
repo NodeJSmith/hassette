@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
 from io import StringIO
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock, Mock
 
@@ -26,6 +27,7 @@ from hassette import context
 from hassette.api.api import Api
 from hassette.clock import Clock
 from hassette.config import HassetteConfig
+from hassette.core.migration_runner import run_migrations
 from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.core.sync_executor import SyncExecutor
@@ -344,6 +346,14 @@ def wall_clock_instance() -> Iterator[None]:
     """
     with use_instance_clock(Clock()):
         yield
+
+
+@pytest.fixture
+def migrated_db_path(tmp_path: Path) -> Path:
+    """Path to a database file with every migration applied."""
+    db_path = tmp_path / "test.db"
+    run_migrations(db_path)
+    return db_path
 
 
 @pytest.fixture
