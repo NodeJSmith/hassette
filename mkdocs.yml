@@ -121,7 +121,7 @@ nav:
       - Log Level Tuning: pages/operating/log-levels.md
       - Where an App's Logs Go: pages/operating/log-identity.md
       - Upgrading: pages/operating/upgrading.md
-  - AppDaemon Migration:
+  - Migrating from AppDaemon:
       - Overview: pages/migration/index.md
       - Mental Model: pages/migration/concepts.md
       - Async Basics: pages/migration/async-basics.md

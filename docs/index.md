@@ -78,7 +78,7 @@ The [Quickstart](pages/getting-started/index.md) takes you from an empty directo
 
 Most of what you know carries over: `listen_state` becomes `self.bus.on_state_change`, `call_service` becomes `self.api.call_service`, `run_in` and `run_daily` keep their names on `self.scheduler`, and `self.args` becomes a typed `AppConfig`. What you gain: settings that are checked at startup instead of when a handler fires, a test harness that needs no mocking, and handlers that receive typed data instead of parsing payloads.
 
-Hassette and AppDaemon can run against the same Home Assistant at once, so you can port one app at a time. The [Migration Guide](pages/migration/index.md) walks through each piece, including async basics and a checklist for porting an app.
+Hassette and AppDaemon can run against the same Home Assistant at once, so you can port one app at a time. The [migration guide](pages/migration/index.md) walks through each piece, including async basics and a checklist for porting an app.
 
 ## Next Steps
 
@@ -87,7 +87,7 @@ Hassette and AppDaemon can run against the same Home Assistant at once, so you c
 - **How the pieces fit:** [Architecture](pages/core-concepts/index.md)
 - **Every setting:** [Configuration](pages/core-concepts/configuration/index.md)
 - **Common automations:** [Recipes](pages/recipes/index.md)
-- **Migrating from AppDaemon:** [Migration Guide](pages/migration/index.md)
+- **Porting your apps:** [Migrating from AppDaemon](pages/migration/index.md)
 
 ## How It's Built
 

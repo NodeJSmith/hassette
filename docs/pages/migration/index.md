@@ -1,4 +1,8 @@
-# Migration Guide
+---
+title: Migrating from AppDaemon
+---
+
+# Migrating from AppDaemon
 
 This guide covers migrating AppDaemon automations to Hassette.
 
