@@ -1,6 +1,6 @@
-"""Global scheduler jobs endpoint for the Hassette Web API.
+"""Scheduler job endpoints for the Hassette Web API.
 
-Returns all scheduled jobs across all apps, enriched with live registry data.
+Lists the scheduled jobs of every app, enriched with live registry data, and triggers one on demand.
 """
 
 from http import HTTPStatus

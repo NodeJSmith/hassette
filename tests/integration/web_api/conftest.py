@@ -14,14 +14,12 @@ from hassette.config.classes import AppManifest
 from hassette.core.app_registry import AppRegistry
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppStatusSnapshot
-from hassette.testing.config import TEST_SESSION_TTL, WEB_API_TEST_TOKEN
+from hassette.testing.config import TEST_ISO_TIMESTAMP, TEST_SESSION_TTL, WEB_API_TEST_TOKEN
 from hassette.web.app import create_fastapi_app
 from hassette.web.spa import BASE_MARKER
 from tests.support.problem_codes import checking_handler
 from tests.support.web_manifest_helpers import make_app_instance_info, make_manifest_db_row
 from tests.support.web_mocks import create_hassette_stub, create_mock_runtime_query_service
-
-_SEED_TIMESTAMP = "2024-01-01T00:00:00"
 
 DB_LOCKED_MSG = "database is locked"
 """The stand-in storage failure every DB-degradation test in this package raises."""
@@ -75,15 +73,15 @@ def mock_hassette():
                 "entity_id": "light.kitchen",
                 "state": "on",
                 "attributes": {"brightness": 255},
-                "last_changed": _SEED_TIMESTAMP,
-                "last_updated": _SEED_TIMESTAMP,
+                "last_changed": TEST_ISO_TIMESTAMP,
+                "last_updated": TEST_ISO_TIMESTAMP,
             },
             "sensor.temp": {
                 "entity_id": "sensor.temp",
                 "state": "21.5",
                 "attributes": {"unit_of_measurement": "°C"},
-                "last_changed": _SEED_TIMESTAMP,
-                "last_updated": _SEED_TIMESTAMP,
+                "last_changed": TEST_ISO_TIMESTAMP,
+                "last_updated": TEST_ISO_TIMESTAMP,
             },
         },
         old_snapshot=AppStatusSnapshot(instances=(instance,)),

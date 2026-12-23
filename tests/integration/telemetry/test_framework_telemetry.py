@@ -171,8 +171,17 @@ async def test_command_executor_job_registration_with_source_tier(framework_hass
     assert source_tier == "framework"
 
 
-async def test_queue_persistence_via_drain_and_persist(framework_hassette: MagicMock) -> None:
-    """Records queued → drain_and_persist() → persisted to executions table."""
+@pytest.mark.parametrize(
+    ("source_tier", "handler_error", "expected_status"),
+    [("app", None, "success"), ("framework", ValueError("handler error"), "error")],
+)
+async def test_queue_persistence_via_drain_and_persist(
+    framework_hassette: MagicMock, source_tier: SourceTier, handler_error: Exception | None, expected_status: str
+) -> None:
+    """Records queued → drain_and_persist() → persisted to executions table with the command's source tier.
+
+    The framework case fails its handler because successful, fast framework runs are not recorded by default.
+    """
     hassette = framework_hassette
     executor = CommandExecutor(hassette, parent=hassette)
     await executor.on_initialize()
@@ -185,10 +194,10 @@ async def test_queue_persistence_via_drain_and_persist(framework_hassette: Magic
 
     # Queue an invocation record
     listener = MagicMock()
-    listener.invoker.invoke = AsyncMock()
+    listener.invoker.invoke = AsyncMock(side_effect=handler_error)
     listener.invoker.error_handler = None
 
-    cmd = invoke_cmd_with_payload_event(listener, listener_id=listener_id)
+    cmd = invoke_cmd_with_payload_event(listener, listener_id=listener_id, source_tier=source_tier)
     await executor.execute(cmd)
 
     # Drain and persist
@@ -197,17 +206,18 @@ async def test_queue_persistence_via_drain_and_persist(framework_hassette: Magic
     # Query the unified executions table
     rows = await db_service.submit(
         db_service.db.execute(
-            "SELECT listener_id, source_tier, status FROM executions WHERE listener_id = ?",
+            "SELECT listener_id, source_tier, status, is_di_failure FROM executions WHERE listener_id = ?",
             (listener_id,),
         )
     )
     rows_list = await rows.fetchall()
 
     assert len(rows_list) > 0
-    queried_listener_id, source_tier, status = rows_list[0]
+    queried_listener_id, queried_source_tier, status, is_di_failure = rows_list[0]
     assert queried_listener_id == listener_id
-    assert source_tier == "app"
-    assert status == "success"
+    assert queried_source_tier == source_tier
+    assert status == expected_status
+    assert is_di_failure == 0
 
 
 async def test_reconciliation_excludes_framework_app_key(framework_hassette: MagicMock) -> None:

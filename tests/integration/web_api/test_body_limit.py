@@ -27,6 +27,11 @@ from hassette.testing.config import WEB_API_TEST_TOKEN
 from hassette.web.body_limit import MAX_REQUEST_BODY_BYTES, RequestBodySizeLimitMiddleware
 from tests.support.uvicorn import start_uvicorn_server, stop_uvicorn_server
 
+from .conftest import AUTH_SESSION_PATH
+
+OVERSIZED_LENGTH = MAX_REQUEST_BODY_BYTES * 2
+"""A length comfortably past the body ceiling."""
+
 # `auth_hassette`, `auth_app`, and `auth_client` come from this directory's conftest.py.
 
 
@@ -37,14 +42,14 @@ def _oversized_token() -> str:
     prove the *body* limit fires, and a value that only trips the field validator would produce a
     422 from Pydantic after the body was already buffered — the exact allocation being prevented.
     """
-    return "A" * (MAX_REQUEST_BODY_BYTES * 2)
+    return "A" * OVERSIZED_LENGTH
 
 
 class TestBodyCeilingInProcess:
     """Ceiling behavior through the ASGI transport, where the declared Content-Length is present."""
 
     async def test_oversized_body_returns_413(self, auth_client: AsyncClient) -> None:
-        response = await auth_client.post("/api/auth/session", json={"token": _oversized_token()})
+        response = await auth_client.post(AUTH_SESSION_PATH, json={"token": _oversized_token()})
 
         assert response.status_code == 413
         assert response.headers["content-type"] == "application/problem+json"
@@ -58,7 +63,7 @@ class TestBodyCeilingInProcess:
 
     async def test_413_advertises_the_ceiling(self, auth_client: AsyncClient) -> None:
         """A rejected client gets the limit back, rather than having to bisect payload sizes."""
-        response = await auth_client.post("/api/auth/session", json={"token": _oversized_token()})
+        response = await auth_client.post(AUTH_SESSION_PATH, json={"token": _oversized_token()})
 
         assert response.headers["x-max-body-bytes"] == str(MAX_REQUEST_BODY_BYTES)
 
@@ -68,21 +73,21 @@ class TestBodyCeilingInProcess:
         This is the behavioral proof that the handler never ran: had it executed, a correct token
         would have minted a session cookie.
         """
-        padded = WEB_API_TEST_TOKEN + "A" * (MAX_REQUEST_BODY_BYTES * 2)
-        response = await auth_client.post("/api/auth/session", json={"token": padded})
+        padded = WEB_API_TEST_TOKEN + "A" * OVERSIZED_LENGTH
+        response = await auth_client.post(AUTH_SESSION_PATH, json={"token": padded})
 
         assert response.status_code == 413
         assert "set-cookie" not in response.headers
 
     async def test_normal_login_below_the_limit_is_unaffected(self, auth_client: AsyncClient) -> None:
-        response = await auth_client.post("/api/auth/session", json={"token": WEB_API_TEST_TOKEN})
+        response = await auth_client.post(AUTH_SESSION_PATH, json={"token": WEB_API_TEST_TOKEN})
 
         assert response.status_code == 200
         assert "set-cookie" in response.headers
 
     async def test_wrong_token_below_the_limit_still_401s(self, auth_client: AsyncClient) -> None:
         """The ceiling must not swallow the route's own auth semantics for ordinary payloads."""
-        response = await auth_client.post("/api/auth/session", json={"token": "wrong-token"})
+        response = await auth_client.post(AUTH_SESSION_PATH, json={"token": "wrong-token"})
 
         assert response.status_code == 401
 
@@ -93,7 +98,7 @@ class TestBodyCeilingInProcess:
         """
         body = b'{"token":"' + b"A" * (MAX_REQUEST_BODY_BYTES - len(b'{"token":""}')) + b'"}'
         response = await auth_client.post(
-            "/api/auth/session",
+            AUTH_SESSION_PATH,
             content=body,
             headers={"content-type": "application/json"},
         )
@@ -103,7 +108,7 @@ class TestBodyCeilingInProcess:
     async def test_token_past_field_max_length_is_a_validation_error(self, auth_client: AsyncClient) -> None:
         """Between the field cap and the body ceiling, Pydantic answers 422 — not 413, not 401."""
         token = "A" * (MAX_SESSION_TOKEN_LENGTH + 1)
-        response = await auth_client.post("/api/auth/session", json={"token": token})
+        response = await auth_client.post(AUTH_SESSION_PATH, json={"token": token})
 
         assert response.status_code == 422
 
@@ -130,7 +135,7 @@ class TestBodyCeilingAgainstRealServer:
         previously got after reaching the handler.
         """
         async with httpx2.AsyncClient(base_url=live_server, timeout=10) as client:
-            response = await client.post("/api/auth/session", json={"token": _oversized_token()})
+            response = await client.post(AUTH_SESSION_PATH, json={"token": _oversized_token()})
 
         assert response.status_code == 413
 
@@ -152,7 +157,7 @@ class TestBodyCeilingAgainstRealServer:
 
         async with httpx2.AsyncClient(base_url=live_server, timeout=10) as client:
             response = await client.post(
-                "/api/auth/session",
+                AUTH_SESSION_PATH,
                 content=chunks(),
                 headers={"content-type": "application/json"},
             )
@@ -163,7 +168,7 @@ class TestBodyCeilingAgainstRealServer:
 
     async def test_normal_login_against_real_server_unaffected(self, live_server: str) -> None:
         async with httpx2.AsyncClient(base_url=live_server, timeout=10) as client:
-            response = await client.post("/api/auth/session", json={"token": WEB_API_TEST_TOKEN})
+            response = await client.post(AUTH_SESSION_PATH, json={"token": WEB_API_TEST_TOKEN})
 
         assert response.status_code == 200
 
