@@ -8,7 +8,7 @@ It is generated from `api.Api` by `codegen/src/hassette_codegen/sync_facade/`.
 import typing
 from collections.abc import Awaitable, Callable, Mapping
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal, overload
 
 import aiohttp
 from hassette_wire import LogLevel
@@ -271,6 +271,28 @@ class ApiSyncFacade(Resource):
         """
         return self.task_bucket.run_sync(self._api.fire_event(event_type, event_data))
 
+    @overload
+    def call_service(
+        self,
+        domain: str,
+        service: str,
+        target: Mapping[str, str | list[str]] | None = None,
+        return_response: Literal[False] | None = None,
+        *,
+        wait_for_ack: bool = False,
+        **data: Any,
+    ) -> None: ...
+    @overload
+    def call_service(
+        self,
+        domain: str,
+        service: str,
+        target: Mapping[str, str | list[str]] | None = None,
+        return_response: Literal[True] = True,
+        *,
+        wait_for_ack: bool = False,
+        **data: Any,
+    ) -> ServiceResponse: ...
     def call_service(
         self,
         domain: str,

@@ -2,6 +2,7 @@
 
 import ast
 import textwrap
+from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TypeGuard
@@ -11,6 +12,7 @@ from hassette_codegen.sync_facade.ast_utils import (
     format_return_annotation,
     format_signature_and_call,
     is_delegatable,
+    is_overload,
     is_wrappable,
     safe_parse,
 )
@@ -25,7 +27,7 @@ It is generated from `api.Api` by `codegen/src/hassette_codegen/sync_facade/`.
 import typing
 from collections.abc import Awaitable, Callable, Generator, Mapping
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal, overload
 
 import aiohttp
 from whenever import Date, PlainDateTime, ZonedDateTime
@@ -306,7 +308,7 @@ It is generated from `api.helpers.HelperClient` by `codegen/src/hassette_codegen
 
 import builtins
 import typing
-from typing import Any
+from typing import Any, Literal, overload
 
 from pydantic import BaseModel
 
@@ -405,12 +407,21 @@ def format_doc_block(func: ast.FunctionDef | ast.AsyncFunctionDef, appendix: str
     return f"\n{doc_str}\n\n"
 
 
+def gen_overload_stub(func: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    """Emit the sync ``@overload`` stub for one async ``@overload`` stub, returning the awaited type."""
+    sig, _ = format_signature_and_call(func)
+    return f"    @overload\n    def {func.name}({sig}){format_return_annotation(func)}: ...\n"
+
+
 def gen_wrapper(
     func: ast.FunctionDef | ast.AsyncFunctionDef,
     wrapped_attr: str = "_api",
-    overloaded_names: frozenset[str] | None = None,
+    overloads: Sequence[ast.FunctionDef | ast.AsyncFunctionDef] = (),
 ) -> str:
     """Emit a sync wrapper method that delegates to ``self.<wrapped_attr>`` via run_sync.
+
+    ``overloads`` are the source method's ``@overload`` stubs; they are emitted, in order, directly
+    before the wrapper, so the facade resolves return types the way the async method does.
 
     For de-asynced plain-def methods whose return annotation is ``Coroutine[Any, Any, T]``,
     the generated wrapper emits ``-> T`` (the unwrapped inner type) rather than the raw
@@ -427,11 +438,9 @@ def gen_wrapper(
     # from — see Finding 7, design/specs/112-wait-for-bus/design.md.
     doc_block = format_doc_block(func, _WAIT_FOR_SYNC_TIMEOUT_WARNING if name == _WAIT_FOR_METHOD_NAME else None)
 
-    suppress = (
-        "  # pyright: ignore[reportCallIssue, reportArgumentType]"
-        if overloaded_names and name in overloaded_names
-        else ""
-    )
+    stubs = "".join(gen_overload_stub(stub) for stub in overloads)
+    # The implementation's broad parameter types match none of the wrapped method's overloads.
+    suppress = "  # pyright: ignore[reportCallIssue, reportArgumentType]" if overloads else ""
     if name == _WAIT_FOR_METHOD_NAME:
         # Every other generated wrapper omits `timeout_seconds` and gets `run_sync`'s
         # config-default behavior. `wait_for` passes `timeout_seconds=None` ("block forever")
@@ -443,13 +452,9 @@ def gen_wrapper(
             f"            timeout_seconds=None,\n"
             f"        )"
         )
-        body = f"    def {name}({sig}){returns}:{doc_block}        return {run_sync_call}{suppress}\n"
-        return body
-    body = (
-        f"    def {name}({sig}){returns}:{doc_block}"
-        f"        return self.task_bucket.run_sync(self.{wrapped_attr}.{name}({call})){suppress}\n"
-    )
-    return body
+    else:
+        run_sync_call = f"self.task_bucket.run_sync(self.{wrapped_attr}.{name}({call}))"
+    return f"{stubs}    def {name}({sig}){returns}:{doc_block}        return {run_sync_call}{suppress}\n"
 
 
 def gen_loop_call(func: ast.FunctionDef, wrapped_attr: str) -> str:
@@ -511,11 +516,11 @@ def _generate_facade(
     A class split across mixins (``Api`` plus its mixin modules) is passed as several sources;
     their class bodies are concatenated in the order given, so the emitted method order matches
     the class's MRO order. Each public async method becomes a sync wrapper that delegates to
-    ``self.<wrapped_attr>.<method>(...)`` via ``task_bucket.run_sync``. ``header`` and
-    ``class_header`` are the hand-maintained module imports and class definition; the
-    method wrappers are appended verbatim. If a method introduces a type the header does
-    not import, the generated module fails to import — surfacing the missing import via
-    the drift gate, exactly as the ``ApiSyncFacade`` header is maintained today.
+    ``self.<wrapped_attr>.<method>(...)`` via ``task_bucket.run_sync``, preceded by the method's
+    ``@overload`` stubs, if any. ``header`` and ``class_header`` are the hand-maintained module
+    imports and class definition; the method wrappers are appended verbatim. If a method introduces
+    a type the header does not import, pyright and importing the generated module both fail; the ``--check``
+    drift gate only compares text, so it does not catch this.
 
     A public sync method whose return annotation names one of ``loop_returns`` (a registration method, such as
     one returning ``Subscription``) is run on the loop through ``task_bucket.run_callback_sync``; every other
@@ -529,20 +534,15 @@ def _generate_facade(
             raise SystemExit(f"Could not find class `{class_name}` in {source_path}")
         body.extend(target_class.body)
 
-    overloaded_names = frozenset(
-        node.name
-        for node in body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and any(
-            (isinstance(d, ast.Name) and d.id == "overload") or (isinstance(d, ast.Attribute) and d.attr == "overload")
-            for d in node.decorator_list
-        )
-    )
+    overloads: defaultdict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = defaultdict(list)
+    for node in body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and is_overload(node):
+            overloads[node.name].append(node)
 
     if loop_returns is None:
         loop_returns = frozenset()
 
-    wrappers = [gen_wrapper(node, wrapped_attr, overloaded_names) for node in body if is_wrappable(node)]
+    wrappers = [gen_wrapper(node, wrapped_attr, overloads[node.name]) for node in body if is_wrappable(node)]
     loop_calls = [gen_loop_call(node, wrapped_attr) for node in body if is_loop_affine(node, loop_returns)]
     delegates = [
         gen_delegate(node, wrapped_attr)
