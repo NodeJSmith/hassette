@@ -6,7 +6,7 @@ each event's state to StateProxy before the duration timer's re-check reads it.
 
 Holds run on the harness's frozen clock: a hold ends only when a test calls ``harness.advance_time()``,
 which returns once the handlers it fired have finished. So an event-loop stall can't end a hold early,
-no test waits in real time, and "must not fire" tests advance past the hold before asserting.
+no test waits out a hold in real time, and "must not fire" tests advance past the hold before asserting.
 """
 
 import asyncio
@@ -23,26 +23,36 @@ from .conftest import (
     PARTIAL_HOLD,
     REGISTRATION_SETTLE_DELAY,
 )
-from .helpers import make_collector, seed, send_state_change
+from .helpers import assert_kitchen_arms_no_hold, make_collector, seed, send_state_change
 
 if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
+    from hassette.bus.listeners import Subscription
+
+
+async def start_kitchen_hold(
+    bus_harness: tuple[HassetteHarness, "Hassette", "Bus"], *, name: str, once: bool = False
+) -> tuple["Subscription", list[RawStateChangeEvent]]:
+    """Register a plain ``duration=DURATION`` listener on the kitchen light and turn it on, arming the hold.
+
+    Returns the subscription and the list its handler appends each event to.
+    """
+    harness, hassette, bus = bus_harness
+    handler, received, _fired = make_collector(hassette)
+    subscription = bus.on_state_change(
+        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, once=once, name=name
+    )
+    await send_state_change(harness, "light.kitchen", "off", "on")
+    return subscription, received
 
 
 async def test_duration_fires_after_held(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
     """State held for duration → handler fires with the original triggering event."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_fires_after_held"
-    )
-
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_fires_after_held")
     await harness.advance_time(seconds=DURATION)
 
     assert len(received) == 1
@@ -52,16 +62,8 @@ async def test_duration_fires_after_held(
 
 async def test_duration_cancelled_on_state_exit(bus_harness: tuple[HassetteHarness, "Hassette", "Bus"]) -> None:
     """State changes away before duration elapses → no fire."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancelled_on_exit"
-    )
-
-    # State enters "on" — timer starts
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_cancelled_on_exit")
 
     # State leaves "on" before duration elapses
     await send_state_change(harness, "light.kitchen", "on", "off")
@@ -76,16 +78,8 @@ async def test_duration_resets_on_re_entry(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
     """State leaves and returns → timer restarts from zero, fires after second hold."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_resets_on_reentry"
-    )
-
-    # First entry — timer starts
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_resets_on_reentry")
 
     # Hold half the duration
     await harness.advance_time(seconds=NEAR_HALF_HOLD)
@@ -108,16 +102,8 @@ async def test_duration_double_check_before_fire(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
     """State reverts between timer start and fire → no fire (state re-verification)."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_double_check"
-    )
-
-    # Trigger timer start
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_double_check")
 
     # Revert the state in StateProxy directly (bypassing the event system) WITHOUT sending a
     # cancel event — simulates the state changing back without the cancellation subscription
@@ -135,28 +121,13 @@ async def test_duration_with_once_fires_exactly_once(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
     """once=True + duration: fires once; subsequent trigger does not fire."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, once=True, name="duration_once_fires_once"
-    )
-
-    # First trigger
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_once_fires_once", once=True)
     await harness.advance_time(seconds=DURATION)
 
     assert len(received) == 1
 
-    # Reset
-    await send_state_change(harness, "light.kitchen", "on", "off")
-
-    # Second trigger — the once-listener was already removed, so no new timer is
-    # armed and the handler cannot fire again.
-    await send_state_change(harness, "light.kitchen", "off", "on")
-
-    assert not harness.bus_service.waiting_timers()
+    await assert_kitchen_arms_no_hold(harness)
     assert len(received) == 1, f"once=True handler fired {len(received)} times"
 
 
@@ -188,12 +159,7 @@ async def test_duration_once_removal_on_exception(
     assert call_count == 1
     assert not harness.bus_service.waiting_timers()
 
-    # Fire again — the once-listener was already removed, so no new timer is
-    # armed and the handler cannot fire again.
-    await send_state_change(harness, "light.kitchen", "on", "off")
-    await send_state_change(harness, "light.kitchen", "off", "on")
-
-    assert not harness.bus_service.waiting_timers()
+    await assert_kitchen_arms_no_hold(harness)
     assert call_count == 1
 
 
@@ -201,15 +167,8 @@ async def test_duration_subscription_cancel_stops_timer(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
     """Cancel subscription while timer pending → no fire, no leak."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    sub = bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_cancel_stops_timer"
-    )
-
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, _bus = bus_harness
+    sub, received = await start_kitchen_hold(bus_harness, name="duration_cancel_stops_timer")
 
     # Cancel before duration elapses
     await harness.advance_time(seconds=PARTIAL_HOLD)
@@ -401,15 +360,8 @@ async def test_duration_handler_receives_original_triggering_event(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
     """Handler receives the original triggering event, not a synthetic recheck event."""
-    harness, hassette, bus = bus_harness
-
-    handler, received, _fired = make_collector(hassette)
-
-    bus.on_state_change(
-        "light.kitchen", changed_to="on", handler=handler, duration=DURATION, name="duration_original_triggering_event"
-    )
-
-    await send_state_change(harness, "light.kitchen", "off", "on")
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_original_triggering_event")
     await harness.advance_time(seconds=DURATION)
 
     assert len(received) == 1

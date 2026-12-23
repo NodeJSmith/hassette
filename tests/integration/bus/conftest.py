@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
 
-DURATION = 0.2  # 200 ms — wide enough for CI scheduling jitter
+DURATION = 0.2  # virtual seconds for debounces and holds; a few tests also use it as a real settle wait
 ASYNC_SAFETY_TIMEOUT = (
     HANG_GUARD_TIMEOUT_SECONDS  # ceiling awaiting an async completion signal (timer, immediate-fire, error handler)
 )

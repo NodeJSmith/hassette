@@ -28,7 +28,7 @@ from .conftest import (
     ELAPSED_REMAINING_HOLD_SECONDS,
     ELAPSED_REMAINING_OFFSET_SECONDS,
 )
-from .helpers import ErrorCollector, send_live_event_and_wait_drain, send_state_change
+from .helpers import ErrorCollector, assert_kitchen_arms_no_hold, send_live_event_and_wait_drain, send_state_change
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -193,9 +193,7 @@ async def test_duration_once_error_handler_and_removal(
     await wait_for(lambda: not bus.task_bucket.pending_tasks(), desc="tasks drain")
 
     # Second trigger — listener should be gone (once contract upheld despite exception)
-    await send_state_change(harness, "light.kitchen", "on", "off")
-    await send_state_change(harness, "light.kitchen", "off", "on")
-    assert not harness.bus_service.waiting_timers()  # the removed listener armed no new hold
+    await assert_kitchen_arms_no_hold(harness)
 
     assert call_count == 1, f"once=True handler fired {call_count} times despite error"
     assert len(errors.contexts) == 1

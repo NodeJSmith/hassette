@@ -9,7 +9,6 @@ import math
 import typing
 from collections.abc import Mapping
 from enum import Enum, auto
-from logging import getLogger
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from hassette_wire import ResourceStatus
@@ -43,7 +42,6 @@ if TYPE_CHECKING:
     from hassette.app.app import App
     from hassette.testing._harness import HassetteHarness
 
-LOGGER = getLogger(__name__)
 DEFAULT_SIMULATE_TIMEOUT = 2.0
 
 SimulatedEventT = TypeVar("SimulatedEventT", bound=Event[Any])
@@ -172,6 +170,7 @@ class SimulationMixin:
         *,
         timeout: float = DEFAULT_SIMULATE_TIMEOUT,
     ) -> SimulatedEventT:
+        # house-lint: ignore-next[HSL104] - user-facing docstrings repeat the drain contract in full
         """Send an arbitrary event through the bus and wait for triggered handlers.
 
         Escape hatch for event shapes the ``simulate_*`` helpers do not build, such
@@ -431,6 +430,7 @@ class SimulationMixin:
         ready_phase: str | None = None,
         timeout: float = DEFAULT_SIMULATE_TIMEOUT,
     ) -> HassetteServiceEvent:
+        # house-lint: ignore-next[HSL104] - user-facing docstrings repeat the drain contract in full
         """Create a Hassette service status event and send it through the bus.
 
         Args:
@@ -550,6 +550,7 @@ class SimulationMixin:
         self,
         timeout: float = DEFAULT_SIMULATE_TIMEOUT,
     ) -> HassetteSimpleEvent:
+        # house-lint: ignore-next[HSL104] - user-facing docstrings repeat the drain contract in full
         """Create a websocket connected event and send it through the bus.
 
         For a lighter-weight alternative that marks the service ready and records a
@@ -577,6 +578,7 @@ class SimulationMixin:
         self,
         timeout: float = DEFAULT_SIMULATE_TIMEOUT,
     ) -> HassetteSimpleEvent:
+        # house-lint: ignore-next[HSL104] - user-facing docstrings repeat the drain contract in full
         """Create a websocket disconnected event and send it through the bus.
 
         Args:
@@ -605,6 +607,7 @@ class SimulationMixin:
         needs_restart: NeedsRestartInfo | None = None,
         timeout: float = DEFAULT_SIMULATE_TIMEOUT,
     ) -> HassetteAppStateEvent:
+        # house-lint: ignore-next[HSL104] - user-facing docstrings repeat the drain contract in full
         """Create an app state changed event and send it through the bus.
 
         Always emits for the harness's own app. To test a listener that reacts to

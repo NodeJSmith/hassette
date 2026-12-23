@@ -344,10 +344,11 @@ error handlers and the app's background tasks to go quiescent without firing an
 event. It waits for a task a bus handler starts, whether through
 `self.task_bucket.spawn(...)` or plain `asyncio.create_task(...)`. A scheduled
 job or its error handler needs `self.task_bucket.spawn(...)`, because the drain
-doesn't see a task they start with `asyncio.create_task(...)`. Call `drain_task_bucket()` after
-[`advance_time()`](time-control.md) when a job or handler that fired leaves a
-background task running. Advancing waits for the jobs and handlers themselves,
-not for the tasks they leave behind.
+doesn't see a task they start with `asyncio.create_task(...)`.
+
+Call `drain_task_bucket()` after [`advance_time()`](time-control.md) when a job
+or handler that fired leaves a background task running. Advancing waits for the
+jobs and handlers themselves, not for the tasks they leave behind.
 
 ```python
 --8<-- "pages/testing/snippets/testing_drain_task_bucket.py"
@@ -363,7 +364,7 @@ waits: it never raises an app's failures (see [Failures at Exit](#failures-at-ex
 No drain waits for a `debounce=` or `duration=` handler whose delay hasn't
 passed. The harness clock is frozen, so waiting in real time never fires it
 either. Move the clock past the delay with `advance_time()`; see
-[Debounce, duration and throttle](time-control.md#debounce-duration-and-throttle).
+[Debounce, Duration and Throttle](time-control.md#debounce-duration-and-throttle).
 
 A background task that never ends, such as a `while True` loop a handler starts,
 makes every drain time out. Use `self.scheduler.run_every(...)` for recurring

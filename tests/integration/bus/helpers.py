@@ -246,6 +246,16 @@ async def send_state_change(
     await harness.bus_service.await_dispatch_idle()
 
 
+async def assert_kitchen_arms_no_hold(harness: HassetteHarness) -> None:
+    """Turn the kitchen light off and on again, and assert that no hold is waiting on any bus.
+
+    For ``once=True`` duration tests: the listener is gone after its first fire, so nothing can arm.
+    """
+    await send_state_change(harness, "light.kitchen", "on", "off")
+    await send_state_change(harness, "light.kitchen", "off", "on")
+    assert not harness.bus_service.waiting_timers()
+
+
 async def send_live_event_and_wait_drain(
     hassette: "Hassette",
     bus: "Bus",

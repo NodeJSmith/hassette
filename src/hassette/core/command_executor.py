@@ -527,25 +527,19 @@ class CommandExecutor(Service):
     def spawn_error_handler(
         self, handler: "Callable", ctx: ErrorContext, owner_bucket: TaskBucket, *, name: str
     ) -> asyncio.Task[None] | None:
-        """Run ``handler`` for a failed callback as a task in its owner's bucket, unless that owner has stopped.
+        """Run ``handler`` for a failed callback as a task named ``<name>:<handler>`` in its owner's bucket.
 
-        The task is named ``name`` plus the handler's own name.
-
-        Once the owner's task-cancel stage has finished (``TaskBucket.shutdown_stage_finished``), nothing would cancel
-        the handler, so it is skipped with a DEBUG line. The failure it would have handled is reported either way.
-
-        Returns:
-            The spawned task, or ``None`` when the owner has stopped.
+        Returns the task, or ``None`` when the owner has stopped: once its task-cancel stage has finished
+        (``TaskBucket.shutdown_stage_finished``), nothing would cancel the handler, so it is skipped with a DEBUG
+        line. The failure it would have handled is reported either way.
         """
         if owner_bucket.shutdown_stage_finished:
             owner_bucket.logger.debug("Owner of %s has stopped, so its error handler didn't run", ctx.log_label)
             return None
         # FIXME(#573): no per-listener/per-job rate-limit on error handler spawns — high-frequency
         # failures can accumulate unbounded concurrent tasks.
-        return owner_bucket.spawn(
-            self.invoke_error_handler(handler, ctx, bucket_owner(owner_bucket)),
-            name=f"{name}:{callable_short_name(handler)}",
-        )
+        coro = self.invoke_error_handler(handler, ctx, bucket_owner(owner_bucket))
+        return owner_bucket.spawn(coro, name=f"{name}:{callable_short_name(handler)}")
 
     async def invoke_error_handler(
         self,
