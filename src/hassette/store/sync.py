@@ -19,13 +19,18 @@ from typing import Any, overload
 from pydantic import JsonValue
 
 from hassette.store._helpers import (
+    DELETE_ALL_SQL,
+    DELETE_EXPIRED_SQL,
+    DELETE_KEY_SQL,
     MISSING,
-    TABLE,
+    SELECT_ENTRY_SQL,
+    UPSERT_ENTRY_SQL,
     WRITE_PRAGMAS,
     DefaultT,
     ScalarT,
     ValueT,
     decode,
+    delete_keys_sql,
     log_checkpoint_outcome,
     read_back_created,
     resolve_ttl,
@@ -65,30 +70,27 @@ class SyncStore:
         validate_key(key)
         conn = self._connect()
         try:
-            row = conn.execute(f"SELECT value, expires_at FROM {TABLE} WHERE key = ?", (key,)).fetchone()  # noqa: S608
+            row = conn.execute(SELECT_ENTRY_SQL, (key,)).fetchone()
         finally:
             conn.close()
 
         if row is None:
             return MISSING
 
-        value_blob, expires_at = row
+        blob, expires_at = row
         if expires_at is not None and expires_at < time.time():
-            self._delete_expired(key, value_blob, expires_at)
+            self._delete_expired(key, blob, expires_at)
             return MISSING
-        return decode(value_blob, key, value_type)
+        return decode(blob, key, value_type)
 
-    def _delete_expired(self, key: str, value_blob: bytes, expires_at: float | None) -> None:
+    def _delete_expired(self, key: str, blob: bytes, expires_at: float | None) -> None:
         """Delete an expired row only if it is still the exact row this reader observed.
 
         Prevents a concurrent writer's fresh value from being removed. Mirrors ``AsyncStore._delete_expired``.
         """
         conn = self._connect()
         try:
-            conn.execute(
-                f"DELETE FROM {TABLE} WHERE key = ? AND value = ? AND expires_at IS ?",  # noqa: S608
-                (key, value_blob, expires_at),
-            )
+            conn.execute(DELETE_EXPIRED_SQL, (key, blob, expires_at))
         finally:
             conn.close()
 
@@ -100,11 +102,15 @@ class SyncStore:
         expires_at = time.time() + resolved_ttl if resolved_ttl is not None else None
         conn = self._connect()
         try:
-            conn.execute(
-                f"INSERT INTO {TABLE} (key, value, expires_at) VALUES (?, ?, ?) "  # noqa: S608
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at",
-                (key, blob, expires_at),
-            )
+            conn.execute(UPSERT_ENTRY_SQL, (key, blob, expires_at))
+        finally:
+            conn.close()
+
+    def _delete(self, key: str) -> None:
+        """Delete the row at *key*, if any. Callers have already validated *key* and checked the event loop."""
+        conn = self._connect()
+        try:
+            conn.execute(DELETE_KEY_SQL, (key,))
         finally:
             conn.close()
 
@@ -165,7 +171,7 @@ class SyncStore:
         validate_key(key)
         resolved_ttl = resolve_ttl(ttl, self.default_ttl)
         if resolved_ttl == 0:
-            self.delete(key)
+            self._delete(key)
             return
         self._upsert(key, serialize(value, key), resolved_ttl)
 
@@ -173,11 +179,7 @@ class SyncStore:
         """Delete the row at *key*, if any, with a blocking SQLite write."""
         guard_not_in_event_loop("SyncStore.delete")
         validate_key(key)
-        conn = self._connect()
-        try:
-            conn.execute(f"DELETE FROM {TABLE} WHERE key = ?", (key,))  # noqa: S608
-        finally:
-            conn.close()
+        self._delete(key)
 
     @overload
     def get_or_set(
@@ -223,7 +225,7 @@ class SyncStore:
         result, blob = read_back_created(created, key, type)  # validates before anything is written
         resolved_ttl = resolve_ttl(ttl, self.default_ttl)
         if resolved_ttl == 0:  # stores nothing, as set(ttl=0) does, but still returns the result
-            self.delete(key)
+            self._delete(key)
         else:
             self._upsert(key, blob, resolved_ttl)
         return result
@@ -233,7 +235,7 @@ class SyncStore:
         guard_not_in_event_loop("SyncStore.clear")
         conn = self._connect()
         try:
-            conn.execute(f"DELETE FROM {TABLE}")  # noqa: S608
+            conn.execute(DELETE_ALL_SQL)
             conn.execute("VACUUM")  # autocommit connection, so not inside a transaction
             try:
                 row = conn.execute(CHECKPOINT_TRUNCATE_SQL).fetchone()
@@ -253,8 +255,6 @@ class SyncStore:
             validate_key(key)
         conn = self._connect()
         try:
-            placeholders = ",".join("?" for _ in keys)
-            # placeholders is a fixed count of literal "?" characters, not user input -- not an injection vector.
-            conn.execute(f"DELETE FROM {TABLE} WHERE key IN ({placeholders})", keys)  # noqa: S608
+            conn.execute(delete_keys_sql(len(keys)), keys)
         finally:
             conn.close()

@@ -13,15 +13,22 @@ from pydantic import JsonValue
 
 from hassette.exceptions import StoreRefusedError
 from hassette.store._helpers import (
+    DELETE_ALL_SQL,
+    DELETE_EXPIRED_SQL,
+    DELETE_KEY_SQL,
     MISSING,
+    READ_PRAGMAS,
     SCHEMA_DDL,
+    SELECT_ENTRY_SQL,
     SUPPORTED_SCHEMA_VERSION,
     TABLE,
+    UPSERT_ENTRY_SQL,
     WRITE_PRAGMAS,
     DefaultT,
     ScalarT,
     ValueT,
     decode,
+    delete_keys_sql,
     log_checkpoint_outcome,
     read_back_created,
     resolve_ttl,
@@ -163,28 +170,24 @@ class AsyncStore:
             await self._write.execute("BEGIN IMMEDIATE")
             created = not await table_exists(self._write, TABLE)
             if created:
-                for statement in SCHEMA_DDL:
-                    await self._write.execute(statement)
+                await self._write.execute(SCHEMA_DDL)
                 await self._write.execute(f"PRAGMA user_version = {SUPPORTED_SCHEMA_VERSION}")
             await self._write.execute("COMMIT")
 
         self._read = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         self._read.row_factory = aiosqlite.Row
-        await self._read.execute("PRAGMA query_only = ON")
-        await self._read.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        for pragma in READ_PRAGMAS:
+            await self._read.execute(pragma)
         return created
 
-    async def _delete_expired(self, key: str, value_blob: bytes, expires_at: float | None) -> None:
+    async def _delete_expired(self, key: str, blob: bytes, expires_at: float | None) -> None:
         """Delete an expired row only if it is still the exact row this reader observed.
 
         Prevents a concurrent writer's fresh value from being removed. Matching on ``expires_at`` as well as the
         bytes matters because rewriting the same value encodes to identical bytes; every ``set()`` writes a new
         ``expires_at``, so the pair identifies the row.
         """
-        await self._write_conn.execute(
-            f"DELETE FROM {TABLE} WHERE key = ? AND value = ? AND expires_at IS ?",  # noqa: S608
-            (key, value_blob, expires_at),
-        )
+        await self._write_conn.execute(DELETE_EXPIRED_SQL, (key, blob, expires_at))
 
     async def _lookup(self, key: str, value_type: Any = MISSING) -> Any:
         """Return the value at *key* via :func:`decode` (as *value_type* unless ``MISSING``), or ``MISSING`` if absent.
@@ -192,17 +195,17 @@ class AsyncStore:
         An expired row is deleted before its bytes are decoded, so an expired undecodable row never raises.
         """
         validate_key(key)
-        async with self._read_conn.execute(f"SELECT value, expires_at FROM {TABLE} WHERE key = ?", (key,)) as cursor:  # noqa: S608
+        async with self._read_conn.execute(SELECT_ENTRY_SQL, (key,)) as cursor:
             row = await cursor.fetchone()
 
         if row is None:
             return MISSING
 
-        value_blob, expires_at = row
+        blob, expires_at = row
         if expires_at is not None and expires_at < time.time():
-            await self._delete_expired(key, value_blob, expires_at)
+            await self._delete_expired(key, blob, expires_at)
             return MISSING
-        return decode(value_blob, key, value_type)
+        return decode(blob, key, value_type)
 
     async def _upsert(self, key: str, blob: bytes, resolved_ttl: int | None) -> None:
         """Insert or replace the row at *key* with already-serialized *blob*, expiring after *resolved_ttl* seconds.
@@ -210,11 +213,11 @@ class AsyncStore:
         Callers resolve the TTL first and delete instead of calling this when it resolves to 0.
         """
         expires_at = time.time() + resolved_ttl if resolved_ttl is not None else None
-        await self._write_conn.execute(
-            f"INSERT INTO {TABLE} (key, value, expires_at) VALUES (?, ?, ?) "  # noqa: S608
-            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at",
-            (key, blob, expires_at),
-        )
+        await self._write_conn.execute(UPSERT_ENTRY_SQL, (key, blob, expires_at))
+
+    async def _delete(self, key: str) -> None:
+        """Delete the row at *key*, if any. Callers have already validated *key*."""
+        await self._write_conn.execute(DELETE_KEY_SQL, (key,))
 
     @overload
     async def get(self, key: str, *, type: type[ValueT]) -> ValueT | None: ...
@@ -271,14 +274,14 @@ class AsyncStore:
         validate_key(key)
         resolved_ttl = resolve_ttl(ttl, self.default_ttl)
         if resolved_ttl == 0:
-            await self.delete(key)
+            await self._delete(key)
             return
         await self._upsert(key, serialize(value, key), resolved_ttl)
 
     async def delete(self, key: str) -> None:
         """Delete the entry at *key*, if any."""
         validate_key(key)
-        await self._write_conn.execute(f"DELETE FROM {TABLE} WHERE key = ?", (key,))  # noqa: S608
+        await self._delete(key)
 
     @overload
     async def get_or_set(
@@ -329,7 +332,7 @@ class AsyncStore:
         result, blob = read_back_created(created, key, type)  # validates before anything is written
         resolved_ttl = resolve_ttl(ttl, self.default_ttl)
         if resolved_ttl == 0:  # stores nothing, as set(ttl=0) does, but still returns the result
-            await self.delete(key)
+            await self._delete(key)
         else:
             await self._upsert(key, blob, resolved_ttl)
         return result
@@ -340,7 +343,7 @@ class AsyncStore:
         The vacuum works whatever the file's ``auto_vacuum`` mode. The WAL truncation is best-effort:
         a blocked or failed checkpoint is logged, not raised, since the entries are already gone.
         """
-        await self._write_conn.execute(f"DELETE FROM {TABLE}")  # noqa: S608
+        await self._write_conn.execute(DELETE_ALL_SQL)
         await self._write_conn.execute("VACUUM")  # needs autocommit: cannot run inside a transaction
         try:
             async with self._write_conn.execute(CHECKPOINT_TRUNCATE_SQL) as cursor:
@@ -356,9 +359,7 @@ class AsyncStore:
             return
         for key in keys:
             validate_key(key)
-        placeholders = ",".join("?" for _ in keys)
-        # placeholders is a fixed count of literal "?" characters, not user input -- not an injection vector.
-        await self._write_conn.execute(f"DELETE FROM {TABLE} WHERE key IN ({placeholders})", keys)  # noqa: S608
+        await self._write_conn.execute(delete_keys_sql(len(keys)), keys)
 
     async def close(self) -> None:
         """Close both ``aiosqlite`` connections, attempting each even if the other fails.
