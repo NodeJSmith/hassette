@@ -119,7 +119,7 @@ def test_app_list_response_from_builds_nested_instances():
     """Verify nested AppInstance objects are built correctly."""
     inst0 = make_app_instance_info(app_key="app_a", instance_name="app_a.0", status=ResourceStatus.RUNNING)
     inst1 = make_app_instance_info(app_key="app_a", instance_name="app_a.1", status=ResourceStatus.RUNNING)
-    manifest = make_manifest("app_a", status=AppStatus.RUNNING, instances=[inst0, inst1], instance_count=2)
+    manifest = make_manifest("app_a", status=AppStatus.RUNNING, instances=[inst0, inst1])
     result = list_response([manifest])
 
     assert isinstance(result, AppListResponse)
@@ -133,7 +133,7 @@ def test_app_list_response_from_builds_nested_instances():
 def test_app_list_response_from_coerces_resource_status_enum():
     """AppInstanceInfo.status (ResourceStatus enum) → string in response."""
     inst = make_app_instance_info(app_key="app_a", instance_name="app_a.0", status=ResourceStatus.RUNNING)
-    manifest = make_manifest("app_a", status=AppStatus.RUNNING, instances=[inst], instance_count=1)
+    manifest = make_manifest("app_a", status=AppStatus.RUNNING, instances=[inst])
     result = list_response([manifest])
 
     assert result.apps[0].instances[0].status == ResourceStatus.RUNNING

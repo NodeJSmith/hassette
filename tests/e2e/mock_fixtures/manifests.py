@@ -36,7 +36,6 @@ def build_manifests() -> list[AppManifestInfo]:
             display_name="My App",
             filename="my_app.py",
             status=AppStatus.RUNNING,
-            instance_count=1,
             instances=[make_app_instance_info(app_key=APP_KEY_MY_APP, owner_id="MyApp.0")],
         ),
         make_manifest(
@@ -45,7 +44,6 @@ def build_manifests() -> list[AppManifestInfo]:
             display_name="Other App",
             filename="other_app.py",
             status=AppStatus.STOPPED,
-            instance_count=0,
         ),
         make_manifest(
             app_key=APP_KEY_BROKEN_APP,
@@ -53,7 +51,6 @@ def build_manifests() -> list[AppManifestInfo]:
             display_name="Broken App",
             filename="broken_app.py",
             status=AppStatus.FAILED,
-            instance_count=1,
             instances=[
                 make_app_instance_info(
                     app_key=APP_KEY_BROKEN_APP,
@@ -73,7 +70,6 @@ def build_manifests() -> list[AppManifestInfo]:
             filename="disabled_app.py",
             enabled=False,
             status=AppStatus.DISABLED,
-            instance_count=0,
         ),
         make_manifest(
             app_key=APP_KEY_NOSOURCE_APP,
@@ -81,7 +77,6 @@ def build_manifests() -> list[AppManifestInfo]:
             display_name="No Source App",
             filename="nosource_app.py",
             status=AppStatus.RUNNING,
-            instance_count=1,
             instances=[
                 make_app_instance_info(
                     app_key=APP_KEY_NOSOURCE_APP,
@@ -96,7 +91,6 @@ def build_manifests() -> list[AppManifestInfo]:
             display_name="Multi App",
             filename="multi_app.py",
             status=AppStatus.RUNNING,
-            instance_count=3,
             instances=[
                 make_app_instance_info(
                     app_key=APP_KEY_MULTI_APP,

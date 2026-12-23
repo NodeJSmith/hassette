@@ -13,7 +13,7 @@ from hassette.config.classes import AppManifest
 from hassette.core.app_handler import AppHandler
 from hassette.core.app_registry import listed_apps, overlay_runtime_state
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
-from hassette.schemas.app_snapshots import AppFullSnapshot, tally_app_statuses
+from hassette.schemas.app_snapshots import AppFullSnapshot
 from hassette.testing import HassetteHarness
 from hassette.utils.app_utils import load_app_class_from_manifest
 from hassette.web.mappers import app_list_response_from
@@ -207,7 +207,7 @@ async def test_app_list_reports_capture_for_each_instance(handler: AppHandler) -
 
     infos = listed_apps(overlay_runtime_state([make_manifest_db_row(MULTI_KEY)], handler.registry))
     response = app_list_response_from(
-        AppFullSnapshot(manifests=tuple(infos), total=len(infos), status_counts=tally_app_statuses(infos)),
+        AppFullSnapshot(manifests=tuple(infos)),
         boot_id=STUB_BOOT_ID,
         entity_revision=0,
     )

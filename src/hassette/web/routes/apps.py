@@ -32,7 +32,7 @@ from hassette.integration.declarations import CommandDispatchResult, Integration
 from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
-from hassette.schemas.app_snapshots import AppFullSnapshot, tally_app_statuses
+from hassette.schemas.app_snapshots import AppFullSnapshot
 from hassette.web.config_view import deref_schema, mask_app_config, mask_values, resolve_app_config_cls
 from hassette.web.dependencies import HassetteDep, RuntimeDep, TelemetryDep
 from hassette.web.errors import WebApiError, problem_responses
@@ -396,8 +396,6 @@ async def get_apps(runtime: RuntimeDep, telemetry: TelemetryDep) -> AppListRespo
     full_snapshot = AppFullSnapshot(
         manifests=listing.manifests,
         only_apps=tuple(runtime.get_registry_only_apps()),
-        total=len(listing.manifests),
-        status_counts=tally_app_statuses(listing.manifests),
     )
     return app_list_response_from(full_snapshot, boot_id=listing.boot_id, entity_revision=listing.entity_revision)
 
