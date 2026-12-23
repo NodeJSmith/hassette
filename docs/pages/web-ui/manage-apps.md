@@ -39,7 +39,9 @@ Click an app's name to open the App Detail view. The detail view shows health in
 
 ![App detail overview](../../_static/web_ui_app_detail_overview.png)
 
-The strip at the top of the overview shows the instance's health over the selected time window: error rate, average handler duration, and average job duration (skipped job runs aren't included). It reads the same numbers as `hassette app health` for that instance. **Handlers** counts the handlers and jobs registered now.
+The strip at the top of the overview shows the instance's health over the selected time window: error rate, average handler duration, and average job duration (skipped job runs aren't included). It reads the same numbers as `hassette app health`. **Handlers** counts the handlers and jobs registered now.
+
+When no instance is selected in the URL (`?instance=`), the health numbers cover the whole app. They then include runs under [renamed or removed instance names](../core-concepts/apps/configuration.md#instance-names). `hassette app health --instance <name>` counts one name only.
 
 Health counts every run in the window, including runs of handlers that no longer exist, so an error can show in the error rate without a matching failing row in the handler list.
 

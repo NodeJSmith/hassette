@@ -64,14 +64,16 @@ class SummaryQueriesMixin:
         since: float | None = None,
         source_tier: QuerySourceTier = APP_SOURCE_TIER,
     ) -> AppHealthAggregates:
-        """Return a single-row aggregate of handler and job health metrics for one app instance.
+        """Return a single-row aggregate of handler and job health metrics for an app or one of its instances.
 
         Uses a single query against ``executions``. Executions of handlers and jobs removed
-        since they ran still count: health over a window reflects what ran in it.
+        since they ran still count: health over a window reflects what ran in it. With no
+        ``instance_name``, that includes runs under names since renamed or removed, for as
+        long as their rows are stored. With one, only runs stored under that name count.
 
         Args:
             app_key: The app key to filter by.
-            instance_name: The instance to filter by, or ``None`` for every instance of the app.
+            instance_name: The instance to filter by, or ``None`` for every name the app ran under.
             since: When provided, restrict counts to records with
                 ``execution_start_ts >= since`` (Unix epoch float).
             source_tier: Filter by source tier.
