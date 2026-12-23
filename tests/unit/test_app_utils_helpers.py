@@ -109,6 +109,20 @@ class TestFindUserFrame:
             assert frame is not None
             assert frame.filename == str(helper_file)
 
+    def test_logs_and_returns_none_when_frame_selection_fails(self, caplog: pytest.LogCaptureFixture):
+        app_dir = MagicMock(spec=Path)
+        app_dir.resolve.side_effect = OSError("unreadable app dir")
+
+        with pytest.raises(ValueError, match="boom") as exc_info:
+            raise ValueError("boom")
+
+        assert find_user_frame(exc_info.value, app_dir) is None
+
+        assert len(caplog.messages) == 1
+        message = caplog.messages[0]
+        assert message.startswith("Error selecting user frame: Traceback (most recent call last):\n")
+        assert message.endswith("\nOSError: unreadable app dir")
+
 
 class TestLogCompactLoadError:
     def test_logs_with_frame_info(self, tmp_path: Path, caplog: pytest.LogCaptureFixture):
