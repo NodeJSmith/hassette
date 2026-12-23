@@ -17,7 +17,6 @@ from hassette.schemas.app_snapshots import (
     AppStatusSnapshot,
     NeedsRestartInfo,
     is_failed_info,
-    tally_app_statuses,
 )
 from hassette.types.enums import BlockReason
 from hassette.utils.exception_utils import exception_message, get_traceback_string, unwrap_failure
@@ -538,8 +537,6 @@ class AppRegistry:
         return AppFullSnapshot(
             manifests=tuple(manifests),
             only_apps=tuple(sorted(self._only_apps)),
-            total=len(manifests),
-            status_counts=tally_app_statuses(manifests),
         )
 
     def build_manifest_info(self, app_key: str, manifest: "AppManifest") -> AppManifestInfo:
@@ -596,11 +593,9 @@ class AppRegistry:
             status_revision=self._status_revision,
             autostart=manifest.autostart,
             block_reason=block_reason.value if block_reason else None,
-            instance_count=len(instances),
             instances=tuple(instances),
             error_message=error_message,
             error_traceback=error_traceback,
-            needs_restart_count=count_needs_restart(instances),
         )
 
     def build_orphaned_flag_info(self, app_key: str) -> AppManifestInfo | None:
@@ -624,12 +619,10 @@ class AppRegistry:
             enabled=True,
             status=self.app_status(app_key),
             status_revision=self._status_revision,
-            instance_count=len(instances),
             instances=instances,
             error_message=first_failed.error_message if first_failed else None,
             error_traceback=first_failed.error_traceback if first_failed else None,
             in_current_config=False,
-            needs_restart_count=count_needs_restart(instances),
         )
 
     @property
@@ -756,8 +749,3 @@ def name_in_current_config(instance_name: str, manifest: "AppManifest | None") -
     ``AppManifestInfo.in_current_config`` covers a wholly orphaned app.
     """
     return manifest is None or instance_name in configured_instance_names(manifest.app_config)
-
-
-def count_needs_restart(instances: Iterable[AppInstanceInfo]) -> int:
-    """Number of instance snapshots flagged needs-restart."""
-    return sum(1 for info in instances if info.needs_restart is not None)

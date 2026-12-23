@@ -73,13 +73,9 @@ def make_full_snapshot(
     only_apps: list[str] | None = None,
 ) -> AppFullSnapshot:
     """Build an AppFullSnapshot from a list of manifests."""
-    manifests = manifests or []
-    counts = tally_statuses(manifests)
     return AppFullSnapshot(
-        manifests=tuple(manifests),
+        manifests=tuple(manifests or ()),
         only_apps=tuple(only_apps or ()),
-        total=len(manifests),
-        status_counts=counts,
     )
 
 
@@ -91,7 +87,6 @@ def make_manifest(
     enabled: bool = True,
     status: AppStatus = AppStatus.RUNNING,
     block_reason: str | None = None,
-    instance_count: int = 1,
     instances: list[AppInstanceInfo] | None = None,
     error_message: str | None = None,
     error_traceback: str | None = None,
@@ -109,7 +104,6 @@ def make_manifest(
         status=status,
         status_revision=status_revision,
         block_reason=block_reason,
-        instance_count=instance_count,
         instances=tuple(instances or ()),
         error_message=error_message,
         error_traceback=error_traceback,

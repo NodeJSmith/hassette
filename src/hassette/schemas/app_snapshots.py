@@ -6,7 +6,7 @@ removes the ``web → core`` import cycle.
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -126,24 +126,30 @@ class AppManifestInfo:
     autostart: bool = True
     description: str | None = None
     block_reason: str | None = None
-    instance_count: int = 0
-    """Number of configured instances, including ones not currently tracked (never started, or
-    independently stopped) — always ``len(instances)``."""
     instances: tuple[AppInstanceInfo, ...] = ()
-    """One entry per configured instance. An untracked instance (never started, or independently
-    stopped) is a synthetic ``ResourceStatus.STOPPED`` placeholder, not omitted."""
+    """One entry per configured instance, plus any still tracked outside the config. A configured
+    instance that isn't tracked (never started, or independently stopped) is a synthetic
+    ``ResourceStatus.STOPPED`` placeholder, not omitted."""
     error_message: str | None = None
     error_traceback: str | None = None
     in_current_config: bool = True
     """True if the app is present in the currently-loaded config; False for an app removed from it. App lists
     return a removed app only while one of its instances is flagged needs-restart; ``GET /apps/{app_key}``
     returns it until its recorded history ages out."""
-    needs_restart_count: int = 0
-    """Number of ``instances`` flagged needs-restart."""
 
     def __post_init__(self) -> None:
         # Same defensive copy as AppStatusSnapshot.__post_init__.
         object.__setattr__(self, "instances", tuple(self.instances))
+
+    @property
+    def instance_count(self) -> int:
+        """Number of ``instances``: every configured instance, plus any still tracked outside the config."""
+        return len(self.instances)
+
+    @property
+    def needs_restart_count(self) -> int:
+        """Number of ``instances`` flagged needs-restart."""
+        return sum(1 for info in self.instances if info.needs_restart is not None)
 
 
 @dataclass(frozen=True)
@@ -153,19 +159,21 @@ class AppFullSnapshot:
     manifests: tuple[AppManifestInfo, ...] = ()
     only_apps: tuple[str, ...] = ()
     """App keys in the exclusive-app filter, sorted; empty when no filter is set."""
-    total: int = 0
-    status_counts: Mapping[AppStatus, int] = field(
-        default_factory=lambda: dict.fromkeys(APP_STATUS_KEYS, 0), hash=False
-    )
-    """Manifest counts keyed by ``AppStatus``, with every member present. Read-only: stored as a
-    ``MappingProxyType`` over a defensive copy of whatever mapping was passed in. Excluded from
-    ``__hash__`` because ``MappingProxyType`` is unhashable; still compared by ``__eq__``."""
 
     def __post_init__(self) -> None:
         # Same defensive copy as AppStatusSnapshot.__post_init__.
         object.__setattr__(self, "manifests", tuple(self.manifests))
         object.__setattr__(self, "only_apps", tuple(self.only_apps))
-        object.__setattr__(self, "status_counts", MappingProxyType(dict(self.status_counts)))
+
+    @property
+    def total(self) -> int:
+        """Number of manifests."""
+        return len(self.manifests)
+
+    @property
+    def status_counts(self) -> Mapping[AppStatus, int]:
+        """Read-only manifest counts keyed by ``AppStatus``, with every member present."""
+        return MappingProxyType(tally_app_statuses(self.manifests))
 
 
 def is_failed_info(info: AppInstanceInfo) -> bool:
@@ -174,19 +182,10 @@ def is_failed_info(info: AppInstanceInfo) -> bool:
 
 
 def tally_app_statuses(manifests: Iterable[AppManifestInfo]) -> dict[AppStatus, int]:
-    """Count manifests by status.
-
-    Returns one count per ``AppStatus`` member.
-
-    Unrecognized status values are silently skipped rather than raising a ``KeyError`` — this
-    tallies manifests from both the in-memory registry (status always one of the known values)
-    and DB-sourced rows overlaid with runtime state, where a future/drifted status value should
-    degrade gracefully instead of crashing the response.
-    """
+    """Count manifests by status, with one count per ``AppStatus`` member."""
     counts: dict[AppStatus, int] = dict.fromkeys(APP_STATUS_KEYS, 0)
     for m in manifests:
-        if m.status in counts:
-            counts[m.status] += 1
+        counts[m.status] += 1
     return counts
 
 

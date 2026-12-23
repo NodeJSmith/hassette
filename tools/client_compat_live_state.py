@@ -258,7 +258,6 @@ def live_manifests() -> list[AppManifestInfo]:
             display_name="Degraded App",
             filename="degraded_app.py",
             status=AppStatus.DEGRADED,
-            instance_count=len(degraded_instances),
             instances=degraded_instances,
         ),
         make_manifest(
@@ -267,7 +266,6 @@ def live_manifests() -> list[AppManifestInfo]:
             display_name="Flagged App",
             filename="flagged_app.py",
             status=AppStatus.FAILED,
-            instance_count=1,
             instances=[
                 make_app_instance_info(
                     app_key=APP_KEY_FLAGGED_APP,
@@ -289,7 +287,6 @@ def live_manifests() -> list[AppManifestInfo]:
             filename="blocked_app.py",
             status=AppStatus.BLOCKED,
             block_reason=BlockReason.ONLY_APP,
-            instance_count=0,
         ),
         *(
             make_manifest(
@@ -298,7 +295,6 @@ def live_manifests() -> list[AppManifestInfo]:
                 display_name=name,
                 filename=f"{key}.py",
                 status=status,
-                instance_count=0,
             )
             for key, name, status in (
                 (APP_KEY_ESCAPING_APP, "EscapingApp", AppStatus.STOPPING),

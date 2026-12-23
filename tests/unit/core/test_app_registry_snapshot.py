@@ -10,12 +10,20 @@ from unittest.mock import MagicMock
 
 import pytest
 from hassette_wire import AppStatus, ResourceStatus
+from whenever import ZonedDateTime
 
 from hassette.config.classes import AppManifest
 from hassette.core.app_registry import AppRegistry
-from hassette.schemas.app_snapshots import AppFullSnapshot, AppInstanceInfo, AppManifestInfo, AppStatusSnapshot
+from hassette.schemas.app_snapshots import (
+    AppFullSnapshot,
+    AppInstanceInfo,
+    AppManifestInfo,
+    AppStatusSnapshot,
+    NeedsRestartInfo,
+)
 from hassette.types.enums import BlockReason
 from tests.support.app_registry_helpers import seed_failed, seed_running
+from tests.support.web_manifest_helpers import make_manifest
 
 from .conftest import make_app_instance, make_manifest_obj
 
@@ -97,13 +105,27 @@ class TestAppRegistryGetFullSnapshot:
         assert snap.total == 0
         assert snap.manifests == ()
 
-    def test_status_counts_is_read_only_and_detached(self) -> None:
-        """status_counts can't be mutated through the snapshot or through the dict passed in."""
-        counts = dict.fromkeys(AppStatus, 0)
-        snap = AppFullSnapshot(status_counts=counts)
-        counts[AppStatus.RUNNING] = 5
+    def test_counts_derive_from_manifests_and_instances(self) -> None:
+        """A snapshot built from its source data alone reports matching counts."""
+        flagged = AppInstanceInfo(
+            app_key="a",
+            instance_name="a",
+            class_name="A",
+            status=ResourceStatus.FAILED,
+            needs_restart=NeedsRestartInfo(reason="stuck", flagged_at=ZonedDateTime(2026, 1, 1, tz="UTC")),
+        )
+        running = AppInstanceInfo(app_key="a", instance_name="b", class_name="A", status=ResourceStatus.RUNNING)
+        manifest = make_manifest("a", status=AppStatus.DEGRADED, instances=[flagged, running])
+        snap = AppFullSnapshot(manifests=(manifest,))
 
-        assert snap.status_counts[AppStatus.RUNNING] == 0
+        assert manifest.instance_count == 2
+        assert manifest.needs_restart_count == 1
+        assert snap.total == 1
+        assert snap.status_counts == {**dict.fromkeys(AppStatus, 0), AppStatus.DEGRADED: 1}
+
+    def test_status_counts_is_read_only(self) -> None:
+        snap = AppFullSnapshot()
+
         with pytest.raises(TypeError):
             snap.status_counts[AppStatus.RUNNING] = 1  # pyright: ignore[reportIndexIssue]
 
@@ -137,7 +159,6 @@ class TestAppRegistryGetFullSnapshot:
         assert full_snap.only_apps == ()
 
     def test_full_snapshot_is_hashable(self) -> None:
-        """status_counts is a MappingProxyType, so it must be excluded from the frozen dataclass hash."""
         assert hash(AppFullSnapshot()) == hash(AppFullSnapshot())
 
     def test_running_app(self) -> None:
