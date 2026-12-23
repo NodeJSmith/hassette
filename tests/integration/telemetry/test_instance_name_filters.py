@@ -4,6 +4,7 @@ import time
 
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from tests.integration.telemetry.helpers import (
+    BASE_TS,
     DbFixture,
     insert_execution,
     insert_invocation,
@@ -11,6 +12,7 @@ from tests.integration.telemetry.helpers import (
     insert_listener,
     only_row,
     recent_activity,
+    set_job_retired_at,
     set_listener_retired_at,
 )
 
@@ -106,3 +108,30 @@ async def test_retired_listeners_leave_summaries_but_their_runs_still_count(
 
     assert row.listener_id == live
     assert health.total_invocations == 1
+
+
+async def test_app_wide_health_counts_a_renamed_instances_old_name(
+    query_service: TelemetryQueryService, db: DbFixture
+) -> None:
+    """After a rename, app-wide health covers both names in the window; one instance covers only its own name."""
+    db_svc, session_id = db
+    since = BASE_TS + 50.0
+    old_listener = await insert_listener(db_svc, instance_name="upstairs", name="motion")
+    old_job = await insert_job(db_svc, instance_name="upstairs", job_name="nightly")
+    new_listener = await insert_listener(db_svc, instance_name="bedroom", name="motion")
+    new_job = await insert_job(db_svc, instance_name="bedroom", job_name="nightly")
+    await insert_invocation(db_svc, old_listener, session_id, execution_start_ts=since - 10.0)
+    await insert_invocation(db_svc, old_listener, session_id, status="error", execution_start_ts=since + 10.0)
+    await insert_execution(db_svc, old_job, session_id, status="error", execution_start_ts=since + 10.0)
+    await set_listener_retired_at(db_svc, old_listener, since + 20.0)
+    await set_job_retired_at(db_svc, old_job, since + 20.0)
+    await insert_invocation(db_svc, new_listener, session_id, execution_start_ts=since + 30.0)
+    await insert_execution(db_svc, new_job, session_id, execution_start_ts=since + 30.0)
+
+    app_wide = await query_service.get_app_health_aggregates("test_app", None, since=since)
+    renamed = await query_service.get_app_health_aggregates("test_app", "bedroom", since=since)
+
+    assert (app_wide.total_invocations, app_wide.handler_errors) == (2, 1)
+    assert (app_wide.total_executions, app_wide.job_errors) == (2, 1)
+    assert (renamed.total_invocations, renamed.handler_errors) == (1, 0)
+    assert (renamed.total_executions, renamed.job_errors) == (1, 0)

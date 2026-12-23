@@ -100,6 +100,8 @@ Names are unique across the whole config. No two instances, under any app key an
 
 Hassette stores an instance's telemetry history (its handlers, jobs, and their runs) under its name, so reordering `config` blocks or inserting a new one leaves each instance's history with it. Renaming an instance starts a new history. Its old handlers and jobs drop out of the web UI when a live config reload applies the rename, or within one retention cycle when no reload did. Renaming it back restores them as long as retention hasn't deleted the old rows.
 
+App-wide health totals cover everything the app ran in the selected time window, under any instance name. Runs under a renamed or removed instance's old name still count until retention deletes them. Filtering by one instance counts only the runs stored under that name.
+
 !!! warning "Upgrading resets per-instance views"
     History recorded before names became the key can't be attributed to a name, so per-instance views start empty after upgrading. App-wide totals still count the older runs, and retention deletes those rows on its normal schedule.
 
