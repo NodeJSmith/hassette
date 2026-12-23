@@ -176,7 +176,7 @@ async def test_drain_timeout_message_counts_an_event_still_in_transit() -> None:
     async with AppTestHarness(Depth1App, config={"instance_name": "depth1_app"}) as harness:
         with pytest.raises(DrainTimeout, match="events in transit: 1, handler tasks running: 0"):
             await harness.simulate_state_change("sensor.test", old_value="off", new_value="on", timeout=0)
-        await harness.drain_task_bucket()  # let the handler finish before teardown
+        await harness.drain()  # let the handler finish before teardown
 
 
 class HangingHandlerApp(App[DrainTestConfig]):
@@ -204,9 +204,9 @@ async def test_drain_times_out_on_a_handler_triggered_by_an_app_task() -> None:
             match=r"handler tasks running: 1, error handlers running: .*app tasks pending: 1\)"
             r".*bus:mode_invocation:on_change",
         ):
-            await harness.drain_task_bucket(timeout=0.2)
+            await harness.drain(timeout=0.2)
         harness.app.release.set()
-        await harness.drain_task_bucket()
+        await harness.drain()
 
 
 # A secondary task's failure doesn't interrupt the drain: the harness collects it and raises it when the
@@ -278,7 +278,7 @@ async def test_drain_rejects_invalid_timeout(timeout: float) -> None:
     """Invalid drain timeouts fail immediately instead of disabling the deadline."""
     async with AppTestHarness(Depth1App, config={"instance_name": "depth1_app"}) as harness:
         with pytest.raises(ValueError, match="timeout must be finite and non-negative"):
-            await asyncio.wait_for(harness.drain_task_bucket(timeout=timeout), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+            await asyncio.wait_for(harness.drain(timeout=timeout), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 async def test_simulation_rejects_invalid_timeout_before_dispatch() -> None:
@@ -299,17 +299,17 @@ async def test_simulation_rejects_invalid_timeout_before_dispatch() -> None:
 def test_drain_uses_public_accessors_not_private_attributes() -> None:
     """Drain implementation uses only public accessors, not private fields.
 
-    Introspects the source of drain_task_bucket to confirm no direct access to
+    Introspects the source of ``drain`` to confirm no direct access to
     private BusService or TaskBucket internals. This acts as a regression guard
     against future refactoring that re-introduces private attribute access.
     """
-    source = inspect.getsource(AppTestHarness.drain_task_bucket)
+    source = inspect.getsource(AppTestHarness.drain)
     assert "dispatch_tracker" not in source, (
-        "drain_task_bucket must not reach into bus_service.dispatch_tracker; "
+        "drain must not reach into bus_service.dispatch_tracker; "
         "use bus_service.dispatch_pending_count, is_dispatch_idle or await_dispatch_idle()"
     )
     assert "task_bucket._tasks" not in source, (
-        "drain_task_bucket must not access app.task_bucket._tasks directly; use app.task_bucket.pending_tasks()"
+        "drain must not access app.task_bucket._tasks directly; use app.task_bucket.pending_tasks()"
     )
 
 

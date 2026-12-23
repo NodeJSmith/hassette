@@ -27,7 +27,7 @@ USES: dict[str, Callable[[AppTestHarness], object]] = {
     "seed_helper": lambda h: h.seed_helper(CounterRecord(id="visits", name="Visits")),
     "advance_time": lambda h: h.advance_time(seconds=1),
     "set_time": lambda h: h.set_time(Instant.from_utc(2100, 1, 1)),
-    "drain_task_bucket": lambda h: h.drain_task_bucket(),
+    "drain": lambda h: h.drain(),
     "simulate_state_change": lambda h: h.simulate_state_change("light.hall", old_value="off", new_value="on"),
     "simulate_attribute_change": lambda h: h.simulate_attribute_change("light.hall", "x", old_value=1, new_value=2),
     "simulate_call_service": lambda h: h.simulate_call_service("light", "turn_on"),

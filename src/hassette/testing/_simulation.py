@@ -1,7 +1,7 @@
 """SimulationMixin — event simulation helpers for AppTestHarness.
 
 The ``AppTestHarness`` mixin providing all ``simulate_*`` methods and the
-``drain_task_bucket`` machinery.
+``drain`` machinery.
 """
 
 import asyncio
@@ -194,14 +194,14 @@ class SimulationMixin:
         Note:
             A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
             ``advance_time`` to fire it.
-            See :meth:`drain_task_bucket` for details.
+            See :meth:`drain` for details.
         """
         self._validate_timeout(timeout)
         harness = self.require_harness()
         self.require_started_app()
 
         await harness.hassette.send_event(event)
-        await self.drain_task_bucket(timeout=timeout)
+        await self.drain(timeout=timeout)
         return event
 
     async def simulate_state_change(
@@ -452,7 +452,7 @@ class SimulationMixin:
         Note:
             A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
             ``advance_time`` to fire it.
-            See :meth:`drain_task_bucket` for details.
+            See :meth:`drain` for details.
         """
         event = HassetteServiceEvent.from_service_status(
             resource_name=resource_name,
@@ -569,7 +569,7 @@ class SimulationMixin:
         Note:
             A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
             ``advance_time`` to fire it.
-            See :meth:`drain_task_bucket` for details.
+            See :meth:`drain` for details.
         """
         event = HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED)
         return await self.simulate_event(event, timeout=timeout)
@@ -593,7 +593,7 @@ class SimulationMixin:
         Note:
             A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
             ``advance_time`` to fire it.
-            See :meth:`drain_task_bucket` for details.
+            See :meth:`drain` for details.
         """
         event = HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_WEBSOCKET_DISCONNECTED)
         return await self.simulate_event(event, timeout=timeout)
@@ -630,7 +630,7 @@ class SimulationMixin:
         Note:
             A ``debounce=`` or ``duration=`` handler is not waited for, whatever the ``timeout``: call
             ``advance_time`` to fire it.
-            See :meth:`drain_task_bucket` for details.
+            See :meth:`drain` for details.
         """
         self._validate_timeout(timeout)
         app = self.require_started_app()
@@ -712,7 +712,7 @@ class SimulationMixin:
         """
         return await self.simulate_call_service("homeassistant", "stop", timeout=timeout)
 
-    async def drain_task_bucket(self, *, timeout: float = DEFAULT_SIMULATE_TIMEOUT) -> None:
+    async def drain(self, *, timeout: float = DEFAULT_SIMULATE_TIMEOUT) -> None:
         """Wait until bus dispatch, error handlers and the app's tasks are jointly quiescent.
 
         Iterates: wait for bus dispatch and error handlers to go idle, wait for the app's pending tasks, re-check.

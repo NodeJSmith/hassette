@@ -39,7 +39,7 @@ Set `timezone=` whenever a test depends on local wall-clock times, such as `run_
 
 The clock steps through each due time on the way: it moves to the next time a job, a `debounce=` delay or a `duration=` hold is due, waits until what fires there and anything it scheduled for the same moment have finished, then takes the next step. A job that runs every minute fires 60 times when the test advances one hour, each time at its own scheduled minute. `await harness.advance_time()` with no arguments fires whatever is already due.
 
-Each step waits for scheduled jobs, for bus handlers, and for running error handlers. That includes handlers run by a fired debounce or hold, and handlers for events a job sends. A handler that fires at 5 seconds and calls `run_in(job, 2)` therefore schedules its job for 7 seconds, even inside a one-minute advance. Background tasks a job or handler leaves running aren't waited for. `await harness.drain_task_bucket()` waits for them before assertions run. It misses a task that a scheduled job or its error handler started with plain `asyncio.create_task(...)`, so those need `self.task_bucket.spawn(...)` (see [Draining Manually](harness.md#draining-manually)).
+Each step waits for scheduled jobs, for bus handlers, and for running error handlers. That includes handlers run by a fired debounce or hold, and handlers for events a job sends. A handler that fires at 5 seconds and calls `run_in(job, 2)` therefore schedules its job for 7 seconds, even inside a one-minute advance. Background tasks a job or handler leaves running aren't waited for. `await harness.drain()` waits for them before assertions run. It misses a task that a scheduled job or its error handler started with plain `asyncio.create_task(...)`, so those need `self.task_bucket.spawn(...)` (see [Draining Manually](harness.md#draining-manually)).
 
 !!! warning "Waits inside a job or handler hold the advance open"
     A job or handler that awaits real time, such as `asyncio.sleep(5)` or `bus.wait_for(..., timeout=5)`, keeps `advance_time` waiting for those 5 real seconds. A custom trigger that keeps returning times in the past makes a long advance step once per virtual second, logging a warning each time. `advance_time` has no timeout of its own. After 10 real seconds on one step, the harness logs a warning that names the jobs and handlers still running, then keeps waiting. A hung job or handler holds it until its `timeout=` cancels it, after 10 real minutes by default, and that timeout doesn't fail the test. Installing `pytest-timeout` and setting a shorter `timeout` in the pytest config turns such a hang into a failed test.
@@ -67,7 +67,7 @@ A handler registered with `debounce=` or `duration=` runs only once the clock ha
 --8<-- "pages/testing/snippets/testing_debounce_hold.py"
 ```
 
-`simulate_*` calls and `drain_task_bucket()` return while the delay is still pending, and waiting in real time never fires it. A `throttle=` window reopens the same way: a second event runs the handler only after the clock has moved past the window.
+`simulate_*` calls and `drain()` return while the delay is still pending, and waiting in real time never fires it. A `throttle=` window reopens the same way: a second event runs the handler only after the clock has moved past the window.
 
 ## Aging a State Before the App Starts
 
