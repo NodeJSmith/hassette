@@ -83,16 +83,17 @@ class LifecycleMixin(_LifecycleHostP):
     """``start()``'s own joiner task. Stays set for the entire duration of the joiner's
     ``initialize()`` call -- including the full run of ``_init_task`` once ``coordinate_initialize()``
     creates it -- and is cleared only when the joiner itself finishes (via its own done-callback)
-    or when ``_cancel_pending_start()`` cancels it explicitly. The two fields are therefore
-    both non-``None`` for most of a normal initialization, not just briefly at the start.
+    or when a ``shutdown()`` cancels it. The two fields are therefore both non-``None`` for
+    most of a normal initialization, not just briefly at the start.
 
     ``start()`` does not assign ``_init_task`` synchronously -- that only happens once the
     joiner actually runs ``coordinate_initialize()``, which can be several event-loop turns
     later. Without this field, a ``shutdown()`` called immediately after ``start()`` (before the
     joiner gets a turn) would see no active initializer and complete cleanly, only for the
     still-pending joiner to resume afterward and initialize the resource anyway -- leaving it
-    running after an explicit shutdown. ``_observe_active_initializer()`` cancels this task
-    (in addition to ``_init_task``) before a shutdown attempt proceeds.
+    running after an explicit shutdown. ``coordinate_shutdown()`` therefore cancels and clears
+    this task as it begins an attempt. A joiner found here while that attempt runs was queued after it
+    began and waits for its outcome.
     """
 
     _shutdown_task: asyncio.Task | None = None
