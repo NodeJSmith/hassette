@@ -126,9 +126,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
     _subscription_ids: set[int]
     """Set of active subscription IDs."""
 
-    _connect_lock: asyncio.Lock
-    """Lock to prevent concurrent connection attempts."""
-
     _send_ready_event: asyncio.Event
     """Send gate: auth succeeded and the recv loop is running.
 
@@ -170,7 +167,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         self._seq = count(1)
         self._recv_task = None
         self._subscription_ids = set()
-        self._connect_lock = asyncio.Lock()
         self._send_ready_event = asyncio.Event()
         self._connected_event = asyncio.Event()
         self._core_started_event = asyncio.Event()
@@ -329,31 +325,30 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         parks the loop instead. Only the exceptions in ``PROPAGATED_EXCEPTIONS`` (and
         cancellation, at shutdown) escape.
         """
-        async with self._connect_lock:
-            timeout = ClientTimeout(
-                connect=self.hassette.config.websocket.connection_timeout_seconds, total=TOTAL_TIMEOUT_SECONDS
-            )
+        timeout = ClientTimeout(
+            connect=self.hassette.config.websocket.connection_timeout_seconds, total=TOTAL_TIMEOUT_SECONDS
+        )
 
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                self._policy = ReconnectPolicy()
-                self._outage_log = OutageLog(self.logger, self.url)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            self._policy = ReconnectPolicy()
+            self._outage_log = OutageLog(self.logger, self.url)
 
-                while True:
-                    # Some failures leave the socket open. If it then drops while they are handled, the state is
-                    # DISCONNECTED here.
-                    self.set_connection_state(ConnectionState.CONNECTING)
-                    try:
-                        await self.run_connection(session)
-                        return  # run_connection always raises; only a test stub returns
-                    except PROPAGATED_EXCEPTIONS:
-                        raise
-                    except Exception as exc:
-                        plan = await self.handle_connection_failure(exc)
+            while True:
+                # Some failures leave the socket open. If it then drops while they are handled, the state is
+                # DISCONNECTED here.
+                self.set_connection_state(ConnectionState.CONNECTING)
+                try:
+                    await self.run_connection(session)
+                    return  # run_connection always raises; only a test stub returns
+                except PROPAGATED_EXCEPTIONS:
+                    raise
+                except Exception as exc:
+                    plan = await self.handle_connection_failure(exc)
 
-                    if plan.delay is None:  # Disposition.PARK, the only plan without a delay
-                        await self.park(plan.cause)
-                        return  # unreachable: park() only ends by cancellation at shutdown
-                    await asyncio.sleep(plan.delay)
+                if plan.delay is None:  # Disposition.PARK, the only plan without a delay
+                    await self.park(plan.cause)
+                    return  # unreachable: park() only ends by cancellation at shutdown
+                await asyncio.sleep(plan.delay)
 
     async def run_connection(self, session: aiohttp.ClientSession) -> None:
         """Run one connection from handshake to drop; always raises whatever ended it."""

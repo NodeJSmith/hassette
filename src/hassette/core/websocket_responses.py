@@ -1,7 +1,6 @@
 """Correlates outgoing WebSocket requests with their result replies.
 
-Extracted from :mod:`hassette.core.websocket_service` to keep that file within the size
-guideline. Owns one table of sent requests per connection. An entry is awaited while a caller
+Owns one table of sent requests per connection. An entry is awaited while a caller
 waits on its future. It becomes a background entry when nobody waits on it: a fire-and-forget
 write from registration, or a non-retried write whose caller stopped waiting (timeout or
 cancellation). A background entry stays until its reply, the connection's end, or eviction.
@@ -149,12 +148,11 @@ class PendingResponses:
         self.background_count += 1
         while self.background_count > BACKGROUND_ENTRY_CAP:
             # Awaited entries are the only ones skipped, and they number at most the callers waiting right now.
-            msg_id = next(i for i, e in self.entries.items() if not e.awaited)
-            entry = self.pop_entry(msg_id)
+            msg_id, entry = next((i, e) for i, e in self.entries.items() if not e.awaited)
+            self.pop_entry(msg_id)
             self.counters.increment(PipelineCounter.API_WRITE_TRACKING_EVICTED)
             self.warn_eviction()
-            if entry is not None and entry.on_resolve is not None:
-                self.run_callback(entry, "unresolved")
+            self.run_callback(entry, "unresolved")
 
     def warn_eviction(self) -> None:
         """Log one WARNING per eviction episode, paced by its own ``WarnPacer``."""

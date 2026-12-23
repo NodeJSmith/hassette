@@ -1,8 +1,7 @@
 """Message send, receive, and inbound dispatch for :class:`~hassette.core.websocket_service.WebsocketService`.
 
-Extracted from :mod:`hassette.core.websocket_service` to keep that file within the size
-guideline. The mixin owns no connection state: it reads the socket, send gate, and
-pending-responses table its host provides, and never transitions ``ConnectionState``.
+The mixin owns no connection state: it reads the socket, send gate, and pending-responses
+table its host provides, and never transitions ``ConnectionState``.
 """
 
 import asyncio
@@ -343,7 +342,7 @@ class WebsocketMessageIOMixin:
             self.logger.warning("Received unexpected binary message (%d bytes)", len(raw))
             return
 
-        close_code = getattr(self._ws, "close_code", None)
+        close_code = self._ws.close_code
         if (message := CLOSE_MSG_TYPE_MESSAGES.get(msg_type)) is not None:
             raise WebsocketClosedError(f"{message} ({msg_type!r})", close_code=close_code)
 
