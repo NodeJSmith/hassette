@@ -7,7 +7,7 @@ layer in the package DAG so that models/states can be imported without pulling i
 BaseState.__init_subclass__ writes this catalog; StateRegistry (conversion layer) reads it.
 """
 
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -53,6 +53,14 @@ def resolve(*, domain: Hashable | None = None) -> type["BaseState"] | None:
         The registered state class, or None if no match is found.
     """
     return _STATE_CATALOG.get(StateKey(domain=domain))
+
+
+def iter_catalog() -> Iterator[tuple[StateKey, type["BaseState"]]]:
+    """Return a live iterator over the catalog's ``(key, state class)`` pairs.
+
+    Registering a new key while iterating raises ``RuntimeError``; use ``snapshot_catalog`` for a copy.
+    """
+    return iter(_STATE_CATALOG.items())
 
 
 def snapshot_catalog() -> dict[StateKey, type["BaseState"]]:

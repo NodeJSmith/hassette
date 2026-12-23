@@ -8,9 +8,17 @@ from typing import Literal
 
 import pytest
 
+from hassette.conversion import STATE_REGISTRY
 from hassette.exceptions import DomainRequiredError
 from hassette.models.states.base import BaseState, BoolBaseState
-from hassette.models.states.catalog import _STATE_CATALOG, StateKey, register_state_converter, resolve
+from hassette.models.states.catalog import (
+    _STATE_CATALOG,
+    StateKey,
+    iter_catalog,
+    register_state_converter,
+    resolve,
+    snapshot_catalog,
+)
 from hassette.models.states.sensor import SensorState
 from hassette.models.states.sensor_shapes import (
     DateSensorState,
@@ -82,3 +90,24 @@ class TestSensorShapeClassesDoNotRegister:
         assert DateSensorState is not None
 
         assert resolve(domain="sensor") is SensorState
+
+
+class TestCatalogReads:
+    def test_iter_catalog_yields_every_entry(self) -> None:
+        assert dict(iter_catalog()) == snapshot_catalog()
+
+    def test_state_registry_reads_match_catalog(self) -> None:
+        """Every StateRegistry read method reflects the catalog, including a class registered later."""
+
+        class ReadMethodsState(BaseState):
+            domain: Literal["test_read_methods"]  # pyright: ignore[reportIncompatibleVariableOverride]
+
+        catalog = snapshot_catalog()
+        assert catalog[StateKey(domain="test_read_methods")] is ReadMethodsState
+
+        assert list(STATE_REGISTRY) == list(catalog.items())
+        assert dict(STATE_REGISTRY.items()) == catalog
+        assert list(STATE_REGISTRY.keys()) == list(catalog)
+        assert list(STATE_REGISTRY.values()) == list(catalog.values())
+        assert ReadMethodsState in STATE_REGISTRY
+        assert BaseState not in STATE_REGISTRY

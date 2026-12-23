@@ -76,7 +76,7 @@ def all_models():
 
 def test_all_domains_registered(running_harness: "HassetteHarness", all_models: dict[str, type[states.BaseState]]):
     """Test that all state models are registered in the state registry."""
-    registered_domains = [str(x.domain) for x in STATE_REGISTRY.registry]
+    registered_domains = [str(key.domain) for key, _ in STATE_REGISTRY.items()]
     missing_domains: list[str] = []
 
     for model_cls in _iter_included_models(all_models):
@@ -100,7 +100,7 @@ def test_all_domains_registered(running_harness: "HassetteHarness", all_models: 
 
 def test_all_classes_in_registry(all_models: dict[str, type[states.BaseState]]):
     """Test that all state models are included in the state registry."""
-    registered_classes = list(STATE_REGISTRY.registry.values())
+    registered_classes = list(STATE_REGISTRY.values())
 
     missing_classes = [
         model_cls.__name__ for model_cls in _iter_included_models(all_models) if model_cls not in registered_classes
