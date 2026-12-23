@@ -1,6 +1,6 @@
 """Structlog event-dict processors for Hassette's log pipeline, the console renderer, and record readers.
 
-``enable_basic_logging`` in ``hassette.logging_`` chains these. The ``console`` and ``compact`` formats print
+``enable_basic_logging`` in ``hassette.logging_setup`` chains these. The ``console`` and ``compact`` formats print
 one identity column before the message and no key=value tail; JSON output and the DB keep every field.
 """
 

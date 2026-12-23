@@ -9,9 +9,12 @@ test_logging_persistence.py (LogPersistenceHandler batching/flush).
 import inspect
 import logging
 import re
+import sys
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from io import StringIO
+from types import SimpleNamespace
 from typing import Literal
 from unittest.mock import MagicMock
 
@@ -19,14 +22,15 @@ import pytest
 import structlog
 
 import hassette.logging_ as logging_module
+import hassette.logging_setup as logging_setup_module
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.context import CURRENT_EXECUTION_ID
 from hassette.logging_ import (
     LogIdentity,
-    enable_basic_logging,
     set_logger_identity,
 )
 from hassette.logging_processors import console_identity, identity_label
+from hassette.logging_setup import enable_basic_logging
 from tests.support.helpers import last_json_record
 from tests.unit.conftest import LoggingPipelineFixture
 
@@ -38,7 +42,7 @@ SHORT_EXECUTION_ID = "@41c09e7b"
 
 # Fixture-only logger names used across TestExtraLoggers and TestExtraLoggerReconfiguration.
 # Not real loggers anything else in the codebase writes to, but enable_basic_logging()'s
-# snapshot/restore tracking (see logging_._extra_logger_snapshots) is process-global state —
+# snapshot/restore tracking (see logging_setup._extra_logger_snapshots) is process-global state —
 # reset it and the loggers themselves after every test in this module so one test's
 # extra_loggers config can never leak into another's assertions.
 _TEST_EXTRA_LOGGER_NAMES = ("my_app.notify", "my_app.otf", "my_app.laundry")
@@ -54,8 +58,8 @@ def _reset_extra_logger_state():
     """
     yield
     for name in _TEST_EXTRA_LOGGER_NAMES:
-        logging_module._extra_logger_snapshots.pop(name, None)
-        logging_module._adopted_extra_loggers.discard(name)
+        logging_setup_module._extra_logger_snapshots.pop(name, None)
+        logging_setup_module._adopted_extra_loggers.discard(name)
         logger = logging.getLogger(name)
         logger.setLevel(logging.NOTSET)
         logger.propagate = True
@@ -318,6 +322,27 @@ class TestNoisyLibrarySuppression:
         assert logging.getLogger("httpx2").level == logging.WARNING
 
 
+class TestUncaughtExceptionHooks:
+    """enable_basic_logging() replaces the interpreter's excepthooks so uncaught exceptions are logged."""
+
+    def test_uncaught_exceptions_are_logged(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        # Recorded so the process-global hooks are put back after the test.
+        monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+        monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+        enable_basic_logging("INFO", log_format="console", stream=StringIO())
+        error = ValueError("boom")
+
+        sys.excepthook(ValueError, error, None)
+        threading.excepthook(SimpleNamespace(exc_type=ValueError, exc_value=error, exc_traceback=None, thread=None))  # pyright: ignore[reportArgumentType]
+
+        assert [(r.getMessage(), r.exc_info[1] if r.exc_info else None) for r in caplog.records] == [
+            ("Uncaught exception", error),
+            ("Uncaught thread exception", error),
+        ]
+
+
 class TestCapturedWarningsRoutedToPipeline:
     """logging.captureWarnings(True) sends records to a 'py.warnings' logger — enable_basic_logging
     must wire that logger to the same handler as 'hassette', or captured warnings (e.g.
@@ -500,6 +525,17 @@ class TestExtraLoggers:
         """A noisy-suppressed name not opted into extra_loggers keeps its WARNING default."""
         stream = StringIO()
         enable_basic_logging("DEBUG", log_format="console", stream=stream)
+        assert logging.getLogger("requests").level == logging.WARNING
+
+    def test_dropped_noisy_name_is_suppressed_again(self) -> None:
+        """Dropping a noisy-suppressed name restores it first and suppresses it after, so the
+        restored level never outlasts the call.
+        """
+        logging.getLogger("requests").setLevel(logging.DEBUG)
+
+        enable_basic_logging("DEBUG", log_format="console", stream=StringIO(), extra_loggers=("requests",))
+        enable_basic_logging("DEBUG", log_format="console", stream=StringIO())
+
         assert logging.getLogger("requests").level == logging.WARNING
 
     def test_adopting_a_disabled_logger_re_enables_it(self) -> None:

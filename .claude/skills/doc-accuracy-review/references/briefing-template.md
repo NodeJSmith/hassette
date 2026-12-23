@@ -51,7 +51,7 @@ The inverse trap is the plausible-but-wrong finding: flagging a claim as WRONG b
 | `cli/*` | `src/hassette/cli/` |
 | `web-ui/*` | `src/hassette/web/` |
 | `testing/*` | `src/hassette/testing/` |
-| `operating/*` | `src/hassette/logging_.py`, `src/hassette/core/` |
+| `operating/*` | `src/hassette/logging_.py`, `src/hassette/logging_setup.py`, `src/hassette/core/` |
 | `getting-started/*`, `recipes/*`, `migration/*`, `troubleshooting` | Cross-cutting — grep `src/hassette/` for the symbols the page mentions |
 
 Cross-cutting locations regardless of section:
