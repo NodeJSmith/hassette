@@ -9,7 +9,7 @@ paths:
 
 - `db_hassette` — override of `integration/conftest.py::db_hassette` with `web_api={"run": True}` so telemetry endpoints are reachable
 - `db` — initialized `DatabaseService` + seeded session row, from `tests/integration/conftest.py`
-- `query_service` — `TelemetryQueryService` wired to `db_hassette.database_service` (built by `make_query_service`)
+- `query_service` — `TelemetryQueryService` wired to `db_hassette.database_service` (built by `make_query_service` in `tests/support/factories.py`; use that directly over a database you opened yourself)
 
 ## Shared helpers
 
@@ -19,8 +19,7 @@ Everything else lives in this directory's `helpers.py`. Check it before writing 
 
 - `DbFixture` — the `db` fixture's type, `tuple[DatabaseService, int]`. Annotate `db:` parameters with this, not the raw tuple.
 - `open_db_with_session(hassette)` / `running_command_executor(hassette)` — DB + seeded session, and an initialized `CommandExecutor` as an async context manager. Both are for fixtures that need their own instance instead of the shared `db` fixture.
-- `make_query_service(hassette)` — a `TelemetryQueryService` over a database the caller already opened, for tests that can't use the `query_service` fixture.
-- `insert_listener` / `insert_job` / `insert_invocation` / `insert_execution` — single-row inserts.
+- `insert_listener` / `insert_job` / `insert_invocation` / `insert_failure` (an errored invocation) / `insert_execution` — single-row inserts.
 - `insert_listener_and_job` / `insert_tiered_listeners` / `insert_app_listener_pair` — the three multi-row setups the UNION and tier-scoping tests share.
 - `only_row(query)` — await a query and return its one row, asserting there is exactly one.
 - `recent_activity(query_service, ...)` — `get_app_recent_activity()` with defaults for the four arguments a given test usually doesn't vary.

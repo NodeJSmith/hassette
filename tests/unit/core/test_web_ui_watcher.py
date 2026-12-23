@@ -6,6 +6,7 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from watchfiles import Change
 
 from hassette.core.web_ui_watcher import _WATCH_DIRS, _WEB_DIR, WebUiWatcherService, _change_kind
 from tests.support.factories import make_bypassed_service
@@ -88,10 +89,13 @@ async def test_serve_returns_early_when_no_watch_dirs(watcher: WebUiWatcherServi
 
 
 async def serve_one_batch(watcher: WebUiWatcherService, *relative_paths: str) -> list[dict[str, Any]]:
-    """Run ``serve()`` over one batch of changed files under the web package; return the messages broadcast."""
+    """Run ``serve()`` with hot reload on over one batch of files changed under the web package.
 
-    async def fake_awatch(*_args: object, **_kwargs: object) -> AsyncIterator[set[tuple[int, str]]]:
-        yield {(2, str(_WEB_DIR / path)) for path in relative_paths}
+    Returns the messages broadcast to clients.
+    """
+
+    async def fake_awatch(*_args: object, **_kwargs: object) -> AsyncIterator[set[tuple[Change, str]]]:
+        yield {(Change.modified, str(_WEB_DIR / path)) for path in relative_paths}
 
     watcher.hassette.config.web_api.ui_hot_reload = True
     with patch("hassette.core.web_ui_watcher.awatch", side_effect=fake_awatch):

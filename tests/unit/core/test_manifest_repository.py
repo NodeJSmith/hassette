@@ -12,6 +12,7 @@ import aiosqlite
 from hassette.core.telemetry.insert_params import manifest_insert_params
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.core.telemetry.repository import TelemetryRepository
+from tests.support.factories import make_query_service
 from tests.support.helpers import create_app_manifest
 
 
@@ -22,19 +23,11 @@ async def _table_columns(db: aiosqlite.Connection, table: str) -> set[str]:
 
 
 def _make_manifest_query_service(telemetry_db: aiosqlite.Connection) -> TelemetryQueryService:
-    """Build a TelemetryQueryService with its read connection pointed at telemetry_db.
-
-    Bypasses Resource.__init__ (matches the make_bus_service/make_scheduler_service
-    bypass pattern in this directory's conftest.py) since exercising the query methods
-    doesn't need the full Resource lifecycle -- only self.hassette.database_service.read_db
-    and self.hassette.config.database.read_timeout_seconds are read by execute().
-    """
-    query_service = TelemetryQueryService.__new__(TelemetryQueryService)
+    """Build a TelemetryQueryService with its read connection pointed at telemetry_db."""
     stub = MagicMock()
     stub.config.database.read_timeout_seconds = 5.0
     stub.database_service.read_db = telemetry_db
-    query_service.hassette = stub
-    return query_service
+    return make_query_service(stub)
 
 
 def test_manifest_insert_params_produces_correct_dict(tmp_path: Path) -> None:

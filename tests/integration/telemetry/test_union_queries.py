@@ -8,7 +8,6 @@ Covers ``get_app_recent_activity``, ``get_per_app_activity_buckets``, and
 import pytest
 from hassette_wire import ActivityFeedEntry
 
-from hassette.core.database_service import DatabaseService
 from hassette.core.telemetry.query_service import TelemetryQueryService
 
 from .helpers import (
@@ -16,6 +15,7 @@ from .helpers import (
     DbFixture,
     insert_app_listener_pair,
     insert_execution,
+    insert_failure,
     insert_invocation,
     insert_job,
     insert_listener,
@@ -331,28 +331,6 @@ class TestGetPerAppActivityBuckets:
         )
 
         assert result["test_app"] == [(1, 0)]
-
-
-async def insert_failure(
-    db_svc: DatabaseService,
-    listener_id: int,
-    session_id: int,
-    at: float,
-    error_type: str,
-    error_message: str,
-    source_tier: str = "app",
-) -> None:
-    """Insert a failed handler run that started at ``at``."""
-    await insert_invocation(
-        db_svc,
-        listener_id,
-        session_id,
-        status="error",
-        execution_start_ts=at,
-        error_type=error_type,
-        error_message=error_message,
-        source_tier=source_tier,
-    )
 
 
 class TestGetPerAppLastErrors:

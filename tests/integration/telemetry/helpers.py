@@ -1,11 +1,9 @@
 """Insert helpers for telemetry integration tests."""
 
-import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, TypeVar
-from unittest.mock import MagicMock
 
 import aiosqlite
 import pytest
@@ -15,7 +13,7 @@ from hassette.core.command_executor import CommandExecutor
 from hassette.core.database_service import DatabaseService
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.testing.config import DEFAULT_TEST_INSTANCE_NAME
-from tests.support.factories import TEST_SOURCE_LOCATION, make_bypassed_service
+from tests.support.factories import TEST_SOURCE_LOCATION
 
 BASE_TS = 1_000_000.0
 
@@ -63,16 +61,6 @@ async def running_command_executor(hassette: Any) -> AsyncIterator[CommandExecut
         yield exc
     finally:
         await exc.on_shutdown()
-
-
-def make_query_service(hassette: MagicMock) -> TelemetryQueryService:
-    """A ``TelemetryQueryService`` that reads ``hassette.database_service``, which the caller has already opened.
-
-    Built without ``__init__``, so ``_snapshot_lock`` is set here; keep it in step with the real constructor.
-    """
-    service = make_bypassed_service(TelemetryQueryService, hassette)
-    service._snapshot_lock = asyncio.Lock()
-    return service
 
 
 async def only_row(query: Awaitable[Sequence[RowT]]) -> RowT:
@@ -176,6 +164,28 @@ async def insert_invocation(
         ),
     )
     return await commit_returning_id(db_svc, cursor)
+
+
+async def insert_failure(
+    db_svc: DatabaseService,
+    listener_id: int,
+    session_id: int,
+    at: float,
+    error_type: str,
+    error_message: str,
+    source_tier: str = "app",
+) -> None:
+    """Insert a failed handler run that started at ``at``."""
+    await insert_invocation(
+        db_svc,
+        listener_id,
+        session_id,
+        status="error",
+        execution_start_ts=at,
+        error_type=error_type,
+        error_message=error_message,
+        source_tier=source_tier,
+    )
 
 
 async def set_listener_removed_at(db_svc: DatabaseService, listener_id: int, removed_at: float) -> None:

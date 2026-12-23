@@ -24,6 +24,7 @@ from hassette.core.registration import ListenerRegistration, ScheduledJobRegistr
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor import SyncExecutor
+from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.events.base import AnyEvent, Event, HassContext, HassettePayload, HassPayload
 from hassette.logging_ import (
     LogIdentity,  # pyright: ignore[reportPrivateUsage]
@@ -601,6 +602,17 @@ def make_bypassed_service(cls: type[ResourceT], hassette: Any) -> ResourceT:
     svc.ready_event = asyncio.Event()
     svc._ready_reason = None
     return svc
+
+
+def make_query_service(hassette: Any) -> TelemetryQueryService:
+    """A ``TelemetryQueryService`` that reads through ``hassette.database_service``, which the caller sets up.
+
+    Skips ``__init__``, whose ``Resource`` setup these query tests have no use for, so ``_snapshot_lock`` is
+    set here; keep it in step with the real constructor.
+    """
+    service = make_bypassed_service(TelemetryQueryService, hassette)
+    service._snapshot_lock = asyncio.Lock()
+    return service
 
 
 def make_bare_app(

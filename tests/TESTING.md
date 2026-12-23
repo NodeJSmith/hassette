@@ -262,9 +262,8 @@ Arranges a `Resource`/`Service` whose declared `depends_on` types are satisfied:
 class in `dep_classes`, replaces `hassette.children` with them so `_auto_wait_dependencies()` can
 find them, then builds the dependent. Returns `(dependent, deps)`.
 
-Takes an already-built hassette stub rather than making one, so each test module keeps its own
-`build_hassette()` flags (`wait_for_ready_return`, `shutdown_set`) instead of gaining a third
-parallel stub factory.
+Takes an already-built hassette stub rather than making one, so the caller decides what the
+readiness wait returns, usually starting from `make_mock_hassette(sealed=False)`.
 
 ```python
 resource, (dep_a,) = wire_dependent_resource(hassette, _ResourceWithDepA, _SimpleDepA)

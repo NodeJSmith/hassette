@@ -59,7 +59,7 @@ from tests.support.registration_rows import drain_db_writes
 from .helpers import DbFixture, fetch_blocking_events, open_db_with_session, running_command_executor
 
 
-async def sleep_on_worker(pool: ThreadPoolExecutor, duration: float, *, loop_thread_id: int) -> None:
+async def sleep_off_loop_thread(pool: ThreadPoolExecutor, duration: float, *, loop_thread_id: int) -> None:
     """Run ``time.sleep(duration)`` on ``pool`` and assert it really ran off the loop thread.
 
     Without that check, a "zero detections" assertion could pass for the wrong reason.
@@ -190,7 +190,7 @@ class TestExecutorOffloadProducesNoBlocking:
 
                 # Dispatch a blocking sleep onto a WORKER thread (mimics make_async_adapter).
                 with ThreadPoolExecutor(max_workers=1) as pool:
-                    await sleep_on_worker(pool, 0.05, loop_thread_id=loop_thread_id)
+                    await sleep_off_loop_thread(pool, 0.05, loop_thread_id=loop_thread_id)
 
                 # Drain so any (unexpected) record_blocking_event tasks would have persisted.
                 await drain_db_writes(db_svc)
@@ -268,7 +268,7 @@ class TestExecutorOffloadProducesNoBlocking:
                     )
                     try:
                         # The loop is free the whole time the worker sleeps.
-                        await sleep_on_worker(pool, 0.2, loop_thread_id=loop_thread_id)
+                        await sleep_off_loop_thread(pool, 0.2, loop_thread_id=loop_thread_id)
 
                         # Give the watchdog multiple poll cycles to notice if it wrongly flags.
                         await asyncio.sleep(0.3)

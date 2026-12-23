@@ -14,6 +14,7 @@ import pytest
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.utils.aiosqlite_utils import connect_daemon
+from tests.support.factories import make_query_service
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
@@ -21,7 +22,7 @@ from tests.support.helpers import (
 )
 from tests.support.mock_hassette import make_mock_hassette
 
-from .helpers import DbFixture, make_query_service, open_db_with_session
+from .helpers import DbFixture, open_db_with_session
 
 SHORT_READ_TIMEOUT_SECONDS = 0.1
 """Short read timeout for testing query-level timeout behavior."""
