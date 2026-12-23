@@ -109,9 +109,23 @@ class TestFindUserFrame:
             assert frame is not None
             assert frame.filename == str(helper_file)
 
+    def test_logs_and_returns_none_when_frame_selection_fails(self, caplog: pytest.LogCaptureFixture):
+        app_dir = MagicMock(spec=Path)
+        app_dir.resolve.side_effect = OSError("unreadable app dir")
+
+        with pytest.raises(ValueError, match="boom") as exc_info:
+            raise ValueError("boom")
+
+        assert find_user_frame(exc_info.value, app_dir) is None
+
+        assert len(caplog.messages) == 1
+        message = caplog.messages[0]
+        assert message.startswith("Error selecting user frame: Traceback (most recent call last):\n")
+        assert message.endswith("\nOSError: unreadable app dir")
+
 
 class TestLogCompactLoadError:
-    def test_logs_with_frame_info(self, tmp_path: Path):
+    def test_logs_with_frame_info(self, tmp_path: Path, caplog: pytest.LogCaptureFixture):
         app_file = tmp_path / "broken_app.py"
         app_file.write_text("raise ImportError('missing module')")
 
@@ -124,13 +138,17 @@ class TestLogCompactLoadError:
         except ImportError as exc:
             log_compact_load_error(manifest, exc)
 
-    def test_logs_without_frame_info(self):
+        assert caplog.messages == [f"Failed to load app 'broken_app':\n\tImportError: missing module (at {app_file}:1)"]
+
+    def test_logs_without_frame_info(self, caplog: pytest.LogCaptureFixture):
         manifest = MagicMock()
         manifest.display_name = "no_traceback_app"
         manifest.app_dir = Path("/nonexistent")
 
         exc = ImportError("missing module")
         log_compact_load_error(manifest, exc)
+
+        assert caplog.messages == ["Failed to load app 'no_traceback_app':\nImportError: missing module"]
 
 
 def raise_suppressing_context() -> None:
