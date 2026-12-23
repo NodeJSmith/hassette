@@ -7,10 +7,10 @@ Covers gaps in the test matrix:
 - on_error passthrough on the 4 Shape B delegate chains (design 007)
 """
 
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from whenever import SYSTEM_TZ, ZonedDateTime
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
@@ -55,6 +55,32 @@ async def hold_on_and_wait_for_error(
     hold_clock.advance(DURATION)
     await collector.wait(timeout=ASYNC_SAFETY_TIMEOUT)
     await settle()
+
+
+async def assert_on_error_passthrough(
+    app_cls: type[App[ErrorPassthroughConfig]],
+    instance_name: str,
+    errors: ErrorCollector,
+    *,
+    match: str,
+    simulate: Callable[[AppTestHarness], Awaitable[object]] | None = None,
+) -> None:
+    """Run ``app_cls``, trigger its handler with ``simulate``, and assert ``errors`` got its ``ValueError``.
+
+    The harness re-raises the handler's exception on exit, so the run is expected to raise ``match``.
+    """
+
+    async def run() -> None:
+        async with AppTestHarness(app_cls, config={"instance_name": instance_name}) as harness:
+            if simulate is not None:
+                await simulate(harness)
+            await errors.wait()
+            await settle()
+
+    with pytest.raises(ValueError, match=match):
+        await run()
+
+    errors.single(ValueError)
 
 
 async def test_duration_app_level_error_handler(
@@ -311,7 +337,7 @@ async def test_immediate_duration_elapsed_exceeds_error_handler(
     """Immediate + duration (elapsed >= duration) + on_error: fires immediately, error handler called."""
     harness, hassette, bus = bus_harness
 
-    past = ZonedDateTime.now(SYSTEM_TZ).subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
+    past = hassette.clock.now().subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
     await harness.seed_state(
         "switch.boiler",
         cast("HassStateDict", make_state_dict("switch.boiler", "on", last_changed=past.format_iso())),
@@ -345,7 +371,7 @@ async def test_immediate_duration_remaining_timer_error_handler(
     """Immediate + duration (elapsed < duration) + on_error: timer fires after remaining, error handler called."""
     harness, hassette, bus = bus_harness
 
-    past = ZonedDateTime.now(SYSTEM_TZ).subtract(seconds=ELAPSED_REMAINING_OFFSET_SECONDS)
+    past = hassette.clock.now().subtract(seconds=ELAPSED_REMAINING_OFFSET_SECONDS)
     await harness.seed_state(
         "switch.fan",
         cast("HassStateDict", make_state_dict("switch.fan", "on", last_changed=past.format_iso())),
@@ -382,7 +408,7 @@ async def test_immediate_duration_per_listener_error_handler(
     """Three-way combo with per-listener on_error: per-listener wins over app-level."""
     harness, hassette, bus = bus_harness
 
-    past = ZonedDateTime.now(SYSTEM_TZ).subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
+    past = hassette.clock.now().subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
     await harness.seed_state(
         "switch.heater",
         cast("HassStateDict", make_state_dict("switch.heater", "on", last_changed=past.format_iso())),
@@ -430,16 +456,13 @@ async def test_on_homeassistant_start_on_error_passthrough() -> None:
         async def on_err(self, ctx: BusErrorContext) -> None:
             await errors.record(self.hassette, ctx)
 
-    async def run() -> None:
-        async with AppTestHarness(HaStartErrorApp, config={"instance_name": "ha_start_error_app"}) as harness:
-            await harness.simulate_homeassistant_start()
-            await errors.wait()
-            await settle()
-
-    with pytest.raises(ValueError, match="ha start handler failed"):
-        await run()
-
-    errors.single(ValueError)
+    await assert_on_error_passthrough(
+        HaStartErrorApp,
+        "ha_start_error_app",
+        errors,
+        match="ha start handler failed",
+        simulate=lambda harness: harness.simulate_homeassistant_start(),
+    )
 
 
 async def test_on_hassette_service_failed_on_error_passthrough() -> None:
@@ -458,18 +481,13 @@ async def test_on_hassette_service_failed_on_error_passthrough() -> None:
         async def on_err(self, ctx: BusErrorContext) -> None:
             await errors.record(self.hassette, ctx)
 
-    async def run() -> None:
-        async with AppTestHarness(
-            ServiceFailedErrorApp, config={"instance_name": "service_failed_error_app"}
-        ) as harness:
-            await harness.simulate_hassette_service_failed("SyntheticErrorPassthroughService")
-            await errors.wait()
-            await settle()
-
-    with pytest.raises(ValueError, match="service failed handler failed"):
-        await run()
-
-    errors.single(ValueError)
+    await assert_on_error_passthrough(
+        ServiceFailedErrorApp,
+        "service_failed_error_app",
+        errors,
+        match="service failed handler failed",
+        simulate=lambda harness: harness.simulate_hassette_service_failed("SyntheticErrorPassthroughService"),
+    )
 
 
 async def test_on_websocket_connected_on_error_passthrough() -> None:
@@ -486,18 +504,13 @@ async def test_on_websocket_connected_on_error_passthrough() -> None:
         async def on_err(self, ctx: BusErrorContext) -> None:
             await errors.record(self.hassette, ctx)
 
-    async def run() -> None:
-        async with AppTestHarness(
-            WebsocketConnectedErrorApp, config={"instance_name": "websocket_connected_error_app"}
-        ) as harness:
-            await harness.simulate_websocket_connected()
-            await errors.wait()
-            await settle()
-
-    with pytest.raises(ValueError, match="websocket connected handler failed"):
-        await run()
-
-    errors.single(ValueError)
+    await assert_on_error_passthrough(
+        WebsocketConnectedErrorApp,
+        "websocket_connected_error_app",
+        errors,
+        match="websocket connected handler failed",
+        simulate=lambda harness: harness.simulate_websocket_connected(),
+    )
 
 
 async def test_on_app_running_on_error_passthrough() -> None:
@@ -514,13 +527,7 @@ async def test_on_app_running_on_error_passthrough() -> None:
         async def on_err(self, ctx: BusErrorContext) -> None:
             await errors.record(self.hassette, ctx)
 
-    async def run() -> None:
-        # Startup sends the app's own RUNNING event, so the test simulates none.
-        async with AppTestHarness(AppRunningErrorApp, config={"instance_name": "app_running_error_app"}):
-            await errors.wait()
-            await settle()
-
-    with pytest.raises(ValueError, match="app running handler failed"):
-        await run()
-
-    errors.single(ValueError)
+    # Startup sends the app's own RUNNING event, so the test simulates none.
+    await assert_on_error_passthrough(
+        AppRunningErrorApp, "app_running_error_app", errors, match="app running handler failed"
+    )

@@ -23,7 +23,12 @@ from hassette.event_handling.predicates import (
 from hassette.events.base import AnyEvent, Event
 from hassette.testing import create_call_service_event, create_state_change_event, wait_for
 
-from .helpers import last_invoke_handler, mock_bus_executor, send_through_mock_executor
+from .helpers import (
+    last_invoke_handler,
+    make_signaling_handler,
+    mock_bus_executor,
+    send_through_mock_executor,
+)
 
 if TYPE_CHECKING:
     from hassette.bus import Bus
@@ -406,10 +411,7 @@ async def test_can_subscribe_to_all_state_change_events(running_harness: "Hasset
 async def test_dispatch_calls_executor(running_harness: "HassetteHarness") -> None:
     """_dispatch() delegates to the executor for app-owned listeners (db_id set)."""
     hassette = running_harness
-    event_handled = asyncio.Event()
-
-    def handler(_event: AnyEvent) -> None:
-        running_harness.task_bucket.post_to_loop(event_handled.set)
+    handler, event_handled = make_signaling_handler(running_harness)
 
     hassette.bus.on(topic="custom.exec_test", handler=handler, name="exec_test")
 
@@ -432,10 +434,7 @@ async def test_dispatch_non_app_listener_routes_through_executor(running_harness
     regardless of app_key, so listener_id is set.
     """
     hassette = running_harness
-    event_handled = asyncio.Event()
-
-    def handler(_event: AnyEvent) -> None:
-        hassette.task_bucket.post_to_loop(event_handled.set)
+    handler, event_handled = make_signaling_handler(hassette)
 
     hassette.bus.on(topic="custom.internal_test", handler=handler, name="internal_test")
 
@@ -472,10 +471,7 @@ async def test_debounced_dispatch_coalesces_events_through_executor(running_harn
     debounce delay -> Delivery.invoke -> CommandExecutor.execute(InvokeHandler).
     """
     hassette = running_harness
-    event_handled = asyncio.Event()
-
-    def handler(_event: AnyEvent) -> None:
-        hassette.task_bucket.post_to_loop(event_handled.set)
+    handler, event_handled = make_signaling_handler(hassette)
 
     hassette.bus.on(topic="custom.debounce_test", handler=handler, debounce=0.1, name="debounce_test")
 
@@ -496,10 +492,7 @@ async def test_throttled_dispatch_drops_events_through_executor(running_harness:
     throttle check -> Delivery.invoke -> CommandExecutor.execute(InvokeHandler).
     """
     hassette = running_harness
-    event_handled = asyncio.Event()
-
-    def handler(_event: AnyEvent) -> None:
-        hassette.task_bucket.post_to_loop(event_handled.set)
+    handler, event_handled = make_signaling_handler(hassette)
 
     hassette.bus.on(topic="custom.throttle_test", handler=handler, throttle=5.0, name="throttle_test")
 

@@ -22,7 +22,15 @@ from hassette.testing import wait_for
 from tests.support.factories import make_mock_parent
 
 from .conftest import DURATION, HoldClock
-from .helpers import ENTITY, fire, make_gated_concurrency_handler, make_gated_handler, pump_event_loop, seed
+from .helpers import (
+    ENTITY,
+    fire,
+    make_gated_concurrency_handler,
+    make_gated_handler,
+    pump_event_loop,
+    seed,
+    start_blocked_queued_run,
+)
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -127,40 +135,23 @@ async def test_await_dispatch_idle_blocks_until_queued_handlers_run(
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
 
-    completed: list[str] = []
-    first_started = asyncio.Event()
-    release_first = asyncio.Event()
     release_second = asyncio.Event()
-
-    async def handler(event: RawStateChangeEvent) -> None:
-        value = event.payload.data.new_state_value
-        assert isinstance(value, str)
-        if not first_started.is_set():
-            first_started.set()
-            await release_first.wait()
-            completed.append(value)
-            return
-        await release_second.wait()  # hold the queued (second) invocation open
-        completed.append(value)
-
-    bus.on_state_change(ENTITY, handler=handler, name="queued_idle_gate", mode="queued")
-
-    await fire(harness, "v0", "a")  # starts and blocks
-    await first_started.wait()
+    # The queued (second) invocation is held open on release_second.
+    _sub, record = await start_blocked_queued_run(harness, bus, "queued_idle_gate", later_gate=release_second)
     await fire(harness, "a", "b")  # queued behind the first
 
     idle_task = asyncio.create_task(harness.bus_service.await_dispatch_idle())
 
     # Let the first invocation finish and the queued one start, but keep the queued one blocked.
-    release_first.set()
-    await wait_for(lambda: completed == ["a"])
+    record.release_first.set()
+    await wait_for(lambda: record.completed == ["a"])
     await pump_event_loop()
     assert not idle_task.done()  # still pending: the queued handler has not completed
 
     # Releasing the queued handler lets it finish — only now may await_dispatch_idle() return.
     release_second.set()
     await idle_task
-    assert completed == ["a", "b"]
+    assert record.completed == ["a", "b"]
 
 
 async def test_queued_cap_drops_newest(
@@ -170,27 +161,10 @@ async def test_queued_cap_drops_newest(
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
 
-    completed: list[str] = []
-    first_started = asyncio.Event()
-    release_first = asyncio.Event()
-
-    async def handler(event: RawStateChangeEvent) -> None:
-        value = event.payload.data.new_state_value
-        assert isinstance(value, str)
-        if not first_started.is_set():
-            first_started.set()
-            await release_first.wait()
-            completed.append(value)
-            return
-        completed.append(value)
-
-    sub = bus.on_state_change(ENTITY, handler=handler, name="queued_cap_mode", mode="queued")
-
-    await fire(harness, "v0", "running")  # starts and blocks
-    await first_started.wait()
+    sub, record = await start_blocked_queued_run(harness, bus, "queued_cap_mode")
 
     # Fill the queue to its cap, then one more that must be dropped (newest-dropped).
-    previous = "running"
+    previous = "a"
     for i in range(DEFAULT_QUEUE_DEPTH):
         next_val = f"q{i}"
         await fire(harness, previous, next_val)
@@ -199,13 +173,13 @@ async def test_queued_cap_drops_newest(
 
     assert sub.listener.invoker.guard.dropped == 1
 
-    release_first.set()
+    record.release_first.set()
     # await_dispatch_idle() waits for the first invocation and every drained queued one.
     await harness.bus_service.await_dispatch_idle()
 
-    assert "overflow" not in completed
+    assert "overflow" not in record.completed
     # First invocation + DEFAULT_QUEUE_DEPTH queued ones all ran.
-    assert len(completed) == DEFAULT_QUEUE_DEPTH + 1
+    assert len(record.completed) == DEFAULT_QUEUE_DEPTH + 1
     assert len(sub.listener.invoker.pending_done) == 0
 
 
@@ -252,18 +226,7 @@ async def test_cancelling_queued_listener_releases_pending(
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
 
-    first_started = asyncio.Event()
-    release_first = asyncio.Event()
-
-    async def handler(_event: RawStateChangeEvent) -> None:
-        if not first_started.is_set():
-            first_started.set()
-            await release_first.wait()
-
-    sub = bus.on_state_change(ENTITY, handler=handler, name="queued_release", mode="queued")
-
-    await fire(harness, "v0", "a")  # starts and blocks
-    await first_started.wait()
+    sub, record = await start_blocked_queued_run(harness, bus, "queued_release")
     await fire(harness, "a", "b")  # queued
     await fire(harness, "b", "c")  # queued
 
@@ -281,7 +244,7 @@ async def test_cancelling_queued_listener_releases_pending(
     # Unblocking the (now cancelled) first invocation must not start the dropped queued factories.
     # The release must resolve the parked completion futures for the dropped queued triggers, so
     # await_dispatch_idle() returns instead of hanging on outer dispatch tasks that never run.
-    release_first.set()
+    record.release_first.set()
     await harness.bus_service.await_dispatch_idle()
     assert len(sub.listener.invoker.pending_done) == 0  # released triggers leave no dangling futures
 

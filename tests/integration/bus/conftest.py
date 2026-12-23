@@ -24,6 +24,8 @@ CANCEL_SETTLE_DELAY = 0.02  # let cancellation-listener add/remove settle before
 # Shared by the immediate+duration "elapsed boundary" test pairs in test_bus_immediate.py and
 # test_bus_error_handler_combos.py — each pair seeds a last_changed offset on one side of the
 # elapsed>=duration boundary and shares the same duration value.
+# Offset last_changed from hassette.clock.now(), not the real time: the harness clock is frozen at setup, and a hold
+# measures its elapsed time against it.
 ELAPSED_BOUNDARY_DURATION = 5.0  # duration used across every elapsed-boundary test pair
 ELAPSED_EXCEEDS_OFFSET_SECONDS = 10  # last_changed offset landing on the "elapsed >= duration" side
 ELAPSED_REMAINING_OFFSET_SECONDS = 3  # last_changed offset landing on the "elapsed < duration" side

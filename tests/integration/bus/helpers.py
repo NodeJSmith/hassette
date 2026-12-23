@@ -10,10 +10,10 @@ from unittest.mock import MagicMock
 from hassette.bus.error_context import BusErrorContext
 from hassette.commands import InvokeHandler
 from hassette.events import HassStateDict, RawStateChangeEvent
-from hassette.events.base import Event, EventPayload
+from hassette.events.base import AnyEvent, Event, EventPayload
 from hassette.testing import HassetteHarness, create_state_change_event, make_state_dict, wait_for
 from hassette.testing._factories import clock_stamp
-from tests.support.helpers import entity_topic
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, entity_topic
 
 from .conftest import ASYNC_SAFETY_TIMEOUT
 
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
     from hassette.bus.duration_timer import DurationTimer
+    from hassette.bus.listeners import Subscription
     from hassette.types.types import BusErrorHandlerType
 
 ENTITY = "sensor.overlap"
@@ -69,6 +70,19 @@ async def seed(
 def mock_bus_executor(harness: HassetteHarness) -> MagicMock:
     """The harness's mocked ``CommandExecutor`` behind ``harness.bus_service``."""
     return cast("MagicMock", harness.bus_service._executor)
+
+
+def make_signaling_handler(harness: HassetteHarness) -> tuple[Callable[[AnyEvent], None], asyncio.Event]:
+    """Build a sync ``bus.on`` handler that only signals that it ran.
+
+    Returns ``(handler, handled)``; ``handled`` is set on the event loop each time the handler runs.
+    """
+    handled = asyncio.Event()
+
+    def handler(_event: AnyEvent) -> None:
+        harness.task_bucket.post_to_loop(handled.set)
+
+    return handler, handled
 
 
 def make_collector(
@@ -169,6 +183,19 @@ def make_gated_handler() -> tuple[Callable[[RawStateChangeEvent], Awaitable[None
             raise
 
     return handler, record
+
+
+@dataclass
+class GatedFirstRecord:
+    """Bookkeeping for the listener built by ``start_blocked_queued_run()``.
+
+    ``first_started`` is set when the first invocation begins, ``release_first`` lets that invocation
+    finish, and ``completed`` lists the new-state value of each invocation that ran to the end.
+    """
+
+    first_started: asyncio.Event = field(default_factory=asyncio.Event)
+    release_first: asyncio.Event = field(default_factory=asyncio.Event)
+    completed: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -282,6 +309,38 @@ def last_invoke_handler(execute: MagicMock) -> InvokeHandler:
     cmd = execute.call_args.args[0]
     assert isinstance(cmd, InvokeHandler), f"Expected InvokeHandler, got {type(cmd)}"
     return cmd
+
+
+async def start_blocked_queued_run(
+    harness: HassetteHarness,
+    bus: "Bus",
+    name: str,
+    *,
+    later_gate: asyncio.Event | None = None,
+) -> tuple["Subscription", GatedFirstRecord]:
+    """Register a ``mode="queued"`` listener on ENTITY and leave its first run blocked.
+
+    Sends ``v0`` -> ``a`` and returns once that run has started, so later triggers queue behind it.
+    It finishes when the test sets ``record.release_first``. Later runs go straight through, unless
+    ``later_gate`` is given, in which case they await it.
+    """
+    record = GatedFirstRecord()
+
+    async def handler(event: RawStateChangeEvent) -> None:
+        value = event.payload.data.new_state_value
+        assert isinstance(value, str)
+        gate = later_gate
+        if not record.first_started.is_set():
+            record.first_started.set()
+            gate = record.release_first
+        if gate is not None:
+            await gate.wait()
+        record.completed.append(value)
+
+    subscription = bus.on_state_change(ENTITY, handler=handler, name=name, mode="queued")
+    await fire(harness, "v0", "a")
+    await asyncio.wait_for(record.first_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    return subscription, record
 
 
 async def pump_event_loop() -> None:
