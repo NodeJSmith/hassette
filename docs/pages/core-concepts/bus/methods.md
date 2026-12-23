@@ -33,7 +33,7 @@ Every subscription method accepts these parameters. Individual method tables bel
 | `once` | `bool` | `False` | Fires the handler exactly once, then cancels the subscription. |
 | `kwargs` | `Mapping \| None` | `None` | Keyword arguments passed to the handler at invocation time. |
 | `if_exists` | `"error"` \| `"skip"` \| `"replace"` | `"error"` | Behavior when a listener with the same name and topic already exists. See [Idempotent Registration](#idempotent-registration). |
-| `mode` | `"single"` \| `"restart"` \| `"queued"` \| `"parallel"` \| `None` | tier-aware | Overlap behavior when a trigger fires while the handler is still running. See [Execution Modes](execution-modes.md). |
+| `mode` | `"single"` \| `"restart"` \| `"queued"` \| `"parallel"` \| `None` | `None`: `single` for app listeners | Overlap behavior when a trigger fires while the handler is still running. See [Execution Modes](execution-modes.md). |
 | `backpressure` | `"block"` \| `"drop_newest"` | `"block"` | Behavior when all dispatch slots are busy. `"block"` waits for a slot; `"drop_newest"` skips the event. |
 
 `debounce`, `throttle`, and `once` are mutually exclusive. Combining any two raises `ValueError`.
@@ -308,7 +308,7 @@ The fix is two waits instead of one: confirm the entity left idle (proof the act
 
 The first `wait_for` uses `~P.StateTo("idle")` — anything other than idle — armed before the service call, same arm-before-fire ordering as above. Once that resolves, the entity is confirmed off idle, so the second `wait_for(where=P.StateTo("idle"))` is now waiting on a transition that can only mean the action actually finished, not a stray restatement of the pre-existing value.
 
-!!! note "This is the bedtime-automation bug"
+!!! note "Waiting only for idle can resolve before playback starts"
     Skipping the first stage was the original production failure this primitive was built to prevent: a media-player automation that called `media_play` and immediately waited for `"idle"` resolved instantly against the not-yet-changed state, and the rest of the automation ran before playback had even started.
 
 ## App and Connection Events
