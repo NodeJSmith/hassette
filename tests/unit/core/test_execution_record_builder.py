@@ -1,7 +1,7 @@
 """Pins every field of the records for predicates that skip or raise, which bypass ``CommandExecutor._execute()``."""
 
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from hassette_wire import ExecutionStatus
@@ -13,6 +13,7 @@ from hassette.core.execution_record_builder import (
     build_predicate_error_record,
     build_skipped_job_record,
 )
+from tests.support.factories import make_scheduled_job
 
 NOW = 1_000.5
 START_TS = 1_000.0
@@ -74,7 +75,9 @@ def test_predicate_error_record_fields(
 
 
 def test_skipped_job_record_fields() -> None:
-    job = cast("Any", SimpleNamespace(db_id=8, app_key="my_app", source_tier="framework"))
+    job = make_scheduled_job(db_id=8)
+    job.app_key = "my_app"
+    job.source_tier = "framework"
 
     record = build_skipped_job_record(job, session_id=None)
 
