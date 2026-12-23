@@ -467,6 +467,21 @@ async def test_simulate_attribute_change_without_set_state():
             {"exception": RuntimeError("boom")},
             id="hassette_service_failed",
         ),
+        pytest.param(
+            "on_hassette_service_crashed",
+            "simulate_hassette_service_crashed",
+            ("MyService",),
+            {},
+            id="hassette_service_crashed",
+        ),
+        pytest.param("on_websocket_connected", "simulate_websocket_connected", (), {}, id="websocket_connected"),
+        pytest.param(
+            "on_websocket_disconnected", "simulate_websocket_disconnected", (), {}, id="websocket_disconnected"
+        ),
+        pytest.param("on_app_stopping", "simulate_app_stopping", (), {}, id="app_stopping"),
+        pytest.param("on_homeassistant_restart", "simulate_homeassistant_restart", (), {}, id="homeassistant_restart"),
+        pytest.param("on_homeassistant_start", "simulate_homeassistant_start", (), {}, id="homeassistant_start"),
+        pytest.param("on_homeassistant_stop", "simulate_homeassistant_stop", (), {}, id="homeassistant_stop"),
     ],
 )
 async def test_simulate_fires_handler(
@@ -505,22 +520,6 @@ async def test_simulate_hassette_service_status():
         assert len(my_events) == 1
 
 
-async def test_simulate_hassette_service_crashed():
-    """simulate_hassette_service_crashed fires on_hassette_service_crashed handler."""
-    calls: list[Any] = []
-
-    class ServiceCrashedApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            self.bus.on_hassette_service_crashed(handler=self.on_crashed, name="service_crashed")
-
-        async def on_crashed(self) -> None:
-            calls.append(True)
-
-    async with AppTestHarness(ServiceCrashedApp, config={"instance_name": "service_crashed_app"}) as harness:
-        await harness.simulate_hassette_service_crashed("MyService")
-        await wait_for_calls(calls, desc="service_crashed handler called")
-
-
 async def test_simulate_hassette_service_started():
     """simulate_hassette_service_started fires on_hassette_service_started handler."""
     received: list[HassetteServiceEvent] = []
@@ -556,38 +555,6 @@ async def test_simulate_hassette_service_ready():
         assert len(my_events) == 1
         assert my_events[0].payload.data.ready is True
         assert my_events[0].payload.data.status == ResourceStatus.RUNNING
-
-
-async def test_simulate_websocket_connected():
-    """simulate_websocket_connected fires on_websocket_connected handler."""
-    calls: list[Any] = []
-
-    class WsConnectedApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            self.bus.on_websocket_connected(handler=self.on_connected, name="ws_connected")
-
-        async def on_connected(self) -> None:
-            calls.append(True)
-
-    async with AppTestHarness(WsConnectedApp, config={"instance_name": "ws_connected_app"}) as harness:
-        await harness.simulate_websocket_connected()
-        await wait_for_calls(calls, desc="ws_connected handler called")
-
-
-async def test_simulate_websocket_disconnected():
-    """simulate_websocket_disconnected fires on_websocket_disconnected handler."""
-    calls: list[Any] = []
-
-    class WsDisconnectedApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            self.bus.on_websocket_disconnected(handler=self.on_disconnected, name="ws_disconnected")
-
-        async def on_disconnected(self) -> None:
-            calls.append(True)
-
-    async with AppTestHarness(WsDisconnectedApp, config={"instance_name": "ws_disconnected_app"}) as harness:
-        await harness.simulate_websocket_disconnected()
-        await wait_for_calls(calls, desc="ws_disconnected handler called")
 
 
 async def test_simulate_app_state_changed():
@@ -646,70 +613,6 @@ async def test_simulate_app_running():
         my_events = [e for e in received if e.payload.data.app_key == app_key]
         # At least one from our simulate call (startup may also produce one)
         assert len(my_events) >= 1
-
-
-async def test_simulate_app_stopping():
-    """simulate_app_stopping fires on_app_stopping handler."""
-    calls: list[Any] = []
-
-    class AppStoppingApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            self.bus.on_app_stopping(handler=self.on_stopping, name="app_stopping")
-
-        async def on_stopping(self) -> None:
-            calls.append(True)
-
-    async with AppTestHarness(AppStoppingApp, config={"instance_name": "app_stopping_app"}) as harness:
-        await harness.simulate_app_stopping()
-        await wait_for_calls(calls, desc="app_stopping handler called")
-
-
-async def test_simulate_homeassistant_restart():
-    """simulate_homeassistant_restart fires on_homeassistant_restart handler."""
-    calls: list[Any] = []
-
-    class HaRestartApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            self.bus.on_homeassistant_restart(handler=self.on_restart, name="ha_restart")
-
-        async def on_restart(self) -> None:
-            calls.append(True)
-
-    async with AppTestHarness(HaRestartApp, config={"instance_name": "ha_restart_app"}) as harness:
-        await harness.simulate_homeassistant_restart()
-        await wait_for_calls(calls, desc="ha_restart handler called")
-
-
-async def test_simulate_homeassistant_start():
-    """simulate_homeassistant_start fires on_homeassistant_start handler."""
-    calls: list[Any] = []
-
-    class HaStartApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            self.bus.on_homeassistant_start(handler=self.on_start, name="ha_start")
-
-        async def on_start(self) -> None:
-            calls.append(True)
-
-    async with AppTestHarness(HaStartApp, config={"instance_name": "ha_start_app"}) as harness:
-        await harness.simulate_homeassistant_start()
-        await wait_for_calls(calls, desc="ha_start handler called")
-
-
-async def test_simulate_homeassistant_stop():
-    """simulate_homeassistant_stop fires on_homeassistant_stop handler."""
-    calls: list[Any] = []
-
-    class HaStopApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            self.bus.on_homeassistant_stop(handler=self.on_stop, name="ha_stop")
-
-        async def on_stop(self) -> None:
-            calls.append(True)
-
-    async with AppTestHarness(HaStopApp, config={"instance_name": "ha_stop_app"}) as harness:
-        await harness.simulate_homeassistant_stop()
-        await wait_for_calls(calls, desc="ha_stop handler called")
 
 
 async def test_simulate_hassette_service_status_typed_di():
