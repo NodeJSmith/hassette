@@ -7,12 +7,38 @@ It is generated from `api.helpers.HelperClient` by `codegen/src/hassette_codegen
 
 import builtins
 import typing
-from typing import Any
+from typing import Any, Literal, overload
 
 from hassette_wire import LogLevel
 from pydantic import BaseModel
 
 from hassette.api.helpers import HelperDomain
+from hassette.models.helpers import (
+    CounterRecord,
+    CreateCounterParams,
+    CreateInputBooleanParams,
+    CreateInputButtonParams,
+    CreateInputDatetimeParams,
+    CreateInputNumberParams,
+    CreateInputSelectParams,
+    CreateInputTextParams,
+    CreateTimerParams,
+    InputBooleanRecord,
+    InputButtonRecord,
+    InputDatetimeRecord,
+    InputNumberRecord,
+    InputSelectRecord,
+    InputTextRecord,
+    TimerRecord,
+    UpdateCounterParams,
+    UpdateInputBooleanParams,
+    UpdateInputButtonParams,
+    UpdateInputDatetimeParams,
+    UpdateInputNumberParams,
+    UpdateInputSelectParams,
+    UpdateInputTextParams,
+    UpdateTimerParams,
+)
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 
@@ -46,6 +72,22 @@ class HelperClientSyncFacade(Resource):
         """Return the configured API log level, shared with the async ``HelperClient``."""
         return self.hassette.config.logging.api
 
+    @overload
+    def list(self, domain: Literal["input_boolean"]) -> builtins.list[InputBooleanRecord]: ...
+    @overload
+    def list(self, domain: Literal["input_number"]) -> builtins.list[InputNumberRecord]: ...
+    @overload
+    def list(self, domain: Literal["input_text"]) -> builtins.list[InputTextRecord]: ...
+    @overload
+    def list(self, domain: Literal["input_select"]) -> builtins.list[InputSelectRecord]: ...
+    @overload
+    def list(self, domain: Literal["input_datetime"]) -> builtins.list[InputDatetimeRecord]: ...
+    @overload
+    def list(self, domain: Literal["input_button"]) -> builtins.list[InputButtonRecord]: ...
+    @overload
+    def list(self, domain: Literal["counter"]) -> builtins.list[CounterRecord]: ...
+    @overload
+    def list(self, domain: Literal["timer"]) -> builtins.list[TimerRecord]: ...
     def list(self, domain: HelperDomain) -> builtins.list[Any]:
         """List all stored helpers for a given domain.
 
@@ -60,6 +102,22 @@ class HelperClientSyncFacade(Resource):
         """
         return self.task_bucket.run_sync(self._helpers.list(domain))  # pyright: ignore[reportCallIssue, reportArgumentType]
 
+    @overload
+    def create(self, params: CreateInputBooleanParams) -> InputBooleanRecord: ...
+    @overload
+    def create(self, params: CreateInputNumberParams) -> InputNumberRecord: ...
+    @overload
+    def create(self, params: CreateInputTextParams) -> InputTextRecord: ...
+    @overload
+    def create(self, params: CreateInputSelectParams) -> InputSelectRecord: ...
+    @overload
+    def create(self, params: CreateInputDatetimeParams) -> InputDatetimeRecord: ...
+    @overload
+    def create(self, params: CreateInputButtonParams) -> InputButtonRecord: ...
+    @overload
+    def create(self, params: CreateCounterParams) -> CounterRecord: ...
+    @overload
+    def create(self, params: CreateTimerParams) -> TimerRecord: ...
     def create(self, params: BaseModel) -> BaseModel:
         """Create a new helper.
 
@@ -76,6 +134,22 @@ class HelperClientSyncFacade(Resource):
         """
         return self.task_bucket.run_sync(self._helpers.create(params))  # pyright: ignore[reportCallIssue, reportArgumentType]
 
+    @overload
+    def update(self, helper_id: str, params: UpdateInputBooleanParams) -> InputBooleanRecord: ...
+    @overload
+    def update(self, helper_id: str, params: UpdateInputNumberParams) -> InputNumberRecord: ...
+    @overload
+    def update(self, helper_id: str, params: UpdateInputTextParams) -> InputTextRecord: ...
+    @overload
+    def update(self, helper_id: str, params: UpdateInputSelectParams) -> InputSelectRecord: ...
+    @overload
+    def update(self, helper_id: str, params: UpdateInputDatetimeParams) -> InputDatetimeRecord: ...
+    @overload
+    def update(self, helper_id: str, params: UpdateInputButtonParams) -> InputButtonRecord: ...
+    @overload
+    def update(self, helper_id: str, params: UpdateCounterParams) -> CounterRecord: ...
+    @overload
+    def update(self, helper_id: str, params: UpdateTimerParams) -> TimerRecord: ...
     def update(self, helper_id: str, params: BaseModel) -> BaseModel:
         """Update an existing helper.
 
@@ -104,6 +178,22 @@ class HelperClientSyncFacade(Resource):
         """
         return self.task_bucket.run_sync(self._helpers.update(helper_id, params))  # pyright: ignore[reportCallIssue, reportArgumentType]
 
+    @overload
+    def delete(self, domain: Literal["input_boolean"], helper_id: str) -> None: ...
+    @overload
+    def delete(self, domain: Literal["input_number"], helper_id: str) -> None: ...
+    @overload
+    def delete(self, domain: Literal["input_text"], helper_id: str) -> None: ...
+    @overload
+    def delete(self, domain: Literal["input_select"], helper_id: str) -> None: ...
+    @overload
+    def delete(self, domain: Literal["input_datetime"], helper_id: str) -> None: ...
+    @overload
+    def delete(self, domain: Literal["input_button"], helper_id: str) -> None: ...
+    @overload
+    def delete(self, domain: Literal["counter"], helper_id: str) -> None: ...
+    @overload
+    def delete(self, domain: Literal["timer"], helper_id: str) -> None: ...
     def delete(self, domain: HelperDomain, helper_id: str) -> None:
         """Delete a helper.
 
