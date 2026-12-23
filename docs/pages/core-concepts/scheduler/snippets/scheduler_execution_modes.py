@@ -124,12 +124,12 @@ class CleanupApp(App[AppConfig]):
         # mode= governs manual submissions (job.submit(), Run Now),
         # including one still running when the automatic fire is due.
         self.scheduler.run_in(
-            self.cleanup,
+            self.run_cleanup,
             delay=60,
             name="delayed_cleanup",
             mode="single",
         )
 
-    async def cleanup(self):
+    async def run_cleanup(self):
         self.logger.info("Running cleanup")
 # --8<-- [end:one_shot_mode]
