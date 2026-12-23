@@ -27,10 +27,12 @@ from hassette.logging_ import (
     PY_WARNINGS_LOGGER_NAME,
     LogIdentity,
     LogIdentityFilter,
-    _showwarning,  # pyright: ignore[reportPrivateUsage]
-    enable_basic_logging,
     set_logger_identity,
     warning_author,
+)
+from hassette.logging_setup import (
+    _showwarning,  # pyright: ignore[reportPrivateUsage]
+    enable_basic_logging,
 )
 from hassette.utils.stack_frames import HASSETTE_PACKAGE_DIR
 from tests.support.helpers import first_json_record_containing

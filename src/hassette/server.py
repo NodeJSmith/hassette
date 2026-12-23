@@ -14,7 +14,7 @@ from hassette import Hassette, HassetteConfig, context, startup_clock
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.startup_tasks import run_startup_tasks
 from hassette.exceptions import AppPrecheckFailedError, ConfigError
-from hassette.logging_ import enable_basic_logging
+from hassette.logging_setup import enable_basic_logging
 from hassette.resources.lifecycle import request_shutdown
 from hassette.task_bucket.interruptible_executor import log_thread_running_at_shutdown
 from hassette.utils.version_utils import get_version

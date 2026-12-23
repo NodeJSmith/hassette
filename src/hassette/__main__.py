@@ -1,7 +1,7 @@
 import sys
 
 from hassette.config.helpers import get_log_level
-from hassette.logging_ import enable_basic_logging
+from hassette.logging_setup import enable_basic_logging
 
 
 def entrypoint() -> None:

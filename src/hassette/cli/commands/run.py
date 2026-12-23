@@ -14,7 +14,7 @@ from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
 from hassette.config.config import HassetteConfig
 from hassette.config.helpers import get_log_level
 from hassette.exceptions import AppPrecheckFailedError, ConfigError, FatalError
-from hassette.logging_ import enable_basic_logging
+from hassette.logging_setup import enable_basic_logging
 from hassette.server import EX_CONFIG, exit_code_for
 from hassette.server import run as run_server
 from hassette.utils.app_utils import missing_apps_dir_warning

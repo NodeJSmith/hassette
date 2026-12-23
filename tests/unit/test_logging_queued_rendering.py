@@ -27,8 +27,8 @@ from hassette.logging_ import (
     LogFormat,
     LogIdentityFilter,
     LogPersistenceHandler,
-    enable_basic_logging,
 )
+from hassette.logging_setup import enable_basic_logging
 
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 STDLIB_LOGGER_NAME = "hassette.apps.example_stdlib"
