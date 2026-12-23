@@ -26,13 +26,10 @@ def owned_listener(executor: CommandExecutor, raises: BaseException | None = Non
     Its identity fields are strings: the executor binds them into structlog's context, which copies them, and a
     mock there would drag the real bucket into the copy. ``raises`` makes the handler invocation raise it.
     """
-    listener = make_mock_listener()
+    listener = make_mock_listener(invoke_side_effect=raises)
     listener.identity.app_key = listener.app_key
     listener.identity.instance_name = "test_instance"
     listener.invoker.task_bucket = executor.task_bucket
-    if raises is not None:
-        listener.invoke.side_effect = raises
-        listener.invoker.invoke.side_effect = raises
     return listener
 
 
