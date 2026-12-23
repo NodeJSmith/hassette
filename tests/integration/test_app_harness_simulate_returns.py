@@ -15,6 +15,7 @@ from hassette.events import (
     AnyEvent,
     CallServiceEvent,
     ComponentLoadedEvent,
+    Event,
     HassetteMessageEvent,
     IntegrationCommandEvent,
     RawStateChangeEvent,
@@ -86,7 +87,7 @@ SIMULATIONS: list[tuple[str, Simulate, type[AnyEvent]]] = [
     ("app_running", lambda h: h.simulate_app_running(), HassetteAppStateEvent),
     ("app_stopping", lambda h: h.simulate_app_stopping(), HassetteAppStateEvent),
     ("homeassistant_restart", lambda h: h.simulate_homeassistant_restart(), CallServiceEvent),
-    ("homeassistant_start", lambda h: h.simulate_homeassistant_start(), CallServiceEvent),
+    ("homeassistant_start", lambda h: h.simulate_homeassistant_start(), Event),
     ("homeassistant_stop", lambda h: h.simulate_homeassistant_stop(), CallServiceEvent),
     (
         "event",

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from hassette_wire import ResourceStatus
 
 from hassette.events import (
+    AnyEvent,
     CallServiceEvent,
     ComponentLoadedEvent,
     Event,
@@ -29,6 +30,7 @@ from hassette.testing._factories import (
     create_call_service_event,
     create_component_loaded_event,
     create_hassette_message_event,
+    create_homeassistant_started_event,
     create_service_registered_event,
     create_state_change_event,
 )
@@ -685,15 +687,15 @@ class SimulationMixin:
     async def simulate_homeassistant_start(
         self,
         timeout: float = DEFAULT_SIMULATE_TIMEOUT,
-    ) -> CallServiceEvent:
-        """Convenience: simulate a homeassistant start call_service event.
+    ) -> AnyEvent:
+        """Convenience: simulate the ``homeassistant_started`` event Home Assistant sends when it finishes starting.
 
-        Delegates to :meth:`simulate_call_service`.
+        Delegates to :meth:`simulate_event`.
 
         Returns:
-            The dispatched ``CallServiceEvent``, returned after handlers have drained.
+            The dispatched event, returned after handlers have drained. Its ``payload.data`` is empty.
         """
-        return await self.simulate_call_service("homeassistant", "start", timeout=timeout)
+        return await self.simulate_event(create_homeassistant_started_event(), timeout=timeout)
 
     async def simulate_homeassistant_stop(
         self,

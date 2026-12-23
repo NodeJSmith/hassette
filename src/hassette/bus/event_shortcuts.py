@@ -31,7 +31,8 @@ if typing.TYPE_CHECKING:
 class BusEventShortcutsMixin(BusEntitySubscriptionsMixin):
     """Named-event shortcuts on :class:`~hassette.bus.bus.Bus`.
 
-    Extends the entity subscriptions because the ``on_homeassistant_*`` shortcuts are ``on_call_service`` calls.
+    Extends the entity subscriptions because ``on_homeassistant_restart`` and ``on_homeassistant_stop`` are
+    ``on_call_service`` calls.
     """
 
     if typing.TYPE_CHECKING:
@@ -279,7 +280,11 @@ class BusEventShortcutsMixin(BusEntitySubscriptionsMixin):
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
     ) -> Subscription:
-        """Subscribe to Home Assistant start events.
+        """Subscribe to Home Assistant's ``homeassistant_started`` event, sent when it finishes starting.
+
+        The handler runs only when the app is already running and Hassette reconnects before Home Assistant has
+        finished starting. Under the add-on that never happens. To recover after a restart, use
+        :meth:`on_websocket_connected`, which runs on every reconnect.
 
         Args:
             handler: The function to call when the event matches.
@@ -294,10 +299,12 @@ class BusEventShortcutsMixin(BusEntitySubscriptionsMixin):
         Returns:
             A subscription object that can be used to manage the listener.
         """
-        return self.on_call_service(
-            domain="homeassistant",
-            service="start",
+        return self._subscribe_named_event(
+            log_label="homeassistant_started",
+            topic=Topic.HASS_EVENT_HOMEASSISTANT_STARTED,
             handler=handler,
+            scope=[],
+            log_params={},
             where=where,
             kwargs=kwargs,
             name=name,

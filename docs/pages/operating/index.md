@@ -46,15 +46,15 @@ A freshly restarted HA accepts connections before its integrations finish loadin
 
 HA reaches `RUNNING` within seconds of accepting connections. The Diagnostics page shows the wait as the WebSocket service's reason, "Home Assistant core state is STARTING, waiting for RUNNING". The service itself stays ready.
 
-The `homeassistant_started` event marks an actual HA restart. Hassette delivers it only when it observes HA starting, either while waiting for `RUNNING` or while already connected. A connection that finds HA already `RUNNING` sees no such event. `hassette.event.websocket_connected` fires on every reconnect, including ones where HA never restarted.
+The `homeassistant_started` event marks an actual HA restart. Hassette delivers it only when it observes HA starting, either while waiting for `RUNNING` or while already connected. A connection that finds HA already `RUNNING` sees no such event, which is always the case under the add-on. `hassette.event.websocket_connected` fires on every reconnect, including ones where HA never restarted.
 
-Hassette's `Topic` enum, importable from `hassette`, names the built-in event topics. It has no member for `homeassistant_started`, so apps pass the raw topic string to [`on()`](../core-concepts/bus/methods.md#ontopic) in `on_initialize`:
+Apps subscribe to it with [`on_homeassistant_start()`](../core-concepts/bus/methods.md#home-assistant-lifecycle-methods) in `on_initialize`:
 
 ```python
 --8<-- "pages/operating/snippets/ha_started_event.py:subscribe"
 ```
 
-The handler runs once per observed HA restart, always after Hassette reports itself connected. WebSocket Api calls such as `call_service` work inside it.
+The handler runs once per observed HA restart, always after Hassette reports itself connected. When Hassette itself is starting too, apps load after the event and miss it. WebSocket Api calls such as `call_service` work inside it.
 
 ### What the logs show
 
@@ -101,7 +101,7 @@ The disconnect handler sets a flag that the app's other handlers check before ac
 Running apps keep reading the last-known states (marked stale) through an outage. Each Api call that fails while HA is down records an error in the telemetry database, so a long outage leaves a trail of failed invocations in the Handlers tab.
 
 !!! warning "`on_initialize` no longer reruns after an HA restart"
-    `on_initialize` runs once per Hassette process, and Hassette stays up through an HA restart. Work that HA forgets on restart belongs in a `hassette.event.websocket_connected` handler like the one above. One example is an entity an app creates with `set_state`. That handler runs on every reconnect. Earlier releases exited on an HA restart, so the process restart reran `on_initialize`. Apps that relied on that need the handler. For a signal that HA itself restarted, subscribe to `homeassistant_started`. Events missed during the gap are not replayed. A handler that depends on seeing a transition must re-read state on reconnect.
+    `on_initialize` runs once per Hassette process, and Hassette stays up through an HA restart. Work that HA forgets on restart belongs in a `hassette.event.websocket_connected` handler like the one above. One example is an entity an app creates with `set_state`. That handler runs on every reconnect. Earlier releases exited on an HA restart, so the process restart reran `on_initialize`. Apps that relied on that need the handler. `on_homeassistant_start` can tell an app that HA itself restarted, but Hassette doesn't see every restart, so don't rely on it for recovery. Events missed during the gap are not replayed. A handler that depends on seeing a transition must re-read state on reconnect.
 
 ### Health and supervisors
 

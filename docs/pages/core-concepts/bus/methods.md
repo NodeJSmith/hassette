@@ -214,15 +214,24 @@ A message sent without `data` validates `{}`, so fields with defaults pass and a
 
 ## Home Assistant Lifecycle Methods
 
-Three shorthands delegate to `on_call_service("homeassistant", ...)`.
+Three shorthands cover Home Assistant starting, stopping, and restarting.
 
 | Method | Equivalent |
 |---|---|
-| `on_homeassistant_start(handler, ...)` | `on_call_service("homeassistant", "start", ...)` |
+| `on_homeassistant_start(handler, ...)` | `on(topic=Topic.HASS_EVENT_HOMEASSISTANT_STARTED, ...)` |
 | `on_homeassistant_stop(handler, ...)` | `on_call_service("homeassistant", "stop", ...)` |
 | `on_homeassistant_restart(handler, ...)` | `on_call_service("homeassistant", "restart", ...)` |
 
 All three accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`).
+
+`on_homeassistant_start` runs its handler when HA finishes starting and Hassette saw it happen. The event has empty `payload.data`. The handler does not run when:
+
+- Hassette reconnects after HA has already finished starting. Under the [Home Assistant add-on](../../getting-started/addon/index.md) that is always the case, because the add-on can't connect until HA is running.
+- Hassette starts at the same time as HA. Apps load after HA is ready, so they miss the event.
+
+For work that must happen after every restart, use [`on_websocket_connected`](#on_websocket_connected-and-on_websocket_disconnected), which runs on every reconnect, and `on_initialize` for the first connection.
+
+`on_homeassistant_stop` and `on_homeassistant_restart` match the `homeassistant.stop` and `homeassistant.restart` service calls, so their events are `CallServiceEvent`s. Stopping HA another way, such as restarting its container, calls no service and runs neither.
 
 ## `on(topic)`
 

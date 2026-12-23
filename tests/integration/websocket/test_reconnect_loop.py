@@ -351,14 +351,14 @@ async def test_started_event_caught_by_the_gate_is_dispatched_once_after_connect
         await fake_ha.send_event("homeassistant_started")
         await wait_connected(websocket_service)
         await wait_for(
-            lambda: any(str(t).endswith("homeassistant_started") for t in capture.topics),
+            lambda: Topic.HASS_EVENT_HOMEASSISTANT_STARTED in capture.topics,
             timeout=WAIT_SECONDS,
             desc="held event dispatched",
         )
         await asyncio.sleep(0.1)
 
     topics = [str(topic) for topic in capture.topics]
-    started = [i for i, topic in enumerate(topics) if topic.endswith("homeassistant_started")]
+    started = [i for i, topic in enumerate(topics) if topic == Topic.HASS_EVENT_HOMEASSISTANT_STARTED]
     connected = topics.index(str(Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED))
     assert len(started) == 1
     assert started[0] > connected

@@ -179,7 +179,11 @@ class BusSyncEventShortcuts(Resource):
         on_error: "BusErrorHandlerType | None" = None,
         **opts: Unpack[Options],
     ) -> Subscription:
-        """Subscribe to Home Assistant start events.
+        """Subscribe to Home Assistant's ``homeassistant_started`` event, sent when it finishes starting.
+
+        The handler runs only when the app is already running and Hassette reconnects before Home Assistant has
+        finished starting. Under the add-on that never happens. To recover after a restart, use
+        :meth:`on_websocket_connected`, which runs on every reconnect.
 
         Args:
             handler: The function to call when the event matches.
