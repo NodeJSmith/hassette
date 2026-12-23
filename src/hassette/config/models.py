@@ -558,14 +558,13 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
                     f"{derived!r} isn't a setting: write each app as its own table under [hassette.apps], "
                     f"such as [hassette.apps.my_app]."
                 )
-        reserved = known - DERIVED_FIELDS
         app_defs: dict[str, Any] = {}
         for key in list(data):
             if key in known:
-                if isinstance(data[key], dict) and key in reserved:
+                if isinstance(data[key], dict):
                     raise ValueError(
                         f"App name {key!r} conflicts with a reserved config field. "
-                        f"Reserved names: {sorted(reserved)}. "
+                        f"Reserved names: {sorted(known - DERIVED_FIELDS)}. "
                         f"Rename the app in your configuration."
                     )
                 continue
@@ -573,7 +572,7 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
             # An env var (process or .env) defines a whole app as one JSON object: HASSETTE__APPS__<KEY>='{...}'
             if isinstance(value, str) and is_json_object(value):
                 value = json.loads(value)
-            if isinstance(value, dict):
+            if is_app_entry(key, value):
                 del data[key]
                 app_defs[key] = value
         if app_defs:
@@ -594,6 +593,16 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
             for k in missing_required:
                 value.pop(k)
         return value
+
+
+def is_app_key(key: str) -> bool:
+    """Report whether `key` under ``[hassette.apps]`` is an app's name rather than an `AppsConfig` setting."""
+    return key not in AppsConfig.model_fields
+
+
+def is_app_entry(key: str, value: object) -> bool:
+    """Report whether `key` and `value` under ``[hassette.apps]`` are an app definition: an app name with a table."""
+    return is_app_key(key) and isinstance(value, dict)
 
 
 class SchedulerConfig(ExcludeExtrasMixin, BaseModel):

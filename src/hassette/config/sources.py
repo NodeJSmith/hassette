@@ -12,7 +12,7 @@ import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from logging import getLogger
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from dotenv import dotenv_values
 from mergedeep import merge
@@ -34,7 +34,7 @@ from hassette.config.classes import (
 )
 from hassette.config.helpers import is_json_object
 from hassette.config.locations import anchored, local_overlay_paths
-from hassette.config.models import AppsConfig
+from hassette.config.models import AppsConfig, is_app_entry
 from hassette.exceptions import ConfigError
 from hassette.utils.alias_utils import alias_groups, canonicalize_aliases
 
@@ -156,8 +156,8 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
             if model is AppsConfig:
                 if isinstance(value, str) and is_json_object(value):  # HASSETTE__APPS__MY_APP='{...}'
                     value = json.loads(value)
-                if isinstance(value, dict):  # [hassette.apps.my_app]
-                    out[key] = anchor_paths(AppManifest, value, base)
+                if is_app_entry(key, value):  # [hassette.apps.my_app]
+                    out[key] = anchor_paths(AppManifest, cast("dict[str, Any]", value), base)
             continue
         if is_path_annotation(info.annotation):
             if value == "":  # unset, as an empty env var is (env_ignore_empty), not Path(".") in the working directory
@@ -202,7 +202,7 @@ def canonicalize_table(settings_cls: type[BaseSettings], data: dict[str, Any]) -
     if isinstance(apps, dict):
         manifest_groups = alias_groups(AppManifest)
         out["apps"] = {
-            k: canonicalize_aliases(v, manifest_groups) if isinstance(v, dict) else v for k, v in apps.items()
+            k: canonicalize_aliases(v, manifest_groups) if is_app_entry(k, v) else v for k, v in apps.items()
         }
     return out
 
