@@ -248,7 +248,7 @@ async def test_a_cancelled_start_leaves_the_harness_failed_and_cleans_up() -> No
         with pytest.raises(RuntimeError, match="failed or hasn't finished"):
             await harness.drain_task_bucket()
 
-    assert app.status is not ResourceStatus.RUNNING
+    assert app.status is ResourceStatus.STOPPED
 
 
 async def test_a_start_that_outlives_the_block_does_not_reopen_the_harness() -> None:
@@ -294,6 +294,14 @@ async def test_a_failure_while_arranging_is_noted_on_the_missing_start() -> None
             await wait_for(lambda: bool(harness.app_failures()), desc="the task's failure to be collected")
 
     assert any("DoorMissingError: no door" in note for note in exc_info.value.__notes__)
+
+
+async def test_a_pytest_fail_while_arranging_is_raised_over_the_missing_start() -> None:
+    with pytest.raises(pytest.fail.Exception, match="hard stop") as exc_info:
+        async with unstarted(IdleApp) as harness:
+            harness.require_harness().hassette.report_failure(harness.app, pytest.fail.Exception("hard stop"))
+
+    assert any("without starting IdleApp" in note for note in exc_info.value.__notes__)
 
 
 async def test_an_unstarted_apps_tasks_are_cancelled_at_exit() -> None:

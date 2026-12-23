@@ -1,7 +1,7 @@
 # Design: Arrange state before the app starts in AppTestHarness
 
 **Date:** 2026-12-22
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #1330, #1338
 **Prior art:** design/research/2026-12-04-harness-lifecycle-arrangement/research.md
@@ -216,7 +216,7 @@ A probe showed this fails: the harness also collected the failure, and raises it
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 
@@ -225,3 +225,5 @@ A probe showed this fails: the harness also collected the failure, and raises it
 - `require_app` became `require_started_app`, and the module function `start_app` became `start_app_instance`: the old names would each have meant two things.
 - `IntegrationCommandRejectedError`'s docstring and `NOT_RUNNING` text (`src/hassette/integration/errors.py`) no longer say "hasn't started": only the harness raises it, and it now refuses earlier.
 - `docs/pages/operating/upgrading.md` gained an `AppTestHarness` entry: single use and closed-raises change released behavior.
+- A `pytest.fail()` collected while arranging is raised in preference to the missing start, which becomes its note: D3 attaches failures "as `finish` does", and `finish` already prefers a failure that isn't an `Exception`.
+- Cancelling `start_app()` only stops the wait; `on_initialize` keeps running until the block's exit cancels it, as in production. Documented on the method rather than guarded.

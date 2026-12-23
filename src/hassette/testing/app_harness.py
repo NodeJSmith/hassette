@@ -328,7 +328,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
         Runs ``on_initialize`` against whatever the test arranged, then waits for the handlers startup triggered,
         as entering the block does by default. The harness refuses seeding, simulation and time control until it
-        returns, and for good if it raises: build a new harness to try again.
+        returns, and for good if it raises: build a new harness to try again. Cancelling this call, as
+        ``asyncio.timeout`` does, only stops the wait: ``on_initialize`` keeps running, without the startup timeout,
+        until it returns or the block's exit cancels it.
 
         Raises:
             Exception: Whatever stopped the app from starting, such as the exception ``on_initialize`` raised, as
@@ -378,7 +380,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         """Tear down (LIFO), then raise the app's collected failures; see the class docstring.
 
         Raises:
-            RuntimeError: The block didn't raise, and ``start_app()`` never ran.
+            RuntimeError: The block didn't raise, and ``start_app()`` never ran. A collected failure that isn't an
+                ``Exception`` is raised instead.
         """
         if self._scope is None:
             return
@@ -393,20 +396,16 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             self._drop_references()
 
     async def _finish_without_start(self, scope: "AppTestScope", exc: BaseException | None) -> None:
-        """Tear down an app that never started; unless the block raised, raise that the start is missing."""
+        """Tear down an app that never started, passing the scope the missing start as a failure to raise."""
         assert self._app is not None
         # The root doesn't own an unstarted app, so its shutdown would leave the app's tasks running. Only for an
         # unstarted app: a started one's tasks must live until its own shutdown stops them, after on_shutdown.
         scope.exit_stack.push_async_callback(self._app.task_bucket.cancel_all)
-        await scope.unwind(exc)
-        if exc is not None:
-            return
         missing_start = RuntimeError(
             f"The block ended without starting {type(self._app).__name__}, so this test never ran it. "
             "Call 'await harness.start_app()', or use make_app to test an app that isn't started."
         )
-        attach_failure_notes(missing_start, scope.app_failures())
-        raise missing_start
+        await scope.finish(exc, missing_start=missing_start)
 
     def _drop_references(self) -> None:
         """Let go of the stopped root and app, so nothing reaches them through a closed harness."""
@@ -605,9 +604,10 @@ class AppTestScope:
         if exc is not None:
             attach_failure_notes(exc, self.unhandled_failures())
 
-    async def finish(self, exc: BaseException | None) -> None:
+    async def finish(self, exc: BaseException | None, *, missing_start: RuntimeError | None = None) -> None:
         """Unwind at the block's exit; when the block didn't raise, raise the app's first unhandled failure.
 
+        ``missing_start`` is the error for a block that never started its app, and counts as the first failure.
         A failure that isn't an ``Exception`` (``pytest.fail()``'s) is raised in preference, with each other
         failure attached as a note. Does nothing on a scope that has already unwound.
         """
@@ -617,6 +617,8 @@ class AppTestScope:
         if exc is not None:
             return
         failures = self.unhandled_failures()
+        if missing_start is not None:
+            failures = [missing_start, *failures]
         if not failures:
             return
         primary = next((f for f in failures if not isinstance(f, Exception)), failures[0])

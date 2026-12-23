@@ -1,6 +1,6 @@
 # Time Control
 
-Every [`AppTestHarness`](harness.md) runs the app on a virtual clock. The clock starts frozen and moves only when the test moves it, so scheduler-driven behavior is deterministic: a job due in an hour fires when the test advances an hour, not after an hour of waiting. The examples assert with `harness.api_recorder`, the recorder that tracks every HA API call (covered in [Test Harness](harness.md)).
+Every [`AppTestHarness`](harness.md) runs the app on a virtual clock. The clock starts frozen and moves only when the test moves it, so scheduler-driven behavior is deterministic: a job due in an hour fires when the test advances an hour, not after an hour of waiting. The examples assert with `harness.api_recorder`, the recorder that tracks every write call to the HA API (covered in [Test Harness](harness.md)).
 
 !!! note "`whenever` is installed automatically"
     Code examples on this page import from [`whenever`](https://whenever.readthedocs.io/en/latest/), Hassette's date/time library. It ships as a direct dependency of `hassette`, so no separate install is needed.
@@ -88,7 +88,7 @@ A call to `advance_time` that is missing its `await` does nothing and only warns
 
 A test that passed a `ZonedDateTime` in a particular zone to `freeze_time` and relies on local times like `run_daily(at="07:00")` also needs `timezone=` set to that zone, since `start_time` and `set_time` keep the instant but not the zone.
 
-Reading `time_since_last_change`, `time_since_last_update` or `time_since_last_report` on a state built outside a harness (for example with `make_typed_state`) now raises `HassetteNotInitializedError`. Run such tests inside an `AppTestHarness`, or compute the difference from a fixed time.
+Reading `time_since_last_change`, `time_since_last_update` or `time_since_last_report` on a state built outside a harness (for example with `make_typed_state`) now raises `HassetteNotInitializedError` when that timestamp is set. Run such tests inside an `AppTestHarness`, or compute the difference from a fixed time.
 
 `set_time` fires the jobs due at the new time. Older tests that froze time and then dispatched a job by hand no longer need the manual dispatch.
 
