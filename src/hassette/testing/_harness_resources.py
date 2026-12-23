@@ -105,7 +105,7 @@ class OfflineHomeAssistantError(HassetteError):
 
     The harness is offline: its HA transport answers reads with empty results and refuses every write, so a
     framework service that writes to Home Assistant fails the test instead of the write being swallowed. App code
-    under ``AppTestHarness`` writes through its ``RecordingApi`` and never reaches this.
+    under ``AppTestHarness`` writes through its ``FakeApi`` and never reaches this.
     """
 
 
@@ -113,7 +113,7 @@ def offline_write_error(what: str) -> OfflineHomeAssistantError:
     """The error a write on the offline HA transport raises, naming the write and the builder for a real one."""
     return OfflineHomeAssistantError(
         f"{what} needs Home Assistant, but HassetteHarness is offline. Use with_api_mock() to send REST calls "
-        "to a local test server, or AppTestHarness, whose RecordingApi records an app's calls."
+        "to a local test server, or AppTestHarness, whose FakeApi records an app's calls."
     )
 
 
@@ -466,9 +466,6 @@ class OfflineApiResource(ApiResource):
             raise EntityNotFoundError(f"{path}: no entity (HassetteHarness is offline)")
         body: Any = [] if path.startswith(OFFLINE_LIST_PATHS) else {}
         return cast("aiohttp.ClientResponse", OfflineApiResponse(body))
-
-    async def get_history_raw(self, *_args: Any, **_kwargs: Any) -> Any:
-        return []
 
 
 class HarnessStateProxy(StateProxy):

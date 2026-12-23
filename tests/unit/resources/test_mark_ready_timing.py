@@ -61,7 +61,6 @@ from hassette.testing._harness_resources import (
     HarnessWebUiWatcherService,
     OfflineApiResource,
 )
-from hassette.testing.recording_api import RecordingApi
 from tests.support.ready_timing import assert_marks_ready_in, find_mark_ready_classes
 
 MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
@@ -80,7 +79,6 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     IntegrationService: ("on_initialize",),
     IntegrationSyncFacade: ("on_initialize",),
     LoggingService: ("on_initialize",),
-    RecordingApi: ("on_initialize",),
     RuntimeQueryService: ("on_initialize",),
     Scheduler: ("on_initialize",),
     SchedulerSyncFacade: ("on_initialize",),

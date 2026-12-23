@@ -37,4 +37,4 @@ async def test_both_handlers_fire():
         )
 
         # Both handlers ran
-        harness.api_recorder.assert_call_count("turn_on", 2)
+        harness.api.assert_call_count("turn_on", 2)

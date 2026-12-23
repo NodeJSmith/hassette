@@ -1,27 +1,8 @@
 """Shared AST utilities for sync facade generation."""
 
 import ast
-import builtins
 import re
 from typing import TypeGuard
-
-# Stub message template — defined as a module-level constant so generated code
-# and generator share the same string. The generated file re-emits it
-# verbatim so downstream imports work without sys.path tricks.
-STUB_MSG_GENERIC = (
-    "RecordingApi.sync.{name} is not implemented. "
-    "Seed state via AppTestHarness.set_state() for read methods, "
-    "or use a full integration test for methods requiring a live HA connection."
-)
-
-# Module-level sets for filtering body-referenced Name nodes during import derivation.
-# Use the `builtins` module directly rather than `__builtins__`, which is a dict when
-# this file is imported as a module (e.g., under pytest) and returns dict methods instead
-# of the actual Python builtins.
-BUILTIN_NAMES: frozenset[str] = frozenset(dir(builtins))
-WELL_KNOWN_NAMES: frozenset[str] = frozenset(
-    {"self", "None", "True", "False", "NotImplementedError", "RuntimeError", "TypeError"}
-)
 
 LIFECYCLE_METHODS = frozenset(
     {

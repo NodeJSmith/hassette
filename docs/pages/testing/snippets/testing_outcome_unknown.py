@@ -30,7 +30,7 @@ async def test_unconfirmed_increment_is_not_retried():
     ) as harness:
         timeout = ResponseTimeoutError("'call_service' (id 7): no response")
         with patch.object(
-            harness.api_recorder,
+            harness.api,
             "call_service",
             AsyncMock(side_effect=timeout),
         ) as call_service:
@@ -39,6 +39,6 @@ async def test_unconfirmed_increment_is_not_retried():
             )
 
         call_service.assert_awaited_once()
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "fire_event", event_type="doorbell_count_unconfirmed"
         )

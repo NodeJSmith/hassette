@@ -40,7 +40,7 @@ PUBLIC_MODULES: frozenset[str] = frozenset(
         # Tier B: curated additions beyond __all__
         "hassette.models.states.base",  # BaseState, StringBaseState, NumericBaseState, etc.
         "hassette.scheduler.classes",  # Job
-        "hassette.testing",  # AppTestHarness, RecordingApi, event factories, etc.
+        "hassette.testing",  # AppTestHarness, FakeApi, event factories, etc.
         # Tier C: autoref targets in narrative docs
         "hassette.exceptions",  # HassetteError, EntityNotFoundError, InvalidAuthError
         # Framework enums (plus the wire contract

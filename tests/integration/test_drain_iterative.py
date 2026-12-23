@@ -49,7 +49,7 @@ async def test_drain_waits_for_depth_1_task_chain() -> None:
     async with AppTestHarness(Depth1App, config={"instance_name": "depth1_app"}) as harness:
         await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
         assert harness.app.turn_on_called is True
-        harness.api_recorder.assert_called("turn_on", entity_id="light.kitchen")
+        harness.api.assert_called("turn_on", entity_id="light.kitchen")
 
 
 class Depth2App(App[DrainTestConfig]):
@@ -71,7 +71,7 @@ async def test_drain_waits_for_depth_2_task_chain() -> None:
         await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
         # Without iterative drain, this would fail because the spawned task
         # would not have run yet when the drain returned.
-        harness.api_recorder.assert_called("turn_on", entity_id="light.living_room")
+        harness.api.assert_called("turn_on", entity_id="light.living_room")
 
 
 class Depth3App(App[DrainTestConfig]):
@@ -126,7 +126,7 @@ async def test_drain_waits_for_depth_3_task_chain() -> None:
         # Release the gate; drain should now complete
         harness.app.task_b_gate.set()
         await drain_task
-        harness.api_recorder.assert_called("turn_on", entity_id="light.bedroom")
+        harness.api.assert_called("turn_on", entity_id="light.bedroom")
 
 
 class PerpetualSpawnApp(App[DrainTestConfig]):

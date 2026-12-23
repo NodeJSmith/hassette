@@ -11,6 +11,6 @@ async def test_reminder_fires_after_one_hour():
         count = await harness.advance_time(hours=1)
         assert count == 1
 
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "fire_event", event_type="reminder_fired"
         )

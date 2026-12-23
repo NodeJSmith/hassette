@@ -26,7 +26,7 @@ async def test_typed_call_service_handler():
         await harness.simulate_call_service(
             "light", "turn_on", entity_id="light.kitchen"
         )
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="notify",
             service="log",

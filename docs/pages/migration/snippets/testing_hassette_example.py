@@ -34,4 +34,4 @@ async def test_motion_turns_on_light():
             "binary_sensor.motion", old_value="off", new_value="on"
         )
 
-        harness.api_recorder.assert_called("turn_on", entity_id="light.kitchen")
+        harness.api.assert_called("turn_on", entity_id="light.kitchen")

@@ -148,32 +148,6 @@ When `old_value` or `new_value` is `None`, the corresponding state dict is `None
 
 `**overrides` replace any of the defaults.
 
-## RecordingApi Coverage Boundary
-
-`RecordingApi` records write-method calls and delegates read methods to the seeded [`StateProxy`][hassette.core.state_proxy.StateProxy]. Methods requiring a live HA connection raise `NotImplementedError`.
-
-**Explicit stubs** that raise `NotImplementedError` directly:
-
-- `get_history()`
-- `render_template()`
-- `rest_request()`
-
-`ws_send_and_wait()`, `ws_send_json()`, and `send_write()` also raise `NotImplementedError`. They and `rest_request()` are internal and unsupported for app code.
-
-Any other public name not defined on `RecordingApi` also falls through to `__getattr__` and raises `NotImplementedError`.
-
-`harness.set_state()` seeds data for read methods. `delete_entity()` is recorded like any other write and removes the entity from the seeded states, so later reads see it gone. Like Home Assistant, it raises `EntityNotFoundError` for an entity that was never seeded. Read methods that delegate to `StateProxy` (`get_state()`, `get_states()`, `get_entity()`, `get_entity_or_none()`, `entity_exists()`, `get_state_or_none()`, `get_state_value()`, `get_attribute()`) return seeded values directly.
-
-`harness.api_recorder.sync` is a `RecordingSyncFacade`. Write calls made via `self.api.sync.*` appear in the same `api_recorder.calls` list as their async counterparts. The same assertion API works for both:
-
-```python
---8<-- "pages/testing/snippets/testing_sync_facade.py"
-```
-
-The sync facade covers the same methods as the async `RecordingApi`. Writes are recorded, and reads return seeded values. Methods the async side stubs also raise `NotImplementedError` here, so a test fails instead of silently succeeding.
-
-`self.api.sync.helpers` is the one exception. Every helper method on it raises `NotImplementedError`, though the async `harness.api_recorder.helpers` works. Helper CRUD tests call the async API instead.
-
 ## Next Steps
 
 - [Testing overview](index.md): harness basics and test patterns

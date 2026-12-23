@@ -85,8 +85,8 @@ async def run_harness() -> None:
             with step("simulate state change event"):
                 await harness.simulate_state_change("binary_sensor.motion", old_value="off", new_value="on")
 
-            with step("assert api_recorder recorded turn_on"):
-                harness.api_recorder.assert_called("turn_on", entity_id="light.kitchen")
+            with step("assert harness.api recorded turn_on"):
+                harness.api.assert_called("turn_on", entity_id="light.kitchen")
         finally:
             with step("exit AppTestHarness"):
                 await harness_cm.__aexit__(None, None, None)

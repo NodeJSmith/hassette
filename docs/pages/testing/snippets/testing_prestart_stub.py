@@ -19,10 +19,10 @@ async def test_warns_when_the_door_has_no_history():
         start_app=False,
     ) as harness:
         get_history = AsyncMock(return_value=[])
-        harness.api_recorder.get_history = get_history
+        harness.api.get_history = get_history
         await harness.start_app()
 
         get_history.assert_awaited_once()
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "turn_on", entity_id="light.garage_warning"
         )

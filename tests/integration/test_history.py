@@ -6,6 +6,7 @@ from unittest.mock import patch
 from whenever import PlainDateTime
 
 from hassette.api import Api
+from hassette.api.entity_data import fetch_history
 from hassette.testing._server import SimpleTestServer
 
 TEST_DATA_PATH = Path.cwd().joinpath("tests", "data", "api_responses")
@@ -84,23 +85,21 @@ async def test_minimal_history_differs_if_not_normalized(hassette_with_mock_api:
     path2, qs2 = make_history_path(["light.entryway"], START, END, minimal=True)
     mock_server.expect("GET", path2, qs2, json=light_entryway_minimal_history, status=200)
 
-    history_without_minimal_flag = await api_client.hassette.api_service.get_history_raw(
-        entity_id="light.entryway", start_time=START, end_time=END, minimal_response=False
-    )
+    # Patched to pass the payload through, so the two reads differ only by what Home Assistant sent.
+    with patch("hassette.api.entity_data.normalize_history", side_effect=lambda entries: [entries]):
+        full, minimal = [
+            await fetch_history(
+                api_client,
+                entity_id="light.entryway",
+                start_time=START,
+                end_time=END,
+                significant_changes_only=False,
+                minimal_response=minimal_response,
+                no_attributes=False,
+            )
+            for minimal_response in (False, True)
+        ]
 
-    # normalize_history is called automatically, so we mock it make sure
-    # it doesn't get called and that the un-normalized history differs
-    with patch("hassette.core.api_resource.normalize_history") as mock_normalize:
-        mock_normalize.side_effect = lambda x: x
-        history_with_minimal_flag = await api_client.hassette.api_service.get_history_raw(
-            entity_id="light.entryway",
-            start_time=START,
-            end_time=END,
-            minimal_response=True,
-        )
-
-    assert history_with_minimal_flag, "Minimal history should not be empty"
-    assert history_without_minimal_flag, "Normal history should not be empty"
-    assert history_with_minimal_flag != history_without_minimal_flag, (
-        "Minimal and normal history responses should differ"
-    )
+    assert minimal, "Minimal history should not be empty"
+    assert full, "Normal history should not be empty"
+    assert minimal != full, "Minimal and normal history responses should differ"

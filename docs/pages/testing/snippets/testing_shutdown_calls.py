@@ -11,6 +11,6 @@ async def test_turns_the_light_off_at_shutdown():
     async with AppTestHarness(
         PorchLight, config={"instance_name": "porch_light"}
     ) as harness:
-        recorder = harness.api_recorder
+        api = harness.api
 
-    recorder.assert_called("turn_off", entity_id="light.porch")
+    api.assert_called("turn_off", entity_id="light.porch")

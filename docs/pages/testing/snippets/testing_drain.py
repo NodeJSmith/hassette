@@ -40,7 +40,7 @@ async def test_reminder_is_sent():
         # The handler has finished; the task it started may still be running.
         await harness.drain(timeout=2.0)
 
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="notify",
             service="send_message",

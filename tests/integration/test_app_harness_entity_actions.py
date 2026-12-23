@@ -1,7 +1,7 @@
 """AppTestHarness records actions taken on entities the app fetched through its Api.
 
-``RecordingApi.get_entity`` binds each entity to the recorder, as ``Api.get_entity`` binds it to the
-app's ``Api``, so ``entity.turn_on()`` lands in ``api_recorder`` instead of the harness's unconnected Api.
+``get_entity`` binds each entity to the Api that fetched it, so ``entity.turn_on()`` is recorded by the app's
+``FakeApi`` instead of reaching the harness's unconnected root Api.
 """
 
 from hassette.app.app import App, AppSync
@@ -44,10 +44,10 @@ async def test_entity_actions_recorded_from_async_app():
 
         await harness.simulate_state_change("sensor.trigger", old_value="off", new_value="on")
 
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service", domain="light", service="turn_on", target={"entity_id": "light.kitchen"}
         )
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service", domain="light", service="turn_off", target={"entity_id": "light.porch"}
         )
 
@@ -58,9 +58,9 @@ async def test_entity_actions_recorded_from_sync_app():
 
         await harness.simulate_state_change("sensor.trigger", old_value="off", new_value="on")
 
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service", domain="light", service="turn_on", target={"entity_id": "light.kitchen"}
         )
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service", domain="light", service="turn_off", target={"entity_id": "light.porch"}
         )

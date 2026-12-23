@@ -16,6 +16,6 @@ async def test_reminder_scheduled_from_the_start_time():
         assert harness.app.now() == start_time
 
         await harness.advance_time(hours=1)
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "fire_event", event_type="reminder_fired"
         )

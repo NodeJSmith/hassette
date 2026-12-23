@@ -1,6 +1,6 @@
 import asyncio
 from logging import Logger, getLogger
-from typing import TYPE_CHECKING, ClassVar, Generic, cast, final
+from typing import TYPE_CHECKING, ClassVar, Generic, final
 
 from hassette_wire import LogAuthor, LogLevel, SourceTier
 from whenever import ZonedDateTime
@@ -163,13 +163,13 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         app_key: str,
         app_manifest: AppManifest | None = None,
         debug_capture: bool = False,
-        _api_cls: type[Resource] | None = None,
+        _api_cls: type[Api] | None = None,
     ) -> None:
         """Build the app and its children.
 
-        ``_api_cls`` is a private test seam: ``AppTestHarness`` passes ``RecordingApi`` so the app's ``api`` child is
-        a double instead of a real ``Api``. Given any class here, even ``Api`` or a subclass of it, the app never asks
-        its ``api`` to record its writes (``api_writes``).
+        ``_api_cls`` is a private test seam: ``AppTestHarness`` passes ``FakeApi`` as the class of the app's ``api``
+        child. Given any class here, even ``Api`` itself, the app never asks its ``api`` to record its writes
+        (``api_writes``).
         """
         # A directly constructed App gets the same name check config loading applies, so an unnamed one fails
         # here instead of sharing a store directory and logger name with its siblings.
@@ -186,8 +186,7 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
             self.api = self.add_child(Api)
             self.api.record_writes_for(app_key, self.instance_name)
         else:
-            # Until a FakeApi(Api) exists (#1347), the substitute isn't typed as an Api.
-            self.api = cast("Api", self.add_child(_api_cls))
+            self.api = self.add_child(_api_cls)
         self.scheduler = self.add_child(Scheduler)
         self.bus = self.add_child(Bus)
         self.states = self.add_child(StateManager)

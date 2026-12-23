@@ -26,6 +26,6 @@ async def test_warns_before_failing_when_the_door_is_offline():
         with pytest.raises(DoorUnavailableError):
             await harness.start_app()
 
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "turn_on", entity_id="light.garage_warning"
         )

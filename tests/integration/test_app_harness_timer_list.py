@@ -1,7 +1,7 @@
 """An app reads a timer_list entity and drives its timers through AppTestHarness.
 
 ``self.states.timer_list`` resolves to the typed ``TimerListState``, and the ``TimerListEntity`` wrapper's
-services land in ``api_recorder`` with the arguments Home Assistant's ``timer_list`` services take.
+services land in ``harness.api`` with the arguments Home Assistant's ``timer_list`` services take.
 """
 
 from hassette.app.app import App
@@ -45,7 +45,7 @@ async def test_timer_list_state_and_services_through_harness() -> None:
         assert state.value == 1
 
         target = {"entity_id": TIMER_LIST_ID}
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="timer_list",
             service="create_timer",
@@ -54,7 +54,7 @@ async def test_timer_list_state_and_services_through_harness() -> None:
             name="Pasta",
             return_response=True,
         )
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="timer_list",
             service="add_time",
@@ -62,10 +62,10 @@ async def test_timer_list_state_and_services_through_harness() -> None:
             timer_id="t1",
             duration={"minutes": 1},
         )
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service", domain="timer_list", service="pause_timer", target=target, timer_id="t1"
         )
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="timer_list",
             service="get_timers",

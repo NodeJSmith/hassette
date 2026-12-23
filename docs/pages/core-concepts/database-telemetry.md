@@ -31,7 +31,7 @@ Each row records the app and instance, the run that made it (none for a write fr
 
 Recording is best-effort. If the database write queue is full when an outcome arrives, the outcome is dropped and counted, and the row stays `pending` until the next restart marks it `unresolved`.
 
-A handler that times out or is cancelled doesn't stop Home Assistant from finishing the call, so its row keeps waiting for the answer. Writes made through the framework's own `Api` or through `RecordingApi` in tests aren't recorded, and neither are the internal transport methods.
+A handler that times out or is cancelled doesn't stop Home Assistant from finishing the call, so its row keeps waiting for the answer. Writes made through the framework's own `Api` or through `FakeApi` in tests aren't recorded, and neither are the internal transport methods.
 
 When a handler run's trigger context matches a recorded write's context, the run's `trigger.caused_by` names the app, instance, run, kind and operation of that write. An `immediate=True` run carries the context of whatever last set the state, so its `caused_by` is the write that set that state, not what fired the run. Only a direct match counts: a write that sets off a Home Assistant automation isn't reported on the automation's downstream runs. Once the write's row ages out, the match is gone.
 

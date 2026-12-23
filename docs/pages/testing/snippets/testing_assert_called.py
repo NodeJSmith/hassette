@@ -17,7 +17,7 @@ async def test_assert_called_examples():
         )
 
         # Assert turn_on was called for a specific entity
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "turn_on",
             entity_id="light.kitchen",
             domain="light",

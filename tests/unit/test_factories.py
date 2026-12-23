@@ -1,7 +1,7 @@
 """Unit tests for the 7 shared factories added to tests.support.factories.
 
 Covers make_scheduled_job, make_mock_executor, make_mock_event,
-make_recording_api, make_hassette_event, make_hass_event, and make_mock_parent.
+make_fake_api, make_hassette_event, make_hass_event, and make_mock_parent.
 """
 
 from unittest.mock import AsyncMock, MagicMock
@@ -11,14 +11,14 @@ import pytest
 from hassette.events.base import Event, HassettePayload, HassPayload
 from hassette.scheduler.classes import Job
 from hassette.scheduler.triggers import After
-from hassette.testing import RecordingApi, make_light_state_dict
+from hassette.testing import FakeApi, make_light_state_dict
 from tests.support.factories import (
+    make_fake_api,
     make_hass_event,
     make_hassette_event,
     make_mock_event,
     make_mock_executor,
     make_mock_parent,
-    make_recording_api,
     make_scheduled_job,
 )
 
@@ -75,14 +75,14 @@ class TestMakeMockEvent:
             _ = event.not_a_real_event_attribute
 
 
-class TestMakeRecordingApi:
-    def test_returns_recording_api_with_no_states(self):
-        api = make_recording_api()
-        assert isinstance(api, RecordingApi)
+class TestMakeFakeApi:
+    def test_returns_fake_api_with_no_states(self):
+        api = make_fake_api()
+        assert isinstance(api, FakeApi)
 
     async def test_seeded_states_are_readable(self):
         state = make_light_state_dict(entity_id="light.kitchen")
-        api = make_recording_api(states={"light.kitchen": state})
+        api = make_fake_api(states={"light.kitchen": state})
         result = await api.get_state("light.kitchen")
         assert result.entity_id == "light.kitchen"
 

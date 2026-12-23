@@ -219,9 +219,9 @@ Builds a real `Delivery` of `event` to `listener` on the listener's own topic. D
 
 Builds a `MagicMock(spec=Event)`.
 
-### `make_recording_api(states=None)` — `tests/support/factories.py`
+### `make_fake_api(states=None)` — `tests/support/factories.py`
 
-Builds a `RecordingApi` wired to an unsealed `make_mock_hassette()` (with the real `STATE_REGISTRY`) and an `AsyncMock(spec=StateProxy)` whose `.states` is seeded from `states` and `.is_ready()` returns `True`.
+Builds a `FakeApi` wired to an unsealed `make_mock_hassette()` (with the real `STATE_REGISTRY`) and an `AsyncMock(spec=StateProxy)` whose `.states` is seeded from `states` and `.is_ready()` returns `True`. `api.sync` doesn't work on it; test sync calls through `AppTestHarness`.
 
 ### `make_hassette_event(topic="hassette.ready", data=None)` — `tests/support/factories.py`
 
@@ -279,79 +279,11 @@ hassette.wait_for_ready.assert_called_once_with([dep_a])
 - **`app`** — FastAPI application instance
 - **`client`** — httpx2 `AsyncClient`
 
-## RecordingApi Assertion Methods
+## FakeApi Assertion Methods
 
-`RecordingApi` (used via `harness.api_recorder`) provides assertion methods for verifying calls. The default match is **partial** — prefer `assert_called_partial` when you want to make that intent explicit in test code. The negative and counting assertions (`assert_not_called`, `assert_call_count`) accept optional `kwargs` using the same partial-match semantics.
+`FakeApi` (`harness.api`, or `make_fake_api()` in a unit test) is production's `Api` with its last step replaced. Its docstrings and `docs/pages/testing/harness.md` ("Asserting API Calls") say how assertions match and what a record holds. `src/hassette/testing/api_call.py` owns both: the record format, the shortcut table, and the matching rules.
 
-### `assert_called(method, **kwargs)` — partial match (default)
-
-Passes if at least one recorded call for `method` contains **all** specified `kwargs` with matching values. Extra kwargs in the recorded call are ignored.
-
-```python
-await api.turn_off("light.x")
-# Recorded: {"entity_id": "light.x", "domain": "light"}
-
-api.assert_called("turn_off", entity_id="light.x")          # passes — partial match
-api.assert_called("turn_off", entity_id="light.x", domain="light")  # also passes
-```
-
-### `assert_called_partial(method, **kwargs)` — partial match (explicit alias)
-
-Identical to `assert_called`. Use this name when you want to be explicit that partial matching is intentional — for example, when the recorded call has many kwargs but you only care about one.
-
-```python
-api.assert_called_partial("call_service", domain="light")    # partial — ignores other kwargs
-```
-
-### `assert_called_exact(method, **kwargs)` — exact match (no extra kwargs allowed)
-
-Passes only when the recorded call's `kwargs` dict is **exactly equal** to the provided `kwargs` — no extra keys are allowed. Use this when you need to verify that the method was called with *only* the specified arguments and nothing else.
-
-```python
-await api.turn_off("light.x")
-# Recorded: {"entity_id": "light.x", "domain": "light"}
-
-api.assert_called_exact("turn_off", entity_id="light.x")                    # FAILS — "domain" is extra
-api.assert_called_exact("turn_off", entity_id="light.x", domain="light")  # passes
-```
-
-### `assert_not_called(method, **kwargs)` — negative assertion
-
-Without `kwargs`, passes only if `method` was never called at all. With `kwargs`, passes if no recorded call matches all given kwargs — partial matching, consistent with `assert_called`. This lets you assert a method was never called for a specific target even when it was called for others.
-
-```python
-await api.turn_off("light.living_room")
-
-api.assert_not_called("turn_off", entity_id="light.kitchen")  # passes — no call for light.kitchen
-api.assert_not_called("turn_off")                             # FAILS — turn_off was called
-```
-
-### `assert_call_count(method, count, **kwargs)` — counting assertion
-
-Without `kwargs`, counts all calls to `method`. With `kwargs`, counts only calls matching all given kwargs — partial matching, consistent with `assert_called`.
-
-```python
-await api.turn_on("light.kitchen")
-await api.turn_on("light.kitchen")
-await api.turn_on("light.bedroom")
-
-api.assert_call_count("turn_on", 3)                             # passes — all calls
-api.assert_call_count("turn_on", 2, entity_id="light.kitchen")  # passes — matching calls only
-```
-
-### When to use each
-
-| Use case | Method |
-|---|---|
-| Verify a call happened with key arguments (ignore extras) | `assert_called` or `assert_called_partial` |
-| Make partial-match intent explicit in test code | `assert_called_partial` |
-| Verify no unexpected arguments were passed | `assert_called_exact` |
-| Verify a method (or a specific call) never happened | `assert_not_called` |
-| Verify how many times a method (or a specific call) happened | `assert_call_count` |
-
-**Default is partial.** If you use `assert_called("turn_on", entity_id="light.x")` and the call also recorded `brightness=200`, the assertion still passes. Use `assert_called_exact` if that extra argument should be flagged as unexpected. The same partial-match semantics apply to the optional `kwargs` on `assert_not_called` and `assert_call_count`.
-
----
+A new `Api` or `HelperClient` method fails `tests/unit/test_fake_api.py` until it is added to the table that describes it.
 
 ## Mocking at Boundaries
 

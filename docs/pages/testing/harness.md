@@ -1,6 +1,6 @@
 # Test Harness Reference
 
-`AppTestHarness` wires an [App][hassette.app.app.App] subclass into Hassette's test infrastructure without a live Home Assistant connection. It exposes the app's bus, scheduler, seeded state, and a `RecordingApi` that records the app's write calls.
+`AppTestHarness` wires an [App][hassette.app.app.App] subclass into Hassette's test infrastructure without a live Home Assistant connection. It exposes the app's bus, scheduler, seeded state, and a `FakeApi`: the app's own `self.api`, which records the app's writes and answers its reads from seeded state.
 
 ## Basic Pattern
 
@@ -10,7 +10,7 @@ A typical test creates a harness, simulates an event, and asserts on the API cal
 --8<-- "pages/testing/snippets/testing_quick_start.py"
 ```
 
-The `async with` block initializes the app (running `on_initialize`), then tears it down on exit. `simulate_state_change` publishes an event through the bus and waits for all handlers to finish. `api_recorder.assert_called` verifies the app called the expected service.
+The `async with` block initializes the app (running `on_initialize`), then tears it down on exit. `simulate_state_change` publishes an event through the bus and waits for all handlers to finish. `harness.api.assert_called` verifies the app called the expected service.
 
 The `MotionLights` app used throughout this page declares `motion_entity` and `light_entity` as required config fields, so every example passes a `config` dict that sets both. Every example also sets `instance_name`, which each app instance needs (see [Instance Names](../core-concepts/apps/configuration.md#instance-names)). [Testing Configuration Errors](#testing-configuration-errors) shows what happens when it is missing.
 
@@ -44,7 +44,7 @@ entity.
 
 State must be seeded before simulation. The "Seed silently, then simulate"
 warning in [Write Your First Test](index.md#write-the-test) covers the ordering
-and why seeding never adds `api_recorder` calls.
+and why seeding never adds recorded calls.
 
 ### Seeding the App Store
 
@@ -70,7 +70,7 @@ These work before `start_app()`:
 
 - `set_state()`, `set_states()` and `seed_helper()`.
 - `advance_time()` and `set_time()`, to make a seeded state older than the app. See [Aging a State Before the App Starts](time-control.md#aging-a-state-before-the-app-starts).
-- `harness.app`, `bus`, `scheduler`, `states` and `api_recorder`.
+- `harness.app`, `bus`, `scheduler`, `states` and `api`.
 
 The `simulate_*` methods, `drain()` and `integration_entities` raise `RuntimeError` until the app has started, because the app has no handlers or declared entities yet. While `start_app()` is running, seeding and the clock are refused too, so a test can't send an event that `on_initialize` waits for. `harness.app.store` isn't open before the start either. The [`store=` argument](#seeding-the-app-store) seeds it.
 
@@ -81,13 +81,13 @@ A harness starts its app once. A second `start_app()` raises `RuntimeError`, as 
 
 ### Stubbing an API Read
 
-`RecordingApi` raises `NotImplementedError` for reads it has no data for, such as `get_history()`. A mock assigned to that method on `harness.api_recorder` before the start answers `on_initialize`:
+`FakeApi` raises `NotImplementedError` for reads it has no data for, such as `get_history()`. A mock assigned to that method on `harness.api` before the start answers `on_initialize`:
 
 ```python
 --8<-- "pages/testing/snippets/testing_prestart_stub.py"
 ```
 
-The mock replaces only that method. Other calls are recorded as usual. For a sync app, which reads through `self.api.sync`, assign a `MagicMock` to the method on `harness.api_recorder.sync` instead.
+The mock also answers a sync app's `self.api.sync.get_history()`, which calls the async method. Other calls are recorded as usual.
 
 ## Simulating Events
 
@@ -110,7 +110,7 @@ dispatched on your behalf. Existing tests that ignore the return value keep
 working unchanged.
 
 Most tests don't need the returned event. Assert on what the app did, such as
-service calls via `api_recorder` or state it stored. The event is useful when
+service calls via `harness.api` or state it stored. The event is useful when
 you need to tie a result back to the exact event that caused it, for example
 by matching its context ID:
 
@@ -429,78 +429,87 @@ An exception that `start_app()` raises inside the block counts as handled, so th
 
 ## Asserting API Calls
 
-`harness.api_recorder` exposes a `RecordingApi` that records the write calls
-the app makes through `self.api`: `turn_on`, `turn_off`, `toggle`,
-`call_service`, `notify`, `set_state`, `fire_event`, `delete_entity`, and the
-`self.api.helpers` create/update/delete
-methods for Home Assistant helper entities (`input_boolean`, `counter`, and so
-on — see [Managing Helpers](../core-concepts/api/managing-helpers.md)).
-Reads such as `get_state` and `self.api.helpers.list()` record nothing.
-`assert_called` raises `ValueError` when given a read method's name.
-
-Helper writes record under names built from the helper domain:
-
-| Call | Recorded method name |
-|---|---|
-| `helpers.create(params)` | `create_<domain>`, for example `create_input_boolean` |
-| `helpers.update(helper_id, params)` | `update_<domain>`, for example `update_counter` |
-| `helpers.delete(domain, helper_id)` | `delete_<domain>`, for example `delete_timer` |
-
-`<domain>` is one of `input_boolean`, `input_number`, `input_text`,
-`input_select`, `input_datetime`, `input_button`, `counter`, or `timer`.
-`helpers.create` and `helpers.update` build records the way Home Assistant
-does. An update keeps omitted fields, and a field passed as `None` goes back
-to Home Assistant's default (a counter's `step` returns to `1`). An update
-that clears a required field, or leaves an `input_datetime` with neither a
-date nor a time, raises `CommandRejectedError(code="invalid_format")`.
-
-`helpers.increment`, `helpers.decrement`, and `helpers.reset` record as
-`call_service` with `domain="counter"`.
-
-`self.api.set_state()` records a `set_state` call on `api_recorder`.
-`harness.set_state()` is a different method: it seeds the state proxy and
-records nothing.
-
-### assert_called
-
-`assert_called(method, **kwargs)` passes when at least one recorded call
-matches every specified key-value pair. Extra kwargs in the recorded call are
-allowed (partial match).
-
-```python
---8<-- "pages/testing/snippets/testing_assert_called.py"
-```
-
-The same kwargs matching works for `call_service` and `fire_event`, for
-example `assert_called("call_service", domain="light", service="turn_on")`.
-`turn_on`, `turn_off`, and `toggle` record under their own names, not
-under `call_service`:
+`harness.api` is the app's own `self.api`. It is a `FakeApi`, which runs the
+same code as the real one and records each write the app makes instead of
+sending it to Home Assistant. An assertion reads like the call it checks:
 
 ```python
 --8<-- "pages/testing/snippets/testing_assert_turn_on_off.py"
 ```
 
-For strict assertions, `assert_called_exact(method, **kwargs)` requires the
-recorded kwargs to match exactly — extra recorded kwargs fail the assertion.
-Use it to prove no unexpected arguments were forwarded.
-`assert_called_partial` is an explicit-name alias for `assert_called` when the
-partial-match intent should be visible in the test.
+These methods can be asserted on:
+
+- `call_service`, `set_state`, `fire_event` and `delete_entity`.
+- `turn_on`, `turn_off`, `toggle` and `notify`. Each finds the matching service
+  calls, whether the app used the shortcut or `call_service`. `turn_on` means
+  service `turn_on` in any domain.
+- Helper writes, named after the [helper](../core-concepts/api/managing-helpers.md)'s
+  domain: `create_input_boolean`, `update_counter`, `delete_timer` and so on.
+  `helpers.increment`, `helpers.decrement` and `helpers.reset` are `call_service`
+  calls with `domain="counter"`.
+
+Any other service is asserted as `call_service`, for example
+`assert_called("call_service", domain="cover", service="open_cover")`.
+
+Reads such as `get_state` record nothing. Neither does `harness.set_state()`,
+which seeds an entity; `self.api.set_state()` in the app is the write that
+records `set_state`.
+
+A name or argument that could never match a call raises `ValueError`: a
+misspelled method, an argument the method doesn't take, or a glob such as
+`entity_id="light.*"`. Otherwise `assert_not_called` would pass on a typo. Extra
+service data is the exception, because a service accepts any field. To match
+every entity in a domain, use `domain="light"`.
+
+### assert_called
+
+`assert_called(method, **kwargs)` passes when at least one call has every given
+argument. Arguments you leave out are ignored.
+
+```python
+--8<-- "pages/testing/snippets/testing_assert_called.py"
+```
+
+Ids match however the app passed them. `entity_id="light.kitchen"`,
+`entity_id=["light.kitchen"]` and `target={"entity_id": "light.kitchen"}` are the
+same assertion, and `area_id=` and Home Assistant's other target keys work the
+same way. A list means the call named all of these, and it may have named others too.
+
+An expected `None` matches a service call that passed `None` or left the argument
+out, because Hassette never sends a service field set to `None`.
+
+`assert_called_partial` is another name for `assert_called`, for when a test
+should say that the match is partial.
+
+### assert_called_exact
+
+`assert_called_exact(method, **kwargs)` requires the same arguments and the same
+set of ids, with nothing extra. Use it to prove the app forwarded no unexpected
+arguments.
+
+You can leave out what the app's call leaves out too. A missing
+`return_response` counts as `False`, and a missing `domain` for `turn_on`,
+`turn_off` and `toggle` comes from the entity ID. A missing `wait_for_ack` takes
+the value of `return_response`, because a call that asks for a response always
+waits.
 
 ### assert_not_called
 
-`assert_not_called(method, **kwargs)` raises `AssertionError` when a matching
-call exists. With `kwargs`, only calls whose recorded kwargs include all given
-pairs count as a violation.
+`assert_not_called(method, **kwargs)` fails when a matching call exists. Without
+arguments, any call to the method fails it.
 
 ```python
 --8<-- "pages/testing/snippets/testing_assert_not_called.py"
 ```
 
+Here a list of ids means none of these.
+`assert_not_called("turn_on", entity_id=["light.a", "light.b"])` fails if the app
+turned on either light, alone or with others.
+
 ### assert_call_count
 
-`assert_call_count(method, count, **kwargs)` raises `AssertionError` when the
-method was not called exactly `count` times. With `kwargs`, only matching
-calls are counted.
+`assert_call_count(method, count, **kwargs)` fails unless exactly `count` calls
+match. Arguments match as they do in `assert_called`.
 
 ```python
 --8<-- "pages/testing/snippets/testing_assert_call_count.py"
@@ -508,52 +517,109 @@ calls are counted.
 
 ### get_calls
 
-`get_calls(method)` returns a list of `ApiCall` records for the named method.
-Each `ApiCall` has `method` and `kwargs` fields. `kwargs` holds the call's
-arguments by parameter name, whether the app passed them by position or by
-keyword. For a helper create or update, `kwargs` holds the params fields the app set,
-plus `helper_id` for an update. A helper delete holds only `helper_id`.
-Omitting `method` returns all recorded calls.
-
-The recorder copies the arguments when the app makes the call. If the app later
-changes a dict or list it passed, the record stays the same. An argument that
-can't be copied makes the app's API call raise: a lock raises `TypeError`, for
-example. `get_calls()` returns the recorder's own records, not copies. Changing
-one changes what later assertions see.
+`get_calls(method)` returns the matching `ApiCall` records, for checks the
+assertion methods don't cover. Without `method`, it returns every recorded call.
 
 ```python
 --8<-- "pages/testing/snippets/testing_get_calls.py"
 ```
 
+A record holds what the app asked Home Assistant to do, so the same request
+always gives the same record. `method` is `"call_service"` for `turn_on`,
+`turn_off`, `toggle` and `notify` too. `kwargs` holds:
+
+| `method` | `kwargs` |
+|---|---|
+| `call_service` | `domain`, `service`, `target`, `return_response`, `wait_for_ack`, and each service field the app passed, such as `brightness` |
+| `set_state` | `entity_id`, `state`, `attributes` (what the app passed, not the merged set) |
+| `fire_event` | `event_type`, `event_data` |
+| `delete_entity` | `entity_id` |
+| `create_<domain>` | The params fields the app set |
+| `update_<domain>` | `helper_id` and the params fields the app set |
+| `delete_<domain>` | `helper_id` |
+
+`target` maps each target key to a list, even for one entity:
+`{"entity_id": ["light.kitchen"]}`. It is `None` when the call names no target.
+`attributes` and `event_data` are `None` when left out or empty.
+
+Arguments are copied when the app makes the call, so a dict or list the app
+changes later leaves the record as it was. An argument that can't be copied, such
+as a lock, makes the app's call raise `TypeError`. A write is recorded even if it
+then fails.
+
 ### reset
 
-`reset()` clears all recorded calls and empties the recorder's helper store
-(the helper records seeded with `harness.seed_helper()` or created by the app
-through `self.api.helpers` — see
-[Managing Helpers](../core-concepts/api/managing-helpers.md#testing)). Mid-test
-isolation is the primary use case: asserting separately on two distinct phases
-within one test.
+`reset()` clears the recorded calls, the names seeded on `notify_services`, and
+every stored helper, whether seeded with `harness.seed_helper()` or created by the
+app. Seeded states stay. Use it to assert separately on two phases of one test:
 
 ```python
---8<-- "pages/testing/snippets/testing_recorder_reset.py"
+--8<-- "pages/testing/snippets/testing_api_reset.py"
 ```
 
-`reset()` replaces the `calls` list with a new empty list. Any snapshot taken
-before the reset (e.g., `saved = harness.api_recorder.calls`) retains the
-original calls.
+A list saved from `harness.api.calls` before the reset keeps its calls.
 
 ### Calls made at shutdown
 
-`on_shutdown` runs as the block exits, and the harness is closed from then on. A recorder saved inside the block stays readable, so the test asserts after the block:
+`on_shutdown` runs as the block exits, and the harness is closed from then on. The `harness.api` object stays readable if you save it inside the block, so the test asserts after the block:
 
 ```python
 --8<-- "pages/testing/snippets/testing_shutdown_calls.py"
 ```
 
+### Calls made through `self.api.sync`
+
+A sync app's calls are recorded like any others:
+
+```python
+--8<-- "pages/testing/snippets/testing_sync_facade.py"
+```
+
+The test itself runs on the event loop, where `harness.api.sync` raises
+`RuntimeError`, as it does in production. Call the async method instead, or
+`await asyncio.to_thread(harness.api.sync.turn_on, "light.kitchen")`.
+
+## What `self.api` Answers in a Test
+
+| Call | Answer |
+|---|---|
+| State reads: `get_state`, `get_states`, `get_entity`, `get_attribute`, `entity_exists` and the rest | The states seeded with [`set_state()`](#seeding-state). An entity that isn't seeded raises `EntityNotFoundError`, gives `None` from an `_or_none` method, or `False` from `entity_exists`. |
+| `self.api.helpers` | The stored helpers: those seeded with `harness.seed_helper()`, and those the app created. |
+| `get_notify_services` | The names in `harness.api.notify_services`, empty by default. |
+| `set_state` | The entity's merged state, as Home Assistant would reply. |
+| `delete_entity` | Removes the seeded entity. An entity that isn't seeded raises `EntityNotFoundError`. |
+| `call_service(..., return_response=True)` | A `ServiceResponse` with an empty `response`. |
+| Everything else: history, logbook, calendars, camera images, templates, `get_config`, `get_services`, `get_panels` | Raises `NotImplementedError`, naming the request. [Stub the read](#stubbing-an-api-read). |
+
+!!! warning "`self.api.set_state()` doesn't change what the app reads"
+    The write is recorded and nothing more. A later `get_state()` or
+    `self.states` read still gives the seeded value, and no `state_changed` event
+    fires. To continue as if Home Assistant had reported the change, send it with
+    `simulate_state_change()`.
+
+Helpers are stored the way Home Assistant stores them. An update keeps omitted
+fields, and a field passed as `None` goes back to Home Assistant's default (a
+counter's `step` returns to `1`). An update that clears a required field, or
+leaves an `input_datetime` with neither a date nor a time, raises
+`CommandRejectedError(code="invalid_format")`.
+
+### Returning service data
+
+The empty response isn't real data. A test whose app reads the response replaces
+`call_service` with an `AsyncMock` that returns a
+[`ServiceResponse`][hassette.models.services.ServiceResponse].
+
+A mocked method records nothing, and neither do the methods that call it. With
+`call_service` mocked, the app's `turn_on` and `notify` calls reach the mock too,
+so assert on the mock for every service call in that test.
+
+The internal transport methods, such as `ws_send_json` and `rest_request`, are
+unsupported in app code. A write sent through one directly is never recorded.
+
 ### Simulating an unknown outcome
 
-The recorder never times out, so to test how an app handles a command whose
-outcome is unknown, patch the recorder method with an `AsyncMock` that raises
+A `FakeApi` never times out, so to test how an app handles a command whose
+outcome is unknown, patch the method with an `AsyncMock` that raises
 [`ResponseTimeoutError`][hassette.exceptions.ResponseTimeoutError] (or
 [`ResponseLostError`][hassette.exceptions.ResponseLostError]). Both are
 subclasses of [`OutcomeUnknownError`][hassette.exceptions.OutcomeUnknownError];
@@ -564,9 +630,6 @@ simulates a call made while Home Assistant is unreachable.
 ```python
 --8<-- "pages/testing/snippets/testing_outcome_unknown.py"
 ```
-
-A patched method no longer records calls, so assert on the mock itself
-(`call_service.assert_awaited_once()`) rather than with `assert_called`.
 
 ## Testing Configuration Errors
 
@@ -614,7 +677,7 @@ and the test can check what the app did before it failed:
 The block's exit doesn't raise a failure that `start_app()` already raised. Any
 other collected failure still raises. `harness.app_failures()` still lists every
 failure. After a failed start, `harness.app`, `bus`, `scheduler`, `states` and
-`api_recorder` still answer. Seeding, simulation and time control raise
+`api` still answer. Seeding, simulation and time control raise
 `RuntimeError`, because the app has stopped.
 
 A framework service that fails while the harness starts its components raises
@@ -630,7 +693,7 @@ failure.
 
 The harness starts, runs and stops an app with the same code Hassette runs in production. These differences remain:
 
-- **Home Assistant and time.** The app's API writes go to the `RecordingApi`, and its clock moves only when the test moves it.
+- **Home Assistant and time.** The app's API calls run Hassette's own code, but a `FakeApi` answers them instead of Home Assistant. The clock moves only when the test moves it.
 - **Startup limit.** `on_initialize()` gets `WAIT_FOR_READY_TIMEOUT_SECONDS` instead of `lifecycle.app_startup_timeout_seconds`, so a hung test fails quickly.
 - **Startup handlers.** Entry or `start_app()` waits up to 2 seconds for the handlers that startup triggers, such as one for the app's own `RUNNING` event, so the next line of a test doesn't race them. A handler still running after that logs a warning, and the test continues. Later `simulate_*` calls and drains still wait for that handler, so they raise `DrainTimeout` if it never finishes.
 - **`pytest.fail()`.** A handler, job or error handler that calls `pytest.fail()` fails the test. Production has no handling for such an exception, since only test code raises one.
@@ -668,7 +731,7 @@ Every property and method raises `RuntimeError` before the block is entered and 
 | `harness.app` | `App` | The app instance. With `start_app=False`, `on_initialize` runs only at `start_app()` |
 | `harness.bus` | [Bus][hassette.bus.bus.Bus] | Test bus owned by the app |
 | `harness.scheduler` | [Scheduler][hassette.scheduler.scheduler.Scheduler] | Test scheduler owned by the app |
-| `harness.api_recorder` | `RecordingApi` | Records the app's API write calls |
+| `harness.api` | [FakeApi][hassette.testing.FakeApi] | The app's `self.api`: records its writes, answers its reads from seeded state |
 | `harness.states` | [StateManager][hassette.state_manager.state_manager.StateManager] | State manager owned by the app |
 
 ## Migrating from Earlier Versions
@@ -677,7 +740,9 @@ Every property and method raises `RuntimeError` before the block is entered and 
 
 `DrainError` is gone. A drain no longer raises a handler's failure: the harness raises it when the block exits. `DrainTimeout` and `DrainFailure` are unchanged. A custom harness that used `install_exception_recorder()` sets `Hassette.failure_sink` instead (see [Writing a sink](../core-concepts/apps/task-bucket.md#writing-a-sink)).
 
-`ApiCall.args` is gone. Read the same values from `ApiCall.kwargs`, so `call.args[0]` on a `turn_on` record becomes `call.kwargs["entity_id"]`.
+`ApiCall.args` is gone. Read the same values from `ApiCall.kwargs`.
+
+`harness.api_recorder` is now `harness.api`, and the records it holds changed. See [Test Recorder Is Now `harness.api`](../operating/upgrading.md#test-recorder-is-now-harnessapi).
 
 ## Next Steps
 

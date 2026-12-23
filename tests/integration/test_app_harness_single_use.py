@@ -19,7 +19,7 @@ USES: dict[str, Callable[[AppTestHarness], object]] = {
     "bus": lambda h: h.bus,
     "scheduler": lambda h: h.scheduler,
     "states": lambda h: h.states,
-    "api_recorder": lambda h: h.api_recorder,
+    "api": lambda h: h.api,
     "integration_entities": lambda h: h.integration_entities,
     "start_app": lambda h: h.start_app(),
     "set_state": lambda h: h.set_state("light.hall", "on"),
@@ -161,7 +161,7 @@ async def test_a_recorder_saved_in_the_block_shows_what_on_shutdown_called() -> 
             await self.api.turn_off("light.hall")
 
     async with AppTestHarness(LightsOffApp, config=CONFIG) as harness:
-        recorder = harness.api_recorder
+        recorder = harness.api
         recorder.assert_not_called("turn_off")
 
     recorder.assert_called("turn_off", entity_id="light.hall")

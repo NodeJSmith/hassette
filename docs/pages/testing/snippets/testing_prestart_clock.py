@@ -20,6 +20,6 @@ async def test_warns_about_a_door_already_open_for_ten_minutes():
         await harness.advance_time(minutes=10)
         await harness.start_app()
 
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "turn_on", entity_id="light.garage_warning"
         )

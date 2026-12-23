@@ -23,6 +23,7 @@ from hassette.events import RawStateChangeEvent
 from hassette.events.base import AnyEvent
 from hassette.execution_mode import ExecutionModeGuard
 from hassette.models.entities.cover import CoverEntity
+from hassette.models.helpers import CreateInputBooleanParams
 from hassette.models.states import CoverState
 from hassette.testing import AppTestHarness
 
@@ -132,18 +133,29 @@ async def test_scheduler_sync_facade_raises_inside_event_loop():
 
 
 async def test_api_sync_facade_fires_service_from_sync_init() -> None:
-    """A service fired via self.api.sync in on_initialize_sync is recorded by RecordingApi.
-
-    ``task_bucket.run_sync`` drives the Api method's coroutine to completion, so the call reaches
-    RecordingApi and is appended to api_recorder.calls.
-    """
+    """A service fired via self.api.sync in on_initialize_sync is recorded like an async one."""
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
-        calls_by_method = {c.method: c for c in harness.api_recorder.calls}
-        assert "turn_on" in calls_by_method, f"Expected 'turn_on' in api_recorder.calls, got {sorted(calls_by_method)}"
-        turn_on_call = calls_by_method["turn_on"]
-        assert turn_on_call.kwargs.get("entity_id") == "light.kitchen", (
-            f"Expected entity_id='light.kitchen', got {turn_on_call.kwargs!r}"
-        )
+        harness.api.assert_called("turn_on", entity_id="light.kitchen")
+
+
+async def test_api_sync_facade_writes_helpers_from_a_worker_thread() -> None:
+    """``self.api.sync.helpers`` reads and writes the harness's stored helpers."""
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        helpers = harness.api.sync.helpers
+        await asyncio.to_thread(helpers.create, CreateInputBooleanParams(name="Away"))
+
+        assert [record.id for record in await asyncio.to_thread(helpers.list, "input_boolean")] == ["away"]
+        harness.api.assert_called("create_input_boolean", name="Away")
+
+
+async def test_api_sync_facade_raises_inside_event_loop() -> None:
+    """A test can't call ``harness.api.sync`` directly from the loop thread, as in production."""
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        with pytest.raises(RuntimeError, match=r"turn_on\) was called from within an event loop"):
+            harness.api.sync.turn_on("light.hall")
+
+        await asyncio.to_thread(harness.api.sync.turn_on, "light.hall")
+        harness.api.assert_called("turn_on", entity_id="light.hall")
 
 
 async def test_bus_sync_facade_wait_for_uses_none_timeout_on_bridge() -> None:
@@ -173,34 +185,27 @@ async def test_bus_sync_facade_wait_for_uses_none_timeout_on_bridge() -> None:
 async def test_entity_sync_facade_delegates_to_call_service() -> None:
     """entity.sync.<method>() delegates to the real (non-mocked) sync call_service with correct args.
 
-    Points the entity's context api at the harness RecordingApi so the full delegation chain
-    ``entity.sync.open_cover`` -> ``entity.api.sync.call_service`` is exercised against a real
-    recording facade, not a MagicMock. The run_sync bridge itself is covered separately by
+    Points the entity's context api at the harness's FakeApi so the full delegation chain
+    ``entity.sync.open_cover`` -> ``entity.api.sync.call_service`` runs against the real sync
+    facade, not a MagicMock. The run_sync bridge itself is covered separately by
     ``test_task_bucket.test_run_sync_drives_coroutine_from_worker_thread``.
     """
     async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
-        recorder = harness.api_recorder
-        # Point the entity's api at the harness recorder through a stand-in current root, matching the
+        # Point the entity's api at the harness's FakeApi through a stand-in current root, matching the
         # make_*_entity wiring in the unit tests; the harness's root is current again after the block.
         hassette_stub = MagicMock()
-        hassette_stub.api = recorder
+        hassette_stub.api = harness.api
         with context.use_hassette(lambda: hassette_stub):
             state = CoverState.model_validate(
                 {"entity_id": "cover.garage", "state": "open", "attributes": {}, "context": {}}
             )
             cover = CoverEntity(state=state)
-            cover.sync.open_cover()
-            cover.sync.set_cover_position(position=60)
+            await asyncio.to_thread(cover.sync.open_cover)
+            await asyncio.to_thread(cover.sync.set_cover_position, position=60)
 
-        service_calls = {c.kwargs["service"]: c for c in recorder.calls if c.method == "call_service"}
-
-        assert "open_cover" in service_calls, f"Expected open_cover call_service, got {sorted(service_calls)}"
-        open_call = service_calls["open_cover"]
-        assert open_call.kwargs["domain"] == "cover"
-        assert open_call.kwargs["target"] == {"entity_id": "cover.garage"}
-
-        assert "set_cover_position" in service_calls, f"Expected set_cover_position, got {sorted(service_calls)}"
-        assert service_calls["set_cover_position"].kwargs.get("position") == 60
+        cover_call = {"domain": "cover", "entity_id": "cover.garage"}
+        harness.api.assert_called("call_service", service="open_cover", **cover_call)
+        harness.api.assert_called("call_service", service="set_cover_position", position=60, **cover_call)
 
 
 async def test_sync_facade_registrations_record_the_callers_line() -> None:

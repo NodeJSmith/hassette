@@ -1,7 +1,7 @@
 """Api write methods accept ``SecretStr`` anywhere in their payload (#3955).
 
 Home Assistant gets the plaintext; the caller's payload, the ``call_service`` DEBUG line and
-``RecordingApi`` records keep the masked ``SecretStr``.
+``FakeApi`` records keep the masked ``SecretStr``.
 """
 
 import logging
@@ -14,7 +14,7 @@ from pydantic import SecretStr
 
 from hassette.core.api_resource import ApiResource
 from hassette.utils.request_utils import unwrap_secrets
-from tests.support.factories import make_recording_api
+from tests.support.factories import make_fake_api
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.conftest import awaited_kwargs, make_api
 
@@ -94,9 +94,9 @@ async def test_rest_request_sends_plaintext_and_logs_masked(caplog: pytest.LogCa
     assert CODE not in caplog.text
 
 
-async def test_recording_api_records_secret_payloads() -> None:
-    """RecordingApi records SecretStr-carrying writes, and assertions match on the SecretStr."""
-    api = make_recording_api()
+async def test_fake_api_records_secret_payloads() -> None:
+    """FakeApi records SecretStr-carrying writes, and assertions match on the SecretStr."""
+    api = make_fake_api()
     secret = SecretStr(CODE)
 
     await api.call_service("lock", "unlock", target={"entity_id": "lock.front"}, code=secret)

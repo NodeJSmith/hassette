@@ -1,4 +1,4 @@
-"""Tests for RecordingApi helper CRUD methods and AppTestHarness.seed_helper.
+"""Tests for FakeApi helper CRUD methods and AppTestHarness.seed_helper.
 
 Covers:
 - seed_helper round-trip (seed → list)
@@ -6,9 +6,8 @@ Covers:
 - create → list round-trip (slug transformation, collision auto-suffix)
 - update raises CommandRejectedError on missing id, mutates on hit
 - delete raises CommandRejectedError on missing id, removes on hit
-- reset clears helper_definitions
-- create records an ApiCall
-- counter action methods record an ApiCall
+- reset clears the stored helpers
+- ids reused after a delete, and nested values copied in and out
 """
 
 import pytest
@@ -37,8 +36,8 @@ from hassette.models.helpers import (
     UpdateInputNumberParams,
 )
 from hassette.testing import AppTestHarness
-from hassette.testing.recording_api import RECORD_TYPE_TO_DOMAIN, slugify_helper_name
-from tests.support.factories import make_recording_api
+from hassette.testing.fake_helpers import RECORD_TYPE_TO_DOMAIN, generate_helper_id, slugify_helper_name
+from tests.support.factories import make_fake_api
 
 
 class _HarnessConfig(AppConfig):
@@ -53,27 +52,14 @@ class _HarnessApp(App[_HarnessConfig]):
 
 
 async def test_seed_helper_then_list_returns_seeded_record():
-    api = make_recording_api()
+    api = make_fake_api()
     record = InputBooleanRecord(id="vacation_mode", name="Vacation Mode")
-    api.helpers.helper_definitions["input_boolean"]["vacation_mode"] = record
+    api.helper_store.seed(record)
 
     result = await api.helpers.list("input_boolean")
     assert len(result) == 1
     assert result[0].id == "vacation_mode"
     assert result[0].name == "Vacation Mode"
-
-
-def test_seed_helper_rejects_unknown_type():
-    """RECORD_TYPE_TO_DOMAIN does not contain arbitrary BaseModel subclasses."""
-
-    class UnknownRecord(BaseModel):
-        id: str
-        name: str
-
-    unknown = UnknownRecord(id="foo", name="Foo")
-
-    with pytest.raises(KeyError):
-        _ = RECORD_TYPE_TO_DOMAIN[type(unknown)]  # pyright: ignore[reportArgumentType]
 
 
 async def test_seed_helper_type_map_covers_all_imports():
@@ -92,7 +78,7 @@ async def test_seed_helper_type_map_covers_all_imports():
 
 
 async def test_create_input_boolean_adds_to_list():
-    api = make_recording_api()
+    api = make_fake_api()
     record = await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
     result = await api.helpers.list("input_boolean")
     assert len(result) == 1
@@ -101,13 +87,13 @@ async def test_create_input_boolean_adds_to_list():
 
 
 async def test_create_input_boolean_slugifies_name():
-    api = make_recording_api()
+    api = make_fake_api()
     record = await api.helpers.create(CreateInputBooleanParams(name="Vacation Mode"))
     assert record.id == "vacation_mode"
 
 
 async def test_create_input_boolean_auto_suffixes_collision():
-    api = make_recording_api()
+    api = make_fake_api()
     first = await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
     second = await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
 
@@ -119,7 +105,7 @@ async def test_create_input_boolean_auto_suffixes_collision():
 
 
 async def test_update_input_boolean_raises_on_missing_id():
-    api = make_recording_api()
+    api = make_fake_api()
 
     with pytest.raises(CommandRejectedError) as exc_info:
         await api.helpers.update("nonexistent", UpdateInputBooleanParams(initial=True))
@@ -129,7 +115,7 @@ async def test_update_input_boolean_raises_on_missing_id():
 
 
 async def test_update_input_boolean_mutates_seed():
-    api = make_recording_api()
+    api = make_fake_api()
     record = await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
     updated = await api.helpers.update(record.id, UpdateInputBooleanParams(initial=True))
 
@@ -143,7 +129,7 @@ async def test_update_input_boolean_mutates_seed():
 
 async def test_update_keeps_unset_fields_and_clears_explicit_none():
     """The harness merges an update the way production does: unset keeps, ``None`` clears."""
-    api = make_recording_api()
+    api = make_fake_api()
     record = await api.helpers.create(CreateInputBooleanParams(name="Away", icon="mdi:plane", initial=True))
 
     updated = await api.helpers.update(record.id, UpdateInputBooleanParams(icon=None))
@@ -152,7 +138,7 @@ async def test_update_keeps_unset_fields_and_clears_explicit_none():
 
 
 async def test_create_fills_home_assistant_defaults():
-    api = make_recording_api()
+    api = make_fake_api()
 
     record = await api.helpers.create(CreateCounterParams(name="Visits"))
 
@@ -161,7 +147,7 @@ async def test_create_fills_home_assistant_defaults():
 
 async def test_create_with_none_for_a_defaulted_field_raises_invalid_format():
     """HA rejects ``null`` for a field its schema defaults, so the harness does too."""
-    api = make_recording_api()
+    api = make_fake_api()
 
     with pytest.raises(CommandRejectedError) as exc_info:
         await api.helpers.create(CreateCounterParams(name="Visits", step=None))
@@ -170,7 +156,7 @@ async def test_create_with_none_for_a_defaulted_field_raises_invalid_format():
 
 
 async def test_update_none_restores_home_assistant_default():
-    api = make_recording_api()
+    api = make_fake_api()
     record = await api.helpers.create(CreateCounterParams(name="Visits", step=5))
 
     updated = await api.helpers.update(record.id, UpdateCounterParams(step=None))
@@ -179,7 +165,7 @@ async def test_update_none_restores_home_assistant_default():
 
 
 async def test_update_leaving_datetime_without_date_or_time_raises_invalid_format():
-    api = make_recording_api()
+    api = make_fake_api()
     record = await api.helpers.create(CreateInputDatetimeParams(name="Alarm", has_time=True))
 
     with pytest.raises(CommandRejectedError) as exc_info:
@@ -189,7 +175,7 @@ async def test_update_leaving_datetime_without_date_or_time_raises_invalid_forma
 
 
 async def test_update_clearing_a_required_field_raises_invalid_format():
-    api = make_recording_api()
+    api = make_fake_api()
     record = await api.helpers.create(CreateInputNumberParams(name="Level", min=0, max=10))
 
     with pytest.raises(CommandRejectedError) as exc_info:
@@ -200,7 +186,7 @@ async def test_update_clearing_a_required_field_raises_invalid_format():
 
 
 async def test_delete_input_boolean_raises_on_missing_id():
-    api = make_recording_api()
+    api = make_fake_api()
 
     with pytest.raises(CommandRejectedError) as exc_info:
         await api.helpers.delete("input_boolean", "nonexistent")
@@ -209,7 +195,7 @@ async def test_delete_input_boolean_raises_on_missing_id():
 
 
 async def test_delete_input_boolean_removes_from_list():
-    api = make_recording_api()
+    api = make_fake_api()
     record = await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
     await api.helpers.delete("input_boolean", record.id)
 
@@ -217,12 +203,12 @@ async def test_delete_input_boolean_removes_from_list():
     assert result == []
 
 
-async def test_reset_clears_helper_definitions():
-    api = make_recording_api()
+async def test_reset_clears_stored_helpers():
+    api = make_fake_api()
     # Seed across multiple domains
     await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
     await api.helpers.create(CreateCounterParams(name="my_counter"))
-    api.helpers.helper_definitions["timer"]["manual_timer"] = TimerRecord(id="manual_timer", name="Manual Timer")
+    api.helper_store.seed(TimerRecord(id="manual_timer", name="Manual Timer"))
 
     api.reset()
 
@@ -232,51 +218,23 @@ async def test_reset_clears_helper_definitions():
     assert api.calls == []
 
 
-async def test_create_records_api_call():
-    api = make_recording_api()
-    await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
-
-    assert len(api.calls) == 1
-    call = api.calls[0]
-    assert call.method == "create_input_boolean"
-    assert call.kwargs["name"] == "vacation_mode"
-
-
-@pytest.mark.parametrize(
-    ("service", "entity_id"),
-    [("increment", "counter.foo"), ("decrement", "counter.bar"), ("reset", "counter.baz")],
-)
-async def test_counter_action_records_api_call(service: str, entity_id: str):
-    """Counter actions delegate to call_service (matches HelperClient's real implementation)."""
-    api = make_recording_api()
-    await getattr(api.helpers, service)(entity_id)
-
-    assert len(api.calls) == 1
-    call = api.calls[0]
-    assert call.method == "call_service"
-    assert call.kwargs["domain"] == "counter"
-    assert call.kwargs["service"] == service
-    assert call.kwargs["target"] == {"entity_id": entity_id}
-
-
 def test_slugify_helper_name_fallback_for_empty_slug():
     """Cover all three branches of slugify_helper_name.
 
     - Non-empty inputs that slugify to "" fall back to "unknown" (matching HA).
-    - ``""`` and ``None`` inputs return ``""`` directly (no fallback).
+    - ``""`` returns ``""`` directly (no fallback).
     - Otherwise the python-slugify output is returned as-is.
     """
     assert slugify_helper_name("%%") == "unknown"
     assert slugify_helper_name("!!!") == "unknown"
     assert slugify_helper_name("") == ""
-    assert slugify_helper_name(None) == ""
     assert slugify_helper_name("Vacation Mode") == "vacation_mode"
 
 
 async def test_list_returns_isolated_copies():
     """Mutating records returned by list_* must not affect the stored state."""
-    api = make_recording_api()
-    api.helpers.helper_definitions["input_boolean"]["x"] = InputBooleanRecord(id="x", name="Original")
+    api = make_fake_api()
+    api.helper_store.seed(InputBooleanRecord(id="x", name="Original"))
 
     returned = (await api.helpers.list("input_boolean"))[0]
     returned.name = "Mutated"
@@ -294,11 +252,9 @@ async def test_list_isolation_preserves_nested_collections():
     list_* path (pre-seeded record) and the create_* path (newly-created
     record) return isolated copies.
     """
-    api = make_recording_api()
+    api = make_fake_api()
 
-    api.helpers.helper_definitions["input_select"]["mode"] = InputSelectRecord(
-        id="mode", name="Mode", options=["a", "b"]
-    )
+    api.helper_store.seed(InputSelectRecord(id="mode", name="Mode", options=["a", "b"]))
 
     listed = (await api.helpers.list("input_select"))[0]
     listed.options.append("MUTATED")
@@ -346,6 +302,26 @@ async def test_harness_seed_helper_rejects_unknown_record_type():
     assert "InputBooleanRecord" in message
 
 
+def test_generate_helper_id_skips_every_taken_suffix():
+    assert generate_helper_id({"away", "away_2"}, "Away") == "away_3"
+    assert generate_helper_id({"away_2"}, "Away") == "away"
+
+
+async def test_id_is_reused_after_a_delete():
+    api = make_fake_api()
+    for _ in range(2):
+        record = await api.helpers.create(CreateInputBooleanParams(name="Away"))
+        assert record.id == "away"
+        await api.helpers.delete("input_boolean", record.id)
+
+
+async def test_update_keeps_fields_hassette_does_not_model():
+    api = make_fake_api()
+    api.helper_store.seed(InputBooleanRecord.model_validate({"id": "away", "name": "Away", "new_field": [1]}))
+    updated = await api.helpers.update("away", UpdateInputBooleanParams(name="Gone"))
+    assert updated.model_extra == {"new_field": [1]}
+
+
 async def test_seed_helper_isolates_caller_mutations():
     """seed_helper deep-copies the record so later caller-side mutations don't leak."""
     async with AppTestHarness(_HarnessApp, config={"instance_name": "harness_app"}) as harness:
@@ -357,7 +333,7 @@ async def test_seed_helper_isolates_caller_mutations():
         caller_record.options.append("c")
 
         # The harness store should be untouched.
-        listed = await harness.api_recorder.helpers.list("input_select")
+        listed = await harness.api.helpers.list("input_select")
         assert len(listed) == 1
         assert listed[0].name == "Mode"
         assert listed[0].options == ["a", "b"]
@@ -378,7 +354,7 @@ class _SubclassedCreateParams(CreateInputBooleanParams):
     ids=["create", "update", "list", "delete"],
 )
 async def test_helper_crud_rejects_unsupported_input_like_real_client(call, exc_type, match):
-    """RecordingApi raises the same descriptive errors as HelperClient for unsupported input."""
-    api = make_recording_api()
+    """Unsupported input raises HelperClient's descriptive errors."""
+    api = make_fake_api()
     with pytest.raises(exc_type, match=match):
         await call(api.helpers)

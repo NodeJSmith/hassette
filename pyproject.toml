@@ -254,12 +254,10 @@ select = ["HSL001", "HSL002", "HSL003", "HSL004", "HSL101", "HSL102", "HSL103", 
 "src/hassette/bus/sync_events.py" = ["HSL104"]
 "src/hassette/scheduler/sync.py" = ["HSL104"]
 "src/hassette/scheduler/sync_convenience.py" = ["HSL104"]
-"src/hassette/testing/_sync_facade.py" = ["HSL104"]
 # HA helper models: the Record/Create/Update classes share fields by API design.
 "src/hassette/models/helpers/**" = ["HSL104"]
 # Mirror Api's method signatures by design.
 "src/hassette/core/api_resource.py" = ["HSL104"]
-"src/hassette/testing/recording_api.py" = ["HSL104"]
 # Per-app blocks repeat the seed-helper call shape by design (see the package docstring).
 "scripts/seed_scenarios/adversarial.py" = ["HSL104"]
 "scripts/seed_scenarios/degraded.py" = ["HSL104"]

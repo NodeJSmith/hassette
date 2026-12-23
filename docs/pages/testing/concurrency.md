@@ -44,5 +44,5 @@ The examples need `asyncio_mode = "auto"`. Without it, an async test with no `@p
 ## Next Steps
 
 - **[Time Control](time-control.md)**: Choosing, advancing and setting the harness clock
-- **[Factories](factories.md)**: Event factories and `RecordingApi` coverage boundary
+- **[Factories](factories.md)**: Event and state factories, and test configuration
 - **[Testing index](index.md)**: Harness setup and quick start

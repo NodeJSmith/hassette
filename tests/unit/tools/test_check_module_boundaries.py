@@ -105,7 +105,7 @@ def test_type_checking_import_exempt() -> None:
         from typing import TYPE_CHECKING
 
         if TYPE_CHECKING:
-            from hassette.testing import RecordingApi
+            from hassette.testing import FakeApi
         """
     )
     assert check_source(src, "core") == []
@@ -686,9 +686,9 @@ def test_model_copy_update_flagged_in_runtime_query_service() -> None:
 
 
 def test_model_copy_update_not_flagged_outside_scope() -> None:
-    # Same call, but in testing/ (RecordingApi's harness use) — deliberately out of scope.
+    # Same call, but in testing/, which builds no served model — deliberately out of scope.
     src = "resp = model.model_copy(update={'status': 'ok'})\n"
-    assert check_source(src, "testing", rel_path="testing/recording_api.py") == []
+    assert check_source(src, "testing", rel_path="testing/fake_api.py") == []
 
 
 def test_model_copy_update_not_flagged_in_sibling_core_file() -> None:
@@ -716,4 +716,4 @@ def test_in_model_copy_scope_matches_layer_and_exact_file() -> None:
     assert in_model_copy_scope("web/routes/apps.py")
     assert in_model_copy_scope("core/runtime_query_service.py")
     assert not in_model_copy_scope("core/core.py")
-    assert not in_model_copy_scope("testing/recording_api.py")
+    assert not in_model_copy_scope("testing/fake_api.py")

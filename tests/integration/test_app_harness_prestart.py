@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from hassette_wire import ResourceStatus
@@ -73,7 +73,7 @@ async def test_states_seeded_before_the_start_reach_startup_code() -> None:
         assert harness.app.status is ResourceStatus.RUNNING
 
         await harness.simulate_state_change(DOOR, old_value="on", new_value="off")
-        harness.api_recorder.assert_called("turn_on", entity_id="light.hall")
+        harness.api.assert_called("turn_on", entity_id="light.hall")
 
 
 async def test_helpers_seeded_before_the_start_reach_on_initialize() -> None:
@@ -91,7 +91,7 @@ async def test_helpers_seeded_before_the_start_reach_on_initialize() -> None:
 
 
 async def test_an_api_read_can_be_stubbed_before_the_start() -> None:
-    """``get_history`` raises on the recorder unless a test replaces it; writes are still recorded."""
+    """``get_history`` raises on the fake unless a test replaces it; writes are still recorded."""
 
     class ReadsHistoryApp(App[AppConfig]):
         async def on_initialize(self) -> None:
@@ -99,11 +99,11 @@ async def test_an_api_read_can_be_stubbed_before_the_start() -> None:
                 await self.api.turn_on("light.hall")
 
     async with unstarted(ReadsHistoryApp) as harness:
-        harness.api_recorder.get_history = AsyncMock(return_value=[])
+        harness.api.get_history = AsyncMock(return_value=[])
         await harness.start_app()
 
-        harness.api_recorder.get_history.assert_awaited_once_with(DOOR, START)
-        harness.api_recorder.assert_called("turn_on", entity_id="light.hall")
+        harness.api.get_history.assert_awaited_once_with(DOOR, START)
+        harness.api.assert_called("turn_on", entity_id="light.hall")
 
 
 async def test_a_sync_apps_api_read_can_be_stubbed_before_the_start() -> None:
@@ -114,7 +114,7 @@ async def test_a_sync_apps_api_read_can_be_stubbed_before_the_start() -> None:
             history.append(self.api.sync.get_history(DOOR, START))
 
     async with unstarted(ReadsHistorySyncApp) as harness:
-        harness.api_recorder.sync.get_history = MagicMock(return_value=["entry"])
+        harness.api.get_history = AsyncMock(return_value=["entry"])
         await harness.start_app()
 
     assert history == [["entry"]]
@@ -277,7 +277,7 @@ async def test_a_start_still_running_at_exit_does_not_reopen_the_harness() -> No
 async def test_a_block_that_never_starts_the_app_raises() -> None:
     with pytest.raises(RuntimeError, match=r"without starting IdleApp(.|\n)*start_app\(\)(.|\n)*make_app"):
         async with unstarted(IdleApp) as harness:
-            harness.api_recorder.assert_not_called("turn_on")
+            harness.api.assert_not_called("turn_on")
 
 
 async def test_a_missing_start_does_not_hide_the_blocks_own_exception() -> None:
@@ -367,7 +367,7 @@ async def test_a_startup_failure_the_test_caught_is_not_raised_again() -> None:
     async with unstarted(FailsToStartApp) as harness:
         with pytest.raises(DoorMissingError) as exc_info:
             await harness.start_app()
-        harness.api_recorder.assert_called("turn_on", entity_id="light.porch")
+        harness.api.assert_called("turn_on", entity_id="light.porch")
 
     assert harness.app_failures() == [exc_info.value]
 

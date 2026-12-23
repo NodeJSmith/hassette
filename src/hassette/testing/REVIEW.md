@@ -6,16 +6,12 @@ importable from the package? A rename in a private module that isn't reflected i
 the re-export breaks end-user test code silently — the import fails at test
 collection time, not at a type-check boundary.
 
-## RecordingApi Coverage
-`RecordingApi` in `src/hassette/testing/recording_api.py` inherits `Resource`
-(not `Api`) and has a `__getattr__` fallback that raises `NotImplementedError`
-for any unknown public attribute. When a new `Api` method is added in
-`src/hassette/api/api.py` (or its mixin modules `service_calls.py` and
-`entity_data.py`), is it either deliberately implemented in
-`RecordingApi`, explicitly stubbed, or correctly handled by the generic
-`__getattr__` fallback? A method that needs harness-specific behavior (e.g.
-recording calls, returning seed data) but relies on the generic fallback will
-raise at runtime instead of providing useful test behavior.
+## FakeApi Coverage
+`FakeApi` in `src/hassette/testing/fake_api.py` inherits `Api` and replaces only
+`send_write`, the transports and `get_notify_services`. When a method is added to `Api` or
+`HelperClient`, does it reach Home Assistant through those, so the fake sees it?
+If the fake raises `NotImplementedError` for its request, could a test
+reasonably seed the answer instead?
 
 ## Factory Visibility
 If a new *public* factory is added to `src/hassette/testing/_factories.py`, is

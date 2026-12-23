@@ -33,7 +33,7 @@ from hassette.resources.base import Resource
 from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.testing.config import DEFAULT_TEST_APP_KEY, DEFAULT_TEST_INSTANCE_NAME, TEST_SOURCE_LOCATION
-from hassette.testing.recording_api import RecordingApi
+from hassette.testing.fake_api import FakeApi
 from hassette.types import JobCallable, SchedulerErrorHandlerType, TriggerProtocol
 from hassette.types.enums import DEFAULT_OVERLAP_MODE
 from hassette.types.types import SchedulerPredicate
@@ -432,11 +432,11 @@ def make_mock_event() -> MagicMock:
     return MagicMock(spec=Event)
 
 
-def make_recording_api(states: dict[str, Any] | None = None) -> RecordingApi:
-    """Build a RecordingApi wired to a mock Hassette and a mock StateProxy.
+def make_fake_api(states: dict[str, Any] | None = None) -> FakeApi:
+    """Build a FakeApi wired to a mock Hassette and a mock StateProxy.
 
     The mock Hassette is unsealed and carries the real STATE_REGISTRY so
-    RecordingApi's state-conversion methods work as they would in production.
+    state conversion works as it would in production.
     The mock StateProxy exposes ``states`` (seeded from the ``states`` argument,
     or empty) and reports ``is_ready() -> True``.
     """
@@ -445,8 +445,11 @@ def make_recording_api(states: dict[str, Any] | None = None) -> RecordingApi:
 
     state_proxy = AsyncMock(spec=StateProxy)
     configure_state_proxy_mock(state_proxy, states=states or {})
+    # set_state then reads the entity through the FakeApi instead of merging from the cache.
+    state_proxy.get_fresh_state.return_value = None
+    hassette.state_proxy = state_proxy
 
-    return RecordingApi(hassette, state_proxy=state_proxy)
+    return FakeApi(hassette)
 
 
 def make_hassette_event(topic: str = "hassette.ready", data: Any = None) -> AnyEvent:
