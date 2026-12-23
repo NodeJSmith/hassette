@@ -308,7 +308,7 @@ class TestPerInstanceSelectiveRestart:
         real_db_lifecycle: tuple[AppLifecycleService, CommandExecutor, DatabaseService],
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A listener and job registered before the reconcile write is queued count as live, as do later ones."""
+        """A listener and job registered before the reconcile write is queued stay live, and so do later ones."""
         lifecycle, executor, db_service = real_db_lifecycle
         app_key = self.MULTI_INSTANCE_APP_KEY
         lifecycle.set_apps_configs({app_key: self._make_manifest([{"value": "a", "instance_name": "alpha"}])})
@@ -329,7 +329,7 @@ class TestPerInstanceSelectiveRestart:
             return True
 
         monkeypatch.setattr(lifecycle.hassette, "wait_for_ready", blocked_wait)
-        task = asyncio.create_task(lifecycle.reconcile_app_registrations(app_key, {"alpha": alpha}))
+        task = asyncio.ensure_future(lifecycle.reconcile_app_registrations(app_key, {"alpha": alpha}))
         await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         during = alpha.bus.on(topic="test.reconcile_race", handler=noop, name="during_listener")

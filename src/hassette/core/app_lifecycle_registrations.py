@@ -77,9 +77,9 @@ class AppRegistrationReconcilerMixin:
         try:
             bus_service = self.hassette.bus_service
 
-            # Wait before collecting, and await nothing between collecting and the queued reconcile write:
-            # a registration made in between would be missing from the live IDs, so its row would be retired.
-            # One made after the write is queued upserts its row behind it, which clears ``retired_at``.
+            # Wait before collecting. Nothing may yield to the event loop between collecting and queueing the
+            # reconcile write: a registration made in between would be missing from the live IDs, so its row
+            # would be retired or deleted. One made later queues its own upsert behind the reconcile write.
             await self.hassette.wait_for_ready([self.hassette.database_service])
 
             live_listener_ids = self.collect_live_listener_ids(instances)

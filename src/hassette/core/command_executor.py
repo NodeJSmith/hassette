@@ -709,9 +709,9 @@ class CommandExecutor(Service):
         have execution history. Delegates to ``TelemetryRepository.reconcile_registrations``
         via ``DatabaseService.submit``.
 
-        The caller waits for the database before collecting the live IDs. Nothing here may await before
-        ``submit()``: a registration made during that await would be missing from the live IDs, and its row
-        would be retired or deleted.
+        Callers must wait for the database before collecting the live IDs. Nothing here may yield to the event
+        loop before ``submit()`` queues the write: a registration made in between would be missing from the
+        live IDs, and its row would be retired or deleted.
 
         Args:
             app_key: The app key to reconcile.
