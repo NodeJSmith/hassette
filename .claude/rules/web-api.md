@@ -48,6 +48,10 @@ same thing after a config reorder. A multi-instance app's page with no `?instanc
 overview (`MultiInstanceOverview`) served by that default. A name no row carries answers empty:
 these routes are plain filters, with no registry lookup, so a retired name's history stays readable.
 
+Routes in `routes/apps.py` that take an `app_key` attach `dependencies=[Depends(require_valid_app_key)]`
+(`action_route` and `entity_command_route` already do), except routes with a request body, which call it
+directly; its docstring says why. Telemetry routes use `AppKeyPath`, with no format check.
+
 ## Error Responses
 
 Every error under `/api` is an RFC 9457 `application/problem+json` body with a `ProblemCode` in `code` (`hassette_wire/problems.py`). `src/hassette/web/errors.py` owns the whole mechanism: the code-to-status table, the handlers, the body builder, and the OpenAPI rewrite. The user-facing catalog is `docs/pages/web-ui/api-errors.md`.

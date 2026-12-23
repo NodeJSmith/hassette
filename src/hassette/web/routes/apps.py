@@ -1,14 +1,13 @@
 """App management endpoints."""
 
 import asyncio
-import re
 from collections.abc import Awaitable, Callable, Sequence
 from http import HTTPStatus
 from logging import getLogger
 from typing import Any, assert_never
 
 import tomli_w
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.types import DecoratedCallable
 from hassette_wire import (
     ActionResponse,
@@ -34,7 +33,7 @@ from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.schemas.app_snapshots import AppFullSnapshot
 from hassette.web.config_view import deref_schema, mask_app_config, mask_values, resolve_app_config_cls
-from hassette.web.dependencies import HassetteDep, RuntimeDep, TelemetryDep
+from hassette.web.dependencies import HassetteDep, RuntimeDep, TelemetryDep, require_valid_app_key
 from hassette.web.errors import (
     WebApiError,
     app_not_found,
@@ -46,9 +45,6 @@ from hassette.web.mappers import app_list_response_from, app_summary_from, insta
 from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = getLogger(__name__)
-
-MAX_APP_KEY_LENGTH = 128
-VALID_APP_KEY = re.compile(rf"^[a-zA-Z_][a-zA-Z0-9_.]{{0,{MAX_APP_KEY_LENGTH - 1}}}$")
 
 #: Past-tense verb for each action's success log line.
 ACTION_PAST_TENSE: dict[AppAction, str] = {"start": "Started", "stop": "Stopped", "reload": "Reloaded"}
@@ -64,11 +60,11 @@ MANIFEST_FIELD_SCHEMAS: dict[str, dict[str, Any]] = {
 FRAMEWORK_FIELDS: list[str] = sorted(set(AppConfig.model_fields.keys()) | set(MANIFEST_FIELDS))
 
 
-# Operation-specific problem codes each shared helper below can raise. Routes compose their
+# Operation-specific problem codes each shared validator or helper can raise. Routes compose their
 # ``problem_responses(...)`` from these, so a helper that starts raising a new code changes one
 # tuple here; the test-time check in tests/support/problem_codes.py catches a missed one.
 APP_KEY_CODES = (ProblemCode.INVALID_APP_KEY,)
-"""Codes ``_validate_app_key`` raises."""
+"""Codes ``require_valid_app_key`` raises."""
 
 KNOWN_APP_CODES = (ProblemCode.APP_NOT_FOUND,)
 """Codes ``_require_known_app`` raises."""
@@ -85,7 +81,7 @@ INSTANCE_ROUTE_CODES = (
     ProblemCode.ACTION_IN_PROGRESS,
     ProblemCode.INSTANCE_NOT_FOUND,
 )
-"""Codes ``_require_addressable_instance`` raises."""
+"""Codes ``require_valid_app_key`` and ``_require_addressable_instance`` raise."""
 
 STOP_ACTION_CODES = (
     *APP_KEY_CODES,
@@ -94,8 +90,8 @@ STOP_ACTION_CODES = (
     ProblemCode.NEEDS_RESTART,
     ProblemCode.ACTION_FAILED,
 )
-"""Codes ``_run_app_action`` raises for ``stop``, which never awaits bootstrap release or checks the
-``--app`` filter."""
+"""Codes ``require_valid_app_key`` and ``_run_app_action`` raise for ``stop``, which never awaits bootstrap
+release or checks the ``--app`` filter. Instance routes also declare ``INSTANCE_ROUTE_CODES``."""
 
 ENTITY_COMMAND_CODES = (
     *APP_KEY_CODES,
@@ -104,10 +100,13 @@ ENTITY_COMMAND_CODES = (
     ProblemCode.INSTANCE_NOT_RUNNING,
     ProblemCode.ENTITY_NOT_DECLARED,
 )
-"""Codes ``send_entity_command`` raises."""
+"""Codes ``require_valid_app_key`` and ``send_entity_command`` raise."""
 
 ACTION_CODES = (*STOP_ACTION_CODES, ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemCode.APP_BLOCKED)
-"""Codes ``_run_app_action`` raises for ``start`` and ``reload``."""
+"""Codes ``require_valid_app_key`` and ``_run_app_action`` raise for ``start`` and ``reload``.
+
+Instance routes also declare ``INSTANCE_ROUTE_CODES``.
+"""
 
 
 router = APIRouter(prefix="/apps", tags=["apps"])
@@ -115,12 +114,12 @@ router = APIRouter(prefix="/apps", tags=["apps"])
 
 def action_route(path: str, *codes: ProblemCode) -> Callable[[DecoratedCallable], DecoratedCallable]:
     """Register an app lifecycle action route: a POST answering 200 with an ``ActionResponse`` once it finishes."""
-    return router.post(path, response_model=ActionResponse, responses=problem_responses(*codes))
-
-
-def _validate_app_key(app_key: str) -> None:
-    if not VALID_APP_KEY.match(app_key):
-        raise WebApiError(ProblemCode.INVALID_APP_KEY, f"Invalid app_key: {app_key!r}")
+    return router.post(
+        path,
+        response_model=ActionResponse,
+        responses=problem_responses(*codes),
+        dependencies=[Depends(require_valid_app_key)],
+    )
 
 
 def _require_no_action_in_progress(app_key: str, hassette: HassetteDep) -> None:
@@ -183,7 +182,7 @@ def _require_manifest(app_key: str, hassette: HassetteDep) -> AppManifest:
 def _require_addressable_instance(app_key: str, instance_name: str, hassette: HassetteDep, action: AppAction) -> None:
     """Validate that ``app_key`` is known and ``instance_name`` is addressable for ``action``.
 
-    Runs before ``_run_app_action`` so an unknown name returns a fast 404 without waiting for lock
+    ``_run_app_action`` runs this before the action so an unknown name returns a fast 404 without waiting for lock
     acquisition. ``AppLifecycleService`` re-validates the name itself after acquiring the per-app-key
     lock (see ``_instance_in_config``) — this route-level check is a fast path, not a substitute for
     that authoritative re-check under concurrent config changes.
@@ -195,7 +194,6 @@ def _require_addressable_instance(app_key: str, instance_name: str, hassette: Ha
     permits (see ``_orphan_app_permitted``'s docstring for the rationale) or a still-tracked instance
     whose config block was removed (see ``_orphan_instance_permitted``).
     """
-    _validate_app_key(app_key)
     _require_no_action_in_progress(app_key, hassette)
     manifest = hassette.app_handler.registry.get_manifest(app_key)
     if manifest is None and not _orphan_app_permitted(app_key, hassette, action):
@@ -233,19 +231,22 @@ async def _run_app_action(
     ``action_in_progress`` (409) answers at once when another action holds or is queued for this
     app's lifecycle lock (``AppKeyLock.busy``, which stays true across a release-to-waiter
     handoff). Waiting for the lock would run the action late, after a client with a request
-    timeout has already given up on it. It runs before ``_require_known_app`` for the reason
+    timeout has already given up on it. It runs before any existence check for the reason
     ``_require_no_action_in_progress`` gives. The check is race-free because ``operation()`` reaches
     the lock without suspending: under the default ``REJECT_IF_UNRELEASED`` admission,
     ``_admit_start()`` is awaited but only does a synchronous release check, and an uncontended
     lock is acquired without yielding. ``AppLifecycleService``'s tests pin this.
 
-    ``instance_name`` is echoed back on the response as-is (already validated by
-    ``_require_addressable_instance`` before this function is called) so a caller can confirm
-    the server acted on the instance it intended.
+    ``instance_name`` is set by the instance routes. It selects ``_require_addressable_instance`` over
+    ``_require_known_app``, and is echoed back on the response as-is so a caller can confirm the server
+    acted on the instance it intended. The app key's format is already checked: ``action_route`` attaches
+    ``require_valid_app_key`` to every route that calls this.
     """
-    _validate_app_key(app_key)
-    _require_no_action_in_progress(app_key, hassette)
-    _require_known_app(app_key, hassette, action)
+    if instance_name is not None:
+        _require_addressable_instance(app_key, instance_name, hassette, action)
+    else:
+        _require_no_action_in_progress(app_key, hassette)
+        _require_known_app(app_key, hassette, action)
     outcomes = await _await_operation(app_key, operation)
     wire_outcomes = [instance_outcome_from(outcome) for outcome in outcomes]
     if (code := _problem_code_for(outcomes)) is not None:
@@ -393,6 +394,7 @@ async def get_apps(runtime: RuntimeDep, telemetry: TelemetryDep) -> AppListRespo
     "/{app_key}",
     response_model=AppSummary,
     responses=problem_responses(*APP_KEY_CODES, ProblemCode.TELEMETRY_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
+    dependencies=[Depends(require_valid_app_key)],
 )
 async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) -> AppSummary:
     """Return a single persisted app, overlaid with live runtime state.
@@ -402,8 +404,6 @@ async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) ->
     failure answers ``telemetry_unavailable``; a genuinely unknown ``app_key`` answers
     ``app_not_found``.
     """
-    _validate_app_key(app_key)
-
     db_row = await telemetry.get_app_manifest(app_key)
     if db_row is None:
         raise app_not_found(app_key)
@@ -436,7 +436,6 @@ async def reload_app(app_key: str, hassette: HassetteDep, request: Request) -> A
 @action_route("/{app_key}/instances/{instance_name}/start", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
 async def start_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Start one instance of the app by name, and report what the start did to it."""
-    _require_addressable_instance(app_key, instance_name, hassette, "start")
     return await _run_app_action(
         "start",
         app_key,
@@ -450,7 +449,6 @@ async def start_instance(app_key: str, instance_name: str, hassette: HassetteDep
 @action_route("/{app_key}/instances/{instance_name}/stop", *INSTANCE_ROUTE_CODES, *STOP_ACTION_CODES)
 async def stop_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Stop one instance of the app by name, and report what the stop did to it."""
-    _require_addressable_instance(app_key, instance_name, hassette, "stop")
     return await _run_app_action(
         "stop",
         app_key,
@@ -464,7 +462,6 @@ async def stop_instance(app_key: str, instance_name: str, hassette: HassetteDep,
 @action_route("/{app_key}/instances/{instance_name}/reload", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
 async def reload_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Restart one instance, re-importing a changed app file if no sibling instance is live, and report it."""
-    _require_addressable_instance(app_key, instance_name, hassette, "reload")
     # force_reload as on the app-key route (#1005). While a sibling instance runs, the instance restarts on the
     # siblings' class instead, so one app key never runs two versions of its class (AppFactory.load_class).
     return await _run_app_action(
@@ -486,7 +483,7 @@ async def set_app_debug_capture(
     ``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the
     app. Answers while a start, stop or reload is running, since it takes no lifecycle lock.
     """
-    _validate_app_key(app_key)
+    require_valid_app_key(app_key)
     _require_manifest(app_key, hassette)
     return _set_debug_capture(app_key, None, body.enabled, hassette, request)
 
@@ -504,7 +501,7 @@ async def set_instance_debug_capture(
     A stopped instance gets its DEBUG levels when it next starts. A name outside the app's config is a 404, as for
     ``start``: a running orphan can only be stopped.
     """
-    _validate_app_key(app_key)
+    require_valid_app_key(app_key)
     manifest = _require_manifest(app_key, hassette)
     if instance_name not in configured_instance_names(manifest.app_config):
         raise instance_not_found(app_key, instance_name)
@@ -533,6 +530,7 @@ def _set_debug_capture(
     "/{app_key}/config",
     response_model=AppConfigResponse,
     responses=problem_responses(*APP_KEY_CODES, ProblemCode.APP_NOT_FOUND),
+    dependencies=[Depends(require_valid_app_key)],
 )
 async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigResponse:
     """Return the app configuration with schema-driven masking for the given app key.
@@ -547,7 +545,6 @@ async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigRespon
     schema generation fails), every string value is masked as a safe floor so no secret
     leaks — the masked path is the only path.
     """
-    _validate_app_key(app_key)
     manifest = _require_manifest(app_key, hassette)
 
     app_config_cls = resolve_app_config_cls(hassette, app_key, manifest)
@@ -572,10 +569,10 @@ async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigRespon
         ProblemCode.PATH_TRAVERSAL,
         ProblemCode.SOURCE_NOT_FOUND,
     ),
+    dependencies=[Depends(require_valid_app_key)],
 )
 async def get_app_source(app_key: str, hassette: HassetteDep) -> AppSource:
     """Return the source code of the app file for the given app key."""
-    _validate_app_key(app_key)
     manifest = _require_manifest(app_key, hassette)
 
     # Path traversal protection: full_path must resolve within the manifest's app_dir
@@ -618,6 +615,7 @@ def entity_command_route(path: str) -> Callable[[DecoratedCallable], DecoratedCa
         status_code=HTTPStatus.ACCEPTED,
         response_model=EntityCommandResponse,
         responses=problem_responses(*ENTITY_COMMAND_CODES),
+        dependencies=[Depends(require_valid_app_key)],
     )
 
 
@@ -660,7 +658,6 @@ async def send_entity_command(
     does ``command_target_not_found`` look at config, to answer a target that doesn't exist with a 404 rather
     than "not running".
     """
-    _validate_app_key(app_key)
     target = f"{app_key}/{instance_name}"
     result = await hassette.integration_service.dispatch_command(app_key, instance_name, key, platform, value)
     match result:

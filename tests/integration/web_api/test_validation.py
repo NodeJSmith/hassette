@@ -143,7 +143,7 @@ class TestAppGridDbErrorFallback:
 class TestAppKeyValidation:
     """Verify that invalid app_key values are rejected with 400 on management routes.
 
-    The validation is performed by _validate_app_key() in apps.py using the regex
+    The validation is performed by require_valid_app_key() in web/dependencies.py using the regex
     ``^[a-zA-Z_][a-zA-Z0-9_.]{0,127}$``. It raises ``WebApiError(ProblemCode.INVALID_APP_KEY)``, which
     answers a 400 problem+json body with code ``invalid_app_key`` rather than a 422 validation error.
     """
@@ -165,6 +165,27 @@ class TestAppKeyValidation:
         """Invalid app_key format returns 400 on all management actions."""
         response = await client.post(f"/api/apps/{app_key}/{action}")
         assert response.status_code == 400
+
+    @pytest.mark.parametrize("action", ["start", "stop", "reload"])
+    async def test_invalid_app_key_on_an_instance_route_returns_400(self, client: "AsyncClient", action: str) -> None:
+        """The key's format is checked before the instance name is looked up."""
+        response = await client.post(f"/api/apps/!!invalid/instances/no_such_instance/{action}")
+        assert response.status_code == 400
+        assert response.json()["code"] == "invalid_app_key"
+
+    @pytest.mark.parametrize("path", ["/api/apps/!!invalid/debug", "/api/apps/!!invalid/instances/main/debug"])
+    @pytest.mark.parametrize(
+        ("body", "status", "code"),
+        [({"enabled": True}, 400, "invalid_app_key"), ({}, 422, "validation_failed")],
+        ids=["valid-body", "invalid-body"],
+    )
+    async def test_debug_routes_check_the_body_before_the_app_key(
+        self, client: "AsyncClient", path: str, body: dict[str, bool], status: int, code: str
+    ) -> None:
+        """An invalid key answers 400, but an invalid body answers its 422 first."""
+        response = await client.put(path, json=body)
+        assert response.status_code == status
+        assert response.json()["code"] == code
 
     @pytest.mark.parametrize("action", ["start", "stop", "reload"])
     async def test_nonexistent_app_key_returns_404(
