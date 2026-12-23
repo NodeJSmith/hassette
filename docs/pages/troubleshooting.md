@@ -155,7 +155,7 @@ See also: [Job Management](core-concepts/scheduler/management.md#handle-errors).
 
 ## Database Degraded / Telemetry Missing
 
-**Stats show zeroed-out metrics.** The telemetry database is unavailable. Check disk space and file permissions.
+**Stats show a placeholder (`—`), or the Apps page fails to load.** The telemetry database is unavailable. Check disk space and file permissions.
 
 In Docker, check the data volume:
 

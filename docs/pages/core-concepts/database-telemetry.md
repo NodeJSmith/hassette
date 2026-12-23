@@ -88,10 +88,10 @@ Rows are small, about 150 bytes. An app crash-looping once a minute adds about 2
 
 ### Source Tier
 
-Framework-internal handlers (telemetry workers, WebSocket service, scheduler services) are counted in the stats strip alongside app registrations. Framework errors appear in the unified Error Spotlight with a **Framework** badge and the component name, for example Bus Service or App Handler. The Handler health grid shows only app-registered handlers. Framework components are excluded.
+Framework-internal handlers (telemetry workers, WebSocket service, scheduler services) are stored separately from app handlers. The Apps page stats strip, the Error Spotlight, and the Handler health grid exclude them and show app-tier data only.
 
 ??? note "Internal detail"
-    Framework handlers are stored with `source_tier='framework'` and an `app_key` of the form `__hassette__.<ClassName>`, built from the component's Python class name, for example `__hassette__.BusService` or `__hassette__.Hassette`. The web UI reads this value to display the component name in the Framework badge. The Handler health grid filters out all framework keys; the stats strip and Error Spotlight include all tiers.
+    Framework handlers are stored with `source_tier='framework'` and an `app_key` of the form `__hassette__.<ClassName>`, built from the component's Python class name, for example `__hassette__.BusService` or `__hassette__.Hassette`. The Handler health grid, the stats strip, and the Error Spotlight show app-tier data only.
 
 ## Configuration
 
@@ -104,7 +104,7 @@ All database settings are optional and live in `hassette.toml` (see [Configurati
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `path` | path or null | `null` | Location of the SQLite database file. When null, Hassette stores the database at `{data_dir}/hassette.db` (`~/.local/share/hassette/v0/hassette.db` on Linux). |
-| `retention_days` | integer | `30` | Days of app-tier execution records to retain. Records older than this value are deleted automatically. Minimum: 1. Lowering it below 30 also requires lowering `framework_retention_days` and `logging.log_retention_days` to at most the new value. |
+| `retention_days` | integer | `30` | Days of app-tier execution records to retain. Records older than this value are deleted automatically. Minimum: 1. Lowering it below 30 also requires lowering `framework_retention_days` and `log_retention_days` to at most the new value. `log_retention_days` belongs to `[hassette.logging]` (see [Log Levels](../operating/log-levels.md)). Hassette refuses to start with a validation error when either one exceeds `retention_days`. |
 | `framework_retention_days` | integer | `30` | Days of framework-tier execution records to retain. Framework-internal handlers (telemetry workers, WebSocket service, scheduler services) are tracked separately from app handlers, so lowering this window trims framework history without touching app records. Must be `<= retention_days`. |
 | `max_size_mb` | float | `500` | Maximum live data in megabytes: the in-use pages of the database, not the file on disk. Free pages and the WAL don't count, so the file can sit above this value until unused pages are reclaimed. When exceeded, the oldest records are deleted in batches, in this order: persisted DEBUG log lines, then listener near-misses, then framework executions, then blocking events, then API writes, then app executions. Log lines at INFO and above are never deleted by this failsafe — only by `logging.log_retention_days`. Lifecycle history is never deleted by it either — only by `retention_days`. A value of `0` disables the size limit. |
 | `framework_record_errors` | bool | `true` | Always persist framework-tier executions with any non-success status (errors, timeouts, cancellations, skips). When `false`, framework errors are sampled at the same rate as routine successes. |
@@ -114,13 +114,13 @@ All database settings are optional and live in `hassette.toml` (see [Configurati
 ??? note "Advanced: queue, interval, and failsafe tuning"
     The remaining `[hassette.database]` fields tune internals. They rarely need changing; the symptoms below name the cases that do.
 
-    **Write queues.** `write_queue_max` (default 2000) bounds the pending write queue; when full, some telemetry writes are silently dropped — automations are not affected. `telemetry_write_queue_max` (default 1000) bounds the telemetry record queue the same way. `max_flush_interval_seconds` (default 5.0) forces a batch flush even when the batch-size threshold has not been reached. Raise the queue bounds when sustained event bursts log dropped-record warnings and memory headroom exists.
+    **Write queues.** `write_queue_max` (default 2000) bounds the pending write queue; when full, some telemetry writes are dropped and logged at ERROR — automations are not affected. `telemetry_write_queue_max` (default 1000) bounds the telemetry record queue the same way. `max_flush_interval_seconds` (default 5.0) forces a batch flush even when the batch-size threshold has not been reached. Raise the queue bounds when sustained event bursts log `Write queue full` or `DB write queue full` errors and memory headroom exists.
 
     `write_submit_timeout_seconds` (default 60.0) caps how long an awaited write waits in the queue before it starts. A long retention or size-failsafe pass holds the queue, and writes queued behind it would otherwise wait for the whole pass. On expiry, Hassette withdraws the write without running it. Telemetry batches retry later. A write that has already started always runs to completion. A higher value tolerates slower storage during maintenance passes.
 
-    As the telemetry write queue fills, Hassette logs a rate-limited capacity WARNING before it hits `write_queue_full`/drops. Two `[hassette.lifecycle]` fields tune it: `command_executor_capacity_warn_threshold` (default `0.75`) is the fraction of `telemetry_write_queue_max` that must be filled before the WARNING fires, and `command_executor_capacity_warn_rate_limit_seconds` (default `30.0`) is the minimum seconds between repeated WARNINGs. These are independent from the sync-handler pool's saturation WARNING (see [Sync-handler pool](../operating/index.md#sync-handler-pool)) — the two govern different subsystems and can be tuned separately.
+    As the telemetry write queue fills, Hassette logs a rate-limited capacity WARNING. Two `[hassette.lifecycle]` fields tune the WARNING: `command_executor_capacity_warn_threshold` (default `0.75`) is the fraction of `telemetry_write_queue_max` that must be filled before the WARNING fires, and `command_executor_capacity_warn_rate_limit_seconds` (default `30.0`) is the minimum seconds between repeated WARNINGs. Once the queue is full, each dropped record logs a `Write queue full` ERROR and counts toward `dropped_overflow` in `hassette telemetry`. These fields are independent from the sync-handler pool's saturation WARNING (see [Sync-handler pool](../operating/index.md#sync-handler-pool)) — the two govern different subsystems and can be tuned separately.
 
-    **Health and reads.** `heartbeat_interval_seconds` (default 30) is the gap between database health checks. A failed check counts toward `max_consecutive_heartbeat_failures` (default 3) only when no database write completed since the previous check. That many counted failures put the service in [degraded mode](#degraded-mode). A long retention pass that keeps committing batches therefore never trips the limit. `read_timeout_seconds` (default 10.0) caps telemetry read queries before `TimeoutError`. `migration_timeout_seconds` (default 120) caps schema migrations at startup — raise it on slow storage with a large database.
+    **Health and reads.** `heartbeat_interval_seconds` (default 30) is the gap between database health checks. A failed check counts toward `max_consecutive_heartbeat_failures` (default 3) only when no database write completed since the previous check. A long retention pass that keeps committing batches therefore never trips the limit. Reaching the limit fails the database service. That service is required, so Hassette shuts down and exits non-zero (see [Degraded Mode](#degraded-mode)). `read_timeout_seconds` (default 10.0) caps telemetry read queries. On expiry, the query fails with `TelemetryUnavailableError`. `migration_timeout_seconds` (default 120) caps schema migrations at startup — raise it on slow storage with a large database.
 
     **Retention cadence.** `retention_interval_seconds` (default 3600) and `size_failsafe_interval_seconds` (default 3600) set how often the two maintenance routines run. Retention deletes `retention_delete_batch` rows per batch (default 1000), up to `retention_max_batches_per_target` batches per retention target per run (default 100); the next run picks up any remainder. The size failsafe deletes `size_failsafe_delete_batch` rows per batch (default 1000), up to `size_failsafe_max_iterations` batches per run (default 10). Shorter intervals keep the database closer to `max_size_mb` between runs.
 
@@ -152,11 +152,11 @@ Both routines are non-blocking and do not interrupt automations or telemetry col
 
 Listener and job registrations survive restarts. On startup, Hassette matches existing registrations against the database by natural key. A listener's natural key combines the app key, instance name, `name=` value, and topic. A job's natural key combines the app key, instance name, and `name=` value, since jobs have no topic. Predicate configuration is stored as display metadata and does not affect matching. Matched registrations are updated in place via upsert semantics. Listeners absent from the new session receive a `retired_at` timestamp rather than being deleted, whether or not they ever ran. Retention deletes a retired listener once its executions and near-misses are older than `database.retention_days`. Absent jobs with execution history are retired the same way; absent jobs with no execution history are deleted outright. A `once=True` listener that ran in an earlier session is deleted at the next start.
 
-The Apps page stats strip shows accurate counts even after a restart because of this persistence. Historical registrations from prior sessions remain visible in the web UI until they age out of the retention window. During development, renaming a handler or changing its topic leaves the old registration visible until it ages out (default 30 days). Renaming a job that never ran is the exception: its old registration is deleted at the next start.
+The Apps page stats strip shows accurate counts even after a restart because of this persistence. Retired registrations stay in the database until they age out (default 30 days), but the handler list and counts leave them out. Their past executions still count in an app's activity totals until those records age out. During development, renaming a handler or changing its topic retires the old registration. Renaming a job that never ran is the exception: its old registration is deleted at the next start.
 
 ## Checking Telemetry Health
 
-Three commands and their API equivalents cover telemetry and system health.
+Two commands check health, each with an API equivalent: `hassette telemetry` and `hassette status`. The commands under **Execution history** below drill into individual runs.
 
 **Telemetry pipeline health.** `hassette telemetry` queries `/api/telemetry/status` and reports whether the database is reachable.
 
@@ -180,26 +180,34 @@ For container restart automation, use `/api/health/live` or rely on the non-zero
 !!! note "Choosing the right endpoint"
     Use `/api/health/live` (or the non-zero exit + restart policy) for restart automation. Use `/api/health/ready` for traffic routing. Use `/api/health` for the aggregate human view. Use `/api/telemetry/status` to monitor specifically whether the telemetry database is functional.
 
-**Execution history.** `hassette log --app <key>` shows recent log entries for an app. `hassette execution <uuid>` shows a specific invocation's outcome, what triggered it, and the log lines it emitted. Error tracebacks appear in `hassette listener <id>` and `hassette job <id>` output. The UUID comes from the `Execution ID` column of `hassette listener <id>` or `hassette job <id>` output.
+**Execution history.** `hassette log --app <key>` shows recent log entries for an app. `hassette execution <uuid>` shows a specific invocation's outcome, what triggered it, and the log lines it emitted. Error tracebacks appear in the `--json` output of `hassette listener <id>` and `hassette job <id>`; the table shows the error type and message. The UUID comes from the `Execution ID` column of `hassette listener <id>` or `hassette job <id>` output.
 With no argument, `hassette listener` and `hassette job` list every listener or job with its ID. [Command Reference](../cli/commands.md) covers each command, and [Workflows](../cli/workflows.md) walks through the full drill-down.
 
 ## Degraded Mode
 
-When the database becomes unavailable (disk exhaustion, a permissions error, or corruption), Hassette enters degraded mode. Automations continue to run normally. The telemetry pipeline is an observability layer, not a dependency for app execution.
+Disk exhaustion, a permissions error, or corruption can make the database unavailable. The effect on Hassette depends on what fails:
 
-In degraded mode:
+- **Reads fail.** Telemetry is degraded: `/api/telemetry/status` reports `degraded`, and telemetry panels lose data. Failed reads alone don't stop automations.
+- **Writes keep failing.** The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings Hassette back.
+- **The database can't be opened at startup.** Hassette exits non-zero before any app starts.
 
-- Telemetry-backed panels (stats strip, Error Spotlight, handler and job metrics) show empty or zeroed-out data.
-- The status bar displays a degraded indicator.
-- [Registration persistence](#registration-persistence) is also unavailable. Handler and job counts show zero until the database recovers, because registration data lives in the same SQLite file.
+While telemetry is degraded, the web UI changes in three ways:
+
+- Telemetry-backed panels (stats strip, Error Spotlight, handler and job metrics) lose their data.
+- A degraded indicator appears in the sidebar footer, or in the status bar when the sidebar is hidden. A "Telemetry is degraded" banner appears with it.
+- Handler and job counts show a placeholder (`—`), or the Apps grid request fails, until the database recovers. [Registration data](#registration-persistence) lives in the same SQLite file.
 
 ### Recovery
 
-Three steps resolve most degraded states.
+Three steps resolve most database failures. The local commands assume the default Linux path; a configured `database.path` replaces it. The Docker commands use `docker compose run`, which works even when the Hassette container has exited.
 
-1. **Disk space.** In Docker: `docker compose exec hassette df -h /data`.
-2. **File permissions.** The Hassette process must be able to write to the database path.
-3. **Delete and restart.** If the database is corrupted, deleting it is safe. Only telemetry history is lost; automations and configuration are unaffected.
+1. **Disk space.** Run `df -h` on the directory that holds the database. Usage near 100% means the disk is full: free some space, or point `database.path` at a larger volume.
+    - Docker: `docker compose run --rm --entrypoint df hassette -h /data`
+    - Local: `df -h ~/.local/share/hassette/v0`
+2. **File permissions.** Run `ls -l` on the database path. The user that runs Hassette needs write access to the file and its directory.
+    - Docker: `docker compose run --rm --entrypoint ls hassette -la /data`
+    - Local: `ls -la ~/.local/share/hassette/v0`
+3. **Delete and restart.** If the database is corrupted, stop Hassette, delete the file, and start Hassette again. Only telemetry history is lost; app code and configuration are unaffected.
 
 ```bash
 --8<-- "pages/core-concepts/snippets/database-telemetry/db_recovery.sh"
@@ -207,7 +215,7 @@ Three steps resolve most degraded states.
 
 Hassette recreates the database on next startup.
 
-`hassette telemetry` confirms the recovery: `degraded` reads `False`, and `/api/telemetry/status` returns HTTP 200. The degraded indicator also disappears from the status bar.
+`hassette telemetry` confirms the recovery: `degraded` reads `false`, and `/api/telemetry/status` returns HTTP 200. The degraded indicator and banner also disappear.
 
 ## Related Resources
 
