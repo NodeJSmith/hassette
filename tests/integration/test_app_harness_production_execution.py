@@ -299,7 +299,7 @@ async def test_entry_continues_when_a_startup_handler_waits_on_the_test(
         assert not harness.app.finished
         assert "startup handlers were still running" in caplog.text
         harness.app.release.set()
-        await harness.drain_task_bucket()
+        await harness.drain()
         assert harness.app.finished
 
 

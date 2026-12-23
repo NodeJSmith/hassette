@@ -23,7 +23,7 @@ NEEDS_STARTED_APP: dict[str, Callable[[AppTestHarness], Awaitable[object]]] = {
     "simulate_app_running": lambda h: h.simulate_app_running(),
     "simulate_button_press": lambda h: h.simulate_button_press("feed"),
     "simulate_switch_toggle": lambda h: h.simulate_switch_toggle("paused", True),
-    "drain_task_bucket": lambda h: h.drain_task_bucket(),
+    "drain": lambda h: h.drain(),
 }
 
 
@@ -246,7 +246,7 @@ async def test_a_cancelled_start_leaves_the_harness_failed_and_cleans_up() -> No
             await start
 
         with pytest.raises(RuntimeError, match="failed or hasn't finished"):
-            await harness.drain_task_bucket()
+            await harness.drain()
 
     assert app.status is ResourceStatus.STOPPED
 
@@ -428,7 +428,7 @@ async def test_after_a_failed_start_only_reads_of_the_app_still_answer() -> None
             harness.set_time(START),
             harness.simulate_state_change(DOOR, old_value="off", new_value="on"),
             harness.simulate_button_press("feed"),
-            harness.drain_task_bucket(),
+            harness.drain(),
         ):
             with pytest.raises(RuntimeError, match="failed or hasn't finished"):
                 await operation

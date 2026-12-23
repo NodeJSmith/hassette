@@ -170,7 +170,7 @@ async def test_running_work_lists_a_handlers_raw_task():
         assert bus_service.running_work(app.bus) == [app.child]
         assert bus_service.is_dispatch_idle  # the handler itself has finished
         app.gate.set()
-        await harness.drain_task_bucket()
+        await harness.drain()
 
 
 async def test_running_work_lists_a_fired_debounce():
@@ -215,7 +215,7 @@ async def test_the_drain_waits_for_a_handlers_raw_task_and_names_it_on_timeout()
             await harness.simulate_state_change("sensor.raw", old_value="off", new_value="on", timeout=0.2)
 
         harness.app.gate.set()
-        await harness.drain_task_bucket()
+        await harness.drain()
 
         assert [label for label, _ in harness.app.runs] == ["background"]
 
@@ -224,7 +224,7 @@ async def test_the_drain_does_not_wait_for_a_waiting_debounce_or_hold():
     async with deferred_harness() as harness:
         await trigger(harness, "sensor.debounce")
         await trigger(harness, "sensor.hold")
-        await harness.drain_task_bucket()
+        await harness.drain()
 
         assert harness.app.runs == []
 

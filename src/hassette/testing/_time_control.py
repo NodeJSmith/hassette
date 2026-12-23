@@ -140,7 +140,7 @@ class TimeControlMixin:
 
         Each step waits for scheduled jobs, for bus handlers (those of a debounce or hold that fired, and of events
         a job or handler sent), and for running error handlers. Tasks those leave running are not waited for; call
-        ``drain_task_bucket`` before asserting on them; its Note says which it can't see.
+        ``drain`` before asserting on them; its Note says which it can't see.
         A job or handler that waits on real time (``asyncio.sleep``, ``bus.wait_for(timeout=...)``) holds the advance
         open that long. One that waits on something the test supplies after the advance, or that a later step of the
         same advance would produce, holds it open until its own ``timeout=`` cancels it (10 real minutes by default).

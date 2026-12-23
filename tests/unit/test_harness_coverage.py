@@ -33,7 +33,7 @@ SIMULATION_TIMEOUT_CASES: list[tuple[str, tuple, dict]] = [
     ("simulate_websocket_disconnected", (), {}),
     ("simulate_app_state_changed", (ResourceStatus.RUNNING,), {}),
     ("simulate_event", (HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED),), {}),
-    ("drain_task_bucket", (), {}),
+    ("drain", (), {}),
 ]
 
 

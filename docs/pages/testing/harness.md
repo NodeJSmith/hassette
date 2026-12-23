@@ -72,7 +72,7 @@ These work before `start_app()`:
 - `advance_time()` and `set_time()`, to make a seeded state older than the app. See [Aging a State Before the App Starts](time-control.md#aging-a-state-before-the-app-starts).
 - `harness.app`, `bus`, `scheduler`, `states` and `api_recorder`.
 
-The `simulate_*` methods, `drain_task_bucket()` and `integration_entities` raise `RuntimeError` until the app has started, because the app has no handlers or declared entities yet. While `start_app()` is running, seeding and the clock are refused too, so a test can't send an event that `on_initialize` waits for. `harness.app.store` isn't open before the start either. The [`store=` argument](#seeding-the-app-store) seeds it.
+The `simulate_*` methods, `drain()` and `integration_entities` raise `RuntimeError` until the app has started, because the app has no handlers or declared entities yet. While `start_app()` is running, seeding and the clock are refused too, so a test can't send an event that `on_initialize` waits for. `harness.app.store` isn't open before the start either. The [`store=` argument](#seeding-the-app-store) seeds it.
 
 A harness starts its app once. A second `start_app()` raises `RuntimeError`, as does calling it on a harness that started the app on entry.
 
@@ -337,28 +337,29 @@ harness context, such as seeded attributes and the app's own key.
 
 ### Draining Manually
 
-An app's [task bucket](../core-concepts/apps/task-bucket.md) is the tracker
-that owns every background task the app spawns.
-`drain_task_bucket(timeout=2.0)` waits for the app to go quiet without firing an
-event. It returns once the bus dispatch queue is empty and the app's error
-handlers and background tasks have finished. Those include a task a bus handler
-starts, whether through `self.task_bucket.spawn(...)` or plain
-`asyncio.create_task(...)`. A scheduled job or its error handler needs
-`self.task_bucket.spawn(...)`, because the drain doesn't see a task they start
-with `asyncio.create_task(...)`.
+`drain(timeout=2.0)` waits for the app to go quiet without firing an event. It
+returns once the bus dispatch queue is empty and the app's error handlers and
+background tasks have finished. Those include a task a bus handler starts,
+whether through its [task bucket](../core-concepts/apps/task-bucket.md) with
+`self.task_bucket.spawn(...)` or plain `asyncio.create_task(...)`. A scheduled
+job or its error handler needs `self.task_bucket.spawn(...)`, because the drain
+doesn't see a task they start with `asyncio.create_task(...)`.
 
 A job or handler that fired can leave a background task running.
 [`advance_time()`](time-control.md) waits for the jobs and handlers themselves,
-not for the tasks they leave behind. A `drain_task_bucket()` after it waits for
-those too, with the one exception above.
+not for the tasks they leave behind. A `drain()` after it waits for those too,
+with the one exception above.
 
 ```python
---8<-- "pages/testing/snippets/testing_drain_task_bucket.py"
+--8<-- "pages/testing/snippets/testing_drain.py"
 ```
 
 Without the drain, the background task may still be running at the assertion.
+`assert_called` can then fail, and `assert_not_called` can pass before the task
+makes the call it should have caught. Nothing reports this at exit: the harness
+cancels whatever is still running when the block ends.
 
-`drain_task_bucket()` raises `DrainTimeout`, a subclass of `DrainFailure`
+`drain()` raises `DrainTimeout`, a subclass of `DrainFailure`
 (`from hassette.testing import DrainTimeout, DrainFailure`). The drain only
 waits: it never raises an app's failures (see [Failures at Exit](#failures-at-exit)). The `simulate_*` methods raise the same exceptions; see
 [Timeouts](#timeouts).
@@ -427,6 +428,8 @@ To test a failure path on purpose, wrap the whole `async with` block in `pytest.
 An exception that `start_app()` raises inside the block counts as handled, so the exit doesn't raise it again. See [Testing Startup Failures](#testing-startup-failures).
 
 ### Migrating from earlier versions
+
+`drain_task_bucket()` is now `drain()`. It takes the same `timeout=` and raises the same exceptions.
 
 `DrainError` is gone. A drain no longer raises a handler's failure: the harness raises it when the block exits. `DrainTimeout` and `DrainFailure` are unchanged. A custom harness that used `install_exception_recorder()` sets `Hassette.failure_sink` instead (see [Writing a sink](../core-concepts/apps/task-bucket.md#writing-a-sink)).
 
@@ -591,7 +594,7 @@ still tears down before the exception reaches your test.
 An `on_initialize()` that never returns ends in a plain `TimeoutError` after
 `WAIT_FOR_READY_TIMEOUT_SECONDS` (`hassette.testing.config`), with a note naming
 the app and the limit. This is distinct from `DrainTimeout`, which surfaces only
-from `simulate_*` methods and `drain_task_bucket()`.
+from `simulate_*` methods and `drain()`.
 
 ```python
 --8<-- "pages/testing/snippets/testing_startup_failure.py"
