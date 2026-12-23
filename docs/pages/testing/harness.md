@@ -427,12 +427,6 @@ To test a failure path on purpose, wrap the whole `async with` block in `pytest.
 
 An exception that `start_app()` raises inside the block counts as handled, so the exit doesn't raise it again. See [Testing Startup Failures](#testing-startup-failures).
 
-### Migrating from earlier versions
-
-`drain_task_bucket()` is now `drain()`. It takes the same `timeout=` and raises the same exceptions.
-
-`DrainError` is gone. A drain no longer raises a handler's failure: the harness raises it when the block exits. `DrainTimeout` and `DrainFailure` are unchanged. A custom harness that used `install_exception_recorder()` sets `Hassette.failure_sink` instead (see [Writing a sink](../core-concepts/apps/task-bucket.md#writing-a-sink)).
-
 ## Asserting API Calls
 
 `harness.api_recorder` exposes a `RecordingApi` that records the write calls
@@ -515,8 +509,17 @@ calls are counted.
 ### get_calls
 
 `get_calls(method)` returns a list of `ApiCall` records for the named method.
-Each `ApiCall` has `method`, `args`, and `kwargs` fields. Omitting `method`
-returns all recorded calls.
+Each `ApiCall` has `method` and `kwargs` fields. `kwargs` holds the call's
+arguments by parameter name, whether the app passed them by position or by
+keyword. For a helper create or update, `kwargs` holds the params fields the app set,
+plus `helper_id` for an update. A helper delete holds only `helper_id`.
+Omitting `method` returns all recorded calls.
+
+The recorder copies the arguments when the app makes the call. If the app later
+changes a dict or list it passed, the record stays the same. An argument that
+can't be copied makes the app's API call raise: a lock raises `TypeError`, for
+example. `get_calls()` returns the recorder's own records, not copies. Changing
+one changes what later assertions see.
 
 ```python
 --8<-- "pages/testing/snippets/testing_get_calls.py"
@@ -667,6 +670,14 @@ Every property and method raises `RuntimeError` before the block is entered and 
 | `harness.scheduler` | [Scheduler][hassette.scheduler.scheduler.Scheduler] | Test scheduler owned by the app |
 | `harness.api_recorder` | `RecordingApi` | Records the app's API write calls |
 | `harness.states` | [StateManager][hassette.state_manager.state_manager.StateManager] | State manager owned by the app |
+
+## Migrating from Earlier Versions
+
+`drain_task_bucket()` is now `drain()`. It takes the same `timeout=` and raises the same exceptions.
+
+`DrainError` is gone. A drain no longer raises a handler's failure: the harness raises it when the block exits. `DrainTimeout` and `DrainFailure` are unchanged. A custom harness that used `install_exception_recorder()` sets `Hassette.failure_sink` instead (see [Writing a sink](../core-concepts/apps/task-bucket.md#writing-a-sink)).
+
+`ApiCall.args` is gone. Read the same values from `ApiCall.kwargs`, so `call.args[0]` on a `turn_on` record becomes `call.kwargs["entity_id"]`.
 
 ## Next Steps
 
