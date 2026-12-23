@@ -167,16 +167,17 @@ async def test_duration_subscription_cancel_stops_timer(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:
     """Cancel subscription while timer pending → no fire, no leak."""
-    harness, _hassette, _bus = bus_harness
+    harness, _hassette, bus = bus_harness
     sub, received = await start_kitchen_hold(bus_harness, name="duration_cancel_stops_timer")
+    [timer] = harness.bus_service.waiting_timers(bus)
 
     # Cancel before duration elapses
     await harness.advance_time(seconds=PARTIAL_HOLD)
     sub.cancel()
-    assert not harness.bus_service.waiting_timers()
 
     await harness.advance_time(seconds=DURATION)
 
+    assert timer.task.cancelled()
     assert received == []
 
 

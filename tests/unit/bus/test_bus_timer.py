@@ -4,9 +4,10 @@ import asyncio
 import logging
 
 import pytest
-from whenever import ZonedDateTime
+from whenever import ZonedDateTime, patch_current_time
 
 from hassette.bus.bus_timer import BusTimer
+from hassette.clock import Clock
 from hassette.core.dispatch_tracker import DispatchTracker
 from hassette.testing import ManualClock
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, advance_clock, async_noop, make_task_bucket
@@ -65,6 +66,22 @@ async def test_advancing_by_exactly_the_delay_fires(timer: BusTimer, clock: Manu
 
     assert runs.started == 1
     runs.release.set()
+    await pump_loop()
+
+
+async def test_a_wall_clock_step_does_not_fire_the_timer() -> None:
+    """A system clock that jumps past the due time leaves the timer waiting for the elapsed delay."""
+    clock = Clock("UTC")
+    timer = BusTimer(make_task_bucket(), clock, "hold")
+    runs = Runs()
+    timer.arm(3600, runs)
+
+    # Patches the wall clock only. The timer's task takes its first step inside the block, so it sees the jump.
+    with patch_current_time(clock.now().add(hours=2), keep_ticking=False):
+        await pump_loop()
+        assert runs.started == 0
+
+    timer.cancel()
     await pump_loop()
 
 

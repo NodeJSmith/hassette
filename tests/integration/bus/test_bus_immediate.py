@@ -317,6 +317,8 @@ async def test_immediate_duration_starts_timer_for_remaining(
 
     await settle()
     assert len(received) == 0, "Should not have fired immediately — only 3s elapsed of 5s"
+    [timer] = harness.bus_service.waiting_timers(bus)
+    assert timer.due == harness.clock.now().add(seconds=ELAPSED_REMAINING_HOLD_SECONDS)
 
     await harness.advance_time(seconds=ELAPSED_REMAINING_HOLD_SECONDS)
     assert len(received) == 1

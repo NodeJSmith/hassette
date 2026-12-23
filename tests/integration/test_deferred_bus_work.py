@@ -161,7 +161,7 @@ async def test_a_failure_outside_the_handler_is_reported_against_the_app(monkeyp
     assert harness.app_failures() == [error]
 
 
-async def test_running_work_lists_a_handlers_raw_task_and_a_fired_debounce():
+async def test_running_work_lists_a_handlers_raw_task():
     async with deferred_harness() as harness:
         bus_service = bus_service_of(harness)
         app = harness.app
@@ -171,8 +171,12 @@ async def test_running_work_lists_a_handlers_raw_task_and_a_fired_debounce():
         assert bus_service.is_dispatch_idle  # the handler itself has finished
         app.gate.set()
         await harness.drain_task_bucket()
-        app.gate.clear()
 
+
+async def test_running_work_lists_a_fired_debounce():
+    async with deferred_harness() as harness:
+        bus_service = bus_service_of(harness)
+        app = harness.app
         await trigger(harness, "sensor.held_run")
         advance = asyncio.create_task(harness.advance_time(seconds=5))
         await wait_for(lambda: bool(bus_service.running_work(app.bus)), desc="debounced run started")
