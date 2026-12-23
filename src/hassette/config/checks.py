@@ -20,7 +20,7 @@ from hassette.config.build import ENVIRONMENT_SOURCE, ConfigBuild, EnvKey
 from hassette.config.classes import AppManifest, is_mapping_annotation, model_annotation
 from hassette.config.helpers import is_json_object
 from hassette.config.locations import ENV_NESTED_DELIMITER, SETTINGS_ENV_PREFIX, ConfigLocations, is_config_dir_env
-from hassette.config.models import AppsConfig
+from hassette.config.models import AppsConfig, is_app_entry, is_app_key
 from hassette.exceptions import ConfigError
 from hassette.types.types import RawAppDict
 from hassette.utils.alias_utils import str_aliases
@@ -252,7 +252,7 @@ def unknown_toml_keys(model: type[BaseModel], data: dict[str, Any], prefix: str 
     for key, value in data.items():
         info = names.get(key)
         if info is None:
-            if model is AppsConfig and isinstance(value, dict):
+            if model is AppsConfig and is_app_entry(key, value):
                 yield from (f"{prefix}{key}.{app_key}" for app_key in unknown_app_keys(value))
                 continue
             yield f"{prefix}{key}"
@@ -281,10 +281,10 @@ def suggest_toml_name(model: type[BaseModel], dotted: str) -> str | None:
     """
     *parents, leaf = dotted.split(".")
     for index, parent in enumerate(parents):
-        if model is AppsConfig and parent not in model.model_fields:
+        if model is AppsConfig and is_app_key(parent):
             # `parent` is an app key, and unknown_toml_keys only reports that app's own keys, one level below it
-            is_app_key_leaf = index == len(parents) - 1
-            suggestion = suggest_app_key(leaf) if is_app_key_leaf else None
+            leaf_in_app_table = index == len(parents) - 1
+            suggestion = suggest_app_key(leaf) if leaf_in_app_table else None
             return ".".join([*parents, suggestion]) if suggestion else None
         model = model_annotation(model.model_fields[parent].annotation) or model
     matches = difflib.get_close_matches(leaf, sorted(model.model_fields), n=1)
