@@ -258,6 +258,7 @@ select = ["HSL001", "HSL002", "HSL003", "HSL004", "HSL101", "HSL102", "HSL103", 
 "src/hassette/models/helpers/**" = ["HSL104"]
 # Mirror Api's method signatures by design.
 "src/hassette/core/api_resource.py" = ["HSL104"]
+"src/hassette/testing/fake_api.py" = ["HSL104"]
 # Per-app blocks repeat the seed-helper call shape by design (see the package docstring).
 "scripts/seed_scenarios/adversarial.py" = ["HSL104"]
 "scripts/seed_scenarios/degraded.py" = ["HSL104"]

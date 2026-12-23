@@ -430,7 +430,7 @@ An exception that `start_app()` raises inside the block counts as handled, so th
 ## Asserting API Calls
 
 `harness.api` is the app's own `self.api`. It is a `FakeApi`, which runs the
-same code as the real one and records each write the app makes instead of
+same code as the real `Api`. It records each write the app makes instead of
 sending it to Home Assistant. An assertion reads like the call it checks:
 
 ```python
@@ -455,16 +455,18 @@ Reads such as `get_state` record nothing. Neither does `harness.set_state()`,
 which seeds an entity; `self.api.set_state()` in the app is the write that
 records `set_state`.
 
-A name or argument that could never match a call raises `ValueError`: a
-misspelled method, an argument the method doesn't take, or a glob such as
-`entity_id="light.*"`. Otherwise `assert_not_called` would pass on a typo. Extra
-service data is the exception, because a service accepts any field. To match
-every entity in a domain, use `domain="light"`.
+A misspelled method, an argument the method doesn't take, or a glob in an id such
+as `entity_id="light.*"` raises `ValueError`. Otherwise `assert_not_called` would
+pass on a typo. To match every entity in a domain, use `domain="light"`.
+
+Other values are compared literally, so a typo or a glob in `domain`, `service` or
+`event_type` matches nothing. An unknown keyword on a service call isn't caught
+either, because a service accepts any field.
 
 ### assert_called
 
 `assert_called(method, **kwargs)` passes when at least one call has every given
-argument. Arguments you leave out are ignored.
+argument. Arguments the assertion omits are ignored.
 
 ```python
 --8<-- "pages/testing/snippets/testing_assert_called.py"
@@ -472,11 +474,12 @@ argument. Arguments you leave out are ignored.
 
 Ids match however the app passed them. `entity_id="light.kitchen"`,
 `entity_id=["light.kitchen"]` and `target={"entity_id": "light.kitchen"}` are the
-same assertion, and `area_id=` and Home Assistant's other target keys work the
-same way. A list means the call named all of these, and it may have named others too.
+same assertion. `area_id=` and Home Assistant's other target keys work the same
+way. A list of ids means one call named all of them. That call may name others
+too.
 
-An expected `None` matches a service call that passed `None` or left the argument
-out, because Hassette never sends a service field set to `None`.
+An expected `None` for a target or a service field matches a call that passed
+`None` or left it out, because Hassette never sends a service field set to `None`.
 
 `assert_called_partial` is another name for `assert_called`, for when a test
 should say that the match is partial.
@@ -487,11 +490,10 @@ should say that the match is partial.
 set of ids, with nothing extra. Use it to prove the app forwarded no unexpected
 arguments.
 
-You can leave out what the app's call leaves out too. A missing
-`return_response` counts as `False`, and a missing `domain` for `turn_on`,
-`turn_off` and `toggle` comes from the entity ID. A missing `wait_for_ack` takes
-the value of `return_response`, because a call that asks for a response always
-waits.
+Some service call arguments can still be omitted. A missing `return_response`
+counts as `False`. A missing `domain` for `turn_on`, `turn_off` and `toggle`
+comes from the entity ID. A missing `wait_for_ack` takes the value of
+`return_response`, because a call that asks for a response always waits.
 
 ### assert_not_called
 
@@ -551,7 +553,7 @@ then fails.
 
 `reset()` clears the recorded calls, the names seeded on `notify_services`, and
 every stored helper, whether seeded with `harness.seed_helper()` or created by the
-app. Seeded states stay. Use it to assert separately on two phases of one test:
+app. Seeded states stay. This lets one test assert on two phases separately:
 
 ```python
 --8<-- "pages/testing/snippets/testing_api_reset.py"
@@ -561,7 +563,7 @@ A list saved from `harness.api.calls` before the reset keeps its calls.
 
 ### Calls made at shutdown
 
-`on_shutdown` runs as the block exits, and the harness is closed from then on. The `harness.api` object stays readable if you save it inside the block, so the test asserts after the block:
+`on_shutdown` runs as the block exits, and the harness is closed from then on. A `harness.api` saved to a variable inside the block stays readable, so the test asserts after the block:
 
 ```python
 --8<-- "pages/testing/snippets/testing_shutdown_calls.py"
@@ -576,8 +578,10 @@ A sync app's calls are recorded like any others:
 ```
 
 The test itself runs on the event loop, where `harness.api.sync` raises
-`RuntimeError`, as it does in production. Call the async method instead, or
-`await asyncio.to_thread(harness.api.sync.turn_on, "light.kitchen")`.
+`RuntimeError`, as it does in production. A test calls the async method instead,
+or `await asyncio.to_thread(harness.api.sync.turn_on, "light.kitchen")`.
+A direct call to an app method that uses `self.api.sync` needs `asyncio.to_thread`
+too.
 
 ## What `self.api` Answers in a Test
 
@@ -605,13 +609,13 @@ leaves an `input_datetime` with neither a date nor a time, raises
 
 ### Returning service data
 
-The empty response isn't real data. A test whose app reads the response replaces
+The fake's `response` is always empty. A test whose app reads it replaces
 `call_service` with an `AsyncMock` that returns a
 [`ServiceResponse`][hassette.models.services.ServiceResponse].
 
 A mocked method records nothing, and neither do the methods that call it. With
-`call_service` mocked, the app's `turn_on` and `notify` calls reach the mock too,
-so assert on the mock for every service call in that test.
+`call_service` mocked, the app's `turn_on` and `notify` calls reach the mock too.
+That test asserts on the mock for every service call.
 
 The internal transport methods, such as `ws_send_json` and `rest_request`, are
 unsupported in app code. A write sent through one directly is never recorded.

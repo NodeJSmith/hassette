@@ -73,7 +73,7 @@ If `on_initialize()` reads the state, seed it before the app starts: see [Arrang
     `set_state()` and `simulate_state_change()` look alike but do different things:
 
     - **`set_state()` seeds silently.** It writes directly to the in-process entity state cache that `self.states` reads from, without publishing a bus event. No handlers fire, so seeding never adds recorded calls.
-    - **`simulate_state_change()` fires handlers.** It publishes a `state_changed` event, and every matching handler runs before it returns.
+    - **`simulate_state_change()` fires handlers.** It publishes a `state_changed` event, and the handlers it triggers finish before it returns. A handler with `debounce=` or `duration=` runs only once the test [advances the clock](time-control.md#debounce-duration-and-throttle).
 
     Always seed first, then simulate. A `set_state()` call placed *after* `simulate_state_change()` for the same entity silently overwrites the state the simulation wrote.
 

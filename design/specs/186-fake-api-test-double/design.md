@@ -288,7 +288,7 @@ Whichever option is chosen, what a record contains (D3) gets its own test, becau
 ## Build
 
 - [x] Implementation and tests committed
-- [ ] Docs
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
