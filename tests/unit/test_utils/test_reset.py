@@ -1,4 +1,4 @@
-"""Unit tests for hassette.testing._reset."""
+"""Unit tests for tests.support.lifecycle_reset."""
 
 import logging
 import re
@@ -6,7 +6,11 @@ import re
 import pytest
 
 from hassette.resources.shutdown_outcome import incomplete_outcome
-from hassette.testing._reset import _reject_tree_if_active_or_reported, reset_hassette_lifecycle, reset_resource_flags
+from tests.support.lifecycle_reset import (
+    _reject_tree_if_active_or_reported,
+    reset_hassette_lifecycle,
+    reset_resource_flags,
+)
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource
 
