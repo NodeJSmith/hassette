@@ -6,6 +6,7 @@ all seven convenience methods. Mirrors the pattern in ``test_scheduler_error_han
 for ``on_error=`` forwarding.
 """
 
+from typing import Annotated, TypeAliasType
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -18,6 +19,9 @@ from hassette.scheduler.triggers import Every
 from tests.support.helpers import noop
 
 from .conftest import make_scheduler
+
+# Equivalent to `type MyJob = Job` (PEP 695, 3.12+).
+MyJob = TypeAliasType("MyJob", Job)
 
 
 def is_home() -> bool:
@@ -37,6 +41,14 @@ def _pred_annotated_job(_job: Job) -> bool:
 
 
 def _pred_optional_job(_job: Job | None = None) -> bool:
+    return True
+
+
+def _pred_aliased_optional_job(_job: MyJob | None) -> bool:
+    return True
+
+
+def _pred_job_with_metadata(_job: Annotated[Job, "doc"]) -> bool:
     return True
 
 
@@ -98,6 +110,8 @@ class TestBuildPredicateInvoker:
             pytest.param(_pred_zero_arg, 0, id="zero_arg"),
             pytest.param(_pred_annotated_job, 1, id="annotated_job"),
             pytest.param(_pred_optional_job, 1, id="optional_job"),
+            pytest.param(_pred_aliased_optional_job, 1, id="aliased_optional_job"),
+            pytest.param(_pred_job_with_metadata, 1, id="job_with_metadata"),
             pytest.param(_pred_job_with_extra_optional, 1, id="job_with_extra_optional"),
             pytest.param(_pred_unannotated_one_arg, 0, id="unannotated_one_arg"),
             pytest.param(_pred_wrong_annotation, 0, id="wrong_annotation"),

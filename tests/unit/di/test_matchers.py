@@ -15,6 +15,7 @@ from hassette.utils.type_utils import get_typed_signature
 MyEvent = TypeAliasType("MyEvent", Event)
 MyOptionalStateEvent = TypeAliasType("MyOptionalStateEvent", RawStateChangeEvent | None)
 MyChainedEvent = TypeAliasType("MyChainedEvent", MyEvent)
+MyAnnotatedEvent = TypeAliasType("MyAnnotatedEvent", Annotated[MyEvent, "doc"])
 
 T = TypeVar("T")
 U = TypeVar("U")
@@ -147,6 +148,36 @@ class TestTypeMatcher:
 
         result = match_or_fail(TypeMatcher(Event), handler, "event")
         assert result.source_type is Event
+
+    @pytest.mark.parametrize(
+        "annotation",
+        [
+            MyEvent | None,
+            str | MyOptionalStateEvent,
+            Annotated[RawStateChangeEvent, "doc"],
+            Annotated[MyEvent | None, "doc"],
+            MyAnnotatedEvent,
+        ],
+        ids=["alias_in_union", "union_alias_in_union", "annotated", "annotated_union_of_alias", "alias_of_annotated"],
+    )
+    def test_matches_wrapped_target(self, annotation: Any):
+        def handler(event):
+            pass
+
+        handler.__annotations__["event"] = annotation
+
+        result = match_param(TypeMatcher(Event), handler, "event")
+
+        assert result is not None
+        assert result.source_type is Event
+
+    def test_annotated_union_member_returns_none(self):
+        """Matching the member as a plain event would bypass its extractor."""
+
+        def handler(event: Annotated[RawStateChangeEvent, payload_extractor] | None):
+            pass
+
+        assert match_param(TypeMatcher(Event), handler, "event") is None
 
     def test_parameterized_generic_containing_target_returns_none(self):
         def handler(events: list[AnyEvent]):

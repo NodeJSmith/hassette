@@ -1,4 +1,4 @@
-from typing import Any, TypeAliasType, TypeVarTuple
+from typing import Annotated, Any, TypeAliasType, TypeVarTuple
 
 import pytest
 from typing_extensions import TypeAliasType as BackportTypeAliasType  # noqa: UP035 -- a distinct class to test
@@ -153,6 +153,14 @@ def test_normalization_stops_on_three_alias_cycle():
 
     assert normalize_annotation(x) in (x, y, z)
     assert normalize_for_isinstance(x) in (x, y, z)
+
+
+def test_normalization_stops_on_cycle_through_annotated():
+    """`type X = Annotated[X, "doc"]` resolves to a non-alias on every pass, so the expansion budget can't stop it."""
+    x = CyclicAlias()
+    x.__value__ = Annotated[x, "doc"]
+
+    assert normalize_annotation(x) is x
 
 
 def test_unwrap_type_alias_stops_on_ever_growing_aliases():
