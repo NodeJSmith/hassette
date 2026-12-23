@@ -52,7 +52,6 @@ class ConfigBuild:
     """Process environment snapshot that every build of this config reads (kept out of repr: it holds secrets)."""
 
     locations: ConfigLocations
-    cwd: Path
     env_keys: list[EnvKey] = field(default_factory=list)
     toml_tables: list[TomlTable] = field(default_factory=list)
 
@@ -81,4 +80,4 @@ def default_build_data_dir() -> Path:
     build = ACTIVE_BUILD.get()
     if build is None:
         return default_data_dir(os.environ, Path.cwd())
-    return default_data_dir(build.environ, build.cwd)
+    return default_data_dir(build.environ, build.locations.cwd)
