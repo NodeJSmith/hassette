@@ -111,9 +111,10 @@ itself — not through `self.bus.*` in an app — to run its own services.
 
 An explicit `mode=` always overrides the tier default.
 
-Framework-internal listeners — the service supervisor, the state cache, the
-runtime query service — depend on concurrent dispatch. The tier split mirrors
-Home Assistant, where automation modes apply to user automations only.
+Framework-internal listeners, such as those of the runtime query service, the
+scheduler service and the app handler, default to concurrent dispatch. The tier
+split mirrors Home Assistant, where automation modes apply to user automations
+only.
 
 ??? note "Migrating from pre-1.0 concurrent behavior"
     Before execution modes were introduced, all handlers ran concurrently. An
@@ -133,8 +134,13 @@ Each listener with a non-`parallel` mode tracks two live counters:
 - **Dropped** — triggers discarded by `queued` when the queue was at its cap.
 
 These counts appear in the [monitoring UI's Handlers tab](../../web-ui/debug-handler.md)
-when non-zero. They are live-only diagnostics — held in memory, reset to zero
-when the process restarts, never persisted to the database.
+when non-zero. The UI counters are held in memory and reset to zero when the
+process restarts.
+
+For app listeners, Hassette also stores hourly counts of the same drops in the
+telemetry database. They are recorded as `busy` (suppressed) and `queue_full`
+(dropped) [near-misses](../database-telemetry.md#what-is-collected).
+`hassette listener <id> --misses` lists them.
 
 A non-zero suppressed count on a `single` handler indicates re-fires are
 arriving faster than the handler completes. If that represents lost work,
@@ -206,8 +212,15 @@ is still running when the next debounced trigger fires, `single` drops it.
 
 A `once=True` listener fires at most once. The once-guard short-circuits in
 the dispatch path before the mode guard runs — a concurrent re-fire hits the
-once-check and returns immediately, never reaching the mode logic. `mode` has
-no behavioral effect when combined with `once=True`.
+once-check and returns immediately, never reaching the mode logic. No mode runs
+the handler a second time.
+
+`mode` still applies to the single invocation. In every mode except `parallel`,
+a stalled run logs the [stall WARNING](#stall-detection), and cancelling the
+subscription cancels a run in progress.
+
+A re-fire also removes the listener, which cancels a run still in progress in
+those same modes. `mode="parallel"` lets the run finish.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/execution_modes.py:once_mode"
@@ -224,8 +237,8 @@ the hold elapses and the handler is called — not when the trigger first arrive
 ```
 
 A second motion event arriving while the first hold timer is running resets
-the timer. If two hold timers expire close together and the handler is still
-running from the first, `single` drops the second dispatch.
+the timer. A listener has one hold timer. If the handler from an earlier hold is
+still running when a later hold completes, `single` drops the second dispatch.
 
 ## See Also
 

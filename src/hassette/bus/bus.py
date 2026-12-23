@@ -310,8 +310,8 @@ class Bus(BusEventShortcutsMixin, BusListenerRegistryMixin, Resource):
         if source_tier not in ("app", "framework"):
             raise ValueError(f"Invalid source_tier={source_tier!r} on {parent.class_name}")
 
-        # Tier-aware default (see resolve_execution_mode): framework listeners default to ``parallel`` to
-        # preserve supervisor/state-cache concurrency; app listeners default to ``single``.
+        # Tier-aware default (see resolve_execution_mode): framework listeners default to ``parallel``;
+        # app listeners default to ``single``.
         resolved_mode = resolve_execution_mode(mode, source_tier)
 
         handler_name = callable_name(handler)
