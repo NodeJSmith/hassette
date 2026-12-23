@@ -84,7 +84,7 @@ class BusTimer:
         deadline = self.clock.monotonic() + delay
         due = self.clock.now().add(delay)
         self._armed = ArmedTimer(
-            due, self.task_bucket.spawn(self._wait_and_fire(deadline, on_fire), name=f"bus:{self.kind}_timer")
+            due, self.task_bucket.spawn(self.wait_and_fire(deadline, on_fire), name=f"bus:{self.kind}_timer")
         )
 
     def cancel(self) -> None:
@@ -93,7 +93,8 @@ class BusTimer:
             self._armed.task.cancel()
             self._armed = None
 
-    async def _wait_and_fire(self, deadline: TimeDelta, on_fire: "Callable[[], Awaitable[None]]") -> None:
+    async def wait_and_fire(self, deadline: TimeDelta, on_fire: "Callable[[], Awaitable[None]]") -> None:
+        """Body of the task ``arm()`` spawns; not for calling directly, since it forgets whatever wait is armed."""
         # cancel() needs no flag to check here: asyncio delivers a cancellation at the task's next step, even when
         # the sleep has already ended.
         await self.clock.sleep_until_monotonic(deadline)
