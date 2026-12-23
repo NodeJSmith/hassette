@@ -4,7 +4,7 @@ Real issues found while building this feature and intentionally left unfixed.
 
 ## KI-001: A second matching event cancels a running `once=True` handler
 
-Status: open
+Status: filed (#2302)
 Recorded: 2026-12-22 (4736)
 Source: pre-commit-review
 Reason not fixed now: out-of-scope
