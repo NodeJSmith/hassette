@@ -1,9 +1,9 @@
 """Shared free functions and constants for the store package.
 
-Module-level functions used by both :class:`~hassette.store.wrapper.AsyncStore` and
+Constants and functions for :class:`~hassette.store.wrapper.AsyncStore` and
 :class:`~hassette.store.sync.SyncStore`. Neither class inherits from a shared base --
 async/sync makes direct inheritance awkward, so the SQL, pragmas, TTL resolution, serialization, and
-key validation live here as constants and free functions that both import directly.
+key validation live here for them to import directly.
 """
 
 import functools
@@ -39,7 +39,7 @@ TABLE = "store_entries"
 """The table every store file keeps its rows in."""
 
 SCHEMA_DDL = f"CREATE TABLE IF NOT EXISTS {TABLE} (key TEXT PRIMARY KEY, value BLOB NOT NULL, expires_at REAL)"
-"""The DDL statement that creates the store table, run when a store file is first created."""
+"""The DDL statement that creates the store table, run when a file doesn't have it yet."""
 
 # The S608 suppressions below are safe: the only text interpolated into the SQL is the TABLE constant and, in
 # delete_keys_sql(), a run of literal "?" placeholders. Keys and values are always bound as parameters.
@@ -93,7 +93,7 @@ READ_PRAGMAS = ("PRAGMA query_only = ON", BUSY_TIMEOUT_PRAGMA)
 
 
 def delete_keys_sql(count: int) -> str:
-    """Return the statement that deletes *count* rows by key. Parameters: the keys, *count* of them."""
+    """Return the statement that deletes every row matching one of *count* keys. Parameters: the keys."""
     placeholders = ",".join("?" for _ in range(count))
     return f"DELETE FROM {TABLE} WHERE key IN ({placeholders})"  # noqa: S608
 
