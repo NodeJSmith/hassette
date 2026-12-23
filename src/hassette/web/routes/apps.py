@@ -33,11 +33,11 @@ from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.schemas.app_snapshots import AppFullSnapshot, tally_app_statuses
-from hassette.web.auth.trusted_proxies import peer_address_or_unknown
 from hassette.web.config_view import deref_schema, mask_app_config, mask_values, resolve_app_config_cls
 from hassette.web.dependencies import HassetteDep, RuntimeDep, TelemetryDep
 from hassette.web.errors import WebApiError, problem_responses
 from hassette.web.mappers import app_list_response_from, app_summary_from, instance_outcome_from
+from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = getLogger(__name__)
 

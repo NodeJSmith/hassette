@@ -16,7 +16,6 @@ from hassette.web.auth.trusted_proxies import (
     EMPTY_TRUSTED_PROXY_SET,
     TrustedProxySet,
     get_trusted_proxies,
-    peer_address,
 )
 from hassette.web.body_limit import RequestBodySizeLimitMiddleware
 from hassette.web.errors import WebApiError, install_problem_handlers, install_problem_openapi
@@ -32,6 +31,7 @@ from hassette.web.routes.scheduler import router as scheduler_router
 from hassette.web.routes.telemetry import router as telemetry_router
 from hassette.web.routes.ws import router as ws_router
 from hassette.web.spa import SPA_ASSETS_DIR, SPA_INDEX_FILE, load_spa_shell, resolve_base
+from hassette.web.utils import peer_address
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette

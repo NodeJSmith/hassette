@@ -11,9 +11,9 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
 from hassette.web.auth import authorize_ws
-from hassette.web.auth.trusted_proxies import peer_address_or_unknown
 from hassette.web.mappers import connected_data_from
 from hassette.web.middleware import failed_auth_tracker, unauthorized_response
+from hassette.web.utils import peer_address_or_unknown
 
 router = APIRouter(tags=["websocket"])
 LOGGER = getLogger(__name__)

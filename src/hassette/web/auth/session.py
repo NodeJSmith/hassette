@@ -12,7 +12,8 @@ from starlette.requests import HTTPConnection
 from starlette.responses import Response
 from whenever import Instant
 
-from hassette.web.auth.trusted_proxies import TrustedProxySet, is_trusted_peer, peer_address
+from hassette.web.auth.trusted_proxies import TrustedProxySet, is_trusted_peer
+from hassette.web.utils import peer_address
 
 SESSION_COOKIE_NAME = "hassette_session"
 """Name of the ``HttpOnly`` session cookie minted by ``POST /api/auth/session``."""
