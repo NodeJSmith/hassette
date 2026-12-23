@@ -242,12 +242,11 @@ class TestFreshMigration:
 
     def test_scheduled_jobs_mode_check_rejects_invalid(self, migrated_db_path: Path) -> None:
         """scheduled_jobs.mode CHECK constraint rejects invalid values."""
-        with sqlite_conn(migrated_db_path) as conn, pytest.raises(sqlite3.IntegrityError):
-            conn.execute(
-                "INSERT INTO scheduled_jobs "
-                "(app_key, job_name, handler_method, source_location, source_tier, mode)"
-                " VALUES ('app', 'bad_job', 'on_x', 'app.py:1', 'app', 'invalid')"
-            )
+        with (
+            sqlite_conn(migrated_db_path) as conn,
+            pytest.raises(sqlite3.IntegrityError, match="CHECK constraint failed: mode"),
+        ):
+            insert_job_row(conn, mode="invalid")
 
 
 class TestDbVersionMismatch:
