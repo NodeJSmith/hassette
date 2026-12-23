@@ -38,6 +38,7 @@ from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.schemas.log_models import BlockingEvent
 from hassette.task_bucket.task_bucket import TaskBucket, bucket_owner
 from hassette.utils.execution import ExecutionResult, track_execution
+from hassette.utils.func_utils import callable_short_name
 from hassette.utils.warn_pacer import WarnPacer
 
 if typing.TYPE_CHECKING:
@@ -528,6 +529,8 @@ class CommandExecutor(Service):
     ) -> asyncio.Task[None] | None:
         """Run ``handler`` for a failed callback as a task in its owner's bucket, unless that owner has stopped.
 
+        The task is named ``name`` plus the handler's own name.
+
         Once the owner's task-cancel stage has finished (``TaskBucket.shutdown_stage_finished``), nothing would cancel
         the handler, so it is skipped with a DEBUG line. The failure it would have handled is reported either way.
 
@@ -539,7 +542,10 @@ class CommandExecutor(Service):
             return None
         # FIXME(#573): no per-listener/per-job rate-limit on error handler spawns — high-frequency
         # failures can accumulate unbounded concurrent tasks.
-        return owner_bucket.spawn(self.invoke_error_handler(handler, ctx, bucket_owner(owner_bucket)), name=name)
+        return owner_bucket.spawn(
+            self.invoke_error_handler(handler, ctx, bucket_owner(owner_bucket)),
+            name=f"{name}:{callable_short_name(handler)}",
+        )
 
     async def invoke_error_handler(
         self,

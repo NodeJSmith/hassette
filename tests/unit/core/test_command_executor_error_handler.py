@@ -234,7 +234,7 @@ class TestBusErrorHandlerInvocation:
         await drain_spawned_tasks()
 
         owner_spawn = cast("MagicMock", listener.invoker.task_bucket.spawn)
-        assert [c.kwargs["name"] for c in owner_spawn.call_args_list] == ["executor:bus_error_handler"]
+        assert [c.kwargs["name"] for c in owner_spawn.call_args_list] == ["executor:bus_error_handler:error_handler"]
         assert executor._spawned_tasks == []  # pyright: ignore[reportAttributeAccessIssue]  # set by make_executor()
 
     async def test_error_handler_skipped_once_owner_stopped(self) -> None:

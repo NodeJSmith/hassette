@@ -244,16 +244,15 @@ class BusService(Service):
         # remove_listener (router.owners is only mutated on the event loop). Do not add an await
         # to this loop without adding synchronization, or the snapshot could tear.
         counts: dict[int, LiveCounts] = {}
-        for listeners in self.router.owners.values():
-            for listener in listeners:
-                if listener.db_id is None:
-                    continue
-                guard = listener.invoker.guard
-                counts[listener.db_id] = LiveCounts(
-                    suppressed=guard.suppressed,
-                    dropped=guard.dropped,
-                    backpressure_dropped=listener.invoker.backpressure_dropped,
-                )
+        for listener in self.all_listeners():
+            if listener.db_id is None:
+                continue
+            guard = listener.invoker.guard
+            counts[listener.db_id] = LiveCounts(
+                suppressed=guard.suppressed,
+                dropped=guard.dropped,
+                backpressure_dropped=listener.invoker.backpressure_dropped,
+            )
         return counts
 
     def mark_listener_cancelled(self, db_id: int) -> None:
@@ -294,19 +293,23 @@ class BusService(Service):
         """Get all listeners owned by a specific owner."""
         return self.router.get_listeners_by_owner(owner)
 
+    def all_listeners(self) -> list["Listener"]:
+        """Every registered listener, on every bus."""
+        return [listener for owned in self.router.owners.values() for listener in owned]
+
     def waiting_timers(self, bus: "Bus | None" = None) -> list[WaitingTimer]:
         """The debounces and holds that haven't fired yet, on ``bus`` or, without one, on every bus.
 
         The test harness steps its clock by these.
         """
-        if bus is not None:
-            listeners = self.get_listeners_by_owner(bus.owner_id)
-        else:
-            listeners = [listener for owned in self.router.owners.values() for listener in owned]
+        listeners = self.all_listeners() if bus is None else self.get_listeners_by_owner(bus.owner_id)
         return [timer for listener in listeners if (timer := listener.waiting_timer) is not None]
 
-    def running_work(self, bus: "Bus") -> list[asyncio.Task[Any]]:
-        """The bus work ``bus``'s owner has running, listed by task. The test harness's drain waits for it.
+    def running_work(self, bus: "Bus | None" = None) -> list[asyncio.Task[Any]]:
+        """The bus work running for ``bus``'s owner or, without one, for every owner with a listener, listed by task.
+
+        The test harness's drain waits for one bus's, and its advance names every bus's when a wait runs long.
+        Without ``bus``, buckets are found through registered listeners, so a bus with none left is not covered.
 
         That is handlers, error handlers, immediate fires, fired debounces and holds, and any task one of those
         started with ``asyncio.create_task`` and left running. A wait that was just cancelled is listed until its task
@@ -314,7 +317,10 @@ class BusService(Service):
         service's own bucket and is counted by ``dispatch_tracker``.
         """
         waiting = {timer.task for timer in self.waiting_timers(bus)}
-        return [task for task in bus.task_bucket.pending_tasks() if task not in waiting]
+        buckets = (
+            {listener.invoker.task_bucket for listener in self.all_listeners()} if bus is None else {bus.task_bucket}
+        )
+        return [task for bucket in buckets for task in bucket.pending_tasks() if task not in waiting]
 
     def should_log_event(self, event: "AnyEvent") -> bool:
         """Determine if an event should be logged based on where it came from.

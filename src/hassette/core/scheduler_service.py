@@ -111,7 +111,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             due_jobs, next_run_time = self._job_queue.pop_due_and_peek_next(self.hassette.clock.now())
 
             for job in due_jobs:
-                self.task_bucket.spawn(self.dispatch_and_log(job), name="scheduler:dispatch_scheduled_job")
+                self.task_bucket.spawn(self.dispatch_and_log(job), name=f"scheduler:dispatch_scheduled_job:{job.name}")
             self._dispatches_started += len(due_jobs)
 
             await self.sleep(next_run_time)
@@ -427,5 +427,5 @@ class SchedulerService(SchedulerDispatchMixin, Service):
 
         self.task_bucket.spawn(
             self.run_job_with_guard(job, trigger_mode="manual"),
-            name="scheduler:manual_trigger",
+            name=f"scheduler:manual_trigger:{job.name}",
         )

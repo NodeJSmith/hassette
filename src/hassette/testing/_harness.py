@@ -38,6 +38,12 @@ if typing.TYPE_CHECKING:
     from hassette.task_bucket import TaskBucket
 
 
+LOGGER = logging.getLogger(__name__)
+
+SETTLE_WARNING_SECONDS = 10.0
+"""Real time one ``wait_until_settled`` call waits before it logs what it is waiting on."""
+
+
 class HarnessNotStartedError(RuntimeError):
     """Raised when a test reads ``HassetteHarness.hassette`` (or a service through it) before ``start()``."""
 
@@ -314,10 +320,18 @@ class HassetteHarness:
         event), so all are re-checked after each yield. Relies on the invariant stated in
         ``SchedulerService.serve``. Tasks a handler left running aren't waited for.
 
-        There is no timeout here. A job or handler awaiting something only a later step or the test itself supplies
-        holds this until its own timeout cancels it. If ``serve()`` died with a job still due, this never returns, and
-        the test's own timeout ends it.
+        There is no timeout here, only one warning naming the running work after ``SETTLE_WARNING_SECONDS``. A job or
+        handler awaiting something only a later step or the test itself supplies holds this until its own timeout
+        cancels it. If ``serve()`` died with a job still due, this never returns, and the test's own timeout ends it.
         """
+        warning_timer = asyncio.get_running_loop().call_later(SETTLE_WARNING_SECONDS, self._warn_not_settled)
+        try:
+            await self._settle()
+        finally:
+            warning_timer.cancel()
+
+    async def _settle(self) -> None:
+        """The loop behind ``wait_until_settled``."""
         service = self.hassette.scheduler_service
         bus_service = self.hassette.bus_service
         while True:
@@ -334,6 +348,25 @@ class HassetteHarness:
             # task resumes.
             if not service.has_due_job(now) and not any(timer.due <= now for timer in bus_service.waiting_timers()):
                 return
+
+    def _warn_not_settled(self) -> None:
+        """Log what ``wait_until_settled`` is still waiting on."""
+        now = self.clock.now()
+        bus_service = self.hassette.bus_service
+        error_handlers = self.mock_executor.pending_error_handlers()
+        # A bus error handler also runs in its Bus's bucket; list it once.
+        bus_tasks = [task for task in bus_service.running_work() if task not in error_handlers]
+        LOGGER.warning(
+            "Still waiting after %g real seconds, with the clock at %s, for running jobs and handlers to finish. "
+            "Jobs: %s; bus tasks: %s; error handlers: %s; job still due: %s; events in transit: %d",
+            SETTLE_WARNING_SECONDS,
+            now,
+            [task.get_name() for task in self.hassette.scheduler_service.pending_work()],
+            [task.get_name() for task in bus_tasks],
+            [task.get_name() for task in error_handlers],
+            self.hassette.scheduler_service.has_due_job(now),
+            bus_service.dispatch_inbound_count,
+        )
 
     def _next_wake_time(self) -> ZonedDateTime | None:
         """The earliest of the next job fire time, the next debounce or hold, and the clock's next sleeper, if any.

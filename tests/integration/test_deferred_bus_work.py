@@ -5,6 +5,7 @@ waits for (D4), and what an advance waits for and where it steps (D5).
 """
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,8 +13,9 @@ from whenever import Instant, ZonedDateTime
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
+from hassette.bus.error_context import BusErrorContext
 from hassette.events import RawStateChangeEvent
-from hassette.testing import AppTestHarness, DrainTimeout, wait_for
+from hassette.testing import AppTestHarness, DrainTimeout, _harness, wait_for
 
 if TYPE_CHECKING:
     from hassette.core.bus_service import BusService
@@ -68,6 +70,12 @@ class DeferredApp(App[DeferredConfig]):
     async def on_gated(self) -> None:
         await self.gate.wait()
         self.log("held_run")
+
+    async def fail(self) -> None:
+        raise ValueError("boom")
+
+    async def on_fail(self, _ctx: BusErrorContext) -> None:
+        await self.gate.wait()
 
     async def emit_from_job(self) -> None:
         await self.bus.emit("test.from_job", None)
@@ -237,6 +245,50 @@ async def test_advance_waits_for_handlers_of_a_jobs_event_and_steps_to_a_timer_t
         await harness.advance_time(minutes=1)
 
         assert runs_after_start(harness.app) == [("job_event", 10), ("debounce", 11)]
+
+
+async def test_an_advance_stuck_on_a_handler_and_a_job_names_both_once_and_keeps_waiting(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    monkeypatch.setattr(_harness, "SETTLE_WARNING_SECONDS", 0.05)
+
+    def warnings() -> list[str]:
+        return [r.getMessage() for r in caplog.records if r.name == _harness.__name__ and r.levelno == logging.WARNING]
+
+    async with deferred_harness() as harness:
+        harness.app.scheduler.run_in(harness.app.on_gated, 5, name="stuck_job")
+        await trigger(harness, "sensor.held_run")
+        caplog.clear()
+
+        advance = asyncio.create_task(harness.advance_time(seconds=5))
+        await wait_for(lambda: bool(warnings()), desc="stuck advance logged")
+        await asyncio.sleep(0.15)  # long enough for a repeat, if it logged more than once
+
+        [message] = warnings()
+        assert "scheduler:dispatch_scheduled_job:stuck_job" in message
+        assert "bus:mode_invocation:on_gated" in message
+        assert not advance.done()
+
+        harness.app.gate.set()
+        await advance
+
+
+async def test_a_stuck_bus_error_handler_is_named_once_in_the_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    monkeypatch.setattr(_harness, "SETTLE_WARNING_SECONDS", 0.05)
+    with pytest.raises(ValueError, match="boom"):  # noqa: PT012 — the failure is raised as the block exits
+        async with deferred_harness() as harness:
+            app = harness.app
+            app.bus.on_state_change("sensor.bad", handler=app.fail, on_error=app.on_fail, debounce=5, name="bad")
+            await trigger(harness, "sensor.bad")
+            advance = asyncio.create_task(harness.advance_time(seconds=5))
+            await wait_for(lambda: "Still waiting" in caplog.text, desc="stuck advance logged")
+            app.gate.set()
+            await advance
+
+    [message] = [r.getMessage() for r in caplog.records if "Still waiting" in r.getMessage()]
+    assert message.count("executor:bus_error_handler:on_fail") == 1
 
 
 async def test_set_time_fires_each_due_timer_once():

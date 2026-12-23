@@ -246,7 +246,7 @@ class HandlerInvoker:
             pending_done=self.pending_done,
             invoke=invoke_fn,
             warn=self.warn_stalled,
-            spawn_name="bus:mode_invocation",
+            spawn_name=f"bus:mode_invocation:{self.handler_short_name}",
             resolve_timeout=lambda: self.effective_timeout(config_resolver),
             owner_running=lambda: not self.task_bucket.shutdown_stage_finished,
         )

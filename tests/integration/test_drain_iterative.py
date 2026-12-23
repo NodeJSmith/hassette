@@ -193,14 +193,16 @@ class HangingHandlerApp(App[DrainTestConfig]):
 
 
 async def test_drain_times_out_on_a_handler_triggered_by_an_app_task() -> None:
-    """An event sent by an app task is waited for after the task has finished, and a hung handler times out."""
+    """An event sent by an app task is waited for after the task has finished, and a hung handler is named."""
     async with AppTestHarness(HangingHandlerApp, config={"instance_name": "hanging_app"}) as harness:
         hassette = harness.require_harness().hassette
         event = create_state_change_event(entity_id="sensor.test", old_value="off", new_value="on")
         harness.app.task_bucket.spawn(hassette.send_event(event), name="send_trigger")
 
         with pytest.raises(
-            DrainTimeout, match=r"handler tasks running: 1, error handlers running: .*app tasks pending: 1"
+            DrainTimeout,
+            match=r"handler tasks running: 1, error handlers running: .*app tasks pending: 1\)"
+            r".*bus:mode_invocation:on_change",
         ):
             await harness.drain_task_bucket(timeout=0.2)
         harness.app.release.set()

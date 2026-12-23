@@ -1,7 +1,7 @@
 # Design: List each app's deferred bus work, own hold timers in the app, and run bus timers on the instance clock
 
 **Date:** 2026-12-22
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4736
 **Prior art:** design/research/2026-12-22-deferred-work-ownership/prior-art.md, design/research/2026-12-04-harness-drain-and-clock/research.md
@@ -227,7 +227,7 @@ After this change an app's waiting timers can be listed (listener, kind, due tim
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - A superseded or cancelled wait ends as a cancelled task instead of swallowing `CancelledError`, and `BusTimer` keeps no "cancelled" flag: asyncio delivers a cancellation at the task's next step even when its sleep has already ended, so a late cancel can't be missed (`tests/unit/bus/test_bus_timer.py` pins it).
@@ -235,4 +235,5 @@ After this change an app's waiting timers can be listed (listener, kind, due tim
 - `cancel_if_left_state` evaluates nothing when no hold is waiting. Before, an event still in flight after the hold fired ran the predicate, and a raise there was recorded against a hold that was already over.
 - `HassetteHarness.wait_for_scheduler_settled` is renamed `wait_until_settled`, because it now waits for the bus too. Nothing outside `_harness.py` called it.
 - `HandlerInvoker.create` raises `ValueError` for a debounce or throttle without a clock, so a caller that forgets it can't get real time by default.
+- An advance that has waited 10 real seconds on one step logs one warning naming what is running, then keeps waiting. Chosen by the user at the ship-time challenge; D5's "no time limit" stands. `BusService.running_work` takes an optional `Bus` for it, as `waiting_timers` does, and handler, job and error-handler task names carry the name of what they run.
 - `DrainTimeout`'s count reads "app tasks pending" instead of "task_bucket pending", since it now covers running bus work, including the handler runs themselves.
