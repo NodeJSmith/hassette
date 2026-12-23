@@ -709,6 +709,10 @@ class CommandExecutor(Service):
         have execution history. Delegates to ``TelemetryRepository.reconcile_registrations``
         via ``DatabaseService.submit``.
 
+        Callers must wait for the database before collecting the live IDs. Nothing here may yield to the event
+        loop before ``submit()`` queues the write: a registration made in between would be missing from the
+        live IDs, and its row would be retired or deleted.
+
         Args:
             app_key: The app key to reconcile.
             live_listener_ids: IDs of currently active listener rows.
@@ -717,7 +721,6 @@ class CommandExecutor(Service):
                 restarting one instance does not retire sibling instances' rows. When None
                 (default), reconciliation is app_key-scoped only — unchanged behavior.
         """
-        await self.hassette.wait_for_ready([self.hassette.database_service])
         await self.hassette.database_service.submit(
             self.repository.reconcile_registrations(
                 app_key,

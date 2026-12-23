@@ -4,7 +4,8 @@ Real issues found while building this feature and intentionally left unfixed.
 
 ## KI-001: Registration racing app reconcile can be retired
 
-Status: filed (#4913)
+Status: resolved (#4913) — the database wait now runs before the live ids are collected, so nothing yields to
+the event loop between collecting them and queueing the reconcile write
 Recorded: 2026-12-20 (4909)
 Source: pre-commit-review
 Reason not fixed now: out-of-scope

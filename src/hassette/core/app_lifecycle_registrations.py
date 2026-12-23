@@ -63,7 +63,7 @@ class AppRegistrationReconcilerMixin:
     ) -> None:
         """Run post-ready reconciliation for an app after all instances are initialized.
 
-        Awaits pending DB registrations, collects live IDs from all instances,
+        Waits for the database, collects live IDs from all instances,
         applies the Router safety guard, then calls reconcile_registrations.
         Failure is non-fatal — logs a warning and allows the app to continue.
 
@@ -76,6 +76,11 @@ class AppRegistrationReconcilerMixin:
         """
         try:
             bus_service = self.hassette.bus_service
+
+            # Wait before collecting. Nothing may yield to the event loop between collecting and queueing the
+            # reconcile write: a registration made in between would be missing from the live IDs, so its row
+            # would be retired or deleted. One made later queues its own upsert behind the reconcile write.
+            await self.hassette.wait_for_ready([self.hassette.database_service])
 
             live_listener_ids = self.collect_live_listener_ids(instances)
             live_listener_ids = self.merge_router_listener_ids(instances, bus_service, live_listener_ids)

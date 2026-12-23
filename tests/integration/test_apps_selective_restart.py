@@ -22,6 +22,7 @@ from tests.support.factories import (
     make_listener_registration,
 )
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, noop
+from tests.support.registration_rows import drain_db_writes
 
 
 class TestPerInstanceSelectiveRestart:
@@ -301,6 +302,53 @@ class TestPerInstanceSelectiveRestart:
 
         beta_job_cursor = await db_service.db.execute("SELECT id FROM scheduled_jobs WHERE id = ?", (beta_job_id,))
         assert await beta_job_cursor.fetchone() is None, "beta's stale job row should be cleaned up by its own reload"
+
+    async def test_registrations_made_while_reconcile_waits_for_the_database_stay_live(
+        self,
+        real_db_lifecycle: tuple[AppLifecycleService, CommandExecutor, DatabaseService],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A listener and job registered before the reconcile write is queued stay live, and so do later ones."""
+        lifecycle, executor, db_service = real_db_lifecycle
+        app_key = self.MULTI_INSTANCE_APP_KEY
+        lifecycle.set_apps_configs({app_key: self._make_manifest([{"value": "a", "instance_name": "alpha"}])})
+        await lifecycle.start_app(app_key)
+        alpha = lifecycle.registry.get(app_key, "alpha")
+        assert alpha is not None, "Precondition: alpha should be running"
+        # No live listener backs this row, so its retirement shows that the reconcile write ran.
+        stale_id = executor.register_listener(
+            make_listener_registration(instance_name="alpha", app_key=app_key, name="stale_listener")
+        )
+
+        entered = asyncio.Event()
+        gate = asyncio.Event()
+
+        async def blocked_wait(*_args: object, **_kwargs: object) -> bool:
+            entered.set()
+            await gate.wait()
+            return True
+
+        monkeypatch.setattr(lifecycle.hassette, "wait_for_ready", blocked_wait)
+        task = asyncio.ensure_future(lifecycle.reconcile_app_registrations(app_key, {"alpha": alpha}))
+        await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+        during = alpha.bus.on(topic="test.reconcile_race", handler=noop, name="during_listener")
+        during_job = alpha.scheduler.run_in(noop, 3600, name="during_job")
+        gate.set()
+        await task
+        after = alpha.bus.on(topic="test.reconcile_race", handler=noop, name="after_listener")
+        after_job = alpha.scheduler.run_in(noop, 3600, name="after_job")
+        await drain_db_writes(db_service)
+
+        cursor = await db_service.db.execute("SELECT id, retired_at FROM listeners WHERE app_key = ?", (app_key,))
+        listener_retired_at = {row["id"]: row["retired_at"] for row in await cursor.fetchall()}
+        assert listener_retired_at[stale_id] is not None, "the reconcile write must have run"
+        live_retired_at = {row_id: retired for row_id, retired in listener_retired_at.items() if row_id != stale_id}
+        assert live_retired_at == {during.listener.db_id: None, after.listener.db_id: None}
+
+        cursor = await db_service.db.execute("SELECT id, retired_at FROM scheduled_jobs WHERE app_key = ?", (app_key,))
+        job_retired_at = {row["id"]: row["retired_at"] for row in await cursor.fetchall()}
+        assert job_retired_at == {during_job.db_id: None, after_job.db_id: None}
 
     async def test_batch_reload_stops_every_instance_before_creating_any_replacement(
         self, real_db_lifecycle: tuple[AppLifecycleService, CommandExecutor, DatabaseService]
