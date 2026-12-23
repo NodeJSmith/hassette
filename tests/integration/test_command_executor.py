@@ -3,6 +3,7 @@
 import asyncio
 import time
 from collections.abc import Coroutine
+from sqlite3 import Row
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
@@ -74,6 +75,12 @@ def queue_record(
     )
 
 
+async def execution_rows(db_service: DatabaseService, listener_id: int, columns: str) -> list[Row]:
+    """The persisted ``executions`` rows for ``listener_id``, selecting ``columns``."""
+    cursor = await db_service.db.execute(f"SELECT {columns} FROM executions WHERE listener_id = ?", (listener_id,))
+    return list(await cursor.fetchall())
+
+
 async def test_cancelled_error_reraises(executor: CommandExecutor) -> None:
     """CancelledError must be re-raised after queueing a 'cancelled' record."""
     listener = make_mock_listener(invoke_side_effect=asyncio.CancelledError())
@@ -104,11 +111,7 @@ async def test_restart_cancellation_persists_cancelled_row(
     queue_record(executor, listener_id, session_id, status=ExecutionStatus.CANCELLED)
     await execution_pipeline.drain_and_persist(executor)
 
-    cursor = await db_service.db.execute(
-        "SELECT status FROM executions WHERE listener_id = ?",
-        (listener_id,),
-    )
-    rows = list(await cursor.fetchall())
+    rows = await execution_rows(db_service, listener_id, "status")
     assert len(rows) == 1
     assert rows[0][0] == "cancelled"
 
@@ -276,11 +279,7 @@ async def test_serve_drains_queue_to_db(executor: CommandExecutor, initialized_d
     await execution_pipeline.drain_and_persist(executor)
 
     # Verify it landed in DB
-    cursor = await db_service.db.execute(
-        "SELECT status, listener_id, session_id FROM executions WHERE listener_id = ?",
-        (listener_id,),
-    )
-    rows = list(await cursor.fetchall())
+    rows = await execution_rows(db_service, listener_id, "status, listener_id, session_id")
     assert len(rows) == 1
     assert rows[0][0] == "success"
     assert rows[0][1] == listener_id
@@ -436,11 +435,7 @@ async def test_persist_batch_drops_presession_records(
     type(executor.hassette).session_id = PropertyMock(return_value=session_id)  # pyright: ignore[reportAttributeAccessIssue]
     executor.hassette.try_session_id = MagicMock(return_value=session_id)
 
-    cursor = await db_service.db.execute(
-        "SELECT session_id FROM executions WHERE listener_id = ?",
-        (listener_id,),
-    )
-    rows = list(await cursor.fetchall())
+    rows = await execution_rows(db_service, listener_id, "session_id")
     # valid record has session_id set — it is persisted; pre_session has None — dropped
     assert len(rows) == 1
     assert rows[0][0] == session_id
@@ -573,11 +568,7 @@ async def test_fk_preserved_across_restart(
     )
 
     # Verify the execution still references the same listener
-    cursor = await db_service.db.execute(
-        "SELECT listener_id FROM executions WHERE listener_id = ?",
-        (listener_id,),
-    )
-    rows = list(await cursor.fetchall())
+    rows = await execution_rows(db_service, listener_id, "listener_id")
     assert len(rows) == 1
     assert rows[0][0] == listener_id
 

@@ -1,7 +1,7 @@
 """Shared helpers for StateProxy integration tests (test_state_proxy*.py)."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Coroutine
 from typing import Any, cast
 from unittest.mock import AsyncMock, Mock
 
@@ -55,29 +55,63 @@ def with_websocket_generation(event: RawStateChangeEvent, generation: int) -> Ra
     return event
 
 
-def gated_get_states_raw_factory(
+def install_gated_snapshot(
+    proxy: StateProxy,
     result: list[dict[str, object]] | None = None,
     error: Exception | None = None,
-) -> tuple[asyncio.Event, asyncio.Event, Callable[[], Awaitable[list[dict[str, object]]]]]:
-    """Build a gated ``api.get_states_raw`` side effect for ``AsyncMock(side_effect=...)``.
+) -> tuple[asyncio.Event, asyncio.Event]:
+    """Replace ``proxy``'s ``api.get_states_raw`` with a mock that blocks until the test releases it.
 
-    Collapses the repeated snapshot_entered/release_snapshot gate scaffold duplicated across
-    test_state_proxy.py's reconnect/retry tests (issue #1493) into one helper.
-
-    Returns ``(entered, release, side_effect)``: ``entered`` is set the moment the side effect
-    starts running — await it to know the snapshot call has begun. The side effect then blocks
-    on ``release`` (call ``.set()`` to let it proceed) before returning ``result`` (default
-    ``[]``) or raising ``error`` if given. If ``release`` is never set, the call blocks
-    forever — useful for tests that assert on cancellation rather than completion.
+    Returns ``(entered, release)``: ``entered`` is set the moment the snapshot call starts — await it to
+    know the call has begun. The call then blocks on ``release`` (call ``.set()`` to let it proceed) before
+    returning ``result`` (default ``[]``) or raising ``error`` if given. If ``release`` is never set, the
+    call blocks forever — useful for tests that assert on cancellation rather than completion.
     """
     entered = asyncio.Event()
     release = asyncio.Event()
 
-    async def side_effect() -> list[dict[str, object]]:
+    async def snapshot() -> list[dict[str, object]]:
         entered.set()
         await release.wait()
         if error is not None:
             raise error
         return result if result is not None else []
 
-    return entered, release, side_effect
+    proxy.hassette.api.get_states_raw = AsyncMock(side_effect=snapshot)
+    return entered, release
+
+
+async def initialize_into_gated_snapshot(
+    proxy: StateProxy,
+    result: list[dict[str, object]] | None = None,
+    error: Exception | None = None,
+) -> asyncio.Event:
+    """Initialize ``proxy`` and return once its first snapshot call is blocked on the returned release event.
+
+    ``result`` and ``error`` are what the call does once released, as in ``install_gated_snapshot``.
+    """
+    entered, release = install_gated_snapshot(proxy, result=result, error=error)
+    await proxy.on_initialize()
+    await asyncio.wait_for(entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
+    return release
+
+
+async def start_gated_sync(
+    proxy: StateProxy,
+    sync: Coroutine[Any, Any, None],
+    *,
+    generation: int,
+    result: list[dict[str, object]] | None = None,
+    error: Exception | None = None,
+) -> tuple[asyncio.Task[None], asyncio.Event]:
+    """Run ``sync`` as a task and return once its snapshot call is blocked.
+
+    ``sync`` is an un-awaited ``proxy`` call that loads a snapshot, and ``generation`` is the connected
+    websocket generation it runs under. Returns the task and the event that releases the snapshot call;
+    ``result`` and ``error`` are what the call does once released, as in ``install_gated_snapshot``.
+    """
+    entered, release = install_gated_snapshot(proxy, result=result, error=error)
+    ws_mock(proxy).get_connected_generation.return_value = generation
+    task = asyncio.create_task(sync)
+    await asyncio.wait_for(entered.wait(), timeout=SYNC_WAIT_TIMEOUT)
+    return task, release

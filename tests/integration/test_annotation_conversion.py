@@ -1,7 +1,7 @@
 # pyright: reportInvalidTypeForm=none
 """Tests for dependency injection type conversion, unions, and complex types."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Annotated, Any
 
 import pytest
@@ -57,6 +57,27 @@ def value_handler(annotation: Any) -> Callable[..., None]:
 
     handler.__annotations__ = {"value": annotation}
     return handler
+
+
+def events_with_wrong_model(
+    events: list[RawStateChangeEvent],
+) -> Iterator[tuple[RawStateChangeEvent, type[states.BaseState], type[states.BaseState]]]:
+    """Yield each event with its own state model and a random different one."""
+    for event in events:
+        correct_model = resolve_model(event)
+        yield event, correct_model, get_random_model([correct_model])
+
+
+def handlers_annotated_with(state_type: Any) -> tuple[Callable[..., None], Callable[..., None]]:
+    """A ``TypedStateChangeEvent`` handler and a ``StateNew`` handler, both annotated with ``state_type``."""
+
+    def typed_state_change_handler(event: D.TypedStateChangeEvent[state_type]):
+        pass
+
+    def new_state_handler(new_state: D.StateNew[state_type]):
+        pass
+
+    return typed_state_change_handler, new_state_handler
 
 
 class TestDependencyInjectionHandlesTypeConversion:
@@ -215,17 +236,8 @@ class TestDependencyInjectionHandlesTypeConversion:
         self, state_change_events_with_new_state: list[RawStateChangeEvent]
     ):
         """Test TypedStateChangeEvent provides typed states."""
-        for state_change_event in state_change_events_with_new_state:
-            correct_model = resolve_model(state_change_event)
-            incorrect_model = get_random_model([correct_model])
-
-            def typed_state_change_handler(event: D.TypedStateChangeEvent[incorrect_model]):
-                pass
-
-            def new_state_handler(new_state: D.StateNew[incorrect_model]):
-                pass
-
-            for handler in (typed_state_change_handler, new_state_handler):
+        for state_change_event, _, incorrect_model in events_with_wrong_model(state_change_events_with_new_state):
+            for handler in handlers_annotated_with(incorrect_model):
                 with pytest.raises(DependencyResolutionError, match=r".*failed to convert parameter.*"):
                     inject(handler, state_change_event)
 
@@ -237,17 +249,10 @@ class TestDependencyInjectionTypeConversionHandlesUnions:
         self, state_change_events_with_new_state: list[RawStateChangeEvent]
     ):
         """Test TypedStateChangeEvent provides typed states."""
-        for state_change_event in state_change_events_with_new_state:
-            correct_model = resolve_model(state_change_event)
-            incorrect_model = get_random_model([correct_model])
-
-            def typed_state_change_handler(event: D.TypedStateChangeEvent[incorrect_model | correct_model]):
-                pass
-
-            def new_state_handler(new_state: D.StateNew[incorrect_model | correct_model]):
-                pass
-
-            for handler in (typed_state_change_handler, new_state_handler):
+        for state_change_event, correct_model, incorrect_model in events_with_wrong_model(
+            state_change_events_with_new_state
+        ):
+            for handler in handlers_annotated_with(incorrect_model | correct_model):
                 # consider not raising as success
                 inject(handler, state_change_event)
 
@@ -255,18 +260,12 @@ class TestDependencyInjectionTypeConversionHandlesUnions:
         self, state_change_events_with_new_state: list[RawStateChangeEvent]
     ):
         """Test TypedStateChangeEvent provides typed states."""
-        for state_change_event in state_change_events_with_new_state:
-            correct_model = resolve_model(state_change_event)
-            incorrect_model = get_random_model([correct_model])
+        for state_change_event, correct_model, incorrect_model in events_with_wrong_model(
+            state_change_events_with_new_state
+        ):
             another_incorrect_model = get_random_model([correct_model, incorrect_model])
 
-            def typed_state_change_handler(event: D.TypedStateChangeEvent[incorrect_model | another_incorrect_model]):
-                pass
-
-            def new_state_handler(new_state: D.StateNew[incorrect_model | another_incorrect_model]):
-                pass
-
-            for handler in (typed_state_change_handler, new_state_handler):
+            for handler in handlers_annotated_with(incorrect_model | another_incorrect_model):
                 with pytest.raises(DependencyResolutionError, match=r".* to hassette.models.states.*"):
                     inject(handler, state_change_event)
 

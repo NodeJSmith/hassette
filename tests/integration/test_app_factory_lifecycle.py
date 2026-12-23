@@ -34,6 +34,20 @@ if TYPE_CHECKING:
     from hassette.testing import HassetteHarness
 
 
+@pytest.fixture
+def two_instance_manifest() -> AppManifest:
+    """Manifest for two ``MultiInstanceApp`` instances with different ``value`` configs."""
+    return make_test_app_manifest(
+        "multi_instance",
+        "multi_instance_app.py",
+        "MultiInstanceApp",
+        app_config=[
+            {"instance_name": "instance_0", "value": "first"},
+            {"instance_name": "instance_1", "value": "second"},
+        ],
+    )
+
+
 class TestAppFactoryIntegration:
     """Integration tests for AppFactory with real app classes."""
 
@@ -87,37 +101,21 @@ class TestAppFactoryIntegration:
         app_instance = get_app(app_registry, "my_app")
         assert app_instance.app_config.model_dump()["test_entity"] == "light.kitchen"
 
-    def test_factory_creates_multiple_instances(self, app_factory: AppFactory, app_registry: AppRegistry):
+    def test_factory_creates_multiple_instances(
+        self, app_factory: AppFactory, app_registry: AppRegistry, two_instance_manifest: AppManifest
+    ):
         """Creates separate instances with different configs."""
-        manifest = make_test_app_manifest(
-            "multi_instance",
-            "multi_instance_app.py",
-            "MultiInstanceApp",
-            app_config=[
-                {"instance_name": "instance_0", "value": "first"},
-                {"instance_name": "instance_1", "value": "second"},
-            ],
-        )
-
-        create_app(app_factory, app_registry, manifest)
+        create_app(app_factory, app_registry, two_instance_manifest)
 
         assert len(app_registry.get_live_apps("multi_instance")) == 2
         assert app_registry.get("multi_instance", "instance_0") is not None
         assert app_registry.get("multi_instance", "instance_1") is not None
 
-    def test_factory_instances_have_unique_configs(self, app_factory: AppFactory, app_registry: AppRegistry):
+    def test_factory_instances_have_unique_configs(
+        self, app_factory: AppFactory, app_registry: AppRegistry, two_instance_manifest: AppManifest
+    ):
         """Each instance has its own validated config."""
-        manifest = make_test_app_manifest(
-            "multi_instance",
-            "multi_instance_app.py",
-            "MultiInstanceApp",
-            app_config=[
-                {"instance_name": "instance_0", "value": "first"},
-                {"instance_name": "instance_1", "value": "second"},
-            ],
-        )
-
-        create_app(app_factory, app_registry, manifest)
+        create_app(app_factory, app_registry, two_instance_manifest)
 
         instance_0 = app_registry.get("multi_instance", "instance_0")
         instance_1 = app_registry.get("multi_instance", "instance_1")
@@ -240,19 +238,14 @@ class TestAppLifecycleServiceIntegration:
         assert app_instance.status == ResourceStatus.RUNNING
 
     async def test_lifecycle_initializes_multiple_instances(
-        self, app_factory: AppFactory, app_lifecycle: AppLifecycleService, app_registry: AppRegistry
+        self,
+        app_factory: AppFactory,
+        app_lifecycle: AppLifecycleService,
+        app_registry: AppRegistry,
+        two_instance_manifest: AppManifest,
     ):
         """All instances in dict get initialized."""
-        manifest = make_test_app_manifest(
-            "multi_instance",
-            "multi_instance_app.py",
-            "MultiInstanceApp",
-            app_config=[
-                {"instance_name": "instance_0", "value": "first"},
-                {"instance_name": "instance_1", "value": "second"},
-            ],
-        )
-        await bring_up_app(app_factory, app_lifecycle, app_registry, manifest)
+        await bring_up_app(app_factory, app_lifecycle, app_registry, two_instance_manifest)
 
         # Both instances should be running
         instance_0 = app_registry.get("multi_instance", "instance_0")

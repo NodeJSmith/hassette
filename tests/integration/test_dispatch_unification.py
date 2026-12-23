@@ -14,7 +14,7 @@ Tests verify:
 import time
 from unittest.mock import AsyncMock, MagicMock
 
-from hassette_wire import ExecutionStatus
+from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
@@ -25,6 +25,32 @@ from tests.support.helpers import create_listener
 from tests.support.registration_rows import drain_db_writes
 
 from .conftest import execute_job_and_pop_record, invoke_cmd, pop_execution_record
+
+
+async def insert_listener_row(
+    db_service: DatabaseService,
+    *,
+    app_key: str,
+    name: str,
+    handler_method: str,
+    source_tier: SourceTier,
+    once: bool = False,
+) -> int:
+    """Insert a ``listeners`` row directly and return its id. The caller commits."""
+    topic = "hassette.event.service_status" if source_tier == "framework" else "hass.event.state_changed"
+    cursor = await db_service.db.execute(
+        """
+        INSERT INTO listeners (
+            app_key, name, handler_method, topic,
+            debounce, throttle, once, source_location, source_tier
+        ) VALUES (?, ?, ?, ?, NULL, NULL, ?, 'test.py:1', ?)
+        RETURNING id
+        """,
+        (app_key, name, handler_method, topic, int(once), source_tier),
+    )
+    row = await cursor.fetchone()
+    assert row is not None
+    return row[0]
 
 
 async def test_all_listeners_produce_telemetry(executor: CommandExecutor) -> None:
@@ -113,30 +139,13 @@ async def test_reconciliation_guard_rejects_hassette(
     repository = TelemetryRepository(db_service)
 
     # Insert a framework listener row
-    cursor = await db_service.db.execute(
-        """
-        INSERT INTO listeners (
-            app_key, handler_method, topic,
-            debounce, throttle, once,
-            source_location, source_tier, name
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        RETURNING id
-        """,
-        (
-            "__hassette__",
-            "hassette.core.on_crash",
-            "hassette.event.service_status",
-            None,
-            None,
-            0,
-            "core.py:1",
-            "framework",
-            "hassette.session_manager.on_service_crashed",
-        ),
+    framework_listener_id = await insert_listener_row(
+        db_service,
+        app_key="__hassette__",
+        name="hassette.session_manager.on_service_crashed",
+        handler_method="hassette.core.on_crash",
+        source_tier="framework",
     )
-    row = await cursor.fetchone()
-    assert row is not None
-    framework_listener_id = row[0]
     await db_service.db.commit()
 
     # Run reconciliation for __hassette__ — should be a no-op
@@ -159,56 +168,22 @@ async def test_reconciliation_preserves_framework_actors(
     repository = TelemetryRepository(db_service)
 
     # Insert a framework listener row
-    cursor = await db_service.db.execute(
-        """
-        INSERT INTO listeners (
-            app_key, handler_method, topic,
-            debounce, throttle, once,
-            source_location, source_tier, name
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        RETURNING id
-        """,
-        (
-            "__hassette__",
-            "runtime_query_service.on_service_status",
-            "hassette.event.service_status",
-            None,
-            None,
-            0,
-            "runtime_query_service.py:1",
-            "framework",
-            "hassette.rqs.on_service_status",
-        ),
+    framework_id = await insert_listener_row(
+        db_service,
+        app_key="__hassette__",
+        name="hassette.rqs.on_service_status",
+        handler_method="runtime_query_service.on_service_status",
+        source_tier="framework",
     )
-    fw_row = await cursor.fetchone()
-    assert fw_row is not None
-    framework_id = fw_row[0]
 
     # Insert an app listener row that is NOT in live_ids → should be retired
-    cursor = await db_service.db.execute(
-        """
-        INSERT INTO listeners (
-            app_key, name, handler_method, topic,
-            debounce, throttle, once,
-            source_location, source_tier
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        RETURNING id
-        """,
-        (
-            "my_app",
-            "my_app.stale_handler",
-            "my_app.stale_handler",
-            "hass.event.state_changed",
-            None,
-            None,
-            0,
-            "app.py:1",
-            "app",
-        ),
+    stale_app_id = await insert_listener_row(
+        db_service,
+        app_key="my_app",
+        name="my_app.stale_handler",
+        handler_method="my_app.stale_handler",
+        source_tier="app",
     )
-    app_row = await cursor.fetchone()
-    assert app_row is not None
-    stale_app_id = app_row[0]
     await db_service.db.commit()
 
     # Reconcile the app (not framework) with empty live IDs
@@ -241,29 +216,14 @@ async def test_once_true_deferred_cleanup(
     assert prev_session_id is not None
 
     # Insert a once=True app listener
-    cursor = await db_service.db.execute(
-        """
-        INSERT INTO listeners (
-            app_key, name, handler_method, topic,
-            debounce, throttle, once, source_location, source_tier
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        RETURNING id
-        """,
-        (
-            "my_app",
-            "my_app.on_once",
-            "my_app.on_once",
-            "hass.event.state_changed",
-            None,
-            None,
-            1,
-            "app.py:1",
-            "app",
-        ),
+    once_listener_id = await insert_listener_row(
+        db_service,
+        app_key="my_app",
+        name="my_app.on_once",
+        handler_method="my_app.on_once",
+        source_tier="app",
+        once=True,
     )
-    once_row = await cursor.fetchone()
-    assert once_row is not None
-    once_listener_id = once_row[0]
 
     # Insert an invocation record for this listener in the PREVIOUS session
     await db_service.db.execute(
@@ -276,29 +236,14 @@ async def test_once_true_deferred_cleanup(
     )
 
     # Insert a framework once=True listener (must NOT be deleted)
-    cursor = await db_service.db.execute(
-        """
-        INSERT INTO listeners (
-            app_key, handler_method, topic,
-            debounce, throttle, once, source_location, source_tier, name
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        RETURNING id
-        """,
-        (
-            "__hassette__",
-            "hassette.core.once_listener",
-            "hassette.event.service_status",
-            None,
-            None,
-            1,
-            "core.py:1",
-            "framework",
-            "hassette.core.once_listener",
-        ),
+    fw_once_listener_id = await insert_listener_row(
+        db_service,
+        app_key="__hassette__",
+        name="hassette.core.once_listener",
+        handler_method="hassette.core.once_listener",
+        source_tier="framework",
+        once=True,
     )
-    fw_once_row = await cursor.fetchone()
-    assert fw_once_row is not None
-    fw_once_listener_id = fw_once_row[0]
 
     # Also add an invocation for the framework listener in previous session
     await db_service.db.execute(

@@ -22,6 +22,23 @@ def get_extractor(annotation: Any) -> Callable[[Any], Any]:
     return type_and_details[1].extractor
 
 
+def assert_injects_new_brightness(event: RawStateChangeEvent) -> Any:
+    """Inject brightness from event's new state, check it matches the attribute, and return it."""
+
+    def handler(brightness: Annotated[float, A.get_attr_new("brightness")]):
+        pass
+
+    signature = get_typed_signature(handler)
+    injector = ParameterInjector(handler.__name__, signature)
+    result = injector.inject_parameters(event)["brightness"]
+
+    new_state = event.payload.data.new_state
+    assert new_state is not None
+    expected_brightness = new_state.get("attributes", {}).get("brightness")
+    assert result == expected_brightness, f"Expected brightness {expected_brightness}, got {result}"
+    return result
+
+
 class TestMaybeAnnotations:
     """Test Maybe* type aliases that allow None/MISSING_VALUE."""
 
@@ -162,10 +179,6 @@ class TestCustomDI:
 
     def test_attr_new_example_works(self, state_change_events: list[RawStateChangeEvent]):
         """Test that custom extractor for attribute new value works."""
-
-        def handler(brightness: Annotated[float, A.get_attr_new("brightness")]):
-            pass
-
         # Find event where new_state has brightness attribute
         event = next(
             (
@@ -177,23 +190,10 @@ class TestCustomDI:
         )
         assert event is not None, "No event with brightness attribute in new_state found"
 
-        signature = get_typed_signature(handler)
-        injector = ParameterInjector(handler.__name__, signature)
-        kwargs = injector.inject_parameters(event)
-        result = kwargs["brightness"]
-
-        new_state = event.payload.data.new_state
-        assert new_state is not None
-        expected_brightness = new_state.get("attributes", {}).get("brightness")
-
-        assert result == expected_brightness, f"Expected brightness {expected_brightness}, got {result}"
+        assert_injects_new_brightness(event)
 
     def test_attr_new_return_type(self, state_change_events: list[RawStateChangeEvent]):
         """Test that custom extractor for attribute new value works."""
-
-        def handler(brightness: Annotated[float, A.get_attr_new("brightness")]):
-            pass
-
         # Find event where new_state has brightness attribute
         event = next(
             (
@@ -207,18 +207,9 @@ class TestCustomDI:
         )
         assert event is not None, "No event with brightness attribute in new_state found"
 
-        signature = get_typed_signature(handler)
-        injector = ParameterInjector(handler.__name__, signature)
-        kwargs = injector.inject_parameters(event)
-        result = kwargs["brightness"]
+        result = assert_injects_new_brightness(event)
 
         assert isinstance(result, float), f"Expected result to be float, got {type(result)}"
-
-        new_state = event.payload.data.new_state
-        assert new_state is not None
-        expected_brightness = new_state.get("attributes", {}).get("brightness")
-
-        assert result == expected_brightness, f"Expected brightness {expected_brightness}, got {result}"
 
 
 class TestSourceTypeLookup:
