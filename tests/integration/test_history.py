@@ -6,7 +6,7 @@ from unittest.mock import patch
 from whenever import PlainDateTime
 
 from hassette.api import Api
-from hassette.testing._harness import SimpleTestServer
+from hassette.testing._server import SimpleTestServer
 
 TEST_DATA_PATH = Path.cwd().joinpath("tests", "data", "api_responses")
 
