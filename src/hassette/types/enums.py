@@ -124,6 +124,9 @@ class Topic(StrEnum):
     HASS_EVENT_COMPONENT_LOADED = "hass.event.component_loaded"
     """Home Assistant's ``component_loaded`` event: an integration or platform finished loading"""
 
+    HASS_EVENT_HOMEASSISTANT_STARTED = "hass.event.homeassistant_started"
+    """Home Assistant's ``homeassistant_started`` event: Home Assistant finished starting"""
+
     HASS_EVENT_SERVICE_REGISTERED = "hass.event.service_registered"
     """Home Assistant's ``service_registered`` event: a new service action became available"""
 

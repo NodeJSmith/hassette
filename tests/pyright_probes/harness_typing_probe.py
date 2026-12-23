@@ -10,6 +10,7 @@ from hassette_wire import ResourceStatus
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.events import (
+    AnyEvent,
     CallServiceEvent,
     ComponentLoadedEvent,
     HassetteMessageEvent,
@@ -60,5 +61,5 @@ async def probe_simulate_return_types() -> None:
         assert_type(await harness.simulate_app_running(), HassetteAppStateEvent)
         assert_type(await harness.simulate_app_stopping(), HassetteAppStateEvent)
         assert_type(await harness.simulate_homeassistant_restart(), CallServiceEvent)
-        assert_type(await harness.simulate_homeassistant_start(), CallServiceEvent)
+        assert_type(await harness.simulate_homeassistant_start(), AnyEvent)
         assert_type(await harness.simulate_homeassistant_stop(), CallServiceEvent)

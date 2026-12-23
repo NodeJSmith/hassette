@@ -5,9 +5,9 @@ Contains the eight public factory functions exposed via ``hassette.testing.__all
 ``make_light_state_dict``, ``make_sensor_state_dict``, ``make_switch_state_dict``,
 ``make_typed_state``, ``make_full_state_change_event``) plus the non-exported helpers they
 depend on (``create_hass_event``, ``new_context``, ``split_state_kwargs``, ``domain_state_dict``,
-``STATE_DICT_KEYS``), and the ``create_component_loaded_event`` /
-``create_service_registered_event`` / ``create_hassette_message_event`` builders used by the
-harness ``simulate_*`` helpers.
+``STATE_DICT_KEYS``), and the event builders used by the harness ``simulate_*`` helpers:
+``create_component_loaded_event``, ``create_homeassistant_started_event``,
+``create_service_registered_event`` and ``create_hassette_message_event``.
 """
 
 from collections.abc import Mapping
@@ -20,6 +20,7 @@ import hassette.utils.date_utils as date_utils
 from hassette.clock import Clock
 from hassette.conversion import STATE_REGISTRY
 from hassette.events import (
+    AnyEvent,
     CallServiceEvent,
     ComponentLoadedEvent,
     HassetteMessageEvent,
@@ -189,6 +190,11 @@ def create_component_loaded_event(
     event = create_hass_event("component_loaded", {"component": component})
     assert isinstance(event, ComponentLoadedEvent)
     return event
+
+
+def create_homeassistant_started_event() -> AnyEvent:
+    """Create a homeassistant_started event for testing. Home Assistant sends it with no data."""
+    return create_hass_event("homeassistant_started", {})
 
 
 def create_service_registered_event(

@@ -442,26 +442,26 @@ async def test_immediate_duration_per_listener_error_handler(
 # not just that the parameter exists on the delegate's signature.
 
 
-async def test_on_homeassistant_start_on_error_passthrough() -> None:
-    """on_error passed to on_homeassistant_start fires via the on_call_service primary."""
+async def test_on_homeassistant_restart_on_error_passthrough() -> None:
+    """on_error passed to on_homeassistant_restart fires via the on_call_service primary."""
     errors = ErrorCollector()
 
-    class HaStartErrorApp(App[ErrorPassthroughConfig]):
+    class HaRestartErrorApp(App[ErrorPassthroughConfig]):
         async def on_initialize(self) -> None:
-            self.bus.on_homeassistant_start(handler=self.on_start, name="ha_start_error", on_error=self.on_err)
+            self.bus.on_homeassistant_restart(handler=self.on_restart, name="ha_restart_error", on_error=self.on_err)
 
-        async def on_start(self) -> None:
-            raise ValueError("ha start handler failed")
+        async def on_restart(self) -> None:
+            raise ValueError("ha restart handler failed")
 
         async def on_err(self, ctx: BusErrorContext) -> None:
             await errors.record(self.hassette, ctx)
 
     await assert_on_error_passthrough(
-        HaStartErrorApp,
-        "ha_start_error_app",
+        HaRestartErrorApp,
+        "ha_restart_error_app",
         errors,
-        match="ha start handler failed",
-        simulate=lambda harness: harness.simulate_homeassistant_start(),
+        match="ha restart handler failed",
+        simulate=lambda harness: harness.simulate_homeassistant_restart(),
     )
 
 

@@ -15,7 +15,13 @@ from whenever import ZonedDateTime
 from hassette import D
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
-from hassette.events import CallServiceEvent, RawStateChangeEvent
+from hassette.events import (
+    AnyEvent,
+    CallServiceEvent,
+    HassEventEnvelopeDict,
+    RawStateChangeEvent,
+    create_event_from_hass,
+)
 from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent
 from hassette.models import states
 from hassette.schemas import NeedsRestartInfo
@@ -500,6 +506,38 @@ async def test_simulate_fires_handler(
     async with AppTestHarness(SimulateApp, config={"instance_name": "simulate_app"}) as harness:
         await getattr(harness, simulate_method)(*simulate_args, **simulate_kwargs)
         await wait_for_calls(calls, desc=f"{bus_method} handler called")
+
+
+async def test_on_homeassistant_start_runs_on_the_event_home_assistant_sends():
+    """The shortcut matches Home Assistant's own ``homeassistant_started`` event, and the harness sends the same one."""
+    received: list[AnyEvent] = []
+
+    class StartApp(App[SensorConfig]):
+        async def on_initialize(self) -> None:
+            self.bus.on_homeassistant_start(handler=self.on_start, name="ha_start")
+
+        async def on_start(self, event: AnyEvent) -> None:
+            received.append(event)
+
+    envelope: HassEventEnvelopeDict = {
+        "id": 1,
+        "type": "event",
+        "event": {
+            "event_type": "homeassistant_started",
+            "data": {},
+            "origin": "LOCAL",
+            "time_fired": "2026-01-01T00:00:00+00:00",
+            "context": {"id": "01JGFJJZ00", "parent_id": None, "user_id": None},
+        },
+    }
+
+    async with AppTestHarness(StartApp, config={"instance_name": "start_app"}) as harness:
+        from_home_assistant = await harness.simulate_event(create_event_from_hass(envelope))
+        simulated = await harness.simulate_homeassistant_start()
+
+    assert received == [from_home_assistant, simulated]
+    assert simulated.topic == from_home_assistant.topic
+    assert simulated.payload.data == from_home_assistant.payload.data
 
 
 async def test_simulate_hassette_service_status():
