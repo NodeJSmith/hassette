@@ -24,6 +24,7 @@ from hassette.exceptions import (
 )
 from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.types.types import AppDict, RawAppDict
+from hassette.utils.exception_utils import get_short_traceback
 from hassette.utils.stack_frames import FrameClassifier
 
 if typing.TYPE_CHECKING:
@@ -99,14 +100,10 @@ class AppModuleRecord:
 def root_cause(exc: BaseException) -> BaseException:
     """Prefer __cause__ (explicit raise ... from ...), else __context__ unless suppressed (raise ... from None)."""
     err = exc
-    while getattr(err, "__cause__", None) is not None:
-        err = err.__cause__  # pyright: ignore[reportOptionalMemberAccess]
+    while err.__cause__ is not None:
+        err = err.__cause__
     if err is exc and not exc.__suppress_context__ and exc.__context__ is not None:
         err = exc.__context__
-
-    if typing.TYPE_CHECKING:
-        assert isinstance(err, BaseException)
-
     return err
 
 
@@ -141,31 +138,17 @@ def find_user_frame(exc: BaseException, app_dir: Path) -> traceback.FrameSummary
         return tb_list[-1]
 
     except Exception:
-        LOGGER.error("Error selecting user frame: %s", traceback.format_exc(limit=1))
+        LOGGER.error("Error selecting user frame: %s", get_short_traceback(indent_output=False))
         return None
 
 
 def log_compact_load_error(app_manifest: "AppManifest", exc: BaseException) -> None:
     """Log a compact, user-friendly error for a failed app load."""
     user_frame = find_user_frame(exc, app_manifest.app_dir)
-    traceback_str = traceback.format_exception_only(type(exc), exc)[-1].strip()
+    detail = traceback.format_exception_only(type(exc), exc)[-1].strip()
     if user_frame:
-        msg = "Failed to load app '%s':\n\t%s (at %s:%d)"
-        LOGGER.error(
-            msg,
-            app_manifest.display_name,
-            traceback_str,
-            user_frame.filename,
-            user_frame.lineno,
-            stacklevel=2,
-        )
-    else:
-        LOGGER.error(
-            "Failed to load app '%s':\n%s",
-            app_manifest.display_name,
-            traceback_str,
-            stacklevel=2,
-        )
+        detail = f"\t{detail} (at {user_frame.filename}:{user_frame.lineno})"
+    LOGGER.error("Failed to load app '%s':\n%s", app_manifest.display_name, detail, stacklevel=2)
 
 
 def run_apps_pre_check(config: "HassetteConfig") -> None:
