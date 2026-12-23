@@ -35,7 +35,7 @@ from tests.integration.database._fixtures_entity_state import (
     stored_rows,
     write_document,
 )
-from tests.support.helpers import async_noop
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, async_noop
 from tests.support.web_mocks import create_mock_runtime_query_service
 
 FEED = Declaration(key="feed", platform=IntegrationPlatform.BUTTON, name="Feed")
@@ -410,7 +410,7 @@ async def hold_commit(
     """Start ``integration``'s commit and hold its write at the start; returns ``(commit task, release)``."""
     entered, release = gate(service, "persist_instance_set", monkeypatch)
     commit = asyncio.create_task(integration._commit_declarations())
-    await asyncio.wait_for(entered.wait(), timeout=1)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     return commit, release
 
 
@@ -442,7 +442,7 @@ async def test_started_set_takes_effect_when_its_caller_is_cancelled(
     entered, release = gate(service, "persist_state", monkeypatch)
 
     task = asyncio.create_task(temp.set(30))
-    await asyncio.wait_for(entered.wait(), timeout=1)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -466,7 +466,7 @@ async def test_queued_set_is_withdrawn_when_its_caller_is_cancelled(
         await free.wait()
 
     blocker = asyncio.create_task(service.run_write(occupy_writer()))
-    await asyncio.wait_for(busy.wait(), timeout=1)
+    await asyncio.wait_for(busy.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     submitted = asyncio.Event()
     run_write = service.run_write
 
@@ -476,7 +476,7 @@ async def test_queued_set_is_withdrawn_when_its_caller_is_cancelled(
 
     monkeypatch.setattr(service, "run_write", signalled_run_write)
     task = asyncio.create_task(temp.set(99))
-    await asyncio.wait_for(submitted.wait(), timeout=1)
+    await asyncio.wait_for(submitted.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task

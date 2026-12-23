@@ -18,10 +18,11 @@ from hassette.core.app_lifecycle_common import AppAdmissionMode
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.testing import EventCapture, wait_for
 from tests.support.factories import make_change_set
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .conftest import assert_load_completed_count, set_registry_apps
 
-WAIT_TIMEOUT_SECONDS = 1
+WAIT_TIMEOUT_SECONDS = HANG_GUARD_TIMEOUT_SECONDS
 
 
 class TestAppLifecycleServiceInit:

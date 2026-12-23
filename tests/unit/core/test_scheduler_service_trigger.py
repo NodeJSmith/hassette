@@ -25,7 +25,7 @@ from hassette_wire import ExecutionMode
 from hassette.clock import Clock
 from hassette.commands import ExecuteJob
 from hassette.exceptions import JobRemovedError, SchedulerStoppedError
-from tests.support.helpers import make_stopped_task_bucket
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, make_stopped_task_bucket
 from tests.support.web_job_helpers import make_real_job
 
 from .conftest import make_scheduler_service
@@ -202,7 +202,7 @@ class TestSubmitJob:
         result = svc.submit_job(job)
 
         assert result is None, "submit_job() must return None synchronously"
-        await asyncio.wait_for(spawned[0], timeout=1)
+        await asyncio.wait_for(spawned[0], timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         cast("MagicMock", svc._executor).execute.assert_called_once()
         # Extracted inline rather than via run_job_and_get_cmd: the dispatch under test came from
@@ -273,7 +273,7 @@ class TestSubmitJob:
         spawned = _track_spawned_tasks(svc)
 
         svc.submit_job(job)
-        await asyncio.wait_for(spawned[0], timeout=1)
+        await asyncio.wait_for(spawned[0], timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         predicate.assert_not_called()
         cast("MagicMock", svc._executor).execute.assert_called_once()
@@ -289,7 +289,7 @@ class TestSubmitJob:
         spawned = _track_spawned_tasks(svc)
 
         svc.submit_job(job)
-        await asyncio.wait_for(spawned[0], timeout=1)
+        await asyncio.wait_for(spawned[0], timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert job.schedule_status == status_before
         assert job.next_run == next_run_before

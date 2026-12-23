@@ -312,9 +312,9 @@ class TestRaiseBeforeSleep:
 
         # Use a large nominal duration so "did the real sleep run?" has a wide, load-proof margin:
         # if the guard intercepts, elapsed is only warning-machinery overhead; if it does not, elapsed
-        # is ~SLEEP_S. A 0.5s bound separates the two by an order of magnitude even on a loaded CI
+        # is ~SLEEP_S. The bound sits at half of SLEEP_S, leaving seconds of slack on a loaded CI
         # runner (tight bounds near the sleep duration flaked here repeatedly under xdist + coverage).
-        sleep_s = 2.0
+        sleep_s = 10.0
         start = time.monotonic()
         with warnings.catch_warnings():
             warnings.filterwarnings("error", category=HassetteBlockingIOWarning)
@@ -322,7 +322,7 @@ class TestRaiseBeforeSleep:
                 time.sleep(sleep_s)  # noqa: ASYNC251 — intentional: guard raises BEFORE this sleep runs
         elapsed = time.monotonic() - start
 
-        assert elapsed < 0.5, f"Sleep appears to have run (elapsed={elapsed:.4f}s); guard did not intercept"
+        assert elapsed < 5.0, f"Sleep appears to have run (elapsed={elapsed:.4f}s); guard did not intercept"
 
     def test_record_blocking_event_called_before_intercepting_raise(self) -> None:
         """Persist fires BEFORE the warning, so a filterwarnings('error') intercept still records.

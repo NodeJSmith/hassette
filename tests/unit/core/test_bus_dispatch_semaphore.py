@@ -16,12 +16,12 @@ from hassette.core.sync_executor import SyncExecutor
 from hassette.task_bucket import TaskBucket
 from hassette.testing import wait_for
 from tests.support.factories import make_mock_event
-from tests.support.helpers import create_listener
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
 from tests.support.mock_hassette import make_mock_hassette
 
 from .conftest import make_bus_service
 
-TEST_TIMEOUT = 1.0
+TEST_TIMEOUT = HANG_GUARD_TIMEOUT_SECONDS
 
 
 def register_listeners(svc: BusService, topic: str, count: int) -> None:

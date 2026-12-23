@@ -21,7 +21,7 @@ from tests.support.factories import (
     make_job_registration,
     make_listener_registration,
 )
-from tests.support.helpers import noop
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, noop
 
 
 class TestPerInstanceSelectiveRestart:
@@ -370,7 +370,7 @@ class TestPerInstanceSelectiveRestart:
         changes = make_change_set(reload_apps={app_key})
         task = asyncio.create_task(lifecycle.apply_changes(changes, original_config, lifecycle.registry.manifests))
 
-        await asyncio.wait_for(beta_stop_entered.wait(), timeout=1)
+        await asyncio.wait_for(beta_stop_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         # While beta's stop of the old, name-colliding instance is still pending, no create for any
         # instance may have started yet — the stop-all-then-create-all split forbids it structurally,
         # not just by timing luck.
@@ -381,7 +381,7 @@ class TestPerInstanceSelectiveRestart:
         assert not task.done()
 
         release_beta_stop.set()
-        await asyncio.wait_for(task, timeout=2)
+        await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         # Every stop finished strictly before every create started.
         stop_done_positions = [i for i, entry in enumerate(call_order) if entry.startswith("stop_")]

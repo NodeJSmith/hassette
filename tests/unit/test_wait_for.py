@@ -5,11 +5,12 @@ import asyncio
 import pytest
 
 from hassette.testing import wait_for
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
 class TestWaitForSync:
     async def test_returns_when_predicate_is_true(self) -> None:
-        await wait_for(lambda: True, timeout=1.0, desc="always true")
+        await wait_for(lambda: True, timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="always true")
 
     async def test_raises_on_timeout(self) -> None:
         with pytest.raises(TimeoutError, match="never true"):
@@ -22,7 +23,7 @@ class TestWaitForSync:
             counter["n"] += 1
             return counter["n"] >= 3
 
-        await wait_for(predicate, timeout=1.0, interval=0.01, desc="counter")
+        await wait_for(predicate, timeout=HANG_GUARD_TIMEOUT_SECONDS, interval=0.01, desc="counter")
 
 
 class TestWaitForAsync:
@@ -30,7 +31,7 @@ class TestWaitForAsync:
         async def predicate() -> bool:
             return True
 
-        await wait_for(predicate, timeout=1.0, desc="async true")
+        await wait_for(predicate, timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="async true")
 
     async def test_async_predicate_timeout(self) -> None:
         async def predicate() -> bool:
@@ -47,4 +48,4 @@ class TestWaitForAsync:
             counter["n"] += 1
             return counter["n"] >= 3
 
-        await wait_for(predicate, timeout=1.0, interval=0.01, desc="async counter")
+        await wait_for(predicate, timeout=HANG_GUARD_TIMEOUT_SECONDS, interval=0.01, desc="async counter")

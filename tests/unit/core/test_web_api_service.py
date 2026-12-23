@@ -23,7 +23,7 @@ from hassette.task_bucket import install_loop_hooks
 from hassette.web.auth.tokens import TOKEN_FILENAME
 from hassette.web.auth.trusted_proxies import EMPTY_TRUSTED_PROXY_SET
 from tests.conftest import TestConfig as HassetteTestConfig  # aliased so pytest does not collect it
-from tests.support.helpers import make_addrinfo, patch_loop_getaddrinfo
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, make_addrinfo, patch_loop_getaddrinfo
 
 
 def _make_web_api_service(
@@ -228,7 +228,7 @@ class TestCancelDuringStartup:
                 serve_task = await cancel_serve_during_startup(service, gate)
             assert not serve_task.done()
 
-            pending = await service.task_bucket.cancel_all(timeout=1)
+            pending = await service.task_bucket.cancel_all(timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert pending == ()
         assert serve_task.cancelled()

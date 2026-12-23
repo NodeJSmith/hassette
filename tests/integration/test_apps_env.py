@@ -21,6 +21,7 @@ from tests.support.app_staging_helpers import (
     write_env_settings_app,
 )
 from tests.support.fixtures import run_hassette_startup_tasks
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
 async def test_import_dot_env_files_makes_values_visible_during_app_import(
@@ -107,7 +108,7 @@ async def test_app_config_can_read_from_os_environ(monkeypatch: pytest.MonkeyPat
                 harness.hassette.app_handler.get("env_reader") is not None
                 and getattr(harness.hassette.app_handler.get("env_reader"), "seen", None) == "from_os_environ"
             ),
-            timeout=2,
+            timeout=HANG_GUARD_TIMEOUT_SECONDS,
             desc="SettingsApp initialized with env value",
         )
         app = harness.hassette.app_handler.get("env_reader")
@@ -146,7 +147,7 @@ async def test_app_config_reads_hassette_env_files_without_import_dot_env_files(
     async with build_harness(HassetteHarness(config)) as harness:
         await wait_for(
             lambda: getattr(harness.hassette.app_handler.get("env_reader"), "seen", None) == "from_custom_env",
-            timeout=2,
+            timeout=HANG_GUARD_TIMEOUT_SECONDS,
             desc="SettingsApp initialized with the value from Hassette's .env file",
         )
         assert ENV_SETTINGS_KEY not in os.environ
@@ -186,7 +187,7 @@ async def test_app_config_sees_custom_env_file_when_import_dot_env_files_true(
                 harness.hassette.app_handler.get("env_reader") is not None
                 and getattr(harness.hassette.app_handler.get("env_reader"), "seen", None) == "from_custom_env"
             ),
-            timeout=2,
+            timeout=HANG_GUARD_TIMEOUT_SECONDS,
             desc="SettingsApp initialized with env value",
         )
         app = harness.hassette.app_handler.get("env_reader")

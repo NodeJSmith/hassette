@@ -15,7 +15,7 @@ from hassette.event_handling import predicates as P
 from hassette.event_handling.predicates import compare_value, normalize_where
 from hassette.testing import wait_for
 from tests.support.factories import make_mock_event
-from tests.support.helpers import create_listener
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
 from tests.unit.bus.conftest import mock_add_listener
 
 if typing.TYPE_CHECKING:
@@ -182,7 +182,7 @@ class TestWaitForAsyncCallableInstance:
                 call_count += 1
                 return True
 
-        await wait_for(AsyncPred(), timeout=1.0, desc="async callable instance")
+        await wait_for(AsyncPred(), timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="async callable instance")
         assert call_count >= 1
 
     async def test_sync_callable_instance_works(self) -> None:
@@ -190,4 +190,4 @@ class TestWaitForAsyncCallableInstance:
             def __call__(self) -> bool:
                 return True
 
-        await wait_for(SyncPred(), timeout=1.0, desc="sync callable instance")
+        await wait_for(SyncPred(), timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="sync callable instance")

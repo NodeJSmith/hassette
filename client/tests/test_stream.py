@@ -279,11 +279,11 @@ async def test_cancelling_closes_the_socket(ws_client: HassetteClient, ws_server
     task = asyncio.create_task(
         ws_client.listen(Recorder().on_message, types=(AppStatusChangedWsMessage,), on_connected=on_connected)
     )
-    await asyncio.wait_for(connected.wait(), 2)
+    await asyncio.wait_for(connected.wait(), 10)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    await asyncio.wait_for(ws_server.client_closed.wait(), 2)
+    await asyncio.wait_for(ws_server.client_closed.wait(), 10)
 
 
 async def test_a_server_that_stops_answering_pings_ends_the_stream(

@@ -10,6 +10,7 @@ import pytest
 
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import TelemetryUnavailableError
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .helpers import BASE_TS, DbFixture, insert_invocation, insert_listener
 
@@ -47,7 +48,12 @@ async def stall_worker(
 
 
 async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
-    query_service: TelemetryQueryService, db: DbFixture, stall_worker: StallWorker, release_stall: threading.Event
+    query_service: TelemetryQueryService,
+    db: DbFixture,
+    db_hassette: MagicMock,
+    stall_worker: StallWorker,
+    release_stall: threading.Event,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The timeout bounds the whole read, and the queued rollback still closes the snapshot afterward."""
     db_svc, _ = db
@@ -60,6 +66,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
     release_stall.set()
     await stalled
     # Runs behind every statement the timed-out read queued, so the rollback has been applied by now.
+    monkeypatch.setattr(db_hassette.config.database, "read_timeout_seconds", HANG_GUARD_TIMEOUT_SECONDS)
     await query_service.check_health()
     assert not db_svc.read_db.in_transaction
 
@@ -67,6 +74,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
 async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
     query_service: TelemetryQueryService,
     db: DbFixture,
+    db_hassette: MagicMock,
     stall_worker: StallWorker,
     release_stall: threading.Event,
     monkeypatch: pytest.MonkeyPatch,
@@ -91,6 +99,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
     release_stall.set()
     await stalls[0]
     # Runs behind every statement the timed-out read queued, so the rollback has been applied by now.
+    monkeypatch.setattr(db_hassette.config.database, "read_timeout_seconds", HANG_GUARD_TIMEOUT_SECONDS)
     await query_service.check_health()
     assert not db_svc.read_db.in_transaction
 

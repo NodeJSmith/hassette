@@ -4,8 +4,9 @@ import asyncio
 
 from hassette.core.app_key_lock import AppKeyLock
 from hassette.testing import wait_for
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
-WAIT_TIMEOUT_SECONDS = 1
+WAIT_TIMEOUT_SECONDS = HANG_GUARD_TIMEOUT_SECONDS
 
 
 async def test_busy_through_handoff_to_a_queued_waiter() -> None:

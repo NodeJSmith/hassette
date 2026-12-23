@@ -7,6 +7,7 @@ from hassette_wire import ExecutionMode
 
 from hassette.execution_mode import DEFAULT_QUEUE_DEPTH, ExecutionModeGuard, InvocationSkipped
 from hassette.types.enums import GuardOutcome
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
 class Tracker:
@@ -191,7 +192,7 @@ async def restart_into_slow_unwind(runs: SlowUnwind) -> tuple[ExecutionModeGuard
     await settle()
 
     restart = asyncio.create_task(guard.run(runs.make_run_and_track(label=2)))
-    await asyncio.wait_for(runs.unwinding.wait(), timeout=1)
+    await asyncio.wait_for(runs.unwinding.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     return guard, restart
 
 
@@ -206,7 +207,7 @@ class TestRestartUnwind:
         runs.finish_unwind.set()
 
         with pytest.raises(InvocationSkipped):
-            await asyncio.wait_for(restart, timeout=1)
+            await asyncio.wait_for(restart, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert runs.started == [1]
         assert guard.current_task is None
 
@@ -219,7 +220,7 @@ class TestRestartUnwind:
         runs.finish_unwind.set()
 
         with pytest.raises(InvocationSkipped):
-            await asyncio.wait_for(restart, timeout=1)
+            await asyncio.wait_for(restart, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert runs.live == 0, "a second cancel cut the run's awaited cleanup short"
 
     async def test_two_triggers_during_one_unwind_leave_one_live_run(self) -> None:
@@ -230,7 +231,10 @@ class TestRestartUnwind:
         await settle()
         runs.finish_unwind.set()
 
-        assert await asyncio.wait_for(asyncio.gather(second, third), timeout=1) == [GuardOutcome.RAN] * 2
+        assert (
+            await asyncio.wait_for(asyncio.gather(second, third), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+            == [GuardOutcome.RAN] * 2
+        )
         await settle()
         assert runs.max_live == 1
         assert runs.live == 1

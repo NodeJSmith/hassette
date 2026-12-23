@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.types.enums import BlockReason
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from hassette.config.classes import AppManifest
@@ -242,6 +243,6 @@ class TestPersistManifests:
         mock_registry.manifests = {"app_a": MagicMock(), "app_b": MagicMock()}
         mock_hassette.command_executor.upsert_app_manifest = AsyncMock(side_effect=blocking_upsert)
 
-        await asyncio.wait_for(lifecycle_service.persist_manifests(), timeout=1)
+        await asyncio.wait_for(lifecycle_service.persist_manifests(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert in_flight_count == 2

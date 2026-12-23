@@ -291,7 +291,7 @@ async def send_through_mock_executor(
     for payload in BURST_PAYLOADS if burst else ("test-payload",):
         await harness.send_event(Event(topic=topic, payload=EventPayload(data=payload)))
 
-    await asyncio.wait_for(handled.wait(), timeout=1.0)
+    await asyncio.wait_for(handled.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     drain_conditions: dict[ExecutorDrain, Callable[[], bool]] = {
         "pending_tasks": lambda: not harness.bus.task_bucket.pending_tasks(),

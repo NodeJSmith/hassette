@@ -9,6 +9,7 @@ from hassette_wire import ResourceStatus
 
 from hassette.exceptions import ServeEndedError
 from hassette.resources.service import Service
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 
@@ -67,7 +68,7 @@ async def run_serve_wrapper(svc: Service) -> None:
         await svc._serve_wrapper()
         return
     task = asyncio.create_task(svc._serve_wrapper())
-    await asyncio.wait_for(svc.entered.wait(), timeout=1)
+    await asyncio.wait_for(svc.entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task

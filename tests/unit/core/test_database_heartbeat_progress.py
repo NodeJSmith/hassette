@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from hassette.core.database_service import DatabaseService
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.unit.core._fixtures_database_service import initialized_service_with_worker, service
 
 __all__ = ["initialized_service_with_worker", "service"]  # re-exposed as fixtures
@@ -120,7 +121,7 @@ async def test_stuck_worker_reaches_strike_limit(initialized_service_with_worker
         await gate.wait()
 
     assert service.enqueue(wedge()) is True
-    await asyncio.wait_for(stuck.wait(), timeout=1.0)
+    await asyncio.wait_for(stuck.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     service.hassette.config.database.heartbeat_interval_seconds = TEST_HEARTBEAT_INTERVAL_SECONDS  # pyright: ignore[reportAttributeAccessIssue]
 
     try:

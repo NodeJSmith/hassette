@@ -49,7 +49,7 @@ from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolE
 from hassette.testing import make_state_dict
 from hassette.testing.config import TEST_TOKEN
 from tests.support.factories import make_mock_parent
-from tests.support.helpers import use_instance_clock
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, use_instance_clock
 from tests.support.log_factories import RecordingLogCaptureHandler
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.web_mocks import configure_ready_websocket_mock
@@ -62,7 +62,7 @@ if TYPE_CHECKING:
 TZ = "America/Chicago"
 
 #: Upper bound on how long a submitted worker may take to signal that it is running.
-WORKER_READY_TIMEOUT = 2.0
+WORKER_READY_TIMEOUT = HANG_GUARD_TIMEOUT_SECONDS
 
 #: Default duration for a simulated C-blocked (``time.sleep``) worker — see
 #: ``c_blocked_worker``'s docstring for why this is short rather than long.

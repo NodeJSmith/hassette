@@ -97,6 +97,6 @@ async def test_service_without_depends_on_proceeds_immediately(hassette_instance
     await asyncio.sleep(0)  # one yield is enough if there is no blocking wait
 
     # Drive task to completion (it may need one more yield for handle_running).
-    await asyncio.wait_for(task, timeout=1.0)
+    await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert _NoDepsService.initialized.is_set(), "on_initialize must have run without any blocking dependency wait"

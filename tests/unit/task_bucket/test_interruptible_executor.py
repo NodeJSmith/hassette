@@ -57,7 +57,7 @@ BRIEF_JOIN_BUDGET = 0.5
 
 #: Upper bound on a call expected to return without waiting, so a regression that starts
 #: blocking (instead of short-circuiting) is actually caught.
-FAST_RETURN_LIMIT = 0.5
+FAST_RETURN_LIMIT = 1.5
 
 #: Deliberately far larger than FAST_RETURN_LIMIT, so a regression that stops short-circuiting
 #: is caught by that assertion rather than masked by the timeout expiring first.

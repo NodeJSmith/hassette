@@ -14,6 +14,7 @@ from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError
 from hassette.testing import wait_for
 from tests.support.factories import make_change_set
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .conftest import assert_acquires_app_key_lock_once, set_registry_apps
 
@@ -357,7 +358,7 @@ class TestReloadAppLocking:
         lifecycle_service._start_app_unlocked = recording_start_unlocked  # pyright: ignore[reportAttributeAccessIssue]
 
         task1 = asyncio.create_task(lifecycle_service.reload_app("test_app"))
-        await asyncio.wait_for(first_entered.wait(), timeout=1)
+        await asyncio.wait_for(first_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         task2 = asyncio.create_task(lifecycle_service.reload_app("test_app"))
         lock = lifecycle_service._get_app_key_lock("test_app")
@@ -370,8 +371,8 @@ class TestReloadAppLocking:
         assert not task2.done()
 
         gate.set()
-        await asyncio.wait_for(task1, timeout=1)
-        await asyncio.wait_for(task2, timeout=1)
+        await asyncio.wait_for(task1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        await asyncio.wait_for(task2, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         # Each reload's stop and start run back-to-back, and the second reload's stop
         # only starts after the first reload's start has finished — proving the lock
@@ -659,14 +660,14 @@ class TestApplyChangesPerInstanceRestart:
             lifecycle_service.apply_changes(changes, {"app_a": old_manifest}, {"app_a": new_manifest})
         )
 
-        await asyncio.wait_for(a_entered.wait(), timeout=1)
+        await asyncio.wait_for(a_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         # If "b" only starts after "a" releases, this would deadlock — the whole point
         # of the assertion is that "b" reaches its create while "a" is still blocked.
-        await asyncio.wait_for(b_entered.wait(), timeout=1)
+        await asyncio.wait_for(b_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert not task.done()  # "a" is still parked on its release event
 
         a_release.set()
-        await asyncio.wait_for(task, timeout=1)
+        await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     async def test_autostart_false_app_is_not_restarted_on_config_change(
         self,
@@ -740,12 +741,12 @@ class TestApplyChangesLockScope:
         changes = make_change_set(reimport_apps={"a_restarts"}, reload_apps={"b_no_op"})
         task = asyncio.create_task(lifecycle_service.apply_changes(changes, {}, {}))
 
-        await asyncio.wait_for(stop_entered.wait(), timeout=1)
+        await asyncio.wait_for(stop_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert lifecycle_service._get_app_key_lock("a_restarts").busy
         assert not lifecycle_service._get_app_key_lock("b_no_op").busy
 
         release_stop.set()
-        await asyncio.wait_for(task, timeout=1)
+        await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert not lifecycle_service._get_app_key_lock("a_restarts").busy
 
     async def test_a_raising_decision_releases_its_own_lock_and_every_kept_lock(

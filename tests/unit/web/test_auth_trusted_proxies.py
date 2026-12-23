@@ -12,7 +12,7 @@ import pytest
 
 from hassette.exceptions import TrustedProxyConfigError
 from hassette.web.auth.trusted_proxies import is_trusted_peer, refresh_trusted_proxies, resolve_trusted_proxies
-from tests.support.helpers import make_addrinfo, patch_loop_getaddrinfo
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, make_addrinfo, patch_loop_getaddrinfo
 
 
 class TestResolveTrustedProxiesLiteral:
@@ -132,7 +132,7 @@ class TestResolveTrustedProxiesHostname:
         ):
             task = asyncio.create_task(resolve_trusted_proxies(hostnames))
             # Every lookup is in flight at once before any one of them has timed out.
-            await asyncio.wait_for(all_started.wait(), timeout=0.5)
+            await asyncio.wait_for(all_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
             trusted = await task
 
         assert set(trusted.hostname_entries) == set(hostnames)

@@ -40,7 +40,7 @@ from hassette.state_manager import StateManager
 from hassette.testing import wait_for
 from hassette.utils.service_utils import WaveOutcome, WaveResult, topological_sort, validate_dependency_graph
 from tests.support.factories import make_hassette_event
-from tests.support.helpers import fill_event_channel
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, fill_event_channel
 from tests.support.run_forever import WAVE_OK, run_forever_expecting_fatal, stub_run_forever_collaborators
 
 if typing.TYPE_CHECKING:
@@ -109,7 +109,7 @@ async def test_send_blocked_on_full_channel_is_dropped_when_the_channel_closes(o
 
     await opened_hassette.event_stream_service.close_streams()
 
-    await asyncio.wait_for(blocked_send, timeout=1)
+    await asyncio.wait_for(blocked_send, timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert opened_hassette.event_streams_closed is True
 
 
@@ -147,7 +147,7 @@ async def test_bus_drain_loop_closes_streams_on_a_requested_stop(opened_hassette
     # serve() checks for shutdown only after receiving an event, so send one more to wake it.
     await opened_hassette.send_event(make_hassette_event())
 
-    await asyncio.wait_for(serve_task, timeout=1)
+    await asyncio.wait_for(serve_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert opened_hassette.event_streams_closed is True
 
 
@@ -183,7 +183,7 @@ async def test_bus_drains_events_sent_before_its_loop_started(
     bus.shutdown_event.set()
     # serve() checks for shutdown only after receiving an event, so send one more to wake it.
     await opened_hassette.send_event(make_hassette_event())
-    await asyncio.wait_for(serve_task, timeout=1)
+    await asyncio.wait_for(serve_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert receive.statistics().open_receive_streams == 0, "the loop's clone closed with it"
 
 
@@ -304,7 +304,9 @@ async def test_run_forever_chains_the_prior_task_factory_and_leaves_it_called(ha
         loop.set_task_factory(previous)
 
 
-async def test_run_forever_waits_for_migration_longer_than_startup_timeout(hassette_instance: Hassette) -> None:
+async def test_run_forever_waits_for_migration_longer_than_startup_timeout(
+    hassette_instance: Hassette, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A database migration that outlasts startup_timeout_seconds but finishes within
     migration_timeout_seconds does not fail startup (#3502).
 
@@ -312,8 +314,9 @@ async def test_run_forever_waits_for_migration_longer_than_startup_timeout(hasse
     the database becomes ready after the startup timeout has elapsed.
     """
     config = hassette_instance.config
-    config.lifecycle = config.lifecycle.model_copy(update={"startup_timeout_seconds": 0.2})
-    config.database = config.database.model_copy(update={"migration_timeout_seconds": 5})
+    # monkeypatch so the session-scoped config gets its real budgets back for later tests
+    monkeypatch.setattr(config, "lifecycle", config.lifecycle.model_copy(update={"startup_timeout_seconds": 0.2}))
+    monkeypatch.setattr(config, "database", config.database.model_copy(update={"migration_timeout_seconds": 5}))
 
     real_wait_for_wave = hassette_instance._wait_for_wave  # coordinator-internal
     stubs = stub_run_forever_collaborators(hassette_instance)

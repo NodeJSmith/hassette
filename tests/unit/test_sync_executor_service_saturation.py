@@ -40,6 +40,7 @@ from hassette.exceptions import ConfigError
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolExecutor
 from hassette.task_bucket.task_bucket import TaskBucket
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.unit.conftest import (
     TEST_TOKEN,
     await_worker_ready,
@@ -227,8 +228,8 @@ class TestSubmissionTimeSaturationWarning:
 
             live_pool(sync_executor).submit(block1)
             live_pool(sync_executor).submit(block2)
-            ready1.wait(timeout=2)
-            ready2.wait(timeout=2)
+            ready1.wait(timeout=HANG_GUARD_TIMEOUT_SECONDS)
+            ready2.wait(timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
             # Manually set active_workers to simulate what track_submission does.
             sync_executor._outstanding_submissions = 2
@@ -382,7 +383,7 @@ class TestPeriodicSaturationProbe:
         try:
             # Fill pool so saturation check would fire
             live_pool(svc.sync_executor).submit(lambda: (ready.set(), gate.wait(timeout=10)))
-            ready.wait(timeout=2)
+            ready.wait(timeout=HANG_GUARD_TIMEOUT_SECONDS)
             # Simulate full saturation via active counter
             svc.sync_executor._outstanding_submissions = 1
             # Reset the pacer so the probe can fire immediately
@@ -710,7 +711,7 @@ class TestTrackSubmission:
             gate.set()
             # submit() registers the count callback before the asyncio wrapper's, so its decrement
             # is queued on the loop first and has run once the future resolves.
-            await asyncio.wait_for(future, timeout=2)
+            await asyncio.wait_for(future, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
             assert sync_executor._outstanding_submissions == 1
         finally:
@@ -741,7 +742,7 @@ class TestTrackSubmission:
             threading.Event().wait(timeout=0.5)
 
         future = tb.run_in_thread(work)
-        done.wait(timeout=2.0)
+        done.wait(timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert len(track_calls) >= 1, "run_in_thread must call track_submission after submitting"
 

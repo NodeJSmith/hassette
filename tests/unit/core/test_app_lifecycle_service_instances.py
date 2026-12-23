@@ -29,7 +29,7 @@ from hassette.testing import EventCapture
 from hassette.types import Topic
 from tests.support.app_registry_helpers import seed_failed, seed_running
 from tests.support.factories import make_mock_parent
-from tests.support.helpers import noop
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, noop
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.outcomes import AnyNameOutcomes
 
@@ -151,7 +151,7 @@ class TestShutdownInstance:
         report = cast("MagicMock", lifecycle_service.hassette.report_failure)
         report.assert_called_once_with(mock_app_instance, error)
         # The stop it walked away from is cancelled even though force-termination raised.
-        await asyncio.wait_for(stop_cancelled.wait(), timeout=1)
+        await asyncio.wait_for(stop_cancelled.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     async def test_writes_the_outcome_status_only_after_the_teardown(
         self, lifecycle_service: AppLifecycleService, mock_app_instance: AsyncMock, mock_registry: MagicMock
@@ -409,25 +409,23 @@ class TestShutdownInstances:
         await lifecycle_service.shutdown_instances([], outcomes=AnyNameOutcomes())
 
     async def test_stops_instances_concurrently(self, lifecycle_service: AppLifecycleService) -> None:
-        """No instance's hooks wait on another's: two slow stops take about as long as one."""
-        stop_seconds = 0.3
+        """No instance's hooks wait on another's: each stop here finishes only once both have started."""
+        both_stopping = asyncio.Barrier(2)
 
-        async def slow_stop() -> ShutdownOutcome:
-            await asyncio.sleep(stop_seconds)
+        async def stop_with_sibling() -> ShutdownOutcome:
+            await both_stopping.wait()
             return ShutdownOutcome()
 
         instances = []
         for idx in range(2):
             inst = make_mock_app_instance(instance_name=f"inst_{idx}")
-            inst.shutdown = AsyncMock(side_effect=slow_stop)
+            inst.shutdown = AsyncMock(side_effect=stop_with_sibling)
             instances.append(inst)
 
-        loop = asyncio.get_running_loop()
-        start = loop.time()
-        await lifecycle_service.shutdown_instances(instances, outcomes=AnyNameOutcomes())
-        elapsed = loop.time() - start
-
-        assert elapsed < stop_seconds * 2, f"instances stopped one after another ({elapsed:.2f}s)"
+        await asyncio.wait_for(
+            lifecycle_service.shutdown_instances(instances, outcomes=AnyNameOutcomes()),
+            timeout=HANG_GUARD_TIMEOUT_SECONDS,
+        )
 
     async def test_a_raising_stop_waits_for_its_siblings_before_raising(
         self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock

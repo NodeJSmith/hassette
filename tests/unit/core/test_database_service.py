@@ -16,7 +16,7 @@ from hassette.core.database_service import DatabaseService
 from hassette.core.database_write_queue import WriteFifo, report_worker_exit, run_write_queue_worker
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.testing import wait_for
-from tests.support.helpers import async_noop
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, async_noop
 from tests.unit.core._fixtures_database_service import initialized_service_with_worker, join_write_queue, service
 
 __all__ = ["initialized_service_with_worker", "service"]  # re-exposed as fixtures
@@ -122,7 +122,7 @@ async def test_close_before_the_worker_first_runs_still_runs_queued_writes(
     write_queue.start(maxsize=10)
     assert write_queue.enqueue(coro())
 
-    await write_queue.close(timeout=1.0)
+    await write_queue.close(timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert completed == [1]
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
@@ -301,7 +301,7 @@ async def test_submit_caller_is_released_when_worker_is_cancelled_mid_item(
         await asyncio.Event().wait()
 
     caller = asyncio.create_task(service.submit(never_finishes()))
-    await asyncio.wait_for(started.wait(), timeout=1)
+    await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert service.write_queue.worker is not None
     service.write_queue.worker.cancel()
@@ -325,14 +325,20 @@ class _BlockedWorker:
         return "held-write-result"
 
 
+async def block_worker(service: DatabaseService) -> _BlockedWorker:
+    """Start a ``_BlockedWorker`` and return it once its write is running."""
+    blocker = _BlockedWorker(service)
+    await asyncio.wait_for(blocker.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    return blocker
+
+
 async def test_submit_withdraws_a_write_still_queued_at_timeout(
     initialized_service_with_worker: DatabaseService,
 ) -> None:
     """A write stuck behind a long-running one times out and never runs, so callers may retry it."""
     service = initialized_service_with_worker
     service.hassette.config.database.write_submit_timeout_seconds = TEST_WRITE_TIMEOUT_SECONDS
-    blocker = _BlockedWorker(service)
-    await asyncio.wait_for(blocker.started.wait(), timeout=1)
+    blocker = await block_worker(service)
     ran: list[int] = []
 
     async def queued_write() -> None:
@@ -353,8 +359,7 @@ async def test_submit_awaits_a_started_write_past_the_timeout(
     """A write the worker has already started may commit, so submit() waits for its real outcome."""
     service = initialized_service_with_worker
     service.hassette.config.database.write_submit_timeout_seconds = TEST_WRITE_TIMEOUT_SECONDS
-    blocker = _BlockedWorker(service)
-    await asyncio.wait_for(blocker.started.wait(), timeout=1)
+    blocker = await block_worker(service)
 
     # Hold the write well past the queue timeout; a longer hold only makes the timeout more certain.
     await asyncio.sleep(TEST_WRITE_TIMEOUT_SECONDS * 4)
@@ -369,8 +374,7 @@ async def test_submit_cancelled_while_queued_skips_the_write(
 ) -> None:
     """A caller cancelled before its write starts withdraws the write, same as a timeout."""
     service = initialized_service_with_worker
-    blocker = _BlockedWorker(service)
-    await asyncio.wait_for(blocker.started.wait(), timeout=1)
+    blocker = await block_worker(service)
     ran: list[int] = []
 
     async def queued_write() -> None:

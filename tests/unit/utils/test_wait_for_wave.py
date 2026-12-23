@@ -24,6 +24,7 @@ from hassette.utils.service_utils import (
     describe_wave_members,
     wait_for_wave,
 )
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 if TYPE_CHECKING:
@@ -163,8 +164,10 @@ async def test_cancelled_attempt_without_shutdown_is_failure():
 async def test_timeout_names_unfinished_members(hung: asyncio.Task[None]):
     a, b = make_members(2)
     mark_ready(a)
+    finished = asyncio.create_task(finish())
+    await finished
 
-    result = await run_wave({a: asyncio.create_task(finish()), b: hung}, asyncio.Event(), timeout=SHORT_TIMEOUT)
+    result = await run_wave({a: finished, b: hung}, asyncio.Event(), timeout=SHORT_TIMEOUT)
 
     assert result.outcome is WaveOutcome.TIMEOUT
     assert result.resources == (b,)
@@ -290,7 +293,7 @@ async def test_optional_member_whose_serve_ends_before_ready_settles_the_wave_pr
     assert not wave.done(), "the wave waits while the optional member's serve task is still running"
 
     serve_ended.set()
-    result = await asyncio.wait_for(wave, timeout=1.0)
+    result = await asyncio.wait_for(wave, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert result.outcome is WaveOutcome.OK
     assert member._serve_task.done()

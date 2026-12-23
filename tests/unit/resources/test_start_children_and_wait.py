@@ -18,6 +18,7 @@ from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.operations import children_failed_error, start_children_and_wait
 from hassette.utils.service_utils import WaveOutcome, WaveResult
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 
@@ -66,13 +67,13 @@ async def test_all_children_become_ready(parent: Parent):
     parent.add_child(ReadyOnInit)
     parent.add_child(ReadyOnInit)
 
-    await start_children_and_wait(parent, timeout=2.0)
+    await start_children_and_wait(parent, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert all(c.is_ready() for c in parent.children)
 
 
 async def test_empty_children_is_noop(parent: Parent):
-    await start_children_and_wait(parent, timeout=1.0)
+    await start_children_and_wait(parent, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert parent.children == []
 

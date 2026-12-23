@@ -13,7 +13,7 @@ from hassette.testing import HassetteHarness, wait_for
 from hassette.types import Topic
 from hassette.utils.app_utils import load_app_class_from_manifest
 from tests.support.factories import make_change_set
-from tests.support.helpers import create_listener
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
 
 if typing.TYPE_CHECKING:
     from hassette.core.app_handler import AppHandler
@@ -50,7 +50,7 @@ class TestApps:
         changes: ChangeSet,
         *,
         new_manifests: dict[str, AppManifest] | None = None,
-        timeout: float = 1,
+        timeout: float = HANG_GUARD_TIMEOUT_SECONDS,
     ) -> None:
         """Force one reconciliation pass with `changes` and wait for APP_LOAD_COMPLETED.
 

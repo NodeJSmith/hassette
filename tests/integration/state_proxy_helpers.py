@@ -11,10 +11,11 @@ from hassette.events.metadata import stamp_websocket_generation
 from hassette.resources.lifecycle import mark_ready
 from hassette.testing import make_light_state_dict
 from hassette.testing._harness_resources import HarnessStateProxy
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.web_mocks import configure_ready_websocket_mock
 
-SYNC_WAIT_TIMEOUT = 1.0
+SYNC_WAIT_TIMEOUT = HANG_GUARD_TIMEOUT_SECONDS
 """Bound for deterministic gate/task waits in StateProxy tests: long enough for slow CI, short enough to fail fast."""
 
 
