@@ -20,6 +20,7 @@ from hassette.types.enums import BlockReason
 from tests.support.app_manifests import make_test_app_manifest
 from tests.support.app_registry_helpers import seed_failed
 from tests.support.factories import make_change_set
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 MULTI_INSTANCE_APP_KEY = "multi_instance"
 STOP_TIMEOUT_REASON = "on_shutdown timed out"
@@ -139,7 +140,7 @@ class TestReloadLockAndNeedsRestartGate:
             await lifecycle._stop_app_unlocked(
                 app_key, outcomes=lifecycle._outcomes_for(app_key, lifecycle._stop_targets(app_key))
             )
-        await asyncio.wait_for(task, timeout=2)
+        await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert lifecycle.registry.get_live_apps(app_key) == {}
 

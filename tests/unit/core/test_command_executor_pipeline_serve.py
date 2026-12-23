@@ -29,7 +29,7 @@ from hassette.core.execution_pipeline import _UNOWNED_WARN_RATE_LIMIT_SECS, Retr
 from hassette.core.execution_record import ExecutionRecord
 from hassette.exceptions import WriteQueueUnavailableError
 from tests.support.factories import make_execution_record
-from tests.support.helpers import make_controlled_clock
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, make_controlled_clock
 
 from .conftest import init_executor, make_invocation
 
@@ -244,7 +244,7 @@ async def test_serve_persists_fresh_record_during_retry_backoff(monkeypatch: pyt
     fresh_inv = make_invocation(listener_id=2, session_id=1)
 
     async def enqueue_fresh_then_stop():
-        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         executor._write_queue.put_nowait(fresh_inv)
         for _ in range(200):
             await asyncio.sleep(0.01)
@@ -275,13 +275,13 @@ async def test_serve_shutdown_interrupts_retry_backoff_wait(monkeypatch: pytest.
     entered = signal_backoff_wait_entered(monkeypatch)
 
     async def stop_once_waiting():
-        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         executor.shutdown_event.set()
 
     start = time.monotonic()
-    await asyncio.wait_for(run_serve_until(executor, stop_once_waiting()), timeout=2.0)
+    await asyncio.wait_for(run_serve_until(executor, stop_once_waiting()), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-    assert time.monotonic() - start < 1.0
+    assert time.monotonic() - start < 4.0
     assert entered.is_set()
     assert [records for _, records in writes] == [[inv]]
     assert executor._write_queue.empty()

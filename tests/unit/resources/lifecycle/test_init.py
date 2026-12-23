@@ -29,6 +29,7 @@ from hassette.resources.lifecycle import handle_failed, handle_starting
 from hassette.resources.service import Service
 from hassette.scheduler.job_queue import _ScheduledJobQueue
 from hassette.scheduler.scheduler import Scheduler
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource, wait_for_running
 
@@ -305,7 +306,7 @@ async def test_initialize_waits_for_active_shutdown_before_evaluating_outcome():
     resource.on_shutdown = _gated_on_shutdown  # pyright: ignore[reportAttributeAccessIssue]
 
     shutdown_task = asyncio.create_task(resource.shutdown())
-    await asyncio.wait_for(shutdown_entered.wait(), timeout=1)
+    await asyncio.wait_for(shutdown_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     init_entered = asyncio.Event()
 
@@ -356,7 +357,7 @@ async def test_shutdown_cancels_and_observes_initializer_before_shutdown_hooks()
     resource.on_initialize = _gated_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
 
     init_task = asyncio.create_task(resource.initialize())
-    await asyncio.wait_for(init_entered.wait(), timeout=1)
+    await asyncio.wait_for(init_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     shutdown_hook_entered = asyncio.Event()
 

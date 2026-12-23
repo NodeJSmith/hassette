@@ -15,6 +15,7 @@ from hassette.core import websocket_responses as websocket_responses_module
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.websocket_service import WebsocketService
 from hassette.exceptions import CommandNotSentError, CommandRejectedError, ResponseLostError, ResponseTimeoutError
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .conftest import last_sent_msg_id, run_cleanup
 
@@ -58,7 +59,7 @@ async def send_recorded(ws: WebsocketService, on_resolve: Calls, **data: Any) ->
     sent = asyncio.Event()
     ws.send_json = AsyncMock(side_effect=lambda **_: sent.set())
     task = asyncio.create_task(ws.send_and_wait(retry_on_timeout=False, on_resolve=on_resolve, **data))
-    await asyncio.wait_for(sent.wait(), timeout=1)
+    await asyncio.wait_for(sent.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     return task
 
 

@@ -14,6 +14,7 @@ import pytest
 from hassette import context as ctx
 from hassette.task_bucket import TaskBucket
 from hassette.testing._harness import collect_unretrieved_task_failures
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
 async def sleeper():
@@ -128,7 +129,7 @@ async def test_post_to_loop_passes_keyword_arguments_to_callable(bucket: TaskBuc
 
     await asyncio.to_thread(bucket.post_to_loop, record, 1, context="mine")
 
-    assert await asyncio.wait_for(received, timeout=1) == (1, "mine")
+    assert await asyncio.wait_for(received, timeout=HANG_GUARD_TIMEOUT_SECONDS) == (1, "mine")
 
 
 async def test_run_sync_raises_inside_loop(bucket: TaskBucket) -> None:
@@ -187,7 +188,7 @@ async def test_cancel_all_returns_names_still_pending(bucket: TaskBucket):
 
     await asyncio.sleep(0)
 
-    pending_names = await bucket.cancel_all()
+    pending_names = await bucket.cancel_all(timeout=0.5)
 
     assert pending_names == ("stubborn-evidence",)
 

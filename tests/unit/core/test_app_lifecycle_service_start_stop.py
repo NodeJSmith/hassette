@@ -21,6 +21,7 @@ from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.testing import EventCapture, wait_for
 from hassette.types import Topic
 from tests.support.app_registry_helpers import seed_failed, seed_running
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.outcomes import AnyNameOutcomes
 from tests.unit.core._fixtures_app_lifecycle import make_mock_app_instance
 
@@ -376,7 +377,7 @@ class TestStartAppStaleManifestRace:
         task = asyncio.create_task(
             lifecycle_service.start_app("test_app", admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
         )
-        await asyncio.wait_for(entered.wait(), timeout=1)
+        await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert not task.done()  # confirms the gate is actually blocking start_app()
 
         # Simulate a concurrent file-watcher reconciliation removing the app's manifest
@@ -385,7 +386,7 @@ class TestStartAppStaleManifestRace:
 
         gate.set()
         with pytest.raises(AppRemovedError):
-            await asyncio.wait_for(task, timeout=1)
+            await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         # The stale, pre-admission manifest must never reach the factory.
         mock_factory.create_instances.assert_not_called()

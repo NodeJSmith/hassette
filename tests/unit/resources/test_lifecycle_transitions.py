@@ -37,6 +37,7 @@ from hassette.resources.lifecycle import (
     handle_starting,
     start,
 )
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource, wait_for_running
 from tests.unit.resources.lifecycle.conftest import make_running_simple_service
@@ -278,7 +279,7 @@ async def test_start_idempotent_when_task_running():
     resource.on_initialize = _gated_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
 
     start(resource)
-    await asyncio.wait_for(entered.wait(), timeout=1)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     first_task = resource._init_task
     assert first_task is not None
     assert not first_task.done()
@@ -342,7 +343,7 @@ async def test_start_after_failed_first_attempt_reinitializes():
 
     second = start(resource)
     assert second is not None
-    await asyncio.wait_for(second, timeout=1)
+    await asyncio.wait_for(second, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert calls == 2
     assert resource._init_task is not failed_task
@@ -366,7 +367,7 @@ async def test_start_after_cancelled_first_attempt_reinitializes():
     resource.on_initialize = _blocking_then_ok  # pyright: ignore[reportAttributeAccessIssue]
 
     start(resource)
-    await asyncio.wait_for(entered.wait(), timeout=1)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     cancelled_task = resource._init_task
     assert cancelled_task is not None
     cancel(resource)
@@ -376,7 +377,7 @@ async def test_start_after_cancelled_first_attempt_reinitializes():
 
     second = start(resource)
     assert second is not None
-    await asyncio.wait_for(second, timeout=1)
+    await asyncio.wait_for(second, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert calls == 2
     assert resource._init_task is not cancelled_task
@@ -408,7 +409,7 @@ async def test_start_during_shutdown_reinitializes_after_shutdown_completes():
     first_task = resource._init_task
 
     shutdown_task = asyncio.create_task(resource.shutdown())
-    await asyncio.wait_for(entered.wait(), timeout=1)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     joiner = start(resource)
     assert joiner is not None
@@ -417,7 +418,7 @@ async def test_start_during_shutdown_reinitializes_after_shutdown_completes():
 
     gate.set()
     await shutdown_task
-    await asyncio.wait_for(joiner, timeout=1)
+    await asyncio.wait_for(joiner, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert calls == 2
     assert resource._init_task is not first_task
@@ -549,7 +550,7 @@ async def test_cancel_cancels_running_task():
     resource.on_initialize = _gated_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
 
     start(resource)
-    await asyncio.wait_for(entered.wait(), timeout=1)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert resource._init_task is not None
     assert not resource._init_task.done()
 
@@ -613,4 +614,4 @@ async def test_wait_ready_with_timeout_returns_when_ready():
     resource = make_running_resource()
     resource.ready_event.set()
 
-    await resource.wait_ready(timeout=1)
+    await resource.wait_ready(timeout=HANG_GUARD_TIMEOUT_SECONDS)

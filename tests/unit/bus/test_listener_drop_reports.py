@@ -28,7 +28,14 @@ from hassette.events import AnyEvent
 from hassette.testing import create_state_change_event, wait_for
 from hassette.utils.warn_pacer import WarnPacer
 from tests.support.factories import make_hassette_event, make_mock_executor, make_mock_invoking_executor
-from tests.support.helpers import async_noop, create_listener, make_controlled_clock, make_delivery, make_task_bucket
+from tests.support.helpers import (
+    HANG_GUARD_TIMEOUT_SECONDS,
+    async_noop,
+    create_listener,
+    make_controlled_clock,
+    make_delivery,
+    make_task_bucket,
+)
 from tests.unit.core._fixtures_bus_scheduler import make_bus_service
 
 ENTITY_ID = "light.kitchen"
@@ -222,7 +229,7 @@ class TestHandlerInvokerDrops:
             await release.wait()
 
         running = asyncio.create_task(dispatch_event(listener, make_hassette_event(data=1), hold))
-        await asyncio.wait_for(started.wait(), timeout=1)
+        await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         refused = make_hassette_event(data=2)
         await dispatch_event(listener, refused, hold, is_synthetic=is_synthetic)
@@ -242,7 +249,7 @@ class TestHandlerInvokerDrops:
             await release.wait()
 
         tasks = [asyncio.create_task(dispatch_event(listener, make_hassette_event(), hold))]
-        await asyncio.wait_for(started.wait(), timeout=1)
+        await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         cap = guard._cap
         tasks += [asyncio.create_task(dispatch_event(listener, make_hassette_event(), hold)) for _ in range(cap)]
         await wait_for(lambda: len(guard.pending) == cap, desc="queue filled")
@@ -280,7 +287,7 @@ class TestRateLimiterDrops:
 
         await limiter.call(make_delivery(listener, first), invoke)
         await limiter.call(make_delivery(listener, second), invoke)
-        await asyncio.wait_for(ran.wait(), timeout=1)
+        await asyncio.wait_for(ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert reports.calls == [("debounce_superseded", first, None, False)]
 
@@ -302,7 +309,7 @@ class TestRateLimiterDrops:
         ran.clear()
         await debouncer.call(make_delivery(listener, superseded, is_synthetic=True), invoke)
         await debouncer.call(make_delivery(listener), invoke)
-        await asyncio.wait_for(ran.wait(), timeout=1)
+        await asyncio.wait_for(ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert reports.calls == [("throttled", throttled, None, True), ("debounce_superseded", superseded, None, True)]
 

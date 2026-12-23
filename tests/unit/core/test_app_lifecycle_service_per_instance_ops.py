@@ -13,6 +13,7 @@ from hassette_wire import ResourceStatus
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.exceptions import AppBlockedError, AppRemovedError
 from hassette.testing import EventCapture, wait_for
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.outcomes import AnyNameOutcomes
 
 from .conftest import app_state_payloads, assert_acquires_app_key_lock_once, status_writes
@@ -346,7 +347,7 @@ class TestPerInstanceLifecycleLocking:
         lifecycle_service._start_app_unlocked = recording_start_unlocked  # pyright: ignore[reportAttributeAccessIssue]
 
         task1 = asyncio.create_task(lifecycle_service.reload_instance("test_app", "a"))
-        await asyncio.wait_for(first_entered.wait(), timeout=1)
+        await asyncio.wait_for(first_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         task2 = asyncio.create_task(lifecycle_service.reload_app("test_app"))
         lock = lifecycle_service._get_app_key_lock("test_app")
@@ -357,8 +358,8 @@ class TestPerInstanceLifecycleLocking:
         assert not task2.done()
 
         gate.set()
-        await asyncio.wait_for(task1, timeout=1)
-        await asyncio.wait_for(task2, timeout=1)
+        await asyncio.wait_for(task1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        await asyncio.wait_for(task2, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert call_order == ["instance_start", "instance_end", "stop", "start"]
         assert not lock.locked()

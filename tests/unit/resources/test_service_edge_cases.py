@@ -206,7 +206,7 @@ class TestServiceShutdownIdempotency:
         svc.before_shutdown = _gated_before_shutdown  # pyright: ignore[reportAttributeAccessIssue]
 
         first = asyncio.create_task(svc.shutdown())
-        await asyncio.wait_for(entered.wait(), timeout=1)
+        await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         second = asyncio.create_task(svc.shutdown())
 

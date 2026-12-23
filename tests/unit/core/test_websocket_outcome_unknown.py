@@ -27,6 +27,7 @@ from hassette.exceptions import (
     WebsocketClosedError,
 )
 from hassette.testing._ws_mocks import build_fake_ws
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.websocket_mocks import awaited_future
 
 from .conftest import cleanup_disconnected, last_sent_msg_id, run_cleanup
@@ -170,7 +171,7 @@ class TestResponseLost:
         task = asyncio.create_task(
             websocket_service.send_and_wait(type="call_service", domain="counter", retry_on_timeout=False)
         )
-        await asyncio.wait_for(sent.wait(), timeout=1)
+        await asyncio.wait_for(sent.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         await teardown(websocket_service)
 
@@ -200,7 +201,7 @@ class TestResponseLost:
         task = asyncio.create_task(
             websocket_service.send_and_wait(type="call_service", domain="counter", retry_on_timeout=False)
         )
-        await asyncio.wait_for(sent.wait(), timeout=1)
+        await asyncio.wait_for(sent.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         await teardown(websocket_service)
 
@@ -299,7 +300,7 @@ class TestLateReplyToTimedOutWrite:
         task = asyncio.create_task(
             websocket_service.send_and_wait(type="fire_event", event_type="doorbell", retry_on_timeout=False)
         )
-        await asyncio.wait_for(sent.wait(), timeout=1)
+        await asyncio.wait_for(sent.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         msg_id = last_sent_msg_id(websocket_service)
 
         task.cancel()
@@ -319,7 +320,7 @@ class TestLateReplyToTimedOutWrite:
         sent = asyncio.Event()
         websocket_service.send_json = AsyncMock(side_effect=lambda **_: sent.set())
         task = asyncio.create_task(websocket_service.send_and_wait(type="get_states"))
-        await asyncio.wait_for(sent.wait(), timeout=1)
+        await asyncio.wait_for(sent.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         task.cancel()
         with pytest.raises(asyncio.CancelledError):

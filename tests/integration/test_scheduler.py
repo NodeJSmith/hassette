@@ -11,6 +11,7 @@ from hassette.scheduler import Job
 from hassette.scheduler.triggers import Every
 from hassette.testing import AppTestHarness, HassetteHarness
 from tests.support.factories import make_probe_app
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
 async def test_run_in_passes_args_kwargs_async(running_harness: HassetteHarness) -> None:
@@ -178,8 +179,8 @@ async def test_jobs_execute_in_run_order(running_harness: HassetteHarness) -> No
     )
 
     await running_harness.advance_time(seconds=4)
-    await asyncio.wait_for(early_job_complete.wait(), timeout=2)
-    await asyncio.wait_for(late_job_complete.wait(), timeout=2)
+    await asyncio.wait_for(early_job_complete.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    await asyncio.wait_for(late_job_complete.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert execution_order == ["early", "late"], f"Expected ['early', 'late'], got {execution_order}"
 
@@ -601,7 +602,7 @@ async def test_predicate_receives_scheduled_job(running_harness: HassetteHarness
 
     await scheduler_service.dispatch_and_log(job)
 
-    await asyncio.wait_for(job_ran.wait(), timeout=1)
+    await asyncio.wait_for(job_ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     executor.enqueue_record.assert_called_once()
     assert executor.enqueue_record.call_args.args[0].status is ExecutionStatus.SUCCESS
 
@@ -621,7 +622,7 @@ async def test_job_without_predicate_executes_unconditionally(running_harness: H
 
     await scheduler_service.dispatch_and_log(job)
 
-    await asyncio.wait_for(job_ran.wait(), timeout=1)
+    await asyncio.wait_for(job_ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     executor.enqueue_record.assert_called_once()
     assert executor.enqueue_record.call_args.args[0].status is ExecutionStatus.SUCCESS
 
@@ -653,14 +654,14 @@ async def test_manual_submission_does_not_consume_pending_one_shot(
     try:
         # Submit manually — runs once, does not mutate the job's automatic schedule.
         job.submit()
-        await asyncio.wait_for(manual_ran.wait(), timeout=1)
+        await asyncio.wait_for(manual_ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert job.schedule_status == original_status
         assert job.next_run == original_next_run
 
         # The pending automatic occurrence still fires normally afterward.
         await scheduler_service.dispatch_and_log(job)
-        await asyncio.wait_for(auto_ran.wait(), timeout=1)
+        await asyncio.wait_for(auto_ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert call_count == 2, f"Expected one manual and one automatic fire, got {call_count} total"
         assert job.schedule_status is ScheduleStatus.COMPLETED

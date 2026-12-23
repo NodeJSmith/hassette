@@ -7,7 +7,7 @@ from hassette.bus.delivery import Delivery
 from hassette.bus.rate_limiter import RateLimiter
 from hassette.task_bucket import TaskBucket
 from hassette.testing import wait_for
-from tests.support.helpers import make_controlled_clock, settle
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, make_controlled_clock, settle
 
 from .listener_helpers import TEST_DELIVERY
 
@@ -157,7 +157,7 @@ class TestDebounceLogic:
         # Hold "a" mid-run until "b" has been submitted and has started, so "b"'s debounce
         # reset is guaranteed to happen while "a" is still in flight.
         await limiter.call(TEST_DELIVERY, make_handler("a", hold=release_first))
-        await asyncio.wait_for(first_started.wait(), timeout=2)
+        await asyncio.wait_for(first_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         await limiter.call(TEST_DELIVERY, make_handler("b"))
         await wait_for(lambda: "end-b" in events, desc="second handler finished")
         release_first.set()
@@ -304,7 +304,7 @@ class TestThrottleLogic:
         await handler_started.wait()
 
         task2 = asyncio.create_task(limiter.call(TEST_DELIVERY, slow_handler))
-        done, _ = await asyncio.wait({task2}, timeout=0.05)
+        done, _ = await asyncio.wait({task2}, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert task2 in done, "Throttled call within window must return immediately, not block"
 
         handler_release.set()

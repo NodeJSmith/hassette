@@ -27,6 +27,7 @@ from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing import AppConfigurationError, AppTestHarness, make_app
 from hassette.utils import date_utils
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 START = Instant.from_utc(2026, 1, 2, 3, 4, 5)
 CONFIG = {"instance_name": "lights"}
@@ -370,7 +371,7 @@ async def test_tasks_are_cancelled_before_the_store_closes() -> None:
 
     async with make_app(LightsApp, CONFIG) as app:
         app.task_bucket.spawn(write_on_cancel(app), name="write_on_cancel")
-        await asyncio.wait_for(started.wait(), timeout=1)
+        await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert written == [True]
 
 
@@ -383,7 +384,7 @@ async def test_tasks_are_cancelled_even_after_the_test_reassigns_task_bucket() -
 
     async with make_app(LightsApp, CONFIG) as app:
         task = app.task_bucket.spawn(forever(), name="forever")
-        await asyncio.wait_for(started.wait(), timeout=1)
+        await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         app.task_bucket = MagicMock()
     assert task.cancelled()
 
@@ -398,7 +399,7 @@ async def test_task_bucket_runs_work_and_is_cancelled_on_exit() -> None:
     async with make_app(LightsApp, CONFIG) as app:
         task = app.task_bucket.spawn(forever(), name="forever")
         assert await app.task_bucket.run_in_thread(lambda: 2 + 2) == 4
-        await asyncio.wait_for(started.wait(), timeout=1)
+        await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert task.cancelled()
 
 
@@ -415,7 +416,7 @@ async def spawn_and_drop_a_failing_task(*, then_raise: BaseException | None = No
 
     async with make_app(LightsApp, CONFIG) as app:
         app.task_bucket.spawn(boom(), name="boom")
-        await asyncio.wait_for(ran.wait(), timeout=1)
+        await asyncio.wait_for(ran.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         if then_raise is not None:
             raise then_raise
 

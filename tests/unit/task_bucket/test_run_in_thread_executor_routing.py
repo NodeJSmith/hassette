@@ -19,6 +19,7 @@ import pytest
 
 from hassette.core.sync_executor import SYNC_WORKER_HANDLE, SyncExecutor
 from hassette.task_bucket.task_bucket import TaskBucket
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 
@@ -153,7 +154,7 @@ async def test_slow_sync_handler_timeout_signal_unchanged(bucket: TaskBucket) ->
 
     # Bound the leak: wait for the worker to finish before the test returns so it
     # cannot bleed into later tests sharing the session executor.
-    assert handler_ran_to_completion.wait(timeout=2.0)
+    assert handler_ran_to_completion.wait(timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 async def test_timeout_error_propagates_through_make_async_adapter(bucket: TaskBucket) -> None:

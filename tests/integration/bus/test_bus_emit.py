@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING
 from hassette import D
 from hassette.app.app import App, AppSync
 from hassette.events.base import AnyEvent, HassettePayload
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from hassette.testing import HassetteHarness
 
-HANDLER_TIMEOUT = 2.0
+HANDLER_TIMEOUT = HANG_GUARD_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True)

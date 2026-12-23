@@ -6,7 +6,7 @@ import contextlib
 from hassette_wire import ResourceStatus
 
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome
-from tests.support.helpers import SHORT_SHUTDOWN_TIMEOUT_SECONDS
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, SHORT_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource
 
@@ -123,7 +123,7 @@ async def test_task_bucket_shutdown_stage_finishes_before_cleanup_and_records_pe
     # cancelling a task that has never run its first step delivers CancelledError before the
     # coroutine body (including the `suppress` block) ever executes, so it would not resist
     # cancellation at all.
-    await asyncio.wait_for(entered.wait(), timeout=1)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     cleanup_saw_finished = []
     original_cleanup = resource.cleanup

@@ -28,6 +28,7 @@ from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.resources.base import Resource
 from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolExecutor
 from hassette.utils.service_utils import validate_dependency_graph
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.unit.conftest import live_pool, make_service, make_sync_executor_config, make_sync_executor_hassette
 
 
@@ -102,7 +103,7 @@ class TestExecutorConstruction:
         svc = make_service()
 
         future = live_pool(svc.sync_executor).submit(lambda: None)
-        future.result(timeout=2.0)
+        future.result(timeout=HANG_GUARD_TIMEOUT_SECONDS)
         thread_names = {t.name for t in live_pool(svc.sync_executor)._threads}
         assert all("hassette-sync" in name for name in thread_names)
         live_pool(svc.sync_executor).shutdown(join_threads_or_timeout=False)
@@ -124,7 +125,7 @@ class TestExecutorConstruction:
         first_executor = live_pool(svc.sync_executor)
         result: list[str] = []
         future = first_executor.submit(lambda: result.append("before"))
-        future.result(timeout=2.0)
+        future.result(timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert result == ["before"]
 
         await svc.on_shutdown()
@@ -138,7 +139,7 @@ class TestExecutorConstruction:
 
         result.clear()
         future = live_pool(svc.sync_executor).submit(lambda: result.append("after"))
-        future.result(timeout=2.0)
+        future.result(timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert result == ["after"]
 
         live_pool(svc.sync_executor).shutdown(join_threads_or_timeout=False)
@@ -227,7 +228,7 @@ class TestShutdownOrderingRegression:
         # An AppSync on_shutdown hook submits sync work at this point.
         result: list[str] = []
         future = live_pool(svc.sync_executor).submit(lambda: result.append("ran"))
-        future.result(timeout=2.0)
+        future.result(timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert result == ["ran"], "Sync work submitted during consumer shutdown must complete"
 

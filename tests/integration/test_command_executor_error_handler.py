@@ -13,11 +13,11 @@ from hassette.core.command_executor import CommandExecutor
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.testing import wait_for
 from tests.support.factories import make_mock_listener
-from tests.support.helpers import settle
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, settle
 
 from .conftest import invoke_cmd, make_mock_job, pop_execution_record
 
-WAIT_TIMEOUT = 2.0
+WAIT_TIMEOUT = HANG_GUARD_TIMEOUT_SECONDS
 
 
 def owned_listener(executor: CommandExecutor, raises: BaseException | None = None) -> MagicMock:

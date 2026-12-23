@@ -8,6 +8,7 @@ from whenever import Instant, ZonedDateTime, patch_current_time
 
 from hassette.clock import MAX_SLEEP_SECONDS, Clock
 from hassette.testing import ManualClock
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.unit.core._fixtures_bus_scheduler import make_scheduler_service
 
 START = ZonedDateTime(2026, 3, 1, 12, 0, tz="America/Chicago")
@@ -85,7 +86,7 @@ class TestManualClock:
     async def test_due_deadline_returns_at_once(self) -> None:
         clock = ManualClock(START)
 
-        await asyncio.wait_for(clock.sleep_until(START), timeout=1)
+        await asyncio.wait_for(clock.sleep_until(START), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert clock.next_deadline() is None
 
@@ -109,7 +110,7 @@ async def test_kick_cancels_the_scheduler_sleep() -> None:
     await asyncio.sleep(0)
     svc.kick()
 
-    await asyncio.wait_for(sleep_task, timeout=1)
+    await asyncio.wait_for(sleep_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert svc._sleep_task is None
 
 

@@ -37,6 +37,7 @@ from hassette.testing import EventCapture, wait_for
 from hassette.types import Topic
 from hassette.types.enums import ConnectionState
 from tests.support.fake_ha_ws import FakeHomeAssistant
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 WAIT_SECONDS = 5.0
 SLOW_TEST_DELAY_SECONDS = 0.05
@@ -524,7 +525,7 @@ async def test_pending_reply_fails_the_moment_the_connection_drops(
         await fake_ha.drop_all()
 
         with pytest.raises(ResponseLostError):
-            await asyncio.wait_for(pending, timeout=1.0)
+            await asyncio.wait_for(pending, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 @pytest.mark.usefixtures("fast_reconnect")

@@ -13,6 +13,7 @@ from hassette_wire import ResourceStatus
 from hassette.resources.lifecycle import _cancel_pending_start, start
 from hassette.resources.operations import ordered_children_for_shutdown
 from hassette.testing import wait_for
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource, wait_for_running
 
@@ -287,10 +288,10 @@ async def test_cancel_pending_start_propagates_coordinator_cancellation():
     resource._pending_start_task = joiner
 
     coordinator_task = asyncio.create_task(coordinator())
-    await asyncio.wait_for(joiner_cancelling.wait(), timeout=1)
+    await asyncio.wait_for(joiner_cancelling.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     coordinator_task.cancel()
     release_joiner.set()
-    await asyncio.wait([coordinator_task, joiner], timeout=1)
+    await asyncio.wait([coordinator_task, joiner], timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert coordinator_task.cancelled(), "the coordinator's own cancellation must propagate"
     assert not reached_after.is_set()

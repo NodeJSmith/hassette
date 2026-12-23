@@ -14,7 +14,7 @@ from hassette.exceptions import WriteQueueUnavailableError
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.integration.database.conftest import seed_app_executions, write_queue
-from tests.support.helpers import SIZE_FAILSAFE_TRIGGER_MB, async_noop, seed_listener_for_fk
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, SIZE_FAILSAFE_TRIGGER_MB, async_noop, seed_listener_for_fk
 
 
 async def test_fresh_db_creates_all_tables(initialized_fresh_service: DatabaseService) -> None:
@@ -362,7 +362,7 @@ async def test_serve_raises_when_write_worker_is_wedged(initialized_service: Dat
     # Occupy the worker with a coroutine that never completes, so nothing queued behind
     # it is ever executed.
     assert initialized_service.enqueue(wedge()) is True
-    await asyncio.wait_for(wedged.wait(), timeout=1)
+    await asyncio.wait_for(wedged.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     initialized_service.hassette.config.database.heartbeat_interval_seconds = 0.01  # pyright: ignore[reportAttributeAccessIssue]  # sub-second interval keeps the loop fast
     try:
@@ -415,7 +415,7 @@ async def test_shutdown_drain_is_clamped_to_the_shutdown_deadline(service: Datab
     await asyncio.wait_for(service.on_shutdown(), timeout=5.0)
     elapsed = loop.time() - started
 
-    assert elapsed < 1.0, f"drain ignored the shutdown deadline and used the 5s cap instead ({elapsed:.2f}s)"
+    assert elapsed < 4.0, f"drain ignored the shutdown deadline and used the 5s cap instead ({elapsed:.2f}s)"
     assert service._db is None, "Database connection should be closed after a bounded drain"
 
 

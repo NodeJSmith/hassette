@@ -246,7 +246,7 @@ def make_ws_hassette_stub(*, sealed: bool = True) -> AsyncMock:
     Both test files share an identical config shape — this wrapper eliminates duplication.
 
     The ``websocket.*`` overrides use low-single-digit connection and heartbeat values so tests
-    complete quickly. The non-websocket overrides set DEBUG logging and fast lifecycle timeouts.
+    complete quickly. The non-websocket overrides set DEBUG logging and lifecycle timeouts.
 
     Args:
         sealed: If ``True`` (default), calls :func:`unittest.mock.seal` after wiring all
@@ -259,10 +259,10 @@ def make_ws_hassette_stub(*, sealed: bool = True) -> AsyncMock:
     hassette = make_mock_hassette(
         sealed=False,
         logging={"log_level": "DEBUG", "websocket": "DEBUG", "task_bucket": "DEBUG"},
-        lifecycle={"shutdown_timeout_seconds": 1, "task_cancellation_timeout_seconds": 1},
+        lifecycle={"shutdown_timeout_seconds": 10, "task_cancellation_timeout_seconds": 5},
         verify_ssl=False,
         websocket={
-            "connection_timeout_seconds": 1,
+            "connection_timeout_seconds": 5,
             "heartbeat_interval_seconds": 5,
         },
     )

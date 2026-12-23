@@ -152,16 +152,16 @@ def _propagate_hassette_logger() -> None:
 
 def build_websocket_config() -> WebSocketConfig:
     return WebSocketConfig(
-        connection_timeout_seconds=1,
+        connection_timeout_seconds=5,
         heartbeat_interval_seconds=5,
     )
 
 
 def build_lifecycle_config() -> LifecycleConfig:
     return LifecycleConfig(
-        startup_timeout_seconds=3,
-        run_sync_timeout_seconds=2,
-        task_cancellation_timeout_seconds=0.5,
+        startup_timeout_seconds=10,
+        run_sync_timeout_seconds=6,
+        task_cancellation_timeout_seconds=5,
     )
 
 

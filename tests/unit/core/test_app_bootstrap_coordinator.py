@@ -5,6 +5,7 @@ from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 
@@ -20,7 +21,7 @@ async def test_a_failed_release_wait_is_reported_not_absorbed() -> None:
     await coordinator.on_initialize()
     task = coordinator._bootstrap_task
     assert task is not None
-    await asyncio.wait([task], timeout=1)
+    await asyncio.wait([task], timeout=HANG_GUARD_TIMEOUT_SECONDS)
     await asyncio.sleep(0)  # done-callbacks run on the next loop pass
 
     cast("MagicMock", hassette.report_failure).assert_called_once_with(coordinator, crash, note=None)

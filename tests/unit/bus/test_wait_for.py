@@ -25,6 +25,7 @@ from hassette.events.base import Event
 from hassette.testing import create_state_change_event
 from hassette.types.enums import Topic
 from tests.support.factories import make_hassette_event
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .conftest import listener_key
 
@@ -61,7 +62,7 @@ def wait_for_add_listener_mock(bus: "Bus") -> "Iterator[tuple[list[Listener], as
 
 
 async def _await_registration(ready: asyncio.Event) -> None:
-    await asyncio.wait_for(ready.wait(), timeout=1)
+    await asyncio.wait_for(ready.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     ready.clear()
 
 
@@ -81,14 +82,14 @@ async def _fire_and_expect_resolution(listener: "Listener", task: "asyncio.Task[
     """Deliver a fresh test.topic event to `listener` and assert `task` resolves to that event."""
     event = make_hassette_event(topic="test.topic")
     await _fire(listener, event)
-    result = await asyncio.wait_for(task, timeout=1)
+    result = await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert result is event
 
 
 async def test_wait_for_resolves_on_matching_event(bus: "Bus") -> None:
     """Dispatching a matching event resolves the wait_for future with that event."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task = await _start_wait(bus, ready, timeout=1)
+        task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         await _fire_and_expect_resolution(registered[0], task)
 
@@ -106,7 +107,7 @@ async def test_wait_for_dispatches_through_real_async_path(bus: "Bus") -> None:
     actually calls), the same object `make_async_handler` builds at registration time.
     """
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task = await _start_wait(bus, ready, timeout=1, name="real_dispatch_check")
+        task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS, name="real_dispatch_check")
 
         listener = registered[0]
         assert inspect.iscoroutinefunction(listener.invoker.orig_handler), (
@@ -117,7 +118,7 @@ async def test_wait_for_dispatches_through_real_async_path(bus: "Bus") -> None:
         event = make_hassette_event(topic="test.topic")
         await listener.invoker.async_handler(event)
 
-        result = await asyncio.wait_for(task, timeout=1)
+        result = await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert result is event
 
 
@@ -129,7 +130,7 @@ async def test_wait_for_only_matches_events_after_registration(bus: "Bus") -> No
     resolves once a genuinely new event is fired through its own listener).
     """
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task = await _start_wait(bus, ready, timeout=1)
+        task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         # No new event fired yet — the wait must still be pending.
         await asyncio.sleep(0)
@@ -159,7 +160,7 @@ async def test_wait_for_accepts_none_timeout(bus: "Bus") -> None:
 async def test_wait_for_auto_generates_name(bus: "Bus") -> None:
     """Omitting name= registers the listener under a `_wait_for_` prefixed name."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task = await _start_wait(bus, ready, timeout=1)
+        task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert registered[0].identity.name is not None
         assert registered[0].identity.name.startswith("_wait_for_")
@@ -172,7 +173,7 @@ async def test_wait_for_auto_generates_name(bus: "Bus") -> None:
 async def test_wait_for_uses_provided_name(bus: "Bus") -> None:
     """A user-provided name= is used as the listener name verbatim."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task = await _start_wait(bus, ready, timeout=1, name="my_wait")
+        task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS, name="my_wait")
 
         assert registered[0].identity.name == "my_wait"
 
@@ -184,7 +185,7 @@ async def test_wait_for_uses_provided_name(bus: "Bus") -> None:
 async def test_wait_for_listener_is_once_and_removed_after_firing(bus: "Bus") -> None:
     """The underlying listener uses once=True and is removed from the registry after firing."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task = await _start_wait(bus, ready, timeout=1, name="once_check")
+        task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS, name="once_check")
 
         listener = registered[0]
         assert listener.invoker.options.once is True
@@ -194,7 +195,7 @@ async def test_wait_for_listener_is_once_and_removed_after_firing(bus: "Bus") ->
 
         event = make_hassette_event(topic="test.topic")
         await _fire(listener, event)
-        await asyncio.wait_for(task, timeout=1)
+        await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         # The dispatch-time removal (BusService.remove_listener → _on_listener_removed) is
         # simulated explicitly: `_fire` calls the handler directly, bypassing the router's
@@ -213,7 +214,7 @@ async def test_shutdown_cancels_pending_wait_for_future(bus: "Bus") -> None:
         listener.notify_removed()
 
         with pytest.raises(asyncio.CancelledError):
-            await asyncio.wait_for(task, timeout=1)
+            await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 async def test_on_shutdown_cancels_multiple_pending_wait_for_futures(bus: "Bus") -> None:
@@ -238,7 +239,7 @@ async def test_on_shutdown_cancels_multiple_pending_wait_for_futures(bus: "Bus")
 
         for task in tasks:
             with pytest.raises(asyncio.CancelledError):
-                await asyncio.wait_for(task, timeout=1)
+                await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 async def test_non_shutdown_removal_cancels_pending_future(bus: "Bus") -> None:
@@ -250,7 +251,7 @@ async def test_non_shutdown_removal_cancels_pending_future(bus: "Bus") -> None:
         listener.notify_removed()
 
         with pytest.raises(asyncio.CancelledError):
-            await asyncio.wait_for(task, timeout=1)
+            await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 async def test_removal_after_successful_match_does_not_raise(bus: "Bus") -> None:
@@ -258,12 +259,12 @@ async def test_removal_after_successful_match_does_not_raise(bus: "Bus") -> None
     means a subsequent removal-callback invocation must not disturb the already-returned result.
     """
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task = await _start_wait(bus, ready, timeout=1, name="match_then_remove")
+        task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS, name="match_then_remove")
 
         listener = registered[0]
         event = make_hassette_event(topic="test.topic")
         await _fire(listener, event)
-        result = await asyncio.wait_for(task, timeout=1)
+        result = await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert result is event
 
         # Must not raise or attempt to cancel an already-resolved future.
@@ -274,7 +275,9 @@ async def test_wait_for_where_clause_filters_events(bus: "Bus") -> None:
     """where= predicates are attached to the listener and filter events correctly."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
         where = P.EntityMatches("light.kitchen") & P.StateTo("on")
-        task = asyncio.create_task(bus.wait_for(str(Topic.HASS_EVENT_STATE_CHANGED), where=where, timeout=1))
+        task = asyncio.create_task(
+            bus.wait_for(str(Topic.HASS_EVENT_STATE_CHANGED), where=where, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        )
         await _await_registration(ready)
 
         listener = registered[0]
@@ -287,14 +290,14 @@ async def test_wait_for_where_clause_filters_events(bus: "Bus") -> None:
         assert listener.matches(matching) is True
         await _fire(listener, matching)
 
-        result = await asyncio.wait_for(task, timeout=1)
+        result = await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert result is matching
 
 
 async def test_wait_for_is_a_coroutine_resolving_to_an_event(bus: "Bus") -> None:
     """wait_for, unlike registration, is a coroutine, and awaiting it resolves to an `Event`, never a `Subscription`."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        coro = bus.wait_for("test.topic", timeout=1)
+        coro = bus.wait_for("test.topic", timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert isinstance(coro, types.CoroutineType)
 
         task = asyncio.create_task(coro)
@@ -302,7 +305,7 @@ async def test_wait_for_is_a_coroutine_resolving_to_an_event(bus: "Bus") -> None
 
         event = make_hassette_event(topic="test.topic")
         await _fire(registered[0], event)
-        result = await asyncio.wait_for(task, timeout=1)
+        result = await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert isinstance(result, Event)
         assert not isinstance(result, Subscription)
@@ -311,8 +314,8 @@ async def test_wait_for_is_a_coroutine_resolving_to_an_event(bus: "Bus") -> None
 async def test_multiple_concurrent_waits_resolve_independently(bus: "Bus") -> None:
     """Multiple concurrent wait_for calls on the same topic each get their own listener/future."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task1 = asyncio.create_task(bus.wait_for("test.topic", timeout=1, name="wait_1"))
-        task2 = asyncio.create_task(bus.wait_for("test.topic", timeout=1, name="wait_2"))
+        task1 = asyncio.create_task(bus.wait_for("test.topic", timeout=HANG_GUARD_TIMEOUT_SECONDS, name="wait_1"))
+        task2 = asyncio.create_task(bus.wait_for("test.topic", timeout=HANG_GUARD_TIMEOUT_SECONDS, name="wait_2"))
 
         while len(registered) < 2:
             await _await_registration(ready)
@@ -326,8 +329,8 @@ async def test_multiple_concurrent_waits_resolve_independently(bus: "Bus") -> No
         await _fire(listener1, event1)
         await _fire(listener2, event2)
 
-        result1 = await asyncio.wait_for(task1, timeout=1)
-        result2 = await asyncio.wait_for(task2, timeout=1)
+        result1 = await asyncio.wait_for(task1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        result2 = await asyncio.wait_for(task2, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert result1 is event1
         assert result2 is event2
 
@@ -402,7 +405,7 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
 
     try:
         with wait_for_add_listener_mock(bus) as (registered, ready):
-            task = await _start_wait(bus, ready, timeout=1, name="dispatch_once_check")
+            task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS, name="dispatch_once_check")
 
             listener = registered[0]
             event = make_hassette_event(topic="test.topic")
@@ -414,7 +417,7 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
             listener.cancel()
             listener.notify_removed()
 
-            result = await asyncio.wait_for(task, timeout=1)
+            result = await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
             assert result is event
 
         assert listener.db_id is not None
@@ -429,14 +432,14 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
 async def test_wait_for_removes_future_from_registry_on_completion(bus: "Bus") -> None:
     """The future is popped from _wait_for_futures whether it resolves, times out, or is cancelled."""
     with wait_for_add_listener_mock(bus) as (registered, ready):
-        task = await _start_wait(bus, ready, timeout=1, name="cleanup_check")
+        task = await _start_wait(bus, ready, timeout=HANG_GUARD_TIMEOUT_SECONDS, name="cleanup_check")
 
         listener = registered[0]
         assert listener.listener_id in bus._wait_for_futures
 
         event = make_hassette_event(topic="test.topic")
         await _fire(listener, event)
-        await asyncio.wait_for(task, timeout=1)
+        await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert listener.listener_id not in bus._wait_for_futures
 
@@ -455,7 +458,7 @@ async def test_off_loop_removal_marshals_cancel_to_loop_thread(bus: "Bus") -> No
             await asyncio.to_thread(registered[0].notify_removed)
 
             with pytest.raises(asyncio.CancelledError):
-                await asyncio.wait_for(task, timeout=1)
+                await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
     finally:
         loop.set_debug(prior_debug)
 
@@ -474,7 +477,7 @@ async def test_repeated_non_shutdown_cancellations_warn_once(bus: "Bus", caplog:
 
         for task in tasks:
             with pytest.raises(asyncio.CancelledError):
-                await asyncio.wait_for(task, timeout=1)
+                await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     cancel_records = [r for r in caplog.records if "Cancelling pending wait_for future" in r.getMessage()]
     assert [r.levelno for r in cancel_records] == [logging.WARNING, logging.DEBUG, logging.DEBUG]

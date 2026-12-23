@@ -22,7 +22,7 @@ from tests.integration.database._fixtures_entity_state import (
     stored_documents,
     write_document,
 )
-from tests.support.helpers import async_noop
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, async_noop
 from tests.support.sql import sqlite_conn
 
 __all__ = ["db"]  # re-exposed as a fixture
@@ -341,7 +341,7 @@ async def test_each_file_has_its_own_write_queue(
         await free.wait()
 
     blocker = asyncio.create_task(service.run_write(stuck_entity_write()))
-    await asyncio.wait_for(started.wait(), timeout=1)
+    await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     try:
         async with asyncio.timeout(5):
             await initialized_service.submit(async_noop())

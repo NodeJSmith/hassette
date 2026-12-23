@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from hassette.core.dispatch_tracker import DispatchTracker
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 EVENT = object()
 
@@ -137,13 +138,15 @@ async def test_wait_idle_keeps_waiting_when_new_work_arrives_before_it_resumes(
     monkeypatch.setattr(tracker.idle_event, "wait", signalling_wait)
 
     tracker.inbound_started(EVENT)
-    waiter = asyncio.create_task(tracker.wait_idle(timeout=1))
-    await asyncio.wait_for(parked[0].wait(), timeout=1)
+    waiter = asyncio.create_task(tracker.wait_idle(timeout=HANG_GUARD_TIMEOUT_SECONDS))
+    await asyncio.wait_for(parked[0].wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     tracker.inbound_finished()  # idle: wakes the waiter
     tracker.inbound_started(EVENT)  # busy again before the waiter runs
-    await asyncio.wait_for(parked[1].wait(), timeout=1)  # the waiter woke, saw the bus busy and waits again
+    await asyncio.wait_for(
+        parked[1].wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS
+    )  # the waiter woke, saw the bus busy and waits again
     assert not waiter.done()
 
     tracker.inbound_finished()
-    await asyncio.wait_for(waiter, timeout=1)
+    await asyncio.wait_for(waiter, timeout=HANG_GUARD_TIMEOUT_SECONDS)

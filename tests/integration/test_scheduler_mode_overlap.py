@@ -299,7 +299,7 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
 
         # dispatch2 must complete within a short timeout; a hang means the fix is missing.
         try:
-            await asyncio.wait_for(dispatch2, timeout=1.0)
+            await asyncio.wait_for(dispatch2, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         except TimeoutError:
             dispatch2.cancel()
             pytest.fail("dispatch2 hung after QUEUED_ACCEPTED + cancel — pending_done not drained")

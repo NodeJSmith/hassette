@@ -26,6 +26,7 @@ from hassette.testing import EventCapture
 from hassette.testing._ws_mocks import build_fake_ws, mark_websocket_service_connected
 from hassette.types import Topic
 from hassette.types.enums import ConnectionState
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.websocket_mocks import awaited_future
 
 from .conftest import cleanup_disconnected, last_sent_msg_id, run_cleanup
@@ -313,13 +314,13 @@ class TestRecvTaskDeathDuringObserverNotification:
         mark_connected_task = asyncio.create_task(websocket_service.mark_connected(recv_task))
 
         # Deterministic gate: wait for the observer to actually be parked, not a scheduler-tick guess.
-        await asyncio.wait_for(observer_entered.wait(), timeout=1)
+        await asyncio.wait_for(observer_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert not mark_connected_task.done(), "mark_connected must still be parked in the observer"
 
         # Kill the recv task while the observer is still parked.
         fail_trigger.set()
         with pytest.raises(WebsocketClosedError):
-            await asyncio.wait_for(recv_task, timeout=1)
+            await asyncio.wait_for(recv_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         await asyncio.sleep(0)  # let the recv task's done-callback actually run
 
         # The regression assertion: the connection must already look invalid here, even though
@@ -332,7 +333,7 @@ class TestRecvTaskDeathDuringObserverNotification:
 
         # Let the observer (and mark_connected) finish so the test cleans up.
         observer_may_continue.set()
-        await asyncio.wait_for(mark_connected_task, timeout=1)
+        await asyncio.wait_for(mark_connected_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 async def dispatch_and_render_error(service: WebsocketService, frame: dict[str, Any]) -> tuple[Mock, str]:

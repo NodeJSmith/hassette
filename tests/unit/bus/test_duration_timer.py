@@ -22,7 +22,7 @@ import pytest
 
 from hassette.bus.duration_timer import DurationTimer
 from hassette.testing import wait_for
-from tests.support.helpers import async_noop, create_listener, make_task_bucket
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, async_noop, create_listener, make_task_bucket
 
 if TYPE_CHECKING:
     from hassette.events.base import AnyEvent
@@ -124,7 +124,7 @@ async def test_start_spawns_task_and_fires_after_delay() -> None:
     assert timer.is_active
 
     # Wait for the delay to elapse
-    await asyncio.wait_for(fired.wait(), timeout=1.0)
+    await asyncio.wait_for(fired.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert fired.is_set()
 
 
@@ -139,7 +139,7 @@ async def test_cancel_prevents_fire() -> None:
 
     timer.cancel()
 
-    await wait_for(lambda: task.done(), timeout=2.0, desc="timer task cancelled")
+    await wait_for(lambda: task.done(), timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="timer task cancelled")
     assert not fired.is_set()
 
 
@@ -210,7 +210,7 @@ async def test_is_active_reflects_pending_task() -> None:
     assert timer.is_active
 
     # Wait for fire
-    await asyncio.wait_for(fired.wait(), timeout=1.0)
+    await asyncio.wait_for(fired.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     # After fire: task is done, no longer active
     assert not timer.is_active
 
@@ -403,7 +403,7 @@ async def test_cancel_during_in_flight_fire_does_not_set_completed_early() -> No
     task = timer._task
     assert task is not None
 
-    await asyncio.wait_for(on_fire_entered.wait(), timeout=1.0)
+    await asyncio.wait_for(on_fire_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     # on_fire() is now in flight — delayed_fire() has already cleared self._task.
     assert timer._task is None
@@ -416,7 +416,7 @@ async def test_cancel_during_in_flight_fire_does_not_set_completed_early() -> No
     assert not timer.completed.is_set()
 
     release_on_fire.set()
-    await asyncio.wait_for(task, timeout=1.0)
+    await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     # Only now that on_fire() has exited does delayed_fire()'s finally set completed.
     assert timer.completed.is_set()

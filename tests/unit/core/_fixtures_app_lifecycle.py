@@ -16,6 +16,7 @@ from hassette.core.app_registry import AppRegistry, StatusChange
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.testing import EventCapture
 from hassette.types import Topic
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 # Shared fixture/factory config values — named so re-tuning is a single-site edit.
@@ -112,7 +113,7 @@ async def assert_acquires_app_key_lock_once(
     lock = lifecycle_service._get_app_key_lock(app_key)
     lock.acquire = AsyncMock(wraps=lock.acquire)  # pyright: ignore[reportAttributeAccessIssue]
 
-    await asyncio.wait_for(operation(), timeout=1)
+    await asyncio.wait_for(operation(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert lock.acquire.call_count == 1
     assert not lock.locked()

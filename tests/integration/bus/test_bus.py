@@ -22,6 +22,7 @@ from hassette.event_handling.predicates import (
 )
 from hassette.events.base import AnyEvent, Event
 from hassette.testing import create_call_service_event, create_state_change_event, wait_for
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .helpers import (
     last_invoke_handler,
@@ -229,7 +230,7 @@ async def test_once_listener_removed(running_harness: "HassetteHarness") -> None
 
     await hassette.send_event(Event(topic="custom.once", payload=SimpleNamespace(value=1)))
 
-    await asyncio.wait_for(first_invocation.wait(), timeout=1)
+    await asyncio.wait_for(first_invocation.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     await wait_for(lambda: len(received_payloads) == 1, desc="once handler fired")
 
     await hassette.send_event(Event(topic="custom.once", payload=SimpleNamespace(value=2)))
@@ -283,7 +284,7 @@ async def test_bus_background_tasks_cleanup(running_harness: "HassetteHarness") 
 
     await hassette.send_event(Event(topic="custom.cleanup", payload=SimpleNamespace(value=9)))
 
-    await asyncio.wait_for(event_received.wait(), timeout=1)
+    await asyncio.wait_for(event_received.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     await wait_for(lambda: len(hassette.bus.task_bucket) == 0, desc="bus tasks cleaned up")
 
     assert len(hassette.bus.task_bucket) == 0, f"Expected no leftover bus tasks, found {len(hassette.bus.task_bucket)}"
@@ -304,7 +305,7 @@ async def test_bus_uses_kwargs(running_harness: "HassetteHarness") -> None:
 
     await hassette.send_event(Event(topic="custom.args", payload=SimpleNamespace(value="Test")))
 
-    await asyncio.wait_for(event_processed.wait(), timeout=1)
+    await asyncio.wait_for(event_processed.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert formatted_messages == ["Value: Test!"], (
         f"Expected handler to receive formatted value, got {formatted_messages}"

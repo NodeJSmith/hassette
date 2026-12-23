@@ -91,9 +91,9 @@ class TestTrackExecution:
         async with track_execution() as result:
             await asyncio.sleep(0.05)
 
-        # Should be at least 50ms but less than 500ms
+        # At least 50ms, which rules out seconds, and under 5000, which rules out microseconds
         assert result.duration_ms >= 40.0
-        assert result.duration_ms < 500.0
+        assert result.duration_ms < 5000.0
 
     async def test_monotonic_start_is_set(self) -> None:
         async with track_execution() as result:

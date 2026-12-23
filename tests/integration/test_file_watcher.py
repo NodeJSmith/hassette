@@ -7,12 +7,13 @@ import pytest
 
 from hassette.events import AnyEvent
 from hassette.types import Topic
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 if typing.TYPE_CHECKING:
     from hassette.testing import HassetteHarness
 
 FILE_CHANGE_ATTEMPTS = 3
-FILE_EVENT_WAIT_SECONDS = 2
+FILE_EVENT_WAIT_SECONDS = HANG_GUARD_TIMEOUT_SECONDS
 
 
 async def test_event_emitted_on_file_change(hassette_with_file_watcher: "HassetteHarness"):

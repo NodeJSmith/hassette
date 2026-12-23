@@ -21,6 +21,7 @@ from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.events import RawStateChangeEvent
 from hassette.testing import AppTestHarness, DrainTimeout, create_state_change_event
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 FAILING_TASK_NAME = "fail_and_hang:fails"
 
@@ -275,7 +276,7 @@ async def test_drain_rejects_invalid_timeout(timeout: float) -> None:
     """Invalid drain timeouts fail immediately instead of disabling the deadline."""
     async with AppTestHarness(Depth1App, config={"instance_name": "depth1_app"}) as harness:
         with pytest.raises(ValueError, match="timeout must be finite and non-negative"):
-            await asyncio.wait_for(harness.drain_task_bucket(timeout=timeout), timeout=0.2)
+            await asyncio.wait_for(harness.drain_task_bucket(timeout=timeout), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
 async def test_simulation_rejects_invalid_timeout_before_dispatch() -> None:

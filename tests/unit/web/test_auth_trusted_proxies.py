@@ -12,7 +12,7 @@ import pytest
 
 from hassette.exceptions import TrustedProxyConfigError
 from hassette.web.auth.trusted_proxies import is_trusted_peer, refresh_trusted_proxies, resolve_trusted_proxies
-from tests.support.helpers import make_addrinfo, patch_loop_getaddrinfo
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, make_addrinfo, patch_loop_getaddrinfo
 
 
 class TestResolveTrustedProxiesLiteral:
@@ -118,12 +118,17 @@ class TestResolveTrustedProxiesHostname:
         all_started = asyncio.Event()
         hostnames = tuple(f"proxy{i}.internal" for i in range(6))
         started: list[str] = []
+        ended_early: list[str] = []
 
         async def hang(host: str, *_args: object, **_kwargs: object) -> list[tuple[Any, ...]]:
             started.append(host)
             if len(started) == len(hostnames):
                 all_started.set()
-            await asyncio.sleep(10)
+            try:
+                await asyncio.sleep(10)
+            finally:
+                if not all_started.is_set():
+                    ended_early.append(host)
             return [make_addrinfo("172.30.32.2")]
 
         with (
@@ -131,10 +136,10 @@ class TestResolveTrustedProxiesHostname:
             patch("asyncio.BaseEventLoop.getaddrinfo", new_callable=AsyncMock, side_effect=hang),
         ):
             task = asyncio.create_task(resolve_trusted_proxies(hostnames))
-            # Every lookup is in flight at once before any one of them has timed out.
-            await asyncio.wait_for(all_started.wait(), timeout=0.5)
+            await asyncio.wait_for(all_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
             trusted = await task
 
+        assert ended_early == [], "a lookup timed out before every lookup had started"
         assert set(trusted.hostname_entries) == set(hostnames)
         assert all(networks == frozenset() for networks in trusted.hostname_entries.values())
 

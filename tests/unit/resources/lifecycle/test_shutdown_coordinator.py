@@ -11,7 +11,7 @@ from hassette.resources import lifecycle
 from hassette.resources.base import Resource
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
-from tests.support.helpers import SHORT_SHUTDOWN_TIMEOUT_SECONDS
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, SHORT_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 from .conftest import (
@@ -144,7 +144,7 @@ async def test_cancelling_one_shutdown_awaiter_does_not_cancel_shared_attempt():
     resource.on_shutdown = _gated_on_shutdown  # pyright: ignore[reportAttributeAccessIssue]
 
     first = asyncio.create_task(resource.shutdown())
-    await asyncio.wait_for(entered.wait(), timeout=1)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     second = asyncio.create_task(resource.shutdown())
 

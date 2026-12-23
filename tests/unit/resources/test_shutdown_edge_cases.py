@@ -15,6 +15,7 @@ from hassette_wire import ResourceStatus
 
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.shutdown_outcome import ShutdownResult
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 from .conftest import ConcreteResource
@@ -45,7 +46,7 @@ class TestInitializeJoinsInFlightAttempt:
         resource.on_initialize = _gated_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
 
         first = asyncio.create_task(resource.initialize())
-        await asyncio.wait_for(entered.wait(), timeout=1)
+        await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         second = asyncio.create_task(resource.initialize())
 

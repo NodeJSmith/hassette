@@ -5,7 +5,7 @@ import contextlib
 
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import start
-from tests.support.helpers import SHORT_SHUTDOWN_TIMEOUT_SECONDS
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, SHORT_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 
@@ -32,7 +32,7 @@ async def test_a_pending_initializer_is_named_by_its_task_name():
     resource.entered = asyncio.Event()
     resource.release = asyncio.Event()
     start(resource)
-    await asyncio.wait_for(resource.entered.wait(), timeout=1)
+    await asyncio.wait_for(resource.entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     try:
         outcome = await resource.shutdown()

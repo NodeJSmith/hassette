@@ -28,6 +28,7 @@ from hassette.exceptions import InvalidInheritanceError, UndefinedUserConfigErro
 from hassette.testing import EventCapture, wait_for
 from hassette.types import Topic
 from tests.support.factories import make_change_set
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .conftest import assert_load_completed_count, set_registry_apps, stub_detected_changes
 
@@ -46,7 +47,7 @@ class ChangeEventLockRace:
 
     # Generous upper bound on a race that resolves in microseconds: every await below is already
     # gated on a deterministic signal, so this only bounds a hang, it never paces the test.
-    WAIT_TIMEOUT_SECONDS = 1.0
+    WAIT_TIMEOUT_SECONDS = HANG_GUARD_TIMEOUT_SECONDS
 
     def __init__(self, lifecycle_service: AppLifecycleService) -> None:
         self.lifecycle_service = lifecycle_service

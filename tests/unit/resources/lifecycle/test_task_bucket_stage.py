@@ -11,6 +11,7 @@ import logging
 import pytest
 
 from hassette.task_bucket import TaskBucket, install_loop_hooks
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.task_buckets import LATE_ARRIVAL_MESSAGE
 from tests.unit.resources.conftest import ConcreteResource
@@ -94,7 +95,7 @@ async def test_a_late_task_never_runs_and_the_next_initialization_clears_the_fla
         ran.append("late")
 
     late = resource.task_bucket.spawn(late_body(), name="late")
-    await asyncio.wait([late], timeout=1)
+    await asyncio.wait([late], timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert late.cancelled()
     assert ran == []
@@ -138,7 +139,7 @@ async def test_a_task_a_child_starts_in_the_finished_bucket_is_cancelled_before_
     with caplog.at_level(logging.WARNING):
         await parent.shutdown()
     [late] = child.late
-    await asyncio.wait([late], timeout=1)
+    await asyncio.wait([late], timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert LATE_ARRIVAL_MESSAGE in caplog.text
     assert late.cancelled()

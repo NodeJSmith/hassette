@@ -33,7 +33,7 @@ import pytest
 from hassette.core.sync_executor import SyncExecutor
 from hassette.task_bucket import TaskBucket
 from hassette.utils.source_capture import capture_registration_source
-from tests.support.helpers import async_noop
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, async_noop
 from tests.support.mock_hassette import make_mock_hassette
 
 
@@ -264,7 +264,7 @@ class TestMaxTasks:
         assert not second_started.is_set()
 
         first_gate.set()
-        await asyncio.wait_for(t2, timeout=1.0)
+        await asyncio.wait_for(t2, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert t1.done()
         assert second_started.is_set()
 
@@ -279,7 +279,7 @@ class TestMaxTasks:
 
         t1 = bucket.spawn(boom())
         t2 = bucket.spawn(after())
-        assert await asyncio.wait_for(t2, timeout=1.0) == "ran"
+        assert await asyncio.wait_for(t2, timeout=HANG_GUARD_TIMEOUT_SECONDS) == "ran"
         with pytest.raises(ValueError, match="boom"):
             await t1
 
@@ -311,7 +311,7 @@ class TestMaxTasks:
         await asyncio.sleep(0)
         assert not t3.done()
         gate.set()
-        await asyncio.wait_for(asyncio.gather(t1, t3), timeout=1.0)
+        await asyncio.wait_for(asyncio.gather(t1, t3), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     @pytest.mark.parametrize("bad", [0, -1, 1.5, True])
     def test_rejects_invalid_max_tasks(self, hassette_mock, bad: object) -> None:

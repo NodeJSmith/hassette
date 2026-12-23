@@ -18,7 +18,7 @@ from hassette.core.listener_miss_recorder import ListenerMissRecorder
 from hassette.core.pipeline_counters import PipelineCounter
 from hassette.event_handling import predicates as P
 from hassette.testing import create_state_change_event
-from tests.support.helpers import create_listener, make_task_bucket
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener, make_task_bucket
 from tests.support.mock_hassette import make_mock_hassette
 
 ENTITY_ID = "light.porch"
@@ -148,11 +148,11 @@ class TestFlushLoop:
         stop = asyncio.Event()
         loop = asyncio.create_task(recorder.run_flush_loop(stop))
 
-        await asyncio.wait_for(written.wait(), timeout=1)
+        await asyncio.wait_for(written.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert not loop.done()
         stop.set()
-        await asyncio.wait_for(loop, timeout=1)
+        await asyncio.wait_for(loop, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     async def test_a_crashed_flush_loop_is_reported_while_the_recorder_still_holds_it(
         self, hassette: MagicMock, monkeypatch: pytest.MonkeyPatch
@@ -185,7 +185,7 @@ class TestFlushLoop:
         recorder.record(registered(), "busy", event())
 
         stop.set()
-        await asyncio.wait_for(loop, timeout=1)
+        await asyncio.wait_for(loop, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert recorder.entries == {}
         hassette.database_service.submit.assert_awaited_once()
@@ -213,12 +213,12 @@ class TestFlushLoop:
         recorder.record(listener, "busy", event())
         stop = asyncio.Event()
         loop = asyncio.create_task(recorder.run_flush_loop(stop))
-        await asyncio.wait_for(writing.wait(), timeout=1)
+        await asyncio.wait_for(writing.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         recorder.record(listener, "throttled", event())
         stop.set()
         release.set()
-        await asyncio.wait_for(loop, timeout=1)
+        await asyncio.wait_for(loop, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert recorder.entries == {}
         assert submits == 2

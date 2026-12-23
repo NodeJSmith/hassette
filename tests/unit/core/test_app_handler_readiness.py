@@ -14,6 +14,7 @@ from hassette.core.app_handler import AppHandler
 from hassette.core.app_lifecycle_common import AppAdmissionMode
 from hassette.resources.lifecycle import mark_ready
 from hassette.testing import wait_for
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
 class TestAppHandlerReadiness:
@@ -45,7 +46,7 @@ class TestAppHandlerReadiness:
         app_handler.lifecycle.bootstrap_apps.assert_awaited_once_with(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
 
         app_handler.shutdown_event.set()
-        await asyncio.wait_for(serve_task, timeout=1.0)
+        await asyncio.wait_for(serve_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     async def test_ready_while_bootstrap_in_progress(self, app_handler: AppHandler) -> None:
         """AppHandler stays ready while bootstrap is still waiting on release."""
@@ -61,7 +62,7 @@ class TestAppHandlerReadiness:
 
         await app_handler.after_initialize()
         serve_task = asyncio.create_task(app_handler.serve())
-        await asyncio.wait_for(started.wait(), timeout=1.0)
+        await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert app_handler.is_ready(), "Should be ready while bootstrap is gated"
         assert app_handler.has_bootstrapped() is False
@@ -69,7 +70,7 @@ class TestAppHandlerReadiness:
         gate.set()
         await wait_for(app_handler.has_bootstrapped, desc="bootstrap completed")
         app_handler.shutdown_event.set()
-        await asyncio.wait_for(serve_task, timeout=1.0)
+        await asyncio.wait_for(serve_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     async def test_failed_bootstrap_is_reported_as_this_required_service_failing(
         self, app_handler: AppHandler, app_handler_mock_hassette: AsyncMock
@@ -110,7 +111,7 @@ class TestAppBootstrapCoordinator:
         coordinator = AppBootstrapCoordinator(app_handler_mock_hassette)
 
         await coordinator.on_initialize()
-        await asyncio.wait_for(entered.wait(), timeout=1.0)
+        await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert coordinator.is_ready()
         assert coordinator.is_released() is False
@@ -126,7 +127,7 @@ class TestAppBootstrapCoordinator:
 
         await coordinator.on_initialize()
 
-        released = await coordinator.wait_released(timeout=1.0)
+        released = await coordinator.wait_released(timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert released is True
         assert coordinator.is_released() is True

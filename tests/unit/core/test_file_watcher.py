@@ -7,6 +7,7 @@ import pytest
 
 from hassette.core.file_watcher import FileWatcherService
 from tests.support.factories import make_bypassed_service
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 
@@ -46,4 +47,4 @@ async def test_serve_blocks_on_shutdown_event_when_disabled(watcher: FileWatcher
     assert not task.done(), "serve() returned immediately instead of blocking on shutdown_event"
 
     watcher.shutdown_event.set()
-    await asyncio.wait_for(task, timeout=1)
+    await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
