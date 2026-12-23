@@ -67,6 +67,8 @@ The `async with` block handles the full app lifecycle: it calls `on_initialize()
 
 If your handler reads entity state during handling (e.g., checking whether a light is already on before toggling it), seed it first with `harness.set_state()` before simulating the event.
 
+If `on_initialize()` reads the state, seed it before the app starts: see [Arranging Before the App Starts](harness.md#arranging-before-the-app-starts).
+
 !!! warning "Seed silently, then simulate"
     `set_state()` and `simulate_state_change()` look alike but do different things:
 

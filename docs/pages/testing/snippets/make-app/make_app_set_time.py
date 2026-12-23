@@ -11,11 +11,11 @@ class PorchLight(App[AppConfig]):
 
 
 async def test_turns_on_the_light_after_8pm():
-    start = ZonedDateTime(2024, 6, 1, 22, 30, tz="America/Chicago")
+    start_time = ZonedDateTime(2024, 6, 1, 22, 30, tz="America/Chicago")
     async with make_app(
         PorchLight,
         {"instance_name": "porch"},
-        start=start,
+        start_time=start_time,
         timezone="America/Chicago",
     ) as app:
         await app.on_door_opened()
@@ -24,11 +24,11 @@ async def test_turns_on_the_light_after_8pm():
 
 
 async def test_leaves_the_light_off_before_8pm():
-    start = ZonedDateTime(2024, 6, 1, 14, 0, tz="America/Chicago")
+    start_time = ZonedDateTime(2024, 6, 1, 14, 0, tz="America/Chicago")
     async with make_app(
         PorchLight,
         {"instance_name": "porch"},
-        start=start,
+        start_time=start_time,
         timezone="America/Chicago",
     ) as app:
         await app.on_door_opened()

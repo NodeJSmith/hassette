@@ -10,8 +10,8 @@ domain from its argument: a domain string for `list`/`delete`, a typed params mo
 `create`/`update`. `create` and `update` return the domain-specific record type, `list`
 returns a list of them, and `delete` returns `None`.
 
-The record and params models import from `hassette.models.helpers`, and the exceptions
-on this page import from `hassette.exceptions`.
+The record and params models import from `hassette.models.helpers`, and the Hassette
+exceptions on this page import from `hassette.exceptions`. `ValidationError` is Pydantic's.
 
 ## Creating a Helper on Startup
 
@@ -209,15 +209,22 @@ when a handler runs on every motion event. Timer actions are typically one-off; 
 
 `AppTestHarness` exposes a `seed_helper(record)` method that pre-populates the harness's
 helper store. The harness derives the domain from the record's class, so no `domain`
-parameter is needed. The typed record is sufficient:
+parameter is needed. The typed record is sufficient. The tests are async, so pytest needs the
+setup in [Write Your First Test](../../testing/index.md#install):
 
 ```python
 --8<-- "pages/core-concepts/api/snippets/managing-helpers/testing_harness.py"
 ```
 
-The harness runs `on_initialize` before the test body starts. `seed_helper` adds to a store
-that already holds any helpers the app created. Seeding an id the app already created raises
-`ValueError`. Seed a different id, or call `harness.api_recorder.reset()` first.
+By default the harness runs `on_initialize` before the test body starts. `seed_helper` then adds
+to a store that already holds any helpers the app created. Seeding an id the app already created
+raises `ValueError`. A different id avoids the collision. So does calling
+`harness.api_recorder.reset()` before seeding, which also clears every other stored helper and
+all recorded calls.
+
+With `start_app=False`, helpers seeded before `await harness.start_app()` are in the store when
+`on_initialize` reads it (see
+[Arranging Before the App Starts](../../testing/harness.md#arranging-before-the-app-starts)).
 
 Seeded records are stored as deep copies. Later mutations to the record passed into
 `seed_helper` do not affect harness state.

@@ -36,7 +36,7 @@ async def test_run_in_unit_keywords_schedule_expected_delay(
     args: tuple[Any, ...], kwargs: dict[str, Any], expected_seconds: int
 ) -> None:
     """The delay components add up, and the job fires exactly when the total elapses."""
-    async with AppTestHarness(_RunInApp, config={"instance_name": "run_in_app"}, start=FROZEN) as harness:
+    async with AppTestHarness(_RunInApp, config={"instance_name": "run_in_app"}, start_time=FROZEN) as harness:
         job = harness.app.scheduler.run_in(harness.app.task, *args, name="unit_job", **kwargs)
 
         assert job.next_run == FROZEN.to_tz(SYSTEM_TZ).add(seconds=expected_seconds)

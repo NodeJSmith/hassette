@@ -9,7 +9,7 @@ async def test_set_time_variants():
     async with AppTestHarness(
         ReminderApp,
         config={"instance_name": "reminder_app"},
-        start=Instant.from_utc(2024, 6, 1, 8, 0, 0),
+        start_time=Instant.from_utc(2024, 6, 1, 8, 0, 0),
     ) as harness:
         # From a UTC instant (most portable)
         await harness.set_time(Instant.from_utc(2024, 6, 1, 8, 30, 0))

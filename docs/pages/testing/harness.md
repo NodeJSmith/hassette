@@ -55,6 +55,39 @@ The harness backs the app with a real [app store](../core-concepts/store/index.m
 
 Each value is written with the same `set` the app uses, under the app's default TTL, so it reads back as JSON, as it would in production. `harness.app.store` reads and writes the store during the test.
 
+## Arranging Before the App Starts
+
+Entering the `async with` block starts the app, so `on_initialize` has already run when the test body begins. With `start_app=False`, entering builds the app without starting it. The test arranges what startup code reads, then calls `start_app()`:
+
+```python
+--8<-- "pages/testing/snippets/testing_prestart.py"
+```
+
+`start_app()` runs `on_initialize` and waits for the handlers that startup triggers, as entering the block does by default. State seeded before the call reaches `on_initialize` and an `on_app_running` handler, through both `self.states` and `self.api`.
+
+These work before `start_app()`:
+
+- `set_state()`, `set_states()` and `seed_helper()`.
+- `advance_time()` and `set_time()`, to make a seeded state older than the app. See [Aging a State Before the App Starts](time-control.md#aging-a-state-before-the-app-starts).
+- `harness.app`, `bus`, `scheduler`, `states` and `api_recorder`.
+
+The `simulate_*` methods, `drain_task_bucket()` and `integration_entities` raise `RuntimeError` until the app has started, because the app has no handlers or declared entities yet. While `start_app()` is running, seeding and the clock are refused too, so a test can't send an event that `on_initialize` waits for. `harness.app.store` isn't open before the start either. The [`store=` argument](#seeding-the-app-store) seeds it.
+
+A harness starts its app once. A second `start_app()` raises `RuntimeError`, as does calling it on a harness that started the app on entry.
+
+!!! warning "A block that never starts the app fails"
+    A block that ends cleanly without `start_app()` raises `RuntimeError`, so a test that forgot the call can't pass without running the app. When a fixture yields an unstarted harness, a test that skips or fails before starting it also reports this error at teardown. To test an app that isn't started, use [`make_app`](make-app.md).
+
+### Stubbing an API Read
+
+`RecordingApi` raises `NotImplementedError` for reads it has no data for, such as `get_history()`. A mock assigned to that method on `harness.api_recorder` before the start answers `on_initialize`:
+
+```python
+--8<-- "pages/testing/snippets/testing_prestart_stub.py"
+```
+
+The mock replaces only that method. Other calls are recorded as usual. For a sync app, which reads through `self.api.sync`, assign a `MagicMock` to the method on `harness.api_recorder.sync` instead.
+
 ## Simulating Events
 
 Every `simulate_*` method sends an event through the bus and waits for all
@@ -119,7 +152,7 @@ State value resolution order: the explicit `state=` argument, the value cached
 in the state proxy, then `"unknown"` as a fallback. Seeding state first avoids
 the fallback.
 
-`on_state_change()` takes a `changed=` parameter that defaults to `True`: the
+`on_state_change()` takes a `changed=` parameter. Left unset, it acts as `True`: the
 handler fires only when the entity's state value changes, so an
 attribute-only update does not trigger it.
 [Subscription Methods](../core-concepts/bus/methods.md#on_state_changeentity_id)
@@ -191,7 +224,8 @@ All drain triggered handlers before returning, like the other `simulate_*`
 methods.
 
 The app under test also receives its own real status events, as in production.
-Its `RUNNING` event fires during startup, before the `async with` body runs.
+Its `RUNNING` event fires during startup, by default before the `async with` body runs. To
+seed what its handler reads, [start the app from the test](#arranging-before-the-app-starts).
 A later `simulate_app_running()` then runs the handler a second time.
 
 Its `STOPPING` event fires as the block exits. The app's shutdown doesn't wait
@@ -368,7 +402,7 @@ Handler, job and error-handler timeouts apply in tests as they do in production:
 - **A handler or job that exceeds its `timeout=`** is cancelled, and its error handler runs with a `TimeoutError`. Production doesn't treat a timeout as a failure, so the test doesn't fail. A sync handler's or job's thread can't be stopped, so its code keeps running. Assert on the work the handler should have done, or on what the error handler did.
 - **An error handler that exceeds `lifecycle.error_handler_timeout_seconds`** is cancelled and reported as the app's failure, so the test fails. The limit in a test is the default, 5 seconds: the harness doesn't read your `hassette.toml`.
 
-These timeouts run on real time. [`advance_time()`](time-control.md) moves the virtual clock and never triggers one. Give the handler under test a short `timeout=`, such as `0.05`, to reach the timeout quickly.
+These timeouts run on real time. [`advance_time()`](time-control.md) moves the virtual clock and never triggers one. To reach the timeout quickly, give the handler or job a short `timeout=`, such as `0.05`, where the app registers it. The `timeout=` on a `simulate_*` call limits the drain instead.
 
 ### Testing an expected failure
 
@@ -377,6 +411,8 @@ To test a failure path on purpose, wrap the whole `async with` block in `pytest.
 ```python
 --8<-- "pages/testing/snippets/testing_expected_failure.py"
 ```
+
+An exception that `start_app()` raises inside the block counts as handled, so the exit doesn't raise it again. See [Testing Startup Failures](#testing-startup-failures).
 
 ### Migrating from earlier versions
 
@@ -488,6 +524,14 @@ within one test.
 before the reset (e.g., `saved = harness.api_recorder.calls`) retains the
 original calls.
 
+### Calls made at shutdown
+
+`on_shutdown` runs as the block exits, and the harness is closed from then on. A recorder saved inside the block stays readable, so the test asserts after the block:
+
+```python
+--8<-- "pages/testing/snippets/testing_shutdown_calls.py"
+```
+
 ### Simulating an unknown outcome
 
 The recorder never times out, so to test how an app handles a command whose
@@ -541,6 +585,20 @@ from `simulate_*` methods and `drain_task_bucket()`.
 --8<-- "pages/testing/snippets/testing_startup_failure.py"
 ```
 
+A test that [starts the app itself](#arranging-before-the-app-starts) gets the
+exception from `start_app()` instead. `pytest.raises` then wraps only that call,
+and the test can check what the app did before it failed:
+
+```python
+--8<-- "pages/testing/snippets/testing_prestart_failure.py"
+```
+
+The block's exit doesn't raise a failure that `start_app()` already raised. Any
+other collected failure still raises. `harness.app_failures()` still lists every
+failure. After a failed start, `harness.app`, `bus`, `scheduler`, `states` and
+`api_recorder` still answer. Seeding, simulation and time control raise
+`RuntimeError`, because the app has stopped.
+
 A framework service that fails while the harness starts its components raises
 [`FatalError`][hassette.exceptions.FatalError] from harness entry. The message
 names the service. Your app's own failure raises as itself.
@@ -556,7 +614,7 @@ The harness starts, runs and stops an app with the same code Hassette runs in pr
 
 - **Home Assistant and time.** The app's API writes go to the `RecordingApi`, and its clock moves only when the test moves it.
 - **Startup limit.** `on_initialize()` gets `WAIT_FOR_READY_TIMEOUT_SECONDS` instead of `lifecycle.app_startup_timeout_seconds`, so a hung test fails quickly.
-- **Startup handlers.** Entry waits up to 2 seconds for the handlers that startup triggers, such as one for the app's own `RUNNING` event, so the first line of a test doesn't race them. A handler still running after that logs a warning, and the test continues. Later `simulate_*` calls and drains still wait for that handler, so they raise `DrainTimeout` if it never finishes.
+- **Startup handlers.** Entry or `start_app()` waits up to 2 seconds for the handlers that startup triggers, such as one for the app's own `RUNNING` event, so the next line of a test doesn't race them. A handler still running after that logs a warning, and the test continues. Later `simulate_*` calls and drains still wait for that handler, so they raise `DrainTimeout` if it never finishes.
 - **`pytest.fail()`.** A handler, job or error handler that calls `pytest.fail()` fails the test. Production has no handling for such an exception, since only test code raises one.
 - **Nothing is saved.** Execution records, listener and job rows, and declared entities stay out of the database. Rows left by an earlier run aren't cleaned up either.
 - **Log context.** During `on_initialize()` and in tasks it starts, lines from loggers other than the app's own, such as a library's, don't carry the app's key and instance name. Assert on app context only in lines from `self.logger`.
@@ -575,14 +633,21 @@ The harness starts, runs and stops an app with the same code Hassette runs in pr
 | `config` | `Mapping[str, Any]` | Config values validated against the app's [AppConfig][hassette.app.app_config.AppConfig]. Must set `instance_name`. |
 | `tmp_path` | `Path \| None` | Directory for Hassette data. Auto-created and cleaned up if omitted. |
 | `store` | `Mapping[str, Any] \| None` | Values written to the app's store before the app starts. See [Seeding the App Store](#seeding-the-app-store). |
-| `start` | `Instant \| ZonedDateTime \| None` | The virtual clock's starting time. Defaults to the current wall time, truncated to the second. See [Choosing the start time](time-control.md#choosing-the-start-time). |
+| `start_time` | `Instant \| ZonedDateTime \| None` | The virtual clock's starting time. Defaults to the current wall time, truncated to the second. See [Choosing the start time](time-control.md#choosing-the-start-time). |
 | `timezone` | `str \| None` | IANA zone the app runs in (`HassetteConfig.timezone`). Defaults to the system timezone. |
+| `start_app` | `bool` | Whether entering the block starts the app. Defaults to `True`. See [Arranging Before the App Starts](#arranging-before-the-app-starts). |
+
+### One Block per Harness
+
+A harness serves one `async with` block. Entering it a second time raises `RuntimeError`, whether the first block is open, has ended, or failed to start. Each test, or each phase of a test that restarts an app, builds a new harness.
+
+Every property and method raises `RuntimeError` before the block is entered and from the moment it begins to exit. `harness.app_failures()` is the exception: it stays readable after the block.
 
 ### Properties
 
 | Property | Type | Description |
 |---|---|---|
-| `harness.app` | `App` | Fully initialized app instance |
+| `harness.app` | `App` | The app instance. With `start_app=False`, `on_initialize` runs only at `start_app()` |
 | `harness.bus` | [Bus][hassette.bus.bus.Bus] | Test bus owned by the app |
 | `harness.scheduler` | [Scheduler][hassette.scheduler.scheduler.Scheduler] | Test scheduler owned by the app |
 | `harness.api_recorder` | `RecordingApi` | Records the app's API write calls |

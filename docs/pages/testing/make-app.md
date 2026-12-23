@@ -33,7 +33,7 @@ Because `app.api.turn_on` is a mock, `assert_awaited_once_with` checks the call 
 | `app.store` | The real store, on disk in a temp directory, open for the block |
 | `app.task_bucket` | Real: `spawn` and `run_in_thread` run their work |
 | `app.logger` | The app's real logger; check its output with pytest's `caplog` (see [Check Log Output](#check-log-output)) |
-| `app.now()` | A clock frozen at `start=` (default: when the block began), in `timezone=` (default: the system timezone); see [Set the Time](#set-the-time) |
+| `app.now()` | A clock frozen at `start_time=` (default: when the block began), in `timezone=` (default: the system timezone); see [Set the Time](#set-the-time) |
 
 The mocks are autospecced: each one has the real class's methods and signatures. A misspelled method raises `AttributeError`, and a call the real method would reject, such as `run_in` without `name=`, raises `TypeError`. Methods the app awaits are async mocks, so `await app.api.turn_on(...)` works and `assert_awaited_once_with` checks it. Registration methods such as `app.bus.on_state_change` and `app.scheduler.run_in` are plain calls, so check them with `assert_called_once_with`.
 
@@ -73,7 +73,7 @@ To replace a mock outright, assign your own: `app.bus = my_bus`. The app's metho
 
 ### Set the Time
 
-`start=` sets the time `app.now()` returns. It takes an `Instant` or a `ZonedDateTime` from [`whenever`](https://whenever.readthedocs.io/en/latest/), the date/time library installed with Hassette. `timezone=` sets the zone the app runs in and takes an IANA name such as `"America/Chicago"`.
+`start_time=` sets the time `app.now()` returns. It takes an `Instant` or a `ZonedDateTime` from [`whenever`](https://whenever.readthedocs.io/en/latest/), the date/time library installed with Hassette. `timezone=` sets the zone the app runs in and takes an IANA name such as `"America/Chicago"`.
 
 ```python
 --8<-- "pages/testing/snippets/make-app/make_app_set_time.py"
@@ -81,7 +81,7 @@ To replace a mock outright, assign your own: `app.bus = my_bus`. The app's metho
 
 At 22:30 the method turns the light on; at 14:00 it makes no call.
 
-Set `timezone=` whenever a test depends on local time, such as the `self.now().hour` check here. `app.now()` reports the time in that zone, not in the zone of the `start` value.
+Set `timezone=` whenever a test depends on local time, such as the `self.now().hour` check here. `app.now()` reports the time in that zone, not in the zone of the `start_time` value.
 
 The clock stays frozen for the whole block. To test time passing, use `AppTestHarness` and [Time Control](time-control.md).
 
