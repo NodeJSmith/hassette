@@ -202,17 +202,17 @@ async def test_start_before_the_shutdown_coordinator_runs_restarts_after_shutdow
     await resource.shutdown()
 
 
+class UnsafeBodyResource(ConcreteResource):
+    async def _shutdown_body(self) -> ShutdownOutcome:
+        return incomplete_outcome("work left running")
+
+
 async def test_start_before_the_shutdown_coordinator_runs_is_refused_after_unsafe_shutdown(
     monkeypatch: pytest.MonkeyPatch,
 ):
     """The same start() is refused, not silently dropped, when the outcome isn't restart-safe."""
-    resource = ConcreteResource(hassette=make_mock_hassette(sealed=False))
+    resource = UnsafeBodyResource(hassette=make_mock_hassette(sealed=False))
     await resource.initialize()
-
-    async def unsafe_shutdown_body() -> ShutdownOutcome:
-        return incomplete_outcome("work left running")
-
-    monkeypatch.setattr(resource, "_shutdown_body", unsafe_shutdown_body)
 
     async with shutdown_held_before_coordinator(resource.shutdown(), monkeypatch) as shutdown_call:
         joiner = start(resource)
