@@ -111,10 +111,9 @@ itself — not through `self.bus.*` in an app — to run its own services.
 
 An explicit `mode=` always overrides the tier default.
 
-Framework-internal listeners, such as those of the runtime query service, the
-scheduler service and the app handler, default to concurrent dispatch. The tier
-split mirrors Home Assistant, where automation modes apply to user automations
-only.
+The runtime query service and the scheduler service, for example, register
+listeners that default to `parallel`. The tier split mirrors Home Assistant,
+where automation modes apply to user automations only.
 
 ??? note "Migrating from pre-1.0 concurrent behavior"
     Before execution modes were introduced, all handlers ran concurrently. An
@@ -139,7 +138,8 @@ process restarts.
 
 For app listeners, Hassette also stores hourly counts of the same drops in the
 telemetry database. They are recorded as `busy` (suppressed) and `queue_full`
-(dropped) [near-misses](../database-telemetry.md#what-is-collected).
+(dropped) [near-misses](../database-telemetry.md#what-is-collected): events that
+reached the listener but didn't run its handler.
 `hassette listener <id> --misses` lists them.
 
 A non-zero suppressed count on a `single` handler indicates re-fires are
@@ -215,12 +215,13 @@ the dispatch path before the mode guard runs — a concurrent re-fire hits the
 once-check and returns immediately, never reaching the mode logic. No mode runs
 the handler a second time.
 
-`mode` still applies to the single invocation. In every mode except `parallel`,
-a stalled run logs the [stall WARNING](#stall-detection), and cancelling the
-subscription cancels a run in progress.
+A re-fire during the run does remove the listener. In every mode except
+`parallel`, that removal cancels the run. `mode="parallel"` lets the run finish.
+With `duration`, the removal waits until a later hold completes.
 
-A re-fire also removes the listener, which cancels a run still in progress in
-those same modes. `mode="parallel"` lets the run finish.
+`mode` affects the single run in two other ways. In every mode except
+`parallel`, a stalled run logs the [stall WARNING](#stall-detection). Cancelling
+the subscription also cancels the run in those modes.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/execution_modes.py:once_mode"
@@ -237,8 +238,9 @@ the hold elapses and the handler is called — not when the trigger first arrive
 ```
 
 A second motion event arriving while the first hold timer is running resets
-the timer. A listener has one hold timer. If the handler from an earlier hold is
-still running when a later hold completes, `single` drops the second dispatch.
+the timer. A listener runs one hold timer at a time. If the handler from an
+earlier hold is still running when a later hold completes, `single` drops the
+later dispatch.
 
 ## See Also
 

@@ -128,6 +128,7 @@ class StartupApp(App[AppConfig]):
     async def on_initialize(self):
         # once=True fires at most once. The once-guard short-circuits before
         # the mode guard runs, so a re-fire never starts a second run.
+        # It does cancel a run still in progress, except in parallel mode.
         self.bus.on_state_change(
             "binary_sensor.front_door",
             changed_to="on",
