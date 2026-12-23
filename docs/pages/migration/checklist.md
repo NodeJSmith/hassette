@@ -2,7 +2,7 @@
 
 Use this checklist when migrating each app from AppDaemon to Hassette. Work through one app at a time. Verify it works before moving to the next.
 
-The [Migration Guide overview](index.md) covers pre-migration setup (installing Hassette, reviewing the mental model). This checklist picks up from there.
+[Migrating from AppDaemon](index.md) covers pre-migration setup (installing Hassette, reviewing the mental model). This checklist picks up from there.
 
 ## Before You Start
 
