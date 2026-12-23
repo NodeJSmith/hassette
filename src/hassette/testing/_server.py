@@ -1,10 +1,8 @@
 from collections import defaultdict, deque
-from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
 from aiohttp import web
-from whenever import PlainDateTime
 
 from hassette.utils.request_utils import json_dump
 
@@ -49,21 +47,6 @@ class SimpleTestServer:
         key = Key(method.upper(), path, query or "")
         for _ in range(repeat):
             self._expectations[key].append(Expected(status=status, json=json))
-
-    @staticmethod
-    def make_history_path(
-        entity_ids: Iterable[str],
-        start: PlainDateTime,
-        end: PlainDateTime,
-        *,
-        minimal: bool = False,
-    ) -> tuple[str, str]:
-        ids = ",".join(entity_ids)
-        path = f"/api/history/period/{start.format_iso()}"
-        qs = f"filter_entity_id={ids}&end_time={end.format_iso()}"
-        if minimal:
-            qs += "&minimal_response=true"
-        return path, qs
 
     async def handle_request(self, request: web.Request) -> web.StreamResponse:
         key = Key(request.method, request.path, request.query_string or "")
