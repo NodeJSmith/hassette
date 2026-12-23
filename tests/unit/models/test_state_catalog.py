@@ -97,7 +97,7 @@ class TestCatalogReads:
         assert dict(iter_catalog()) == snapshot_catalog()
 
     def test_state_registry_reads_match_catalog(self) -> None:
-        """Every StateRegistry read method reflects the catalog, including a class registered later."""
+        """Every StateRegistry read method reflects the catalog, including a class registered at runtime."""
 
         class ReadMethodsState(BaseState):
             domain: Literal["test_read_methods"]  # pyright: ignore[reportIncompatibleVariableOverride]
