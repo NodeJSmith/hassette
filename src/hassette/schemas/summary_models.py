@@ -8,8 +8,8 @@ from pydantic import BaseModel, ConfigDict
 class AppHealthAggregates(BaseModel):
     """Handler and job execution aggregates for one app over a time window.
 
-    The single input to app-health computation, for both scopes: one app instance
-    (``get_app_health_aggregates()``) and all instances of an app (``get_all_app_summaries()``).
+    The single input to app-health computation: for one app or one of its instances
+    (``get_app_health_aggregates()``), and for every app at once (``get_all_app_summaries()``).
     Counts include executions of handlers and jobs removed since they ran. An average is
     ``None`` when nothing of its kind ran; the job average excludes skipped executions, so it is
     also ``None`` when every job run in the window was skipped.

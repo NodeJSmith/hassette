@@ -129,9 +129,9 @@ async def test_app_wide_health_counts_a_renamed_instances_old_name(
     await insert_execution(db_svc, new_job, session_id, execution_start_ts=since + 30.0)
 
     app_wide = await query_service.get_app_health_aggregates("test_app", None, since=since)
-    renamed = await query_service.get_app_health_aggregates("test_app", "bedroom", since=since)
+    new_name_only = await query_service.get_app_health_aggregates("test_app", "bedroom", since=since)
 
     assert (app_wide.total_invocations, app_wide.handler_errors) == (2, 1)
     assert (app_wide.total_executions, app_wide.job_errors) == (2, 1)
-    assert (renamed.total_invocations, renamed.handler_errors) == (1, 0)
-    assert (renamed.total_executions, renamed.job_errors) == (1, 0)
+    assert (new_name_only.total_invocations, new_name_only.handler_errors) == (1, 0)
+    assert (new_name_only.total_executions, new_name_only.job_errors) == (1, 0)

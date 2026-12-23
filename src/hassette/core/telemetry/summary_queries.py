@@ -68,8 +68,8 @@ class SummaryQueriesMixin:
 
         Uses a single query against ``executions``. Executions of handlers and jobs removed
         since they ran still count: health over a window reflects what ran in it. With no
-        ``instance_name``, that includes runs under names since renamed or removed, until
-        retention deletes them. With one, only runs stored under that name count.
+        ``instance_name``, that includes runs under names since renamed or removed, for as
+        long as their rows are stored. With one, only runs stored under that name count.
 
         Args:
             app_key: The app key to filter by.
