@@ -227,3 +227,7 @@ A probe showed this fails: the harness also collected the failure, and raises it
 - `docs/pages/operating/upgrading.md` gained an `AppTestHarness` entry: single use and closed-raises change released behavior.
 - A `pytest.fail()` collected while arranging is raised in preference to the missing start, which becomes its note: D3 attaches failures "as `finish` does", and `finish` already prefers a failure that isn't an `Exception`.
 - Cancelling `start_app()` only stops the wait; `on_initialize` keeps running until the block's exit cancels it, as in production. Documented on the method rather than guarded.
+
+## Addendum
+
+- **2026-12-22:** An app that never started is closed with its own `shutdown()`, its shutdown hooks skipped, as production does after a failed start. This replaces cancelling only the app's own task bucket (see "Assumed"), which left tasks in its children's buckets running, such as a job fired before the start by an advance the test abandoned.

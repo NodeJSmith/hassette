@@ -39,6 +39,7 @@ from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle_common import ActionOutcomes
 from hassette.core.failure_report import describe_exception
 from hassette.resources.base import Resource
+from hassette.resources.lifecycle import skip_own_shutdown_hooks
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
@@ -398,9 +399,10 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     async def _finish_without_start(self, scope: "AppTestScope", exc: BaseException | None) -> None:
         """Tear down an app that never started, passing the scope the missing start as a failure to raise."""
         assert self._app is not None
-        # The root doesn't own an unstarted app, so its shutdown would leave the app's tasks running. Only for an
-        # unstarted app: a started one's tasks must live until its own shutdown stops them, after on_shutdown.
-        scope.exit_stack.push_async_callback(self._app.task_bucket.cancel_all)
+        # The root doesn't own an unstarted app, so its shutdown would leave the tasks of the app and its children
+        # running. The app's own shutdown stops them, without its shutdown hooks: on_initialize never ran.
+        skip_own_shutdown_hooks(self._app)
+        scope.exit_stack.push_async_callback(self._app.shutdown)
         missing_start = RuntimeError(
             f"The block ended without starting {type(self._app).__name__}, so this test never ran it. "
             "Call 'await harness.start_app()', or use make_app to test an app that isn't started."

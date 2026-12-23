@@ -251,20 +251,24 @@ async def test_a_cancelled_start_leaves_the_harness_failed_and_cleans_up() -> No
     assert app.status is ResourceStatus.STOPPED
 
 
-async def test_a_start_that_outlives_the_block_does_not_reopen_the_harness() -> None:
-    # Held after on_initialize: the exit cancels a start still in on_initialize, so that one never finishes late.
-    async with unstarted(IdleApp) as harness:
-        in_startup_wait, release = asyncio.Event(), asyncio.Event()
+async def test_a_start_still_running_at_exit_does_not_reopen_the_harness() -> None:
+    # Held in a startup handler, not in on_initialize, where the exit would cancel the start itself. Here it cancels
+    # only the handler, so the start finishes normally, on a harness that is already closed.
+    handler_entered = asyncio.Event()
 
-        async def held_wait(_harness: object) -> None:
-            in_startup_wait.set()
-            await release.wait()
+    class HeldStartupHandlerApp(App[AppConfig]):
+        async def on_initialize(self) -> None:
+            self.bus.on_app_running(handler=self.on_running, name="running")
 
-        harness._wait_for_startup_handlers = held_wait  # pyright: ignore[reportAttributeAccessIssue]
+        async def on_running(self) -> None:
+            handler_entered.set()
+            await asyncio.Event().wait()
+
+    async with unstarted(HeldStartupHandlerApp) as harness:
         start = asyncio.create_task(harness.start_app())
-        await in_startup_wait.wait()
+        await handler_entered.wait()
+        assert not start.done()
 
-    release.set()
     await start
     with pytest.raises(RuntimeError, match="closed"):
         _ = harness.app
@@ -315,8 +319,37 @@ async def test_an_unstarted_apps_tasks_are_cancelled_at_exit() -> None:
     assert task.cancelled()
 
 
+async def test_an_unstarted_apps_children_are_stopped_at_exit_without_its_shutdown_hook() -> None:
+    """A job the test fired before the start runs in the scheduler's bucket, not the app's."""
+    job_task: asyncio.Task[None] | None = None
+    job_started = asyncio.Event()
+    shutdown_hook_calls: list[str] = []
+
+    class RecordsShutdownApp(App[AppConfig]):
+        async def on_shutdown(self) -> None:
+            shutdown_hook_calls.append("on_shutdown")
+
+    async def never_returns() -> None:
+        nonlocal job_task
+        job_task = asyncio.current_task()
+        job_started.set()
+        await asyncio.Event().wait()
+
+    with pytest.raises(RuntimeError, match="without starting"):  # noqa: PT012
+        async with unstarted(RecordsShutdownApp) as harness:
+            harness.scheduler.run_in(never_returns, 5, name="never_returns")
+            # advance_time waits for the job it fires, so only an abandoned advance leaves one running.
+            advance = asyncio.create_task(harness.advance_time(seconds=5))
+            await job_started.wait()
+            advance.cancel()
+
+    assert job_task is not None
+    assert job_task.done()
+    assert shutdown_hook_calls == []
+
+
 async def test_a_started_apps_tasks_are_still_running_in_on_shutdown() -> None:
-    """The cancellation above is only for an app that never started."""
+    """A started app's tasks live until its own shutdown. Only a never-started app skips that hook."""
     running_at_shutdown: list[bool] = []
 
     class LongTaskApp(App[AppConfig]):
