@@ -156,7 +156,7 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
             if model is AppsConfig:
                 if isinstance(value, str) and is_json_object(value):  # HASSETTE__APPS__MY_APP='{...}'
                     value = json.loads(value)
-                if is_app_entry(key, value):  # [hassette.apps.my_app]
+                if is_app_entry(key, value):  # [hassette.apps.my_app]; a bool return does not narrow, hence the cast
                     out[key] = anchor_paths(AppManifest, cast("dict[str, Any]", value), base)
             continue
         if is_path_annotation(info.annotation):

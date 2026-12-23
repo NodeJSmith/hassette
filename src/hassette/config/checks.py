@@ -283,8 +283,8 @@ def suggest_toml_name(model: type[BaseModel], dotted: str) -> str | None:
     for index, parent in enumerate(parents):
         if model is AppsConfig and is_app_key(parent):
             # `parent` is an app key, and unknown_toml_keys only reports that app's own keys, one level below it
-            is_app_key_leaf = index == len(parents) - 1
-            suggestion = suggest_app_key(leaf) if is_app_key_leaf else None
+            leaf_in_app_table = index == len(parents) - 1
+            suggestion = suggest_app_key(leaf) if leaf_in_app_table else None
             return ".".join([*parents, suggestion]) if suggestion else None
         model = model_annotation(model.model_fields[parent].annotation) or model
     matches = difflib.get_close_matches(leaf, sorted(model.model_fields), n=1)
