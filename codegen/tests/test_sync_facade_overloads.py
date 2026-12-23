@@ -52,10 +52,8 @@ def facade_methods(tmp_path: Path) -> list[ast.FunctionDef]:
 
 def test_overload_stubs_are_emitted_desynced_before_their_implementation(facade_methods: list[ast.FunctionDef]) -> None:
     """Each stub becomes a sync ``@overload def`` returning the awaited type, directly before its wrapper."""
-    signatures = [
-        ast.unparse(node).splitlines()[:2] if node.decorator_list else ast.unparse(node).splitlines()[:1]
-        for node in facade_methods
-    ]
+    # Unparsed source starts with one line per decorator, then the ``def`` line.
+    signatures = [ast.unparse(node).splitlines()[: len(node.decorator_list) + 1] for node in facade_methods]
 
     assert signatures == [
         ["@overload", "def fetch(self, kind: Literal['a']) -> ARecord:"],

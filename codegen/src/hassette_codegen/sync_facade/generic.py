@@ -439,6 +439,7 @@ def gen_wrapper(
     doc_block = format_doc_block(func, _WAIT_FOR_SYNC_TIMEOUT_WARNING if name == _WAIT_FOR_METHOD_NAME else None)
 
     stubs = "".join(gen_overload_stub(stub) for stub in overloads)
+    # The implementation's broad parameter types match none of the wrapped method's overloads.
     suppress = "  # pyright: ignore[reportCallIssue, reportArgumentType]" if overloads else ""
     if name == _WAIT_FOR_METHOD_NAME:
         # Every other generated wrapper omits `timeout_seconds` and gets `run_sync`'s
@@ -451,13 +452,9 @@ def gen_wrapper(
             f"            timeout_seconds=None,\n"
             f"        )"
         )
-        body = f"{stubs}    def {name}({sig}){returns}:{doc_block}        return {run_sync_call}{suppress}\n"
-        return body
-    body = (
-        f"{stubs}    def {name}({sig}){returns}:{doc_block}"
-        f"        return self.task_bucket.run_sync(self.{wrapped_attr}.{name}({call})){suppress}\n"
-    )
-    return body
+    else:
+        run_sync_call = f"self.task_bucket.run_sync(self.{wrapped_attr}.{name}({call}))"
+    return f"{stubs}    def {name}({sig}){returns}:{doc_block}        return {run_sync_call}{suppress}\n"
 
 
 def gen_loop_call(func: ast.FunctionDef, wrapped_attr: str) -> str:
@@ -522,8 +519,8 @@ def _generate_facade(
     ``self.<wrapped_attr>.<method>(...)`` via ``task_bucket.run_sync``, preceded by the method's
     ``@overload`` stubs, if any. ``header`` and ``class_header`` are the hand-maintained module
     imports and class definition; the method wrappers are appended verbatim. If a method introduces
-    a type the header does not import, the generated module fails to import — surfacing the missing import via
-    the drift gate, exactly as the ``ApiSyncFacade`` header is maintained today.
+    a type the header does not import, pyright and importing the generated module both fail; the ``--check``
+    drift gate only compares text, so it does not catch this.
 
     A public sync method whose return annotation names one of ``loop_returns`` (a registration method, such as
     one returning ``Subscription``) is run on the loop through ``task_bucket.run_callback_sync``; every other
