@@ -51,6 +51,9 @@ SCAN_DIRS = ["tests"]
 # Maps a shared factory's name to the module it lives in. Adding a new shared
 # factory to tests/support means adding one line here.
 SHARED_FACTORIES = {
+    "make_mock_hassette": "tests.support.mock_hassette",
+    "make_listener_registration": "tests.support.factories",
+    "make_job_registration": "tests.support.factories",
     "make_scheduled_job": "tests.support.factories",
     "make_mock_executor": "tests.support.factories",
     "make_mock_invoking_executor": "tests.support.factories",
@@ -68,6 +71,7 @@ SHARED_FACTORIES = {
     "make_closing_task_bucket": "tests.support.task_buckets",
     "make_bus_service_with_mock_executor": "tests.support.factories",
     "make_bypassed_service": "tests.support.factories",
+    "make_query_service": "tests.support.factories",
     "make_scheduler_service_with_mock_executor": "tests.support.factories",
     "make_execution_record": "tests.support.factories",
     "make_bare_app": "tests.support.factories",

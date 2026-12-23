@@ -1,10 +1,12 @@
 """Unit tests for WebUiWatcherService."""
 
+from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from watchfiles import Change
 
 from hassette.core.web_ui_watcher import _WATCH_DIRS, _WEB_DIR, WebUiWatcherService, _change_kind
 from tests.support.factories import make_bypassed_service
@@ -84,3 +86,41 @@ async def test_serve_returns_early_when_no_watch_dirs(watcher: WebUiWatcherServi
         await watcher.serve()
     cast("MagicMock", watcher.logger).warning.assert_called_once()
     cast("MagicMock", watcher.hassette.runtime_query_service).put_to_clients.assert_not_called()
+
+
+async def serve_one_batch(watcher: WebUiWatcherService, *relative_paths: str) -> list[dict[str, Any]]:
+    """Run ``serve()`` with hot reload on over one batch of files changed under the web package.
+
+    Returns the messages broadcast to clients.
+    """
+
+    async def fake_awatch(*_args: object, **_kwargs: object) -> AsyncIterator[set[tuple[Change, str]]]:
+        yield {(Change.modified, str(_WEB_DIR / path)) for path in relative_paths}
+
+    watcher.hassette.config.web_api.ui_hot_reload = True
+    with patch("hassette.core.web_ui_watcher.awatch", side_effect=fake_awatch):
+        await watcher.serve()
+    put_to_clients = cast("MagicMock", watcher.hassette.runtime_query_service).put_to_clients
+    return [call.args[0] for call in put_to_clients.call_args_list]
+
+
+@pytest.mark.parametrize(
+    ("path", "kind"),
+    [
+        ("static/css/style.css", "css"),
+        ("static/js/app.js", "js"),
+        ("templates/pages/dashboard.html", "template"),
+    ],
+)
+async def test_file_change_broadcasts_dev_reload(watcher: WebUiWatcherService, path: str, kind: str) -> None:
+    messages = await serve_one_batch(watcher, path)
+
+    assert watcher.is_ready()
+    assert messages == [{"type": "dev_reload", "data": {"path": path, "kind": kind}}]
+
+
+async def test_each_file_in_a_batch_is_broadcast(watcher: WebUiWatcherService) -> None:
+    messages = await serve_one_batch(watcher, "static/css/style.css", "static/js/app.js")
+
+    assert len(messages) == 2
+    assert {message["data"]["kind"] for message in messages} == {"css", "js"}

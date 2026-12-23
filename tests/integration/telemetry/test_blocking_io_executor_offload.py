@@ -59,6 +59,20 @@ from tests.support.registration_rows import drain_db_writes
 from .helpers import DbFixture, fetch_blocking_events, open_db_with_session, running_command_executor
 
 
+async def sleep_off_loop_thread(pool: ThreadPoolExecutor, duration: float, *, loop_thread_id: int) -> None:
+    """Run ``time.sleep(duration)`` on ``pool`` and assert it really ran off the loop thread.
+
+    Without that check, a "zero detections" assertion could pass for the wrong reason.
+    """
+
+    def blocking_sleep() -> int:
+        time.sleep(duration)
+        return threading.get_ident()
+
+    worker_thread_id = await asyncio.get_running_loop().run_in_executor(pool, blocking_sleep)
+    assert worker_thread_id != loop_thread_id, "the sleep must run on a worker thread, not the loop thread"
+
+
 def _make_ignore_hassette(premigrated_db_path: Path) -> MagicMock:
     """Build an unsealed MagicMock hassette wired so the real resolver returns IGNORE.
 
@@ -175,22 +189,8 @@ class TestExecutorOffloadProducesNoBlocking:
                 warnings.simplefilter("always", HassetteBlockingIOWarning)
 
                 # Dispatch a blocking sleep onto a WORKER thread (mimics make_async_adapter).
-                # Capture the worker's thread id to PROVE the sleep ran off the loop thread —
-                # otherwise "zero detections" could pass for the wrong reason.
-                loop = asyncio.get_running_loop()
-                worker_tids: list[int] = []
-
-                def _sleep_on_worker(duration: float) -> None:
-                    worker_tids.append(threading.get_ident())
-                    time.sleep(duration)
-
                 with ThreadPoolExecutor(max_workers=1) as pool:
-                    await loop.run_in_executor(pool, _sleep_on_worker, 0.05)
-
-                assert worker_tids, "worker callable did not run"
-                assert worker_tids[0] != loop_thread_id, (
-                    "sleep must have run on a worker thread, not the loop thread — test would be vacuous otherwise"
-                )
+                    await sleep_off_loop_thread(pool, 0.05, loop_thread_id=loop_thread_id)
 
                 # Drain so any (unexpected) record_blocking_event tasks would have persisted.
                 await drain_db_writes(db_svc)
@@ -258,14 +258,6 @@ class TestExecutorOffloadProducesNoBlocking:
                 with warnings.catch_warnings(record=True) as caught_warnings:
                     warnings.simplefilter("always", HassetteBlockingIOWarning)
 
-                    # Sleep on a WORKER thread — the loop is free the whole time. Capture the
-                    # worker thread id to prove it ran off the loop thread.
-                    worker_tids: list[int] = []
-
-                    def _sleep_on_worker(duration: float) -> None:
-                        worker_tids.append(threading.get_ident())
-                        time.sleep(duration)
-
                     # Bind a live execution while the worker sleeps. The watchdog only attributes and
                     # persists a stall when a marker is live; without one a wrongly-detected stall
                     # would be skipped and the zero-rows assertion could pass vacuously. With it
@@ -275,12 +267,8 @@ class TestExecutorOffloadProducesNoBlocking:
                         ExecutionContext(app_key="sync_handler_app", instance_name=None)
                     )
                     try:
-                        await loop.run_in_executor(pool, _sleep_on_worker, 0.2)
-
-                        assert worker_tids, "worker callable did not run"
-                        assert worker_tids[0] != loop_thread_id, (
-                            "sleep must have run on a worker thread, not the loop thread"
-                        )
+                        # The loop is free the whole time the worker sleeps.
+                        await sleep_off_loop_thread(pool, 0.2, loop_thread_id=loop_thread_id)
 
                         # Give the watchdog multiple poll cycles to notice if it wrongly flags.
                         await asyncio.sleep(0.3)

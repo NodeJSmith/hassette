@@ -21,6 +21,7 @@ from hassette.exceptions import ConfigError
 from hassette.schemas.log_models import LogRecord
 from hassette.testing.config import LATEST_MIGRATION_VERSION
 from hassette.utils.aiosqlite_utils import connect_daemon
+from tests.support.factories import make_query_service
 from tests.support.log_factories import make_log_record_dict
 from tests.support.sql import count_rows
 
@@ -55,15 +56,18 @@ def db_service(db: aiosqlite.Connection) -> DatabaseService:
     return svc
 
 
-@pytest.fixture
-def service(db: aiosqlite.Connection) -> TelemetryQueryService:
-    """Minimal TelemetryQueryService wired to the in-memory test DB."""
+def query_service_over(db: aiosqlite.Connection) -> TelemetryQueryService:
+    """A TelemetryQueryService that reads from ``db``."""
     hassette = MagicMock()
     hassette.database_service.read_db = db
     hassette.config.database.read_timeout_seconds = 10
-    svc = TelemetryQueryService.__new__(TelemetryQueryService)
-    svc.hassette = hassette
-    return svc
+    return make_query_service(hassette)
+
+
+@pytest.fixture
+def service(db: aiosqlite.Connection) -> TelemetryQueryService:
+    """Minimal TelemetryQueryService wired to the in-memory test DB."""
+    return query_service_over(db)
 
 
 def open_migrated_db(db_path: str) -> sqlite3.Connection:
@@ -191,12 +195,7 @@ class TestRestartPersistence:
 
         async with aiosqlite.connect(db_path) as db2:
             db2.row_factory = aiosqlite.Row
-            hassette = MagicMock()
-            hassette.database_service.read_db = db2
-            hassette.config.database.read_timeout_seconds = 10
-            svc = TelemetryQueryService.__new__(TelemetryQueryService)
-            svc.hassette = hassette
-            result = await svc.get_log_records()
+            result = await query_service_over(db2).get_log_records()
             assert len(result) == 5
             messages = {r["message"] for r in result}
             for i in range(5):

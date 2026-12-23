@@ -28,7 +28,8 @@ from hassette.task_bucket import install_loop_hooks
 from hassette.task_bucket.task_bucket import make_exception_handler
 from hassette.testing import wait_for
 from hassette.types.enums import ResourceRole
-from tests.unit.resources.conftest import ConcreteResource, build_hassette
+from tests.support.mock_hassette import make_mock_hassette
+from tests.unit.resources.conftest import ConcreteResource
 
 from .conftest import ShutdownCounter, SimpleService
 
@@ -38,7 +39,7 @@ Report = tuple[Resource, BaseException]
 @pytest.fixture
 async def hassette() -> AsyncMock:
     """Built inside the running loop, so cross-thread ``start()`` can re-dispatch onto it."""
-    return build_hassette()
+    return make_mock_hassette(sealed=False)
 
 
 @pytest.fixture

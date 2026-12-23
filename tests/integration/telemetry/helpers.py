@@ -166,6 +166,28 @@ async def insert_invocation(
     return await commit_returning_id(db_svc, cursor)
 
 
+async def insert_failure(
+    db_svc: DatabaseService,
+    listener_id: int,
+    session_id: int,
+    at: float,
+    error_type: str,
+    error_message: str,
+    source_tier: str = "app",
+) -> None:
+    """Insert a failed handler run that started at ``at``."""
+    await insert_invocation(
+        db_svc,
+        listener_id,
+        session_id,
+        status="error",
+        execution_start_ts=at,
+        error_type=error_type,
+        error_message=error_message,
+        source_tier=source_tier,
+    )
+
+
 async def set_listener_removed_at(db_svc: DatabaseService, listener_id: int, removed_at: float) -> None:
     """Stamp ``removed_at`` on a listener row, as when its app unregisters it."""
     await db_svc.db.execute("UPDATE listeners SET removed_at = ? WHERE id = ?", (removed_at, listener_id))

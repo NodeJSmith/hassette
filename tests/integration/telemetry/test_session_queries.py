@@ -3,7 +3,6 @@
 Covers check_health() and read-timeout behavior of execute().
 """
 
-import asyncio
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -15,6 +14,7 @@ import pytest
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.utils.aiosqlite_utils import connect_daemon
+from tests.support.factories import make_query_service
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
@@ -76,11 +76,7 @@ class TestReadTimeout:
     def short_timeout_query_service(
         self, short_timeout_hassette: MagicMock, short_timeout_db: DbFixture
     ) -> TelemetryQueryService:
-        service = TelemetryQueryService.__new__(TelemetryQueryService)
-        service.hassette = short_timeout_hassette
-        service.logger = MagicMock()
-        service._snapshot_lock = asyncio.Lock()
-        return service
+        return make_query_service(short_timeout_hassette)
 
     async def test_execute_raises_timeout_error(
         self, short_timeout_query_service: TelemetryQueryService, short_timeout_db: DbFixture

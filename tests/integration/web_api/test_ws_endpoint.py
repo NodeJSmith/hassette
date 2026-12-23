@@ -511,6 +511,13 @@ async def live_trusted_peer_server(auth_hassette: MagicMock) -> AsyncIterator[st
         yield url
 
 
+async def assert_connects(url: str, headers: dict[str, str] | None = None) -> None:
+    """Open a WebSocket to ``url`` and assert the server's first message is ``connected``."""
+    async with websockets.connect(url, additional_headers=headers, open_timeout=5) as ws:
+        msg = await asyncio.wait_for(ws.recv(), timeout=5)
+        assert json.loads(msg)["type"] == "connected"
+
+
 class TestWebSocketAuthorization:
     """Pre-accept auth check against the real uvicorn `websockets-sansio` backend.
 
@@ -555,14 +562,7 @@ class TestWebSocketAuthorization:
 
     async def test_valid_session_cookie_is_accepted(self, live_auth_server: str) -> None:
         cookie_value = mint_session_cookie(WEB_API_TEST_TOKEN)
-        async with websockets.connect(
-            live_auth_server,
-            additional_headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_value}"},
-            open_timeout=5,
-        ) as ws:
-            msg = await asyncio.wait_for(ws.recv(), timeout=5)
-            data = json.loads(msg)
-            assert data["type"] == "connected"
+        await assert_connects(live_auth_server, {"Cookie": f"{SESSION_COOKIE_NAME}={cookie_value}"})
 
     async def test_valid_bearer_header_is_accepted(self, live_auth_server: str) -> None:
         """Non-browser clients (CLI, scripts) authenticate via `Authorization: Bearer <token>`,
@@ -570,14 +570,7 @@ class TestWebSocketAuthorization:
         time -- new test coverage, no existing precedent for a non-browser WS auth test in this
         repo (design.md Test Strategy).
         """
-        async with websockets.connect(
-            live_auth_server,
-            additional_headers={"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"},
-            open_timeout=5,
-        ) as ws:
-            msg = await asyncio.wait_for(ws.recv(), timeout=5)
-            data = json.loads(msg)
-            assert data["type"] == "connected"
+        await assert_connects(live_auth_server, {"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"})
 
 
 class TestWebSocketTrustedPeerPrecedence:
@@ -595,18 +588,10 @@ class TestWebSocketTrustedPeerPrecedence:
 
     async def test_no_authorization_header_from_trusted_peer_is_accepted(self, live_trusted_peer_server: str) -> None:
         """Peer trust still admits a caller presenting nothing -- the browser-behind-a-proxy path."""
-        async with websockets.connect(live_trusted_peer_server, open_timeout=5) as ws:
-            msg = await asyncio.wait_for(ws.recv(), timeout=5)
-            assert json.loads(msg)["type"] == "connected"
+        await assert_connects(live_trusted_peer_server)
 
     async def test_correct_bearer_token_from_trusted_peer_is_accepted(self, live_trusted_peer_server: str) -> None:
-        async with websockets.connect(
-            live_trusted_peer_server,
-            additional_headers={"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"},
-            open_timeout=5,
-        ) as ws:
-            msg = await asyncio.wait_for(ws.recv(), timeout=5)
-            assert json.loads(msg)["type"] == "connected"
+        await assert_connects(live_trusted_peer_server, {"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"})
 
     @pytest.mark.parametrize(
         "header_value",

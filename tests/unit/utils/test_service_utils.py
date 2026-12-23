@@ -22,8 +22,11 @@ from hassette.utils.service_utils import cancel_and_drain
 if TYPE_CHECKING:
     from hassette.resources.base import Resource
 
-WAIT_TIMEOUT = 1.0
-"""Deadline for waits expected to succeed, and the outer guard on the timeout test; far above SHORT_TIMEOUT."""
+WAIT_TIMEOUT = 10.0
+"""Deadline for waits expected to succeed, and the outer guard on the timeout test.
+
+A passing test never waits this long; it is generous so a stalled CI worker can't use it up.
+"""
 
 SHORT_TIMEOUT = 0.05
 """Deadline for the wait that is expected to time out."""

@@ -17,8 +17,7 @@ import pytest
 from hassette.resources.base import Resource
 from hassette.types.enums import ResourceRole
 from tests.support.factories import wire_dependent_resource
-
-from .conftest import build_hassette
+from tests.support.mock_hassette import make_mock_hassette
 
 
 class DepA(Resource):
@@ -57,7 +56,7 @@ class ResourceWithDepAB(Resource):
 
 async def test_app_role_with_depends_on_raises_runtime_error() -> None:
     """App-level depends_on is not yet supported — raises with an actionable message."""
-    hassette = build_hassette()
+    hassette = make_mock_hassette(sealed=False)
     resource = AppLikeResource(hassette=hassette)
 
     with pytest.raises(RuntimeError, match="App-level depends_on is not yet supported"):
@@ -66,7 +65,7 @@ async def test_app_role_with_depends_on_raises_runtime_error() -> None:
 
 async def test_single_instance_satisfying_multiple_dep_types_is_deduped() -> None:
     """A dep instance matching two declared dep types is only passed to wait_for_ready once."""
-    hassette = build_hassette()
+    hassette = make_mock_hassette(sealed=False)
     hassette.wait_for_ready = AsyncMock(return_value=True)
     resource, (shared,) = wire_dependent_resource(hassette, ResourceWithDepAB, MultiDep)
 
