@@ -7,11 +7,18 @@ Verifies:
 """
 
 import asyncio
+from collections.abc import AsyncIterator, Coroutine
+from contextlib import asynccontextmanager
+from typing import Any
 
+import pytest
 from hassette_wire import ResourceStatus
 
+from hassette.exceptions import ResourceFailedError, RestartRefusedError
+from hassette.resources import lifecycle
 from hassette.resources.lifecycle import _cancel_pending_start, start
 from hassette.resources.operations import ordered_children_for_shutdown
+from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome
 from hassette.testing import wait_for
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
@@ -148,6 +155,102 @@ async def test_shutdown_after_completed_shutdown_cancels_queued_start():
     )
     assert resource._init_task is None or resource._init_task.done()
     assert resource._pending_start_task is None
+
+
+@asynccontextmanager
+async def shutdown_held_before_coordinator(
+    shutdown: Coroutine[Any, Any, ShutdownOutcome], monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[asyncio.Task[ShutdownOutcome]]:
+    """Run ``shutdown`` until its ``_shutdown_task`` is assigned, holding the coordinator before it does anything.
+
+    Yields the task running ``shutdown``. The coordinator proceeds once the block exits.
+    """
+    entered = asyncio.Event()
+    gate = asyncio.Event()
+    run_coordinator = lifecycle._run_shutdown_coordinator
+
+    async def gated_coordinator(*args: Any) -> ShutdownOutcome:
+        entered.set()
+        await gate.wait()
+        return await run_coordinator(*args)
+
+    monkeypatch.setattr(lifecycle, "_run_shutdown_coordinator", gated_coordinator)
+    shutdown_call = asyncio.create_task(shutdown)
+    await asyncio.wait_for(entered.wait(), timeout=1)
+    try:
+        yield shutdown_call
+    finally:
+        gate.set()
+
+
+async def test_start_before_the_shutdown_coordinator_runs_restarts_after_shutdown(monkeypatch: pytest.MonkeyPatch):
+    """A start() issued once shutdown has begun waits for the outcome and restarts, even when the
+    coordinator hasn't had its first turn yet.
+    """
+    resource = ConcreteResource(hassette=make_mock_hassette(sealed=False))
+    await resource.initialize()
+
+    async with shutdown_held_before_coordinator(resource.shutdown(), monkeypatch) as shutdown_call:
+        joiner = start(resource)
+
+    outcome = await asyncio.wait_for(shutdown_call, timeout=1)
+    assert outcome.is_restart_safe is True
+    assert joiner is not None
+    await asyncio.wait_for(joiner, timeout=1)
+    assert resource.status == ResourceStatus.RUNNING
+
+    await resource.shutdown()
+
+
+async def test_start_before_the_shutdown_coordinator_runs_is_refused_after_unsafe_shutdown(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """The same start() is refused, not silently dropped, when the outcome isn't restart-safe."""
+    resource = ConcreteResource(hassette=make_mock_hassette(sealed=False))
+    await resource.initialize()
+
+    async def unsafe_shutdown_body() -> ShutdownOutcome:
+        return incomplete_outcome("work left running")
+
+    monkeypatch.setattr(resource, "_shutdown_body", unsafe_shutdown_body)
+
+    async with shutdown_held_before_coordinator(resource.shutdown(), monkeypatch) as shutdown_call:
+        joiner = start(resource)
+
+    outcome = await asyncio.wait_for(shutdown_call, timeout=1)
+    assert outcome.is_restart_safe is False
+    assert joiner is not None
+    with pytest.raises(ResourceFailedError) as caught:
+        await asyncio.wait_for(joiner, timeout=1)
+    assert isinstance(caught.value.original, RestartRefusedError)
+
+
+async def test_shutdown_cancels_only_the_start_queued_before_it(monkeypatch: pytest.MonkeyPatch):
+    """shutdown() cancels an earlier queued start() without waiting for its coordinator's first turn, and
+    a start() issued after it gets a joiner of its own instead of the cancelled one.
+    """
+    resource = ConcreteResource(hassette=make_mock_hassette(sealed=False))
+    earlier_joiner: asyncio.Task[None] | None = None
+
+    async def start_then_shutdown() -> ShutdownOutcome:
+        # No await in between: the joiner must not have had an event-loop turn when shutdown begins.
+        nonlocal earlier_joiner
+        earlier_joiner = start(resource)
+        return await resource.shutdown()
+
+    async with shutdown_held_before_coordinator(start_then_shutdown(), monkeypatch) as shutdown_call:
+        assert earlier_joiner is not None
+        await asyncio.wait([earlier_joiner], timeout=1)
+        assert earlier_joiner.cancelled()
+        later_joiner = start(resource)
+        assert later_joiner is not earlier_joiner
+
+    await asyncio.wait_for(shutdown_call, timeout=1)
+    assert later_joiner is not None
+    await asyncio.wait_for(later_joiner, timeout=1)
+    assert resource.status == ResourceStatus.RUNNING
+
+    await resource.shutdown()
 
 
 async def test_ordered_children_for_shutdown_returns_reversed():
