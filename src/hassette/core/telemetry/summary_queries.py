@@ -17,6 +17,7 @@ from hassette.core.telemetry.helpers import (
     STORAGE_ERRORS,
     build_app_summaries,
     fetch_all_as_dicts,
+    instance_clause,
     log_record_filter_clauses,
     row_to_dict,
     run_read_cleanup,
@@ -80,13 +81,9 @@ class SummaryQueriesMixin:
         """
         tier_e_clause, tier_params = source_tier_clause(source_tier, "e")
         since_sql, since_params = since_clause(since, "e.execution_start_ts")
-        params: dict[str, Any] = {"app_key": app_key, **tier_params, **since_params}
-        listener_instance = ""
-        job_instance = ""
-        if instance_name is not None:
-            listener_instance = "AND l.instance_name = :instance_name"
-            job_instance = "AND sj.instance_name = :instance_name"
-            params["instance_name"] = instance_name
+        listener_instance, instance_params = instance_clause(instance_name, "l.instance_name")
+        job_instance, _ = instance_clause(instance_name, "sj.instance_name")
+        params: dict[str, Any] = {"app_key": app_key, **tier_params, **since_params, **instance_params}
 
         query = f"""
             SELECT

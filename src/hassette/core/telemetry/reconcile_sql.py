@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 from hassette.core.retention_targets import app_manifest_unreferenced_sql
-from hassette.core.telemetry.helpers import SQL_SOURCE_TIER_APP
+from hassette.core.telemetry.helpers import SQL_SOURCE_TIER_APP, instance_clause
 
 # The reconciliation query builders interpolate the table and its executions FK column directly into
 # f-string SQL. Today every caller passes string literals, but this allowlist keeps that interpolation
@@ -33,23 +33,6 @@ def history_exists_sql(table: str) -> str:
         A boolean SQL expression referencing ``table.id``.
     """
     return f"EXISTS (SELECT 1 FROM executions WHERE {history_fk(table)} = {table}.id)"
-
-
-def instance_name_clause(instance_name: str | None) -> tuple[str, dict]:
-    """Build the ``AND instance_name = :instance_name`` WHERE fragment and its bind param.
-
-    Single-sources the instance-scoping fragment so every reconciliation SQL path (the
-    ``build_delete_stale_jobs_query``/``build_retire_query`` builders) applies the same clause.
-
-    Args:
-        instance_name: The instance name to scope by, or ``None`` for no scoping.
-
-    Returns:
-        A ``(clause, params)`` tuple. Both are empty when ``instance_name`` is ``None``.
-    """
-    if instance_name is None:
-        return "", {}
-    return " AND instance_name = :instance_name", {"instance_name": instance_name}
 
 
 def not_in_clause(live_ids: list[int]) -> tuple[str, dict]:
@@ -91,12 +74,13 @@ def build_delete_stale_jobs_query(
     live_ids_clause, live_ids_params = not_in_clause(live_ids)
     params.update(live_ids_params)
 
-    instance_clause, instance_params = instance_name_clause(instance_name)
+    instance_sql, instance_params = instance_clause(instance_name, "instance_name")
     params.update(instance_params)
 
     sql = f"""
         DELETE FROM scheduled_jobs
-        WHERE app_key = :app_key{instance_clause}
+        WHERE app_key = :app_key
+          {instance_sql}
           {live_ids_clause}
           AND NOT {history_exists_sql("scheduled_jobs")}
     """
@@ -132,13 +116,14 @@ def build_retire_query(
     live_ids_clause, live_ids_params = not_in_clause(live_ids)
     params.update(live_ids_params)
 
-    instance_clause, instance_params = instance_name_clause(instance_name)
+    instance_sql, instance_params = instance_clause(instance_name, "instance_name")
     params.update(instance_params)
 
     history_clause = f"AND {history_exists_sql(table)}" if only_with_history else ""
     sql = f"""
         UPDATE {table} SET retired_at = :now
-        WHERE app_key = :app_key{instance_clause}
+        WHERE app_key = :app_key
+          {instance_sql}
           {live_ids_clause}
           AND retired_at IS NULL
           {history_clause}

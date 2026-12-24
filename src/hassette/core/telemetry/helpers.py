@@ -203,6 +203,22 @@ def since_clause(since: float | None, timestamp_col: str) -> tuple[str, dict[str
     return (f"AND {timestamp_col} >= :since", {"since": since})
 
 
+def instance_clause(instance_name: str | None, column: str) -> tuple[str, dict[str, str]]:
+    """Return a (fragment, params) tuple for instance_name filtering.
+
+    When ``instance_name`` is not None, returns a parameterised ``AND`` fragment that
+    restricts rows to that instance.  When absent, returns ``("", {})`` (no filter).
+
+    Args:
+        instance_name: The instance to filter by, or ``None`` for no filter.
+        column: The SQL column expression to filter on.
+    """
+    if instance_name is None:
+        return ("", {})
+    # column is an internal SQL column reference; no user data flows here
+    return (f"AND {column} = :instance_name", {"instance_name": instance_name})
+
+
 def handler_job_union_arms(
     handler_select: str,
     job_select: str,
@@ -221,10 +237,10 @@ def handler_job_union_arms(
     ``job_select``, including the leading ``SELECT`` keyword) and any arm-specific WHERE
     fragments (``extra_handler_where`` / ``extra_job_where``, e.g. an ``app_key`` filter).
 
-    ``since_clause`` and ``source_tier_clause`` are called once per alias so each arm's
-    fragment references the correct column, but both arms bind the same parameter names
-    (``:since``, ``:source_tier``) - the second call's params dict is a duplicate and is
-    intentionally discarded.
+    ``since_clause``, ``source_tier_clause`` and ``instance_clause`` are called once per alias
+    so each arm's fragment references the correct column, but both arms bind the same parameter
+    names (``:since``, ``:source_tier``, ``:instance_name``) - the second call's params dict is a
+    duplicate and is intentionally discarded.
 
     Args:
         handler_select: Full ``SELECT ...`` column list for the handler arm.
@@ -250,14 +266,8 @@ def handler_job_union_arms(
     tier_job_clause, _ = source_tier_clause(source_tier, "e_j")
     since_handler_clause, since_params = since_clause(since, "e_h.execution_start_ts")
     since_job_clause, _ = since_clause(since, "e_j.execution_start_ts")
-
-    instance_handler_clause = ""
-    instance_job_clause = ""
-    instance_params: dict[str, str] = {}
-    if instance_name is not None:
-        instance_handler_clause = "AND l.instance_name = :instance_name"
-        instance_job_clause = "AND sj.instance_name = :instance_name"
-        instance_params = {"instance_name": instance_name}
+    instance_handler_clause, instance_params = instance_clause(instance_name, "l.instance_name")
+    instance_job_clause, _ = instance_clause(instance_name, "sj.instance_name")
 
     fragment = f"""
         {handler_select}
