@@ -425,7 +425,7 @@ class HassetteHarness:
         except TimeoutError as exc:
             in_transit = self.bus_service.dispatch_inbound_count
             cause = (
-                f"{in_transit} sent event(s) still in transit to the state cache"
+                f"{in_transit} sent event(s) still in transit"
                 if in_transit
                 else "another task holds the state cache's lock"
             )

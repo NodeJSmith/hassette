@@ -1,7 +1,7 @@
 # Design: What state changes do in AppTestHarness
 
 **Date:** 2026-12-24
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #5035, #1345, #1344
 **Prior art:** design/research/2026-12-24-harness-state-writes/prior-art.md
@@ -316,7 +316,7 @@ In each, sending an event anyway means the attribute's handler can fail to run w
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - `simulate_attribute_change(..., old_value=None)` leaves an attribute the entity doesn't have out of the old state, where the old code put it there as `None`: D9 says `None` means the attribute is new, and in production a new attribute is absent, so `changed_from=C.Missing()` matches.
