@@ -168,10 +168,26 @@ async def connect_daemon(database: str | Path, **kwargs: Any) -> aiosqlite.Conne
     exit even if the thread is still alive.
 
     No public API exists for this — see aiosqlite#299.
+
+    Opens the connection itself instead of awaiting ``conn``. When that await is cancelled, aiosqlite drops the
+    ``sqlite3`` connection its thread is opening without closing it. Here the worker thread assigns
+    ``conn._connection`` as part of the open, so the close that ``stop()`` queues behind it always finds it.
     """
     conn = aiosqlite.connect(database, **kwargs)
     conn._thread.daemon = True
-    return await conn
+
+    def open_on_worker() -> None:
+        conn._connection = conn._connector()
+
+    opened = asyncio.get_running_loop().create_future()
+    conn._thread.start()
+    conn._tx.put_nowait((opened, open_on_worker))
+    try:
+        await opened
+    except BaseException:
+        conn.stop()
+        raise
+    return conn
 
 
 def stop_connection_sync(conn: aiosqlite.Connection | None) -> None:
