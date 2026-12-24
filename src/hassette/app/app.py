@@ -84,8 +84,12 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
     """Base class for applications in the Hassette framework.
 
     This class provides a structure for applications, allowing them to be initialized and managed
-    within the Hassette ecosystem. Lifecycle will generally be managed for you via the service status events,
-    which send an event to the Bus and set the `status` attribute, based on the app's lifecycle.
+    within the Hassette ecosystem. The framework manages the lifecycle for you.
+
+    An app instance has two statuses, which can differ. The one it reports is held by ``AppRegistry``: the web UI,
+    the CLI and ``Bus.on_app_state_changed`` all use it. The inherited ``status`` attribute is the internal
+    lifecycle status every resource has. It guards the resource's own transitions and is what its service status
+    events carry. Don't use it to report an app's status.
     """
 
     default_store_ttl: ClassVar[int | None] = None
