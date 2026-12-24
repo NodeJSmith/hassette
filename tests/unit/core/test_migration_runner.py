@@ -16,9 +16,9 @@ import pytest
 
 from hassette.core.migration_runner import (
     _apply_migration,
-    _collect_migrations,
-    _read_user_version,
     _set_auto_vacuum,
+    collect_migrations,
+    read_user_version,
     run_migrations,
 )
 from hassette.testing.config import LATEST_MIGRATION_VERSION
@@ -55,13 +55,13 @@ def columns(db_path: Path, table: str) -> set[str]:
 
 
 def test_collect_migrations_finds_sql_files(tmp_path: Path) -> None:
-    """_collect_migrations returns {version: path} for numeric .sql stems."""
+    """collect_migrations returns {version: path} for numeric .sql stems."""
     (tmp_path / "001.sql").write_text("SELECT 1;")
     (tmp_path / "002.sql").write_text("SELECT 2;")
     (tmp_path / "not_numeric.sql").write_text("SELECT 3;")
 
     with patch("hassette.core.migration_runner._MIGRATIONS_DIR", tmp_path):
-        result = _collect_migrations(None)
+        result = collect_migrations(None)
 
     assert 1 in result
     assert 2 in result
@@ -71,20 +71,20 @@ def test_collect_migrations_finds_sql_files(tmp_path: Path) -> None:
 
 
 def test_collect_migrations_respects_target(tmp_path: Path) -> None:
-    """_collect_migrations with target=1 returns only version 1."""
+    """collect_migrations with target=1 returns only version 1."""
     (tmp_path / "001.sql").write_text("SELECT 1;")
     (tmp_path / "002.sql").write_text("SELECT 2;")
 
     with patch("hassette.core.migration_runner._MIGRATIONS_DIR", tmp_path):
-        result = _collect_migrations(1)
+        result = collect_migrations(1)
 
     assert set(result.keys()) == {1}
 
 
 def test_collect_migrations_empty_dir(tmp_path: Path) -> None:
-    """_collect_migrations returns empty dict for a directory with no .sql files."""
+    """collect_migrations returns empty dict for a directory with no .sql files."""
     with patch("hassette.core.migration_runner._MIGRATIONS_DIR", tmp_path):
-        result = _collect_migrations(None)
+        result = collect_migrations(None)
 
     assert result == {}
 
@@ -95,17 +95,17 @@ def test_read_user_version_fresh_db(tmp_path: Path) -> None:
     conn = sqlite3.connect(db_path)
     conn.close()
 
-    assert _read_user_version(db_path) == 0
+    assert read_user_version(db_path) == 0
 
 
 def test_read_user_version_after_set(tmp_path: Path) -> None:
-    """_read_user_version returns the value set by a prior migration."""
+    """read_user_version returns the value set by a prior migration."""
     db_path = tmp_path / "test.db"
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA user_version = 5")
     conn.close()
 
-    assert _read_user_version(db_path) == 5
+    assert read_user_version(db_path) == 5
 
 
 def test_set_auto_vacuum_sets_incremental(tmp_path: Path) -> None:

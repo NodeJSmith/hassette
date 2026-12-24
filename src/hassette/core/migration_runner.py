@@ -33,7 +33,7 @@ def run_migrations(db_path: Path, *, target: int | None = None) -> None:
             numbered .sql file found in migrations_sql/.
     """
     with _RUN_LOCK:
-        sql_files = _collect_migrations(target)
+        sql_files = collect_migrations(target)
         if not sql_files:
             return
 
@@ -42,7 +42,7 @@ def run_migrations(db_path: Path, *, target: int | None = None) -> None:
         if target is None:
             target = max_target
 
-        current = _read_user_version(db_path)
+        current = read_user_version(db_path)
 
         if current == 0:
             _set_auto_vacuum(db_path)
@@ -53,7 +53,7 @@ def run_migrations(db_path: Path, *, target: int | None = None) -> None:
             _apply_migration(db_path, version, sql_path)
 
 
-def _collect_migrations(target: int | None) -> dict[int, Path]:
+def collect_migrations(target: int | None) -> dict[int, Path]:
     """Return {version: path} for all .sql files in migrations_sql/."""
     result: dict[int, Path] = {}
     for path in _MIGRATIONS_DIR.glob("*.sql"):
@@ -65,7 +65,7 @@ def _collect_migrations(target: int | None) -> dict[int, Path]:
     return result
 
 
-def _read_user_version(db_path: Path) -> int:
+def read_user_version(db_path: Path) -> int:
     """Return PRAGMA user_version from the database (0 for fresh databases)."""
     with contextlib.closing(sqlite3.connect(db_path)) as conn:
         return conn.execute("PRAGMA user_version").fetchone()[0]
