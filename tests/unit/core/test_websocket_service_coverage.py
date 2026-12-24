@@ -534,6 +534,18 @@ class TestRespondIfNecessaryGuards:
         assert not fut.done()
         assert 1 in websocket_service._pending.entries
 
+    def test_missing_id_warning_omits_the_result(
+        self, websocket_service: WebsocketService, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The missing-id warning names the message type but not its result, which may be sensitive."""
+        websocket_service._pending.respond_if_necessary(
+            {"type": "result", "success": True, "result": {"initial": SECRET_VALUE}}
+        )
+
+        [warning] = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        assert "without ID: 'result'" in warning
+        assert SECRET_VALUE not in caplog.text
+
     def test_ignores_unmatched_id(self, websocket_service: WebsocketService) -> None:
         """respond_if_necessary is a no-op when the message id has no pending future."""
         fut = websocket_service.hassette.loop.create_future()

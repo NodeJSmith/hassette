@@ -86,6 +86,21 @@ async def test_malformed_response_warns_and_keeps_previous_value(
     assert any(r.levelname == "WARNING" and "get_config" in r.getMessage() for r in caplog.records)
 
 
+async def test_malformed_response_warning_names_fields_without_their_values(
+    websocket_service: WebsocketService, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Coordinates come first so they survive the truncation in pydantic's own error text.
+    malformed = {"latitude": 39.1234, "longitude": "-94.5678 west", "elevation": 300}
+
+    websocket_service.store_ha_core_config(malformed)
+
+    [warning] = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "time_zone: missing" in warning
+    assert "longitude: float_parsing" in warning
+    assert "39.1234" not in caplog.text
+    assert "94.5678" not in caplog.text
+
+
 async def test_started_event_rereads_config_dropped_while_connecting(websocket_service: WebsocketService) -> None:
     # A core_config_updated during STARTING is dropped before CONNECTED; ending the wait must still re-read.
     replies = iter([{**HA_CONFIG, "state": "STARTING"}, MOVED_CONFIG])
