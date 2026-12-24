@@ -173,7 +173,7 @@ class PendingResponses:
         msg_id = message.get("id")
 
         if not msg_id:
-            self.logger.warning("Received result message without ID: %s", message)
+            self.logger.warning("Received result message without ID: %s", command_label(message))
             return
 
         entry = self.pop_entry(msg_id)

@@ -492,8 +492,12 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         try:
             self.ha_core_config = HaCoreConfig.model_validate(config)
         except ValidationError as exc:
+            # str(exc) quotes the input, which holds the home's coordinates.
+            problems = ", ".join(
+                f"{'.'.join(map(str, e['loc']))}: {e['type']}" for e in exc.errors(include_input=False)
+            )
             self.logger.warning(
-                "Could not read Home Assistant's location from get_config, keeping the previous value: %s", exc
+                "Could not read Home Assistant's location from get_config, keeping the previous value: %s", problems
             )
 
     async def refresh_ha_core_config(self) -> None:
