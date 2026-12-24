@@ -76,7 +76,8 @@ This applies to tests that use `AppTestHarness`, when upgrading from 0.70 or ear
 - Expected ids in `assert_called` and `assert_call_count` match any call that names them, even one that names others too. `assert_called_exact` requires exactly those ids.
 - A list of ids in `assert_not_called` means none of these, so it fails if the app acted on any one of them.
 - `target=ANY` (from `unittest.mock`) raises `ValueError`. Use `entity_id=ANY` to match a call that names any entity.
-- A glob in an expected id, such as `entity_id="light.*"`, raises `ValueError`. It never matched anything before. Use `domain="light"`.
+- A glob in an expected id, such as `entity_id="light.*"`, raises `ValueError`. It never matched anything before. List the ids instead. `domain="light"` matches every call to a `light` service, but not a light turned on with `domain="homeassistant"`.
+- `target=` together with a target keyword, such as `target={"entity_id": "light.kitchen"}, area_id="office"`, raises `ValueError`, even if the keyword is `None`. Put them all in `target`.
 - `assert_called_exact("turn_on", entity_id="light.kitchen")` no longer needs `domain="light"`.
 - `get_calls()` raises `ValueError` for a name that is never recorded.
 
@@ -85,17 +86,13 @@ This applies to tests that use `AppTestHarness`, when upgrading from 0.70 or ear
 === "Before"
 
     ```python
-    call = harness.api_recorder.get_calls("turn_on")[0]
-    assert call.method == "turn_on"
-    assert call.kwargs["entity_id"] == "light.kitchen"
+    --8<-- "pages/migration/snippets/testing_api_recorder_get_calls.py"
     ```
 
 === "After"
 
     ```python
-    call = harness.api.get_calls("turn_on")[0]
-    assert call.method == "call_service"
-    assert call.kwargs["target"]["entity_id"] == ["light.kitchen"]
+    --8<-- "pages/testing/snippets/testing_get_calls.py:records"
     ```
 
 Records of the app's own `call_service` calls changed the same way: an id passed as `entity_id=` is now under `target`, and ids are always in a list. `get_calls("call_service")` also includes the `turn_on`, `turn_off`, `toggle` and `notify` calls.

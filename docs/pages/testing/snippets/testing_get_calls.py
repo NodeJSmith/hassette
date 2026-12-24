@@ -16,6 +16,8 @@ async def test_get_calls():
             "binary_sensor.motion", old_value="off", new_value="on"
         )
 
-        calls = harness.api.get_calls("turn_on")
-        assert calls[0].method == "call_service"
-        assert calls[0].kwargs["target"] == {"entity_id": ["light.kitchen"]}
+        # --8<-- [start:records]
+        call = harness.api.get_calls("turn_on")[0]
+        assert call.method == "call_service"
+        assert call.kwargs["target"] == {"entity_id": ["light.kitchen"]}
+        # --8<-- [end:records]
