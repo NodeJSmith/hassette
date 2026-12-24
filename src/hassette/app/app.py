@@ -87,8 +87,9 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
     within the Hassette ecosystem. The framework manages the lifecycle for you.
 
     An app instance has two statuses, which can differ. The one it reports is held by ``AppRegistry``: the web UI,
-    the CLI and ``Bus.on_app_state_changed`` all use it. The inherited ``status`` attribute is the resource's
-    internal lifecycle status, which the framework uses to start and stop the instance. Don't use it for reporting.
+    the CLI and ``Bus.on_app_state_changed`` all use it. The inherited ``status`` attribute is the internal
+    lifecycle status every resource has. It guards the resource's own transitions and is what its service status
+    events carry. Don't use it to report an app's status.
     """
 
     default_store_ttl: ClassVar[int | None] = None
