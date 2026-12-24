@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from hassette.const import ANY_VALUE
-from hassette.event_handling.accessors import get_domain, get_entity_id, get_path, get_service_data_key
+from hassette.event_handling.accessors import SERVICE_GETTER, get_domain, get_entity_id, get_service_data_key
 from hassette.event_handling.conditions import Glob, Present
 from hassette.utils.glob_utils import is_glob
 
@@ -60,7 +60,7 @@ class ServiceMatches(_PredicateOps):
 
     def __call__(self, value: "HassEvent", /) -> bool:
         """Return True if the event's service name matches ``service``, as a glob when it contains glob syntax."""
-        return ValueIs(source=get_path("payload.data.service"), condition=_glob_or_literal(self.service))(value)
+        return ValueIs(source=SERVICE_GETTER, condition=_glob_or_literal(self.service))(value)
 
     def summarize(self) -> str:
         """Return ``"service <service>"`` (e.g. ``"service turn_on"``); glob patterns are allowed."""
@@ -72,23 +72,31 @@ class ServiceDataWhere(_PredicateOps):
     """Predicate that applies a mapping of service_data conditions to a CallServiceEvent.
 
     Examples:
-    Exact matches only
+        Exact matches only
 
-        ServiceDataWhere({"entity_id": "light.kitchen", "transition": 1})
+        ```python
+        P.ServiceDataWhere({"entity_id": "light.kitchen", "transition": 1})
+        ```
 
-    With a callable condition
+        With a callable condition
 
-        ServiceDataWhere({"brightness": lambda v: isinstance(v, int) and v >= 150})
+        ```python
+        P.ServiceDataWhere({"brightness": lambda v: isinstance(v, int) and v >= 150})
+        ```
 
-    With globs (auto-wrapped)
+        With globs (auto-wrapped)
 
-        ServiceDataWhere({"entity_id": "light.*"})
+        ```python
+        P.ServiceDataWhere({"entity_id": "light.*"})
+        ```
 
-    Using conditions
+        Using conditions
 
-        ServiceDataWhere({"entity_id": Glob("switch.*")})
+        ```python
+        P.ServiceDataWhere({"entity_id": C.Glob("switch.*")})
 
-        ServiceDataWhere({"brightness": IsIn([100, 200, 255])})
+        P.ServiceDataWhere({"brightness": C.IsIn([100, 200, 255])})
+        ```
     """
 
     spec: Mapping[str, "ChangeType"]
@@ -130,6 +138,8 @@ class ServiceDataWhere(_PredicateOps):
         """Ergonomic constructor for literal kwargs.
 
         Example:
-        >>> ServiceDataWhere.from_kwargs(entity_id="light.*", brightness=200)
+            ```python
+            P.ServiceDataWhere.from_kwargs(entity_id="light.*", brightness=200)
+            ```
         """
         return cls(spec=spec, auto_glob=auto_glob)

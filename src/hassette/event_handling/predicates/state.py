@@ -329,7 +329,7 @@ class EventEntityFresh(_PredicateOps):
 
 
 def reject_class_condition(owner: str, condition: object) -> None:
-    """Raise TypeError when ``condition`` is a class rather than an instance of one."""
+    """Raise ``TypeError`` when ``condition`` is a class rather than an instance of one."""
     if isinstance(condition, type):
         name = condition.__name__
         raise TypeError(f"{owner} was passed the class {name}; pass an instance instead, e.g. {name}().")

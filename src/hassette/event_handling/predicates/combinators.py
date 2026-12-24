@@ -27,9 +27,6 @@ class _PredicateOps:
     Chains flatten rather than nest: ``a & b & c`` produces ``AllOf((a, b, c))``, which keeps ``summarize()``
     identical to the explicit form.
 
-    ``AllOf``, ``AnyOf``, and ``Not`` are defined further down this module; the operators resolve them at call time,
-    not at class-definition time.
-
     Examples:
         ```python
         P.StateTo("on") & P.DomainMatches("light")
