@@ -81,6 +81,7 @@ async def test_target_none_matches_a_call_that_names_no_target() -> None:
     api = make_fake_api()
     await api.call_service("scene", "reload")
     api.assert_called("call_service", target=None)
+    api.assert_called("call_service", target={})
     api.assert_called("call_service", entity_id=None)
     api.assert_called_exact("call_service", domain="scene", service="reload")
 
@@ -258,7 +259,7 @@ class TestRefusedAssertions:
             ("notify", {"notifier": "light.kitchen"}, "Invalid notifier"),
             ("create_input_boolean", {"helper_name": "Away"}, r"'helper_name'.*'name'"),
             ("turn_on", {"service": "turn_off"}, "always sends service='turn_on'"),
-            ("turn_on", {"entity_id": "light.*"}, r"glob.*domain='light'"),
+            ("turn_on", {"entity_id": "light.*"}, r"glob.*List the ids.*ANY"),
             ("turn_on", {"target": {"entity_id": ["light.a", "light.?"]}}, "glob"),
             ("set_state", {"entity_id": "sensor.*"}, "glob"),
             ("delete_entity", {"entity_id": "sensor.*"}, "glob"),
@@ -268,7 +269,14 @@ class TestRefusedAssertions:
             ("turn_on", {"target": ANY}, "Use entity_id=ANY"),
             ("notify", {"notifier": None}, "must be a notify service name"),
             ("turn_on", {"target": "light.kitchen"}, "must map target keys to ids"),
+            ("turn_on", {"target": []}, "must map target keys to ids"),
+            ("turn_on", {"target": ""}, "must map target keys to ids"),
+            ("turn_on", {"target": False}, "must map target keys to ids"),
             ("turn_on", {"target": {"entity": "light.kitchen"}}, "Unknown target key"),
+            ("turn_on", {"target": {"entity_id": "light.a"}, "entity_id": "light.b"}, "not both"),
+            ("turn_on", {"target": {"entity_id": "light.a"}, "area_id": "attic"}, "not both"),
+            ("turn_on", {"target": None, "entity_id": "light.a"}, "not both"),
+            ("turn_on", {"target": {"entity_id": "light.a"}, "entity_id": None}, "not both"),
         ],
     )
     async def test_raises_value_error(self, assertion: str, method: str, kwargs: dict[str, Any], message: str) -> None:

@@ -4,7 +4,7 @@ Real issues found while building this feature and intentionally left unfixed.
 
 ## KI-001: An assertion that gives one target key twice ignores the keyword id
 
-Status: open
+Status: resolved (PR #5043: `target=` together with a target-key keyword raises `ValueError`)
 Recorded: 2026-12-23 (1347)
 Source: ship-challenge
 Reason not fixed now: accepted-limitation

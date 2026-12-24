@@ -457,7 +457,8 @@ records `set_state`.
 
 A misspelled method, an argument the method doesn't take, or a glob in an id such
 as `entity_id="light.*"` raises `ValueError`. Otherwise `assert_not_called` would
-pass on a typo. To match every entity in a domain, use `domain="light"`.
+pass on a typo. List the ids instead. `domain="light"` matches every call to a
+`light` service, but not a light turned on with `domain="homeassistant"`.
 
 Other values are compared literally, so a typo or a glob in `domain`, `service` or
 `event_type` matches nothing. An unknown keyword on a service call isn't caught
@@ -475,8 +476,10 @@ argument. Arguments the assertion omits are ignored.
 Ids match however the app passed them. `entity_id="light.kitchen"`,
 `entity_id=["light.kitchen"]` and `target={"entity_id": "light.kitchen"}` are the
 same assertion. `area_id=` and Home Assistant's other target keys work the same
-way. A list of ids means one call named all of them. That call may name others
-too.
+way. Give one or the other: `target=` together with any target key as a keyword,
+even one set to `None`, raises `ValueError`.
+
+A list of ids means one call named all of them. That call may name others too.
 
 An expected `None` for a target or a service field matches a call that passed
 `None` or left it out, because Hassette never sends a service field set to `None`.

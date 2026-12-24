@@ -242,7 +242,8 @@ class FakeApi(Api):
         ``turn_on`` or ``call_service``, and whether it passed the id as a string, a list, a target or a keyword.
         Expected ids must all be in the same call, which may name others. For a service call, an expected None matches
         an argument that was None or left out. ``unittest.mock.ANY`` matches any value the call has; as an id
-        (``entity_id=ANY``), it matches a call that names at least one. ``target=ANY`` isn't supported.
+        (``entity_id=ANY``), it matches a call that names at least one. ``target=ANY`` isn't supported, and neither is
+        giving ``target`` together with a target keyword such as ``entity_id``.
 
         Args:
             method: Method name to check, as for :meth:`get_calls`.

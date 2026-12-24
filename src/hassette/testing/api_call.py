@@ -228,13 +228,25 @@ def expect_call(method: str, kwargs: dict[str, Any], *, exact: bool = False) -> 
 
 
 def pop_expected_target(fields: dict[str, Any]) -> tuple[dict[str, ExpectedIds], frozenset[str]]:
-    """Take ``target`` and the target keys out of a service call's expected ``fields``.
+    """Take ``target`` or the target-key keywords out of a service call's expected ``fields``.
 
-    Returns the ids expected under each target key, merged as production merges them, and the keys the call must not
-    name: those given as None, or every key when the assertion gives ``target`` as None or empty and no ids.
+    Returns the ids expected under each target key, and the keys the call must not name: those given as None, or
+    every key when the assertion gives ``target`` as None or empty.
     """
-    has_target = "target" in fields
-    target = fields.pop("target", None) or {}
+    expected: Mapping[str, Any] = {key: fields.pop(key) for key in SERVICE_TARGET_KEYS if key in fields}
+    if "target" in fields:
+        target = fields.pop("target")
+        if expected:
+            raise ValueError(f"Give the ids in target= or as keywords ({', '.join(expected)}), not both.")
+        expected = expected_target(target) or dict.fromkeys(SERVICE_TARGET_KEYS)
+    ids = {key: expected_ids(key, value) for key, value in expected.items() if value is not None}
+    return ids, frozenset(expected.keys() - ids.keys())
+
+
+def expected_target(target: Any) -> Mapping[str, Any]:
+    """Check an assertion's ``target`` argument and return it as a mapping, empty for None."""
+    if target is None:
+        return {}
     if target is ANY:
         raise ValueError("target=ANY isn't supported. Use entity_id=ANY to match a call that names any entity.")
     if not isinstance(target, Mapping):
@@ -242,15 +254,7 @@ def pop_expected_target(fields: dict[str, Any]) -> tuple[dict[str, ExpectedIds],
     unknown = target.keys() - set(SERVICE_TARGET_KEYS)
     if unknown:
         raise ValueError(f"Unknown target key(s) {sorted(unknown)}; expected any of {list(SERVICE_TARGET_KEYS)}.")
-    keyword_ids = {key: fields.pop(key) for key in SERVICE_TARGET_KEYS if key in fields}
-
-    keyword_wanted = {key: expected_ids(key, value) for key, value in keyword_ids.items() if value is not None}
-    target_wanted = {key: expected_ids(key, value) for key, value in target.items() if value is not None}
-    # A key in target replaces the same keyword, as in service_call_target, which can't take ANY.
-    ids = keyword_wanted | target_wanted
-    if has_target and not target and not ids:
-        return ids, frozenset(SERVICE_TARGET_KEYS)
-    return ids, frozenset(target.keys() | keyword_ids.keys()) - ids.keys()
+    return target
 
 
 def expected_ids(key: str, value: Any) -> ExpectedIds:
@@ -270,7 +274,7 @@ def expected_ids(key: str, value: Any) -> ExpectedIds:
     if globs:
         raise ValueError(
             f"{key}={value!r} looks like a glob, but recorded ids are matched literally, so it would never match. "
-            "To match every entity in a domain, use e.g. domain='light' instead."
+            "List the ids instead, or use unittest.mock.ANY to match any id."
         )
     return ids
 

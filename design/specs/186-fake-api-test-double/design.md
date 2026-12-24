@@ -305,3 +305,9 @@ Whichever option is chosen, what a record contains (D3) gets its own test, becau
 - Helper items are stored as raw dicts validated through the record models, so fields Hassette doesn't model survive an update.
 
 ## Addendum
+
+### 2026-12-23: An assertion gives ids one way, and a glob error no longer suggests `domain=`
+
+D4 accepts ids as `target=` or as target keys, and the build merged the two when an assertion gave both. That merge could drop an id without saying so (KI-001). Giving both in one assertion, even with one of them `None`, now raises `ValueError`, so nothing is merged. Only `None` and `{}` mean "names no target"; any other `target=` that isn't a mapping, such as `[]`, raises.
+
+D4 also had the glob error suggest `domain="light"`. It now says to list the ids or use `ANY`: `domain` is the service's domain, so it misses a light turned on with `domain="homeassistant"`, and `set_state` and `delete_entity` don't take it.
