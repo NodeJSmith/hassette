@@ -1,5 +1,5 @@
 [tools]
-prek = "0.6.1"
+prek = "0.6.2"
 python = ["3.14.10"]
 uv = "latest"
 # Single version pin for these CLIs: CI installs them from this file via jdx/mise-action.
