@@ -64,11 +64,13 @@ Hassette removes every job created by an app — scheduled, waiting, completed, 
 
 No job starts a new run once the app starts stopping. A job that comes due while [`on_shutdown`](../apps/lifecycle.md) runs is skipped, with a `DEBUG` log line. A repeating job isn't scheduled again. A manual run that was submitted earlier but hasn't started is dropped with a `WARNING`. A run already in progress continues through `on_shutdown`, and is cancelled after the hook returns.
 
-`job.submit()` raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] inside `on_shutdown`. Once the app has finished stopping, its jobs are removed and `submit()` raises `JobRemovedError` instead. A hook that needs the job's work awaits the method directly:
+`job.submit()` raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] inside `on_shutdown`. Once the app has finished stopping, its jobs are removed and `submit()` raises `JobRemovedError` instead. A hook that needs the job's work awaits an `async` method directly:
 
 ```python
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_final_run.py"
 ```
+
+If the job's method is synchronous, the hook awaits `self.task_bucket.run_in_thread(method)` instead. An `AppSync` app's `on_shutdown_sync` can't await, so it calls the synchronous method directly. [Offloading Blocking Code](../apps/task-bucket.md#offloading-blocking-code) covers `run_in_thread`.
 
 ## Group related jobs
 

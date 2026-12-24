@@ -410,13 +410,15 @@ class SchedulerDispatchMixin:
         return not self.job_bucket(job).shutdown_stage_finished and not self.owner_stopping(job)
 
     def log_owner_stopping_skip(self, job: "Job", trigger_mode: str | None = None) -> None:
-        """Log an invocation dropped because its owner is stopping.
+        """Log an invocation dropped because ``can_start_run`` or ``owner_stopping`` ruled it out.
 
         A manual submission was explicitly requested, so its drop is a WARNING; automatic due-job skips stay at
         DEBUG (spec 170 D10).
         """
         level = logging.WARNING if trigger_mode == "manual" else logging.DEBUG
-        self.logger.log(level, "Owner of job %s is stopping or has stopped, so the invocation didn't run", job)
+        self.logger.log(
+            level, "Owner of job %s is stopping, or its scheduler isn't running, so the invocation didn't run", job
+        )
 
     async def run_job_with_guard(
         self, job: "Job", trigger_mode: str | None = None, fire_at: ZonedDateTime | None = None
@@ -426,8 +428,8 @@ class SchedulerDispatchMixin:
         Every invocation runs in the owning ``Scheduler``'s task bucket, as bus invocations run in
         their ``Bus``'s: the owner's teardown cancels it and reports it as pending if it won't end,
         even when the owner's job-removal hook was cut short. Once the owner starts stopping
-        (``can_start_run``), the invocation is skipped, both when it arrives and, for a guarded mode, again
-        whenever the guard is about to start it. An invocation already running is left to the owner's teardown.
+        (``can_start_run``), the invocation is skipped: when it arrives, when a guard is about to start it, and
+        when its task takes its first step. An invocation already running is left to the owner's teardown.
 
         - ``parallel``: runs ``run_job`` as a task and waits for it — concurrency comes from
           ``serve()`` spawning a fresh dispatch task per due-pop. No stall watch, no guard state. A
@@ -451,20 +453,25 @@ class SchedulerDispatchMixin:
         if not self.can_start_run(job):
             self.log_owner_stopping_skip(job, trigger_mode)
             return
+
+        started = False
+
+        async def invoke() -> None:
+            """Run the job, unless its owner started stopping between this task's spawn and its first step."""
+            nonlocal started
+            if not self.can_start_run(job):
+                return
+            started = True
+            await self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at)
+
+        outcome: GuardOutcome | None = None
         if job.mode is ExecutionMode.PARALLEL:
             await run_parallel(
                 spawn=lambda coro, *, name: bucket.spawn(coro, name=name),
-                invoke=lambda: self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at),
+                invoke=invoke,
                 spawn_name=f"scheduler:parallel_invocation:{job.name}",
             )
         else:
-            started = False
-
-            async def invoke() -> None:
-                nonlocal started
-                started = True
-                await self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at)
-
             outcome = await run_through_guard(
                 guard=job.guard,
                 spawn=lambda coro, *, name: bucket.spawn(coro, name=name),
@@ -475,12 +482,12 @@ class SchedulerDispatchMixin:
                 resolve_timeout=lambda: self.effective_job_timeout(job),
                 owner_running=lambda: self.can_start_run(job),
             )
-            # Log an invocation the owner's stop dropped after the guard took it. ``started`` decides, not the
-            # outcome: a queued one still reports QUEUED_ACCEPTED when the owner's teardown removes the job and
-            # releases its guard. SUPPRESSED and DROPPED are the job's mode at work, not the stop.
-            dropped_by_mode = outcome in (GuardOutcome.SUPPRESSED, GuardOutcome.DROPPED)
-            if not started and not dropped_by_mode and not self.can_start_run(job):
-                self.log_owner_stopping_skip(job, trigger_mode)
+        # Log an invocation the owner's stop dropped after it was admitted. ``started`` decides, not the
+        # outcome: a queued one still reports QUEUED_ACCEPTED when the owner's teardown removes the job and
+        # releases its guard. SUPPRESSED and DROPPED are the job's mode at work, not the stop.
+        dropped_by_mode = outcome in (GuardOutcome.SUPPRESSED, GuardOutcome.DROPPED)
+        if not started and not dropped_by_mode and not self.can_start_run(job):
+            self.log_owner_stopping_skip(job, trigger_mode)
 
     def effective_job_timeout(self, job: "Job") -> float | None:
         """Return the timeout enforced for one invocation of ``job``, or ``None`` if it has none."""

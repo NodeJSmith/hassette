@@ -427,7 +427,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             raise SchedulerStoppedError(f"The scheduler has stopped; job {job.name!r} was not submitted")
         if not self.can_start_run(job):
             raise SchedulerStoppedError(
-                f"The owner of job {job.name!r} is stopping or has stopped; the job was not submitted"
+                f"The owner of job {job.name!r} is stopping, or its scheduler isn't running; the job was not submitted"
             )
 
         self.task_bucket.spawn(

@@ -68,7 +68,7 @@ A release with no Breaking Changes section needs no changes to your app code.
 
 This applies when upgrading from 0.70 or earlier. Once an app starts stopping, its scheduled jobs start no new runs, and `job.submit()` raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError].
 
-An `on_shutdown` hook that calls `job.submit()` needs a change: await the job's method directly instead. [Jobs stop automatically when the app stops](../core-concepts/scheduler/management.md#jobs-stop-automatically-when-the-app-stops) shows the pattern.
+An `on_shutdown` hook that calls `job.submit()` needs a change. Await an `async` job method directly, or await `self.task_bucket.run_in_thread(method)` for a synchronous one. In an `AppSync` app, `on_shutdown_sync` calls the synchronous method directly. [Jobs stop automatically when the app stops](../core-concepts/scheduler/management.md#jobs-stop-automatically-when-the-app-stops) shows the pattern.
 
 ## Test Recorder Is Now `harness.api`
 

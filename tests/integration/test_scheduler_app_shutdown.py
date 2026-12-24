@@ -10,6 +10,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 import pytest
+from hassette_wire import ExecutionMode
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
@@ -144,6 +145,36 @@ async def test_an_invocation_queued_before_shutdown_is_dropped_with_a_log(
             await asyncio.wait_for(waiting, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert app.runs == 1
+        assert [r.levelno for r in caplog.records if "the invocation didn't run" in r.getMessage()] == [level]
+
+
+@pytest.mark.parametrize("mode", list(ExecutionMode))
+@pytest.mark.parametrize(
+    ("trigger_mode", "level"), [("manual", logging.WARNING), (None, logging.DEBUG)], ids=["manual", "automatic"]
+)
+async def test_an_invocation_whose_task_has_not_begun_when_shutdown_starts_is_dropped_with_a_log(
+    caplog: pytest.LogCaptureFixture, trigger_mode: str | None, level: int, mode: ExecutionMode
+) -> None:
+    """The app can start stopping between the spawn of an invocation's task and that task's first step."""
+    async with AppTestHarness(StoppingApp, config=CONFIG) as harness:
+        app = harness.app
+        service = harness.require_harness().scheduler_service
+        job = app.scheduler.register(app.work, name="work", mode=mode)
+        waiting = asyncio.create_task(service.run_job_with_guard(job, trigger_mode=trigger_mode))
+        # One loop turn spawns the invocation's task; its first step needs another. Nothing below may yield before
+        # stop() marks the app as shutting down, or the job would run legitimately.
+        await asyncio.sleep(0)
+        assert app.scheduler.task_bucket.pending_tasks(), "the invocation's task should be spawned by now"
+        assert app.runs == 0
+
+        async def let_the_invocation_settle() -> None:
+            await waiting
+
+        app.at_shutdown = let_the_invocation_settle
+        with caplog.at_level(logging.DEBUG, logger=service.logger.name):
+            await stop(app)
+
+        assert app.runs == 0
         assert [r.levelno for r in caplog.records if "the invocation didn't run" in r.getMessage()] == [level]
 
 

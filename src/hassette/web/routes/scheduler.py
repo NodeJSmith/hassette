@@ -52,13 +52,13 @@ async def trigger_job(job_id: int, scheduler_service: SchedulerDep, request: Req
     submits it through the same ``SchedulerService.submit_job()`` path used by ``Job.submit()``
     — fire-and-observe, dispatched via ``run_job_with_guard(job, trigger_mode="manual")``.
 
-    A live registration always returns 202 accepted, even when overlap policy (``single``
+    A live registration returns 202 accepted while its scheduler can start a run, even when overlap policy (``single``
     mode, queue capacity) later suppresses or drops the invocation — those outcomes are
     decided asynchronously by the job's existing guard and are not previewed here. Returns
     409 when the job has no live registration: never registered, or removed via
     ``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner shutdown, or
-    ``if_exists="replace"`` since the caller last saw it, or when the job's app
-    is stopping or the scheduler has stopped.
+    ``if_exists="replace"`` since the caller last saw it. Also returns 409 when the job's app is
+    stopping or its scheduler isn't running.
 
     Manual submission never consumes, moves, or completes a pending automatic occurrence —
     a pending one-shot or recurring schedule still fires at its own time.
