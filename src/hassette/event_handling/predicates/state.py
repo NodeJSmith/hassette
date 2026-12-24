@@ -31,8 +31,17 @@ if typing.TYPE_CHECKING:
 V = TypeVar("V")
 
 
+class _SingleValuePredicate(_PredicateOps):
+    """Base for predicates that test one value; rejects an unusable ``condition`` when the predicate is created."""
+
+    condition: ChangeType
+
+    def __post_init__(self) -> None:
+        reject_unusable_condition(type(self).__name__, self.condition)
+
+
 @dataclass(frozen=True)
-class ValueIs(_PredicateOps, Generic[EventT, V]):
+class ValueIs(_SingleValuePredicate, Generic[EventT, V]):
     """Checks whether a value extracted from an event satisfies a condition.
 
     Args:
@@ -42,9 +51,6 @@ class ValueIs(_PredicateOps, Generic[EventT, V]):
 
     source: Callable[[EventT], V]
     condition: ChangeType = ANY_VALUE
-
-    def __post_init__(self) -> None:
-        reject_unusable_condition(type(self).__name__, self.condition)
 
     def __call__(self, value: EventT, /) -> bool:
         """Return True if the value ``source`` extracts satisfies ``condition``; ANY_VALUE always matches."""
@@ -129,13 +135,10 @@ class IsMissing(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class StateFrom(_PredicateOps):
+class StateFrom(_SingleValuePredicate):
     """Checks if a value extracted from a RawStateChangeEvent satisfies a condition on the 'old' value."""
 
     condition: ChangeType
-
-    def __post_init__(self) -> None:
-        reject_unusable_condition(type(self).__name__, self.condition)
 
     def __call__(self, value: "RawStateChangeEvent", /) -> bool:
         """Return True if the event's old state value satisfies ``condition``."""
@@ -147,13 +150,10 @@ class StateFrom(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class StateTo(_PredicateOps):
+class StateTo(_SingleValuePredicate):
     """Checks if a value extracted from a RawStateChangeEvent satisfies a condition on the 'new' value."""
 
     condition: ChangeType
-
-    def __post_init__(self) -> None:
-        reject_unusable_condition(type(self).__name__, self.condition)
 
     def __call__(self, value: "RawStateChangeEvent", /) -> bool:
         """Return True if the event's new state value satisfies ``condition``."""
@@ -183,14 +183,11 @@ class StateComparison(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class AttrFrom(_PredicateOps):
+class AttrFrom(_SingleValuePredicate):
     """Checks if a specific attribute's old value in a RawStateChangeEvent satisfies a condition."""
 
     attr_name: str
     condition: ChangeType
-
-    def __post_init__(self) -> None:
-        reject_unusable_condition(type(self).__name__, self.condition)
 
     def __call__(self, value: "RawStateChangeEvent", /) -> bool:
         """Return True if attribute ``attr_name`` on the event's old state satisfies ``condition``."""
@@ -202,14 +199,11 @@ class AttrFrom(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class AttrTo(_PredicateOps):
+class AttrTo(_SingleValuePredicate):
     """Checks if a specific attribute's new value in a RawStateChangeEvent satisfies a condition."""
 
     attr_name: str
     condition: ChangeType
-
-    def __post_init__(self) -> None:
-        reject_unusable_condition(type(self).__name__, self.condition)
 
     def __call__(self, value: "RawStateChangeEvent", /) -> bool:
         """Return True if attribute ``attr_name`` on the event's new state satisfies ``condition``."""
