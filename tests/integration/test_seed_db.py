@@ -363,6 +363,38 @@ def test_determinism(scenario: str, tmp_path: Path):
         conn_2.close()
 
 
+def test_print_summary_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    """The summary prints ``apps`` first, then every summary table except ``sessions``, with aligned counts."""
+    output = tmp_path / "test.db"
+    summary = {
+        "sessions": 99,
+        "listeners": 2,
+        "scheduled_jobs": 3,
+        "executions": 4,
+        "log_records": 5,
+        "blocking_events": 6,
+        "api_writes": 7,
+        "listener_misses": 8,
+        "lifecycle_events": 9,
+        "apps": 1,
+    }
+
+    seed_db._print_summary("healthy", output, summary)
+
+    assert capsys.readouterr().out.splitlines() == [
+        f"Seeded scenario 'healthy' -> {output}",
+        "  apps:             1",
+        "  listeners:        2",
+        "  scheduled_jobs:   3",
+        "  executions:       4",
+        "  log_records:      5",
+        "  blocking_events:  6",
+        "  api_writes:       7",
+        "  listener_misses:  8",
+        "  lifecycle_events: 9",
+    ]
+
+
 def _app_manifest_scenario(ctx: seed_scenarios.SeedContext) -> None:
     """Scenario that exercises ``add_app_manifest()`` in isolation, including its defaults."""
     ctx.add_app_manifest(
