@@ -80,7 +80,7 @@ def test_every_session_and_app_key_column_is_recorded(tmp_path: Path) -> None:
             columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             in_schema |= {(table, column) for column in columns & {"session_id", "app_key"}}
 
-    recorded = {(ref.table, "session_id") for ref in TELEMETRY_REFERENCES if ref.session_id}
+    recorded = {(ref.table, "session_id") for ref in TELEMETRY_REFERENCES if ref.references_session}
     recorded |= {(ref.table, ref.app_key_column) for ref in TELEMETRY_REFERENCES if ref.app_key_column}
     assert recorded == in_schema
 
@@ -99,7 +99,7 @@ async def test_reference_guarded_delete_sql(
     table: str,
     expected_sql: str,
 ) -> None:
-    """The parent-guard phase keeps every session and manifest that a table still references."""
+    """Pins the exact SQL, clause order included, so a new ``TELEMETRY_REFERENCES`` entry updates the literal here."""
     executed: list[str] = []
     real_execute = db.execute
 

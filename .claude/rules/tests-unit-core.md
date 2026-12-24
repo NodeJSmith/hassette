@@ -22,8 +22,8 @@ shadow one or the other. `test_database_service.py`, `test_database_service_toct
 `_fixtures_retention.py` (in-memory telemetry `db`, `mock_hassette_for_db`, `retention_service`,
 `db_service_writer`, plus helpers that seed rows, shrink the per-cycle caps, run one cleanup or
 size-failsafe cycle, and count rows; check there before writing a retention test's setup) is likewise imported directly, by `test_log_records_retention.py`,
-`test_retention_batch_failure.py`, `test_size_failsafe_write_progress.py`, and the
-`test_size_failsafe_{priority,iteration_cap,failure_isolation}.py` files,
+`test_retention_batch_failure.py`, `test_app_manifest_retention.py`, `test_table_classes.py`, and the
+`test_size_failsafe_{error_scope,priority,iteration_cap,failure_isolation,write_progress}.py` files,
 to keep its generic `db` fixture name out of the directory-wide namespace.
 
 ## Available fixtures (re-exported from this directory's conftest.py)

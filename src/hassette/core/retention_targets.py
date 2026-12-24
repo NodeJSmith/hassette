@@ -76,7 +76,7 @@ class TelemetryReference:
     """The parent rows a ``hassette.db`` table's rows point at."""
 
     table: str
-    session_id: bool = False
+    references_session: bool = False
     """Whether the table's ``session_id`` column references ``sessions.id``."""
     app_key_column: str | None = None
     """The column that references ``app_manifests.app_key``, or ``None`` if the table has none."""
@@ -85,13 +85,13 @@ class TelemetryReference:
 TELEMETRY_REFERENCES: tuple[TelemetryReference, ...] = (
     TelemetryReference("listeners", app_key_column="app_key"),
     TelemetryReference("scheduled_jobs", app_key_column="app_key"),
-    TelemetryReference("executions", session_id=True),
+    TelemetryReference("executions", references_session=True),
     TelemetryReference("log_records", app_key_column="app_key"),
-    TelemetryReference("blocking_events", session_id=True, app_key_column="app_key"),
-    TelemetryReference("api_writes", session_id=True, app_key_column="app_key"),
-    TelemetryReference("lifecycle_events", session_id=True, app_key_column="app_key"),
+    TelemetryReference("blocking_events", references_session=True, app_key_column="app_key"),
+    TelemetryReference("api_writes", references_session=True, app_key_column="app_key"),
+    TelemetryReference("lifecycle_events", references_session=True, app_key_column="app_key"),
 )
-"""Every table that references ``sessions.id`` or ``app_manifests.app_key``.
+"""Every table that references ``sessions.id`` or ``app_manifests.app_key``, registration tables included.
 
 A migration that adds a ``session_id`` or ``app_key`` column must record it here;
 ``tests/unit/core/test_table_classes.py`` fails otherwise."""
@@ -201,7 +201,7 @@ def session_unreferenced_sql() -> str:
     return " AND ".join(
         f"NOT EXISTS (SELECT 1 FROM {ref.table} WHERE session_id = sessions.id)"
         for ref in TELEMETRY_REFERENCES
-        if ref.session_id
+        if ref.references_session
     )
 
 
