@@ -92,6 +92,7 @@ _COLLECTION_DISPLAY_LIMIT = 3
 def _format_collection(items: Sequence[Any]) -> str:
     if len(items) <= _COLLECTION_DISPLAY_LIMIT:
         return "[" + ", ".join(str(i) for i in items) + "]"
+    # Sets are accepted despite the annotation, and a set can't be sliced.
     shown = ", ".join(str(i) for i in list(items)[:_COLLECTION_DISPLAY_LIMIT])
     return f"[{shown}, {ELLIPSIS_CHAR}]"
 
