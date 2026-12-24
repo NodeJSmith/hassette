@@ -8,7 +8,8 @@ Not re-exported from ``conftest.py`` -- a directory-wide ``db`` fixture name wou
 easily. Consumers import directly from this module instead: ``test_log_records_retention.py``,
 ``test_retention_batch_failure.py``, ``test_size_failsafe_error_scope.py``,
 ``test_size_failsafe_priority.py``, ``test_size_failsafe_iteration_cap.py``,
-``test_size_failsafe_failure_isolation.py`` and ``test_app_manifest_retention.py``.
+``test_size_failsafe_failure_isolation.py``, ``test_size_failsafe_write_progress.py``,
+``test_app_manifest_retention.py`` and ``test_table_classes.py``.
 """
 
 import logging

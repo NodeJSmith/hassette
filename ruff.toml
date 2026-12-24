@@ -155,6 +155,7 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 "src/hassette/core/database_service.py" = ["S608"]
 "src/hassette/core/database_retention.py" = ["S608"]
 "src/hassette/core/database_failsafe.py" = ["S608"]
+"src/hassette/core/retention_targets.py" = ["S608"]
 "src/hassette/core/telemetry_query_service.py" = ["S608"]
 "src/hassette/core/telemetry/*.py" = ["S608"]
 "src/hassette/core/session_manager.py" = ["S608"]

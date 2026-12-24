@@ -14,7 +14,10 @@ records`` finds no expired DEBUG rows unless the DEBUG target hit its per-cycle 
 :data:`TABLE_CLASSES` classifies every table the ``migrations_sql/`` chain leaves in ``hassette.db``,
 and only telemetry tables may be retention or failsafe targets.
 
-The WHERE-clause builders live here too, since they read nothing but ``RetentionTarget`` fields.
+:data:`TELEMETRY_REFERENCES` records which tables reference a session or an app manifest, so retention
+keeps both while any row still points at them.
+
+The WHERE-clause builders live here too, since they read nothing but these definitions.
 """
 
 import typing
@@ -66,6 +69,32 @@ TABLE_CLASSES: dict[str, TableClass] = {
 A migration that adds a table must add it here; ``tests/unit/core/test_table_classes.py`` fails
 otherwise. Owned state never goes in ``hassette.db`` (see :class:`TableClass`), so there is no
 class for it."""
+
+
+@dataclass(frozen=True)
+class TelemetryReference:
+    """The parent rows a ``hassette.db`` table's rows point at."""
+
+    table: str
+    references_session: bool = False
+    """Whether the table's ``session_id`` column references ``sessions.id``."""
+    app_key_column: str | None = None
+    """The column that references ``app_manifests.app_key``, or ``None`` if the table has none."""
+
+
+TELEMETRY_REFERENCES: tuple[TelemetryReference, ...] = (
+    TelemetryReference("listeners", app_key_column="app_key"),
+    TelemetryReference("scheduled_jobs", app_key_column="app_key"),
+    TelemetryReference("executions", references_session=True),
+    TelemetryReference("log_records", app_key_column="app_key"),
+    TelemetryReference("blocking_events", references_session=True, app_key_column="app_key"),
+    TelemetryReference("api_writes", references_session=True, app_key_column="app_key"),
+    TelemetryReference("lifecycle_events", references_session=True, app_key_column="app_key"),
+)
+"""Every table that references ``sessions.id`` or ``app_manifests.app_key``, registration tables included.
+
+A migration that adds a ``session_id`` or ``app_key`` column must record it here;
+``tests/unit/core/test_table_classes.py`` fails otherwise."""
 
 
 @dataclass(frozen=True)
@@ -165,6 +194,24 @@ _FAILSAFE_TABLES: list[RetentionTarget] = [t for t in _RETENTION_TABLES if not t
 ``sessions`` is in neither list: age-based retention deletes it in the parent-guard phase
 (``DatabaseRetentionMixin._run_parent_guard_deletes``), and the size failsafe never reclaims it,
 since the table is small relative to the size limit."""
+
+
+def session_unreferenced_sql() -> str:
+    """Build the condition that no row in :data:`TELEMETRY_REFERENCES` references the ``sessions`` row."""
+    return " AND ".join(
+        f"NOT EXISTS (SELECT 1 FROM {ref.table} WHERE session_id = sessions.id)"
+        for ref in TELEMETRY_REFERENCES
+        if ref.references_session
+    )
+
+
+def app_manifest_unreferenced_sql() -> str:
+    """Build the condition that no row in :data:`TELEMETRY_REFERENCES` references the ``app_manifests`` row."""
+    return " AND ".join(
+        f"NOT EXISTS (SELECT 1 FROM {ref.table} WHERE {ref.table}.{ref.app_key_column} = app_manifests.app_key)"
+        for ref in TELEMETRY_REFERENCES
+        if ref.app_key_column is not None
+    )
 
 
 def row_filter_terms(target: RetentionTarget) -> tuple[list[str], list[Any]]:
