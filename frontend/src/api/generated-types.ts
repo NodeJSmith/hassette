@@ -895,8 +895,8 @@ export interface paths {
          *     decided asynchronously by the job's existing guard and are not previewed here. Returns
          *     409 when the job has no live registration: never registered, or removed via
          *     ``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner shutdown, or
-         *     ``if_exists="replace"`` since the caller last saw it, or when the scheduler that owns it (the service, or
-         *     the job's app) is stopping or has stopped.
+         *     ``if_exists="replace"`` since the caller last saw it, or when the job's app
+         *     is stopping or the scheduler has stopped.
          *
          *     Manual submission never consumes, moves, or completes a pending automatic occurrence —
          *     a pending one-shot or recurring schedule still fires at its own time.

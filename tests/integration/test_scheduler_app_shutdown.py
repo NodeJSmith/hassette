@@ -148,14 +148,20 @@ async def test_an_invocation_queued_before_shutdown_is_dropped_with_a_log(
 
 
 async def test_a_restarted_app_runs_its_jobs() -> None:
-    async with AppTestHarness(StoppingApp, config=CONFIG) as harness:
+    """Jobs registered in the second ``on_initialize`` count too: it runs before the ``Scheduler`` child restarts."""
+
+    class SchedulesAtStartApp(StoppingApp):
+        async def on_initialize(self) -> None:
+            self.scheduler.run_every(self.work, seconds=60, name="work")
+
+    async with AppTestHarness(SchedulesAtStartApp, config=CONFIG) as harness:
         app = harness.app
         await stop(app)
         await asyncio.wait_for(app.initialize(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-        app.scheduler.run_every(app.work, seconds=60, name="work")
         await harness.advance_time(seconds=150)
+        assert app.runs == 2, "the repeating job should fire at 60 s and 120 s"
+
         app.scheduler.register(app.work, name="manual").submit()
         await harness.advance_time(seconds=0)
-
         assert app.runs == 3

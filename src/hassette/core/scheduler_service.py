@@ -416,7 +416,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
                 — via ``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner
                 shutdown, or ``if_exists="replace"`` — after the caller obtained its handle).
             SchedulerStoppedError: When this service has stopped, or the job's owning app has
-                started stopping (``owner_stopping``), its ``on_shutdown`` hook included.
+                started stopping (``can_start_run``), its ``on_shutdown`` hook included.
                 Unlike removal, a submission is new work, so a rejected one must not
                 look accepted. Not ``JobRemovedError``: the registration is still live; the
                 scheduler is what can no longer run work.
@@ -425,7 +425,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             raise JobRemovedError(job.name, job.db_id)
         if self.task_bucket.shutdown_stage_finished:
             raise SchedulerStoppedError(f"The scheduler has stopped; job {job.name!r} was not submitted")
-        if self.owner_stopping(job):
+        if not self.can_start_run(job):
             raise SchedulerStoppedError(
                 f"The owner of job {job.name!r} is stopping or has stopped; the job was not submitted"
             )
