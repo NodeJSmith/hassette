@@ -10,6 +10,7 @@ Covers:
 - on_attribute_change(changed=False) omits the AttrDidChange predicate
 - on_component_loaded / on_service_registered / on_app_state_changed filter predicates
 - on_state_change(changed=<ComparisonCondition>) builds a StateComparison predicate
+- on_state_change(changed=<async callable>) raises TypeError
 """
 
 from typing import TYPE_CHECKING
@@ -242,3 +243,17 @@ class TestStateChangeComparisonCondition:
         decreased = create_state_change_event(entity_id="sensor.temp", old_value=25, new_value=20)
         assert sub.listener.matches(increased) is True
         assert sub.listener.matches(decreased) is False
+
+    async def test_changed_with_async_condition_raises(self, bus: "Bus") -> None:
+        """An async changed= condition is rejected at registration; its coroutine would match every event."""
+
+        async def went_up(_old: object, _new: object) -> bool:
+            return False
+
+        with (
+            mock_add_listener(bus) as add_listener,
+            pytest.raises(TypeError, match=r"StateComparison was passed the async callable .*went_up"),
+        ):
+            bus.on_state_change("sensor.temp", handler=handler_a, changed=went_up, name="temp_up")  # pyright: ignore[reportArgumentType]
+
+        add_listener.assert_not_called()

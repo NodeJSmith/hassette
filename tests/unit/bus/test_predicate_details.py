@@ -2,21 +2,24 @@
 
 Covers pieces not exercised by test_predicates.py, test_combinator_predicates.py, or
 test_service_data_predicates.py: compare_value's validation branches, DidChange/IsPresent/
-IsMissing __call__ behavior, StateComparison/AttrComparison __call__ and the construction-time
-TypeError for a condition class passed instead of an instance, ServiceDataWhere's auto_glob=False and from_kwargs
+IsMissing __call__ behavior, StateComparison/AttrComparison __call__, the construction-time
+TypeError for a condition class or async condition, ServiceDataWhere's auto_glob=False and from_kwargs
 paths, and the summarize() fallback/edge-case helpers.
 """
 
 import typing
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
 
 from hassette.const import ANY_VALUE, MISSING_VALUE, NOT_PROVIDED
 from hassette.event_handling.accessors import get_attr_old_new, get_state_value_old_new
-from hassette.event_handling.conditions import Comparison, Decreased, Increased
+from hassette.event_handling.conditions import Comparison, Decreased, Increased, IsNone
 from hassette.event_handling.predicates import (
     AttrComparison,
+    AttrFrom,
+    AttrTo,
     DidChange,
     DomainMatches,
     EntityMatches,
@@ -25,6 +28,8 @@ from hassette.event_handling.predicates import (
     ServiceDataWhere,
     ServiceMatches,
     StateComparison,
+    StateFrom,
+    StateTo,
     ValueIs,
     compare_value,
 )
@@ -37,7 +42,27 @@ from hassette.testing import create_state_change_event
 from tests.support.helpers import create_attr_change_event
 
 if typing.TYPE_CHECKING:
+    from collections.abc import Callable
+
     from hassette.events import CallServiceEvent
+    from hassette.types import Predicate
+
+
+SINGLE_VALUE_PREDICATES = [
+    ("ValueIs", lambda condition: ValueIs(source=my_predicate, condition=condition)),
+    ("ValueIs", lambda condition: ServiceDataWhere({"brightness": condition})),
+    ("StateFrom", StateFrom),
+    ("StateTo", StateTo),
+    ("AttrFrom", partial(AttrFrom, "brightness")),
+    ("AttrTo", partial(AttrTo, "brightness")),
+]
+"""(name in the error, factory taking the condition) for each predicate that tests one value."""
+
+COMPARISON_PREDICATES = [
+    ("StateComparison", StateComparison),
+    ("AttrComparison", partial(AttrComparison, "brightness")),
+]
+"""(name in the error, factory taking the condition) for each predicate that compares old and new."""
 
 
 def make_call_service_event(service_data: dict) -> "CallServiceEvent":
@@ -54,6 +79,16 @@ def my_predicate(_value: object) -> bool:
 def gt_fifty(v: int) -> bool:
     """Module-level condition so callable_stable_name resolves a real qualname (not <callable>)."""
     return v > 50
+
+
+async def async_condition(_value: object) -> bool:
+    """Async single-value condition, which every predicate must reject."""
+    return False
+
+
+async def async_comparison(_old: object, _new: object) -> bool:
+    """Async comparison condition, which every predicate must reject."""
+    return False
 
 
 # compare_value
@@ -77,10 +112,6 @@ def test_compare_value_callable_condition() -> None:
 
 def test_compare_value_rejects_async_predicate() -> None:
     """compare_value raises TypeError for a condition defined with async def."""
-
-    async def async_condition(_value: object) -> bool:
-        return True
-
     with pytest.raises(TypeError, match="Async predicates are not supported"):
         compare_value("x", async_condition)
 
@@ -180,12 +211,6 @@ def test_state_comparison_false_when_condition_fails() -> None:
     assert predicate(event) is False
 
 
-def test_state_comparison_rejects_a_class_at_construction() -> None:
-    """Passing a condition class instead of an instance raises TypeError naming the fix."""
-    with pytest.raises(TypeError, match=r"StateComparison was passed the class Increased; .*e\.g\. Increased\(\)"):
-        StateComparison(condition=Increased)  # pyright: ignore[reportArgumentType]
-
-
 def test_attr_comparison_calls_condition_with_old_and_new_attr() -> None:
     """AttrComparison passes (old_attr, new_attr) to the comparison condition."""
     predicate = AttrComparison(attr_name="brightness", condition=Increased())
@@ -202,10 +227,59 @@ def test_attr_comparison_false_when_condition_fails() -> None:
     assert predicate(event) is False
 
 
-def test_attr_comparison_rejects_a_class_at_construction() -> None:
-    """AttrComparison raises TypeError for a condition class, like StateComparison."""
-    with pytest.raises(TypeError, match=r"AttrComparison was passed the class Increased; .*e\.g\. Increased\(\)"):
-        AttrComparison(attr_name="brightness", condition=Increased)  # pyright: ignore[reportArgumentType]
+@pytest.mark.parametrize(("owner", "make_predicate"), COMPARISON_PREDICATES)
+def test_comparison_rejects_awaitable_result(
+    owner: str,  # noqa: ARG001
+    make_predicate: "Callable[[object], Predicate]",
+) -> None:
+    """A sync comparison condition that wraps an async call raises instead of always matching."""
+    coro = async_comparison(100, 200)
+    predicate = make_predicate(lambda _old, _new: coro)
+
+    try:
+        with pytest.raises(TypeError, match="returned an awaitable"):
+            predicate(create_attr_change_event(100, 200))
+    finally:
+        coro.close()
+
+
+def test_state_comparison_passes_through_non_bool_result() -> None:
+    """A comparison condition may return a non-bool value; only awaitables are rejected."""
+    predicate = StateComparison(condition=lambda old, new: old and new)  # pyright: ignore[reportArgumentType]
+    event = create_state_change_event(entity_id="sensor.count", old_value="1", new_value="2")
+
+    assert predicate(event) == "2"
+
+
+# Conditions rejected when the predicate is created
+@pytest.mark.parametrize(("owner", "make_predicate"), SINGLE_VALUE_PREDICATES)
+def test_single_value_predicate_rejects_unusable_condition(
+    owner: str, make_predicate: "Callable[[object], Predicate]"
+) -> None:
+    """Single-value predicates reject a condition class or async condition at construction."""
+    with pytest.raises(TypeError, match=rf"{owner} was passed the class IsNone; .*e\.g\. IsNone\(\)"):
+        make_predicate(IsNone)
+    with pytest.raises(TypeError, match=rf"{owner} was passed the async callable .*async_condition"):
+        make_predicate(async_condition)
+
+
+@pytest.mark.parametrize(("owner", "make_predicate"), COMPARISON_PREDICATES)
+def test_comparison_predicate_rejects_unusable_condition(
+    owner: str, make_predicate: "Callable[[object], Predicate]"
+) -> None:
+    """Comparison predicates reject any class, ``bool`` included, or an async condition at construction."""
+    with pytest.raises(TypeError, match=rf"{owner} was passed the class Increased; .*e\.g\. Increased\(\)"):
+        make_predicate(Increased)
+    with pytest.raises(TypeError, match=f"{owner} was passed the class bool"):
+        make_predicate(bool)
+    with pytest.raises(TypeError, match=rf"{owner} was passed the async callable .*async_comparison"):
+        make_predicate(async_comparison)
+
+
+def test_value_is_accepts_bool_as_condition() -> None:
+    """``bool`` is the one class that works as a single-value condition, matching truthy values."""
+    assert ValueIs(source=lambda _e: "on", condition=bool)(object()) is True  # pyright: ignore[reportArgumentType]
+    assert ValueIs(source=lambda _e: "", condition=bool)(object()) is False  # pyright: ignore[reportArgumentType]
 
 
 # ServiceDataWhere: auto_glob=False and from_kwargs

@@ -16,7 +16,7 @@ from .combinators import AllOf, Guard, Not, _PredicateCombinator
 if typing.TYPE_CHECKING:
     from collections.abc import Callable
 
-    from hassette.types import ChangeType, Predicate
+    from hassette.types import ChangeType, ComparisonCondition, Predicate
 
 
 def compare_value(actual: Any, condition: "ChangeType") -> bool:
@@ -64,6 +64,39 @@ def compare_value(actual: Any, condition: "ChangeType") -> bool:
     if not isinstance(result, bool):
         raise TypeError(f"Predicate must return bool, got {type(result)}")
     return result
+
+
+def compare_change(old: Any, new: Any, condition: "ComparisonCondition") -> bool:
+    """Return the result of calling ``condition`` with an old and a new value.
+
+    Unlike ``compare_value``, a non-bool result is returned as-is, so a condition such as
+    ``lambda old, new: old and new > old`` keeps working.
+
+    Raises:
+        TypeError: If ``condition`` returns an awaitable, which would always be truthy.
+    """
+    result = condition(old, new)
+    if isawaitable(result):
+        raise TypeError("Comparison condition returned an awaitable; make it return bool.")
+    return result
+
+
+def reject_unusable_condition(owner: str, condition: object, *, takes_old_and_new: bool = False) -> None:
+    """Raise ``TypeError`` when ``condition`` is a class or an async callable, neither of which can match correctly.
+
+    ``bool`` is the one class allowed, because calling it with a value returns a ``bool``. It can't be called with
+    two values, so it is rejected when ``takes_old_and_new`` is set.
+
+    Args:
+        owner: Name of the predicate class holding the condition, used in the error message.
+        condition: The literal or callable the predicate was given.
+        takes_old_and_new: Whether the predicate calls ``condition`` with an old and a new value.
+    """
+    if isinstance(condition, type) and (takes_old_and_new or condition is not bool):
+        name = condition.__name__
+        raise TypeError(f"{owner} was passed the class {name}; pass an instance instead, e.g. {name}().")
+    if is_async_callable(condition):
+        raise TypeError(f"{owner} was passed the async callable {condition!r}; make the condition synchronous.")
 
 
 def reject_async_predicate(pred: Any) -> None:
