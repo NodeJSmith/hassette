@@ -83,7 +83,7 @@ def validate_state_registry(state_registry: StateRegistry) -> list[RegistryValid
     """Run all STATE_REGISTRY checks and return the collected issues."""
     issues: list[RegistryValidationIssue] = []
 
-    entries = dict(state_registry.registry)
+    entries = dict(state_registry.items())
 
     if not entries:
         issues.append(

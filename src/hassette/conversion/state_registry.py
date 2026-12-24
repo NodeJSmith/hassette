@@ -15,11 +15,8 @@ from hassette.exceptions import (
     UnableToConvertValueError,
 )
 from hassette.models.states.base import BaseState, normalize_raw_state
-from hassette.models.states.catalog import (
-    _STATE_CATALOG,
-    resolve,
-)
 from hassette.models.states.catalog import StateKey as StateKey
+from hassette.models.states.catalog import iter_catalog, resolve
 from hassette.models.states.catalog import register_state_converter as register_state_converter
 from hassette.models.states.sensor_shapes import (
     DateSensorState,
@@ -65,11 +62,6 @@ class StateRegistry:
     into the state catalog (`models/states/catalog.py`), either automatically from a
     `Literal` domain annotation or by an explicit call.
     """
-
-    @property
-    def registry(self) -> "dict[StateKey, type[BaseState]]":
-        """Read-only view of the state catalog dict."""
-        return _STATE_CATALOG
 
     def get_entity_id(self, data: "HassStateDict", entity_id: str | None = None) -> str:
         """Resolve and validate the entity id for a raw state dict.
@@ -240,23 +232,23 @@ class StateRegistry:
 
     def __contains__(self, model: "type[BaseState]") -> bool:
         """Check if the registry contains a state class for the given model."""
-        return any(cls is model for cls in _STATE_CATALOG.values())
+        return any(cls is model for cls in self.values())
 
     def __iter__(self) -> "Iterator[tuple[StateKey, type[BaseState]]]":
         """Iterate over all registered state classes with their keys."""
-        return iter(_STATE_CATALOG.items())
+        return iter_catalog()
 
     def items(self) -> "Iterator[tuple[StateKey, type[BaseState]]]":
         """Return an iterator over ``(key, state class)`` pairs in the catalog."""
-        return iter(_STATE_CATALOG.items())
+        return iter_catalog()
 
     def values(self) -> "Iterator[type[BaseState]]":
         """Return an iterator over the registered state classes."""
-        return iter(_STATE_CATALOG.values())
+        return (cls for _, cls in iter_catalog())
 
     def keys(self) -> "Iterator[StateKey]":
         """Return an iterator over the registered state keys."""
-        return iter(_STATE_CATALOG)
+        return (key for key, _ in iter_catalog())
 
 
 STATE_REGISTRY = StateRegistry()

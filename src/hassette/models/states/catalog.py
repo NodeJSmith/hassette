@@ -1,13 +1,13 @@
 """State-class catalog: domain → BaseState subclass mapping.
 
-This leaf module owns the _STATE_CATALOG dict, register_state_converter, resolve, and
-StateKey. It imports nothing from hassette.conversion — it sits below the conversion
+This leaf module owns the _STATE_CATALOG dict; other modules reach it through the public
+functions here. It imports nothing from hassette.conversion — it sits below the conversion
 layer in the package DAG so that models/states can be imported without pulling in conversion.
 
 BaseState.__init_subclass__ writes this catalog; StateRegistry (conversion layer) reads it.
 """
 
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -55,6 +55,14 @@ def resolve(*, domain: Hashable | None = None) -> type["BaseState"] | None:
     return _STATE_CATALOG.get(StateKey(domain=domain))
 
 
+def iter_catalog() -> Iterator[tuple[StateKey, type["BaseState"]]]:
+    """Return a live iterator over the catalog's ``(key, state class)`` pairs.
+
+    Registering a new key while iterating raises ``RuntimeError``; use ``snapshot_catalog`` for a copy.
+    """
+    return iter(_STATE_CATALOG.items())
+
+
 def snapshot_catalog() -> dict[StateKey, type["BaseState"]]:
     """Return a shallow copy of the current catalog state."""
     return dict(_STATE_CATALOG)
@@ -62,7 +70,7 @@ def snapshot_catalog() -> dict[StateKey, type["BaseState"]]:
 
 def restore_catalog(snap: dict[StateKey, type["BaseState"]]) -> None:
     """Replace the catalog contents with a previously captured snapshot."""
-    # In-place clear+update (not a rebind), so every module-level importer of
+    # In-place clear+update (not a rebind), so code holding a direct reference to
     # _STATE_CATALOG keeps seeing the same live dict.
     _STATE_CATALOG.clear()
     _STATE_CATALOG.update(snap)
