@@ -16,7 +16,7 @@ from hassette.core.database_failsafe import DatabaseSizeFailsafeMixin
 from hassette.core.database_retention import DatabaseRetentionMixin
 from hassette.core.database_sql import SQL_BEGIN, safe_rollback
 from hassette.core.database_write_queue import WriteQueue
-from hassette.core.migration_runner import _collect_migrations, _read_user_version, run_migrations
+from hassette.core.migration_runner import collect_migrations, read_user_version, run_migrations
 from hassette.core.telemetry.helpers import STORAGE_ERRORS
 from hassette.exceptions import SchemaVersionError, WriteQueueUnavailableError
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
@@ -363,14 +363,14 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         Scans the migrations_sql/ directory for *.sql files with numeric stems
         and returns the largest version number found.
         """
-        sql_files = _collect_migrations(None)
+        sql_files = collect_migrations(None)
         if not sql_files:
             raise RuntimeError("No migration files found in migrations_sql/")
         return max(sql_files)
 
     def get_current_db_version(self, db_path: Path) -> int:
         """Return PRAGMA user_version from the on-disk DB (synchronous). Returns 0 for fresh databases."""
-        return _read_user_version(db_path)
+        return read_user_version(db_path)
 
     async def handle_schema_version(self, db_path: Path) -> None:
         """Check schema version and handle mismatches.
