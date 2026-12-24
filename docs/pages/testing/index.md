@@ -45,7 +45,7 @@ Save this as `test_my_app.py` in your project root, next to `my_apps/` and `pypr
 --8<-- "pages/testing/snippets/testing_quick_start.py"
 ```
 
-[`AppTestHarness`][hassette.testing.AppTestHarness] runs your app against a test environment. The harness wires in a `RecordingApi` automatically — it replaces the live HA connection and records every write call your app makes, such as `turn_on`. You assert on those recordings via `harness.api_recorder`. The `config` dict maps to your `AppConfig` fields — the same keys you would set in `hassette.toml`. `instance_name` comes from the `AppConfig` base class and names this app instance (see [Instance Names](../core-concepts/apps/configuration.md#instance-names)).
+[`AppTestHarness`][hassette.testing.AppTestHarness] runs your app against a test environment. Your app's `self.api` becomes a `FakeApi`, which stands in for the live HA connection and records every write call your app makes, such as `turn_on`. You assert on those calls via `harness.api`. The `config` dict maps to your `AppConfig` fields — the same keys you would set in `hassette.toml`. `instance_name` comes from the `AppConfig` base class and names this app instance (see [Instance Names](../core-concepts/apps/configuration.md#instance-names)).
 
 ```python
 --8<-- "pages/testing/snippets/testing_quick_start.py:harness_setup"
@@ -59,7 +59,7 @@ The `async with` block handles the full app lifecycle: it calls `on_initialize()
 --8<-- "pages/testing/snippets/testing_quick_start.py:simulate"
 ```
 
-**`harness.api_recorder.assert_called()`** checks that your app called the named method at least once with the given kwargs. Extra kwargs in the recorded call are allowed. Only the specified kwargs need to match.
+**`harness.api.assert_called()`** checks that your app made the call at least once with the given arguments. Arguments you leave out are ignored.
 
 ```python
 --8<-- "pages/testing/snippets/testing_quick_start.py:assert_called"
@@ -72,8 +72,8 @@ If `on_initialize()` reads the state, seed it before the app starts: see [Arrang
 !!! warning "Seed silently, then simulate"
     `set_state()` and `simulate_state_change()` look alike but do different things:
 
-    - **`set_state()` seeds silently.** It writes directly to the in-process entity state cache that `self.states` reads from, without publishing a bus event. No handlers fire, so seeding never adds calls to `api_recorder`.
-    - **`simulate_state_change()` fires handlers.** It publishes a `state_changed` event, and every matching handler runs before it returns.
+    - **`set_state()` seeds silently.** It writes directly to the in-process entity state cache that `self.states` reads from, without publishing a bus event. No handlers fire, so seeding never adds recorded calls.
+    - **`simulate_state_change()` fires handlers.** It publishes a `state_changed` event, and the handlers it triggers finish before it returns. A handler with `debounce=` or `duration=` runs only once the test [advances the clock](time-control.md#debounce-duration-and-throttle).
 
     Always seed first, then simulate. A `set_state()` call placed *after* `simulate_state_change()` for the same entity silently overwrites the state the simulation wrote.
 

@@ -2,9 +2,8 @@
 
 These tests invoke the generator as a subprocess and assert exit code 0 — the
 same check that CI's ``git diff --exit-code`` step performs, but surfaced as a
-local pytest failure. They act as the bridge between the deleted
-``test_recording_sync_facade_drift.py`` and the CI gate, so drift is caught on
-every local ``pytest`` run without requiring a push.
+local pytest failure, so drift is caught on every local ``pytest`` run without
+requiring a push.
 """
 
 import subprocess
@@ -13,7 +12,7 @@ from pathlib import Path
 import pytest
 
 # Repo root is three parents up from this file:
-#   tests/unit/test_recording_sync_facade_generation.py
+#   tests/unit/test_sync_facade_generation.py
 #   → tests/unit/ → tests/ → <repo-root>
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -50,7 +49,7 @@ def run_generator_check(target: str) -> subprocess.CompletedProcess[str]:
 
 
 # The "api" target also guards against ruff-pipeline divergence (discovered via a prior isort gap).
-@pytest.mark.parametrize("target", ["recording", "api", "bus", "scheduler"])
+@pytest.mark.parametrize("target", ["api", "helpers", "bus", "scheduler"])
 def test_generator_check_mode_exits_zero(target: str) -> None:
     """Generator --target <target> --check exits 0 when the generated file is current."""
     result = run_generator_check(target)

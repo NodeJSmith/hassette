@@ -21,8 +21,6 @@ import hassette.context as ctx_module
 from hassette.api import Api
 from hassette.app import App, AppConfig
 from hassette.events import HassContextDict, HassStateDict
-from hassette.resources.base import Resource
-from hassette.resources.lifecycle import mark_ready
 from hassette.testing import AppConfigurationError, HassetteHarness, make_test_config
 from hassette.testing._harness_resources import HarnessHassette
 from hassette.testing._harness_support import Timeouts
@@ -79,15 +77,8 @@ class TestHarnessTeardownRestoresTheRootOnError:
         assert ctx_module.try_get_hassette() is before
 
 
-class _ApiDouble(Resource):
-    """Stand-in passed as ``_api_cls``."""
-
-    async def on_initialize(self) -> None:
-        mark_ready(self, reason="api double initialized")
-
-
 class _ApiSubclass(Api):
-    """An ``Api``-typed substitute, which the old ``isinstance`` gate would have asked to record writes."""
+    """Stand-in passed as ``_api_cls``."""
 
 
 class TestAppApiSeam:
@@ -101,16 +92,14 @@ class TestAppApiSeam:
         assert app.api in app.children
         assert app.api._write_owner == ("kitchen_lights", "kitchen")  # pyright: ignore[reportPrivateUsage]
 
-    @pytest.mark.parametrize("api_cls", [_ApiDouble, _ApiSubclass], ids=["resource-double", "api-subclass"])
-    def test_substitute_is_a_child_and_records_nothing(self, api_cls: type[Resource]) -> None:
-        """Any ``_api_cls``, an ``Api`` subclass included, becomes the api child and is asked to record nothing."""
-        app = make_bare_app(_api_cls=api_cls)
+    def test_substitute_is_a_child_and_records_nothing(self) -> None:
+        """An ``_api_cls`` becomes the class of the api child, which is asked to record nothing."""
+        app = make_bare_app(_api_cls=_ApiSubclass)
 
-        assert type(app.api) is api_cls
+        assert type(app.api) is _ApiSubclass
         assert app.api in app.children
         assert app.api.parent is app
-        # The Resource double has no write owner at all; the Api subclass keeps the unset default.
-        assert getattr(app.api, "_write_owner", None) is None
+        assert app.api._write_owner is None  # pyright: ignore[reportPrivateUsage]
 
 
 class TestHarnessSeedState:

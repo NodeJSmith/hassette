@@ -18,6 +18,6 @@ async def test_warns_when_the_door_is_open_at_startup():
         await harness.set_state("cover.garage_door", "open")
         await harness.start_app()
 
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "turn_on", entity_id="light.garage_warning"
         )

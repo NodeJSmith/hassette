@@ -2,7 +2,7 @@
 
 Wires a user's App class into the Hassette test infrastructure with a minimal,
 hermetically-validated config. Provides the app instance, bus, scheduler,
-api_recorder, and states as attributes after entry.
+api, and states as attributes after entry.
 
 Typical usage::
 
@@ -11,7 +11,7 @@ Typical usage::
         await harness.simulate_state_change(
             "binary_sensor.test", old_value="off", new_value="on"
         )
-        harness.api_recorder.assert_called("turn_on", entity_id="light.kitchen")
+        harness.api.assert_called("turn_on", entity_id="light.kitchen")
 """
 
 import asyncio
@@ -31,6 +31,7 @@ from hassette_wire import ResourceStatus
 from pydantic import BaseModel
 from whenever import Instant, ZonedDateTime
 
+from hassette.api import Api
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.app.utils import get_app_config_class
@@ -57,7 +58,7 @@ from hassette.testing._simulation import (
 )
 from hassette.testing._time_control import ManualClock, TimeControlMixin
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS, make_test_config
-from hassette.testing.recording_api import RECORD_TYPE_TO_DOMAIN, RecordingApi
+from hassette.testing.fake_api import FakeApi
 from hassette.utils.exception_utils import unwrap_failure
 
 if TYPE_CHECKING:
@@ -201,7 +202,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
     """Async context manager that wires an App class into Hassette test infrastructure.
 
     Provides the app instance, started on entry by default, with access to its bus, scheduler,
-    api_recorder, and states. Handles teardown in the correct LIFO order via
+    api, and states. Handles teardown in the correct LIFO order via
     AsyncExitStack.
 
     Usage::
@@ -210,7 +211,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             harness.app      # MyApp instance
             harness.bus      # test Bus
             harness.scheduler  # test Scheduler
-            harness.api_recorder  # RecordingApi — records calls your app makes
+            harness.api      # FakeApi: records calls your app makes, answers from seeded state
             harness.states   # StateManager
 
     Entering the block starts the app. To seed what its startup code reads, turn that off, arrange, then start it::
@@ -317,7 +318,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             scope, tmp_path=self._tmp_path, start_time=self._start_time, timezone=self._timezone
         )
         self._app = await construct_app(
-            harness, self._app_cls, self._config_dict, store=self._store_seed, api_cls=RecordingApi
+            harness, self._app_cls, self._config_dict, store=self._store_seed, api_cls=FakeApi
         )
         self._harness = harness
         self._phase = HarnessPhase.ARRANGING
@@ -442,16 +443,16 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         return self.app.scheduler
 
     @property
-    def api_recorder(self) -> RecordingApi:
-        """The RecordingApi injected into the app (records calls the app makes).
+    def api(self) -> FakeApi:
+        """The app's own ``self.api``: a ``FakeApi`` that records its calls and answers from seeded state.
 
-        To check a call ``on_shutdown`` makes, save this inside the block; the saved recorder stays readable after it.
+        To check a call ``on_shutdown`` makes, save this inside the block; the saved object stays readable after it.
         """
         api = self.app.api
-        if not isinstance(api, RecordingApi):
+        if not isinstance(api, FakeApi):
             raise RuntimeError(
-                f"Expected app.api to be a RecordingApi but got {type(api).__name__}. "
-                "AppTestHarness builds the app with a RecordingApi; this app was not built by it."
+                f"Expected app.api to be a FakeApi but got {type(api).__name__}. "
+                "AppTestHarness builds the app with a FakeApi; this app was not built by it."
             )
         return api
 
@@ -489,12 +490,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
         Seed what ``on_initialize`` reads before ``start_app()`` (see ``AppTestHarness(start_app=False)``).
 
-        Domain is derived from the record class. Passing a record of a type
-        not registered in RECORD_TYPE_TO_DOMAIN raises ValueError immediately.
-
-        The record is deep-copied before storage, so later mutations of the
-        caller's `record` object will not leak into harness state — matching
-        the isolation guarantees of ``list_*`` / ``create_*`` / ``update_*``.
+        The record's class decides its domain. It is copied, so changing ``record`` later doesn't change what
+        the app reads.
 
         Args:
             record: A helper Record model instance (e.g., InputBooleanRecord).
@@ -503,25 +500,9 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             ValueError: If the record's type is not a known helper record type,
                 or if a record with the same id is already seeded.
         """
-        # api_recorder, used below, still answers after a failed start, when seeding must not.
+        # self.api still answers after a failed start, when seeding must not.
         self.require_harness()
-        try:
-            domain, _deep_copy = RECORD_TYPE_TO_DOMAIN[type(record)]
-        except KeyError as exc:
-            raise ValueError(
-                f"Unknown helper record type: {type(record).__name__}. "
-                f"Expected one of: {sorted(t.__name__ for t in RECORD_TYPE_TO_DOMAIN)}"
-            ) from exc
-        if record.id in self.api_recorder.helpers.helper_definitions[domain]:  # pyright: ignore[reportAttributeAccessIssue]
-            raise ValueError(
-                f"A {type(record).__name__} with id={record.id!r} is already seeded. "  # pyright: ignore[reportAttributeAccessIssue]
-                f"Use a unique id or call harness.api_recorder.reset() first."
-            )
-        # Deep-copy to isolate the harness store from later caller-side mutations.
-        # Shallow copy is insufficient for InputSelectRecord because of options: list[str].
-        self.api_recorder.helpers.helper_definitions[domain][record.id] = record.model_copy(  # pyright: ignore[reportAttributeAccessIssue]
-            deep=True
-        )
+        self.api.helper_store.seed(record)
 
     async def set_states(self, states: dict[str, str | tuple[str, dict]]) -> None:
         """Seed multiple entities at once.
@@ -635,13 +616,13 @@ async def construct_app(
     config: Mapping[str, Any],
     *,
     store: Mapping[str, Any] | None = None,
-    api_cls: type[Resource] | None = None,
+    api_cls: type[Api] | None = None,
 ) -> AppType:
     """Build ``app_cls`` on the harness's root for a test, as ``AppFactory`` does in production, without starting it.
 
     Synthesizes the per-instance manifest, validates ``config`` hermetically against the app's config class, and
     writes ``store`` into the app's store file. ``api_cls`` replaces the app's ``Api`` child (``AppTestHarness``
-    passes ``RecordingApi``). Neither step touches the App class, so each call owns its manifest. As under
+    passes ``FakeApi``). Neither step touches the App class, so each call owns its manifest. As under
     ``AppFactory``, the app has no parent and isn't one of the root's children, so the root never starts it.
 
     Raises:

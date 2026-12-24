@@ -1,6 +1,6 @@
 # Time Control
 
-Every [`AppTestHarness`](harness.md) runs the app on a virtual clock. The clock starts frozen and moves only when the test moves it, so scheduled jobs, `debounce=`, `duration=` and `throttle=` are deterministic: a job due in an hour fires when the test advances an hour, not after an hour of waiting. The examples assert with `harness.api_recorder`, the recorder that tracks every write call to the HA API (covered in [Test Harness](harness.md)).
+Every [`AppTestHarness`](harness.md) runs the app on a virtual clock. The clock starts frozen and moves only when the test moves it, so scheduled jobs, `debounce=`, `duration=` and `throttle=` are deterministic: a job due in an hour fires when the test advances an hour, not after an hour of waiting. The examples assert with `harness.api`, which records every write call to the HA API (covered in [Test Harness](harness.md)).
 
 !!! note "`whenever` is installed automatically"
     Code examples on this page import from [`whenever`](https://whenever.readthedocs.io/en/latest/), Hassette's date/time library. It ships as a direct dependency of `hassette`, so no separate install is needed.

@@ -67,4 +67,4 @@ async def test_rest_read_of_one_entity_state_raises_entity_not_found(started: Ha
 
 
 async def test_history_read_returns_an_empty_list(started: HassetteHarness) -> None:
-    assert await started.hassette.api_service.get_history_raw("light.kitchen", "2026-01-01") == []
+    assert await started.api.get_history("light.kitchen", "2026-01-01") == []

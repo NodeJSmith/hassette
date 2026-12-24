@@ -15,7 +15,6 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential_jitter,
 )
-from whenever import Date, PlainDateTime, ZonedDateTime
 
 from hassette.core.retry_policy import MAX_RETRY_ATTEMPTS
 from hassette.exceptions import (
@@ -26,10 +25,9 @@ from hassette.exceptions import (
     ResponseLostError,
     ResponseTimeoutError,
 )
-from hassette.models.history import normalize_history
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
-from hassette.utils.request_utils import clean_kwargs, format_time_param, json_dump, unwrap_secrets
+from hassette.utils.request_utils import clean_kwargs, json_dump, unwrap_secrets
 from hassette.utils.url_utils import resolve_rest_path
 
 _SSL_SHUTDOWN_DELAY = 0.25
@@ -220,38 +218,6 @@ class ApiResource(Resource):
     def log_request_error(self, method: str, url: str, exc: BaseException) -> None:
         """Log a failed REST attempt, attributed to the method that sent it."""
         self.logger.error("Error occurred while making %s request to %s: %s", method, url, exc, stacklevel=3)
-
-    async def get_history_raw(
-        self,
-        entity_id: str,
-        start_time: PlainDateTime | ZonedDateTime | Date | str,
-        end_time: PlainDateTime | ZonedDateTime | Date | str | None = None,
-        significant_changes_only: bool = False,
-        minimal_response: bool = False,
-        no_attributes: bool = False,
-    ) -> list[list[dict[str, Any]]]:
-        """Get the history of a specific entity."""
-        url = f"history/period/{format_time_param(start_time)}"
-
-        params = {
-            "filter_entity_id": entity_id,
-            "end_time": end_time,
-            "significant_changes_only": significant_changes_only,
-            "minimal_response": minimal_response,
-            "no_attributes": no_attributes,
-        }
-        # having parameters like `minimal_response` in the parameters changes the response format
-        # regardless of whether they are set to True or False
-        # so we remove them if they are False
-        params = {k: v for k, v in params.items() if v is not False}
-
-        response = await self.rest_request("GET", url, params=params)
-
-        entries = await response.json()
-
-        normalized = normalize_history(entries)
-
-        return normalized
 
 
 def delivery_state_error(exc: BaseException, *, method: str, url: str, deadline: str) -> Exception | None:

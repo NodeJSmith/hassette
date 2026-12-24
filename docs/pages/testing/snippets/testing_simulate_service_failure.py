@@ -24,7 +24,7 @@ async def test_service_failure_triggers_notification():
         WatchdogApp, config={"instance_name": "watchdog_app"}
     ) as harness:
         await harness.simulate_hassette_service_failed("WebSocketService")
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="notify",
             service="send_message",
@@ -43,7 +43,7 @@ async def test_granular_service_status():
             previous_status=ResourceStatus.RUNNING,
             exception=ConnectionError("connection lost"),
         )
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="notify",
             service="send_message",

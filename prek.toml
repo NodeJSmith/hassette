@@ -243,15 +243,6 @@ files = '(src/hassette/api/(api|service_calls|entity_data)\.py|codegen/src/hasse
 stages = ["pre-push"]
 
 [[repos.hooks]]
-id = "generate_recording_sync_facade"
-name = "Generate RecordingSyncFacade"
-language = "system"
-entry = "uv run python codegen/src/hassette_codegen/sync_facade/ --target recording"
-pass_filenames = false
-files = '(src/hassette/testing/recording_api\.py|src/hassette/api/(api|service_calls|entity_data|helpers)\.py|codegen/src/hassette_codegen/sync_facade/)'
-stages = ["pre-push"]
-
-[[repos.hooks]]
 id = "generate_bus_sync_facade"
 name = "Generate BusSyncFacade"
 language = "system"

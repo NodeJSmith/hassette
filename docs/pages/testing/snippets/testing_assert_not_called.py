@@ -17,4 +17,4 @@ async def test_assert_not_called():
         )
 
         # MotionLights only turns lights on, so nothing turned the light off
-        harness.api_recorder.assert_not_called("turn_off")
+        harness.api.assert_not_called("turn_off")

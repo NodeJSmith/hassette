@@ -5,7 +5,7 @@
 own Hassette automations.
 
 Private (`_`-prefixed) modules in this package (``_harness``, ``_simulation``,
-``_time_control``, ``_sync_facade``, ``_reset``, ``_server``, ``_ws_mocks``,
+``_time_control``, ``_reset``, ``_server``, ``_ws_mocks``,
 ``_factories``, ``_harness_resources``, ``_harness_support``,
 ``_integration_simulation``)
 are implementation details that Tier 1 symbols transitively depend on. They
@@ -39,8 +39,8 @@ from .config import make_test_config as make_test_config
 from .event_capture import EventCapture as EventCapture
 from .exceptions import DrainFailure as DrainFailure
 from .exceptions import DrainTimeout as DrainTimeout
+from .fake_api import FakeApi as FakeApi
 from .make_app import make_app as make_app
-from .recording_api import RecordingApi as RecordingApi
 
 __all__ = [
     "ApiCall",
@@ -49,11 +49,11 @@ __all__ = [
     "DrainFailure",
     "DrainTimeout",
     "EventCapture",
+    "FakeApi",
     "HarnessNotStartedError",
     "HassetteHarness",
     "ManualClock",
     "OfflineHomeAssistantError",
-    "RecordingApi",
     "build_harness",
     "create_call_service_event",
     "create_state_change_event",

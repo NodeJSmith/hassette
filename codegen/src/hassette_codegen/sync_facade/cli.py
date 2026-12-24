@@ -13,7 +13,6 @@ from hassette_codegen.sync_facade.generic import (
     generate_sync_scheduler,
     generate_sync_scheduler_convenience,
 )
-from hassette_codegen.sync_facade.recording import generate_sync_recording
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 
@@ -32,7 +31,6 @@ across ``bus/sync.py`` and ``bus/sync_events.py``.
 
 _LABEL_TO_TARGET = {
     "ApiSyncFacade": "api",
-    "RecordingSyncFacade": "recording",
     "BusSyncFacade": "bus",
     "BusSyncEventShortcuts": "bus",
     "SchedulerSyncConvenience": "scheduler",
@@ -99,7 +97,7 @@ def _check_drift(target_path: Path, generated_content: str, label: str) -> bool:
 
 def main(argv: list[str] | None = None) -> None:
     """CLI entry point for generate_sync_facade.py."""
-    parser = argparse.ArgumentParser(description="Generate sync facade(s) from api.py and recording_api.py")
+    parser = argparse.ArgumentParser(description="Generate the sync facades from their async source classes")
     parser.add_argument(
         "--api-path",
         type=Path,
@@ -111,18 +109,6 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         default=None,
         help="Output path for sync.py (default: alongside api.py as sync.py)",
-    )
-    parser.add_argument(
-        "--recording-api-path",
-        type=Path,
-        default=_REPO_ROOT / "src" / "hassette" / "testing" / "recording_api.py",
-        help="Path to recording_api.py (default: hassette/testing/recording_api.py)",
-    )
-    parser.add_argument(
-        "--recording-out",
-        type=Path,
-        default=_REPO_ROOT / "src" / "hassette" / "testing" / "_sync_facade.py",
-        help="Output path for the generated recording sync facade",
     )
     parser.add_argument(
         "--bus-path",
@@ -138,7 +124,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--target",
-        choices=["api", "recording", "bus", "scheduler", "helpers", "all"],
+        choices=["api", "bus", "scheduler", "helpers", "all"],
         default="all",
         help="Which facade to generate. 'all' = every facade (default: all)",
     )
@@ -166,8 +152,6 @@ def main(argv: list[str] | None = None) -> None:
     if not api_path.exists():
         raise SystemExit(f"api.py not found at {api_path}")
 
-    recording_api_path: Path = args.recording_api_path
-    recording_out: Path = args.recording_out
     out_path: Path = args.out or api_path.with_name("sync.py")
     bus_path: Path = args.bus_path
     scheduler_path: Path = args.scheduler_path
@@ -175,7 +159,6 @@ def main(argv: list[str] | None = None) -> None:
     helpers_out: Path = args.helpers_out or api_path.with_name("sync_helpers.py")
 
     run_api = args.target in ("api", "all")
-    run_recording = args.target in ("recording", "all")
     run_bus = args.target in ("bus", "all")
     run_scheduler = args.target in ("scheduler", "all")
     run_helpers = args.target in ("helpers", "all")
@@ -190,17 +173,6 @@ def main(argv: list[str] | None = None) -> None:
         else:
             _atomic_write_generated(out_path, api_code)
             print(f"Wrote {out_path}")
-
-    if run_recording:
-        if not recording_api_path.exists():
-            raise SystemExit(f"recording_api.py not found at {recording_api_path}")
-        recording_code = generate_sync_recording(api_path, recording_api_path)
-        if args.check:
-            if not _check_drift(recording_out, recording_code, "RecordingSyncFacade"):
-                any_drift = True
-        else:
-            _atomic_write_generated(recording_out, recording_code)
-            print(f"Wrote {recording_out}")
 
     if run_bus:
         if not bus_path.exists():

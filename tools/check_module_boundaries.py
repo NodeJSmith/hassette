@@ -58,7 +58,7 @@ by hand (#2385). ``model_copy`` bypasses the model's validators, so overlaying f
 an existing instance can ship a response that was never actually validated. This rule is
 path-scoped rather than layer-scoped (unlike the import ``Rule``s above) because it targets
 one specific file (``core/runtime_query_service.py``) alongside a whole layer (``web/``), and
-deliberately excludes ``testing/`` — ``RecordingApi``'s harness use isn't a served model.
+deliberately excludes ``testing/``, which builds no served model.
 
 Usage:
     python tools/check_module_boundaries.py [FILE ...]
@@ -105,8 +105,7 @@ WATCHED_ROOTS: frozenset[str] = frozenset({"hassette", "tests", "hassette_client
 #: src-relative POSIX paths scanned for ``.model_copy(update=...)`` on a served wire model.
 #: A bare name with no ``/`` matches a whole top-level layer (``"web"`` matches every file
 #: under ``web/``); a full path matches exactly that file. ``testing/`` is deliberately not
-#: included — ``RecordingApi``'s harness use overlays a HA helper-record fixture, not a served
-#: wire model (#2385).
+#: included: it builds no served wire model (#2385).
 MODEL_COPY_UPDATE_SCAN_PATHS: frozenset[str] = frozenset({"web", "core/runtime_query_service.py"})
 #: Violation message for a ``.model_copy(update=...)`` call in scope.
 MODEL_COPY_UPDATE_REASON = (

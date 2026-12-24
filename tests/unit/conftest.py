@@ -316,7 +316,7 @@ def public_async_methods(cls: type) -> set[str]:
     """Return public ``async def`` method names cls defines itself or via its mixins.
 
     Uses ``own_members(cls)`` (not ``inspect.getmembers``) so that ``Resource`` lifecycle methods
-    inherited by both ``Api`` and ``RecordingApi`` do NOT appear in the comparison.
+    do NOT appear in the result.
     """
     return {
         name

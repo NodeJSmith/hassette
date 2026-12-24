@@ -2,7 +2,7 @@
 
 AppDaemon has no official test harness. Testing AppDaemon apps means patching the `Hass` runtime, which is fragile and usually tests the mock rather than your code.
 
-Hassette ships `hassette.testing` with `AppTestHarness`, a test harness that wires your app into a real Hassette environment. Because Hassette apps are async, tests are async too — test functions are declared `async def`, and that's the main difference from testing synchronous code. `RecordingApi` replaces the live Home Assistant connection, recording every API call your app makes so you can assert against it — it's available in tests as `harness.api_recorder`.
+Hassette ships `hassette.testing` with `AppTestHarness`, a test harness that wires your app into a real Hassette environment. Because Hassette apps are async, tests are async too — test functions are declared `async def`, and that's the main difference from testing synchronous code. `FakeApi` stands in for the live Home Assistant connection and records every write your app makes so you can assert against it. It's available in tests as `harness.api`.
 
 ## Setup
 
@@ -40,4 +40,4 @@ Run it with `pytest -v`. A passing test prints `PASSED`; if pytest fails with `a
 
 ## Full Reference
 
-The [Testing Your Apps](../testing/index.md) section covers the complete harness API: state seeding, event simulation, API call assertions, scheduler time control, and concurrency helpers.
+The [Testing Your Apps](../testing/index.md) section covers the complete harness API: state seeding, event simulation, API call assertions, and time control. It also covers running tests in parallel.

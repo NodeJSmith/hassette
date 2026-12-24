@@ -172,7 +172,7 @@ if typing.TYPE_CHECKING:
 '''
 
 
-# Inheritance, not the `.helpers` composition used by ApiSyncFacade/RecordingSyncFacade: those wrap a
+# Inheritance, not the `.helpers` composition used by ApiSyncFacade: that wraps a
 # real async-side sub-resource (`Api.helpers`), so a nested `api.sync.helpers.x()` call reads the same
 # on both sides. `Bus` has no sub-resource behind its named-event shortcuts, so composition would
 # invent a `bus.sync.events.x()` surface that has no async counterpart — a breaking change to the

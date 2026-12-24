@@ -20,7 +20,7 @@ async def test_light_turns_on_when_motion_detected():
         )
         # --8<-- [end:simulate]
         # --8<-- [start:assert_called]
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "turn_on",
             entity_id="light.hallway",
         )

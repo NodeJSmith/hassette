@@ -1,4 +1,4 @@
-"""Unit tests for ApiResource.get_history_raw URL formatting."""
+"""Unit tests for how a history or logbook request formats its start time."""
 
 from whenever import Date, PlainDateTime, ZonedDateTime
 

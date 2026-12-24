@@ -18,4 +18,4 @@ async def test_seed_then_simulate():
             "binary_sensor.hallway", old_value="off", new_value="on"
         )
         # --8<-- [end:seed]
-        harness.api_recorder.assert_called("turn_on", entity_id="light.hallway")
+        harness.api.assert_called("turn_on", entity_id="light.hallway")

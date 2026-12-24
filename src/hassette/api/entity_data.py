@@ -12,7 +12,7 @@ from hassette.const.misc import FalseySentinel
 from hassette.event_handling.accessors import get_path
 from hassette.exceptions import EntityNotFoundError
 from hassette.models.entities import BaseEntity
-from hassette.models.history import HistoryEntry
+from hassette.models.history import HistoryEntry, normalize_history
 from hassette.utils.request_utils import format_time_param
 
 if typing.TYPE_CHECKING:
@@ -223,7 +223,8 @@ class ApiEntityDataMixin:
         if "," in entity_id:
             raise ValueError("Entity ID should not contain commas. Use `get_histories` for multiple entities.")
 
-        entries = await self.hassette.api_service.get_history_raw(
+        entries = await fetch_history(
+            self,
             entity_id=entity_id,
             start_time=start_time,
             end_time=end_time,
@@ -265,7 +266,8 @@ class ApiEntityDataMixin:
         """
         entity_id = ",".join(entity_ids)
 
-        entries = await self.hassette.api_service.get_history_raw(
+        entries = await fetch_history(
+            self,
             entity_id=entity_id,
             start_time=start_time,
             end_time=end_time,
@@ -482,6 +484,34 @@ class ApiEntityDataMixin:
             raise RuntimeError(f"Failed to delete entity {entity_id}: {response.status} - {response.reason}")
         # Drop it from the state cache now, so a set_state that recreates it doesn't merge the deleted attributes.
         await proxy.evict_deleted_entity(entity_id)
+
+
+async def fetch_history(
+    api: ApiEntityDataMixin,
+    *,
+    entity_id: str,
+    start_time: PlainDateTime | ZonedDateTime | Date | str,
+    end_time: PlainDateTime | ZonedDateTime | Date | str | None,
+    significant_changes_only: bool,
+    minimal_response: bool,
+    no_attributes: bool,
+) -> list[list[dict[str, Any]]]:
+    """Read history from Home Assistant, as one list of complete entry dicts per entity.
+
+    ``entity_id`` is one ID, or several joined with commas. ``normalize_history`` fills in what a minimal
+    response leaves out.
+    """
+    params: dict[str, Any] = {"filter_entity_id": entity_id, "end_time": end_time}
+    # Sent only when set: Home Assistant turns minimal_response and no_attributes on whatever value they carry.
+    flags = {
+        "significant_changes_only": significant_changes_only,
+        "minimal_response": minimal_response,
+        "no_attributes": no_attributes,
+    }
+    params.update({name: value for name, value in flags.items() if value})
+
+    response = await api.get_rest_request(f"history/period/{format_time_param(start_time)}", params=params)
+    return normalize_history(await response.json())
 
 
 def state_path(entity_id: str) -> str:

@@ -89,7 +89,7 @@ async def test_set_time_fires_a_due_job_and_returns_the_count():
         count = await harness.set_time(ZonedDateTime(2026, 4, 7, 7, 0, 1, tz=CHICAGO))
 
         assert count == 1
-        harness.api_recorder.assert_called("call_service", entity_id="cover.blinds")
+        harness.api.assert_called("call_service", entity_id="cover.blinds")
 
 
 async def test_set_time_jump_fires_a_repeating_job_once():

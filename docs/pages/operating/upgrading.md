@@ -64,6 +64,50 @@ Each release's notes are curated by hand and grouped by topic, so they don't sho
 
 A release with no Breaking Changes section needs no changes to your app code.
 
+## Test Recorder Is Now `harness.api`
+
+This applies to tests that use `AppTestHarness`, when upgrading from 0.70 or earlier. App code doesn't change.
+
+`harness.api_recorder` is now `harness.api`, and its class `RecordingApi` is now `FakeApi`. `FakeApi` is a real `Api`, so app code in a test runs the same API code as in production. Rename both in your tests. Most assertions then work unchanged, including `assert_called("turn_on", entity_id="light.kitchen")`.
+
+**Assertions that need a second look:**
+
+- `turn_on`, `turn_off`, `toggle` and `notify` are recorded as the `call_service` call they make. `assert_not_called("call_service")` now fails after a `turn_on`, and `assert_call_count("call_service", ...)` counts it. `assert_not_called("turn_on")` now also catches an app that turned the light on through `call_service`.
+- Expected ids in `assert_called` and `assert_call_count` match any call that names them, even one that names others too. `assert_called_exact` requires exactly those ids.
+- A list of ids in `assert_not_called` means none of these, so it fails if the app acted on any one of them.
+- `target=ANY` (from `unittest.mock`) raises `ValueError`. Use `entity_id=ANY` to match a call that names any entity.
+- A glob in an expected id, such as `entity_id="light.*"`, raises `ValueError`. It never matched anything before. List the ids instead. `domain="light"` matches every call to a `light` service, but not a light turned on with `domain="homeassistant"`.
+- `target=` together with a target keyword, such as `target={"entity_id": "light.kitchen"}, area_id="office"`, raises `ValueError`, even if the keyword is `None`. Put them all in `target`.
+- `assert_called_exact("turn_on", entity_id="light.kitchen")` no longer needs `domain="light"`.
+- `get_calls()` raises `ValueError` for a name that is never recorded.
+
+**Code that reads records directly:**
+
+=== "Before"
+
+    ```python
+    --8<-- "pages/migration/snippets/testing_api_recorder_get_calls.py"
+    ```
+
+=== "After"
+
+    ```python
+    --8<-- "pages/testing/snippets/testing_get_calls.py:records"
+    ```
+
+Records of the app's own `call_service` calls changed the same way: an id passed as `entity_id=` is now under `target`, and ids are always in a list. `get_calls("call_service")` also includes the `turn_on`, `turn_off`, `toggle` and `notify` calls.
+
+A `notify` record has the notifier under `service` instead of `notifier`. Service fields passed as `None` are left out of the record. A call with `return_response=True` is recorded with `wait_for_ack=True`. [get_calls](../testing/harness.md#get_calls) lists what each record holds.
+
+**Behavior that now matches production:**
+
+- `self.api.set_state()` returns the entity's merged state instead of `{}`, and raises `HttpRequestError` for a state of `None`.
+- Service or event data that JSON can't encode, such as an `Instant` or a `set`, raises `TypeError`. Convert it to a string or a list in the app, because the same call already fails in production.
+- `self.api.sync.helpers` works in tests.
+- Calling `harness.api.sync` from an `async def` test raises `RuntimeError`. Call the async method instead. The same goes for a test that directly calls an app method that uses `self.api.sync`: run it with `await asyncio.to_thread(harness.app.my_method)`.
+- With `call_service` mocked, `turn_on`, `turn_off`, `toggle` and `notify` go to the mock and are no longer recorded, so `assert_not_called("turn_on")` always passes. Assert on the mock instead.
+- A mock on the async method, `harness.api.get_history = AsyncMock(...)`, also answers a sync app's `self.api.sync.get_history()`. An existing mock on `harness.api.sync` still works.
+
 ## Registration Is Now Synchronous
 
 This applies when upgrading from 0.70 or earlier. Registering a listener or a job no longer takes `await`.
@@ -159,7 +203,7 @@ Read the root with `context.get_hassette()` and its config with `context.get_has
 
 `with_api_mock()` and `with_file_watcher()` remain; call them before `start()`. A fixture that replaced a service by writing a private attribute, such as `harness.hassette._state_proxy = mock`, now writes it on a root that is already running, so the real service keeps running. Drop those writes and use the public accessors. Harnesses that run at the same time (under `asyncio.gather()`) now share one current root, the most recently started one. Free-function time reads such as `date_utils.now()` see that harness's clock. Each harness's scheduler and `self.now()` still use its own ([Concurrency](../testing/concurrency.md#time-control-and-concurrency)). Pass a failure sink as `HassetteHarness(config, failure_sink=...)` instead of setting `harness.hassette.failure_sink`. Services that would reach Home Assistant are offline doubles. List reads answer empty, and a single-entity state read raises `EntityNotFoundError` as Home Assistant's 404 would. A write through the root `Api` raises `OfflineHomeAssistantError`.
 
-**`AppTestHarness`.** Affects test-harness users. A harness now works for one `async with` block. Entering it again raises `RuntimeError`, so build a new harness for each block. Every property and method except `app_failures()` also raises `RuntimeError` once the block begins to exit. A test that read `harness.api_recorder` after the block saves it to a variable inside the block instead (see [Calls made at shutdown](../testing/harness.md#calls-made-at-shutdown)). Move other reads inside the block. A mock that uses the harness, such as one that seeds a state when the app calls a service, now raises if `on_shutdown` calls it. Undo that mock before the block ends.
+**`AppTestHarness`.** Affects test-harness users. A harness now works for one `async with` block. Entering it again raises `RuntimeError`, so build a new harness for each block. Every property and method except `app_failures()` also raises `RuntimeError` once the block begins to exit. A test that read `harness.api` (`harness.api_recorder` before its rename) after the block saves it to a variable inside the block instead (see [Calls made at shutdown](../testing/harness.md#calls-made-at-shutdown)). Move other reads inside the block. A mock that uses the harness, such as one that seeds a state when the app calls a service, now raises if `on_shutdown` calls it. Undo that mock before the block ends.
 
 **`mock_executor`.** Affects test-harness users. `harness.mock_executor` is now a `HarnessCommandExecutor` that the bus and the scheduler share, so its `execute` call count includes listener invocations as well as job runs. It has no object-level `reset_mock()`; reset the individual method you assert on, such as `harness.mock_executor.execute.reset_mock()`.
 

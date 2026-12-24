@@ -41,7 +41,7 @@ The authoritative registry is `SHARED_FACTORIES` in `tools/check_test_factories.
 - `make_mock_listener(**kw)` — `MagicMock` stand-in for a `Listener` (invoke wiring, identity fields, registration fields)
 - `make_scheduler(**kw)` — real `Scheduler` via dynamic subclass, mocked service; params: `wire_removal`, `source_tier`, `app_key`
 - `make_mock_event()` — `MagicMock(spec=Event)`
-- `make_recording_api(states=None)` — `RecordingApi` wired to a mock hassette + state proxy
+- `make_fake_api(states=None)` — `FakeApi` wired to a mock hassette + state proxy
 - `make_hassette_event(topic=..., data=...)` — `Event` carrying a `HassettePayload`
 - `make_hass_event(event_type=..., data=..., origin=...)` — `Event` carrying a `HassPayload` (Home Assistant origin)
 - `make_mock_parent(**kw)` — `MagicMock` standing in for an owning App resource

@@ -40,7 +40,7 @@ async def test_typed_state_change_handler():
         await harness.simulate_state_change(
             "binary_sensor.front_door", old_value="off", new_value="on"
         )
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="notify",
             service="send_message",

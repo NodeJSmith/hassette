@@ -31,10 +31,10 @@ async def test_warns_after_ten_minutes():
         )
 
         await harness.advance_time(minutes=9)
-        harness.api_recorder.assert_not_called("call_service")
+        harness.api.assert_not_called("call_service")
 
         await harness.advance_time(minutes=1)
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="notify",
             service="send_message",

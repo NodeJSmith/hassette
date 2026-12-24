@@ -41,13 +41,13 @@ async def test_light_goes_off_when_the_door_closes():
         )
 
         advance = asyncio.create_task(harness.advance_time(minutes=10))
-        await wait_for(lambda: bool(harness.api_recorder.calls))  # light is on
+        await wait_for(lambda: bool(harness.api.calls))  # light is on
         await harness.simulate_state_change(
             DOOR, old_value="on", new_value="off"
         )
         await advance
 
-        harness.api_recorder.assert_called(
+        harness.api.assert_called(
             "call_service",
             domain="light",
             service="turn_off",

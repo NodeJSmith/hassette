@@ -2,14 +2,14 @@
 
 Unlike unit tests for wait_for, these exercise the primitive end-to-end: real listener
 registration, real event dispatch through the Bus, and (for the composition test) a real
-RecordingApi call_service invocation to prove the documented arm-before-fire pattern works
+FakeApi call_service invocation to prove the documented arm-before-fire pattern works
 with the actual dispatch pipeline, not a mocked one.
 """
 
 import asyncio
 
 from hassette.testing import create_state_change_event, wait_for
-from tests.support.factories import make_recording_api
+from tests.support.factories import make_fake_api
 from tests.support.helpers import entity_topic
 
 from .conftest import ASYNC_SAFETY_TIMEOUT
@@ -53,7 +53,7 @@ async def test_wait_for_composes_with_call_service_arm_before_fire(bus_harness) 
     )
     await wait_for(lambda: len(bus._wait_for_futures) == 1, desc="wait_for listener registered")
 
-    api = make_recording_api()
+    api = make_fake_api()
     await api.turn_on(ENTITY_ID)
     api.assert_called("turn_on", entity_id=ENTITY_ID)
 

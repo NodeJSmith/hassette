@@ -77,7 +77,7 @@ This step is optional for the initial migration but worth it — AppDaemon has n
 - [ ] Write at least one test using `AppTestHarness`
 - [ ] Seed entity state before simulating events
 - [ ] Simulate the key events your app responds to
-- [ ] Assert the expected API calls were made via `harness.api_recorder`
+- [ ] Assert the expected API calls were made via `harness.api`
 - [ ] Run the test suite: `pytest`
 
 See [Testing](testing.md) for the test harness guide.

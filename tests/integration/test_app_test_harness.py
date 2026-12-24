@@ -25,7 +25,7 @@ from hassette.events import (
 from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent
 from hassette.models import states
 from hassette.schemas import NeedsRestartInfo
-from hassette.testing import AppConfigurationError, AppTestHarness, RecordingApi, wait_for
+from hassette.testing import AppConfigurationError, AppTestHarness, FakeApi, wait_for
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,10 +83,10 @@ async def test_omitted_instance_name_fails():
             pass
 
 
-async def test_api_recorder_is_recording_api():
-    """harness.api_recorder is a RecordingApi instance."""
+async def test_api_is_fake_api():
+    """harness.api is a FakeApi instance."""
     async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
-        assert isinstance(harness.api_recorder, RecordingApi)
+        assert isinstance(harness.api, FakeApi)
 
 
 async def test_bus_scheduler_states_exposed():
@@ -139,11 +139,11 @@ async def test_manifest_is_per_instance_not_on_class():
         assert "app_manifest" not in SensorApp.__dict__
 
 
-async def test_harness_app_has_recording_api_and_no_parent():
-    """The app gets a RecordingApi child, has no parent, and is not one of the harness root's children."""
+async def test_harness_app_has_fake_api_and_no_parent():
+    """The app gets a FakeApi child, has no parent, and is not one of the harness root's children."""
     async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
         app = harness.app
-        assert isinstance(app.api, RecordingApi)
+        assert isinstance(app.api, FakeApi)
         assert app.api in app.children
         assert app.parent is None
         assert app not in harness.require_harness().hassette.children
@@ -176,8 +176,8 @@ async def test_simulate_state_change_triggers_handler():
         assert len(harness.app.handler_calls) == 1
 
 
-async def test_api_recorder_records_calls():
-    """When the app calls self.api.turn_on(), api_recorder captures the call."""
+async def test_api_records_calls():
+    """When the app calls self.api.turn_on(), harness.api records the call."""
 
     class CallsApiApp(App[SensorConfig]):
         async def on_initialize(self) -> None:
@@ -187,11 +187,11 @@ async def test_api_recorder_records_calls():
             await self.api.turn_on("light.kitchen")
 
     async with AppTestHarness(CallsApiApp, config={"instance_name": "calls_api_app"}) as harness:
-        harness.api_recorder.assert_not_called("turn_on")
+        harness.api.assert_not_called("turn_on")
 
         await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
 
-        harness.api_recorder.assert_called("turn_on", entity_id="light.kitchen")
+        harness.api.assert_called("turn_on", entity_id="light.kitchen")
 
 
 async def test_set_state_seeds_proxy():
@@ -211,7 +211,7 @@ async def test_delete_entity_removes_seeded_state():
 
         await harness.app.api.delete_entity("light.kitchen")
 
-        harness.api_recorder.assert_called("delete_entity", entity_id="light.kitchen")
+        harness.api.assert_called("delete_entity", entity_id="light.kitchen")
         assert not await harness.app.api.entity_exists("light.kitchen")
         assert harness.app.states.get("light.kitchen") is None
 
