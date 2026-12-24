@@ -9,7 +9,12 @@ import aiosqlite
 
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database_sql import CLEANUP_PROGRESS_LOG_INTERVAL, SQL_BEGIN, reclaim_free_pages, safe_rollback
-from hassette.core.retention_targets import _RETENTION_TABLES, RetentionTarget, build_age_where
+from hassette.core.retention_targets import (
+    _RETENTION_TABLES,
+    RetentionTarget,
+    build_age_where,
+    session_unreferenced_sql,
+)
 from hassette.core.telemetry.helpers import STORAGE_ERRORS
 from hassette.core.telemetry.reconcile_sql import (
     build_prune_removed_app_manifests_query,
@@ -317,8 +322,8 @@ class DatabaseRetentionMixin:
         3. Delete ``app_manifests`` rows of apps not in ``live_app_keys`` that nothing references
            anymore (``build_prune_removed_app_manifests_query``).
         4. Delete ``sessions`` rows that stopped before the cutoff, are not the current session, and
-           are no longer referenced by any ``executions``, ``blocking_events``, ``api_writes`` or
-           ``lifecycle_events`` row. Sessions still referenced wait until those rows age out under their own
+           are no longer referenced by any table that ``TELEMETRY_REFERENCES`` records as holding a
+           ``session_id``. Sessions still referenced wait until those rows age out under their own
            tier's window. A session with ``stopped_at IS NULL`` (the live one, or a previous run's orphan not
            yet backfilled by ``mark_orphaned_sessions``) is never deleted. The size failsafe does not
            reclaim sessions: they are small, and only age-based retention removes them.
@@ -375,14 +380,11 @@ class DatabaseRetentionMixin:
         pruned_manifest_cursor = await self.db.execute(*build_prune_removed_app_manifests_query(live_app_keys))
         pruned_manifest_keys = tuple(sorted(row[0] for row in await pruned_manifest_cursor.fetchall()))
         deleted_session_cursor = await self.db.execute(
-            """
+            f"""
             DELETE FROM sessions
             WHERE stopped_at IS NOT NULL AND stopped_at < ?
               AND id IS NOT ?
-              AND NOT EXISTS (SELECT 1 FROM executions WHERE session_id = sessions.id)
-              AND NOT EXISTS (SELECT 1 FROM blocking_events WHERE session_id = sessions.id)
-              AND NOT EXISTS (SELECT 1 FROM api_writes WHERE session_id = sessions.id)
-              AND NOT EXISTS (SELECT 1 FROM lifecycle_events WHERE session_id = sessions.id)
+              AND {session_unreferenced_sql()}
             """,
             (cutoff, current_session_id),
         )

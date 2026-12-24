@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from hassette.core.retention_targets import app_manifest_unreferenced_sql
 from hassette.core.telemetry.helpers import SQL_SOURCE_TIER_APP
 
 # The reconciliation query builders interpolate the table and its executions FK column directly into
@@ -182,10 +183,10 @@ def build_retire_unconfigured_instances_query(
 def build_prune_removed_app_manifests_query(live_app_keys: list[str]) -> tuple[str, dict]:
     """Build a DELETE of every ``app_manifests`` row of an app that isn't live and that nothing references.
 
-    Executions always belong to a listener or scheduled_job, so "no listeners, jobs, log records, blocking
-    events, API writes or lifecycle rows for the app_key" also means no executions. ``app_key`` is the bare key
-    in every table, so the match covers all instances. The statement's ``RETURNING`` clause yields the ``app_key``
-    of each deleted row.
+    The referencing tables come from ``TELEMETRY_REFERENCES``. ``executions`` has no ``app_key``, but its rows always
+    belong to a listener or scheduled_job, so no listeners or jobs for the app also means no executions.
+    ``app_key`` is the bare key in every table, so the match covers all instances. The statement's ``RETURNING``
+    clause yields the ``app_key`` of each deleted row.
 
     Args:
         live_app_keys: Every app key retention treats as present (``DatabaseRetentionMixin.live_app_keys``).
@@ -193,15 +194,10 @@ def build_prune_removed_app_manifests_query(live_app_keys: list[str]) -> tuple[s
     Returns:
         A ``(sql, params)`` tuple.
     """
-    sql = """
+    sql = f"""
         DELETE FROM app_manifests
         WHERE app_key NOT IN (SELECT value FROM json_each(:live_keys))
-          AND NOT EXISTS (SELECT 1 FROM listeners WHERE listeners.app_key = app_manifests.app_key)
-          AND NOT EXISTS (SELECT 1 FROM scheduled_jobs WHERE scheduled_jobs.app_key = app_manifests.app_key)
-          AND NOT EXISTS (SELECT 1 FROM log_records WHERE log_records.app_key = app_manifests.app_key)
-          AND NOT EXISTS (SELECT 1 FROM blocking_events WHERE blocking_events.app_key = app_manifests.app_key)
-          AND NOT EXISTS (SELECT 1 FROM api_writes WHERE api_writes.app_key = app_manifests.app_key)
-          AND NOT EXISTS (SELECT 1 FROM lifecycle_events WHERE lifecycle_events.app_key = app_manifests.app_key)
+          AND {app_manifest_unreferenced_sql()}
         RETURNING app_key
     """
     # json_each binds the whole variable-length list as one parameter.

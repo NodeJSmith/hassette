@@ -12,7 +12,13 @@ import pytest
 
 from hassette.core.database_service import DatabaseService
 from hassette.core.migration_runner import run_migrations
-from hassette.core.retention_targets import _FAILSAFE_TABLES, _RETENTION_TABLES, TABLE_CLASSES, TableClass
+from hassette.core.retention_targets import (
+    _FAILSAFE_TABLES,
+    _RETENTION_TABLES,
+    TABLE_CLASSES,
+    TELEMETRY_REFERENCES,
+    TableClass,
+)
 
 from ._fixtures_retention import db, mock_hassette_for_db, retention_service
 
@@ -62,6 +68,21 @@ def test_retention_and_failsafe_targets_are_telemetry() -> None:
     targets = {t.table for t in [*_RETENTION_TABLES, *_FAILSAFE_TABLES]}
     non_telemetry = {table for table in targets if TABLE_CLASSES.get(table) is not TableClass.TELEMETRY}
     assert non_telemetry == set()
+
+
+def test_every_session_and_app_key_column_is_recorded(tmp_path: Path) -> None:
+    """A migration that adds a ``session_id`` or ``app_key`` column must record it in ``TELEMETRY_REFERENCES``."""
+    db_path = tmp_path / "hassette.db"
+    in_schema: set[tuple[str, str]] = set()
+    tables = migrated_tables(db_path) - {"app_manifests"}
+    with closing(sqlite3.connect(db_path)) as conn:
+        for table in tables:
+            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+            in_schema |= {(table, column) for column in columns & {"session_id", "app_key"}}
+
+    recorded = {(ref.table, "session_id") for ref in TELEMETRY_REFERENCES if ref.session_id}
+    recorded |= {(ref.table, ref.app_key_column) for ref in TELEMETRY_REFERENCES if ref.app_key_column}
+    assert recorded == in_schema
 
 
 @pytest.mark.parametrize(
