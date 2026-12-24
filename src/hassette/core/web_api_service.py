@@ -257,9 +257,6 @@ class WebApiService(Service):
                 f"Web API could not bind to {self.host}:{self.port} — is the port already in use "
                 "(another hassette instance running?) or the host not a local address?"
             ) from exc
-        except Exception:
-            self.logger.exception("Web API server encountered an error")
-            raise
 
     async def before_shutdown(self) -> None:
         """Set uvicorn's ``should_exit`` flag so the running server begins a graceful stop."""

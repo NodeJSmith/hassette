@@ -8,6 +8,7 @@ test_app_lifecycle_service_reconcile.py.
 """
 
 import asyncio
+import logging
 from unittest.mock import ANY, AsyncMock, MagicMock, Mock, call, patch
 
 import pytest
@@ -227,17 +228,21 @@ class TestBootstrapApps:
         assert_load_completed_count(event_capture, 1)
 
     async def test_failure_propagates_without_changing_this_resource(
-        self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock
+        self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A bootstrap failure re-raises to AppHandler.serve(), which reports it; this resource's status stays."""
+        """A bootstrap failure propagates out of AppHandler.serve(), whose wrapper reports it.
+
+        This resource's status stays, and an ERROR logged here would duplicate that report.
+        """
         mock_registry.manifests = {"app_a": MagicMock()}
         lifecycle_service.resolve_only_apps = AsyncMock(side_effect=RuntimeError("crash"))
         status_before = lifecycle_service.status
 
-        with pytest.raises(RuntimeError, match="crash"):
+        with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError, match="crash"):
             await lifecycle_service.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
 
         assert lifecycle_service.status == status_before
+        assert caplog.records == []
 
 
 class TestStartApps:
