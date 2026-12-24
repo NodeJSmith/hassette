@@ -175,6 +175,17 @@ class TestStateReads:
             raw["attributes"]["brightness"] = 1
         assert await api.get_state_raw(LIGHT) == seeded
 
+    async def test_typed_reads_are_detached_from_the_seeded_state(self) -> None:
+        seeded = make_state_dict(LIGHT, "on", {"schedule": {"days": ["mon"]}})
+        api = make_fake_api(states={LIGHT: copy.deepcopy(seeded)})
+        typed_states = [await api.get_state(LIGHT), *await api.get_states()]
+        schedules = [state.attributes.extras["schedule"] for state in typed_states]
+        schedules.append(await api.get_attribute(LIGHT, "schedule"))
+        for schedule in schedules:
+            assert schedule == {"days": ["mon"]}
+            schedule["days"].append("tue")
+        assert await api.get_state_raw(LIGHT) == seeded
+
 
 class TestWriteReplies:
     async def test_service_response_is_empty_and_only_given_when_asked_for(self) -> None:
