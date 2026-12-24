@@ -133,7 +133,7 @@ An error handler can miss a failure that happens during shutdown. If a handler o
 
 | Earlier versions | Now |
 |---|---|
-| `TaskBucketSealedError`, `is_sealed`, `seal()`, `reopen()` | A bucket never raises for a task; one that arrives after its owner stopped is cancelled before it runs. Check `shutdown_stage_finished` to tell whether the owner has stopped. `Job.submit()` on a stopped scheduler raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError]. |
+| `TaskBucketSealedError`, `is_sealed`, `seal()`, `reopen()` | A bucket never raises for a task; one that arrives after its owner stopped is cancelled before it runs. Check `shutdown_stage_finished` to tell whether the owner has stopped. `Job.submit()` raises once the app starts stopping, with [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError]. |
 | `install_exception_recorder()`, `uninstall_exception_recorder()` | Set `Hassette.failure_sink` (see [Writing a sink](#writing-a-sink)). |
 | `PROTECT_TASK` | Removed; nothing replaces it. |
 | A task started with `asyncio.create_task()` in `on_initialize` kept running after the app stopped or reloaded | It belongs to the app and is cancelled when the app stops. |

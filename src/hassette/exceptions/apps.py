@@ -10,10 +10,11 @@ if TYPE_CHECKING:
 
 
 class SchedulerStoppedError(RuntimeError, HassetteError):
-    """Raised when a job is submitted (``Job.submit()``) to a scheduler that has stopped.
+    """Raised when a job is submitted (``Job.submit()``) after its app started stopping, or its scheduler stopped.
 
     A rejected submission never looks accepted. The job's registration may still be live: the scheduler is what can
-    no longer run work.
+    no longer run work. An app's own shutdown hooks count as stopping, so an ``on_shutdown`` that needs the job's
+    work awaits the method directly.
     """
 
 

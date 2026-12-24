@@ -11,11 +11,13 @@ Tests cover:
 - submit_job() spawns a manual invocation for a live registered job across all execution modes
 - submit_job() raises JobRemovedError for an unregistered or stale-handle job
 - submit_job() raises SchedulerStoppedError once the service has stopped
+- no invocation starts, and no job is enqueued, once the job's owner starts stopping
 - submit_job() bypasses the job's predicate and does not mutate its automatic schedule
 """
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -25,10 +27,11 @@ from hassette_wire import ExecutionMode
 from hassette.clock import Clock
 from hassette.commands import ExecuteJob
 from hassette.exceptions import JobRemovedError, SchedulerStoppedError
+from hassette.scheduler.triggers import Every
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, make_stopped_task_bucket
 from tests.support.web_job_helpers import make_real_job
 
-from .conftest import make_scheduler_service
+from .conftest import attach_mock_scheduler, make_scheduler_service
 from .test_scheduler_service_timeout import run_job_and_get_cmd
 
 
@@ -294,3 +297,51 @@ class TestSubmitJob:
         assert job.schedule_status == status_before
         assert job.next_run == next_run_before
         assert job.fire_at == fire_at_before
+
+
+def _stop_by_shutdown_task(owner: MagicMock) -> None:
+    owner.shutting_down = True
+
+
+def _stop_by_shutdown_event(owner: MagicMock) -> None:
+    owner.shutdown_event.is_set.return_value = True
+
+
+class TestOwnerStopping:
+    """A stop counts from the owner's ``shutdown()`` call, before its ``Scheduler`` child begins its own shutdown."""
+
+    @pytest.mark.parametrize("stop_owner", [_stop_by_shutdown_task, _stop_by_shutdown_event])
+    async def test_either_owner_signal_blocks_new_work(self, stop_owner: Callable[[MagicMock], None]) -> None:
+        svc = _make_trigger_service()
+        svc.run_job = AsyncMock()
+        job = make_real_job(db_id=7)
+        svc._jobs_by_id[7] = job
+        stop_owner(attach_mock_scheduler(job).parent)
+
+        with pytest.raises(SchedulerStoppedError):
+            svc.submit_job(job)
+        await svc.dispatch_and_log(job)
+        svc.enqueue_job(job)
+
+        svc.run_job.assert_not_called()
+        cast("MagicMock", svc._job_queue).add.assert_not_called()
+
+    async def test_a_stop_during_the_status_write_drops_the_fire_and_its_next_occurrence(self) -> None:
+        """Dispatch awaits the status write, so the owner can start stopping after the entry check passed."""
+        svc = _make_trigger_service()
+        svc.run_job = AsyncMock()
+        predicate = MagicMock(return_value=True)
+        job = make_real_job(db_id=7, trigger=Every(seconds=60), predicate=predicate)
+        owner = attach_mock_scheduler(job).parent
+
+        async def stop_owner_mid_write(*_args: object, **_kwargs: object) -> None:
+            _stop_by_shutdown_event(owner)
+
+        svc._executor.mark_job_status = AsyncMock(side_effect=stop_owner_mid_write)
+
+        await svc.dispatch_and_log(job)
+
+        svc._executor.mark_job_status.assert_awaited_once()
+        cast("MagicMock", svc._job_queue).add.assert_not_called()
+        predicate.assert_not_called()
+        svc.run_job.assert_not_called()

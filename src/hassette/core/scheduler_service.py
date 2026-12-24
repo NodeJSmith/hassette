@@ -180,7 +180,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
            heap membership.
         3. Enqueue only when ``job.schedule_status is ScheduleStatus.SCHEDULED``. A waiting,
            completed, or manual-only job is registered and addressable but never touches the
-           heap — ``_ScheduledJobQueue.add()`` rejects any other status.
+           heap — ``_ScheduledJobQueue.add()`` rejects any other status. Neither does a job
+           whose owner is stopping (``enqueue_job``).
         """
         db_id = self._executor.register_job(registration)
         job.mark_registered(db_id)
@@ -414,16 +415,20 @@ class SchedulerService(SchedulerDispatchMixin, Service):
                 maps to this same live object in the registry (the registration was removed
                 — via ``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner
                 shutdown, or ``if_exists="replace"`` — after the caller obtained its handle).
-            SchedulerStoppedError: When this service, or the job's owning ``Scheduler`` (an
-                app's, whose bucket stops with the app), has stopped (its task-cancel stage has
-                finished). Unlike removal, a submission is new work, so a rejected one must not
+            SchedulerStoppedError: When this service has stopped, or the job's owning app has
+                started stopping (``owner_stopping``), its ``on_shutdown`` hook included.
+                Unlike removal, a submission is new work, so a rejected one must not
                 look accepted. Not ``JobRemovedError``: the registration is still live; the
                 scheduler is what can no longer run work.
         """
         if job.db_id is None or self._jobs_by_id.get(job.db_id) is not job:
             raise JobRemovedError(job.name, job.db_id)
-        if self.task_bucket.shutdown_stage_finished or self.job_bucket(job).shutdown_stage_finished:
+        if self.task_bucket.shutdown_stage_finished:
             raise SchedulerStoppedError(f"The scheduler has stopped; job {job.name!r} was not submitted")
+        if self.owner_stopping(job):
+            raise SchedulerStoppedError(
+                f"The owner of job {job.name!r} is stopping or has stopped; the job was not submitted"
+            )
 
         self.task_bucket.spawn(
             self.run_job_with_guard(job, trigger_mode="manual"),
