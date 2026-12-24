@@ -57,6 +57,7 @@ import operator
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any, Literal
 
 from hassette.const.misc import MISSING_VALUE
@@ -92,7 +93,8 @@ _COLLECTION_DISPLAY_LIMIT = 3
 def _format_collection(items: Sequence[Any]) -> str:
     if len(items) <= _COLLECTION_DISPLAY_LIMIT:
         return "[" + ", ".join(str(i) for i in items) + "]"
-    shown = ", ".join(str(i) for i in items[:_COLLECTION_DISPLAY_LIMIT])
+    # Sets are accepted despite the annotation, and a set can't be sliced.
+    shown = ", ".join(str(i) for i in islice(items, _COLLECTION_DISPLAY_LIMIT))
     return f"[{shown}, {ELLIPSIS_CHAR}]"
 
 

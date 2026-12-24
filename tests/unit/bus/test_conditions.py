@@ -218,6 +218,31 @@ def test_condition_summarize(condition: object, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("condition_type", "prefix"),
+    [
+        pytest.param(IsIn, "in", id="is_in"),
+        pytest.param(NotIn, "not in", id="not_in"),
+        pytest.param(Intersects, "intersects", id="intersects"),
+        pytest.param(NotIntersects, "does not intersect", id="not_intersects"),
+    ],
+)
+def test_collection_condition_summarize_truncates_set(
+    condition_type: type[IsIn | NotIn | Intersects | NotIntersects], prefix: str
+) -> None:
+    """A set past the display limit is summarized as any three of its items and an ellipsis."""
+    items = {"a", "b", "c", "d"}
+
+    summary = condition_type(items).summarize()  # pyright: ignore[reportArgumentType]
+
+    start, end = f"{prefix} [", ", …]"
+    assert summary.startswith(start)
+    assert summary.endswith(end)
+    shown = summary.removeprefix(start).removesuffix(end).split(", ")
+    assert len(shown) == 3
+    assert set(shown) < items
+
+
+@pytest.mark.parametrize(
     ("old", "new", "expected"),
     [
         ("10", "20", True),
