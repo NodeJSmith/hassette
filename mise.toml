@@ -1,6 +1,6 @@
 [tools]
 prek = "0.6.2"
-python = ["3.14.10"]
+python = ["3.14.11"]
 uv = "latest"
 # Single version pin for these CLIs: CI installs them from this file via jdx/mise-action.
 # oasdiff: tools/check_wire_compat.py and tools/check_client_floor.py (.github/actions/setup-oasdiff).
