@@ -89,7 +89,7 @@ async def test_malformed_response_warns_and_keeps_previous_value(
 async def test_malformed_response_warning_names_fields_without_their_values(
     websocket_service: WebsocketService, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # Coordinates come first so they survive the truncation in pydantic's own error text.
+    # Latitude comes first so pydantic's truncated input repr would show it; the bad longitude has its own error.
     malformed = {"latitude": 39.1234, "longitude": "-94.5678 west", "elevation": 300}
 
     websocket_service.store_ha_core_config(malformed)
