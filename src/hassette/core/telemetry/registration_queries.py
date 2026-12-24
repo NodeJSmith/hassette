@@ -18,6 +18,7 @@ from hassette.core.telemetry.helpers import (
     SQL_STATUS_SUCCESS,
     SQL_STATUS_TIMED_OUT,
     fetch_all_as_dicts,
+    instance_clause,
     since_clause,
     source_tier_clause,
 )
@@ -300,11 +301,9 @@ def build_registration_summary_query(
     since_err_clause, _ = since_clause(since, "e_err.execution_start_ts")
 
     if app_key is not None:
-        where_clause = f"{alias}.app_key = :app_key"
-        params: dict[str, Any] = {"app_key": app_key, **tier_params, **since_params}
-        if instance_name is not None:
-            where_clause += f" AND {alias}.instance_name = :instance_name"
-            params["instance_name"] = instance_name
+        instance_sql, instance_params = instance_clause(instance_name, f"{alias}.instance_name")
+        where_clause = f"{alias}.app_key = :app_key {instance_sql}"
+        params: dict[str, Any] = {"app_key": app_key, **tier_params, **since_params, **instance_params}
     else:
         where_clause = SQL_NO_FILTER
         params = {**tier_params, **since_params}

@@ -1,6 +1,6 @@
 """Unit tests for TelemetryQueryService module-level SQL helper functions."""
 
-from hassette.core.telemetry.helpers import handler_job_union_arms, since_clause
+from hassette.core.telemetry.helpers import handler_job_union_arms, instance_clause, since_clause
 from tests.support.web_job_helpers import TEST_EPOCH_B
 
 
@@ -37,6 +37,25 @@ class TestSinceClause:
         fragment_je, _ = since_clause(1.0, "je.execution_start_ts")
         assert "hi.execution_start_ts" in fragment_hi
         assert "je.execution_start_ts" in fragment_je
+
+
+class TestInstanceClause:
+    """Tests for the instance_clause() helper."""
+
+    def test_none_returns_empty(self) -> None:
+        """When instance_name is None, returns empty string and empty dict."""
+        assert instance_clause(None, "l.instance_name") == ("", {})
+
+    def test_name_returns_parameterized_fragment(self) -> None:
+        """When instance_name is given, returns an AND clause on the column and the bind param."""
+        assert instance_clause("instance_2", "l.instance_name") == (
+            "AND l.instance_name = :instance_name",
+            {"instance_name": "instance_2"},
+        )
+
+    def test_empty_name_still_filters(self) -> None:
+        """Only None means no filter; an empty name binds like any other."""
+        assert instance_clause("", "col") == ("AND col = :instance_name", {"instance_name": ""})
 
 
 class TestHandlerJobUnionArms:

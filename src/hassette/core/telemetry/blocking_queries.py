@@ -16,6 +16,7 @@ from hassette.core.telemetry.helpers import (
     SQL_SOURCE_TIER_APP,
     SQL_SOURCE_TIER_FRAMEWORK,
     fetch_all_as_dicts,
+    instance_clause,
     since_clause,
 )
 
@@ -112,19 +113,17 @@ class BlockingQueriesMixin:
 
         Shared by the findings list and the per-app badge counts so the two can't disagree.
         """
-        filters = ""
+        app_sql = ""
         params: dict[str, Any] = {}
         if app_key is not None:
-            filters += " AND be.app_key = :app_key"
+            app_sql = "AND be.app_key = :app_key"
             params["app_key"] = app_key
-        if instance_name is not None:
-            filters += " AND be.instance_name = :instance_name"
-            params["instance_name"] = instance_name
+        instance_sql, instance_params = instance_clause(instance_name, "be.instance_name")
         since_sql, since_params = since_clause(since, "be.detected_ts")
         groups = await fetch_all_as_dicts(
             self.execute(
-                _FINDING_GROUPS_QUERY.format(filters=f"{filters} {since_sql}"),
-                {**params, **since_params},
+                _FINDING_GROUPS_QUERY.format(filters=f"{app_sql} {instance_sql} {since_sql}"),
+                {**params, **instance_params, **since_params},
             )
         )
         # Classifying stacks is pure-Python CPU work that grows with the number of distinct stacks; a
