@@ -201,29 +201,25 @@ class AppLifecycleService(
                     )
             return
 
-        try:
-            await self.resolve_only_apps()
-            self.reconcile_blocked_apps()
-            await self.persist_manifests()
-            await self.start_apps(admission_mode=admission_mode)
-            replayed = await self._replay_pre_release_reconciliation_if_needed()
-            snapshot = self.registry.get_snapshot()
-            if not snapshot.running_count and not snapshot.failed_count:
-                self.logger.warning("No apps were initialized (all apps may be disabled)")
-            else:
-                self.logger.info(
-                    "Initialized %d apps successfully, %d failed to start",
-                    snapshot.running_count,
-                    snapshot.failed_count,
-                )
+        await self.resolve_only_apps()
+        self.reconcile_blocked_apps()
+        await self.persist_manifests()
+        await self.start_apps(admission_mode=admission_mode)
+        replayed = await self._replay_pre_release_reconciliation_if_needed()
+        snapshot = self.registry.get_snapshot()
+        if not snapshot.running_count and not snapshot.failed_count:
+            self.logger.warning("No apps were initialized (all apps may be disabled)")
+        else:
+            self.logger.info(
+                "Initialized %d apps successfully, %d failed to start",
+                snapshot.running_count,
+                snapshot.failed_count,
+            )
 
-            if not replayed:
-                await self.hassette.send_event(
-                    HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED),
-                )
-        except Exception:
-            self.logger.exception("Failed to initialize apps")
-            raise
+        if not replayed:
+            await self.hassette.send_event(
+                HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED),
+            )
 
     def should_autostart(self, app_key: str) -> bool:
         """A new/not-yet-running app auto-starts only if its manifest allows it."""
