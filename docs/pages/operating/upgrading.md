@@ -75,7 +75,7 @@ This applies to tests that use `AppTestHarness`, when upgrading from 0.70 or ear
 - `turn_on`, `turn_off`, `toggle` and `notify` are recorded as the `call_service` call they make. `assert_not_called("call_service")` now fails after a `turn_on`, and `assert_call_count("call_service", ...)` counts it. `assert_not_called("turn_on")` now also catches an app that turned the light on through `call_service`.
 - Expected ids in `assert_called` and `assert_call_count` match any call that names them, even one that names others too. `assert_called_exact` requires exactly those ids.
 - A list of ids in `assert_not_called` means none of these, so it fails if the app acted on any one of them.
-- `entity_id` and `target` accept only ids. `entity_id=ANY` (from `unittest.mock`) raises `ValueError`; leave the argument out to match any entity.
+- `target=ANY` (from `unittest.mock`) raises `ValueError`. Use `entity_id=ANY` to match a call that names any entity.
 - A glob in an expected id, such as `entity_id="light.*"`, raises `ValueError`. It never matched anything before. Use `domain="light"`.
 - `assert_called_exact("turn_on", entity_id="light.kitchen")` no longer needs `domain="light"`.
 - `get_calls()` raises `ValueError` for a name that is never recorded.
@@ -105,6 +105,7 @@ A `notify` record has the notifier under `service` instead of `notifier`. Servic
 **Behavior that now matches production:**
 
 - `self.api.set_state()` returns the entity's merged state instead of `{}`, and raises `HttpRequestError` for a state of `None`.
+- Service or event data that JSON can't encode, such as an `Instant` or a `set`, raises `TypeError`. Convert it to a string or a list in the app, because the same call already fails in production.
 - `self.api.sync.helpers` works in tests.
 - Calling `harness.api.sync` from an `async def` test raises `RuntimeError`. Call the async method instead. The same goes for a test that directly calls an app method that uses `self.api.sync`: run it with `await asyncio.to_thread(harness.app.my_method)`.
 - With `call_service` mocked, `turn_on`, `turn_off`, `toggle` and `notify` go to the mock and are no longer recorded, so `assert_not_called("turn_on")` always passes. Assert on the mock instead.

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from typing import Any
+from unittest.mock import ANY
 
 import pytest
 
@@ -170,6 +171,45 @@ class TestExact:
         api.assert_called_exact("call_service", domain="weather", service="get_forecasts", return_response=True)
 
 
+class TestAny:
+    """``unittest.mock.ANY`` matches any value, and as an id any call that names one."""
+
+    async def test_matches_whichever_entity_and_still_checks_the_rest(self) -> None:
+        api = make_fake_api()
+        await api.turn_on("light.kitchen", brightness=150)
+        for kwargs in ({"entity_id": ANY}, {"target": {"entity_id": ANY}}, {"entity_id": ANY, "domain": "light"}):
+            api.assert_called("turn_on", **kwargs)
+            api.assert_called_exact("turn_on", brightness=150, **kwargs)
+            with pytest.raises(AssertionError):
+                api.assert_called_exact("turn_on", **kwargs)
+            with pytest.raises(AssertionError):
+                api.assert_not_called("turn_on", **kwargs)
+
+    async def test_an_id_must_be_named(self) -> None:
+        api = make_fake_api()
+        await api.call_service("light", "turn_on", area_id="office")
+        api.assert_not_called("turn_on", entity_id=ANY)
+        api.assert_called_exact("call_service", domain="light", service="turn_on", area_id=ANY)
+        with pytest.raises(AssertionError):
+            api.assert_called("turn_on", entity_id=ANY)
+        with pytest.raises(AssertionError):
+            api.assert_called_exact("call_service", domain="light", service="turn_on", entity_id=ANY)
+
+    async def test_entity_write(self) -> None:
+        api = make_fake_api()
+        await api.set_state("sensor.x", "1")
+        api.assert_called_exact("set_state", entity_id=ANY, state="1")
+        with pytest.raises(AssertionError):
+            api.assert_not_called("set_state", entity_id=ANY)
+
+    async def test_notifier_and_return_response(self) -> None:
+        api = make_fake_api()
+        await api.notify("hi", "phone")
+        api.assert_called_exact("notify", message="hi", notifier=ANY)
+        with pytest.raises(AssertionError):
+            api.assert_not_called("call_service", return_response=ANY)
+
+
 class TestHelperWrites:
     async def test_none_means_cleared_not_left_out(self) -> None:
         api = make_fake_api()
@@ -208,6 +248,9 @@ class TestRefusedAssertions:
             ("delete_entity", {"entity_id": "sensor.*"}, "glob"),
             ("turn_on", {"entity_id": []}, "names no ids"),
             ("turn_on", {"entity_id": 5}, "must be an id or a list of ids"),
+            ("turn_on", {"entity_id": [ANY]}, "must be an id or a list of ids"),
+            ("turn_on", {"target": ANY}, "must map target keys to ids"),
+            ("notify", {"notifier": None}, "must be a notify service name"),
             ("turn_on", {"target": "light.kitchen"}, "must map target keys to ids"),
             ("turn_on", {"target": {"entity": "light.kitchen"}}, "Unknown target key"),
         ],

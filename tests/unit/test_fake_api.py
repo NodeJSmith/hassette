@@ -206,6 +206,29 @@ class TestWriteReplies:
         reply = await make_fake_api().set_state("sensor.new", 21.5)
         assert (reply["state"], reply["attributes"]) == ("21.5", {})
 
+    async def test_set_state_reply_holds_what_json_carries(self) -> None:
+        at = Instant.from_utc(2026, 1, 1)
+        reply = await make_fake_api().set_state("sensor.new", at, {"at": at, "rgb_color": (255, 0, 0)})
+        assert reply["state"] == str(at)
+        assert reply["attributes"] == {"at": str(at), "rgb_color": [255, 0, 0]}
+
+    @pytest.mark.parametrize(
+        "send",
+        [
+            lambda api: api.fire_event("my_event", {"at": Instant.now()}),
+            lambda api: api.call_service("script", "run", ids={1, 2}),
+            lambda api: api.call_service("script", "run", ids={1, 2}, wait_for_ack=True),
+        ],
+        ids=["fire_event", "call_service", "waited_call_service"],
+    )
+    async def test_data_json_cannot_encode_raises_as_the_real_transport_does(
+        self, send: Callable[[FakeApi], Any]
+    ) -> None:
+        api = make_fake_api()
+        with pytest.raises(TypeError, match="not JSON serializable"):
+            await send(api)
+        assert len(api.calls) == 1
+
     async def test_set_state_without_a_value_is_rejected_as_home_assistant_does(self) -> None:
         with pytest.raises(HttpRequestError, match="No state specified"):
             await make_fake_api().set_state("sensor.new", None)

@@ -481,6 +481,9 @@ too.
 An expected `None` for a target or a service field matches a call that passed
 `None` or left it out, because Hassette never sends a service field set to `None`.
 
+`unittest.mock.ANY` matches any value. As an id, `entity_id=ANY` matches a call
+that names at least one entity.
+
 `assert_called_partial` is another name for `assert_called`, for when a test
 should say that the match is partial.
 
@@ -494,6 +497,10 @@ Some service call arguments can still be omitted. A missing `return_response`
 counts as `False`. A missing `domain` for `turn_on`, `turn_off` and `toggle`
 comes from the entity ID. A missing `wait_for_ack` takes the value of
 `return_response`, because a call that asks for a response always waits.
+
+Missing ids aren't filled in: without `entity_id`, only a call that names no
+target matches. `entity_id=ANY` accepts any entity and still checks every other
+argument.
 
 ### assert_not_called
 
@@ -546,8 +553,9 @@ always gives the same record. `method` is `"call_service"` for `turn_on`,
 
 Arguments are copied when the app makes the call, so a dict or list the app
 changes later leaves the record as it was. An argument that can't be copied, such
-as a lock, makes the app's call raise `TypeError`. A write is recorded even if it
-then fails.
+as a lock, makes the app's call raise `TypeError`. So does service or event data
+that JSON can't encode, such as an `Instant` or a `set`, as it would in
+production. A write is recorded even if it then fails.
 
 ### reset
 
@@ -605,7 +613,9 @@ Helpers are stored the way Home Assistant stores them. An update keeps omitted
 fields, and a field passed as `None` goes back to Home Assistant's default (a
 counter's `step` returns to `1`). An update that clears a required field, or
 leaves an `input_datetime` with neither a date nor a time, raises
-`CommandRejectedError(code="invalid_format")`.
+`CommandRejectedError(code="invalid_format")`. The harness doesn't run Home
+Assistant's other checks. For example, it accepts an `input_number` whose `max` is
+below its `min`, which Home Assistant rejects.
 
 ### Returning service data
 

@@ -11,11 +11,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from difflib import get_close_matches
 from typing import Any, Literal, assert_never
+from unittest.mock import ANY
 
 from hassette.api import Api
 from hassette.api.helpers import CREATE_DISPATCH, DOMAIN_DISPATCH, UPDATE_DISPATCH
 from hassette.api.service_calls import NOTIFY_DOMAIN, normalize_notifier
-from hassette.api.writes import SERVICE_TARGET_KEYS, ApiWrite, WsRequest, service_call_target, target_ids
+from hassette.api.writes import SERVICE_TARGET_KEYS, ApiWrite, WsRequest, target_ids
 from hassette.utils.glob_utils import is_glob
 
 MatchRule = Literal["all", "any", "same"]
@@ -152,7 +153,8 @@ class ExpectedCall:
     fields: dict[str, Any]
     """Expected values by recorded name, without the target ids."""
     ids: dict[str, list[str]]
-    """Expected target ids by target key. ``entity_id`` of an entity write counts as a target too."""
+    """Expected target ids by target key, or ``ANY`` for a key that must name some id. ``entity_id`` of an entity write
+    counts as a target too."""
     absent_ids: frozenset[str]
     """Target keys the assertion gave as None: the call must not name any."""
     none_is_absent: bool
@@ -204,18 +206,19 @@ def expect_call(method: str, kwargs: dict[str, Any], *, exact: bool = False) -> 
     shortcut = SHORTCUTS.get(method)
     if shortcut is not None:
         if shortcut.service_argument is not None and shortcut.service_argument in fields:
-            fields["service"] = normalize_notifier(fields.pop(shortcut.service_argument))
+            fields["service"] = expected_notifier(fields.pop(shortcut.service_argument))
         # An explicit domain=None asks for the entity's own domain, like leaving it out.
         if fields.get("domain") is None:
             fields.pop("domain", None)
         fields |= shortcut.fixed
     ids, absent_ids = pop_expected_target(fields)
     # Recorded as a bool, though the app may pass None.
-    if exact or "return_response" in fields:
-        fields["return_response"] = bool(fields.get("return_response"))
+    if (exact or "return_response" in fields) and fields.get("return_response") is None:
+        fields["return_response"] = False
     if exact:
         if shortcut is not None and "domain" not in fields and "entity_id" in ids:
-            fields["domain"] = ids["entity_id"][0].partition(".")[0]
+            entity_ids = ids["entity_id"]
+            fields["domain"] = ANY if entity_ids is ANY else entity_ids[0].partition(".")[0]
         fields.setdefault("wait_for_ack", fields["return_response"])
     return ExpectedCall(fields, ids, absent_ids, none_is_absent=True)
 
@@ -235,24 +238,27 @@ def pop_expected_target(fields: dict[str, Any]) -> tuple[dict[str, list[str]], f
         raise ValueError(f"Unknown target key(s) {sorted(unknown)}; expected any of {list(SERVICE_TARGET_KEYS)}.")
     keyword_ids = {key: fields.pop(key) for key in SERVICE_TARGET_KEYS if key in fields}
 
-    # Only checks each value; service_call_target below normalizes and merges them.
-    for source in (target, keyword_ids):
-        for key, value in source.items():
-            if value is not None:
-                expected_ids(key, value)
-    ids = service_call_target(target, keyword_ids) or {}
+    keyword_wanted = {key: expected_ids(key, value) for key, value in keyword_ids.items() if value is not None}
+    target_wanted = {key: expected_ids(key, value) for key, value in target.items() if value is not None}
+    ids = keyword_wanted | target_wanted
     if has_target and not target and not ids:
         return ids, frozenset(SERVICE_TARGET_KEYS)
     return ids, frozenset(target.keys() | keyword_ids.keys()) - ids.keys()
 
 
 def expected_ids(key: str, value: Any) -> list[str]:
-    """Normalize one target key's expected ids as production does, rejecting any that could never match."""
-    if not isinstance(value, str | list | tuple):
+    """Normalize one target key's expected ids as production does, rejecting any that could never match.
+
+    ``ANY`` stays, and matches a call that names at least one id under the key.
+    """
+    if value is ANY:
+        return value
+    items = [value] if isinstance(value, str) else value
+    if not isinstance(items, list | tuple) or not all(isinstance(item, str) for item in items):
         raise ValueError(f"{key} must be an id or a list of ids, got {value!r}.")
     ids = target_ids(key, value)
     if not ids:
-        raise ValueError(f"{key}={value!r} names no ids. Leave it out to match any target.")
+        raise ValueError(f"{key}={value!r} names no ids. Use unittest.mock.ANY to match any id.")
     globs = [id_ for id_ in ids if is_glob(id_)]
     if globs:
         raise ValueError(
@@ -260,6 +266,15 @@ def expected_ids(key: str, value: Any) -> list[str]:
             "To match every entity in a domain, use e.g. domain='light' instead."
         )
     return ids
+
+
+def expected_notifier(value: Any) -> Any:
+    """Normalize an expected notifier as production does. ``ANY`` stays, and matches every notifier."""
+    if value is ANY:
+        return value
+    if not isinstance(value, str):
+        raise ValueError(f"notifier must be a notify service name, got {value!r}.")
+    return normalize_notifier(value)
 
 
 def validate_method(method: str) -> None:
@@ -343,10 +358,15 @@ def compare_call(call: ApiCall, expected: ExpectedCall, rule: MatchRule) -> Diff
 def ids_match(ids: dict[str, list[str]], expected: ExpectedCall, rule: MatchRule) -> bool:
     """Whether a call's target ids satisfy the expected ones under ``rule``."""
     if rule == "same":
-        return {key: set(value) for key, value in ids.items()} == {key: set(v) for key, v in expected.ids.items()}
+        return {key: set(value) for key, value in ids.items()} == {
+            key: v if v is ANY else set(v) for key, v in expected.ids.items()
+        }
     if any(ids.get(key) for key in expected.absent_ids):
         return False
     if not expected.ids:
         return True
-    included = [id_ in ids.get(key, []) for key, wanted in expected.ids.items() for id_ in wanted]
+    included: list[bool] = []
+    for key, wanted in expected.ids.items():
+        named = ids.get(key, [])
+        included += [bool(named)] if wanted is ANY else [id_ in named for id_ in wanted]
     return all(included) if rule == "all" else any(included)

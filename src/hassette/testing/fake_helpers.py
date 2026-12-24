@@ -21,8 +21,9 @@ class HelperStore:
     """Stored helper definitions by domain and id, as raw items like Home Assistant's.
 
     Answers the four storage commands (``<domain>/list``, ``create``, ``update``, ``delete``) the way Home Assistant
-    does: it generates ids, fills in defaults, and rejects an invalid item. Items are copied in and out, so nothing a
-    caller holds is shared with the store. It records nothing; ``FakeApi`` does that.
+    does: it generates ids and fills in defaults. It rejects only an item the record model rejects: Home Assistant's
+    checks on ranges, options and empty names don't run. Items are copied in and out, so nothing a caller holds is
+    shared with the store. It records nothing; ``FakeApi`` does that.
     """
 
     def __init__(self) -> None:

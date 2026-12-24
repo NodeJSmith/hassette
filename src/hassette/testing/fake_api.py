@@ -1,6 +1,7 @@
 """FakeApi: the ``Api`` an app gets under ``AppTestHarness``."""
 
 import copy
+import json
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
@@ -20,11 +21,10 @@ from hassette.testing.api_call import (
     compare_call,
     expect_call,
     filter_calls,
-    snapshot,
     validate_method,
 )
 from hassette.testing.fake_helpers import HelperStore
-from hassette.utils.request_utils import unwrap_secrets
+from hassette.utils.request_utils import json_dump, unwrap_secrets
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -116,7 +116,13 @@ class FakeApi(Api):
     async def ws_send_and_wait(
         self, *, retry_on_timeout: bool = True, record: "ApiWriteHandle | None" = None, **data: Any
     ) -> Any:
-        """Answer a WebSocket message, or raise ``NotImplementedError``."""
+        """Answer a WebSocket message, or raise ``NotImplementedError``.
+
+        Raises:
+            TypeError: If the message holds a value JSON can't encode, as when the real transport sends it.
+        """
+        # The real transport encodes with the same function, so the same values fail.
+        json.dumps(data)
         message_type = str(data.pop("type", None))
         if message_type == "get_states":
             return copy.deepcopy(list(self.hassette.state_proxy.states.values()))
@@ -138,7 +144,12 @@ class FakeApi(Api):
         raise unanswered(f"the WebSocket message {message_type!r}")
 
     async def ws_send_json(self, *, record: "ApiWriteHandle | None" = None, **data: Any) -> None:
-        """Accept a service call nobody waits for; any other message raises ``NotImplementedError``."""
+        """Accept a service call nobody waits for; any other message raises ``NotImplementedError``.
+
+        Raises:
+            TypeError: If the message holds a value JSON can't encode, as when the real transport sends it.
+        """
+        json.dumps(data)
         if data.get("type") != "call_service":
             raise unanswered(f"the WebSocket message {data.get('type')!r}")
 
@@ -181,7 +192,8 @@ class FakeApi(Api):
 
     def _written_state(self, entity_id: str, body: dict[str, Any], current: "HassStateDict | None") -> dict[str, Any]:
         """Home Assistant's reply to a state write: the entity's whole new state. It isn't stored."""
-        sent = snapshot(unwrap_secrets(body))
+        # Encoded as the real transport encodes it, so the reply holds only what JSON carries.
+        sent = json.loads(json_dump(unwrap_secrets(body)))
         state = str(sent["state"])
         now = clock_stamp(self.hassette.clock)
         last_changed = now
@@ -222,7 +234,8 @@ class FakeApi(Api):
         checks: ``assert_called("turn_on", entity_id="light.kitchen")`` finds that call whether the app used
         ``turn_on`` or ``call_service``, and whether it passed the id as a string, a list, a target or a keyword.
         Expected ids must all be in the same call, which may name others. For a service call, an expected None matches
-        an argument that was None or left out.
+        an argument that was None or left out. ``unittest.mock.ANY`` matches any value; as an id, it matches a call that
+        names at least one.
 
         Args:
             method: Method name to check, as for :meth:`get_calls`.

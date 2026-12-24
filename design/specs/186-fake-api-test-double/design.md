@@ -294,13 +294,14 @@ Whichever option is chosen, what a record contains (D3) gets its own test, becau
 **Calls made during the build:**
 
 - An expected `None` means "absent or None" everywhere except helper writes: a helper record keeps an explicit `None`, because it clears the field, so treating a field the app never set as cleared would let a wrong assertion pass. D4's stated reason (service data passed as `None` is never sent) doesn't apply to them.
-- `assert_called_exact` also ignores a recorded `None` the assertion leaves out (`target`, `title`-style defaults, `attributes`, `event_data`): `notify` can't even name a `target`, so it could never match exactly otherwise.
+- `assert_called_exact` also ignores a recorded `None` the assertion leaves out (`target`, `attributes`, `event_data`): `notify` can't even name a `target`, so it could never match exactly otherwise.
 - With several target keys, `assert_not_called` matches when the call includes any expected id under any key. D4 speaks of the target's ids as one set.
-- An expected target with no ids (`entity_id=[]`), a value that isn't an id or list of ids, an unknown key inside `target=`, and an argument a shortcut sets itself (`service=` on `turn_on`) raise `ValueError`, for D4's reason: a negative assertion with one would always pass or mean something else.
+- An expected target with no ids (`entity_id=[]`), a value that isn't an id or list of ids, an unknown key inside `target=`, and an argument a shortcut sets itself (`service=` on `turn_on`) raise `ValueError`, for D4's reason: a negative assertion with one would always pass or mean something else. `unittest.mock.ANY` is accepted for every argument (Jessica's choice in the ship-time challenge), with one exception: `target=ANY` is refused, because `ANY` belongs to a target key (`entity_id=ANY`), where it means the call names some id.
 - `get_calls()` checks the method name too, since `get_calls("notfy") == []` is a negative assertion.
 - An expected `attributes={}` or `event_data={}` matches the recorded `None`, so the assertion can read like the call.
 - `set_state(entity, None)` raises `HttpRequestError(400)` from the fake, as Home Assistant answers it.
 - `set_state`'s reply keeps `last_changed` when the state value is unchanged, as Home Assistant does.
+- The transports encode each message with production's own JSON encoders, so data JSON can't encode raises `TypeError` in a test as it does in production (ship-time challenge, for D1).
 - Helper items are stored as raw dicts validated through the record models, so fields Hassette doesn't model survive an update.
 
 ## Addendum
