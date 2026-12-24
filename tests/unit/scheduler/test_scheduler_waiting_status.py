@@ -8,7 +8,6 @@ lands in a later task — this only covers the Job construction shape, using
 make_scheduler()'s mocked scheduler_service.add_job() which never touches the heap.
 """
 
-from typing import cast
 from unittest.mock import MagicMock
 
 from hassette_wire import ScheduleStatus
@@ -44,7 +43,7 @@ async def test_schedule_with_resolvable_entity_time_builds_scheduled_job(patched
     """An EntityTime trigger with a usable time builds a normal SCHEDULED job, not WAITING."""
 
     def read_entity_state(entity_id: str) -> HassStateDict:
-        return cast("HassStateDict", make_state_dict(entity_id, "2030-01-01T07:00:00-05:00"))
+        return make_state_dict(entity_id, "2030-01-01T07:00:00-05:00")
 
     patched_scheduler.hassette.bus_service.read_entity_state = read_entity_state
     patched_scheduler.hassette.bus.on_state_change = MagicMock(return_value=object())

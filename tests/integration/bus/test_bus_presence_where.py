@@ -4,7 +4,7 @@ import pytest
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
-from hassette.testing import AppTestHarness
+from hassette.testing import AppTestHarness, make_state_dict
 
 
 class DoorConfig(AppConfig):
@@ -37,10 +37,10 @@ class DoorApp(App[DoorConfig]):
         pytest.param({"person.jessica": "not_home", "person.tierra": "Work"}, 1, id="everyone_away"),
     ],
 )
-async def test_nobody_home_gates_handler(presence: dict[str, str | tuple[str, dict]], expected_fired: int) -> None:
+async def test_nobody_home_gates_handler(presence: dict[str, str], expected_fired: int) -> None:
     """The filter reads presence at dispatch: the states are seeded after on_initialize registers the listener."""
     async with AppTestHarness(DoorApp, config={"instance_name": "door"}) as harness:
-        await harness.set_states(presence)
+        await harness.set_states([make_state_dict(entity_id, state) for entity_id, state in presence.items()])
 
         await harness.simulate_state_change("binary_sensor.front_door", old_value="off", new_value="on")
 

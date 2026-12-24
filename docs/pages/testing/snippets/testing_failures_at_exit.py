@@ -15,6 +15,7 @@ async def test_handler_failure_raised_at_exit():
                 "light_entity": "light.kitchen",
             },
         ) as harness:
+            await harness.set_state("binary_sensor.motion", "off")
             await harness.simulate_state_change(
-                "binary_sensor.motion", old_value="off", new_value="on"
+                "binary_sensor.motion", new_value="on"
             )

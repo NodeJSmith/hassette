@@ -26,9 +26,9 @@ class CustomOuterDefinition(BaseState):
     domain: typing.Literal["custom_outer"]
 
 
-def convert_state_dict(harness: "HassetteHarness", state_dict: dict[str, typing.Any]) -> BaseState:
+def convert_state_dict(harness: "HassetteHarness", state_dict: "HassStateDict") -> BaseState:
     """Convert a factory-built state dict through the harness's state registry."""
-    return harness.hassette.state_registry.try_convert_state(typing.cast("HassStateDict", state_dict))
+    return harness.hassette.state_registry.try_convert_state(state_dict)
 
 
 def convert_state(

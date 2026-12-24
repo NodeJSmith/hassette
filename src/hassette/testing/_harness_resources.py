@@ -11,7 +11,7 @@ import contextlib
 import inspect
 import itertools
 from collections.abc import Callable, Coroutine, Generator
-from typing import Any, ClassVar, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -35,7 +35,7 @@ from hassette.core.web_api_service import WebApiService
 from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket_service import WebsocketService
 from hassette.error_context import ErrorContext
-from hassette.exceptions import EntityNotFoundError, HassetteError
+from hassette.exceptions import HassetteError
 from hassette.integration.declarations import Declaration, EntityState
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
@@ -43,14 +43,19 @@ from hassette.resources.service import Service
 from hassette.task_bucket.task_bucket import TaskBucket, bucket_owner
 from hassette.testing._ws_mocks import mark_websocket_service_connected
 from hassette.testing.config import TEST_TOKEN
+from hassette.testing.fake_states import FakeStates
+
+if TYPE_CHECKING:
+    from hassette.events import AnyEvent, HassStateDict
 
 T = TypeVar("T")
 
-OFFLINE_READ_TYPES: dict[str, Callable[[], Any]] = {"get_states": list, "get_config": dict, "get_services": dict}
-"""What the offline websocket double answers each read message type with: a fresh empty result per call."""
+OFFLINE_EMPTY_READ_TYPES = frozenset({"get_config", "get_services"})
+"""Read message types the offline websocket double answers with an empty dict."""
 
-OFFLINE_LIST_PATHS = ("states", "history/period", "logbook")
-"""REST paths (or prefixes) the offline ``ApiResource`` double answers with an empty list; other reads get ``{}``."""
+OFFLINE_LIST_PATHS = ("history/period", "logbook")
+"""REST path prefixes the offline ``ApiResource`` double answers with an empty list. Entity states come from
+``HarnessHassette.fake_states``, and other reads get ``{}``."""
 
 
 _LIFECYCLE_METHODS = frozenset(
@@ -103,9 +108,9 @@ from ``_STUBBED_METHODS``."""
 class OfflineHomeAssistantError(HassetteError):
     """Raised when code under ``HassetteHarness`` writes to Home Assistant through the root ``Api``.
 
-    The harness is offline: its HA transport answers reads with empty results and refuses every write, so a
-    framework service that writes to Home Assistant fails the test instead of the write being swallowed. App code
-    under ``AppTestHarness`` writes through its ``FakeApi`` and never reaches this.
+    The harness is offline: its HA transport answers reads with the seeded states or empty results and refuses
+    every write, so a framework service that writes to Home Assistant fails the test instead of the write being
+    swallowed. App code under ``AppTestHarness`` writes through its ``FakeApi`` and never reaches this.
     """
 
 
@@ -124,6 +129,9 @@ class HarnessHassette(Hassette):
     what calls the factory methods. ``report_service_failure`` reports a failure without routing it, so a required
     service failing in a harness never latches a fatal reason or requests shutdown.
     """
+
+    fake_states: FakeStates
+    """What Home Assistant knows about each entity. The offline doubles and ``FakeApi`` answer state reads from it."""
 
     def __init__(
         self,
@@ -146,8 +154,17 @@ class HarnessHassette(Hassette):
         """
         self._api_mock_url = api_mock_url
         self._real_file_watcher = real_file_watcher
+        self.fake_states = FakeStates()
         super().__init__(config, clock=clock)
         self.failure_sink = failure_sink
+
+    async def send_event(self, event: "AnyEvent") -> None:
+        """Send an event, storing a ``state_changed`` event's result in ``fake_states`` first.
+
+        In production Home Assistant has already stored the change by the time its event arrives.
+        """
+        self.fake_states.apply_event(event)
+        await super().send_event(event)
 
     def _build_database_service(self) -> DatabaseService:
         return self.add_child(HarnessDatabaseService)
@@ -395,11 +412,17 @@ def command_owner(cmd: InvokeHandler | ExecuteJob, *, fallback: TaskBucket) -> R
     return bucket_owner(job_owner_bucket(cmd, fallback=fallback))
 
 
+def harness_root(double: Resource) -> HarnessHassette:
+    """The root a double was built by, typed as the harness root it always is."""
+    return cast("HarnessHassette", double.hassette)
+
+
 class HarnessWebsocketService(ParkedServeMixin, WebsocketService):
     """Websocket double: reports a live connection from initialization on, and never connects.
 
-    So the app bootstrap gate and ``StateProxy``'s initial sync proceed. Reads answer with empty results
-    (``OFFLINE_READ_TYPES``); every other message is a write and raises ``OfflineHomeAssistantError``.
+    So the app bootstrap gate and ``StateProxy``'s initial sync proceed. ``get_states`` answers from the root's
+    ``fake_states`` and the other reads (``OFFLINE_EMPTY_READ_TYPES``) with empty results. Every other message
+    is a write and raises ``OfflineHomeAssistantError``.
     """
 
     required: ClassVar[bool] = True
@@ -409,8 +432,10 @@ class HarnessWebsocketService(ParkedServeMixin, WebsocketService):
 
     async def send_and_wait(self, *, retry_on_timeout: bool = True, on_resolve: Any = None, **data: Any) -> Any:
         message_type = data.get("type")
-        if message_type in OFFLINE_READ_TYPES:
-            return OFFLINE_READ_TYPES[message_type]()
+        if message_type == "get_states":
+            return harness_root(self).fake_states.all()
+        if message_type in OFFLINE_EMPTY_READ_TYPES:
+            return {}
         raise offline_write_error(f"Websocket message {message_type!r}")
 
     async def send_json(self, **data: Any) -> None:
@@ -421,7 +446,7 @@ class HarnessWebsocketService(ParkedServeMixin, WebsocketService):
 
 
 class OfflineApiResponse:
-    """The response the offline ``ApiResource`` double returns for a REST read: status 200 and an empty body."""
+    """The response the offline ``ApiResource`` double returns for a REST read: status 200 and ``body``."""
 
     status = 200
 
@@ -439,9 +464,10 @@ class OfflineApiResponse:
 
 
 class OfflineApiResource(ApiResource):
-    """REST double: no session, reads answer with empty results, and any other method raises.
+    """REST double: no session. State reads answer from the root's ``fake_states``, other reads with empty results.
 
-    ``GET states/<entity_id>`` raises ``EntityNotFoundError``, as Home Assistant's 404 for an unknown entity does.
+    Any other method raises. ``GET states/<entity_id>`` raises ``EntityNotFoundError`` for an entity that isn't
+    there, as Home Assistant's 404 does.
     """
 
     async def on_initialize(self) -> None:
@@ -462,14 +488,19 @@ class OfflineApiResource(ApiResource):
         if method.upper() != "GET":
             raise offline_write_error(f"REST {method.upper()} {url}")
         path = url.strip("/")
-        if path.startswith("states/"):
-            raise EntityNotFoundError(f"{path}: no entity (HassetteHarness is offline)")
-        body: Any = [] if path.startswith(OFFLINE_LIST_PATHS) else {}
+        states = harness_root(self).fake_states
+        body: Any
+        if path == "states":
+            body = states.all()
+        elif path.startswith("states/"):
+            body = states.require(path.removeprefix("states/"))
+        else:
+            body = [] if path.startswith(OFFLINE_LIST_PATHS) else {}
         return cast("aiohttp.ClientResponse", OfflineApiResponse(body))
 
 
 class HarnessStateProxy(StateProxy):
-    """StateProxy that never installs the periodic poll job.
+    """StateProxy that never installs the periodic poll job, and never answers a ``set_state`` merge from the cache.
 
     Harness tests drive synchronization explicitly, and a background poll would issue
     ``get_states`` calls against the mock API on its own schedule. Without a poll job, a failed
@@ -478,6 +509,15 @@ class HarnessStateProxy(StateProxy):
 
     async def _install_poll_job(self) -> None:
         self.poll_job = None
+
+    def get_fresh_state(self, entity_id: str) -> "HassStateDict | None":
+        """Always miss, so ``set_state`` reads the entity's current attributes from the fake Home Assistant.
+
+        Production decides whether the cache has caught up with the app's last write by comparing ``last_updated``.
+        Under a frozen clock every write has the same stamp, so the cache would always look caught up, and a second
+        write could drop the attributes of the first.
+        """
+        return None
 
 
 class HarnessIntegrationService(IntegrationService):

@@ -1,9 +1,8 @@
 import asyncio
 import contextlib
-import copy
 import logging
 import typing
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Any, cast
 
 from aiohttp import web
@@ -14,13 +13,15 @@ from hassette import HassetteConfig, context
 from hassette.clock import Clock
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.failure_report import FailureSinkT, describe_exception
+from hassette.testing._factories import clock_stamp
 from hassette.testing._harness_resources import HarnessCommandExecutor, HarnessHassette
-from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors, wait_tasks
+from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors, wait_for, wait_tasks
 from hassette.testing._reset import reset_app_handler, reset_error_handlers, reset_integration, reset_state_proxy
 from hassette.testing._server import SimpleTestServer
 from hassette.testing._simulation import DEFAULT_SIMULATE_TIMEOUT
 from hassette.testing._time_control import ManualClock, advance_seconds
 from hassette.testing.exceptions import DrainTimeout
+from hassette.testing.fake_states import complete_seeds
 
 if typing.TYPE_CHECKING:
     from hassette.api import Api
@@ -200,6 +201,8 @@ class HassetteHarness:
         """
         reset_integration(self.integration_service)
         await reset_app_handler(self.app_handler, self._original_app_manifests)
+        # Cleared first: resetting the proxy syncs it again, which would read the last test's states back.
+        self.hassette.fake_states.clear()
         await reset_state_proxy(self.state_proxy)
         self.bus.remove_all_listeners()
         reset_error_handlers(self.bus, self.scheduler)
@@ -386,33 +389,67 @@ class HassetteHarness:
         return self.hassette.scheduler_service.dispatches_started
 
     async def seed_state(self, entity_id: str, state_dict: "HassStateDict") -> None:
-        """Seed an entity's state directly into the StateProxy cache.
-
-        Acquires the write lock under a timeout and inserts a deep copy of state_dict under entity_id,
-        so later edits to the caller's dict don't reach the cache and re-seeding an edited dict reads as
-        a new state.
-
-        Args:
-            entity_id: The entity ID to seed (e.g., "light.kitchen").
-            state_dict: The raw state dictionary to insert.
+        """Seed one entity's state, as ``seed_states`` does.
 
         Raises:
-            TimeoutError: If the lock cannot be acquired within the timeout.
+            ValueError: If ``state_dict`` names a different entity, or ``seed_states`` rejects it.
+            TimeoutError: As for ``seed_states``.
         """
+        if (named := state_dict.get("entity_id")) != entity_id:
+            raise ValueError(f"seed_state: the state for {entity_id!r} names a different entity, {named!r}.")
+        await self.seed_states([state_dict])
+
+    async def seed_states(self, records: "Iterable[HassStateDict]") -> None:
+        """Seed entity states: what Home Assistant knows and what the state cache holds, without sending an event.
+
+        The whole batch is checked first and stored in one step, so a bad record seeds nothing and no code on the
+        event loop sees half of it. Each record is copied. ``complete_seeds`` has the rules and what is filled in.
+
+        Waits until every event already sent has reached the cache, so none lands on top of the seed. It doesn't
+        wait for those events' handlers.
+
+        Args:
+            records: One state per entity, such as ``make_state_dict`` builds.
+
+        Raises:
+            ValueError: If a record can't be a Home Assistant state, or two name the same entity.
+            TimeoutError: If sent events don't reach the cache, or its lock isn't free, in time. Nothing is seeded.
+        """
+        seeds = complete_seeds(records, clock_stamp(self.clock))
+        if not seeds:
+            return
         proxy = self.state_proxy
-        lock = proxy.lock
         try:
-            async with asyncio.timeout(Timeouts.STATE_SEED_LOCK):
-                await lock.acquire()
+            async with asyncio.timeout(Timeouts.STATE_SEED):
+                await self._lock_state_cache_when_caught_up()
         except TimeoutError as exc:
-            msg = (
-                f"seed_state: could not acquire StateProxy lock "
-                f"within {Timeouts.STATE_SEED_LOCK}s for entity {entity_id!r}"
+            in_transit = self.bus_service.dispatch_inbound_count
+            cause = (
+                f"{in_transit} sent event(s) still in transit to the state cache"
+                if in_transit
+                else "another task holds the state cache's lock"
             )
-            raise TimeoutError(msg) from exc
+            raise TimeoutError(
+                f"seed_states: could not seed {[seed['entity_id'] for seed in seeds]} within {Timeouts.STATE_SEED}s: "
+                f"{cause}"
+            ) from exc
         try:
-            proxy.states[entity_id] = copy.deepcopy(state_dict)
+            self.hassette.fake_states.store(seeds)
+            proxy.states.update({seed["entity_id"]: seed for seed in seeds})
         finally:
+            proxy.lock.release()
+
+    async def _lock_state_cache_when_caught_up(self) -> None:
+        """Acquire the state cache's lock at a moment when no sent event is still on its way there."""
+        bus_service = self.bus_service
+        lock = self.state_proxy.lock
+        while True:
+            # Wait before locking: applying an event in transit needs the lock too.
+            await wait_for(lambda: bus_service.dispatch_inbound_count == 0, timeout=Timeouts.STATE_SEED, interval=0.001)
+            await lock.acquire()
+            # A handler can send another event while this waits for a contended lock.
+            if bus_service.dispatch_inbound_count == 0:
+                return
             lock.release()
 
     async def __aenter__(self) -> "HassetteHarness":

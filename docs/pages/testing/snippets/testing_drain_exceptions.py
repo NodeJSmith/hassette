@@ -17,8 +17,9 @@ async def test_drain_exception_handling():
         },
     ) as harness:
         try:
+            await harness.set_state("binary_sensor.motion", "off")
             await harness.simulate_state_change(
-                "binary_sensor.motion", old_value="off", new_value="on"
+                "binary_sensor.motion", new_value="on"
             )
         except DrainFailure:
             # Catch any drain failure with a single except clause.
@@ -35,8 +36,9 @@ async def test_drain_specific_handling():
         },
     ) as harness:
         try:
+            await harness.set_state("binary_sensor.motion", "off")
             await harness.simulate_state_change(
-                "binary_sensor.motion", old_value="off", new_value="on"
+                "binary_sensor.motion", new_value="on"
             )
         except DrainTimeout:
             # the message names the tasks and error handlers still running

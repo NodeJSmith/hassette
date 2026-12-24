@@ -53,7 +53,7 @@ Save this as `test_my_app.py` in your project root, next to `my_apps/` and `pypr
 
 The `async with` block handles the full app lifecycle: it calls `on_initialize()`, waits for all listeners to register with the bus (Hassette's event pub/sub system), then yields. When the block exits, the harness calls `on_shutdown()` and cancels any running tasks.
 
-**`simulate_state_change()`** publishes a `state_changed` event through the bus and waits for all triggered handlers to finish before returning.
+**`set_state()`** gives the sensor a state to start from. **`simulate_state_change()`** then changes it: it publishes a `state_changed` event through the bus and waits for all triggered handlers to finish before returning. The old state is the one you seeded, so you give only the new value.
 
 ```python
 --8<-- "pages/testing/snippets/testing_quick_start.py:simulate"
@@ -65,17 +65,17 @@ The `async with` block handles the full app lifecycle: it calls `on_initialize()
 --8<-- "pages/testing/snippets/testing_quick_start.py:assert_called"
 ```
 
-If your handler reads entity state during handling (e.g., checking whether a light is already on before toggling it), seed it first with `harness.set_state()` before simulating the event.
+If your handler reads other entities (e.g., checking whether a light is already on before toggling it), seed those with `harness.set_state()` too.
 
 If `on_initialize()` reads the state, seed it before the app starts: see [Arranging Before the App Starts](harness.md#arranging-before-the-app-starts).
 
 !!! warning "Seed silently, then simulate"
     `set_state()` and `simulate_state_change()` look alike but do different things:
 
-    - **`set_state()` seeds silently.** It writes directly to the in-process entity state cache that `self.states` reads from, without publishing a bus event. No handlers fire, so seeding never adds recorded calls.
+    - **`set_state()` seeds silently.** `self.api` and `self.states` both read the new state, and no bus event is published. No handlers fire, so seeding never adds recorded calls.
     - **`simulate_state_change()` fires handlers.** It publishes a `state_changed` event, and the handlers it triggers finish before it returns. A handler with `debounce=` or `duration=` runs only once the test [advances the clock](time-control.md#debounce-duration-and-throttle).
 
-    Always seed first, then simulate. A `set_state()` call placed *after* `simulate_state_change()` for the same entity silently overwrites the state the simulation wrote.
+    Seed the state from *before* the change, then simulate. Unless you pass `old_value`, simulating a change to an entity you haven't seeded raises `ValueError`, and so does one that changes nothing. A `set_state()` call placed *after* `simulate_state_change()` for the same entity silently overwrites the state the simulation wrote.
 
 ```python
 --8<-- "pages/testing/snippets/testing_seed_state.py:seed"

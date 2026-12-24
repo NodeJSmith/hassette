@@ -20,7 +20,6 @@ from tests.support.helpers import entity_topic, noop
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
-    from hassette.events import HassStateDict
 
 ALARM_ENTITY = "sensor.phone_next_alarm"
 CHANGE_DISPATCH_TIMEOUT_SECONDS = 5.0
@@ -42,7 +41,7 @@ async def entity_time_harness(test_config) -> AsyncIterator[HassetteHarness]:
 
 async def seed_alarm(harness: HassetteHarness, value: str) -> None:
     """Put an alarm time into the StateProxy cache."""
-    await harness.seed_state(ALARM_ENTITY, typing.cast("HassStateDict", make_state_dict(ALARM_ENTITY, value)))
+    await harness.seed_state(ALARM_ENTITY, make_state_dict(ALARM_ENTITY, value))
 
 
 async def change_alarm(
@@ -425,7 +424,7 @@ async def test_attribute_only_change_moves_the_job(entity_time_harness: Hassette
     """With attribute=, a change to that attribute moves the job even when the state stays the same."""
     first = iso_in(60)
     await entity_time_harness.seed_state(
-        ALARM_ENTITY, typing.cast("HassStateDict", make_state_dict(ALARM_ENTITY, "on", attributes={"next_time": first}))
+        ALARM_ENTITY, make_state_dict(ALARM_ENTITY, "on", attributes={"next_time": first})
     )
 
     job = entity_time_harness.scheduler.schedule(

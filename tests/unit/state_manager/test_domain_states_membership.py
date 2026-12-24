@@ -242,9 +242,7 @@ class TestNullAttributesGuard:
 
     @staticmethod
     def _state_with_null_attributes(entity_id: str = "sensor.no_attrs") -> dict[str, Any]:
-        state = make_sensor_state_dict(entity_id, "25.5")
-        state["attributes"] = None
-        return state
+        return {**make_sensor_state_dict(entity_id, "25.5"), "attributes": None}
 
     def test_shape_predicate_does_not_raise_on_null_attributes(self) -> None:
         state = self._state_with_null_attributes()
@@ -297,7 +295,7 @@ class TestBoolShortCircuit:
     def test_bool_false_when_all_entities_are_excluded(self) -> None:
         """Entities exist in the domain but none pass the predicate — still falsy."""
         state = make_sensor_state_dict("sensor.mode", "cool", device_class="enum", options=["cool"])
-        reader = FakeStateReader({"sensor.mode": cast("HassStateDict", state)})
+        reader = FakeStateReader({"sensor.mode": state})
         ds: DomainStates[NumericSensorState] = DomainStates(
             reader, NumericSensorState, domain="sensor", predicate=_NUMERIC_SENSOR_PREDICATE
         )

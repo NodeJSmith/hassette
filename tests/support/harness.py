@@ -8,6 +8,7 @@ from hassette import HassetteConfig
 from hassette.testing import make_full_state_change_event, wait_for
 
 if TYPE_CHECKING:
+    from hassette.events import HassStateDict
     from hassette.testing import HassetteHarness
 
 
@@ -33,7 +34,7 @@ def preserve_config(config: HassetteConfig) -> Generator[None, None, None]:
 
 
 async def send_and_wait(
-    hassette: "HassetteHarness", entity_id: str, old_state: dict | None, new_state: dict | None
+    hassette: "HassetteHarness", entity_id: str, old_state: "HassStateDict | None", new_state: "HassStateDict | None"
 ) -> None:
     """Send a state change event and wait for the proxy to record the entity."""
     event = make_full_state_change_event(entity_id, old_state, new_state)

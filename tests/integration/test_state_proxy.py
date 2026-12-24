@@ -7,14 +7,13 @@ from hassette.config.config import HassetteConfig
 from hassette.core import state_proxy_sync
 from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness, StateSynchronizationStatus
-from hassette.events import RawStateChangeEvent
+from hassette.events import HassStateDict, RawStateChangeEvent
 from hassette.exceptions import ResourceNotReadyError
 from hassette.testing import HassetteHarness, build_harness, make_full_state_change_event, make_light_state_dict
 from tests.integration.state_proxy_helpers import (
     SYNC_WAIT_TIMEOUT,
     api_mock,
     build_state_proxy,
-    cached_light_state,
     initialize_into_gated_snapshot,
     start_gated_sync,
     with_websocket_generation,
@@ -191,7 +190,7 @@ async def test_new_generation_is_not_lost_before_active_sync_is_initialized() ->
         await release_begin.wait()
         await original_begin(request_id=request_id, generation=generation, status=status)
 
-    async def snapshot() -> list[dict[str, object]]:
+    async def snapshot() -> list["HassStateDict"]:
         synced_generations.append(proxy._sync_generation)
         return [make_light_state_dict("light.kitchen", "on")]
 
@@ -219,7 +218,7 @@ async def test_poll_skips_during_active_sync_and_reconnect_afterward_runs_once(s
     sync_entered = asyncio.Event()
     synced_generations: list[int | None] = []
 
-    async def gated_get_states_raw() -> list[dict[str, object]]:
+    async def gated_get_states_raw() -> list["HassStateDict"]:
         synced_generations.append(state_proxy._sync_generation)
         sync_entered.set()
         await gate.wait()
@@ -263,7 +262,7 @@ async def test_obsolete_generation_sync_cannot_publish_freshness_or_capability()
 
 
 async def test_obsolete_generation_failure_cannot_publish_freshness(state_proxy: StateProxy) -> None:
-    state_proxy.states = {"light.kitchen": cached_light_state("light.kitchen", "on")}
+    state_proxy.states = {"light.kitchen": make_light_state_dict("light.kitchen", "on")}
     assert state_proxy.cache_freshness == StateCacheFreshness.FRESH
 
     sync_task, release_snapshot = await start_gated_sync(
@@ -278,7 +277,7 @@ async def test_obsolete_generation_failure_cannot_publish_freshness(state_proxy:
 
 
 async def test_obsolete_generation_state_event_cannot_overwrite_fresh_cache(state_proxy: StateProxy) -> None:
-    state_proxy.states = {"light.kitchen": cached_light_state("light.kitchen", "on")}
+    state_proxy.states = {"light.kitchen": make_light_state_dict("light.kitchen", "on")}
     assert state_proxy.cache_freshness == StateCacheFreshness.FRESH
 
     ws_mock(state_proxy).get_connected_generation.return_value = 2
@@ -300,8 +299,8 @@ async def test_obsolete_generation_state_event_cannot_overwrite_fresh_cache(stat
 
 async def test_journaled_updates_and_tombstones_win_over_snapshot(state_proxy: StateProxy) -> None:
     state_proxy.states = {
-        "light.kitchen": cached_light_state("light.kitchen", "off", last_updated="2024-01-01T00:00:00+00:00"),
-        "light.garage": cached_light_state("light.garage", "on", last_updated="2024-01-01T00:00:00+00:00"),
+        "light.kitchen": make_light_state_dict("light.kitchen", "off", last_updated="2024-01-01T00:00:00+00:00"),
+        "light.garage": make_light_state_dict("light.garage", "on", last_updated="2024-01-01T00:00:00+00:00"),
     }
     await state_proxy.on_disconnect()
     reconnect_task, release_snapshot = await start_gated_sync(
@@ -317,12 +316,12 @@ async def test_journaled_updates_and_tombstones_win_over_snapshot(state_proxy: S
     await state_proxy.apply_state_change(
         make_full_state_change_event(
             "light.kitchen",
-            dict(state_proxy.states["light.kitchen"]),
+            state_proxy.states["light.kitchen"],
             make_light_state_dict("light.kitchen", "on", last_updated="2024-01-01T00:00:05+00:00"),
         )
     )
     await state_proxy.apply_state_change(
-        make_full_state_change_event("light.garage", dict(state_proxy.states["light.garage"]), None)
+        make_full_state_change_event("light.garage", state_proxy.states["light.garage"], None)
     )
 
     release_snapshot.set()
@@ -334,12 +333,12 @@ async def test_journaled_updates_and_tombstones_win_over_snapshot(state_proxy: S
 
 async def test_pre_sync_state_event_does_not_overwrite_reconnect_snapshot(state_proxy: StateProxy) -> None:
     state_proxy.states = {
-        "light.kitchen": cached_light_state("light.kitchen", "off", last_updated="2024-01-01T00:00:00+00:00")
+        "light.kitchen": make_light_state_dict("light.kitchen", "off", last_updated="2024-01-01T00:00:00+00:00")
     }
     stale_event = with_websocket_generation(
         make_full_state_change_event(
             "light.kitchen",
-            dict(state_proxy.states["light.kitchen"]),
+            state_proxy.states["light.kitchen"],
             make_light_state_dict("light.kitchen", "off", last_updated="2024-01-01T00:00:02+00:00"),
         ),
         generation=1,
@@ -365,7 +364,7 @@ async def test_pre_sync_state_event_does_not_overwrite_reconnect_snapshot(state_
 async def test_disconnect_preserves_stale_reads_and_reconnect_failure_keeps_accepting_events(
     state_proxy: StateProxy,
 ) -> None:
-    state_proxy.states["light.kitchen"] = cached_light_state("light.kitchen", "on")
+    state_proxy.states["light.kitchen"] = make_light_state_dict("light.kitchen", "on")
 
     await state_proxy.on_disconnect()
 
@@ -390,7 +389,7 @@ async def test_retry_failure_schedules_next_generation_scoped_retry(monkeypatch:
     first_retry_scheduled = asyncio.Event()
     first_retry_task: asyncio.Task[None] | None = None
 
-    async def failing_get_states_raw() -> list[dict[str, object]]:
+    async def failing_get_states_raw() -> list["HassStateDict"]:
         nonlocal call_count
         call_count += 1
         raise RuntimeError(f"boom-{call_count}")
@@ -434,7 +433,7 @@ async def test_retry_attempt_resets_when_generation_changes(monkeypatch: pytest.
     monkeypatch.setattr(state_proxy_sync, "compute_retry_delay", compute_retry_delay)
     first_sync_entered = asyncio.Event()
 
-    async def failing_initial_snapshot() -> list[dict[str, object]]:
+    async def failing_initial_snapshot() -> list["HassStateDict"]:
         first_sync_entered.set()
         raise RuntimeError("boom-1")
 
@@ -457,7 +456,7 @@ async def test_poll_enabled_initial_failure_converges_through_next_poll() -> Non
     proxy = build_state_proxy(poll=True)
     first_sync_entered = asyncio.Event()
 
-    async def initial_then_successful_snapshot() -> list[dict[str, object]]:
+    async def initial_then_successful_snapshot() -> list["HassStateDict"]:
         if not first_sync_entered.is_set():
             first_sync_entered.set()
             raise RuntimeError("boom")
@@ -481,13 +480,13 @@ async def test_poll_enabled_initial_failure_converges_through_next_poll() -> Non
 
 
 async def test_poll_enabled_reconnect_failure_converges_through_next_poll(state_proxy: StateProxy) -> None:
-    state_proxy.states = {"light.kitchen": cached_light_state("light.kitchen", "on")}
+    state_proxy.states = {"light.kitchen": make_light_state_dict("light.kitchen", "on")}
     state_proxy.poll_job = Mock()
     await state_proxy.on_disconnect()
 
     snapshot_calls = 0
 
-    async def reconnect_then_successful_snapshot() -> list[dict[str, object]]:
+    async def reconnect_then_successful_snapshot() -> list["HassStateDict"]:
         nonlocal snapshot_calls
         snapshot_calls += 1
         if snapshot_calls == 1:
@@ -513,7 +512,7 @@ async def test_poll_enabled_reconnect_failure_converges_through_next_poll(state_
 
 
 async def test_duplicate_reconnect_waiters_do_not_retry_immediately_after_failure(state_proxy: StateProxy) -> None:
-    state_proxy.states = {"light.kitchen": cached_light_state("light.kitchen", "on")}
+    state_proxy.states = {"light.kitchen": make_light_state_dict("light.kitchen", "on")}
     await state_proxy.on_disconnect()
     reconnect_task_1, release_snapshot = await start_gated_sync(
         state_proxy, state_proxy.on_websocket_connected(2), generation=2, error=RuntimeError("boom")
@@ -588,7 +587,7 @@ async def test_superseded_retry_task_is_canceled_when_new_generation_sync_starts
     first_sync_entered = asyncio.Event()
     original_schedule_retry = state_proxy_sync.schedule_retry
 
-    async def failing_snapshot() -> list[dict[str, object]]:
+    async def failing_snapshot() -> list["HassStateDict"]:
         first_sync_entered.set()
         raise RuntimeError("boom")
 

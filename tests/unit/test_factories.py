@@ -82,7 +82,7 @@ class TestMakeFakeApi:
 
     async def test_seeded_states_are_readable(self):
         state = make_light_state_dict(entity_id="light.kitchen")
-        api = make_fake_api(states={"light.kitchen": state})
+        api = make_fake_api(states=[state])
         result = await api.get_state("light.kitchen")
         assert result.entity_id == "light.kitchen"
 

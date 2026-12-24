@@ -1,10 +1,10 @@
 # Test Harness Reference
 
-`AppTestHarness` wires an [App][hassette.app.app.App] subclass into Hassette's test infrastructure without a live Home Assistant connection. It exposes the app's bus, scheduler, seeded state, and a `FakeApi`: the app's own `self.api`, which records the app's writes and answers its reads from seeded state.
+`AppTestHarness` wires an [App][hassette.app.app.App] subclass into Hassette's test infrastructure without a live Home Assistant connection. It exposes the app's bus, scheduler, entity states, and a `FakeApi`: the app's own `self.api`, which records the app's writes and answers its reads from the entities' current states.
 
 ## Basic Pattern
 
-A typical test creates a harness, simulates an event, and asserts on the API calls the app made:
+A typical test creates a harness, seeds a state, simulates a change to it, and asserts on the API calls the app made:
 
 ```python
 --8<-- "pages/testing/snippets/testing_quick_start.py"
@@ -29,22 +29,35 @@ with `asyncio_mode = "auto"`. Without it, an async test with no
 
 ## Seeding State
 
-`set_state()` pre-populates a single entity's state into the state proxy (the in-process state store that app code reads via `self.states`).
-`set_states()` pre-populates multiple entities at once.
+`set_state()` seeds one entity from a state string and attributes.
+`set_states()` seeds complete states for several entities at once.
 
 ```python
 --8<-- "pages/testing/snippets/testing_state_seeding.py"
 ```
 
-Both methods write directly to the state proxy. No bus events fire. Handlers
-do not run.
+Both `self.api` and `self.states` read a seeded state as soon as the call
+returns. No bus events fire and no handlers run. The "Seed silently, then
+simulate" warning in [Write Your First Test](index.md#write-the-test) compares
+seeding with simulating a change.
 
-`set_states()` accepts a plain state string or a `(state, attrs)` tuple per
-entity.
+`set_states()` takes a list of state dicts in Home Assistant's format, which
+[`make_state_dict` and its siblings](factories.md#state-factories) build. A state
+dict can say what `set_state()` can't: when the state last changed, or an
+attribute that is itself called `entity_id`, as on a light group. Timestamps and
+context in a state dict are kept. Missing ones are filled in from the harness
+clock.
 
-State must be seeded before simulation. The "Seed silently, then simulate"
-warning in [Write Your First Test](index.md#write-the-test) covers the ordering
-and why seeding never adds recorded calls.
+A state dict with an invalid entity ID, no state, or no attributes raises
+`ValueError`, as does naming one entity twice. Nothing in the list is seeded
+then.
+
+A seed always wins over a change the app made earlier. The call first waits for
+events already sent to reach `self.states`, though not for their handlers. If
+one never gets there, the call raises `TimeoutError`.
+
+An `AppSync` app reading states from its worker thread while the test calls
+`set_states()` could see only part of the list.
 
 ### Seeding the App Store
 
@@ -120,8 +133,9 @@ by matching its context ID:
 
 ### State Changes
 
-`simulate_state_change()` publishes a `state_changed` event and drains all
-handlers.
+`simulate_state_change()` changes an entity's state, publishes the
+`state_changed` event, and drains all handlers. The old state is the one the
+entity already has, so a test gives only the new value:
 
 ```python
 --8<-- "pages/testing/snippets/testing_simulate_state_change.py"
@@ -136,22 +150,42 @@ the new state as a typed object:
 --8<-- "pages/testing/snippets/testing_di_state_change.py"
 ```
 
-When `old_attrs` or `new_attrs` is omitted, `simulate_state_change()` merges
-attributes from the state proxy automatically. Attributes seeded via
-`set_state()` appear in the event without being passed again.
+The other arguments cover changes that don't start from the seeded state:
+
+| Argument | Omitted | Given |
+|---|---|---|
+| `old_value` | The entity's current value | Overrides it. `None` means the entity didn't exist. |
+| `old_attrs` | The entity's current attributes | Overrides them |
+| `new_attrs` | The entity's current attributes | Replaces them all |
+
+`new_value=None` removes the entity. `last_changed` moves only when the value
+does, as in Home Assistant.
+
+Two mistakes raise `ValueError`, because the handler under test wouldn't run and
+nothing would say why:
+
+- `old_value` is omitted and the entity doesn't exist. Seed it with
+  `set_state()`, or pass `old_value=None` if the change creates it.
+- `old_value` and `old_attrs` are omitted and the entity already has the new
+  value and attributes. Home Assistant sends no event for that. Seed the state
+  from before the change.
+
+With `old_value` or `old_attrs` given, the event is always sent.
 
 ### Attribute Changes
 
 `simulate_attribute_change()` changes one attribute while keeping the entity's
-state value. It delegates to `simulate_state_change()` internally.
+state value.
 
 ```python
 --8<-- "pages/testing/snippets/testing_simulate_attribute_change.py"
 ```
 
-State value resolution order: the explicit `state=` argument, the value cached
-in the state proxy, then `"unknown"` as a fallback. Seeding state first avoids
-the fallback.
+The old attribute value comes from the entity, as in `simulate_state_change()`.
+The call raises `ValueError` if the entity doesn't exist, doesn't have the
+attribute, or already has the new value. `old_value=` overrides the old value,
+and `old_value=None` says the entity didn't have the attribute. `state=` overrides the entity's
+state value, before and after the change. An entity that isn't seeded needs both.
 
 `on_state_change()` takes a `changed=` parameter. Left unset, it acts as `True`: the
 handler fires only when the entity's state value changes, so an
@@ -332,8 +366,9 @@ events Hassette emits. The method returns the same event object and accepts
 the same `timeout=` as the other `simulate_*` methods.
 
 The dedicated helpers stay the better choice when one fits. They fill in
-harness context, such as seeded attributes and the app's own key.
-`simulate_event()` sends the event exactly as built.
+harness context, such as the entity's old state and the app's own key.
+`simulate_event()` sends the event exactly as built. A `state_changed` event sent
+this way changes the entity's state too, for `self.api` and `self.states`.
 
 ### Draining Manually
 
@@ -564,7 +599,7 @@ production. A write is recorded even if it then fails.
 
 `reset()` clears the recorded calls, the names seeded on `notify_services`, and
 every stored helper, whether seeded with `harness.seed_helper()` or created by the
-app. Seeded states stay. This lets one test assert on two phases separately:
+app. Entity states stay. This lets one test assert on two phases separately:
 
 ```python
 --8<-- "pages/testing/snippets/testing_api_reset.py"
@@ -598,19 +633,17 @@ too.
 
 | Call | Answer |
 |---|---|
-| State reads: `get_state`, `get_states`, `get_entity`, `get_attribute`, `entity_exists` and the rest | The states seeded with [`set_state()`](#seeding-state). An entity that isn't seeded raises `EntityNotFoundError`, gives `None` from an `_or_none` method, or `False` from `entity_exists`. |
+| State reads: `get_state`, `get_states`, `get_entity`, `get_attribute`, `entity_exists` and the rest | The entity's current state: what the test [seeded](#seeding-state), or what the last change left. An entity that doesn't exist raises `EntityNotFoundError`, gives `None` from an `_or_none` method, or `False` from `entity_exists`. |
 | `self.api.helpers` | The stored helpers: those seeded with `harness.seed_helper()`, and those the app created. |
 | `get_notify_services` | The names in `harness.api.notify_services`, empty by default. |
-| `set_state` | The entity's merged state, as Home Assistant would reply. |
-| `delete_entity` | Removes the seeded entity. An entity that isn't seeded raises `EntityNotFoundError`. |
+| `set_state` | [Changes the entity](#writes-the-app-makes), creating it if needed, and returns its merged state. |
+| `delete_entity` | [Removes the entity](#writes-the-app-makes). An entity that doesn't exist raises `EntityNotFoundError`. |
 | `call_service(..., return_response=True)` | A `ServiceResponse` with an empty `response`. |
 | Everything else: history, logbook, calendars, camera images, templates, `get_config`, `get_services`, `get_panels` | Raises `NotImplementedError`, naming the request. [Stub the read](#stubbing-an-api-read). |
 
-!!! warning "`self.api.set_state()` doesn't change what the app reads"
-    The write is recorded and nothing more. A later `get_state()` or
-    `self.states` read still gives the seeded value, and no `state_changed` event
-    fires. To continue as if Home Assistant had reported the change, send it with
-    `simulate_state_change()`.
+A service call changes no state: after the app's `turn_on`, the light still reads
+as it did. To continue as if the light had come on, send the change with
+`simulate_state_change()`.
 
 Helpers are stored the way Home Assistant stores them. An update keeps omitted
 fields, and a field passed as `None` goes back to Home Assistant's default (a
@@ -619,6 +652,31 @@ leaves an `input_datetime` with neither a date nor a time, raises
 `CommandRejectedError(code="invalid_format")`. The harness doesn't run Home
 Assistant's other checks. For example, it accepts an `input_number` whose `max` is
 below its `min`, which Home Assistant rejects.
+
+### Writes the app makes
+
+`self.api.set_state()` and `self.api.delete_entity()` do what they do in
+production. Home Assistant's copy of the state changes, a `state_changed` event
+follows, and the app's own handlers for that entity run:
+
+```python
+--8<-- "pages/testing/snippets/testing_app_write.py"
+```
+
+`simulate_*`, `start_app()` and `advance_time()` wait for those handlers. After
+calling an app method directly, call `await harness.drain()`.
+
+Timing matches production too:
+
+- **`self.api` reads** show a write as soon as it returns.
+- **`self.states`** shows it once the event arrives. A handler that writes a state
+  shouldn't expect `self.states` to show it on the next line. A deleted entity
+  leaves `self.states` as soon as `delete_entity()` returns.
+- **A write that changes neither the value nor the attributes** sends no event,
+  so no handler runs.
+
+Each write is still recorded for `assert_called`, with the arguments the app
+passed.
 
 ### Returning service data
 
@@ -748,7 +806,7 @@ Every property and method raises `RuntimeError` before the block is entered and 
 | `harness.app` | `App` | The app instance. With `start_app=False`, `on_initialize` runs only at `start_app()` |
 | `harness.bus` | [Bus][hassette.bus.bus.Bus] | Test bus owned by the app |
 | `harness.scheduler` | [Scheduler][hassette.scheduler.scheduler.Scheduler] | Test scheduler owned by the app |
-| `harness.api` | [FakeApi][hassette.testing.FakeApi] | The app's `self.api`: records its writes, answers its reads from seeded state |
+| `harness.api` | [FakeApi][hassette.testing.FakeApi] | The app's `self.api`: records its writes, answers its reads from the entities' current states |
 | `harness.states` | [StateManager][hassette.state_manager.state_manager.StateManager] | State manager owned by the app |
 
 ## Migrating from Earlier Versions

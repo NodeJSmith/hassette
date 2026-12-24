@@ -56,6 +56,7 @@ from tests.support.web_mocks import configure_ready_websocket_mock
 
 if TYPE_CHECKING:
     from hassette import Hassette
+    from hassette.events import HassStateDict
 
 #: Shared timezone for tests that build fixed ZonedDateTime instances — America/Chicago
 #: covers DST transitions in a way UTC doesn't, so most scheduler/trigger tests use it.
@@ -196,18 +197,18 @@ class FakeHomeAssistant:
     ``ResponseLostError`` after applying it, and ``no_last_updated`` / ``not_a_dict`` send an unusable reply.
     """
 
-    def __init__(self, entity_id: str, state: dict[str, Any] | None = None) -> None:
+    def __init__(self, entity_id: str, state: "HassStateDict | None" = None) -> None:
         self.entity_id = entity_id
         self.state = state
         self.clock = 0
-        self.pending: list[tuple[dict[str, Any] | None, dict[str, Any] | None]] = []
+        self.pending: list[tuple[HassStateDict | None, HassStateDict | None]] = []
         self.post_mode = "ok"
 
     def tick(self) -> str:
         self.clock += 1
         return f"2024-01-01T{self.clock // 3600:02d}:{self.clock // 60 % 60:02d}:{self.clock % 60:02d}+00:00"
 
-    def change(self, new: dict[str, Any] | None) -> None:
+    def change(self, new: "HassStateDict | None") -> None:
         self.pending.append((self.state, new))
         self.state = new
 

@@ -71,7 +71,7 @@ A handler registered with `debounce=` or `duration=` runs only once the clock ha
 
 ## Aging a State Before the App Starts
 
-`set_state` stamps a state with the clock's current time. On a harness built with [`start_app=False`](harness.md#arranging-before-the-app-starts), moving the clock between seeding and `start_app()` makes the state older than the app:
+`set_state` stamps a state with the clock's current time. On a harness built with [`start_app=False`](harness.md#arranging-before-the-app-starts), moving the clock between seeding and `start_app()` makes the state older than the app. To give a state an older time without moving the clock, seed it with [`set_states()`](harness.md#seeding-state) and a `last_changed`:
 
 ```python
 --8<-- "pages/testing/snippets/testing_prestart_clock.py"
@@ -93,7 +93,7 @@ To test what a job does after an hour of normal running, use `advance_time`. To 
 
 ## Simulated state changes
 
-`simulate_state_change` and `simulate_attribute_change` stamp the new state's `last_updated` with the clock's time. Repeated changes to one entity need no `advance_time` between them.
+`simulate_state_change` and `simulate_attribute_change` stamp the new state's `last_updated` with the clock's time. `last_changed` gets the same time when the state value changes, and otherwise stays as it was. An app's own `set_state` stamps the same way. Repeated changes to one entity need no `advance_time` between them.
 
 `simulate_event` sends an event exactly as built and never restamps it from the clock. Factory-built events read the clock when built, so an event built before an `advance_time` keeps the earlier time. `create_state_change_event` takes `timestamp=` to set a time by hand.
 

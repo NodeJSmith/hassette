@@ -34,29 +34,29 @@ class TestBaseStateExtras:
     def test_extras_returns_extra_fields(self) -> None:
         data = make_light_state_dict(is_hue_group=True, preset=5)
         # Add an extra field at the state level (not attributes)
-        data["custom_state_field"] = "hello"
-        state = LightState(**data)
+        data = {**data, "custom_state_field": "hello"}
+        state = LightState.model_validate(data)
         assert state.extras == {"custom_state_field": "hello"}
 
     def test_extras_returns_empty_dict_when_no_extras(self) -> None:
         data = make_light_state_dict()
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.extras == {}
 
     def test_extra_returns_value_when_present(self) -> None:
         data = make_light_state_dict()
-        data["custom_state_field"] = 42
-        state = LightState(**data)
+        data = {**data, "custom_state_field": 42}
+        state = LightState.model_validate(data)
         assert state.extra("custom_state_field") == 42
 
     def test_extra_returns_none_when_missing(self) -> None:
         data = make_light_state_dict()
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.extra("custom_state_field") is None
 
     def test_extra_returns_custom_default_when_missing(self) -> None:
         data = make_light_state_dict()
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.extra("custom_state_field", "fallback") == "fallback"
 
 
@@ -65,7 +65,7 @@ class TestExtrasViaInheritance:
 
     def test_light_attributes_extras_via_state(self) -> None:
         data = make_light_state_dict(is_hue_group=True, preset=5)
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.attributes.extras == {"is_hue_group": True, "preset": 5}
         assert state.attributes.extra("is_hue_group") is True
         assert state.attributes.extra("preset") == 5

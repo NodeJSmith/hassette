@@ -27,11 +27,10 @@ class Timeouts:
     # see the comment there for why).
     WAIT_FOR_READY: float = WAIT_FOR_READY_TIMEOUT_SECONDS
 
-    # How long seed_state() waits to acquire the StateProxy write lock.
-    # Under test conditions the lock should never be contended for long; 5 s is
-    # a generous upper bound that catches genuine deadlocks without false-positive
-    # failures on slow machines.
-    STATE_SEED_LOCK: float = 5.0
+    # How long seed_states() waits for sent events to reach the state cache and for the cache's write lock.
+    # Under test conditions neither takes long; 5 s is a generous upper bound that catches genuine deadlocks
+    # without false-positive failures on slow machines.
+    STATE_SEED: float = 5.0
 
 
 async def wait_for(

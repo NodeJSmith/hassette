@@ -5,7 +5,7 @@ State is seeded into the StateProxy via harness.seed_state() before the listener
 """
 
 import asyncio
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 from hassette_wire import ExecutionStatus
@@ -13,7 +13,7 @@ from whenever import ZonedDateTime
 
 from hassette.core.execution_record import SYNTHETIC_ORIGIN
 from hassette.core.execution_record_builder import build_execution_record
-from hassette.events import HassStateDict, RawStateChangeEvent
+from hassette.events import RawStateChangeEvent
 from hassette.testing import HassetteHarness, make_state_dict, wait_for
 from hassette.types.enums import Topic
 from hassette.utils.execution import ExecutionResult
@@ -328,7 +328,7 @@ async def test_immediate_duration_last_changed_none(bus_harness: tuple[HassetteH
     """last_changed missing from state dict → elapsed=0, full timer starts (does NOT fire immediately)."""
     harness, hassette, bus = bus_harness
 
-    state = cast("HassStateDict", make_state_dict("switch.pump", "on"))
+    state = make_state_dict("switch.pump", "on")
     # Override last_changed to None to simulate missing timestamp — seed() can't express this,
     # since passing last_changed=None falls back to make_state_dict's default of "now".
     state["last_changed"] = None  # pyright: ignore[reportArgumentType]

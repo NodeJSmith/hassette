@@ -8,9 +8,7 @@ All factory functions listed here are exported from `hassette.testing`.
 
 ## State Factories
 
-State factories build raw HA-format state dicts. Each one returns a plain dict for code that reads raw states. `make_typed_state(state_class, state_dict)` converts that dict into a typed state object through the production conversion path.
-
-The harness doesn't accept these dicts. `await harness.set_state(entity_id, state, **attributes)` seeds an entity from a state string and attributes instead.
+State factories build raw HA-format state dicts. Each one returns a `HassStateDict` (from `hassette.events`), a plain dict with typed keys. [`harness.set_states([...])`](harness.md#seeding-state) seeds them. `make_typed_state(state_class, state_dict)` converts one into a typed state object through the production conversion path.
 
 ### `make_state_dict`
 

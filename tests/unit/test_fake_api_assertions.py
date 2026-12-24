@@ -105,7 +105,7 @@ async def test_a_list_means_all_of_these_unless_negated_then_none_of_these() -> 
 
 @pytest.mark.parametrize("method", ["set_state", "delete_entity"])
 async def test_entity_writes_follow_the_id_rules(method: str) -> None:
-    api = make_fake_api(states={"sensor.x": make_state_dict("sensor.x", "0")})
+    api = make_fake_api(states=[make_state_dict("sensor.x", "0")])
     await getattr(api, method)("sensor.x", *(["1"] if method == "set_state" else []))
     api.assert_called(method, entity_id="Sensor.X")
     api.assert_not_called(method, entity_id=["sensor.y", "sensor.z"])

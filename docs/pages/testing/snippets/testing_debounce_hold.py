@@ -26,8 +26,9 @@ async def test_warns_after_ten_minutes():
     async with AppTestHarness(
         DoorAlert, config={"instance_name": "door_alert"}
     ) as harness:
+        await harness.set_state("binary_sensor.front_door", "off")
         await harness.simulate_state_change(
-            "binary_sensor.front_door", old_value="off", new_value="on"
+            "binary_sensor.front_door", new_value="on"
         )
 
         await harness.advance_time(minutes=9)

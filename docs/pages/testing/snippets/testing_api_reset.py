@@ -12,16 +12,17 @@ async def test_reset_between_phases():
             "light_entity": "light.hallway",
         },
     ) as harness:
+        await harness.set_state("binary_sensor.motion", "off")
         await harness.simulate_state_change(
-            "binary_sensor.motion", old_value="off", new_value="on"
+            "binary_sensor.motion", new_value="on"
         )
         harness.api.reset()  # ignore calls from the above simulate
 
         await harness.simulate_state_change(
-            "binary_sensor.motion", old_value="on", new_value="off"
+            "binary_sensor.motion", new_value="off"
         )
         await harness.simulate_state_change(
-            "binary_sensor.motion", old_value="off", new_value="on"
+            "binary_sensor.motion", new_value="on"
         )
         # Only the second motion event's call remains
         harness.api.assert_call_count(

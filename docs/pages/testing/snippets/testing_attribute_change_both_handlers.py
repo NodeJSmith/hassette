@@ -29,11 +29,13 @@ async def test_both_handlers_fire():
     async with AppTestHarness(
         SensorApp, config={"instance_name": "sensor_app"}
     ) as harness:
+        await harness.set_state("sensor.temp", "ok", temperature=20)
+
         # simulate_attribute_change fires BOTH handlers because on_state_change
         # was registered with changed=False (fires for any state_changed event).
         # With the default changed=True, only the attribute handler would fire.
         await harness.simulate_attribute_change(
-            "sensor.temp", "temperature", old_value=20, new_value=21
+            "sensor.temp", "temperature", new_value=21
         )
 
         # Both handlers ran

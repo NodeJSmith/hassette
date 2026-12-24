@@ -17,6 +17,7 @@ from hassette.types import Topic
 from tests.support.harness import send_and_wait
 
 if TYPE_CHECKING:
+    from hassette.events import HassStateDict
     from hassette.testing import HassetteHarness
 
 ENTITY_ID = "light.probe_office"
@@ -24,7 +25,7 @@ MEETING_ENTITY = "input_boolean.meeting"
 EVENT_COUNT = 5
 
 
-def light_at(second: int) -> dict[str, Any]:
+def light_at(second: int) -> "HassStateDict":
     """A light state that toggles on/off and whose ``last_updated`` grows with ``second``.
 
     The entity and wildcard probes use ``on_state_change``, which skips attribute-only changes, so the state toggles.
@@ -98,7 +99,7 @@ async def test_failed_cache_write_still_dispatches(
     await wait_for(lambda: all(len(calls) == 1 for calls in seen.values()), desc="every handler ran")
     for route, calls in seen.items():
         event_new_state, _ = calls[0]
-        assert event_new_state["last_updated"] == light_at(1)["last_updated"], f"{route} handler missed the event"
+        assert event_new_state["last_updated"] == light_at(1).get("last_updated"), f"{route} handler missed the event"
 
 
 class MeetingChipApp(App[AppConfig]):

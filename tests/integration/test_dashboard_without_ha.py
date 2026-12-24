@@ -23,7 +23,7 @@ import socket
 import sqlite3
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -44,6 +44,9 @@ from tests.support.bare_hassette import (
     wait_for_web_api_ready,
 )
 from tests.support.helpers import make_addrinfo, patch_loop_getaddrinfo
+
+if TYPE_CHECKING:
+    from hassette.events import HassStateDict
 
 STARTUP_EVENT_TIMEOUT = 5
 HEALTH_ENDPOINT = "/api/health"
@@ -230,7 +233,7 @@ class TestInitialStateSyncBeforeApps:
                 await hassette.websocket_service.connected_observers.notify(1)
                 await keep_ws_alive.wait()
 
-            async def load_states() -> list[dict]:
+            async def load_states() -> "list[HassStateDict]":
                 load_cache_entered.set()
                 return [make_light_state_dict("light.office", "on")]
 

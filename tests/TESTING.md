@@ -4,8 +4,8 @@
 
 `HassetteHarness` builds a whole `Hassette` root when it starts, makes it the current root until it stops, starts the
 tree through production's startup waves, and stops it through production's shutdown (spec 179). Doubles replace only
-the services that touch the outside world: the websocket (reports a connection), `ApiResource` (offline: reads answer
-empty, writes raise `OfflineHomeAssistantError`), the database, command executor and session manager (persist
+the services that touch the outside world: the websocket (reports a connection), `ApiResource` (offline: state
+reads answer from the root's `fake_states`, other reads answer empty, writes raise `OfflineHomeAssistantError`), the database, command executor and session manager (persist
 nothing), the web API service (no port bound), and the file and web-UI watchers. The doubles live in `src/hassette/testing/_harness_resources.py`.
 
 ```python
@@ -130,7 +130,7 @@ excluded — they are recreated fresh for each test, so no cleanup is needed.
 | -------------- | --------------------------------------------------------- |
 | `integration`  | Committed entities/owners cleared, entity revision zeroed via `reset_integration()`; runs before `app_handler` so re-bootstrapped apps commit onto a clean service |
 | `app_handler`  | Stop/clear/re-bootstrap cycle via `reset_app_handler()`, when the config has apps |
-| `state_proxy`  | Full shutdown/initialize cycle via `reset_state_proxy()`  |
+| `state_proxy`  | The root's `fake_states` cleared, then a full shutdown/initialize cycle via `reset_state_proxy()` |
 | `bus`          | All listeners removed via `remove_all_listeners()`        |
 | `scheduler`    | All jobs removed via `remove_all_jobs()`                  |
 | `api_mock`     | Expectations cleared via `SimpleTestServer.reset()`, under `with_api_mock()` |
@@ -219,9 +219,9 @@ Builds a real `Delivery` of `event` to `listener` on the listener's own topic. D
 
 Builds a `MagicMock(spec=Event)`.
 
-### `make_fake_api(states=None)` — `tests/support/factories.py`
+### `make_fake_api(states=())` — `tests/support/factories.py`
 
-Builds a `FakeApi` wired to an unsealed `make_mock_hassette()` (with the real `STATE_REGISTRY`) and an `AsyncMock(spec=StateProxy)` whose `.states` is seeded from `states` and `.is_ready()` returns `True`. `api.sync` doesn't work on it; test sync calls through `AppTestHarness`.
+Builds a `FakeApi` wired to an unsealed `make_mock_hassette()` (with the real `STATE_REGISTRY`) whose `fake_states` (what `FakeApi` reads and writes) holds `states`, an iterable of state dicts. A write's `state_changed` event is stored there and goes to the mock `hassette.send_event`, so no handler runs. The state cache is an empty `AsyncMock(spec=StateProxy)`. `api.sync` doesn't work on it; test sync calls through `AppTestHarness`.
 
 ### `make_hassette_event(topic="hassette.ready", data=None)` — `tests/support/factories.py`
 

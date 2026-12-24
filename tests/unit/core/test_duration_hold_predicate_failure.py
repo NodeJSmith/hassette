@@ -6,7 +6,7 @@ Covers ``DurationHoldManager.hold_matches`` (reached via the duration-fire reche
 """
 
 import asyncio
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -22,10 +22,6 @@ from tests.support.factories import make_mock_event, make_mock_invoking_executor
 from tests.support.helpers import create_listener, make_delivery
 from tests.unit.core._fixtures_bus_scheduler import make_bus_service
 
-if TYPE_CHECKING:
-    from hassette.events import HassStateDict
-
-
 ENTITY_ID = "light.kitchen"
 TOPIC = f"hass.event.state_changed.{ENTITY_ID}"
 
@@ -37,7 +33,7 @@ def make_service_with_state() -> BusService:
     """BusService whose duration-hold manager reads an 'on' state and records via the real path."""
     svc = make_bus_service()
     cast("MagicMock", svc.hassette).try_session_id.return_value = 7
-    svc._duration_hold.state_reader = lambda _entity_id: cast("HassStateDict", make_state_dict(ENTITY_ID, "on"))
+    svc._duration_hold.state_reader = lambda _entity_id: make_state_dict(ENTITY_ID, "on")
     return svc
 
 

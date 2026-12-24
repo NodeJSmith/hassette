@@ -9,8 +9,6 @@ from hassette.core.state_proxy import StateProxy
 from hassette.events import HassStateDict, RawStateChangeEvent
 from hassette.events.metadata import stamp_websocket_generation
 from hassette.resources.lifecycle import mark_ready
-from hassette.testing import make_light_state_dict
-from hassette.testing._harness_resources import HarnessStateProxy
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 from tests.support.web_mocks import configure_ready_websocket_mock
@@ -19,8 +17,18 @@ SYNC_WAIT_TIMEOUT = HANG_GUARD_TIMEOUT_SECONDS
 """Bound for deterministic gate/task waits in StateProxy tests: long enough for slow CI, short enough to fail fast."""
 
 
+class UnpolledStateProxy(StateProxy):
+    """The real StateProxy without its periodic poll job.
+
+    Not ``HarnessStateProxy``: that one also overrides ``get_fresh_state``, which these tests check.
+    """
+
+    async def _install_poll_job(self) -> None:
+        self.poll_job = None
+
+
 def build_state_proxy(*, poll: bool = False) -> StateProxy:
-    """Build a StateProxy on a mock hassette; ``poll=False`` uses the harness's no-poll subclass."""
+    """Build a StateProxy on a mock hassette; ``poll=False`` uses a subclass without the poll job."""
     hassette = make_mock_hassette(
         sealed=False,
         logging={"state_proxy": "DEBUG", "task_bucket": "DEBUG", "bus_service": "DEBUG"},
@@ -30,7 +38,7 @@ def build_state_proxy(*, poll: bool = False) -> StateProxy:
     hassette.api.get_states_raw = AsyncMock(return_value=[])
     hassette.websocket_service = Mock()
     configure_ready_websocket_mock(hassette.websocket_service, generation=1)
-    proxy_cls = StateProxy if poll else HarnessStateProxy
+    proxy_cls = StateProxy if poll else UnpolledStateProxy
     proxy = proxy_cls(hassette, parent=hassette)
     mark_ready(proxy.scheduler, reason="test scheduler ready")
     return proxy
@@ -46,11 +54,6 @@ def ws_mock(proxy: StateProxy) -> Mock:
     return cast("Mock", proxy.hassette.websocket_service)
 
 
-def cached_light_state(entity_id: str, state: str, **kwargs: Any) -> HassStateDict:
-    """Build a light state dict typed as a ``StateProxy.states`` cache entry."""
-    return cast("HassStateDict", make_light_state_dict(entity_id, state, **kwargs))
-
-
 def with_websocket_generation(event: RawStateChangeEvent, generation: int) -> RawStateChangeEvent:
     stamp_websocket_generation(event, generation)
     return event
@@ -58,7 +61,7 @@ def with_websocket_generation(event: RawStateChangeEvent, generation: int) -> Ra
 
 def install_gated_snapshot(
     proxy: StateProxy,
-    result: list[dict[str, object]] | None = None,
+    result: list[HassStateDict] | None = None,
     error: Exception | None = None,
 ) -> tuple[asyncio.Event, asyncio.Event]:
     """Replace ``proxy``'s ``api.get_states_raw`` with a mock that blocks until the test releases it.
@@ -71,7 +74,7 @@ def install_gated_snapshot(
     entered = asyncio.Event()
     release = asyncio.Event()
 
-    async def snapshot() -> list[dict[str, object]]:
+    async def snapshot() -> list[HassStateDict]:
         entered.set()
         await release.wait()
         if error is not None:
@@ -84,7 +87,7 @@ def install_gated_snapshot(
 
 async def initialize_into_gated_snapshot(
     proxy: StateProxy,
-    result: list[dict[str, object]] | None = None,
+    result: list[HassStateDict] | None = None,
     error: Exception | None = None,
 ) -> asyncio.Event:
     """Initialize ``proxy`` and return once its first snapshot call is blocked on the returned release event.
@@ -102,7 +105,7 @@ async def start_gated_sync(
     sync: Coroutine[Any, Any, None],
     *,
     generation: int,
-    result: list[dict[str, object]] | None = None,
+    result: list[HassStateDict] | None = None,
     error: Exception | None = None,
 ) -> tuple[asyncio.Task[None], asyncio.Event]:
     """Run ``sync`` as a task and return once its snapshot call is blocked.

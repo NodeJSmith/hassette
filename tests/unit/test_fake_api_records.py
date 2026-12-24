@@ -66,7 +66,7 @@ RECORD_BY_KIND: dict[str, tuple[Callable[[FakeApi], Awaitable[Any]], ApiCall]] =
 
 
 def make_api() -> FakeApi:
-    api = make_fake_api(states={"light.kitchen": make_state_dict("light.kitchen", "on", {"brightness": 200})})
+    api = make_fake_api(states=[make_state_dict("light.kitchen", "on", {"brightness": 200})])
     api.helper_store.seed(InputNumberRecord(id="level", name="Level", min=0, max=5))
     return api
 
