@@ -204,6 +204,7 @@ class AppManifest(BaseModel):
     def validate_app_manifest(cls, values: dict[str, Any]) -> dict[str, Any]:
         """Validate the app configuration."""
         values = dict(values)
+        # app_dir is optional in a raw entry, but clean_app fills it in before the manifest is built.
         required_keys = [*sorted(RawAppDict.__required_keys__), "app_dir"]
         missing_keys = [key for key in required_keys if key not in values]
         if missing_keys:

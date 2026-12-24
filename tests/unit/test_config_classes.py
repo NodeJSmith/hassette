@@ -53,7 +53,10 @@ class TestValidateAppManifest:
     """Tests for the AppManifest before-validator."""
 
     def test_input_is_not_mutated(self, tmp_path: Path) -> None:
-        """Every field the validator fills or rewrites lands on the manifest, not on the input dict."""
+        """Every field the validator fills or rewrites lands on the manifest, not on the input dict.
+
+        ``app_dir`` points at a file so the branch that rewrites ``filename`` and ``app_dir`` runs too.
+        """
         app_file = tmp_path / "real_app.py"
         app_file.touch()
         values = {
