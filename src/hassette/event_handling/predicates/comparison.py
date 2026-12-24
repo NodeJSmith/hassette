@@ -14,7 +14,7 @@ from hassette.utils.func_utils import is_async_callable
 from .combinators import AllOf, Guard, Not, _PredicateCombinator
 
 if typing.TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
 
     from hassette.types import ChangeType, Predicate
 
@@ -90,7 +90,7 @@ def normalize_where(where: WhereClause) -> "Predicate | None":
 
     - If where is None → None
     - If where is a predicate collection (list/tuple/set/...) → AllOf wrapping flattened members
-    - Otherwise (single predicate or mapping handled elsewhere) → where
+    - Otherwise (a single predicate) → where
     """
     if where is None:
         return None
@@ -98,10 +98,7 @@ def normalize_where(where: WhereClause) -> "Predicate | None":
     if is_predicate_collection(where):
         normalized: Predicate = AllOf(ensure_tuple(where))
     else:
-        # help the type checker know that `where` is not an Sequence here
-        if typing.TYPE_CHECKING:
-            assert not isinstance(where, Sequence)
-        normalized = where  # single predicate or mapping gets handled by the caller
+        normalized = typing.cast("Predicate", where)
 
     reject_async_predicate(normalized)
     return normalized
