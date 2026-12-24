@@ -66,11 +66,11 @@ def compare_value(actual: Any, condition: "ChangeType") -> bool:
     return result
 
 
-def compare_change(old: Any, new: Any, condition: "ComparisonCondition") -> bool:
+def compare_change(old: Any, new: Any, condition: "ComparisonCondition") -> Any:
     """Return the result of calling ``condition`` with an old and a new value.
 
-    Unlike ``compare_value``, a non-bool result is returned as-is, so a condition such as
-    ``lambda old, new: old and new > old`` keeps working.
+    Unlike ``compare_value``, a non-bool result is returned as-is for the caller to treat as truthy or falsy, so a
+    condition such as ``lambda old, new: old and new > old`` is valid.
 
     Raises:
         TypeError: If ``condition`` returns an awaitable, which would always be truthy.
@@ -92,7 +92,11 @@ def reject_unusable_condition(owner: str, condition: object, *, takes_old_and_ne
         condition: The literal or callable the predicate was given.
         takes_old_and_new: Whether the predicate calls ``condition`` with an old and a new value.
     """
-    if isinstance(condition, type) and (takes_old_and_new or condition is not bool):
+    if condition is bool:
+        if takes_old_and_new:
+            raise TypeError(f"{owner} was passed bool, which takes one value; pass a callable taking (old, new).")
+        return
+    if isinstance(condition, type):
         name = condition.__name__
         raise TypeError(f"{owner} was passed the class {name}; pass an instance instead, e.g. {name}().")
     if is_async_callable(condition):

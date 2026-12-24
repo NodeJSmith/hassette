@@ -49,7 +49,7 @@ if typing.TYPE_CHECKING:
 
 
 SINGLE_VALUE_PREDICATES = [
-    ("ValueIs", lambda condition: ValueIs(source=my_predicate, condition=condition)),
+    ("ValueIs", lambda condition: ValueIs(source=lambda _e: "on", condition=condition)),
     ("ValueIs", lambda condition: ServiceDataWhere({"brightness": condition})),
     ("StateFrom", StateFrom),
     ("StateTo", StateTo),
@@ -227,11 +227,8 @@ def test_attr_comparison_false_when_condition_fails() -> None:
     assert predicate(event) is False
 
 
-@pytest.mark.parametrize(("owner", "make_predicate"), COMPARISON_PREDICATES)
-def test_comparison_rejects_awaitable_result(
-    owner: str,  # noqa: ARG001
-    make_predicate: "Callable[[object], Predicate]",
-) -> None:
+@pytest.mark.parametrize("make_predicate", [factory for _, factory in COMPARISON_PREDICATES])
+def test_comparison_rejects_awaitable_result(make_predicate: "Callable[[object], Predicate]") -> None:
     """A sync comparison condition that wraps an async call raises instead of always matching."""
     coro = async_comparison(100, 200)
     predicate = make_predicate(lambda _old, _new: coro)
@@ -270,7 +267,7 @@ def test_comparison_predicate_rejects_unusable_condition(
     """Comparison predicates reject any class, ``bool`` included, or an async condition at construction."""
     with pytest.raises(TypeError, match=rf"{owner} was passed the class Increased; .*e\.g\. Increased\(\)"):
         make_predicate(Increased)
-    with pytest.raises(TypeError, match=f"{owner} was passed the class bool"):
+    with pytest.raises(TypeError, match=rf"{owner} was passed bool, which takes one value; .*\(old, new\)"):
         make_predicate(bool)
     with pytest.raises(TypeError, match=rf"{owner} was passed the async callable .*async_comparison"):
         make_predicate(async_comparison)

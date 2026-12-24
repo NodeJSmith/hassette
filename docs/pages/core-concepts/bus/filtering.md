@@ -50,6 +50,8 @@ A light remaining `"on"` while its brightness shifts from 128 to 255 would norma
 
 Conditions are value-level matchers. They work as arguments to `changed_to` and `changed_from`, or as the `condition` argument inside predicates. `changed=` takes a two-argument comparison condition instead, such as `C.Increased`, `C.Decreased`, `C.CrossedAbove`, or `C.CrossedBelow`, covered below.
 
+A condition is a literal value, a `C.*` instance, or a synchronous function. Registration raises `TypeError` for an `async def` function, because its coroutine never gives a yes-or-no answer. Async checks belong in the handler body. A condition class without parentheses, such as `C.IsNone`, raises too. The instance `C.IsNone()` is the working form.
+
 ### Set membership: `C.IsIn`
 
 `C.IsIn` fires when the value appears in a collection.
