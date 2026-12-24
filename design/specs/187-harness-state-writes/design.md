@@ -315,7 +315,7 @@ In each, sending an event anyway means the attribute's handler can fail to run w
 ## Build
 
 - [x] Implementation and tests committed
-- [ ] Docs (written; page reviews not run yet)
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**

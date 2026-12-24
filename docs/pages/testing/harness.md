@@ -41,23 +41,24 @@ returns. No bus events fire and no handlers run. The "Seed silently, then
 simulate" warning in [Write Your First Test](index.md#write-the-test) compares
 seeding with simulating a change.
 
-`set_states()` takes a list of state dicts in Home Assistant's format, which
-[`make_state_dict` and its siblings](factories.md#state-factories) build. A state
+`set_states()` takes a list of state dicts in Home Assistant's format.
+[`make_state_dict` and its siblings](factories.md#state-factories) build them. A state
 dict can say what `set_state()` can't: when the state last changed, or an
 attribute that is itself called `entity_id`, as on a light group. Timestamps and
-context in a state dict are kept. Missing ones are filled in from the harness
-clock.
+context in a state dict are kept. Missing timestamps come from the harness clock,
+and a missing context is generated.
 
 A state dict with an invalid entity ID, no state, or no attributes raises
-`ValueError`, as does naming one entity twice. Nothing in the list is seeded
-then.
+`ValueError`, as does naming one entity twice. In that case, nothing in the list
+is seeded.
 
 A seed always wins over a change the app made earlier. The call first waits for
 events already sent to reach `self.states`, though not for their handlers. If
 one never gets there, the call raises `TimeoutError`.
 
 An `AppSync` app reading states from its worker thread while the test calls
-`set_states()` could see only part of the list.
+`set_states()` could see only part of the list. To avoid that, call it while no
+handler or job is running.
 
 ### Seeding the App Store
 
@@ -161,7 +162,7 @@ The other arguments cover changes that don't start from the seeded state:
 `new_value=None` removes the entity. `last_changed` moves only when the value
 does, as in Home Assistant.
 
-Two mistakes raise `ValueError`, because the handler under test wouldn't run and
+Two mistakes raise `ValueError`, because the handler under test might not run and
 nothing would say why:
 
 - `old_value` is omitted and the entity doesn't exist. Seed it with
@@ -183,9 +184,12 @@ state value.
 
 The old attribute value comes from the entity, as in `simulate_state_change()`.
 The call raises `ValueError` if the entity doesn't exist, doesn't have the
-attribute, or already has the new value. `old_value=` overrides the old value,
-and `old_value=None` says the entity didn't have the attribute. `state=` overrides the entity's
-state value, before and after the change. An entity that isn't seeded needs both.
+attribute, or already has the new value.
+
+`old_value=` overrides the old value. Pass `old_value=None` for an attribute the
+entity doesn't have yet. If the entity already has it, the old value becomes
+`None`. `state=` overrides the entity's state value, before and after the change.
+An entity that isn't seeded needs both.
 
 `on_state_change()` takes a `changed=` parameter. Left unset, it acts as `True`: the
 handler fires only when the entity's state value changes, so an
@@ -634,7 +638,7 @@ too.
 | Call | Answer |
 |---|---|
 | State reads: `get_state`, `get_states`, `get_entity`, `get_attribute`, `entity_exists` and the rest | The entity's current state: what the test [seeded](#seeding-state), or what the last change left. An entity that doesn't exist raises `EntityNotFoundError`, gives `None` from an `_or_none` method, or `False` from `entity_exists`. |
-| `self.api.helpers` | The stored helpers: those seeded with `harness.seed_helper()`, and those the app created. |
+| `self.api.helpers` | The stored helpers: those seeded with [`harness.seed_helper()`](../core-concepts/api/managing-helpers.md#testing), and those the app created. |
 | `get_notify_services` | The names in `harness.api.notify_services`, empty by default. |
 | `set_state` | [Changes the entity](#writes-the-app-makes), creating it if needed, and returns its merged state. |
 | `delete_entity` | [Removes the entity](#writes-the-app-makes). An entity that doesn't exist raises `EntityNotFoundError`. |
@@ -656,8 +660,8 @@ below its `min`, which Home Assistant rejects.
 ### Writes the app makes
 
 `self.api.set_state()` and `self.api.delete_entity()` do what they do in
-production. Home Assistant's copy of the state changes, a `state_changed` event
-follows, and the app's own handlers for that entity run:
+production. The entity's state changes, a `state_changed` event follows, and the
+app's own handlers for that entity run:
 
 ```python
 --8<-- "pages/testing/snippets/testing_app_write.py"

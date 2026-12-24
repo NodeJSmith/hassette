@@ -513,8 +513,8 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 make_light_state_dict("light.kitchen", "on", brightness=200),
             ])
 
-        Timestamps and context in a state are kept, and missing ones filled in from the harness clock. If any state
-        is invalid, none is seeded.
+        Timestamps and context in a state are kept. Missing timestamps come from the harness clock, and a missing
+        context is generated. If any state is invalid, none is seeded.
 
         Args:
             states: One state dict per entity.
