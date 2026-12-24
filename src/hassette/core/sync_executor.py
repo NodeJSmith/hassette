@@ -45,7 +45,7 @@ R = TypeVar("R")
 _DEFAULT_SATURATION_WARN_THRESHOLD: float = LifecycleConfig.model_fields[
     "sync_executor_saturation_warn_threshold"
 ].default
-_DEFAULT_SATURATION_WARN_RATE_LIMIT_SECS: float = LifecycleConfig.model_fields[
+DEFAULT_SATURATION_WARN_RATE_LIMIT_SECONDS: float = LifecycleConfig.model_fields[
     "sync_executor_saturation_warn_rate_limit_seconds"
 ].default
 
@@ -56,7 +56,7 @@ _DEFAULT_SATURATION_WARN_RATE_LIMIT_SECS: float = LifecycleConfig.model_fields[
 # self-suppression at default settings. Raising the configured rate-limit window above this
 # probe interval doesn't silence the probe — it just aligns probe-triggered warnings to the
 # rate-limit cadence instead of the probe cadence.
-_SATURATION_PROBE_INTERVAL_SECS = 30.0
+SATURATION_PROBE_INTERVAL_SECONDS = 30.0
 
 # Worker thread name prefix for the dedicated sync-user-code pool. Shared with the test
 # mock executor so pool-identity assertions match production threads.
@@ -109,6 +109,10 @@ class SyncExecutor:
     executor: InterruptibleThreadPoolExecutor | None
     """The dedicated thread-pool executor for all sync user code. None until rebuild_pool()."""
 
+    max_workers: int
+    """Worker-thread limit of the current pool. 0 until rebuild_pool() sets it, sourced from
+    lifecycle.sync_executor_max_workers."""
+
     _outstanding_submissions: int
     """Count of queued jobs plus busy workers, including workers whose caller already timed out
     (loop-thread-only, no lock needed)."""
@@ -126,10 +130,11 @@ class SyncExecutor:
 
     def __init__(self) -> None:
         self.executor = None
+        self.max_workers = 0
         self._outstanding_submissions = 0
         self.saturation_warn_pacer = WarnPacer()
         self.saturation_warn_threshold = _DEFAULT_SATURATION_WARN_THRESHOLD
-        self.saturation_warn_rate_limit_seconds = _DEFAULT_SATURATION_WARN_RATE_LIMIT_SECS
+        self.saturation_warn_rate_limit_seconds = DEFAULT_SATURATION_WARN_RATE_LIMIT_SECONDS
         self.logger = getLogger(f"{__name__}.SyncExecutor")
 
     def rebuild_pool(
@@ -137,7 +142,7 @@ class SyncExecutor:
         max_workers: int,
         thread_name_prefix: str = SYNC_EXECUTOR_THREAD_NAME_PREFIX,
         saturation_warn_threshold: float = _DEFAULT_SATURATION_WARN_THRESHOLD,
-        saturation_warn_rate_limit_seconds: float = _DEFAULT_SATURATION_WARN_RATE_LIMIT_SECS,
+        saturation_warn_rate_limit_seconds: float = DEFAULT_SATURATION_WARN_RATE_LIMIT_SECONDS,
     ) -> None:
         """Create a fresh thread pool and reset saturation state.
 
@@ -159,6 +164,7 @@ class SyncExecutor:
             max_workers=max_workers,
             thread_name_prefix=thread_name_prefix,
         )
+        self.max_workers = max_workers
         self._outstanding_submissions = 0
         self.saturation_warn_pacer = WarnPacer()
         self.saturation_warn_threshold = saturation_warn_threshold
@@ -254,9 +260,8 @@ class SyncExecutor:
         """Emit a rate-limited pool-saturation WARNING when outstanding submissions cross the threshold."""
         if self.executor is None:
             return
-        max_workers: int = self.executor._max_workers  # pyright: ignore[reportAttributeAccessIssue]
 
-        occupancy = self._outstanding_submissions / max_workers
+        occupancy = self._outstanding_submissions / self.max_workers
         if occupancy < self.saturation_warn_threshold:
             return
 
@@ -270,6 +275,6 @@ class SyncExecutor:
             "Sync-handler pool approaching saturation: ~%d/%d outstanding submissions, %d queued "
             "— consider raising lifecycle.sync_executor_max_workers or async-ifying slow handlers",
             self._outstanding_submissions,
-            max_workers,
+            self.max_workers,
             queue_depth,
         )

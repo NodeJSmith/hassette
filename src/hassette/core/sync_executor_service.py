@@ -20,7 +20,7 @@ import asyncio
 from typing import TYPE_CHECKING, ClassVar
 
 from hassette.config.models import SYNC_EXECUTOR_JOIN_TIMEOUT_SECONDS
-from hassette.core.sync_executor import _SATURATION_PROBE_INTERVAL_SECS, SYNC_EXECUTOR_THREAD_NAME_PREFIX
+from hassette.core.sync_executor import SATURATION_PROBE_INTERVAL_SECONDS, SYNC_EXECUTOR_THREAD_NAME_PREFIX
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
@@ -68,7 +68,7 @@ class SyncExecutorService(Service):
         )
 
     async def serve(self) -> None:
-        """Mark ready, then probe pool occupancy every ``_SATURATION_PROBE_INTERVAL_SECS`` until shutdown.
+        """Mark ready, then probe pool occupancy every ``SATURATION_PROBE_INTERVAL_SECONDS`` until shutdown.
 
         See that constant in ``sync_executor.py`` for the cadence rationale.
         """
@@ -83,7 +83,7 @@ class SyncExecutorService(Service):
                 # directly by Service.shutdown(), so either signal exits cleanly.
                 await asyncio.wait_for(
                     self.shutdown_event.wait(),
-                    timeout=_SATURATION_PROBE_INTERVAL_SECS,
+                    timeout=SATURATION_PROBE_INTERVAL_SECONDS,
                 )
                 return
             except TimeoutError:

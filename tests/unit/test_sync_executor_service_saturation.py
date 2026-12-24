@@ -30,9 +30,9 @@ import hassette.task_bucket.interruptible_executor as ie_module
 from hassette.config import HassetteConfig, LifecycleConfig
 from hassette.config.models import SYNC_EXECUTOR_JOIN_TIMEOUT_SECONDS
 from hassette.core.sync_executor import (  # pyright: ignore[reportPrivateUsage]
-    _DEFAULT_SATURATION_WARN_RATE_LIMIT_SECS,
     _DEFAULT_SATURATION_WARN_THRESHOLD,
-    _SATURATION_PROBE_INTERVAL_SECS,
+    DEFAULT_SATURATION_WARN_RATE_LIMIT_SECONDS,
+    SATURATION_PROBE_INTERVAL_SECONDS,
     SyncExecutor,
 )
 from hassette.core.sync_executor_service import SyncExecutorService
@@ -149,9 +149,9 @@ class TestConstantInvariant:
         would always find the rate-limit unexpired and silently suppress the WARNING.
         This is the coupling invariant documented in sync_executor_service.py.
         """
-        assert _SATURATION_PROBE_INTERVAL_SECS >= _DEFAULT_SATURATION_WARN_RATE_LIMIT_SECS, (
-            f"Probe interval ({_SATURATION_PROBE_INTERVAL_SECS}s) must be >= "
-            f"default suppress window ({_DEFAULT_SATURATION_WARN_RATE_LIMIT_SECS}s) "
+        assert SATURATION_PROBE_INTERVAL_SECONDS >= DEFAULT_SATURATION_WARN_RATE_LIMIT_SECONDS, (
+            f"Probe interval ({SATURATION_PROBE_INTERVAL_SECONDS}s) must be >= "
+            f"default suppress window ({DEFAULT_SATURATION_WARN_RATE_LIMIT_SECONDS}s) "
             "to prevent self-suppression"
         )
 
@@ -175,7 +175,7 @@ class TestConstantInvariant:
         )
         assert (
             LifecycleConfig.model_fields["sync_executor_saturation_warn_rate_limit_seconds"].default
-            == _DEFAULT_SATURATION_WARN_RATE_LIMIT_SECS
+            == DEFAULT_SATURATION_WARN_RATE_LIMIT_SECONDS
         )
 
     def test_config_defaults_match_command_executor(self) -> None:
@@ -362,7 +362,7 @@ class TestPeriodicSaturationProbe:
         matching Service.shutdown() behavior.
         """
         svc = make_service(max_workers=2)
-        with patch("hassette.core.sync_executor_service._SATURATION_PROBE_INTERVAL_SECS", 0.05):
+        with patch("hassette.core.sync_executor_service.SATURATION_PROBE_INTERVAL_SECONDS", 0.05):
             serve_task = asyncio.create_task(svc.serve())
             await asyncio.sleep(0)  # let serve run to mark_ready
 
@@ -398,7 +398,7 @@ class TestPeriodicSaturationProbe:
 
             svc.sync_executor.log_saturation_rate_limited = counting_probe  # pyright: ignore[reportAttributeAccessIssue]
 
-            with patch("hassette.core.sync_executor_service._SATURATION_PROBE_INTERVAL_SECS", 0.05):
+            with patch("hassette.core.sync_executor_service.SATURATION_PROBE_INTERVAL_SECONDS", 0.05):
                 serve_task = asyncio.create_task(svc.serve())
                 await asyncio.sleep(0)  # let serve run mark_ready
                 # Wait long enough for at least 2 probe cycles
