@@ -62,7 +62,7 @@ async def test_seed_helper_then_list_returns_seeded_record():
     assert result[0].name == "Vacation Mode"
 
 
-async def test_seed_helper_type_map_covers_all_imports():
+async def test_every_helper_record_type_can_be_seeded():
     """Smoke-test that RECORD_TYPE_TO_DOMAIN has all 8 expected record types."""
     expected = {
         InputBooleanRecord,
@@ -114,7 +114,7 @@ async def test_update_input_boolean_raises_on_missing_id():
     assert "input_boolean" in str(exc_info.value)
 
 
-async def test_update_input_boolean_mutates_seed():
+async def test_update_changes_the_stored_helper():
     api = make_fake_api()
     record = await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
     updated = await api.helpers.update(record.id, UpdateInputBooleanParams(initial=True))
@@ -232,7 +232,7 @@ def test_slugify_helper_name_fallback_for_empty_slug():
 
 
 async def test_list_returns_isolated_copies():
-    """Mutating records returned by list_* must not affect the stored state."""
+    """Mutating records returned by ``list`` must not affect the stored state."""
     api = make_fake_api()
     api.helper_store.seed(InputBooleanRecord(id="x", name="Original"))
 
@@ -246,11 +246,9 @@ async def test_list_returns_isolated_copies():
 async def test_list_isolation_preserves_nested_collections():
     """InputSelectRecord.options must be deep-copied on list/create returns.
 
-    Shallow ``model_copy()`` would alias ``options: list[str]`` between the
-    stored record and the returned copy, so a caller appending to the
-    returned record would silently corrupt harness state. Verify both the
-    list_* path (pre-seeded record) and the create_* path (newly-created
-    record) return isolated copies.
+    A shallow copy would share ``options`` between the stored item and the
+    returned record, so a caller appending to it would silently change the
+    store. Covers ``list`` (a seeded record) and ``create`` (a new one).
     """
     api = make_fake_api()
 
@@ -282,7 +280,7 @@ async def test_seed_helper_rejects_duplicate_id():
 
 
 async def test_harness_seed_helper_rejects_unknown_record_type():
-    """seed_helper raises ValueError (not KeyError) when given an unregistered BaseModel."""
+    """seed_helper raises ValueError when given an unregistered BaseModel."""
 
     class UnknownRecord(BaseModel):
         id: str

@@ -86,7 +86,7 @@ async def test_minimal_history_differs_if_not_normalized(hassette_with_mock_api:
     mock_server.expect("GET", path2, qs2, json=light_entryway_minimal_history, status=200)
 
     # Patched to pass the payload through, so the two reads differ only by what Home Assistant sent.
-    with patch("hassette.api.entity_data.normalize_history", side_effect=lambda entries: [entries]):
+    with patch("hassette.api.entity_data.normalize_history", side_effect=lambda entries: entries):
         full, minimal = [
             await fetch_history(
                 api_client,

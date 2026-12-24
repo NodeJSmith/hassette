@@ -194,7 +194,7 @@ class FakeApi(Api):
             )
         if method == "GET":
             return FakeResponse(HTTPStatus.OK, copy.deepcopy(current))
-        states.pop(entity_id, None)
+        del states[entity_id]
         return FakeResponse(HTTPStatus.NO_CONTENT)
 
     def _written_state(self, entity_id: str, body: dict[str, Any], current: "HassStateDict | None") -> dict[str, Any]:

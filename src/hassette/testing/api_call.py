@@ -196,7 +196,9 @@ def expect_call(method: str, kwargs: dict[str, Any], *, exact: bool = False) -> 
     if method in HELPER_WRITE_FIELDS:
         return ExpectedCall(fields, ids={}, absent_ids=frozenset(), none_is_absent=False)
     if method in ENTITY_WRITES:
-        ids = {"entity_id": expected_ids("entity_id", fields.pop("entity_id"))} if "entity_id" in fields else {}
+        ids: dict[str, ExpectedIds] = {}
+        if "entity_id" in fields:
+            ids["entity_id"] = expected_ids("entity_id", fields.pop("entity_id"))
         if "attributes" in fields:
             fields["attributes"] = fields["attributes"] or None
         return ExpectedCall(fields, ids, absent_ids=frozenset(), none_is_absent=True)
@@ -299,7 +301,8 @@ def validate_arguments(method: str, kwargs: dict[str, Any]) -> None:
         parameters = inspect.signature(getattr(Api, method)).parameters
         if any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()):
             fixed = SHORTCUTS[method].fixed if method in SHORTCUTS else {}
-            for name in sorted(kwargs.keys() & fixed.keys()):
+            if conflicts := sorted(kwargs.keys() & fixed.keys()):
+                name = conflicts[0]
                 raise ValueError(f"{method!r} always sends {name}={fixed[name]!r}; leave {name} out of the assertion.")
             return
         valid = parameters.keys() - {"self"}
