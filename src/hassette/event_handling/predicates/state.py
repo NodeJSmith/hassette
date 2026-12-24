@@ -23,7 +23,7 @@ from hassette.utils import date_utils
 from hassette.utils.func_utils import callable_stable_name
 
 from .combinators import CUSTOM_CONDITION_SUMMARY, _PredicateOps, summarize_condition
-from .comparison import compare_value
+from .comparison import compare_change, compare_value, reject_unusable_condition
 
 if typing.TYPE_CHECKING:
     from hassette.events import RawStateChangeEvent
@@ -31,8 +31,17 @@ if typing.TYPE_CHECKING:
 V = TypeVar("V")
 
 
+class _SingleValuePredicate(_PredicateOps):
+    """Base for predicates that test one value; rejects an unusable ``condition`` when the predicate is created."""
+
+    condition: ChangeType
+
+    def __post_init__(self) -> None:
+        reject_unusable_condition(type(self).__name__, self.condition)
+
+
 @dataclass(frozen=True)
-class ValueIs(_PredicateOps, Generic[EventT, V]):
+class ValueIs(_SingleValuePredicate, Generic[EventT, V]):
     """Checks whether a value extracted from an event satisfies a condition.
 
     Args:
@@ -126,7 +135,7 @@ class IsMissing(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class StateFrom(_PredicateOps):
+class StateFrom(_SingleValuePredicate):
     """Checks if a value extracted from a RawStateChangeEvent satisfies a condition on the 'old' value."""
 
     condition: ChangeType
@@ -141,7 +150,7 @@ class StateFrom(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class StateTo(_PredicateOps):
+class StateTo(_SingleValuePredicate):
     """Checks if a value extracted from a RawStateChangeEvent satisfies a condition on the 'new' value."""
 
     condition: ChangeType
@@ -162,11 +171,11 @@ class StateComparison(_PredicateOps):
     condition: ComparisonCondition
 
     def __post_init__(self) -> None:
-        reject_class_condition(type(self).__name__, self.condition)
+        reject_unusable_condition(type(self).__name__, self.condition, takes_old_and_new=True)
 
     def __call__(self, value: "RawStateChangeEvent", /) -> bool:
         """Return the result of calling ``condition`` with the event's old and new state values."""
-        return self.condition(get_state_value_old(value), get_state_value_new(value))
+        return compare_change(get_state_value_old(value), get_state_value_new(value), self.condition)
 
     def summarize(self) -> str:
         """Return ``"state <condition>"`` (e.g. ``"state increased"``); compares old and new state."""
@@ -174,7 +183,7 @@ class StateComparison(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class AttrFrom(_PredicateOps):
+class AttrFrom(_SingleValuePredicate):
     """Checks if a specific attribute's old value in a RawStateChangeEvent satisfies a condition."""
 
     attr_name: str
@@ -190,7 +199,7 @@ class AttrFrom(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class AttrTo(_PredicateOps):
+class AttrTo(_SingleValuePredicate):
     """Checks if a specific attribute's new value in a RawStateChangeEvent satisfies a condition."""
 
     attr_name: str
@@ -213,13 +222,13 @@ class AttrComparison(_PredicateOps):
     condition: ComparisonCondition
 
     def __post_init__(self) -> None:
-        reject_class_condition(type(self).__name__, self.condition)
+        reject_unusable_condition(type(self).__name__, self.condition, takes_old_and_new=True)
 
     def __call__(self, value: "RawStateChangeEvent", /) -> bool:
         """Return the result of calling ``condition`` with attribute ``attr_name``'s old and new values."""
         old_attr = get_attr_old(self.attr_name)(value)
         new_attr = get_attr_new(self.attr_name)(value)
-        return self.condition(old_attr, new_attr)
+        return compare_change(old_attr, new_attr, self.condition)
 
     def summarize(self) -> str:
         """Return ``"attr <attr_name> <condition>"`` (e.g. ``"attr brightness increased"``)."""
@@ -326,10 +335,3 @@ class EventEntityFresh(_PredicateOps):
     def summarize(self) -> str:
         """Return ``"event within <max_age>s"`` (e.g. ``"event within 10s"``)."""
         return f"event within {self.max_age:g}s"
-
-
-def reject_class_condition(owner: str, condition: object) -> None:
-    """Raise ``TypeError`` when ``condition`` is a class rather than an instance of one."""
-    if isinstance(condition, type):
-        name = condition.__name__
-        raise TypeError(f"{owner} was passed the class {name}; pass an instance instead, e.g. {name}().")
