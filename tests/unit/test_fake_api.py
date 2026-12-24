@@ -13,10 +13,9 @@ from whenever import Instant
 
 from hassette.api import Api
 from hassette.api.helpers import HelperClient
-from hassette.exceptions import EntityNotFoundError, HttpRequestError
+from hassette.exceptions import CommandNotSentError, EntityNotFoundError, HttpRequestError
 from hassette.models.entities.light import LightEntity
 from hassette.models.helpers import CreateInputBooleanParams, InputBooleanRecord, UpdateInputBooleanParams
-from hassette.models.services import ServiceResponse
 from hassette.testing import ApiCall, FakeApi, make_state_dict
 from hassette.testing.api_call import API_WRITES, SHORTCUTS
 from tests.support.factories import make_fake_api
@@ -188,12 +187,10 @@ class TestStateReads:
 
 
 class TestWriteReplies:
-    async def test_service_response_is_empty_and_only_given_when_asked_for(self) -> None:
+    async def test_service_call_returns_none_unless_a_response_is_asked_for(self) -> None:
         api = make_fake_api()
         assert await api.call_service("light", "turn_on") is None
-        response = await api.call_service("weather", "get_forecasts", return_response=True)
-        assert isinstance(response, ServiceResponse)
-        assert response.response == {}
+        assert await api.call_service("light", "turn_on", wait_for_ack=True) is None
 
     async def test_set_state_returns_the_merged_state_stamped_now_and_stores_it(self) -> None:
         api = make_seeded_api()
@@ -279,23 +276,29 @@ class TestMockedMethods:
         assert api.calls == []
 
 
-class TestReset:
-    async def test_reset_clears_calls_notifiers_and_helpers(self) -> None:
+class TestClearCalls:
+    async def test_forgets_calls_and_keeps_what_the_test_arranged(self) -> None:
         api = make_seeded_api()
         api.notify_services = ["phone"]
+        api.set_outcome("turn_on", [None, CommandNotSentError("down")])
         await api.turn_on(LIGHT)
 
-        api.reset()
+        api.clear_calls()
 
         assert api.calls == []
-        assert await api.get_notify_services() == []
-        assert await api.helpers.list("input_boolean") == []
+        assert await api.get_notify_services() == ["phone"]
+        assert [helper.id for helper in await api.helpers.list("input_boolean")] == ["vacation_mode"]
+        assert await api.entity_exists(LIGHT)
+        # The first entry was used up before the clear, so the second is next.
+        with pytest.raises(CommandNotSentError):
+            await api.turn_on(LIGHT)
+        assert len(api.calls) == 1
 
-    async def test_reset_leaves_a_saved_calls_list_alone(self) -> None:
+    async def test_leaves_a_saved_calls_list_alone(self) -> None:
         api = make_fake_api()
         await api.turn_on(LIGHT)
         saved = api.calls
-        api.reset()
+        api.clear_calls()
         assert [type(call) for call in saved] == [ApiCall]
 
 

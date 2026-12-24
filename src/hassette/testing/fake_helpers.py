@@ -44,8 +44,9 @@ class HelperStore:
         item = record.model_dump()
         if item["id"] in self._items[domain]:
             raise ValueError(
-                f"A {type(record).__name__} with id={item['id']!r} is already seeded. "
-                "Use a unique id or call harness.api.reset() first."
+                f"A {type(record).__name__} with id={item['id']!r} is already stored. "
+                "Use another id. If the app created this one at startup, seed it before the app starts: "
+                "AppTestHarness(..., start_app=False), seed_helper(), then start_app()."
             )
         self._items[domain][item["id"]] = item
 

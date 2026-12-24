@@ -218,9 +218,7 @@ setup in [Write Your First Test](../../testing/index.md#install):
 
 By default the harness runs `on_initialize` before the test body starts. `seed_helper` then adds
 to a store that already holds any helpers the app created. Seeding an id the app already created
-raises `ValueError`. A different id avoids the collision. So does calling
-`harness.api.reset()` before seeding, which also clears every other stored helper and
-all recorded calls.
+raises `ValueError`. A different id avoids the collision. So does seeding before the app starts.
 
 With `start_app=False`, helpers seeded before `await harness.start_app()` are in the store when
 `on_initialize` reads it (see

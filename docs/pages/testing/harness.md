@@ -599,17 +599,19 @@ as a lock, makes the app's call raise `TypeError`. So does service or event data
 that JSON can't encode, such as an `Instant` or a `set`, as it would in
 production. A write is recorded even if it then fails.
 
-### reset
+### clear_calls
 
-`reset()` clears the recorded calls, the names seeded on `notify_services`, and
-every stored helper, whether seeded with `harness.seed_helper()` or created by the
-app. Entity states stay. This lets one test assert on two phases separately:
+`clear_calls()` forgets the recorded calls, so one test can assert on two phases
+separately:
 
 ```python
---8<-- "pages/testing/snippets/testing_api_reset.py"
+--8<-- "pages/testing/snippets/testing_clear_calls.py"
 ```
 
-A list saved from `harness.api.calls` before the reset keeps its calls.
+Everything the test arranged stays: entity states, helpers, `notify_services` and
+[outcomes](#choosing-what-a-write-does). A list saved from `harness.api.calls`
+before the clear keeps its calls. A test that needs fresh helpers too opens a new
+`async with AppTestHarness(...)` block.
 
 ### Calls made at shutdown
 
@@ -642,7 +644,7 @@ too.
 | `get_notify_services` | The names in `harness.api.notify_services`, empty by default. |
 | `set_state` | [Changes the entity](#writes-the-app-makes), creating it if needed, and returns its merged state. |
 | `delete_entity` | [Removes the entity](#writes-the-app-makes). An entity that doesn't exist raises `EntityNotFoundError`. |
-| `call_service(..., return_response=True)` | A `ServiceResponse` with an empty `response`. |
+| `call_service(..., return_response=True)` | The [service data the test supplied](#returning-service-data). Without any, it raises `NotImplementedError` and fails the test. |
 | Everything else: history, logbook, calendars, camera images, templates, `get_config`, `get_services`, `get_panels` | Raises `NotImplementedError`, naming the request. [Stub the read](#stubbing-an-api-read). |
 
 A service call changes no state: after the app's `turn_on`, the light still reads
@@ -682,33 +684,120 @@ Timing matches production too:
 Each write is still recorded for `assert_called`, with the arguments the app
 passed.
 
+## Choosing What a Write Does
+
+`harness.api.set_outcome(method, outcome, **kwargs)` makes matching writes fail,
+return service data, or run a function. The calls are still recorded. Here the
+speech call fails, and the app flashes a light instead:
+
+```python
+--8<-- "pages/testing/snippets/testing_set_outcome.py"
+```
+
+`method` takes the names the [assertions](#asserting-api-calls) take. The keyword
+arguments narrow it the way they narrow `assert_called`, so
+`set_outcome("turn_off", error, entity_id="light.porch")` leaves every other light
+alone. An outcome set before `start_app()` reaches the app's startup code.
+
+| Outcome | What a matching call does |
+|---|---|
+| An exception, or an exception class | Raises it. The write changes no state or helper. |
+| A mapping (`call_service` only) | [Returns it as the `response`](#returning-service-data). |
+| A function, plain or `async` | [Calls it](#running-code-when-a-call-is-made) with the recorded `ApiCall`. |
+| `None` | Gives the normal answer. |
+| A list of these | Uses one for each matching call in turn. |
+
+A single outcome applies to every matching call. A list stops applying once it is
+used up. When several outcomes match a call, the newest one wins, so a later
+`None` cancels an earlier failure:
+
+```python
+--8<-- "pages/testing/snippets/testing_outcome_sequence.py:sequence"
+```
+
+A misspelled method, or an argument the method doesn't take, raises `ValueError`.
+A misspelled value or service field matches no call, and nothing reports an
+outcome that was never used. An assertion on the app's failure path proves it ran.
+
+Reads aren't covered. A read is never recorded, so an `AsyncMock` on the method
+[does the same job](#stubbing-an-api-read).
+
+### Calls the app doesn't wait for
+
+By default `call_service`, `turn_on`, `turn_off`, `toggle` and `notify` don't wait
+for Home Assistant's reply. In production, such a call can't raise an error that
+arrives with the reply.
+
+The harness follows that rule for
+[`CommandRejectedError`][hassette.exceptions.CommandRejectedError] and
+[`OutcomeUnknownError`][hassette.exceptions.OutcomeUnknownError]. When the app
+passes neither `wait_for_ack=True` nor `return_response=True`, the call returns
+normally. A warning in the log names the error. A test that expects the app's
+`except` to run then fails, which means the app needs `wait_for_ack=True`.
+
+Every other exception is raised, including
+[`CommandNotSentError`][hassette.exceptions.CommandNotSentError].
+
 ### Returning service data
 
-The fake's `response` is always empty. A test whose app reads it replaces
-`call_service` with an `AsyncMock` that returns a
-[`ServiceResponse`][hassette.models.services.ServiceResponse].
+A mapping is the `response` of a call made with `return_response=True`:
 
-A mocked method records nothing, and neither do the methods that call it. With
-`call_service` mocked, the app's `turn_on` and `notify` calls reach the mock too.
-That test asserts on the mock for every service call.
+```python
+--8<-- "pages/testing/snippets/testing_service_data.py"
+```
 
-The internal transport methods, such as `ws_send_json` and `rest_request`, are
-unsupported in app code. A write sent through one directly is never recorded.
+The app gets its own copy each time. The mapping can hold only values JSON can
+carry, so dates go in as strings, the way Home Assistant sends them. A call that
+doesn't ask for a response still returns `None`.
+
+A call that asks for data the test didn't supply raises `NotImplementedError`.
+The test fails when the block exits, even if the app catches that error. Entity
+methods such as `TimerListEntity.create_timer()` always ask for a response. An app
+that ignores it still needs an empty one:
+`set_outcome("call_service", {}, service="create_timer")`.
+
+### Running code when a call is made
+
+A function receives the recorded [`ApiCall`][hassette.testing.ApiCall] and runs
+before the app's call returns. It can raise, return a mapping for `call_service`,
+or return `None` for the normal answer. This one saves what the app's store held
+at that moment:
+
+```python
+--8<-- "pages/testing/snippets/testing_outcome_function.py"
+```
+
+!!! warning "Assertions go after the call"
+    A failed `assert` or other exception in the function goes to the app. The
+    app's `except` can hide it, so the function saves values for later
+    assertions.
+
+An `AsyncMock` works as the function when its `return_value` is `None` or a
+mapping. Any other result, such as a bare `AsyncMock()`'s, raises `TypeError` and
+fails the test at the block's exit.
 
 ### Simulating an unknown outcome
 
-A `FakeApi` never times out, so to test how an app handles a command whose
-outcome is unknown, patch the method with an `AsyncMock` that raises
-[`ResponseTimeoutError`][hassette.exceptions.ResponseTimeoutError] (or
-[`ResponseLostError`][hassette.exceptions.ResponseLostError]). Both are
-subclasses of [`OutcomeUnknownError`][hassette.exceptions.OutcomeUnknownError];
-see [Errors and unknown outcomes](../core-concepts/api/methods.md#errors-and-unknown-outcomes).
-The same patch with [`CommandNotSentError`][hassette.exceptions.CommandNotSentError]
-simulates a call made while Home Assistant is unreachable.
+[`ResponseTimeoutError`][hassette.exceptions.ResponseTimeoutError] and
+[`ResponseLostError`][hassette.exceptions.ResponseLostError] mean that Home
+Assistant may or may not have applied the command. Both are subclasses of
+[`OutcomeUnknownError`][hassette.exceptions.OutcomeUnknownError]; see
+[Errors and unknown outcomes](../core-concepts/api/methods.md#errors-and-unknown-outcomes).
 
 ```python
 --8<-- "pages/testing/snippets/testing_outcome_unknown.py"
 ```
+
+`CommandNotSentError` simulates a call made while Home Assistant is unreachable.
+
+### Mocking a write method
+
+An `AsyncMock` assigned over a write method records nothing, and neither do the
+methods that call it. With `call_service` mocked, the app's `turn_on` and `notify`
+calls reach the mock too. `set_outcome` keeps them recorded.
+
+The internal transport methods, such as `ws_send_json` and `rest_request`, are
+unsupported in app code. A write sent through one directly is never recorded.
 
 ## Testing Configuration Errors
 

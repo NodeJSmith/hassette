@@ -111,8 +111,33 @@ A `notify` record has the notifier under `service` instead of `notifier`. Servic
 - Service or event data that JSON can't encode, such as an `Instant` or a `set`, raises `TypeError`. Convert it to a string or a list in the app, because the same call already fails in production.
 - `self.api.sync.helpers` works in tests.
 - Calling `harness.api.sync` from an `async def` test raises `RuntimeError`. Call the async method instead. The same goes for a test that directly calls an app method that uses `self.api.sync`: run it with `await asyncio.to_thread(harness.app.my_method)`.
-- With `call_service` mocked, `turn_on`, `turn_off`, `toggle` and `notify` go to the mock and are no longer recorded, so `assert_not_called("turn_on")` always passes. Assert on the mock instead.
+- With `call_service` mocked, `turn_on`, `turn_off`, `toggle` and `notify` go to the mock and are no longer recorded, so `assert_not_called("turn_on")` always passes. Use `set_outcome` instead of the mock (see the next section).
 - A mock on the async method, `harness.api.get_history = AsyncMock(...)`, also answers a sync app's `self.api.sync.get_history()`. An existing mock on `harness.api.sync` still works.
+
+## Test Calls Can Fail or Return Data While Recorded
+
+This applies to tests that use `AppTestHarness`, when upgrading from 0.70 or earlier. App code doesn't change.
+
+**Tests that need a change:**
+
+- `reset()` is gone. Use `harness.api.clear_calls()`, which forgets the recorded calls and keeps helpers and `notify_services`. A test that relied on `reset()` to wipe those opens a new `async with AppTestHarness(...)` block.
+- An app's `call_service(..., return_response=True)` raises `NotImplementedError` unless the test supplies the data. The test fails even if the app catches the error. The call used to get an empty response. Entity methods such as `TimerListEntity.create_timer()` ask for a response too. Add `harness.api.set_outcome("call_service", {...}, service="get_events")`, or `{}` as the data when the app ignores it.
+
+**What you can delete:** a mock or wrapper around `harness.api.call_service` that makes a call fail, returns data, or checks something as the call is made. [`set_outcome`](../testing/harness.md#choosing-what-a-write-does) does all three, and the call stays recorded:
+
+=== "Before"
+
+    ```python
+    --8<-- "pages/operating/snippets/upgrading_mocked_call_service.py:mock"
+    ```
+
+=== "After"
+
+    ```python
+    --8<-- "pages/operating/snippets/upgrading_set_outcome.py:outcome"
+    ```
+
+If the app's `except CommandRejectedError` or `except OutcomeUnknownError` no longer runs after this change, the app made the call without `wait_for_ack=True`. That handler never ran in production either. [Calls the app doesn't wait for](../testing/harness.md#calls-the-app-doesnt-wait-for) explains the rule.
 
 ## State Changes in Tests Follow Home Assistant
 

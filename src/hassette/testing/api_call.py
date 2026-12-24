@@ -1,8 +1,9 @@
-"""What ``FakeApi`` records for a write, and how an assertion finds it.
+"""What ``FakeApi`` records for a write, and how an assertion or a configured outcome finds it.
 
 A record says what the app asked Home Assistant to do, spelled with the ``Api`` method's own argument names. The same
 request always gives the same record: ``turn_on("light.x")`` and the ``call_service`` call it makes are both a
 ``call_service`` record. An assertion may use either spelling, and :func:`expect_call` turns it into the recorded one.
+``FakeApi.set_outcome`` names its calls the same way, so what is said of assertions here holds for it too.
 """
 
 import copy
@@ -65,7 +66,7 @@ SHORTCUTS: dict[str, Shortcut] = {
 """Every ``Api`` write that is recorded as ``call_service``. A test fails when one is missing."""
 
 ASSERTABLE_METHODS = API_WRITES | SHORTCUTS.keys() | HELPER_WRITE_FIELDS.keys()
-"""Every method name an assertion accepts."""
+"""Every method name an assertion or ``FakeApi.set_outcome`` accepts."""
 
 
 @dataclass
@@ -307,7 +308,7 @@ def validate_arguments(method: str, kwargs: dict[str, Any]) -> None:
             fixed = SHORTCUTS[method].fixed if method in SHORTCUTS else {}
             if conflicts := sorted(kwargs.keys() & fixed.keys()):
                 name = conflicts[0]
-                raise ValueError(f"{method!r} always sends {name}={fixed[name]!r}; leave {name} out of the assertion.")
+                raise ValueError(f"{method!r} always sends {name}={fixed[name]!r}; leave {name} out.")
             return
         valid = parameters.keys() - {"self"}
 
@@ -318,7 +319,7 @@ def validate_arguments(method: str, kwargs: dict[str, Any]) -> None:
     for name in unknown:
         suggestions = get_close_matches(name, valid, n=1, cutoff=0.5)
         hints.append(f"{name!r} (did you mean {suggestions[0]!r}?)" if suggestions else repr(name))
-    raise ValueError(f"Unknown assertion keyword(s) for {method!r}: {', '.join(hints)}")
+    raise ValueError(f"Unknown argument(s) for {method!r}: {', '.join(hints)}")
 
 
 def filter_calls(calls: list[ApiCall], method: str) -> list[ApiCall]:

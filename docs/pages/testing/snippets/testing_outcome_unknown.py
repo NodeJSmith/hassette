@@ -1,5 +1,3 @@
-from unittest.mock import AsyncMock, patch
-
 from hassette import App, AppConfig
 from hassette.exceptions import OutcomeUnknownError, ResponseTimeoutError
 from hassette.testing import AppTestHarness
@@ -28,18 +26,17 @@ async def test_unconfirmed_increment_is_not_retried():
     async with AppTestHarness(
         DoorbellApp, config={"instance_name": "doorbell_app"}
     ) as harness:
-        timeout = ResponseTimeoutError("'call_service' (id 7): no response")
-        with patch.object(
-            harness.api,
+        harness.api.set_outcome(
             "call_service",
-            AsyncMock(side_effect=timeout),
-        ) as call_service:
-            await harness.set_state("binary_sensor.doorbell", "off")
-            await harness.simulate_state_change(
-                "binary_sensor.doorbell", new_value="on"
-            )
+            ResponseTimeoutError("'call_service' (id 7): no response"),
+            domain="counter",
+        )
+        await harness.set_state("binary_sensor.doorbell", "off")
+        await harness.simulate_state_change(
+            "binary_sensor.doorbell", new_value="on"
+        )
 
-        call_service.assert_awaited_once()
+        harness.api.assert_call_count("call_service", 1, service="increment")
         harness.api.assert_called(
             "fire_event", event_type="doorbell_count_unconfirmed"
         )
