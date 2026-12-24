@@ -4,10 +4,14 @@ import asyncio
 import contextlib
 import typing
 from collections.abc import Callable, Generator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 from hassette.utils.func_utils import is_async_callable
+
+if TYPE_CHECKING:
+    from hassette.app.app import App
+    from hassette.testing._harness import HassetteHarness
 
 
 # Do not use raw floats in harness code — reference these constants instead so
@@ -27,11 +31,10 @@ class Timeouts:
     # see the comment there for why).
     WAIT_FOR_READY: float = WAIT_FOR_READY_TIMEOUT_SECONDS
 
-    # How long seed_state() waits to acquire the StateProxy write lock.
-    # Under test conditions the lock should never be contended for long; 5 s is
-    # a generous upper bound that catches genuine deadlocks without false-positive
-    # failures on slow machines.
-    STATE_SEED_LOCK: float = 5.0
+    # How long seed_states() waits for sent events to reach the state cache and for the cache's write lock.
+    # Under test conditions neither takes long; 5 s is a generous upper bound that catches genuine deadlocks
+    # without false-positive failures on slow machines.
+    STATE_SEED: float = 5.0
 
 
 async def wait_for(
@@ -102,3 +105,41 @@ async def wait_tasks(tasks: "list[asyncio.Task[Any]]", deadline: float) -> bool:
         return False
     _done, still_pending = await asyncio.wait(tasks, timeout=remaining)
     return not still_pending
+
+
+def pending_app_tasks(harness: "HassetteHarness", app: "App") -> "list[asyncio.Task[Any]]":
+    """The app's pending tasks: those in ``app.task_bucket``, and the running work in its ``Bus``'s bucket."""
+    return [*app.task_bucket.pending_tasks(), *harness.bus_service.running_work(app.bus)]
+
+
+async def wait_handlers_idle(harness: "HassetteHarness", deadline: float) -> bool:
+    """Wait until every sent event's handlers, and the error handlers of failed callbacks, have finished.
+
+    Returns:
+        False if any is still running at ``deadline``. When it returns True, nothing has yielded since the check.
+    """
+    bus_service = harness.bus_service
+    while True:
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            return False
+        try:
+            await bus_service.await_dispatch_idle(timeout=remaining)
+        except TimeoutError:
+            return False
+        if not await wait_tasks(harness.mock_executor.pending_error_handlers(), deadline):
+            return False
+        # Re-checked together: an error handler can send an event whose handler fails in turn.
+        if bus_service.is_dispatch_idle and not harness.mock_executor.pending_error_handlers():
+            return True
+
+
+def describe_handler_work(harness: "HassetteHarness") -> str:
+    """Describe what ``wait_handlers_idle`` is waiting on, for timeout messages."""
+    bus_service = harness.bus_service
+    error_handler_names = [t.get_name() for t in harness.mock_executor.pending_error_handlers()]
+    return (
+        f"events in transit: {bus_service.dispatch_inbound_count}, "
+        f"handler tasks running: {bus_service.dispatch_pending_count}, "
+        f"error handlers running: {error_handler_names}"
+    )

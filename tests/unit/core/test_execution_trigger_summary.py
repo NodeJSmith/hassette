@@ -2,6 +2,7 @@
 
 import dataclasses
 import logging
+from typing import TYPE_CHECKING
 
 import pytest
 from hassette_wire import ExecutionStatus, ExecutionTrigger
@@ -23,6 +24,9 @@ from hassette.types.enums import Topic
 from hassette.utils.execution import ExecutionResult
 from tests.support.factories import make_execution_record, make_hassette_event, make_invoke_handler_cmd
 from tests.support.helpers import create_attr_change_event, create_listener
+
+if TYPE_CHECKING:
+    from hassette.events import HassContextDict
 
 pytestmark = pytest.mark.usefixtures("wall_clock_instance")
 
@@ -173,7 +177,7 @@ class TestFailureIsContained:
 
 class TestSyntheticEvents:
     def test_synthetic_event_carries_cached_context_and_base_topic(self) -> None:
-        context = {"id": "ctx-real", "parent_id": "ctx-parent", "user_id": None}
+        context: HassContextDict = {"id": "ctx-real", "parent_id": "ctx-parent", "user_id": None}
         state = make_state_dict("light.office", "on", context=context)
 
         event = make_synthetic_state_event("light.office", state)  # pyright: ignore[reportArgumentType]

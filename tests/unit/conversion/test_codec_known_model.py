@@ -6,7 +6,7 @@ Covers:
 - A coercion failure on the state path raises UnableToConvertStateError with entity_id.
 """
 
-from typing import Any
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
@@ -18,8 +18,11 @@ from hassette.state_manager.state_manager import DomainStates
 from hassette.testing import make_light_state_dict, make_state_dict
 from hassette.types import StateT
 
+if TYPE_CHECKING:
+    from hassette.events import HassStateDict
 
-def domain_states_from(state_dict: dict[str, Any], model: type[StateT]) -> DomainStates[StateT]:
+
+def domain_states_from(state_dict: "HassStateDict", model: type[StateT]) -> DomainStates[StateT]:
     """Build a DomainStates backed by a mock proxy returning the given state dict."""
     proxy = MagicMock()
     proxy.get_state.return_value = state_dict
@@ -70,13 +73,13 @@ class TestCodecKnownModelCoercionFailure:
 
     def test_invalid_timestamp_raises_unable_to_convert_with_entity_id(self) -> None:
         """A state dict with invalid timestamp fields raises UnableToConvertStateError carrying entity_id."""
-        bad_state = {
+        bad_state: HassStateDict = {
             "entity_id": "light.bad",
             "state": "on",
             "attributes": {},
             "last_changed": "NOT-A-TIMESTAMP",
             "last_updated": "NOT-A-TIMESTAMP",
-            "context": {"id": None, "parent_id": None, "user_id": None},
+            "context": {"id": "ctx", "parent_id": None, "user_id": None},
         }
         ds = domain_states_from(bad_state, LightState)
 

@@ -12,8 +12,9 @@ async def test_turn_on_is_recorded():
             "light_entity": "light.kitchen",
         },
     ) as harness:
+        await harness.set_state("binary_sensor.motion", "off")
         await harness.simulate_state_change(
-            "binary_sensor.motion", old_value="off", new_value="on"
+            "binary_sensor.motion", new_value="on"
         )
 
         # Your app calls: await self.api.turn_on("light.kitchen")

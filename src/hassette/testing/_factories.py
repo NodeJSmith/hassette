@@ -11,7 +11,7 @@ depend on (``create_hass_event``, ``new_context``, ``split_state_kwargs``, ``dom
 """
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from whenever import Instant
@@ -222,8 +222,8 @@ def make_state_dict(
     last_changed: str | None = None,
     last_updated: str | None = None,
     last_reported: str | None = None,
-    context: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+    context: "HassContextDict | None" = None,
+) -> "HassStateDict":
     """Factory for creating state dictionary in Home Assistant format.
 
     Args:
@@ -239,7 +239,7 @@ def make_state_dict(
         Dictionary matching Home Assistant state format
     """
     now = default_timestamp()
-    result = {
+    result: HassStateDict = {
         "entity_id": entity_id,
         "state": state,
         "attributes": attributes or {},
@@ -258,7 +258,9 @@ def split_state_kwargs(kwargs: dict[str, Any]) -> tuple[dict[str, Any], dict[str
     return state_kwargs, extra_attrs
 
 
-def domain_state_dict(entity_id: str, state: str, attributes: dict[str, Any], kwargs: dict[str, Any]) -> dict[str, Any]:
+def domain_state_dict(
+    entity_id: str, state: str, attributes: dict[str, Any], kwargs: dict[str, Any]
+) -> "HassStateDict":
     """Build a state dict for the ``make_*_state_dict`` domain factories.
 
     Seeds ``friendly_name`` from the entity id, then merges the domain's own attributes and the
@@ -276,7 +278,7 @@ def make_light_state_dict(
     brightness: int | None = None,
     color_temp: int | None = None,
     **kwargs: Any,
-) -> dict[str, Any]:
+) -> "HassStateDict":
     """Factory for creating light state dictionary.
 
     Args:
@@ -304,7 +306,7 @@ def make_sensor_state_dict(
     unit_of_measurement: str | None = None,
     device_class: str | None = None,
     **kwargs: Any,
-) -> dict[str, Any]:
+) -> "HassStateDict":
     """Factory for creating sensor state dictionary.
 
     Args:
@@ -326,7 +328,7 @@ def make_sensor_state_dict(
     return domain_state_dict(entity_id, state, attributes, kwargs)
 
 
-def make_switch_state_dict(entity_id: str = "switch.outlet", state: str = "on", **kwargs: Any) -> dict[str, Any]:
+def make_switch_state_dict(entity_id: str = "switch.outlet", state: str = "on", **kwargs: Any) -> "HassStateDict":
     """Factory for creating switch state dictionary.
 
     Args:
@@ -340,7 +342,7 @@ def make_switch_state_dict(entity_id: str = "switch.outlet", state: str = "on", 
     return domain_state_dict(entity_id, state, {}, kwargs)
 
 
-def make_typed_state(state_class: type[StateT], state_dict: "dict[str, Any]") -> StateT:
+def make_typed_state(state_class: type[StateT], state_dict: "HassStateDict") -> StateT:
     """Convert a raw state dict to a typed state via the conversion pipeline.
 
     Replaces direct ``XState.model_validate(dict)`` calls in tests; routes through
@@ -353,16 +355,16 @@ def make_typed_state(state_class: type[StateT], state_dict: "dict[str, Any]") ->
     Returns:
         The typed state instance.
     """
-    entity_id: str = state_dict.get("entity_id", "<unknown>")
-    result = STATE_REGISTRY.coerce_and_construct(state_class, cast("HassStateDict", state_dict), entity_id)
+    entity_id = state_dict.get("entity_id", "<unknown>")
+    result = STATE_REGISTRY.coerce_and_construct(state_class, state_dict, entity_id)
     assert isinstance(result, state_class)
     return result
 
 
 def make_full_state_change_event(
     entity_id: str,
-    old_state: dict[str, Any] | None,
-    new_state: dict[str, Any] | None,
+    old_state: "HassStateDict | None",
+    new_state: "HassStateDict | None",
     *,
     time_fired: str | None = None,
 ) -> RawStateChangeEvent:

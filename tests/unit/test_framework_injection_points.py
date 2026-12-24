@@ -169,6 +169,8 @@ class TestHarnessSeedState:
             "entity_id": "light.kitchen",
             "state": "on",
             "attributes": {},
+            "last_updated": "1970-01-01T00:00:00+00:00",
+            "last_changed": "1970-01-01T00:00:00+00:00",
             "context": TEST_CONTEXT,
         }
 
@@ -220,7 +222,7 @@ class TestHarnessSeedState:
 
         try:
             with (
-                patch.object(Timeouts, "STATE_SEED_LOCK", 0.05),
+                patch.object(Timeouts, "STATE_SEED", 0.05),
                 pytest.raises(TimeoutError, match="seed_state"),
             ):
                 await harness.seed_state("sensor.temp", state_dict)

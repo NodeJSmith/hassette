@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 from hassette.bus.error_context import BusErrorContext
 from hassette.commands import InvokeHandler
-from hassette.events import HassStateDict, RawStateChangeEvent
+from hassette.events import RawStateChangeEvent
 from hassette.events.base import AnyEvent, Event, EventPayload
 from hassette.testing import HassetteHarness, create_state_change_event, make_state_dict, wait_for
 from hassette.testing._factories import clock_stamp
@@ -53,15 +53,12 @@ async def seed(
     stamp = clock_stamp(harness.clock)
     await harness.seed_state(
         entity_id,
-        cast(
-            "HassStateDict",
-            make_state_dict(
-                entity_id,
-                state_value,
-                attributes=attributes,
-                last_changed=stamp if last_changed is None else last_changed,
-                last_updated=stamp,
-            ),
+        make_state_dict(
+            entity_id,
+            state_value,
+            attributes=attributes,
+            last_changed=stamp if last_changed is None else last_changed,
+            last_updated=stamp,
         ),
     )
 

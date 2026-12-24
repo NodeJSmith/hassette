@@ -91,7 +91,7 @@ OVERRIDDEN_METHODS = [
 
 def make_seeded_api() -> FakeApi:
     """A FakeApi holding a light and an ``input_boolean`` helper."""
-    api = make_fake_api(states={LIGHT: make_state_dict(LIGHT, "on", {"brightness": 200})})
+    api = make_fake_api(states=[make_state_dict(LIGHT, "on", {"brightness": 200})])
     api.helper_store.seed(InputBooleanRecord(id="vacation_mode", name="Vacation Mode"))
     return api
 
@@ -169,7 +169,7 @@ class TestStateReads:
 
     async def test_raw_reads_are_detached_from_the_seeded_state(self) -> None:
         api = make_seeded_api()
-        seeded = copy.deepcopy(api.hassette.state_proxy.states[LIGHT])
+        seeded = await api.get_state_raw(LIGHT)
         for raw in (await api.get_state_raw(LIGHT), *await api.get_states_raw()):
             assert raw == seeded
             raw["attributes"]["brightness"] = 1
@@ -177,7 +177,7 @@ class TestStateReads:
 
     async def test_typed_reads_are_detached_from_the_seeded_state(self) -> None:
         seeded = make_state_dict(LIGHT, "on", {"schedule": {"days": ["mon"]}})
-        api = make_fake_api(states={LIGHT: copy.deepcopy(seeded)})
+        api = make_fake_api(states=[copy.deepcopy(seeded)])
         typed_states = [await api.get_state(LIGHT), *await api.get_states()]
         schedules = [state.attributes.extras["schedule"] for state in typed_states]
         schedules.append(await api.get_attribute(LIGHT, "schedule"))
@@ -195,9 +195,8 @@ class TestWriteReplies:
         assert isinstance(response, ServiceResponse)
         assert response.response == {}
 
-    async def test_set_state_returns_the_merged_state_stamped_now_without_storing_it(self) -> None:
+    async def test_set_state_returns_the_merged_state_stamped_now_and_stores_it(self) -> None:
         api = make_seeded_api()
-        before = await api.get_state_raw(LIGHT)
         started = Instant.now()
 
         reply = await api.set_state(LIGHT, "off", {"color_mode": "xy"})
@@ -205,11 +204,11 @@ class TestWriteReplies:
         assert (reply["entity_id"], reply["state"]) == (LIGHT, "off")
         assert reply["attributes"] == {"brightness": 200, "color_mode": "xy"}
         assert Instant.parse_iso(reply["last_updated"]) >= started.round("second", mode="floor")
-        assert await api.get_state_raw(LIGHT) == before
+        assert await api.get_state_raw(LIGHT) == reply
 
     async def test_set_state_keeps_last_changed_when_the_value_is_the_same(self) -> None:
         seeded = make_state_dict(LIGHT, "on", last_changed=START, last_updated=START)
-        api = make_fake_api(states={LIGHT: seeded})
+        api = make_fake_api(states=[seeded])
         assert (await api.set_state(LIGHT, "on", {"brightness": 1}))["last_changed"] == START
         assert (await api.set_state(LIGHT, "off"))["last_changed"] != START
 

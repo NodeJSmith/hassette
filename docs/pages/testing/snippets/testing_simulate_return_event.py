@@ -11,10 +11,9 @@ async def test_door_log_records_the_triggering_event():
             "door_entity": "binary_sensor.front_door",
         },
     ) as harness:
+        await harness.set_state("binary_sensor.front_door", "off")
         event = await harness.simulate_state_change(
-            "binary_sensor.front_door",
-            old_value="off",
-            new_value="on",
+            "binary_sensor.front_door", new_value="on"
         )
 
         # Assert the behavior first: the app wrote a log entry.

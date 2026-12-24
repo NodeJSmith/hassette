@@ -8,9 +8,8 @@ Typical usage::
 
     config = {"instance_name": "motion_lights", "motion_entity": "binary_sensor.test"}
     async with AppTestHarness(MotionLights, config=config) as harness:
-        await harness.simulate_state_change(
-            "binary_sensor.test", old_value="off", new_value="on"
-        )
+        await harness.set_state("binary_sensor.test", "off")
+        await harness.simulate_state_change("binary_sensor.test", new_value="on")
         harness.api.assert_called("turn_on", entity_id="light.kitchen")
 """
 
@@ -20,11 +19,11 @@ import re
 import shutil
 import tempfile
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import AsyncExitStack
 from logging import getLogger
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 import pydantic
 from hassette_wire import ResourceStatus
@@ -46,15 +45,13 @@ from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing._factories import clock_stamp, make_state_dict
 from hassette.testing._harness import HassetteHarness
-from hassette.testing._harness_support import add_note
+from hassette.testing._harness_support import add_note, describe_handler_work, wait_handlers_idle
 from hassette.testing._hermetic import HermeticSources
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import (
     DEFAULT_SIMULATE_TIMEOUT,
     HarnessPhase,
     SimulationMixin,
-    describe_handler_work,
-    wait_handlers_idle,
 )
 from hassette.testing._time_control import ManualClock, TimeControlMixin
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS, make_test_config
@@ -211,7 +208,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
             harness.app      # MyApp instance
             harness.bus      # test Bus
             harness.scheduler  # test Scheduler
-            harness.api      # FakeApi: records calls your app makes, answers from seeded state
+            harness.api      # FakeApi: records calls your app makes, answers from the harness's states
             harness.states   # StateManager
 
     Entering the block starts the app. To seed what its startup code reads, turn that off, arrange, then start it::
@@ -444,7 +441,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
     @property
     def api(self) -> FakeApi:
-        """The app's own ``self.api``: a ``FakeApi`` that records its calls and answers from seeded state.
+        """The app's own ``self.api``: a ``FakeApi`` that records its calls and answers from the harness's states.
 
         To check a call ``on_shutdown`` makes, save this inside the block; the saved object stays readable after it.
         """
@@ -462,28 +459,28 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         return self.app.states
 
     async def set_state(self, entity_id: str, state: str, **attributes: Any) -> None:
-        """Seed an entity's state in the StateProxy.
+        """Seed one entity's state, without running any handler.
+
+        Both ``self.api`` and ``self.states`` read it as soon as this returns. To change a state and run the
+        handlers for it, call :meth:`simulate_state_change`.
 
         Seed what ``on_initialize`` reads before ``start_app()`` (see ``AppTestHarness(start_app=False)``).
 
-        The seeded state's ``last_changed`` and ``last_updated`` are the harness clock's
-        current time, in Home Assistant's UTC format.
-
-        Call ``set_state`` **before** ``simulate_state_change`` for the same entity.
-        Seeding writes the cache directly, so calling ``set_state`` afterward overwrites
-        the simulated state with the seeded value.
-
-        This is for pre-test setup only and does NOT fire bus events.
+        The seeded state's ``last_changed`` and ``last_updated`` are the harness clock's current time. To set those,
+        or an attribute called ``entity_id`` or ``state``, use :meth:`set_states`.
 
         Args:
             entity_id: The entity ID to seed (e.g., "light.kitchen").
             state: The state value (e.g., "on", "off", "25.5").
             **attributes: Entity attribute key/value pairs.
+
+        Raises:
+            ValueError: If the entity id isn't valid, or the state is None.
+            TimeoutError: If events sent earlier don't reach the state cache in time.
         """
         harness = self.require_harness()
         stamp = clock_stamp(harness.clock)
-        state_dict = cast("HassStateDict", make_state_dict(entity_id, state, dict(attributes), stamp, stamp))
-        await harness.seed_state(entity_id, state_dict)
+        await harness.seed_states([make_state_dict(entity_id, state, attributes, stamp, stamp)])
 
     def seed_helper(self, record: BaseModel) -> None:
         """Seed a stored helper config for tests that read helper CRUD.
@@ -504,27 +501,28 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self.require_harness()
         self.api.helper_store.seed(record)
 
-    async def set_states(self, states: dict[str, str | tuple[str, dict]]) -> None:
-        """Seed multiple entities at once.
+    async def set_states(self, states: "Iterable[HassStateDict]") -> None:
+        """Seed complete states for several entities at once, without running any handler.
 
-        Example::
+        Takes the state dicts Home Assistant sends, which ``make_state_dict`` and its siblings build::
 
-            await harness.set_states({
-                "light.kitchen": "on",
-                "sensor.temp": ("25.5", {"unit_of_measurement": "°C"}),
-            })
+            await harness.set_states([
+                make_state_dict("binary_sensor.door", "off", last_changed=an_hour_ago),
+                make_light_state_dict("light.kitchen", "on", brightness=200),
+            ])
+
+        Timestamps and context in a state are kept. Missing timestamps come from the harness clock, and a missing
+        context is generated. If any state is invalid, none is seeded.
 
         Args:
-            states: Dict mapping entity_id to state string or (state, attrs) tuple.
+            states: One state dict per entity.
+
+        Raises:
+            ValueError: If a state isn't a dict with a valid entity id, a state and attributes, or if two name the
+                same entity.
+            TimeoutError: If events sent earlier don't reach the state cache in time.
         """
-        # set_state checks too, but an empty dict never reaches it.
-        self.require_harness()
-        for entity_id, value in states.items():
-            if isinstance(value, tuple):
-                state, attrs = value
-                await self.set_state(entity_id, state, **attrs)
-            else:
-                await self.set_state(entity_id, value)
+        await self.require_harness().seed_states(states)
 
 
 class AppTestScope:

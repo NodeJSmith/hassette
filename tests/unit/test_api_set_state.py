@@ -9,7 +9,7 @@ stored in the cache.
 """
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
@@ -52,11 +52,10 @@ async def set_state_answering_get(api: Api, attributes: dict[str, Any], *, get: 
     return as_async_mock(api.rest_request).await_args_list
 
 
-def seed(api: Api, state: dict[str, Any]) -> "HassStateDict":
+def seed(api: Api, state: "HassStateDict") -> "HassStateDict":
     """Put ``state`` in the api's state cache, as an applied ``state_changed`` event would."""
-    entry = cast("HassStateDict", state)
-    api_state_proxy(api).states[entry["entity_id"]] = entry
-    return entry
+    api_state_proxy(api).states[state["entity_id"]] = state
+    return state
 
 
 def on_reply() -> AsyncMock:
@@ -134,7 +133,7 @@ async def test_failed_post_leaves_the_entity_unconfirmed() -> None:
     assert api_state_proxy(api).get_fresh_state("sensor.test") is None
 
 
-def serve_writes(replies: list[dict[str, Any]], *, get: dict[str, Any] | None = None) -> AsyncMock:
+def serve_writes(replies: "list[HassStateDict]", *, get: "HassStateDict | None" = None) -> AsyncMock:
     """A ``rest_request`` mock: each POST answers the next of ``replies``; a GET answers ``get`` (404 if None)."""
     queue = iter(replies)
 

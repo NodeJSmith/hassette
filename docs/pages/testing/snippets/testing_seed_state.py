@@ -15,7 +15,7 @@ async def test_seed_then_simulate():
         # --8<-- [start:seed]
         await harness.set_state("binary_sensor.hallway", "off")
         await harness.simulate_state_change(
-            "binary_sensor.hallway", old_value="off", new_value="on"
+            "binary_sensor.hallway", new_value="on"
         )
         # --8<-- [end:seed]
         harness.api.assert_called("turn_on", entity_id="light.hallway")

@@ -7,7 +7,7 @@
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
 from hassette.models.entities.light import LightEntity
-from hassette.testing import AppTestHarness
+from hassette.testing import AppTestHarness, make_state_dict
 
 
 class EntityActionConfig(AppConfig):
@@ -40,7 +40,7 @@ class SyncEntityApp(AppSync[EntityActionConfig]):
 
 async def test_entity_actions_recorded_from_async_app():
     async with AppTestHarness(AsyncEntityApp, config={"instance_name": "async_entity_app"}) as harness:
-        await harness.set_states({"light.kitchen": "off", "light.porch": "on"})
+        await harness.set_states([make_state_dict("light.kitchen", "off"), make_state_dict("light.porch", "on")])
 
         await harness.simulate_state_change("sensor.trigger", old_value="off", new_value="on")
 
@@ -54,7 +54,7 @@ async def test_entity_actions_recorded_from_async_app():
 
 async def test_entity_actions_recorded_from_sync_app():
     async with AppTestHarness(SyncEntityApp, config={"instance_name": "sync_entity_app"}) as harness:
-        await harness.set_states({"light.kitchen": "off", "light.porch": "on"})
+        await harness.set_states([make_state_dict("light.kitchen", "off"), make_state_dict("light.porch", "on")])
 
         await harness.simulate_state_change("sensor.trigger", old_value="off", new_value="on")
 

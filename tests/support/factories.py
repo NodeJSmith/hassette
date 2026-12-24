@@ -34,6 +34,7 @@ from hassette.scheduler.classes import Job
 from hassette.scheduler.scheduler import Scheduler
 from hassette.testing.config import DEFAULT_TEST_APP_KEY, DEFAULT_TEST_INSTANCE_NAME, TEST_SOURCE_LOCATION
 from hassette.testing.fake_api import FakeApi
+from hassette.testing.fake_states import FakeStates
 from hassette.types import JobCallable, SchedulerErrorHandlerType, TriggerProtocol
 from hassette.types.enums import DEFAULT_OVERLAP_MODE
 from hassette.types.types import SchedulerPredicate
@@ -43,6 +44,7 @@ from tests.support.task_buckets import make_closing_task_bucket
 
 if TYPE_CHECKING:
     from hassette import Hassette
+    from hassette.events import HassStateDict
 
 ResourceT = TypeVar("ResourceT", bound=Resource)
 
@@ -432,23 +434,26 @@ def make_mock_event() -> MagicMock:
     return MagicMock(spec=Event)
 
 
-def make_fake_api(states: dict[str, Any] | None = None) -> FakeApi:
+def make_fake_api(states: "Iterable[HassStateDict]" = ()) -> FakeApi:
     """Build a FakeApi wired to a mock Hassette and a mock StateProxy.
 
     The mock Hassette is unsealed and carries the real STATE_REGISTRY so
-    state conversion works as it would in production.
-    The mock StateProxy exposes ``states`` (seeded from the ``states`` argument,
-    or empty) and reports ``is_ready() -> True``.
+    state conversion works as it would in production. Its ``fake_states`` holds ``states``, and its
+    ``send_event`` is a mock that stores a state change as the harness root does, and dispatches nothing.
+    The mock StateProxy has an empty cache.
     """
     hassette = make_mock_hassette(sealed=False)
     hassette.state_registry = STATE_REGISTRY
 
     state_proxy = AsyncMock(spec=StateProxy)
-    configure_state_proxy_mock(state_proxy, states=states or {})
+    configure_state_proxy_mock(state_proxy, states={})
     # set_state then reads the entity through the FakeApi instead of merging from the cache.
     state_proxy.get_fresh_state.return_value = None
     hassette.state_proxy = state_proxy
 
+    hassette.fake_states = FakeStates()
+    hassette.fake_states.store(states)
+    hassette.send_event = AsyncMock(side_effect=hassette.fake_states.apply_event)
     return FakeApi(hassette)
 
 

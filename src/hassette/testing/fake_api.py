@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING, Any, cast
 from hassette.api import Api
 from hassette.api.helpers import DOMAIN_DISPATCH, ID_KEYS
 from hassette.api.writes import ApiWrite
-from hassette.exceptions import EntityNotFoundError, HttpRequestError
+from hassette.exceptions import HttpRequestError
 from hassette.resources.base import Resource
-from hassette.testing._factories import clock_stamp, make_state_dict
+from hassette.testing._factories import clock_stamp, make_full_state_change_event
 from hassette.testing.api_call import (
     ApiCall,
     Differences,
@@ -24,6 +24,7 @@ from hassette.testing.api_call import (
     validate_method,
 )
 from hassette.testing.fake_helpers import HelperStore
+from hassette.testing.fake_states import FakeStates, StateChange
 from hassette.utils.request_utils import json_dump, unwrap_secrets
 
 if TYPE_CHECKING:
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.api.writes import WireRequest, WsRequest
     from hassette.core.api_write_recorder import ApiWriteHandle
-    from hassette.events import HassStateDict
     from hassette.exceptions import CommandRejectedError
 
 
@@ -70,15 +70,18 @@ def require_json_encodable(message: dict[str, Any]) -> None:
 
 
 class FakeApi(Api):
-    """An ``Api`` that answers from seeded state instead of Home Assistant, and records what the app asked for.
+    """An ``Api`` that answers from the harness's states instead of Home Assistant, and records what the app asked for.
 
     Every method but ``get_notify_services`` is production's own. Only the last step is replaced: ``send_write`` records
     the write before sending it, and the transports (``ws_send_and_wait``, ``ws_send_json``, ``rest_request``) answer
     it. A request they have no answer for raises ``NotImplementedError``.
 
-    Reads see the states and helpers the test seeded. ``set_state`` is recorded and returns the merged state, but
-    doesn't change what later reads return. ``delete_entity`` does remove the entity. A service call that asks for a
-    response gets an empty one; mock ``call_service`` to return data.
+    Reads see the states and helpers the test seeded. ``set_state`` and ``delete_entity`` change what later reads
+    return and send the ``state_changed`` event Home Assistant would, so the app's handlers for it run; a write that
+    changes nothing sends none. A service call changes no state. One that asks for a response gets an empty one; mock
+    ``call_service`` to return data.
+
+    Needs a harness root, which holds the states: ``AppTestHarness`` builds one for its app.
 
     A method replaced with a mock records nothing, and neither do the methods that call it: with ``call_service``
     mocked, assert the app's ``turn_on`` calls on that mock.
@@ -86,7 +89,8 @@ class FakeApi(Api):
     Example::
 
         async with AppTestHarness(MotionLights, config={"instance_name": "motion_lights"}) as harness:
-            await harness.simulate_state_change("sensor.test", old_value="off", new_value="on")
+            await harness.set_state("binary_sensor.motion", "off")
+            await harness.simulate_state_change("binary_sensor.motion", new_value="on")
             harness.api.assert_called("turn_on", entity_id="light.kitchen")
     """
 
@@ -98,11 +102,23 @@ class FakeApi(Api):
     """The stored helper definitions ``helpers`` reads and writes. Seed it with ``AppTestHarness.seed_helper()``."""
 
     def __init__(self, hassette: "Hassette", *, parent: Resource | None = None) -> None:
+        """Build the fake on a harness root.
+
+        Raises:
+            TypeError: If ``hassette`` isn't a harness root, so there are no states to answer from.
+        """
+        states = getattr(hassette, "fake_states", None)
+        if not isinstance(states, FakeStates):
+            raise TypeError(
+                "FakeApi answers from a test harness's states, so it needs the harness's root. "
+                "Use AppTestHarness, or pass HassetteHarness.hassette."
+            )
         super().__init__(hassette, parent=parent)
+        self._states = states
         self.reset()
 
     def reset(self) -> None:
-        """Clear the recorded calls, the seeded notifiers and the stored helpers.
+        """Clear the recorded calls, the seeded notifiers and the stored helpers. Entity states stay.
 
         Each is replaced rather than emptied, so a list saved from ``calls`` earlier keeps its contents.
         """
@@ -132,7 +148,7 @@ class FakeApi(Api):
         require_json_encodable(data)
         message_type = str(data.pop("type", None))
         if message_type == "get_states":
-            return copy.deepcopy(list(self.hassette.state_proxy.states.values()))
+            return self._states.all()
         if message_type == "call_service":
             return {"context": {"id": None, "parent_id": None, "user_id": None}, "response": {}}
         if message_type == "fire_event":
@@ -172,42 +188,40 @@ class FakeApi(Api):
         """Answer a request for one entity's state, or raise ``NotImplementedError``.
 
         Raises:
-            EntityNotFoundError: If a GET or DELETE names an entity that isn't seeded.
+            EntityNotFoundError: If a GET or DELETE names an entity that doesn't exist.
             HttpRequestError: If a POST has no state, which Home Assistant rejects.
         """
-        response = self._answer_state_request(method.upper(), url, data or {})
+        response = await self._answer_state_request(method.upper(), url, data or {})
         return cast("aiohttp.ClientResponse", response)
 
-    def _answer_state_request(self, method: str, url: str, body: dict[str, Any]) -> FakeResponse:
+    async def _answer_state_request(self, method: str, url: str, body: dict[str, Any]) -> FakeResponse:
         collection, _, entity_id = url.strip("/").partition("/")
         if collection != "states" or not entity_id or method not in ("GET", "POST", "DELETE"):
             raise unanswered(f"{method} {url}")
-        states = self.hassette.state_proxy.states
-        current = states.get(entity_id)
-        if method == "POST":
-            if body.get("state") is None:
-                raise HttpRequestError(HTTPStatus.BAD_REQUEST, "No state specified.", method=method, url=url)
-            return FakeResponse(HTTPStatus.OK, self._written_state(entity_id, body, current))
-        if current is None:
-            raise EntityNotFoundError(
-                f"Entity {entity_id!r} not found. Seed it with AppTestHarness.set_state() if the app should find it."
-            )
         if method == "GET":
-            return FakeResponse(HTTPStatus.OK, copy.deepcopy(current))
-        del states[entity_id]
-        return FakeResponse(HTTPStatus.NO_CONTENT)
-
-    def _written_state(self, entity_id: str, body: dict[str, Any], current: "HassStateDict | None") -> dict[str, Any]:
-        """Home Assistant's reply to a state write: the entity's whole new state. It isn't stored."""
-        # Encoded as the real transport encodes it, so the reply holds only what JSON carries.
+            return FakeResponse(HTTPStatus.OK, self._states.require(entity_id))
+        if method == "DELETE":
+            await self._send_change(entity_id, self._states.change_for_delete(entity_id))
+            return FakeResponse(HTTPStatus.NO_CONTENT)
+        if body.get("state") is None:
+            raise HttpRequestError(HTTPStatus.BAD_REQUEST, "No state specified.", method=method, url=url)
+        # Encoded as the real transport encodes it, so what is stored holds only what JSON carries.
         sent = json.loads(json_dump(unwrap_secrets(body)))
-        state = str(sent["state"])
-        now = clock_stamp(self.hassette.clock)
-        last_changed = now
-        if current is not None and current.get("state") == state:
-            # As in Home Assistant, a write that leaves the state value alone keeps last_changed.
-            last_changed = current.get("last_changed")
-        return make_state_dict(entity_id, state, sent.get("attributes"), last_changed, now)
+        stamp = clock_stamp(self.hassette.clock)
+        change = self._states.change_for_write(entity_id, str(sent["state"]), sent.get("attributes") or {}, stamp)
+        if change is None:
+            return FakeResponse(HTTPStatus.OK, self._states.get(entity_id))
+        # A copy: the event's own dict goes to the state cache and every handler.
+        reply = copy.deepcopy(change.new_state)
+        await self._send_change(entity_id, change)
+        return FakeResponse(HTTPStatus.OK, reply)
+
+    async def _send_change(self, entity_id: str, change: StateChange) -> None:
+        """Carry out an app's write by sending its ``state_changed`` event; the root stores the change as it does."""
+        event = make_full_state_change_event(
+            entity_id, change.old_state, change.new_state, time_fired=clock_stamp(self.hassette.clock)
+        )
+        await self.hassette.send_event(event)
 
     async def get_notify_services(self) -> list[str]:
         """Return the notifier names seeded on ``notify_services`` (none by default)."""

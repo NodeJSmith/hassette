@@ -23,7 +23,7 @@ USES: dict[str, Callable[[AppTestHarness], object]] = {
     "integration_entities": lambda h: h.integration_entities,
     "start_app": lambda h: h.start_app(),
     "set_state": lambda h: h.set_state("light.hall", "on"),
-    "set_states": lambda h: h.set_states({}),
+    "set_states": lambda h: h.set_states([]),
     "seed_helper": lambda h: h.seed_helper(CounterRecord(id="visits", name="Visits")),
     "advance_time": lambda h: h.advance_time(seconds=1),
     "set_time": lambda h: h.set_time(Instant.from_utc(2100, 1, 1)),

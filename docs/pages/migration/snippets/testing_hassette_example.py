@@ -31,7 +31,7 @@ async def test_motion_turns_on_light():
         await harness.set_state("light.kitchen", "off", brightness=0)
 
         await harness.simulate_state_change(
-            "binary_sensor.motion", old_value="off", new_value="on"
+            "binary_sensor.motion", new_value="on"
         )
 
         harness.api.assert_called("turn_on", entity_id="light.kitchen")

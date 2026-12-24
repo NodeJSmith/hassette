@@ -8,14 +8,14 @@ Covers gaps in the test matrix:
 """
 
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.bus.error_context import BusErrorContext
-from hassette.events import HassStateDict, RawStateChangeEvent
+from hassette.events import RawStateChangeEvent
 from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent, HassetteSimpleEvent
 from hassette.testing import AppTestHarness, HassetteHarness, make_state_dict, wait_for
 from tests.support.helpers import settle
@@ -203,7 +203,7 @@ async def test_immediate_app_level_error_handler(bus_harness: tuple[HassetteHarn
     """Immediate fire handler raises → app-level on_error receives the error context."""
     harness, hassette, bus = bus_harness
 
-    await harness.seed_state("light.kitchen", cast("HassStateDict", make_state_dict("light.kitchen", "on")))
+    await harness.seed_state("light.kitchen", make_state_dict("light.kitchen", "on"))
 
     errors = ErrorCollector()
 
@@ -229,7 +229,7 @@ async def test_immediate_per_listener_error_handler_wins(
     """Immediate fire + per-listener on_error takes precedence over app-level handler."""
     harness, hassette, bus = bus_harness
 
-    await harness.seed_state("switch.outlet", cast("HassStateDict", make_state_dict("switch.outlet", "on")))
+    await harness.seed_state("switch.outlet", make_state_dict("switch.outlet", "on"))
 
     app_level, per_listener = make_error_collector_pair()
 
@@ -259,7 +259,7 @@ async def test_immediate_once_error_handler_and_removal(
     """Immediate + once=True + on_error: handler raises, error handler fires, listener consumed."""
     harness, hassette, bus = bus_harness
 
-    await harness.seed_state("switch.outlet", cast("HassStateDict", make_state_dict("switch.outlet", "on")))
+    await harness.seed_state("switch.outlet", make_state_dict("switch.outlet", "on"))
 
     errors = ErrorCollector()
     call_count = 0
@@ -296,7 +296,7 @@ async def test_immediate_error_handler_receives_synthetic_event(
     """Error context from an immediate fire carries the synthetic event (old_state=None)."""
     harness, hassette, bus = bus_harness
 
-    await harness.seed_state("sensor.temp", cast("HassStateDict", make_state_dict("sensor.temp", "25.5")))
+    await harness.seed_state("sensor.temp", make_state_dict("sensor.temp", "25.5"))
 
     errors = ErrorCollector()
 
@@ -331,7 +331,7 @@ async def test_immediate_duration_elapsed_exceeds_error_handler(
     past = hassette.clock.now().subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
     await harness.seed_state(
         "switch.boiler",
-        cast("HassStateDict", make_state_dict("switch.boiler", "on", last_changed=past.format_iso())),
+        make_state_dict("switch.boiler", "on", last_changed=past.format_iso()),
     )
 
     errors = ErrorCollector()
@@ -365,7 +365,7 @@ async def test_immediate_duration_remaining_timer_error_handler(
     past = hassette.clock.now().subtract(seconds=ELAPSED_REMAINING_OFFSET_SECONDS)
     await harness.seed_state(
         "switch.fan",
-        cast("HassStateDict", make_state_dict("switch.fan", "on", last_changed=past.format_iso())),
+        make_state_dict("switch.fan", "on", last_changed=past.format_iso()),
     )
 
     errors = ErrorCollector()
@@ -402,7 +402,7 @@ async def test_immediate_duration_per_listener_error_handler(
     past = hassette.clock.now().subtract(seconds=ELAPSED_EXCEEDS_OFFSET_SECONDS)
     await harness.seed_state(
         "switch.heater",
-        cast("HassStateDict", make_state_dict("switch.heater", "on", last_changed=past.format_iso())),
+        make_state_dict("switch.heater", "on", last_changed=past.format_iso()),
     )
 
     app_level, per_listener = make_error_collector_pair()

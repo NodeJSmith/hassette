@@ -34,8 +34,9 @@ async def test_unconfirmed_increment_is_not_retried():
             "call_service",
             AsyncMock(side_effect=timeout),
         ) as call_service:
+            await harness.set_state("binary_sensor.doorbell", "off")
             await harness.simulate_state_change(
-                "binary_sensor.doorbell", old_value="off", new_value="on"
+                "binary_sensor.doorbell", new_value="on"
             )
 
         call_service.assert_awaited_once()

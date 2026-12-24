@@ -121,7 +121,7 @@ class TestConversionFailureLegibility:
         `AttributeError` from `"garbage".get(...)`.
         """
         state_dict = make_sensor_state_dict(entity_id="sensor.zone_a_temperature", state="23.5")
-        state_dict["attributes"] = "not-a-mapping"
+        state_dict["attributes"] = "not-a-mapping"  # pyright: ignore[reportGeneralTypeIssues]
 
         with pytest.raises(UnableToConvertAnnotatedStateError) as exc_info:
             convert_state_dict_to_model(state_dict, NumericSensorState)

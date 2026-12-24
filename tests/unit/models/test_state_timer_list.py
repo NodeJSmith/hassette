@@ -4,21 +4,16 @@ HA reports the number of active timers as the state. The timers themselves aren'
 the ``get_timers`` service, so the only domain attribute is ``supported_features``.
 """
 
-from typing import TYPE_CHECKING, cast
-
 from hassette.conversion import STATE_REGISTRY
 from hassette.models.states import TimerListEntityFeature, TimerListState
 from hassette.testing import make_state_dict
-
-if TYPE_CHECKING:
-    from hassette.events import HassStateDict
 
 ALL_FEATURES = TimerListEntityFeature(sum(TimerListEntityFeature))
 
 
 def convert_timer_list(state: str, features: TimerListEntityFeature) -> TimerListState:
     raw = make_state_dict("timer_list.kitchen_satellite", state, attributes={"supported_features": int(features)})
-    converted = STATE_REGISTRY.try_convert_state(cast("HassStateDict", raw))
+    converted = STATE_REGISTRY.try_convert_state(raw)
     assert type(converted) is TimerListState
     return converted
 

@@ -15,8 +15,9 @@ async def test_light_turns_on_when_motion_detected():
     ) as harness:
         # --8<-- [end:harness_setup]
         # --8<-- [start:simulate]
+        await harness.set_state("binary_sensor.hallway", "off")
         await harness.simulate_state_change(
-            "binary_sensor.hallway", old_value="off", new_value="on"
+            "binary_sensor.hallway", new_value="on"
         )
         # --8<-- [end:simulate]
         # --8<-- [start:assert_called]

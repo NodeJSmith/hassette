@@ -38,7 +38,7 @@ def make_config_resolver(value: float | None = 30.0) -> Callable[[], float | Non
 
 
 def make_state_reader(
-    state: dict[str, Any] | None = None,
+    state: "HassStateDict | None" = None,
 ) -> Callable[[str], HassStateDict | None]:
     """Create a state_reader callable returning a fixed state dict."""
     return MagicMock(return_value=state)
@@ -50,7 +50,7 @@ def make_remove_listener() -> MagicMock:
 
 
 def make_manager(
-    state: dict[str, Any] | None = None,
+    state: "HassStateDict | None" = None,
     remove_listener: Callable[[Listener], None] | None = None,
     executor: Any = None,
     router: Router | None = None,
@@ -183,7 +183,12 @@ def hold_matches_with_predicate(
     return result, event
 
 
-def compute_elapsed_for(state: dict[str, Any], *, duration: float = 60.0) -> float:
+def light_on_with(**fields: object) -> HassStateDict:
+    """A partial state dict, as malformed input: only the entity id, the state "on" and ``fields``."""
+    return cast("HassStateDict", {"entity_id": "light.kitchen", "state": "on", **fields})
+
+
+def compute_elapsed_for(state: "HassStateDict", *, duration: float = 60.0) -> float:
     """Build the standard light.kitchen EntityWatch and call compute_elapsed.
 
     Collapses the ``watch = EntityWatch(...)`` + ``compute_elapsed(state, watch)`` pair shared by
@@ -191,7 +196,7 @@ def compute_elapsed_for(state: dict[str, Any], *, duration: float = 60.0) -> flo
     only the `state` dict (built to control ``last_changed`` precisely) varies per test.
     """
     watch = EntityWatch(entity_id="light.kitchen", duration=duration)
-    return compute_elapsed(cast("HassStateDict", state), watch)
+    return compute_elapsed(state, watch)
 
 
 class TestConstruction:
@@ -470,26 +475,18 @@ class TestComputeElapsed:
         """compute_elapsed returns 0.0 for attribute listeners."""
         state = make_state_dict("light.kitchen", "on")
         watch = EntityWatch(entity_id="light.kitchen", duration=60.0, attribute="brightness")
-        result = compute_elapsed(cast("HassStateDict", state), watch)
+        result = compute_elapsed(state, watch)
         assert result == 0.0
 
     def test_missing_last_changed_returns_zero(self) -> None:
         """compute_elapsed returns 0.0 when last_changed is missing from state dict."""
-        state: dict[str, Any] = {
-            "entity_id": "light.kitchen",
-            "state": "on",
-            # no last_changed key
-        }
+        state = light_on_with()  # no last_changed key
         result = compute_elapsed_for(state)
         assert result == 0.0
 
     def test_non_string_last_changed_returns_zero(self) -> None:
         """compute_elapsed returns 0.0 when last_changed is not a string."""
-        state: dict[str, Any] = {
-            "entity_id": "light.kitchen",
-            "state": "on",
-            "last_changed": 12345,  # not a string
-        }
+        state = light_on_with(last_changed=12345)  # not a string
         result = compute_elapsed_for(state)
         assert result == 0.0
 
@@ -497,18 +494,14 @@ class TestComputeElapsed:
         """compute_elapsed returns 0.0 when entity_watch.duration is None."""
         state = make_state_dict("light.kitchen", "on")
         watch = EntityWatch(entity_id="light.kitchen", duration=None)
-        result = compute_elapsed(cast("HassStateDict", state), watch)
+        result = compute_elapsed(state, watch)
         assert result == 0.0
 
     def test_elapsed_clamped_to_duration(self) -> None:
         """compute_elapsed clamps result to [0.0, duration]."""
         # Use a last_changed far in the past (1 hour ago) with duration=60s
         old_time = Clock().now().subtract(hours=1)
-        state: dict[str, Any] = {
-            "entity_id": "light.kitchen",
-            "state": "on",
-            "last_changed": old_time.format_iso(),
-        }
+        state = light_on_with(last_changed=old_time.format_iso())
         result = compute_elapsed_for(state)
         # Should be clamped to the duration value (60.0)
         assert result == 60.0
@@ -517,11 +510,7 @@ class TestComputeElapsed:
         """compute_elapsed returns a positive value for a recent state change."""
         # last_changed 5 seconds ago
         recent_time = Clock().now().subtract(seconds=5)
-        state: dict[str, Any] = {
-            "entity_id": "light.kitchen",
-            "state": "on",
-            "last_changed": recent_time.format_iso(),
-        }
+        state = light_on_with(last_changed=recent_time.format_iso())
         result = compute_elapsed_for(state)
         # Should be approximately 5 seconds (within 1s tolerance for test timing)
         assert 4.0 <= result <= 10.0
@@ -554,7 +543,7 @@ class TestStripOldState:
 class TestRecheckNearMisses:
     """A failed fire-time recheck is a ``hold_recheck_failed`` or ``hold_entity_missing`` near-miss (spec 151)."""
 
-    def arm(self, state: dict[str, Any] | None, hold_predicate: Any) -> tuple[MagicMock, Any, MagicMock]:
+    def arm(self, state: "HassStateDict | None", hold_predicate: Any) -> tuple[MagicMock, Any, MagicMock]:
         """Arm a light.kitchen hold whose recheck runs ``hold_predicate``; return (mock_timer, start event, report)."""
         manager = make_manager(state=state)
         listener, mock_timer, _bucket = make_listener_with_mock_timer(hold_predicate=hold_predicate)

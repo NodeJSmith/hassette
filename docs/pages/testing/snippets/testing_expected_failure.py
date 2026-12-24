@@ -14,8 +14,9 @@ async def test_bad_state_fails_once():
                 "light_entity": "light.kitchen",
             },
         ) as harness:
+            await harness.set_state("binary_sensor.motion", "off")
             await harness.simulate_state_change(
-                "binary_sensor.motion", old_value="off", new_value="on"
+                "binary_sensor.motion", new_value="on"
             )
 
     # Exactly the one failure the test expected, nothing else.

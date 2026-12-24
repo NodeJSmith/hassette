@@ -16,7 +16,7 @@ def make_value_read_api() -> FakeApi:
         attributes={"unit_of_measurement": "°C", "forecast": {"high": {"value": 30}}},
     )
     unavailable = make_state_dict(entity_id="light.porch", state="unavailable", attributes={})
-    return make_fake_api(states={"sensor.temp": sensor, "light.porch": unavailable})
+    return make_fake_api(states=[sensor, unavailable])
 
 
 async def test_get_state_value_returns_raw_state_string():

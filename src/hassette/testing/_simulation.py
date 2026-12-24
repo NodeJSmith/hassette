@@ -5,6 +5,7 @@ The ``AppTestHarness`` mixin providing all ``simulate_*`` methods and the
 """
 
 import asyncio
+import copy
 import math
 import typing
 from collections.abc import Mapping
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from hassette_wire import ResourceStatus
 
+from hassette.const import NOT_PROVIDED
 from hassette.events import (
     AnyEvent,
     CallServiceEvent,
@@ -31,10 +33,11 @@ from hassette.testing._factories import (
     create_hassette_message_event,
     create_homeassistant_started_event,
     create_service_registered_event,
-    create_state_change_event,
+    make_full_state_change_event,
 )
-from hassette.testing._harness_support import wait_tasks
+from hassette.testing._harness_support import describe_handler_work, pending_app_tasks, wait_handlers_idle, wait_tasks
 from hassette.testing.exceptions import DrainTimeout
+from hassette.testing.fake_states import is_same_state, is_same_value, next_state, previous_state
 from hassette.types import Topic
 from hassette.types.enums import ResourceRole
 
@@ -79,44 +82,6 @@ UNUSABLE_PHASE_MESSAGES = {
     ),
 }
 """What to do about a harness in a phase that refuses the operation; ``STARTED`` passes every ``require_*`` check."""
-
-
-def pending_app_tasks(harness: "HassetteHarness", app: "App") -> "list[asyncio.Task[Any]]":
-    """The app's pending tasks: those in ``app.task_bucket``, and the running work in its ``Bus``'s bucket."""
-    return [*app.task_bucket.pending_tasks(), *harness.bus_service.running_work(app.bus)]
-
-
-async def wait_handlers_idle(harness: "HassetteHarness", deadline: float) -> bool:
-    """Wait until every sent event's handlers, and the error handlers of failed callbacks, have finished.
-
-    Returns:
-        False if any is still running at ``deadline``. When it returns True, nothing has yielded since the check.
-    """
-    bus_service = harness.bus_service
-    while True:
-        remaining = deadline - asyncio.get_running_loop().time()
-        if remaining <= 0:
-            return False
-        try:
-            await bus_service.await_dispatch_idle(timeout=remaining)
-        except TimeoutError:
-            return False
-        if not await wait_tasks(harness.mock_executor.pending_error_handlers(), deadline):
-            return False
-        # Re-checked together: an error handler can send an event whose handler fails in turn.
-        if bus_service.is_dispatch_idle and not harness.mock_executor.pending_error_handlers():
-            return True
-
-
-def describe_handler_work(harness: "HassetteHarness") -> str:
-    """Describe what ``wait_handlers_idle`` is waiting on, for timeout messages."""
-    bus_service = harness.bus_service
-    error_handler_names = [t.get_name() for t in harness.mock_executor.pending_error_handlers()]
-    return (
-        f"events in transit: {bus_service.dispatch_inbound_count}, "
-        f"handler tasks running: {bus_service.dispatch_pending_count}, "
-        f"error handlers running: {error_handler_names}"
-    )
 
 
 class SimulationMixin:
@@ -176,7 +141,7 @@ class SimulationMixin:
         Escape hatch for event shapes the ``simulate_*`` helpers do not build, such
         as a ``HassetteAppStateEvent`` for an app other than the one under test.
         Prefer a dedicated ``simulate_*`` helper when one covers the event: it
-        fills in harness context (seeded attributes, the app's own key) for you.
+        fills in harness context (the entity's old state, the app's own key) for you.
 
         Args:
             event: The event to dispatch. Listeners match it on topic and payload,
@@ -208,62 +173,61 @@ class SimulationMixin:
         self,
         entity_id: str,
         *,
-        old_value: Any,
+        old_value: Any = NOT_PROVIDED,
         new_value: Any,
-        old_attrs: dict | None = None,
-        new_attrs: dict | None = None,
+        old_attrs: dict[str, Any] | None = None,
+        new_attrs: dict[str, Any] | None = None,
         timeout: float = DEFAULT_SIMULATE_TIMEOUT,
     ) -> RawStateChangeEvent:
-        """Create a state change event and send it through the bus.
+        """Change an entity's state as Home Assistant would, and wait for the handlers it triggers.
 
-        Waits for all triggered handlers to complete, with a configurable timeout.
+        The old state is the one the entity has: what the test seeded, or what the last change left. Seed it with
+        :meth:`set_state`, then give only the new value::
 
-        The new state is stamped with the harness clock's time, so repeated changes to one entity need no
-        ``advance_time`` between them.
+            await harness.set_state("binary_sensor.door", "off")
+            await harness.simulate_state_change("binary_sensor.door", new_value="on")
 
-        When ``old_attrs`` or ``new_attrs`` is not provided, attributes are
-        automatically merged from the StateProxy (populated by :meth:`set_state`).
-        This means ``set_state`` + ``simulate_state_change`` compose naturally —
-        seeded attributes appear in the event without needing to pass them again.
+        Afterwards both ``self.api`` and ``self.states`` read the new state. It is stamped with the harness clock's
+        time, except that ``last_changed`` stays as it was when the state value doesn't change.
 
         Args:
             entity_id: The entity ID that changed.
-            old_value: Previous state value.
-            new_value: New state value.
-            old_attrs: Previous attributes dict. If ``None``, uses attributes
-                from the StateProxy (seeded via :meth:`set_state`).
-            new_attrs: New attributes dict. If ``None``, uses attributes
-                from the StateProxy (seeded via :meth:`set_state`).
+            old_value: Previous state value, to override the one the entity has. ``None`` means the entity didn't
+                exist. When this or ``old_attrs`` is given the event is always sent, even if nothing changes.
+            new_value: New state value. ``None`` removes the entity.
+            old_attrs: Previous attributes, to override the ones the entity has. Unused when ``old_value`` is None.
+            new_attrs: All of the new state's attributes. If omitted, the entity keeps the ones it has. Unused when
+                ``new_value`` is None.
             timeout: Maximum seconds to wait for handlers to complete.
 
         Returns:
             The dispatched ``RawStateChangeEvent``, returned after handlers have drained.
 
         Raises:
+            ValueError: If ``old_value`` is omitted and the entity doesn't exist, or if ``old_value`` and
+                ``old_attrs`` are omitted and nothing would change.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         self._validate_timeout(timeout)
         self.require_started_app()
         harness = self.require_harness()
 
-        stored = harness.state_proxy.states.get(entity_id)
-
-        # Merge seeded attributes from StateProxy when not explicitly provided.
-        if old_attrs is None or new_attrs is None:
-            existing_attrs: dict[str, Any] = dict(stored.get("attributes", {})) if stored is not None else {}
-            if old_attrs is None:
-                old_attrs = existing_attrs
+        stored = harness.hassette.fake_states.get(entity_id)
+        stamp = clock_stamp(harness.clock)
+        # Copied, because the event's dicts go on to the state cache and the handlers.
+        old_state = previous_state(entity_id, stored, old_value, copy.deepcopy(old_attrs), stamp)
+        new_state = None
+        if new_value is not None:
             if new_attrs is None:
-                new_attrs = dict(existing_attrs)
+                new_attrs = {} if stored is None else stored["attributes"]
+            new_state = next_state(entity_id, old_state, str(new_value), copy.deepcopy(new_attrs), stamp)
 
-        event = create_state_change_event(
-            entity_id=entity_id,
-            old_value=old_value,
-            new_value=new_value,
-            old_attrs=old_attrs,
-            new_attrs=new_attrs,
-            timestamp=clock_stamp(harness.clock),
-        )
+        if old_value is NOT_PROVIDED and old_attrs is None and is_same_state(old_state, new_state):
+            raise ValueError(
+                f"{entity_id!r} is already {str(new_value)!r} with these attributes, so Home Assistant would send "
+                "nothing and no handler would run. Seed the state it had before the change, or pass old_value."
+            )
+        event = make_full_state_change_event(entity_id, old_state, new_state, time_fired=stamp)
         return await self.simulate_event(event, timeout=timeout)
 
     async def simulate_attribute_change(
@@ -271,58 +235,72 @@ class SimulationMixin:
         entity_id: str,
         attribute: str,
         *,
-        old_value: Any,
+        old_value: Any = NOT_PROVIDED,
         new_value: Any,
         state: str | None = None,
         timeout: float = DEFAULT_SIMULATE_TIMEOUT,
     ) -> RawStateChangeEvent:
-        """Create an attribute change event and send it through the bus.
+        """Change one attribute of an entity as Home Assistant would, and wait for the handlers it triggers.
 
-        Delegates to :meth:`simulate_state_change` with the same old/new state
-        value, so ``on_state_change`` handlers for the same entity only fire if
-        their ``changed`` predicate matches an unchanged-state event (e.g.,
-        handlers registered with ``changed=False``).
-
-        State value resolution order: explicit ``state`` arg, cached proxy value,
-        ``"unknown"`` fallback. Call :meth:`set_state` first to avoid the fallback.
+        The state value stays the same, so an ``on_state_change`` handler for the entity runs only if it was
+        registered with ``changed=False``. The old attribute value is the one the entity has, so seed it with
+        :meth:`set_state` first.
 
         Args:
             entity_id: The entity ID whose attribute changed.
             attribute: The attribute name.
-            old_value: Previous attribute value.
+            old_value: Previous attribute value, to override the one the entity has. Pass ``None`` for an attribute
+                the entity doesn't have yet; if it has the attribute, the old value is then ``None``.
+                When given, the event is always sent, even if nothing changes.
             new_value: New attribute value.
-            state: Explicit state value; if omitted, uses cached value or ``"unknown"``.
+            state: The state value before and after the change, to override the one the entity has.
             timeout: Maximum seconds to wait for handlers to complete.
 
         Returns:
             The dispatched ``RawStateChangeEvent``, returned after handlers have drained.
 
         Raises:
+            ValueError: If the entity doesn't exist and ``old_value`` or ``state`` is omitted, or if ``old_value``
+                is omitted and the entity doesn't have the attribute or already has the new value.
             DrainTimeout: If drain does not reach quiescence within ``timeout``.
         """
         self._validate_timeout(timeout)
         self.require_started_app()
         harness = self.require_harness()
 
-        # Read both state value and existing attributes from the proxy.
-        # Lock-free read is safe: dict.get() is atomic in CPython, consistent
-        # with StateProxy.get_state()'s documented lock-free read pattern.
-        existing_attrs: dict[str, Any] = {}
-        proxy_state: str = "unknown"
-
-        raw = harness.state_proxy.states.get(entity_id)
-        if raw is not None:
-            proxy_state = raw["state"]
-            existing_attrs = dict(raw.get("attributes", {}))
-
-        current_state = state if state is not None else proxy_state
+        stored = harness.hassette.fake_states.get(entity_id)
+        if stored is None and (old_value is NOT_PROVIDED or state is None):
+            raise ValueError(
+                f"{entity_id!r} doesn't exist, so its {attribute!r} can't change. Seed the entity with "
+                f"set_state({entity_id!r}, ..., {attribute}=...), or pass both old_value and state."
+            )
+        if state is None and stored is not None:
+            state = stored["state"]
+        attributes: dict[str, Any] = {} if stored is None else stored["attributes"]
+        if old_value is NOT_PROVIDED:
+            if attribute not in attributes:
+                raise ValueError(
+                    f"{entity_id!r} has no attribute {attribute!r}; it has {sorted(attributes)}. "
+                    "Seed the attribute with set_state(), or pass old_value=None if the change adds it."
+                )
+            if is_same_value(attributes[attribute], new_value):
+                raise ValueError(
+                    f"The {attribute!r} of {entity_id!r} is already {new_value!r}, so Home Assistant would send "
+                    "nothing and no handler would run. Seed the value it had before the change, or pass old_value."
+                )
+            old_attrs = attributes
+        elif old_value is None and attribute not in attributes:
+            # A new attribute is absent from the old state. One the entity holds as None stays there.
+            old_attrs = attributes
+        else:
+            old_attrs = {**attributes, attribute: old_value}
 
         return await self.simulate_state_change(
             entity_id,
-            old_value=current_state,
-            new_value=current_state,
-            old_attrs={**existing_attrs, attribute: old_value},
-            new_attrs={**existing_attrs, attribute: new_value},
+            old_value=state,
+            new_value=state,
+            old_attrs=old_attrs,
+            new_attrs={**attributes, attribute: new_value},
             timeout=timeout,
         )
 

@@ -7,8 +7,9 @@ async def test_sync_call_is_recorded():
     async with AppTestHarness(
         SyncApp, config={"instance_name": "sync_app"}
     ) as harness:
+        await harness.set_state("binary_sensor.motion", "off")
         await harness.simulate_state_change(
-            "binary_sensor.motion", old_value="off", new_value="on"
+            "binary_sensor.motion", new_value="on"
         )
 
         # Your app calls: self.api.sync.turn_on("light.kitchen", domain="light")

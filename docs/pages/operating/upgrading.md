@@ -114,6 +114,29 @@ A `notify` record has the notifier under `service` instead of `notifier`. Servic
 - With `call_service` mocked, `turn_on`, `turn_off`, `toggle` and `notify` go to the mock and are no longer recorded, so `assert_not_called("turn_on")` always passes. Assert on the mock instead.
 - A mock on the async method, `harness.api.get_history = AsyncMock(...)`, also answers a sync app's `self.api.sync.get_history()`. An existing mock on `harness.api.sync` still works.
 
+## State Changes in Tests Follow Home Assistant
+
+This applies to tests that use `AppTestHarness`, when upgrading from 0.70 or earlier. App code doesn't change.
+
+**Tests that need a change:**
+
+- `set_states()` takes a list of state dicts instead of a mapping. Replace `set_states({"light.kitchen": "on"})` with `set_states([make_state_dict("light.kitchen", "on")])`, and pass attributes as the third argument of `make_state_dict`.
+- `simulate_attribute_change()` with `old_value=` on an entity that isn't seeded now raises `ValueError` unless you also pass `state=`. It used to make up the state `"unknown"`. Seed the entity with `set_state()`.
+- `set_state()` raises `ValueError` for an invalid entity ID or a state of `None`.
+- `seed_state(entity_id, state_dict)` on a `HassetteHarness` raises `ValueError` if the dict names another entity, has an invalid entity ID, or has no `state` or `attributes`. From an `AppTestHarness`, call `set_states([state_dict])` instead of `require_harness().seed_state(...)`.
+- A `FakeApi` you build yourself needs a harness's root: `FakeApi(harness.hassette)`, where `harness` is a started `HassetteHarness`. Any other argument raises `TypeError`.
+
+**Tests that may see different results:**
+
+- An app's `self.api.set_state()` and `self.api.delete_entity()` now change what `self.api` and `self.states` read, and run the app's handlers for that entity. A test that calls `simulate_state_change()` to stand in for the app's own write now runs those handlers twice, so delete that call. After calling an app method directly, call `await harness.drain()` before asserting on what the handlers did.
+- `last_changed` stays as it was when a simulated change keeps the state value. It used to move to the current time.
+- The old state of a simulated change has the `last_changed` and `last_updated` the entity really had, unless the test gives it a different state value. Both used to be the current time.
+- `simulate_attribute_change(..., old_value=None)` leaves an attribute the entity doesn't have out of the old state, as Home Assistant does. It used to be there with the value `None`.
+
+**What you can delete:** `old_value` is now optional in `simulate_state_change()` and `simulate_attribute_change()` when the entity is seeded with the state from before the change. A test that seeds the *new* state and passes a made-up `old_value` still works. [State Changes](../testing/harness.md#state-changes) covers the rules.
+
+State dict factories such as `make_state_dict` are now typed as `HassStateDict`, so `cast("HassStateDict", ...)` around them can go. A type checker now rejects these dicts where your test code declares `dict[str, Any]`. Declare `HassStateDict` (from `hassette.events`) there instead. It may also ask you to replace `LightState(**make_light_state_dict())` with `make_typed_state(LightState, make_light_state_dict())`.
+
 ## Registration Is Now Synchronous
 
 This applies when upgrading from 0.70 or earlier. Registering a listener or a job no longer takes `await`.
@@ -207,7 +230,7 @@ Read the root with `context.get_hassette()` and its config with `context.get_has
 - `has_component()`.
 - The `skip_global_set=` argument.
 
-`with_api_mock()` and `with_file_watcher()` remain; call them before `start()`. A fixture that replaced a service by writing a private attribute, such as `harness.hassette._state_proxy = mock`, now writes it on a root that is already running, so the real service keeps running. Drop those writes and use the public accessors. Harnesses that run at the same time (under `asyncio.gather()`) now share one current root, the most recently started one. Free-function time reads such as `date_utils.now()` see that harness's clock. Each harness's scheduler and `self.now()` still use its own ([Concurrency](../testing/concurrency.md#time-control-and-concurrency)). Pass a failure sink as `HassetteHarness(config, failure_sink=...)` instead of setting `harness.hassette.failure_sink`. Services that would reach Home Assistant are offline doubles. List reads answer empty, and a single-entity state read raises `EntityNotFoundError` as Home Assistant's 404 would. A write through the root `Api` raises `OfflineHomeAssistantError`.
+`with_api_mock()` and `with_file_watcher()` remain; call them before `start()`. A fixture that replaced a service by writing a private attribute, such as `harness.hassette._state_proxy = mock`, now writes it on a root that is already running, so the real service keeps running. Drop those writes and use the public accessors. Harnesses that run at the same time (under `asyncio.gather()`) now share one current root, the most recently started one. Free-function time reads such as `date_utils.now()` see that harness's clock. Each harness's scheduler and `self.now()` still use its own ([Concurrency](../testing/concurrency.md#time-control-and-concurrency)). Pass a failure sink as `HassetteHarness(config, failure_sink=...)` instead of setting `harness.hassette.failure_sink`. Services that would reach Home Assistant are offline doubles. State reads answer from the states the test seeded, and reading an entity that isn't there raises `EntityNotFoundError`, as Home Assistant's 404 would. History and logbook reads answer empty. A write through the root `Api` raises `OfflineHomeAssistantError`.
 
 **`AppTestHarness`.** Affects test-harness users. A harness now works for one `async with` block. Entering it again raises `RuntimeError`, so build a new harness for each block. Every property and method except `app_failures()` also raises `RuntimeError` once the block begins to exit. A test that read `harness.api` (`harness.api_recorder` before its rename) after the block saves it to a variable inside the block instead (see [Calls made at shutdown](../testing/harness.md#calls-made-at-shutdown)). Move other reads inside the block. A mock that uses the harness, such as one that seeds a state when the app calls a service, now raises if `on_shutdown` calls it. Undo that mock before the block ends.
 

@@ -25,7 +25,7 @@ from hassette.events import (
 from hassette.events.hassette import HassetteAppStateEvent, HassetteServiceEvent
 from hassette.models import states
 from hassette.schemas import NeedsRestartInfo
-from hassette.testing import AppConfigurationError, AppTestHarness, FakeApi, wait_for
+from hassette.testing import AppConfigurationError, AppTestHarness, FakeApi, make_state_dict, wait_for
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -229,11 +229,11 @@ async def test_set_states_multiple():
     """set_states seeds multiple entities at once."""
     async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
         await harness.set_states(
-            {
-                "light.kitchen": "on",
-                "sensor.temp": ("25.5", {"unit_of_measurement": "°C"}),
-                "switch.fan": "off",
-            }
+            [
+                make_state_dict("light.kitchen", "on"),
+                make_state_dict("sensor.temp", "25.5", {"unit_of_measurement": "°C"}),
+                make_state_dict("switch.fan", "off"),
+            ]
         )
 
         assert harness.app.states.get("light.kitchen") is not None
@@ -268,10 +268,10 @@ async def test_simulate_call_service():
 
 
 async def test_simulate_attribute_change_uses_explicit_state():
-    """When state= is passed, simulate_attribute_change uses it instead of proxy lookup.
+    """When state= is passed, simulate_attribute_change uses it instead of the entity's own state.
 
     Patches simulate_state_change to capture the call args, verifying the explicit
-    state= value is forwarded rather than the cached proxy value.
+    state= value is forwarded rather than the seeded one.
     """
     async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
         await harness.set_state("sensor.test", "20.0")
@@ -288,7 +288,7 @@ async def test_simulate_attribute_change_uses_explicit_state():
 
             mock_ssc.assert_called_once()
             call_kwargs = mock_ssc.call_args
-            # The state values should be "25.0" (explicit), not "20.0" (cached)
+            # The state values should be "25.0" (explicit), not "20.0" (seeded)
             assert call_kwargs.kwargs["old_value"] == "25.0"
             assert call_kwargs.kwargs["new_value"] == "25.0"
 
@@ -428,34 +428,16 @@ async def test_simulate_attribute_change_typed_di():
 
 
 async def test_simulate_attribute_change_without_set_state():
-    """simulate_attribute_change uses 'unknown' as state when entity is not seeded."""
-    received_old: list[Any] = []
-    received_new: list[Any] = []
+    """An unseeded entity has no state value to keep, so the call needs ``state`` as well as ``old_value``."""
+    async with AppTestHarness(SensorApp, config={"instance_name": "sensor_app"}) as harness:
+        with pytest.raises(ValueError, match=r"'sensor\.unseeded' doesn't exist.*set_state\('sensor\.unseeded'"):
+            await harness.simulate_attribute_change("sensor.unseeded", "temperature", old_value=20, new_value=25)
 
-    class UnseededAttrApp(App[SensorConfig]):
-        async def on_initialize(self) -> None:
-            self.bus.on_state_change(
-                "sensor.unseeded",
-                changed=False,
-                handler=self.on_change,
-                name="unseeded_attr_change",
-            )
+        event = await harness.simulate_attribute_change(
+            "sensor.unseeded", "temperature", old_value=20, new_value=25, state="30"
+        )
 
-        async def on_change(
-            self,
-            old: D.StateOld[states.SensorState],
-            new: D.StateNew[states.SensorState],
-        ) -> None:
-            received_old.append(old)
-            received_new.append(new)
-
-    async with AppTestHarness(UnseededAttrApp, config={"instance_name": "unseeded_attr_app"}) as harness:
-        await harness.simulate_attribute_change("sensor.unseeded", "temperature", old_value=20, new_value=25)
-        await wait_for(lambda: len(received_new) == 1, desc="unseeded attr handler called")
-        # State falls back to "unknown" when entity is not seeded.
-        # The type registry converts "unknown" to None for SensorState.
-        assert received_new[0].value is None
-        assert received_old[0].value is None
+        assert event.payload.data.old_state_value == event.payload.data.new_state_value == "30"
 
 
 @pytest.mark.parametrize(

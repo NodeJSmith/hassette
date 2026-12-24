@@ -1,6 +1,6 @@
 """Unit tests for StateManager.__getattr__ and DomainStates._validate_or_return_from_cache."""
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -14,11 +14,11 @@ from hassette.testing import make_light_state_dict, make_state_dict
 from tests.support.mock_hassette import make_mock_hassette
 
 if TYPE_CHECKING:
-    from hassette.events import HassStateDict
+    from hassette.events import HassContextDict, HassStateDict
 
 FIXED_TIMESTAMP = "2026-01-01T00:00:00+00:00"
 BAD_TIMESTAMP = "INVALID-TIMESTAMP"
-BAD_CONTEXT = {"id": None, "parent_id": None, "user_id": None}
+BAD_CONTEXT = cast("HassContextDict", {"id": None, "parent_id": None, "user_id": None})
 
 
 def registry_mock(state_manager: StateManager) -> MagicMock:
@@ -41,11 +41,6 @@ class EqCountingDict(dict):
         return super().__eq__(other)
 
     __hash__ = None  # pyright: ignore[reportAssignmentType]
-
-
-def as_hass_state(state: dict[str, Any]) -> "HassStateDict":
-    """Type a factory-built state dict as the ``HassStateDict`` the state proxy hands out."""
-    return cast("HassStateDict", state)
 
 
 @pytest.fixture
@@ -133,7 +128,7 @@ class TestDomainStatesCacheValidation:
         self, domain_states: DomainStates[LightState]
     ) -> None:
         ds = domain_states
-        state = as_hass_state(make_light_state_dict("light.bedroom", "on", brightness=150))
+        state = make_light_state_dict("light.bedroom", "on", brightness=150)
 
         with patch.object(STATE_REGISTRY, "coerce_and_construct", wraps=STATE_REGISTRY.coerce_and_construct) as spy:
             first = ds._validate_or_return_from_cache("light.bedroom", state)
@@ -155,8 +150,8 @@ class TestDomainStatesCacheValidation:
         dim = make_light_state_dict("light.bedroom", "on", brightness=50, last_changed=ts, last_updated=ts)
         bright = make_light_state_dict("light.bedroom", "on", brightness=200, last_changed=ts, last_updated=ts)
 
-        first = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(dim))
-        second = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(bright))
+        first = ds._validate_or_return_from_cache("light.bedroom", dim)
+        second = ds._validate_or_return_from_cache("light.bedroom", bright)
 
         assert first.attributes.brightness == 50
         assert second.attributes.brightness == 200
@@ -172,10 +167,8 @@ class TestDomainStatesCacheValidation:
         ctx = {"id": "fixed-context-id", "parent_id": None, "user_id": None}
 
         def build() -> "HassStateDict":
-            return as_hass_state(
-                make_light_state_dict(
-                    "light.bedroom", "on", brightness=150, last_changed=ts, last_updated=ts, context=ctx
-                )
+            return make_light_state_dict(
+                "light.bedroom", "on", brightness=150, last_changed=ts, last_updated=ts, context=ctx
             )
 
         original = build()
@@ -183,14 +176,14 @@ class TestDomainStatesCacheValidation:
 
         with patch.object(STATE_REGISTRY, "coerce_and_construct", wraps=STATE_REGISTRY.coerce_and_construct) as spy:
             first = ds._validate_or_return_from_cache("light.bedroom", original)
-            second = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(refetched))
+            second = ds._validate_or_return_from_cache("light.bedroom", cast("HassStateDict", refetched))
 
         assert first is second
         assert spy.call_count == 1
         assert refetched.eq_calls == 1
         assert ds._cache["light.bedroom"].source is refetched
 
-        third = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(refetched))
+        third = ds._validate_or_return_from_cache("light.bedroom", cast("HassStateDict", refetched))
 
         assert third is first
         assert refetched.eq_calls == 1  # identity hit: no content compare
@@ -222,8 +215,8 @@ class TestDomainStatesCacheValidation:
             context=ctx,
         )
 
-        first = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(turned_on))
-        second = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(settled_off))
+        first = ds._validate_or_return_from_cache("light.bedroom", turned_on)
+        second = ds._validate_or_return_from_cache("light.bedroom", settled_off)
 
         assert first.value is True
         assert second.value is False
@@ -235,15 +228,15 @@ class TestDomainStatesCacheValidation:
         state_off = make_light_state_dict("light.bedroom", "off")
 
         with patch.object(STATE_REGISTRY, "coerce_and_construct", wraps=STATE_REGISTRY.coerce_and_construct) as spy:
-            first = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(state_on))
-            second = ds._validate_or_return_from_cache("light.bedroom", as_hass_state(state_off))
+            first = ds._validate_or_return_from_cache("light.bedroom", state_on)
+            second = ds._validate_or_return_from_cache("light.bedroom", state_off)
 
         assert first is not second
         assert spy.call_count == 2
         assert ds._cache["light.bedroom"].model is second
 
 
-def make_bad_state_dict(entity_id: str = "light.bad") -> dict:
+def make_bad_state_dict(entity_id: str = "light.bad") -> "HassStateDict":
     return make_state_dict(
         entity_id,
         "on",
@@ -254,7 +247,7 @@ def make_bad_state_dict(entity_id: str = "light.bad") -> dict:
     )
 
 
-def light_states_returning(state: dict | None) -> DomainStates[LightState]:
+def light_states_returning(state: "HassStateDict | None") -> DomainStates[LightState]:
     """``DomainStates[LightState]`` over a proxy whose ``get_state`` answers ``state``."""
     proxy = MagicMock()
     proxy.get_state.return_value = state

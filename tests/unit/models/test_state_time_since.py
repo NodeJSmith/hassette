@@ -20,36 +20,36 @@ def _freeze_now():
 class TestTimeSinceLastChange:
     def test_returns_elapsed_time(self) -> None:
         data = make_light_state_dict(last_changed=TEN_MINUTES_AGO.format_iso())
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.time_since_last_change == TimeDelta(minutes=10)
 
     def test_returns_none_when_timestamp_is_none(self) -> None:
         data = make_light_state_dict()
         data["last_changed"] = None
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.time_since_last_change is None
 
 
 class TestTimeSinceLastUpdate:
     def test_returns_elapsed_time(self) -> None:
         data = make_light_state_dict(last_updated=TEN_MINUTES_AGO.format_iso())
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.time_since_last_update == TimeDelta(minutes=10)
 
     def test_returns_none_when_timestamp_is_none(self) -> None:
         data = make_light_state_dict()
         data["last_updated"] = None
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.time_since_last_update is None
 
 
 class TestTimeSinceLastReport:
     def test_returns_elapsed_time(self) -> None:
         data = make_light_state_dict(last_reported=TEN_MINUTES_AGO.format_iso())
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.time_since_last_report == TimeDelta(minutes=10)
 
     def test_returns_none_when_timestamp_is_none(self) -> None:
         data = make_light_state_dict()
-        state = LightState(**data)
+        state = LightState.model_validate(data)
         assert state.time_since_last_report is None

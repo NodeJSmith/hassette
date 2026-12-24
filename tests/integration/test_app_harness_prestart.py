@@ -11,7 +11,7 @@ from whenever import TimeDelta, ZonedDateTime
 from hassette import App, AppConfig, AppSync
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.models.helpers import CounterRecord
-from hassette.testing import AppTestHarness, wait_for
+from hassette.testing import AppTestHarness, make_state_dict, wait_for
 
 DOOR = "binary_sensor.door"
 START = ZonedDateTime(2024, 6, 1, 12, tz="UTC")
@@ -64,7 +64,7 @@ def unstarted[AppT: App](app_cls: type[AppT], **kwargs: object) -> AppTestHarnes
 
 async def test_states_seeded_before_the_start_reach_startup_code() -> None:
     async with unstarted(DoorApp) as harness:
-        await harness.set_states({DOOR: ("on", {"device_class": "door"})})
+        await harness.set_states([make_state_dict(DOOR, "on", {"device_class": "door"})])
         await harness.start_app()
 
         cached, *from_api = harness.app.seen
@@ -423,7 +423,7 @@ async def test_after_a_failed_start_only_reads_of_the_app_still_answer() -> None
         assert (harness.bus, harness.scheduler, harness.states) == (app.bus, app.scheduler, app.states)
         for operation in (
             harness.set_state(DOOR, "on"),
-            harness.set_states({}),
+            harness.set_states([]),
             harness.advance_time(seconds=1),
             harness.set_time(START),
             harness.simulate_state_change(DOOR, old_value="off", new_value="on"),

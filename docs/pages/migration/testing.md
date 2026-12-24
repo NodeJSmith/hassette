@@ -22,7 +22,7 @@ asyncio_mode = "auto"
 !!! warning "Don't skip this"
     `asyncio_mode = "auto"` tells pytest to actually run `async def` test functions. Without it, pytest fails each unmarked `async def` test with `async def functions are not natively supported`. This is the most common setup mistake when migrating from AppDaemon.
 
-**Seed state before simulating events.** `set_state()` and `simulate_state_change()` are harness methods — the full example below shows them in context. Call `set_state()` before `simulate_state_change()` for the same entity. Calling it afterward overwrites the simulated state with the seeded value, silently corrupting subsequent reads.
+**Seed state before simulating events.** `set_state()` and `simulate_state_change()` are harness methods — the full example below shows them in context. Call `set_state()` first, with the state from before the change. `simulate_state_change()` takes its old state from there, and raises `ValueError` for an entity it has never seen. Calling `set_state()` afterward overwrites the simulated state with the seeded value, silently corrupting subsequent reads.
 
 ```python
 --8<-- "pages/migration/snippets/testing_seed_order.py"
