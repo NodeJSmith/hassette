@@ -2,6 +2,7 @@
 
 import asyncio
 import ipaddress
+import logging
 import socket
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -245,6 +246,20 @@ class TestBindFailure:
 
             with pytest.raises(FatalError, match=f"127.0.0.1:{service.port}"):
                 await service.serve()
+
+
+class TestServerFailure:
+    async def test_failure_propagates_without_being_logged_here(
+        self, web_api_service: WebApiService, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The serve wrapper reports what leaves serve(), so an ERROR logged here would be a duplicate."""
+        with patch_uvicorn_serve() as (_mock_uvicorn, mock_server):
+            mock_server.serve = AsyncMock(side_effect=RuntimeError("crash"))
+
+            with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError, match="crash"):
+                await web_api_service.serve()
+
+        assert caplog.records == []
 
 
 async def collect_log_messages(service: WebApiService) -> dict[str, list[str]]:

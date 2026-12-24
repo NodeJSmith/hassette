@@ -1,5 +1,7 @@
 """App start and stop outcomes log at INFO, so they are visible at the default log level.
 
+A failed bootstrap is the exception: it is reported by the service it ends, not logged here.
+
 The log records are the contract here, so these tests read them with ``caplog`` and match on the
 exact message template.
 """
@@ -45,6 +47,19 @@ async def test_bootstrap_summary_logs_at_info(
         await lifecycle_service.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
 
     assert levels_logged(caplog, "Initialized %d apps successfully, %d failed to start") == [logging.INFO]
+
+
+async def test_failed_bootstrap_is_not_logged_here(
+    lifecycle_service: AppLifecycleService, mock_registry: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The failure leaves AppHandler.serve(), whose wrapper reports it, so an ERROR logged here would be a duplicate."""
+    mock_registry.manifests = {"app_a": MagicMock()}
+    lifecycle_service.resolve_only_apps = AsyncMock(side_effect=RuntimeError("crash"))
+
+    with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError, match="crash"):
+        await lifecycle_service.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
+
+    assert caplog.records == []
 
 
 async def test_app_stop_logs_at_info(
