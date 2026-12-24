@@ -177,8 +177,14 @@ async def connect_daemon(database: str | Path, **kwargs: Any) -> aiosqlite.Conne
     conn = aiosqlite.connect(database, **kwargs)
     conn._thread.daemon = True
 
+    # The worker holds the last callable it ran until the next one arrives. If that callable referenced conn, a
+    # connection dropped unclosed would never be collected and aiosqlite's __del__ cleanup would never run. So
+    # open_on_worker pops conn out of a list, leaving no reference to it once the open is done.
+    handoff = [conn]
+
     def open_on_worker() -> None:
-        conn._connection = conn._connector()
+        opening = handoff.pop()
+        opening._connection = opening._connector()
 
     opened = asyncio.get_running_loop().create_future()
     conn._thread.start()

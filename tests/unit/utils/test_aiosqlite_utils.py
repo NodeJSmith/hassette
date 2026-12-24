@@ -20,6 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import aiosqlite
 import pytest
 
 from hassette.utils.aiosqlite_utils import (
@@ -238,6 +239,31 @@ async def test_a_cancelled_open_closes_the_sqlite_connection(
             connections[0].execute("SELECT 1")
     finally:
         connections[0].close()
+
+
+async def test_a_connection_dropped_without_closing_stops_its_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dropping an open connection unclosed still triggers aiosqlite's own cleanup, which ends its worker thread.
+
+    The worker holds its last callable while it waits for the next, so if the open callable still referenced the
+    connection, the connection would never be collected and its worker thread would never stop.
+    """
+
+    def untracked_connect(database: Path) -> aiosqlite.Connection:
+        return aiosqlite.Connection(lambda: sqlite3.connect(database), iter_chunk_size=64)
+
+    # The suite's resource tracker wraps aiosqlite.connect() and holds every open connection, so none is ever dropped.
+    monkeypatch.setattr(aiosqlite, "connect", untracked_connect)
+
+    conn = await connect_daemon(tmp_path / "dropped.db")
+    worker = conn._thread
+
+    with pytest.warns(ResourceWarning, match="deleted before being closed"):
+        del conn
+
+    await asyncio.to_thread(worker.join, STALL_LIMIT_SECONDS)
+    assert not worker.is_alive()
 
 
 async def test_clean_close_joins_with_the_long_timeout() -> None:
