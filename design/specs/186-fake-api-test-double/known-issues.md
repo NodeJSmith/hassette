@@ -25,7 +25,7 @@ Acceptance criteria:
 
 ## KI-002: `significant_changes_only=False` never reaches Home Assistant
 
-Status: open
+Status: filed (#5041)
 Recorded: 2026-12-23 (1347)
 Source: pre-commit-review
 Reason not fixed now: behavior-change
