@@ -1,6 +1,6 @@
-"""Unit tests for ``close_connection_pair()``'s cancellation contract.
+"""Unit tests for the aiosqlite helpers, chiefly ``close_connection_pair()``'s cancellation contract.
 
-Covers the two guarantees the helper documents and that both call sites
+For that contract, covers the two guarantees the helper documents and that both call sites
 (``AsyncStore.close()`` and ``DatabaseService.close_connections()``) depend on:
 
     - both connections are always attempted and cleared, even when cancellation arrives while
@@ -186,6 +186,55 @@ async def test_a_cancellation_interrupts_a_close_stuck_in_the_worker_thread(
     assert elapsed < STALL_LIMIT_SECONDS / 2, "the cancellation must not wait for the stuck close to finish"
     assert owner._write is None
     assert owner._read is None
+
+
+@pytest.mark.parametrize("open_finished", [False, True], ids=["during_open", "before_result_delivered"])
+async def test_a_cancelled_open_closes_the_sqlite_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, open_finished: bool
+) -> None:
+    """Cancelling ``connect_daemon()`` closes the connection its worker thread opens (#5042).
+
+    The caller never receives the connection, so nothing else can close it. The cancellation can arrive while
+    the worker is still opening the file, or after it has but before the event loop has seen the result.
+    """
+    started = threading.Event()
+    release = threading.Event()
+    opened = threading.Event()
+    connections: list[sqlite3.Connection] = []
+    workers: list[threading.Thread] = []
+    real_connect = sqlite3.connect
+
+    def gated_connect(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        workers.append(threading.current_thread())
+        started.set()
+        release.wait(STALL_LIMIT_SECONDS)
+        connections.append(real_connect(*args, **kwargs))
+        opened.set()
+        return connections[0]
+
+    monkeypatch.setattr(sqlite3, "connect", gated_connect)
+
+    # check_same_thread=False lets the test probe the connection from its own thread.
+    opening = asyncio.create_task(connect_daemon(tmp_path / "cancelled.db", check_same_thread=False))
+    try:
+        assert await asyncio.to_thread(started.wait, STALL_LIMIT_SECONDS), "the open never started"
+        if open_finished:
+            release.set()
+            # Blocks the event loop on purpose, so it can't deliver the result before the cancellation.
+            assert opened.wait(STALL_LIMIT_SECONDS), "the open never finished"
+        opening.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await opening
+    finally:
+        release.set()
+        for worker in workers:
+            await asyncio.to_thread(worker.join, STALL_LIMIT_SECONDS)
+
+    try:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+            connections[0].execute("SELECT 1")
+    finally:
+        connections[0].close()
 
 
 async def test_clean_close_joins_with_the_long_timeout() -> None:
