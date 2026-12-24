@@ -1,7 +1,7 @@
 # Design: FakeApi, a test double that is an Api
 
 **Date:** 2026-12-23
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #1347, #1348, #1350, #1352
 **Prior art:** design/research/2026-12-04-test-api-double/research.md, design/research/2026-12-11-test-double-call-vocabulary/prior-art.md, design/research/2026-12-14-api-write-send-step/prior-art.md
@@ -289,14 +289,14 @@ Whichever option is chosen, what a record contains (D3) gets its own test, becau
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 
 - An expected `None` means "absent or None" everywhere except helper writes: a helper record keeps an explicit `None`, because it clears the field, so treating a field the app never set as cleared would let a wrong assertion pass. D4's stated reason (service data passed as `None` is never sent) doesn't apply to them.
 - `assert_called_exact` also ignores a recorded `None` the assertion leaves out (`target`, `attributes`, `event_data`): `notify` can't even name a `target`, so it could never match exactly otherwise.
 - With several target keys, `assert_not_called` matches when the call includes any expected id under any key. D4 speaks of the target's ids as one set.
-- An expected target with no ids (`entity_id=[]`), a value that isn't an id or list of ids, an unknown key inside `target=`, and an argument a shortcut sets itself (`service=` on `turn_on`) raise `ValueError`, for D4's reason: a negative assertion with one would always pass or mean something else. `unittest.mock.ANY` is accepted for every argument (Jessica's choice in the ship-time challenge), with one exception: `target=ANY` is refused, because `ANY` belongs to a target key (`entity_id=ANY`), where it means the call names some id.
+- An expected target with no ids (`entity_id=[]`), a value that isn't an id or list of ids, an unknown key inside `target=`, and an argument a shortcut sets itself (`service=` on `turn_on`) raise `ValueError`, for D4's reason: a negative assertion with one would always pass or mean something else. `unittest.mock.ANY` is accepted for every argument (Jessica's choice in the ship-time challenge), with one exception: `target=ANY` is refused, because `ANY` belongs to a target key (`entity_id=ANY`), where it means the call names some id. A list of ids can't hold it either. Expected targets are therefore merged in `api_call.py`, by the same rule as `service_call_target` (named in D4), which would turn `ANY` into text.
 - `get_calls()` checks the method name too, since `get_calls("notfy") == []` is a negative assertion.
 - An expected `attributes={}` or `event_data={}` matches the recorded `None`, so the assertion can read like the call.
 - `set_state(entity, None)` raises `HttpRequestError(400)` from the fake, as Home Assistant answers it.

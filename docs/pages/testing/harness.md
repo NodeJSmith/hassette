@@ -481,8 +481,8 @@ too.
 An expected `None` for a target or a service field matches a call that passed
 `None` or left it out, because Hassette never sends a service field set to `None`.
 
-`unittest.mock.ANY` matches any value. As an id, `entity_id=ANY` matches a call
-that names at least one entity.
+`unittest.mock.ANY` matches any value the call has. `entity_id=ANY` matches a call
+that names at least one entity. `target=ANY` raises `ValueError`.
 
 `assert_called_partial` is another name for `assert_called`, for when a test
 should say that the match is partial.

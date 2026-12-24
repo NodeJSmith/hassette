@@ -22,3 +22,24 @@ If a test is ever misled by this, raise `ValueError` in `pop_expected_target` wh
 
 Acceptance criteria:
 - An assertion that gives one target key in `target=` and as a keyword raises `ValueError`.
+
+## KI-002: `significant_changes_only=False` never reaches Home Assistant
+
+Status: open
+Recorded: 2026-12-23 (1347)
+Source: pre-commit-review
+Reason not fixed now: behavior-change
+Affected files:
+- src/hassette/api/entity_data.py
+
+Issue:
+`get_history(..., significant_changes_only=False)` leaves the parameter out of the request. Home Assistant treats a missing `significant_changes_only` as on (`query.get("significant_changes_only", "1") != "0"`), so the app gets significant changes only, whatever it passes. This predates the change: the old `ApiResource.get_history_raw` did the same.
+
+Why deferred:
+The ledger moves the history request without changing what apps get back.
+
+Recommended follow-up:
+Send `significant_changes_only=0` when the app passes False, and decide whether that default is the one apps should get.
+
+Acceptance criteria:
+- `significant_changes_only=False` reaches Home Assistant as `0`.

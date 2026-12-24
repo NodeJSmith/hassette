@@ -61,6 +61,14 @@ def unanswered(request: str) -> NotImplementedError:
     )
 
 
+def require_json_encodable(message: dict[str, Any]) -> None:
+    """Raise ``TypeError`` for a message the real WebSocket couldn't send.
+
+    aiohttp's ``send_json`` encodes with plain ``json.dumps``. REST writes use the more lenient ``json_dump``.
+    """
+    json.dumps(message)
+
+
 class FakeApi(Api):
     """An ``Api`` that answers from seeded state instead of Home Assistant, and records what the app asked for.
 
@@ -121,8 +129,7 @@ class FakeApi(Api):
         Raises:
             TypeError: If the message holds a value JSON can't encode, as when the real transport sends it.
         """
-        # The real transport encodes with the same function, so the same values fail.
-        json.dumps(data)
+        require_json_encodable(data)
         message_type = str(data.pop("type", None))
         if message_type == "get_states":
             return copy.deepcopy(list(self.hassette.state_proxy.states.values()))
@@ -149,7 +156,7 @@ class FakeApi(Api):
         Raises:
             TypeError: If the message holds a value JSON can't encode, as when the real transport sends it.
         """
-        json.dumps(data)
+        require_json_encodable(data)
         if data.get("type") != "call_service":
             raise unanswered(f"the WebSocket message {data.get('type')!r}")
 
@@ -234,8 +241,8 @@ class FakeApi(Api):
         checks: ``assert_called("turn_on", entity_id="light.kitchen")`` finds that call whether the app used
         ``turn_on`` or ``call_service``, and whether it passed the id as a string, a list, a target or a keyword.
         Expected ids must all be in the same call, which may name others. For a service call, an expected None matches
-        an argument that was None or left out. ``unittest.mock.ANY`` matches any value; as an id, it matches a call that
-        names at least one.
+        an argument that was None or left out. ``unittest.mock.ANY`` matches any value the call has; as an id
+        (``entity_id=ANY``), it matches a call that names at least one. ``target=ANY`` isn't supported.
 
         Args:
             method: Method name to check, as for :meth:`get_calls`.

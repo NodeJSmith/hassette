@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import ANY
 
 import pytest
+from pydantic import SecretStr
 
 from hassette.models.helpers import CreateInputBooleanParams, InputBooleanRecord, UpdateInputBooleanParams
 from hassette.testing import FakeApi, make_state_dict
@@ -195,6 +196,21 @@ class TestAny:
         with pytest.raises(AssertionError):
             api.assert_called_exact("call_service", domain="light", service="turn_on", entity_id=ANY)
 
+    async def test_an_empty_id_list_names_nothing(self) -> None:
+        api = make_fake_api()
+        await api.call_service("light", "turn_on", target={"entity_id": []})
+        with pytest.raises(AssertionError):
+            api.assert_called("turn_on", entity_id=ANY)
+        with pytest.raises(AssertionError):
+            api.assert_called_exact("turn_on", domain="light", entity_id=ANY)
+
+    async def test_matches_a_secret(self) -> None:
+        api = make_fake_api()
+        await api.call_service("lock", "unlock", code=SecretStr("1234"), data={"pin": SecretStr("1234")})
+        api.assert_called("call_service", code=ANY, data={"pin": ANY})
+        with pytest.raises(AssertionError):
+            api.assert_not_called("call_service", code=ANY)
+
     async def test_entity_write(self) -> None:
         api = make_fake_api()
         await api.set_state("sensor.x", "1")
@@ -249,7 +265,7 @@ class TestRefusedAssertions:
             ("turn_on", {"entity_id": []}, "names no ids"),
             ("turn_on", {"entity_id": 5}, "must be an id or a list of ids"),
             ("turn_on", {"entity_id": [ANY]}, "must be an id or a list of ids"),
-            ("turn_on", {"target": ANY}, "must map target keys to ids"),
+            ("turn_on", {"target": ANY}, "Use entity_id=ANY"),
             ("notify", {"notifier": None}, "must be a notify service name"),
             ("turn_on", {"target": "light.kitchen"}, "must map target keys to ids"),
             ("turn_on", {"target": {"entity": "light.kitchen"}}, "Unknown target key"),

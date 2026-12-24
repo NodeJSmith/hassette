@@ -19,6 +19,9 @@ from hassette.api.service_calls import NOTIFY_DOMAIN, normalize_notifier
 from hassette.api.writes import SERVICE_TARGET_KEYS, ApiWrite, WsRequest, target_ids
 from hassette.utils.glob_utils import is_glob
 
+ExpectedIds = list[str] | Any
+"""Expected ids under one target key. ``ANY`` means the call names at least one."""
+
 MatchRule = Literal["all", "any", "same"]
 """How a call must match an assertion. ``all`` (``assert_called``): it names every expected id. ``any``
 (``assert_not_called``): it names at least one of them. ``same`` (``assert_called_exact``): it names the same ids and
@@ -152,9 +155,8 @@ class ExpectedCall:
 
     fields: dict[str, Any]
     """Expected values by recorded name, without the target ids."""
-    ids: dict[str, list[str]]
-    """Expected target ids by target key, or ``ANY`` for a key that must name some id. ``entity_id`` of an entity write
-    counts as a target too."""
+    ids: dict[str, ExpectedIds]
+    """Expected target ids by target key. ``entity_id`` of an entity write counts as a target too."""
     absent_ids: frozenset[str]
     """Target keys the assertion gave as None: the call must not name any."""
     none_is_absent: bool
@@ -223,7 +225,7 @@ def expect_call(method: str, kwargs: dict[str, Any], *, exact: bool = False) -> 
     return ExpectedCall(fields, ids, absent_ids, none_is_absent=True)
 
 
-def pop_expected_target(fields: dict[str, Any]) -> tuple[dict[str, list[str]], frozenset[str]]:
+def pop_expected_target(fields: dict[str, Any]) -> tuple[dict[str, ExpectedIds], frozenset[str]]:
     """Take ``target`` and the target keys out of a service call's expected ``fields``.
 
     Returns the ids expected under each target key, merged as production merges them, and the keys the call must not
@@ -231,6 +233,8 @@ def pop_expected_target(fields: dict[str, Any]) -> tuple[dict[str, list[str]], f
     """
     has_target = "target" in fields
     target = fields.pop("target", None) or {}
+    if target is ANY:
+        raise ValueError("target=ANY isn't supported. Use entity_id=ANY to match a call that names any entity.")
     if not isinstance(target, Mapping):
         raise ValueError(f"target must map target keys to ids, e.g. {{'entity_id': 'light.kitchen'}}, got {target!r}.")
     unknown = target.keys() - set(SERVICE_TARGET_KEYS)
@@ -240,13 +244,14 @@ def pop_expected_target(fields: dict[str, Any]) -> tuple[dict[str, list[str]], f
 
     keyword_wanted = {key: expected_ids(key, value) for key, value in keyword_ids.items() if value is not None}
     target_wanted = {key: expected_ids(key, value) for key, value in target.items() if value is not None}
+    # A key in target replaces the same keyword, as in service_call_target, which can't take ANY.
     ids = keyword_wanted | target_wanted
     if has_target and not target and not ids:
         return ids, frozenset(SERVICE_TARGET_KEYS)
     return ids, frozenset(target.keys() | keyword_ids.keys()) - ids.keys()
 
 
-def expected_ids(key: str, value: Any) -> list[str]:
+def expected_ids(key: str, value: Any) -> ExpectedIds:
     """Normalize one target key's expected ids as production does, rejecting any that could never match.
 
     ``ANY`` stays, and matches a call that names at least one id under the key.
@@ -341,7 +346,8 @@ def compare_call(call: ApiCall, expected: ExpectedCall, rule: MatchRule) -> Diff
     mismatched = {
         key: {"expected": value, "actual": recorded[key]}
         for key, value in expected.fields.items()
-        if key in recorded and recorded[key] != value
+        # The expected value goes first: a recorded SecretStr would compare unequal to ANY before ANY is asked.
+        if key in recorded and value != recorded[key]
     }
     if not ids_match(ids, expected, rule):
         # Shows a key the call must not name as None.
@@ -358,9 +364,9 @@ def compare_call(call: ApiCall, expected: ExpectedCall, rule: MatchRule) -> Diff
 def ids_match(ids: dict[str, list[str]], expected: ExpectedCall, rule: MatchRule) -> bool:
     """Whether a call's target ids satisfy the expected ones under ``rule``."""
     if rule == "same":
-        return {key: set(value) for key, value in ids.items()} == {
-            key: v if v is ANY else set(v) for key, v in expected.ids.items()
-        }
+        return ids.keys() == expected.ids.keys() and all(
+            bool(ids[key]) if wanted is ANY else set(ids[key]) == set(wanted) for key, wanted in expected.ids.items()
+        )
     if any(ids.get(key) for key in expected.absent_ids):
         return False
     if not expected.ids:
