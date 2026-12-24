@@ -62,6 +62,16 @@ For the common case of guarding against a double-remove, storing `None` after re
 
 Hassette removes every job created by an app — scheduled, waiting, completed, or manual — when that app stops or reloads. Manual removal is only necessary to stop a job while the app is still running.
 
+No job starts a new run once the app starts stopping. A job that comes due while [`on_shutdown`](../apps/lifecycle.md) runs is skipped, with a `DEBUG` log line. A repeating job isn't scheduled again. A manual run that was submitted earlier but hasn't started is dropped with a `WARNING`. A run already in progress continues through `on_shutdown`, and is cancelled after the hook returns.
+
+`job.submit()` raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] inside `on_shutdown`. Once the app has finished stopping, its jobs are removed and `submit()` raises `JobRemovedError` instead. A hook that needs the job's work awaits an `async` method directly:
+
+```python
+--8<-- "pages/core-concepts/scheduler/snippets/scheduler_final_run.py"
+```
+
+If the job's method is synchronous, the hook awaits `self.task_bucket.run_in_thread(method)` instead. An `AppSync` app's `on_shutdown_sync` can't await, so it calls the synchronous method directly. [Offloading Blocking Code](../apps/task-bucket.md#offloading-blocking-code) covers `run_in_thread`.
+
 ## Group related jobs
 
 The `group=` parameter assigns a job to a named group at registration time. A named group can be removed or listed as a unit.
@@ -103,7 +113,7 @@ A job can remove itself from inside its own handler. The `Job` reference is stor
 | Exception | When |
 |---|---|
 | `JobRemovedError` | The job's registration has been removed. |
-| [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] | The scheduler has stopped and accepts no more work: the framework is shutting down, or the job's app is stopping or reloading. |
+| [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError] | The job's app has started stopping or reloading, or the framework is shutting down. |
 | `RuntimeError` | The job has no owning scheduler service. Jobs returned by `schedule()` or `register()` always have one. |
 
 The [Run Now button](../../web-ui/debug-handler.md) in the monitoring UI, and the REST API it calls, use the same submission path — see [Scheduler Overview](index.md#register-a-job-with-no-automatic-schedule) for registering a manual-only job.

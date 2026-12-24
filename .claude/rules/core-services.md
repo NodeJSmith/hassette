@@ -28,6 +28,7 @@ Invariants of the shared services behind the per-app handles. Startup order and 
 - The loop sleeps on `Clock.sleep_until()`, which steps at most `MAX_SLEEP_SECONDS` (`clock.py`) and re-reads wall time after each step, so a clock change or suspend delays a job by one step at most. `kick()` (`scheduler_dispatch.py`) cancels the sleep on every enqueue or removal.
 - No catch-up: a job whose time passed while the loop was blocked fires once, and recurring triggers compute their next run from now. Jobs aren't rehydrated after a restart.
 - `_jobs_by_id` is the authority for whether a job exists. Only jobs with a concrete next occurrence (`SCHEDULED`) sit in the heap; `waiting`, `completed` and `manual` jobs live only in the registry and stay listable, removable and submittable.
+- Nothing new starts once a job's owner is stopping. `owner_stopping()` (`scheduler_dispatch.py`) gates enqueue and dispatch, and reads the `Scheduler`'s parent, because the `Scheduler` child begins its own shutdown only after the app's hooks have run. `can_start_run()` adds the `Scheduler` bucket's stage-finished flag, and gates `submit_job` and each run's start. Don't gate enqueue on that flag: it is still set while a restarted app's `on_initialize` registers its jobs.
 
 ## State cache
 

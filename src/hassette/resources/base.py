@@ -436,8 +436,9 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         task's ``finally``, a hook's late callback) is swept by cancelling again, until nothing is left, a task
         refuses to die, or the bound runs out. Then the bucket is marked stage-finished
         (``TaskBucket.mark_shutdown_stage_finished``), which is what "the owner has stopped" means to the
-        bus and scheduler. Kept separate from ``cleanup()`` so an enclosing force-terminal call can still
-        inspect the bucket directly (see ``_force_terminal()``) even if this stage is interrupted.
+        bus (the scheduler stops an owner's jobs earlier, when its shutdown starts). Kept separate
+        from ``cleanup()`` so an enclosing force-terminal call can still inspect the bucket directly
+        (see ``_force_terminal()``) even if this stage is interrupted.
 
         Bounded by ``task_cancellation_timeout_seconds`` clamped to the attempt's shutdown deadline.
         """

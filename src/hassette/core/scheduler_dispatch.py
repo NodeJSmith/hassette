@@ -20,6 +20,7 @@ from hassette.scheduler.classes import Job
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.scheduler.triggers import _WaitingSentinel
 from hassette.task_bucket.task_bucket import bucket_owner
+from hassette.types.enums import GuardOutcome
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -50,7 +51,10 @@ class SchedulerDispatchMixin:
             self._sleep_task.cancel()
 
     def enqueue_job(self, job: "Job") -> None:
-        """Push a job onto the queue and wake the scheduler."""
+        """Push a job onto the queue and wake the scheduler. No-op once the job's owner is stopping."""
+        if self.owner_stopping(job):
+            self.logger.debug("Owner of job %s is stopping or has stopped, so it wasn't enqueued", job)
+            return
         self._job_queue.add(job)
         self.kick()
 
@@ -71,7 +75,9 @@ class SchedulerDispatchMixin:
 
         A ``SCHEDULED`` job not found on the heap is being dispatched for its own due fire
         right now — the transition is stored as pending so ``dispatch_and_log`` can apply it
-        after that fire completes, instead of enqueuing the same job twice. A ``SCHEDULED``
+        after that fire completes, instead of enqueuing the same job twice. (Or its owner is
+        stopping and ``enqueue_job`` declined it; the stored transition is then never applied,
+        since the owner's teardown removes the job.) A ``SCHEDULED``
         job found on the heap, or a job in any other status, applies the transition
         immediately since there is no in-flight dispatch to race. Every transition applied
         here is persisted via ``persist_schedule_status`` immediately after
@@ -146,22 +152,25 @@ class SchedulerDispatchMixin:
     async def dispatch_and_log(self, job: "Job") -> None:
         """Dispatch a job and log its execution.
 
-        Ordering: skip-if-dequeued → compute next schedule status → (enqueue OR persist the
-        new status) → predicate check → run-through-guard.
+        Ordering: skip-if-dequeued-or-owner-stopping → compute next schedule status → (enqueue OR
+        persist the new status) → predicate check → run-through-guard.
 
-        The current due fire ALWAYS runs once popped, regardless of what the trigger
-        produces. Computing the next occurrence happens first so a recurring job's next
-        tick is on the heap before the current run completes, enabling overlap. A trigger
-        that returns ``None``, returns ``WAITING``, or raises never removes the job's live
-        registration — those outcomes only change ``schedule_status`` (to ``COMPLETED`` or
-        ``WAITING``). The job stays addressable and submit-capable via ``_jobs_by_id`` until
-        explicit removal (``Job.remove()``/``Scheduler.remove_job()``).
+        The current due fire runs once popped, regardless of what the trigger produces, unless the
+        job is removed or its owner starts stopping before the handler starts. Computing the next
+        occurrence happens first so a recurring job's next tick is on the heap before the current
+        run completes, enabling overlap. A trigger that returns ``None``, returns ``WAITING``, or
+        raises never removes the job's live registration — those outcomes only change
+        ``schedule_status`` (to ``COMPLETED`` or ``WAITING``). The job stays addressable
+        and submit-capable via ``_jobs_by_id`` until explicit removal (``Job.remove()``/``Scheduler.remove_job()``).
 
         Args:
             job: The job to dispatch.
         """
         if job._dequeued:
             self.logger.debug("Job %s was dequeued (cancelled between heap-pop and dispatch), skipping", job)
+            return
+        if self.owner_stopping(job):
+            self.log_owner_stopping_skip(job)
             return
 
         self.logger.debug("Dispatching job: %s", job)
@@ -173,7 +182,7 @@ class SchedulerDispatchMixin:
         dispatch_fire_at = job.fire_at
 
         # Step 1: Compute the next schedule status and either enqueue the next occurrence or
-        # persist the new (non-heap) status. The current fire ALWAYS runs regardless of outcome.
+        # persist the new (non-heap) status. The trigger's result never cancels the current fire.
         if job.trigger is not None:
             # Only a SCHEDULED job (concrete next_run) is ever popped for dispatch — the
             # due-time heap enforces this. Checked rather than silently skipped so a future
@@ -263,6 +272,12 @@ class SchedulerDispatchMixin:
         # design/specs/090-registered-manual-jobs/known-issues.md for the full incident.
         if job.trigger is not None and job.schedule_status is not ScheduleStatus.SCHEDULED:
             self._job_queue.remove_job(job)
+
+        # The status writes above awaited, so the owner may have started stopping since the entry check; the
+        # job's predicate must not read state the owner's shutdown hooks are tearing down.
+        if self.owner_stopping(job):
+            self.log_owner_stopping_skip(job)
+            return
 
         # Step 2: Evaluate the job's predicate (if any) before running the handler.
         # This must come after step 1 (next occurrence computed/enqueued/status persisted) so
@@ -373,6 +388,38 @@ class SchedulerDispatchMixin:
         """The bucket ``job`` runs in: its owning ``Scheduler``'s, or this service's for a job with none."""
         return job._scheduler.task_bucket if job._scheduler is not None else self.task_bucket
 
+    def owner_stopping(self, job: "Job") -> bool:
+        """Whether the shutdown of ``job``'s owner has started, so the job must not be scheduled again.
+
+        The owner is the resource whose ``Scheduler`` holds the job, usually an app. Its shutdown hooks run before
+        that ``Scheduler`` begins its own shutdown, so only the owner's state says a stop has started. Both of its
+        signals are needed. ``shutting_down`` covers the start of a stop, before ``shutdown_event`` is set, when a
+        cancelled ``on_initialize`` may still be unwinding. ``shutdown_event`` stays set after the stop ends, until
+        the owner is initialized again.
+        """
+        owner = job._scheduler.parent if job._scheduler is not None else None
+        return owner is not None and (owner.shutting_down or owner.shutdown_event.is_set())
+
+    def can_start_run(self, job: "Job") -> bool:
+        """Whether an invocation of ``job`` may start: its owner isn't stopping, and its bucket still runs tasks.
+
+        The bucket check also covers a ``Scheduler`` that stopped without its owner's shutdown. It doesn't belong in
+        ``owner_stopping``: a restarted owner's ``on_initialize`` registers jobs before its ``Scheduler`` child
+        restarts and clears that flag, and those jobs must be enqueued. Until then they can't start or be submitted.
+        """
+        return not self.job_bucket(job).shutdown_stage_finished and not self.owner_stopping(job)
+
+    def log_owner_stopping_skip(self, job: "Job", trigger_mode: str | None = None) -> None:
+        """Log an invocation dropped because ``can_start_run`` or ``owner_stopping`` ruled it out.
+
+        A manual submission was explicitly requested, so its drop is a WARNING; automatic due-job skips stay at
+        DEBUG (spec 170 D10).
+        """
+        level = logging.WARNING if trigger_mode == "manual" else logging.DEBUG
+        self.logger.log(
+            level, "Owner of job %s is stopping, or its scheduler isn't running, so the invocation didn't run", job
+        )
+
     async def run_job_with_guard(
         self, job: "Job", trigger_mode: str | None = None, fire_at: ZonedDateTime | None = None
     ) -> None:
@@ -380,9 +427,9 @@ class SchedulerDispatchMixin:
 
         Every invocation runs in the owning ``Scheduler``'s task bucket, as bus invocations run in
         their ``Bus``'s: the owner's teardown cancels it and reports it as pending if it won't end,
-        even when the owner's job-removal hook was cut short. Once the owner's task-cancel stage has
-        finished (``TaskBucket.shutdown_stage_finished``), the owner has stopped and the invocation is
-        skipped, both when it arrives and, for a guarded mode, again whenever the guard is about to start it.
+        even when the owner's job-removal hook was cut short. Once the owner starts stopping
+        (``can_start_run``), the invocation is skipped: when it arrives, when a guard is about to start it, and
+        when its task takes its first step. An invocation already running is left to the owner's teardown.
 
         - ``parallel``: runs ``run_job`` as a task and waits for it — concurrency comes from
           ``serve()`` spawning a fresh dispatch task per due-pop. No stall watch, no guard state. A
@@ -403,29 +450,44 @@ class SchedulerDispatchMixin:
             await self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at)
             return
         bucket = self.job_bucket(job)
-        if bucket.shutdown_stage_finished:
-            # A manual submission was explicitly requested, so its drop is surfaced; automatic due-job
-            # skips stay quiet (spec 170 D10).
-            level = logging.WARNING if trigger_mode == "manual" else logging.DEBUG
-            self.logger.log(level, "Owner of job %s has stopped, so the invocation didn't run", job)
+        if not self.can_start_run(job):
+            self.log_owner_stopping_skip(job, trigger_mode)
             return
+
+        started = False
+
+        async def invoke() -> None:
+            """Run the job, unless its owner started stopping between this task's spawn and its first step."""
+            nonlocal started
+            if not self.can_start_run(job):
+                return
+            started = True
+            await self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at)
+
+        outcome: GuardOutcome | None = None
         if job.mode is ExecutionMode.PARALLEL:
             await run_parallel(
                 spawn=lambda coro, *, name: bucket.spawn(coro, name=name),
-                invoke=lambda: self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at),
+                invoke=invoke,
                 spawn_name=f"scheduler:parallel_invocation:{job.name}",
             )
         else:
-            await run_through_guard(
+            outcome = await run_through_guard(
                 guard=job.guard,
                 spawn=lambda coro, *, name: bucket.spawn(coro, name=name),
                 pending_done=job.pending_done,
-                invoke=lambda: self.run_job(job, trigger_mode=trigger_mode, fire_at=fire_at),
+                invoke=invoke,
                 warn=lambda secs, timeout: self.warn_stalled_job(job, secs, timeout),
                 spawn_name=f"scheduler:mode_invocation:{job.name}",
                 resolve_timeout=lambda: self.effective_job_timeout(job),
-                owner_running=lambda: not bucket.shutdown_stage_finished,
+                owner_running=lambda: self.can_start_run(job),
             )
+        # Log an invocation the owner's stop dropped after it was admitted. ``started`` decides, not the
+        # outcome: a queued one still reports QUEUED_ACCEPTED when the owner's teardown removes the job and
+        # releases its guard. SUPPRESSED and DROPPED are the job's mode at work, not the stop.
+        dropped_by_mode = outcome in (GuardOutcome.SUPPRESSED, GuardOutcome.DROPPED)
+        if not started and not dropped_by_mode and not self.can_start_run(job):
+            self.log_owner_stopping_skip(job, trigger_mode)
 
     def effective_job_timeout(self, job: "Job") -> float | None:
         """Return the timeout enforced for one invocation of ``job``, or ``None`` if it has none."""

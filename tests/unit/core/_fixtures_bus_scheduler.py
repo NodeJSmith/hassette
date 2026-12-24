@@ -101,9 +101,13 @@ def attach_mock_scheduler(job: Job, scheduler: MagicMock | None = None) -> Magic
     """Give `job` a mock owning Scheduler (a new one unless `scheduler` is given), as Scheduler.add_job does.
 
     ``Job.notify_removed`` reaches the owner through that back-reference, so the returned mock's
-    ``_on_job_removed`` records every removal notice the service sends.
+    ``_on_job_removed`` records every removal notice the service sends. Its owner is set to running: a bare
+    ``MagicMock`` owner is truthy everywhere, so the service would take it for one that is stopping.
     """
     if scheduler is None:
         scheduler = MagicMock()
+    scheduler.task_bucket.shutdown_stage_finished = False
+    scheduler.parent.shutting_down = False
+    scheduler.parent.shutdown_event.is_set.return_value = False
     job._scheduler = cast("Scheduler", scheduler)
     return scheduler

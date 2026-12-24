@@ -466,9 +466,11 @@ class Job:
             RuntimeError: When called on a job that has no owning SchedulerService — register
                 the job via ``Scheduler.schedule()`` or ``Scheduler.register()`` first.
             JobRemovedError: When the job's registration has since been removed.
-            SchedulerStoppedError: When the SchedulerService, or the app ``Scheduler`` that owns the
-                job, has stopped and can no longer accept work (framework teardown, or the app
-                stopping or reloading).
+            SchedulerStoppedError: When the scheduler has stopped (framework teardown), or the app
+                that owns the job has started stopping or reloading. That includes the app's own
+                shutdown hooks. An ``on_shutdown`` that needs the job's work runs the method itself: it
+                awaits an ``async`` method, or ``self.task_bucket.run_in_thread(method)`` for a sync one.
+                An ``AppSync`` app's ``on_shutdown_sync`` calls a sync method directly.
         """
         if self._scheduler_service is None:
             raise RuntimeError(

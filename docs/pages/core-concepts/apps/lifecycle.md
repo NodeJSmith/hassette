@@ -52,6 +52,8 @@ Each hook gets [`shutdown_timeout_seconds`](../../operating/index.md#startup-and
 
 After the shutdown hooks complete, Hassette cancels all bus subscriptions created via `self.bus`, all scheduled jobs created via `self.scheduler`, and all background tasks tracked by `self.task_bucket`. Manual unsubscription or job cancellation in `on_shutdown` is unnecessary.
 
+Scheduled jobs stop starting new runs earlier, before the shutdown hooks run. [Jobs stop automatically when the app stops](../scheduler/management.md#jobs-stop-automatically-when-the-app-stops) covers what happens to a job that is due, queued, or running at that point.
+
 !!! warning
     `initialize()` and `shutdown()` are the framework methods that run the hooks above in order, and `cleanup()` performs the automatic cleanup. An app never calls them on itself. All three are marked `@final`, and overriding any of them raises [`CannotOverrideFinalError`][hassette.exceptions.CannotOverrideFinalError] at class load time. The `before_*`, `on_*`, and `after_*` hooks are the extension points.
 

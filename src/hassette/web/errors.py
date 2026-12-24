@@ -93,7 +93,9 @@ CODE_DESCRIPTIONS: Mapping[ProblemCode, str] = {
     ProblemCode.PATH_TRAVERSAL: "the app's source path resolves outside its app directory",
     ProblemCode.SOURCE_UNAVAILABLE: "the app's source file could not be read",
     ProblemCode.INVALID_TOKEN: "the token is wrong",
-    ProblemCode.JOB_NOT_REGISTERED: "the job has no live registration, or its scheduler has stopped",
+    ProblemCode.JOB_NOT_REGISTERED: (
+        "the job has no live registration, its app is stopping, or its scheduler isn't running"
+    ),
     ProblemCode.INSTANCE_NOT_RUNNING: "the app instance exists but isn't running",
     ProblemCode.ENTITY_NOT_DECLARED: "the instance declares no such entity",
 }

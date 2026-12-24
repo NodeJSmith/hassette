@@ -52,13 +52,13 @@ async def trigger_job(job_id: int, scheduler_service: SchedulerDep, request: Req
     submits it through the same ``SchedulerService.submit_job()`` path used by ``Job.submit()``
     — fire-and-observe, dispatched via ``run_job_with_guard(job, trigger_mode="manual")``.
 
-    A live registration always returns 202 accepted, even when overlap policy (``single``
+    A live registration returns 202 accepted while its scheduler can start a run, even when overlap policy (``single``
     mode, queue capacity) later suppresses or drops the invocation — those outcomes are
     decided asynchronously by the job's existing guard and are not previewed here. Returns
     409 when the job has no live registration: never registered, or removed via
     ``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner shutdown, or
-    ``if_exists="replace"`` since the caller last saw it, or when the scheduler that owns it (the service, or
-    the job's app) has stopped.
+    ``if_exists="replace"`` since the caller last saw it. Also returns 409 when the job's app is
+    stopping or its scheduler isn't running.
 
     Manual submission never consumes, moves, or completes a pending automatic occurrence —
     a pending one-shot or recurring schedule still fires at its own time.
@@ -71,7 +71,7 @@ async def trigger_job(job_id: int, scheduler_service: SchedulerDep, request: Req
     try:
         scheduler_service.submit_job(job)
     except (JobRemovedError, SchedulerStoppedError) as exc:
-        # A stopped scheduler (the service, or the job's owning app) has no live registration to trigger.
+        # A stopped scheduler service, or a stopping or stopped app, starts no new runs.
         raise WebApiError(ProblemCode.JOB_NOT_REGISTERED, str(exc)) from exc
 
     LOGGER.info("Triggered job %s (%s) (source=%s)", job_id, job.name, peer_address_or_unknown(request))
