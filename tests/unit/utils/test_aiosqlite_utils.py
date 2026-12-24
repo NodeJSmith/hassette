@@ -1,6 +1,7 @@
-"""Unit tests for ``close_connection_pair()``'s cancellation contract.
+"""Unit tests for the aiosqlite helpers.
 
-Covers the two guarantees the helper documents and that both call sites
+For ``close_connection_pair()``'s cancellation contract, covers the two guarantees the helper
+documents and that both call sites
 (``AsyncStore.close()`` and ``DatabaseService.close_connections()``) depend on:
 
     - both connections are always attempted and cleared, even when cancellation arrives while
@@ -19,6 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import aiosqlite
 import pytest
 
 from hassette.utils.aiosqlite_utils import (
@@ -31,7 +33,7 @@ from hassette.utils.aiosqlite_utils import (
 
 ATTRS = ("_write", "_read")
 STALL_LIMIT_SECONDS = 5.0
-"""Longest a stalled close blocks if a test never releases it, so a regression fails instead of hanging."""
+"""Longest a stalled open or close, or a wait on one, blocks, so a regression fails instead of hanging."""
 
 logger = logging.getLogger("tests.aiosqlite_utils")
 
@@ -186,6 +188,82 @@ async def test_a_cancellation_interrupts_a_close_stuck_in_the_worker_thread(
     assert elapsed < STALL_LIMIT_SECONDS / 2, "the cancellation must not wait for the stuck close to finish"
     assert owner._write is None
     assert owner._read is None
+
+
+@pytest.mark.parametrize("open_finished", [False, True], ids=["during_open", "before_result_delivered"])
+async def test_a_cancelled_open_closes_the_sqlite_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, open_finished: bool
+) -> None:
+    """Cancelling ``connect_daemon()`` closes the connection its worker thread opens (#5042).
+
+    The caller never receives the connection, so nothing else can close it. The cancellation can arrive while
+    the worker is still opening the file, or after it has but before the event loop has seen the result.
+    """
+    started = threading.Event()
+    release = threading.Event()
+    opened = threading.Event()
+    connections: list[sqlite3.Connection] = []
+    workers: list[threading.Thread] = []
+    real_connect = sqlite3.connect
+
+    def gated_connect(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        workers.append(threading.current_thread())
+        started.set()
+        release.wait(STALL_LIMIT_SECONDS)
+        connection = real_connect(*args, **kwargs)
+        connections.append(connection)
+        opened.set()
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", gated_connect)
+
+    # check_same_thread=False lets the test probe the connection from its own thread.
+    opening = asyncio.create_task(connect_daemon(tmp_path / "cancelled.db", check_same_thread=False))
+    try:
+        assert await asyncio.to_thread(started.wait, STALL_LIMIT_SECONDS), "the open never started"
+        if open_finished:
+            release.set()
+            # Blocks the event loop on purpose, so it can't deliver the result before the cancellation.
+            assert opened.wait(STALL_LIMIT_SECONDS), "the open never finished"
+        opening.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await opening
+    finally:
+        release.set()
+        # The queued close runs on the worker, so it's done once the worker has exited.
+        for worker in workers:
+            await asyncio.to_thread(worker.join, STALL_LIMIT_SECONDS)
+
+    try:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+            connections[0].execute("SELECT 1")
+    finally:
+        connections[0].close()
+
+
+async def test_a_connection_dropped_without_closing_stops_its_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dropping an open connection unclosed still triggers aiosqlite's own cleanup, which ends its worker thread.
+
+    The worker holds its last callable while it waits for the next, so if the open callable still referenced the
+    connection, the connection would never be collected and its worker thread would never stop.
+    """
+
+    def untracked_connect(database: Path) -> aiosqlite.Connection:
+        return aiosqlite.Connection(lambda: sqlite3.connect(database), iter_chunk_size=64)
+
+    # The suite's resource tracker wraps aiosqlite.connect() and holds every open connection, so none is ever dropped.
+    monkeypatch.setattr(aiosqlite, "connect", untracked_connect)
+
+    conn = await connect_daemon(tmp_path / "dropped.db")
+    worker = conn._thread
+
+    with pytest.warns(ResourceWarning, match="deleted before being closed"):
+        del conn
+
+    await asyncio.to_thread(worker.join, STALL_LIMIT_SECONDS)
+    assert not worker.is_alive()
 
 
 async def test_clean_close_joins_with_the_long_timeout() -> None:
