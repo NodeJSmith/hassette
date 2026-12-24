@@ -33,7 +33,7 @@ Affected files:
 - src/hassette/api/entity_data.py
 
 Issue:
-`get_history(..., significant_changes_only=False)` leaves the parameter out of the request. Home Assistant treats a missing `significant_changes_only` as on (`query.get("significant_changes_only", "1") != "0"`), so the app gets significant changes only, whatever it passes. This predates the change: the old `ApiResource.get_history_raw` did the same.
+`get_history` and `get_histories` with `significant_changes_only=False` leave the parameter out of the request. Home Assistant treats a missing `significant_changes_only` as on (`query.get("significant_changes_only", "1") != "0"`), so the app gets significant changes only, whatever it passes. This predates the change: the old `ApiResource.get_history_raw` did the same.
 
 Why deferred:
 The ledger moves the history request without changing what apps get back.
