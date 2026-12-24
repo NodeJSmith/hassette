@@ -4,6 +4,7 @@ HassetteConfig's extra fields must be excluded from serialization by default to 
 sensitive values (e.g. tokens, secrets). AppManifest forbids extra fields outright.
 """
 
+import copy
 import json
 from pathlib import Path
 
@@ -46,6 +47,38 @@ class TestAppManifestExtraKeys:
         assert result["filename"] == "test_app.py"
         assert result["class_name"] == "TestApp"
         assert result["enabled"] is True
+
+
+class TestValidateAppManifest:
+    """Tests for the AppManifest before-validator."""
+
+    def test_input_is_not_mutated(self, tmp_path: Path) -> None:
+        """Every field the validator fills or rewrites lands on the manifest, not on the input dict.
+
+        ``app_dir`` points at a file so the branch that rewrites ``filename`` and ``app_dir`` runs too.
+        """
+        app_file = tmp_path / "real_app.py"
+        app_file.touch()
+        values = {
+            "app_key": "test_app",
+            "filename": "test_app.py",
+            "class_name": "TestApp",
+            "app_dir": str(app_file),
+            "full_path": app_file,
+            "app_config": {"instance_name": "test_app"},
+        }
+        snapshot = copy.deepcopy(values)
+
+        manifest = AppManifest.model_validate(values)
+
+        assert values == snapshot
+        assert manifest.app_dir == tmp_path
+        assert manifest.filename == "real_app.py"
+        assert manifest.display_name == "test_app"
+
+    def test_missing_required_keys_are_listed(self) -> None:
+        with pytest.raises(ValidationError, match="missing required keys: class_name, filename, app_dir"):
+            AppManifest.model_validate({"app_key": "test_app"})
 
 
 class TestAppManifestAutostart:

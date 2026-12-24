@@ -70,7 +70,7 @@ executor's flush, the session finalize, the write-queue drain, and the worker-th
 
 
 LogLevelAnnotation = Annotated[LogLevel, BeforeValidator(partial(coerce_log_level, fallback=DEFAULT_LOG_LEVEL))]
-APP_REQUIRED_KEYS = frozenset({"filename", "class_name"})
+APP_REQUIRED_KEYS = RawAppDict.__required_keys__
 DERIVED_FIELDS = frozenset({"apps", "manifests"})
 """`AppsConfig` fields that hold derived data: apps are written as tables beside the settings, not under these."""
 DEFAULT_WEB_API_PORT = 8126
@@ -587,12 +587,10 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
         if missing_required:
             LOGGER.warning(
                 "The following apps are missing required keys (%s) and will be ignored: %s",
-                ", ".join(APP_REQUIRED_KEYS),
+                ", ".join(sorted(APP_REQUIRED_KEYS)),
                 list(missing_required.keys()),
             )
-            for k in missing_required:
-                value.pop(k)
-        return value
+        return {k: v for k, v in value.items() if k not in missing_required}
 
 
 def is_app_key(key: str) -> bool:

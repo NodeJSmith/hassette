@@ -6,6 +6,7 @@ shared BaseModel-vs-BaseSettings check); HassetteConfig-level nested loading liv
 test_config_nested_loading.py.
 """
 
+import copy
 from pathlib import Path
 from typing import Any
 
@@ -202,6 +203,18 @@ class TestAppsConfig:
         cfg = AppsConfig.model_validate({"incomplete": {"filename": "foo.py"}})
 
         assert "incomplete" not in cfg.apps
+
+    def test_remove_incomplete_apps_does_not_mutate_input(self, caplog: pytest.LogCaptureFixture):
+        """Incomplete apps are left out of the result, and the input dict is unchanged."""
+        complete = {"filename": "f.py", "class_name": "C"}
+        original: dict[str, Any] = {"complete": complete, "incomplete": {"filename": "foo.py"}}
+        snapshot = copy.deepcopy(original)
+
+        result = AppsConfig.remove_incomplete_apps(original)
+
+        assert result == {"complete": complete}
+        assert original == snapshot
+        assert "missing required keys (class_name, filename)" in caplog.text
 
     def test_directory_default_is_cwd_apps(self):
         """Directory defaults to cwd/apps."""

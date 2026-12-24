@@ -14,7 +14,7 @@ from pydantic import (
 )
 
 from hassette.schemas.app_config_shape import normalize_app_config
-from hassette.types.types import is_framework_key
+from hassette.types.types import RawAppDict, is_framework_key
 
 INSTANCE_NAME_MAX_LENGTH = 128
 # Modelled on Home Assistant's entity object-id rule, so a name is usable unchanged as an HA object id,
@@ -168,7 +168,7 @@ class AppManifest(BaseModel):
     """Class name of the app"""
 
     display_name: str = Field(default=..., examples=["My App"])
-    """Display name of the app, will use app_key if not set"""
+    """Display name of the app. Filled from `app_key` by `validate_app_manifest` when unset."""
 
     description: str | None = Field(default=None, max_length=200, examples=["Turns on the porch light at sunset"])
     """Optional one-line description of what the app does. Surrounding whitespace is stripped; line breaks are
@@ -203,7 +203,9 @@ class AppManifest(BaseModel):
     @classmethod
     def validate_app_manifest(cls, values: dict[str, Any]) -> dict[str, Any]:
         """Validate the app configuration."""
-        required_keys = ["filename", "class_name", "app_dir"]
+        values = dict(values)
+        # app_dir is optional in a raw entry, but clean_app fills it in before the manifest is built.
+        required_keys = [*sorted(RawAppDict.__required_keys__), "app_dir"]
         missing_keys = [key for key in required_keys if key not in values]
         if missing_keys:
             raise ValueError(f"App configuration is missing required keys: {', '.join(missing_keys)}")
