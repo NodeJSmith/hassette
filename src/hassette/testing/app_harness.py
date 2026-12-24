@@ -45,15 +45,13 @@ from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing._factories import clock_stamp, make_state_dict
 from hassette.testing._harness import HassetteHarness
-from hassette.testing._harness_support import add_note
+from hassette.testing._harness_support import add_note, describe_handler_work, wait_handlers_idle
 from hassette.testing._hermetic import HermeticSources
 from hassette.testing._integration_simulation import IntegrationSimulationMixin
 from hassette.testing._simulation import (
     DEFAULT_SIMULATE_TIMEOUT,
     HarnessPhase,
     SimulationMixin,
-    describe_handler_work,
-    wait_handlers_idle,
 )
 from hassette.testing._time_control import ManualClock, TimeControlMixin
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS, make_test_config

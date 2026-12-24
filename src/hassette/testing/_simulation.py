@@ -34,17 +34,15 @@ from hassette.testing._factories import (
     create_homeassistant_started_event,
     create_service_registered_event,
     make_full_state_change_event,
-    make_state_dict,
 )
-from hassette.testing._harness_support import wait_tasks
+from hassette.testing._harness_support import describe_handler_work, pending_app_tasks, wait_handlers_idle, wait_tasks
 from hassette.testing.exceptions import DrainTimeout
-from hassette.testing.fake_states import is_same_state, is_same_value, next_state
+from hassette.testing.fake_states import is_same_state, is_same_value, next_state, previous_state
 from hassette.types import Topic
 from hassette.types.enums import ResourceRole
 
 if TYPE_CHECKING:
     from hassette.app.app import App
-    from hassette.events import HassStateDict
     from hassette.testing._harness import HassetteHarness
 
 DEFAULT_SIMULATE_TIMEOUT = 2.0
@@ -84,69 +82,6 @@ UNUSABLE_PHASE_MESSAGES = {
     ),
 }
 """What to do about a harness in a phase that refuses the operation; ``STARTED`` passes every ``require_*`` check."""
-
-
-def pending_app_tasks(harness: "HassetteHarness", app: "App") -> "list[asyncio.Task[Any]]":
-    """The app's pending tasks: those in ``app.task_bucket``, and the running work in its ``Bus``'s bucket."""
-    return [*app.task_bucket.pending_tasks(), *harness.bus_service.running_work(app.bus)]
-
-
-async def wait_handlers_idle(harness: "HassetteHarness", deadline: float) -> bool:
-    """Wait until every sent event's handlers, and the error handlers of failed callbacks, have finished.
-
-    Returns:
-        False if any is still running at ``deadline``. When it returns True, nothing has yielded since the check.
-    """
-    bus_service = harness.bus_service
-    while True:
-        remaining = deadline - asyncio.get_running_loop().time()
-        if remaining <= 0:
-            return False
-        try:
-            await bus_service.await_dispatch_idle(timeout=remaining)
-        except TimeoutError:
-            return False
-        if not await wait_tasks(harness.mock_executor.pending_error_handlers(), deadline):
-            return False
-        # Re-checked together: an error handler can send an event whose handler fails in turn.
-        if bus_service.is_dispatch_idle and not harness.mock_executor.pending_error_handlers():
-            return True
-
-
-def describe_handler_work(harness: "HassetteHarness") -> str:
-    """Describe what ``wait_handlers_idle`` is waiting on, for timeout messages."""
-    bus_service = harness.bus_service
-    error_handler_names = [t.get_name() for t in harness.mock_executor.pending_error_handlers()]
-    return (
-        f"events in transit: {bus_service.dispatch_inbound_count}, "
-        f"handler tasks running: {bus_service.dispatch_pending_count}, "
-        f"error handlers running: {error_handler_names}"
-    )
-
-
-def previous_state(
-    entity_id: str, stored: "HassStateDict | None", old_value: Any, old_attrs: dict[str, Any] | None, stamp: str
-) -> "HassStateDict | None":
-    """The old state of a simulated change: ``stored``, with whatever the test passed in place of its own.
-
-    An ``old_value`` of None means the entity didn't exist, whatever is stored, and leaves ``old_attrs`` unused. Any
-    other ``old_value`` that isn't the stored one is a made-up state, stamped ``stamp``.
-
-    Raises:
-        ValueError: If ``old_value`` was omitted and there is no stored state.
-    """
-    if old_value is None:
-        return None
-    if old_value is NOT_PROVIDED and stored is None:
-        raise ValueError(
-            f"{entity_id!r} doesn't exist, so its old state is unknown. Seed it with set_state({entity_id!r}, ...) "
-            "first, or pass old_value=None if this change creates it."
-        )
-    if stored is not None and (old_value is NOT_PROVIDED or stored["state"] == str(old_value)):
-        return stored if old_attrs is None else {**stored, "attributes": old_attrs}
-    if old_attrs is None:
-        old_attrs = {} if stored is None else stored["attributes"]
-    return make_state_dict(entity_id, str(old_value), old_attrs, stamp, stamp)
 
 
 class SimulationMixin:

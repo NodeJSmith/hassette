@@ -5,6 +5,7 @@ import json
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from hassette.const import NOT_PROVIDED
 from hassette.events import HassPayload
 from hassette.events.hass.hass import RawStateChangePayload
 from hassette.exceptions import EntityNotFoundError
@@ -110,6 +111,31 @@ def next_state(
     if old_state is not None and old_state["state"] == state:
         last_changed = old_state.get("last_changed")
     return make_state_dict(entity_id, state, attributes, last_changed, stamp)
+
+
+def previous_state(
+    entity_id: str, stored: "HassStateDict | None", old_value: Any, old_attrs: dict[str, Any] | None, stamp: str
+) -> "HassStateDict | None":
+    """The old state of a simulated change: ``stored``, with whatever the test passed in place of its own.
+
+    An ``old_value`` of None means the entity didn't exist, whatever is stored, and leaves ``old_attrs`` unused. Any
+    other ``old_value`` that isn't the stored one is a made-up state, stamped ``stamp``.
+
+    Raises:
+        ValueError: If ``old_value`` was omitted and there is no stored state.
+    """
+    if old_value is None:
+        return None
+    if old_value is NOT_PROVIDED and stored is None:
+        raise ValueError(
+            f"{entity_id!r} doesn't exist, so its old state is unknown. Seed it with set_state({entity_id!r}, ...) "
+            "first, or pass old_value=None if this change creates it."
+        )
+    if stored is not None and (old_value is NOT_PROVIDED or stored["state"] == str(old_value)):
+        return stored if old_attrs is None else {**stored, "attributes": old_attrs}
+    if old_attrs is None:
+        old_attrs = {} if stored is None else stored["attributes"]
+    return make_state_dict(entity_id, str(old_value), old_attrs, stamp, stamp)
 
 
 def is_same_state(old_state: "HassStateDict | None", new_state: "HassStateDict | None") -> bool:
