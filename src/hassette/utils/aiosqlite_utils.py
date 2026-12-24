@@ -169,9 +169,10 @@ async def connect_daemon(database: str | Path, **kwargs: Any) -> aiosqlite.Conne
 
     No public API exists for this — see aiosqlite#299.
 
-    Opens the connection itself instead of awaiting ``conn``. When that await is cancelled, aiosqlite drops the
-    ``sqlite3`` connection its thread is opening without closing it. Here the worker thread assigns
-    ``conn._connection`` as part of the open, so the close that ``stop()`` queues behind it always finds it.
+    Replaces ``await conn`` with its own version of aiosqlite's private ``Connection._connect()``. When that await is
+    cancelled, aiosqlite drops the ``sqlite3`` connection its thread is opening without closing it. Here the worker
+    thread assigns ``conn._connection`` as part of the open, so the close that ``stop()`` queues behind it finds it.
+    If the event loop closes before the open finishes, the worker dies before reaching that close.
     """
     conn = aiosqlite.connect(database, **kwargs)
     conn._thread.daemon = True

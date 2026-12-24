@@ -1,6 +1,7 @@
-"""Unit tests for the aiosqlite helpers, chiefly ``close_connection_pair()``'s cancellation contract.
+"""Unit tests for the aiosqlite helpers.
 
-For that contract, covers the two guarantees the helper documents and that both call sites
+For ``close_connection_pair()``'s cancellation contract, covers the two guarantees the helper
+documents and that both call sites
 (``AsyncStore.close()`` and ``DatabaseService.close_connections()``) depend on:
 
     - both connections are always attempted and cleared, even when cancellation arrives while
@@ -31,7 +32,7 @@ from hassette.utils.aiosqlite_utils import (
 
 ATTRS = ("_write", "_read")
 STALL_LIMIT_SECONDS = 5.0
-"""Longest a stalled close blocks if a test never releases it, so a regression fails instead of hanging."""
+"""Longest a stalled open or close, or a wait on one, blocks, so a regression fails instead of hanging."""
 
 logger = logging.getLogger("tests.aiosqlite_utils")
 
@@ -208,9 +209,10 @@ async def test_a_cancelled_open_closes_the_sqlite_connection(
         workers.append(threading.current_thread())
         started.set()
         release.wait(STALL_LIMIT_SECONDS)
-        connections.append(real_connect(*args, **kwargs))
+        connection = real_connect(*args, **kwargs)
+        connections.append(connection)
         opened.set()
-        return connections[0]
+        return connection
 
     monkeypatch.setattr(sqlite3, "connect", gated_connect)
 
@@ -227,6 +229,7 @@ async def test_a_cancelled_open_closes_the_sqlite_connection(
             await opening
     finally:
         release.set()
+        # The queued close runs on the worker, so it's done once the worker has exited.
         for worker in workers:
             await asyncio.to_thread(worker.join, STALL_LIMIT_SECONDS)
 
