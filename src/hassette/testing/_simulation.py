@@ -277,7 +277,6 @@ class SimulationMixin:
         if state is None and stored is not None:
             state = stored["state"]
         attributes: dict[str, Any] = {} if stored is None else stored["attributes"]
-        old_attrs = {**attributes, attribute: old_value}
         if old_value is NOT_PROVIDED:
             if attribute not in attributes:
                 raise ValueError(
@@ -293,6 +292,8 @@ class SimulationMixin:
         elif old_value is None and attribute not in attributes:
             # A new attribute is absent from the old state. One the entity holds as None stays there.
             old_attrs = attributes
+        else:
+            old_attrs = {**attributes, attribute: old_value}
 
         return await self.simulate_state_change(
             entity_id,

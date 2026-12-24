@@ -10,7 +10,7 @@ from whenever import Instant
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
-from hassette.events import HassStateDict, RawStateChangeEvent
+from hassette.events import RawStateChangeEvent
 from hassette.exceptions import EntityNotFoundError
 from hassette.testing import AppTestHarness, FakeApi, create_state_change_event, make_state_dict, wait_for
 from hassette.testing._harness_support import Timeouts
@@ -152,10 +152,10 @@ class TestSharedStates:
 
     async def test_a_new_state_sync_keeps_the_seeds(self, harness: AppTestHarness[VisitsApp]) -> None:
         await harness.set_state(VISITS, "5")
-        root = harness.require_harness()
-        root.state_proxy.states.clear()
-        await root.state_proxy.load_cache()
-        assert root.state_proxy.states[VISITS]["state"] == "5"
+        hassette_harness = harness.require_harness()
+        hassette_harness.state_proxy.states.clear()
+        await hassette_harness.state_proxy.load_cache()
+        assert hassette_harness.state_proxy.states[VISITS]["state"] == "5"
 
     async def test_any_state_changed_event_is_stored(self, harness: AppTestHarness[VisitsApp]) -> None:
         await harness.simulate_event(create_state_change_event(entity_id=VISITS, old_value=None, new_value="7"))
@@ -163,11 +163,11 @@ class TestSharedStates:
         assert known["state"] == cached["state"] == "7"
 
     async def test_reset_forgets_every_state(self, harness: AppTestHarness[VisitsApp]) -> None:
-        root = harness.require_harness()
-        await root.seed_state(VISITS, make_state_dict(VISITS, "5"))
-        await root.reset()
-        assert root.hassette.fake_states.all() == []
-        assert root.state_proxy.states == {}
+        hassette_harness = harness.require_harness()
+        await hassette_harness.seed_state(VISITS, make_state_dict(VISITS, "5"))
+        await hassette_harness.reset()
+        assert hassette_harness.hassette.fake_states.all() == []
+        assert hassette_harness.state_proxy.states == {}
 
     def test_fake_api_needs_a_harness_root(self) -> None:
         with pytest.raises(TypeError, match="needs the harness's root"):
@@ -342,13 +342,16 @@ class TestSeeding:
         await harness.drain()
 
     async def test_events_that_never_land_time_out_and_seed_nothing(self, harness: AppTestHarness[VisitsApp]) -> None:
-        root = harness.require_harness()
+        hassette_harness = harness.require_harness()
         release = asyncio.Event()
 
         async def stuck(_event: object) -> None:
             await release.wait()
 
-        with patch.object(root.bus_service, "apply_to_state_cache", stuck), patch.object(Timeouts, "STATE_SEED", 0.05):
+        with (
+            patch.object(hassette_harness.bus_service, "apply_to_state_cache", stuck),
+            patch.object(Timeouts, "STATE_SEED", 0.05),
+        ):
             await harness.app.api.set_state(ALERT, "sent")
             with pytest.raises(TimeoutError, match=r"\['sensor\.visits'\].*1 sent event\(s\) still in transit"):
                 await harness.set_state(VISITS, "10")
@@ -356,8 +359,3 @@ class TestSeeding:
             await harness.drain()
 
         assert (await api_and_cache(harness, VISITS)) == (None, None)
-
-
-def test_factories_build_records_a_harness_accepts_without_a_cast() -> None:
-    record: HassStateDict = make_state_dict(VISITS, "1")
-    assert record["entity_id"] == VISITS

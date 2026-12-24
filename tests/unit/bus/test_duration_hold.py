@@ -183,6 +183,11 @@ def hold_matches_with_predicate(
     return result, event
 
 
+def light_on_with(**fields: object) -> HassStateDict:
+    """A partial state dict, as malformed input: only the entity id, the state "on" and ``fields``."""
+    return cast("HassStateDict", {"entity_id": "light.kitchen", "state": "on", **fields})
+
+
 def compute_elapsed_for(state: "HassStateDict", *, duration: float = 60.0) -> float:
     """Build the standard light.kitchen EntityWatch and call compute_elapsed.
 
@@ -475,27 +480,13 @@ class TestComputeElapsed:
 
     def test_missing_last_changed_returns_zero(self) -> None:
         """compute_elapsed returns 0.0 when last_changed is missing from state dict."""
-        state = cast(
-            "HassStateDict",
-            {
-                "entity_id": "light.kitchen",
-                "state": "on",
-                # no last_changed key
-            },
-        )
+        state = light_on_with()  # no last_changed key
         result = compute_elapsed_for(state)
         assert result == 0.0
 
     def test_non_string_last_changed_returns_zero(self) -> None:
         """compute_elapsed returns 0.0 when last_changed is not a string."""
-        state = cast(
-            "HassStateDict",
-            {
-                "entity_id": "light.kitchen",
-                "state": "on",
-                "last_changed": 12345,  # not a string
-            },
-        )
+        state = light_on_with(last_changed=12345)  # not a string
         result = compute_elapsed_for(state)
         assert result == 0.0
 
@@ -510,14 +501,7 @@ class TestComputeElapsed:
         """compute_elapsed clamps result to [0.0, duration]."""
         # Use a last_changed far in the past (1 hour ago) with duration=60s
         old_time = Clock().now().subtract(hours=1)
-        state = cast(
-            "HassStateDict",
-            {
-                "entity_id": "light.kitchen",
-                "state": "on",
-                "last_changed": old_time.format_iso(),
-            },
-        )
+        state = light_on_with(last_changed=old_time.format_iso())
         result = compute_elapsed_for(state)
         # Should be clamped to the duration value (60.0)
         assert result == 60.0
@@ -526,14 +510,7 @@ class TestComputeElapsed:
         """compute_elapsed returns a positive value for a recent state change."""
         # last_changed 5 seconds ago
         recent_time = Clock().now().subtract(seconds=5)
-        state = cast(
-            "HassStateDict",
-            {
-                "entity_id": "light.kitchen",
-                "state": "on",
-                "last_changed": recent_time.format_iso(),
-            },
-        )
+        state = light_on_with(last_changed=recent_time.format_iso())
         result = compute_elapsed_for(state)
         # Should be approximately 5 seconds (within 1s tolerance for test timing)
         assert 4.0 <= result <= 10.0
