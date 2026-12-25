@@ -1,16 +1,19 @@
 """Declaration and value rules for app-declared entities (spec 157 D5, D6, D12; spec 162 D1-D3)."""
 
+from enum import IntEnum, StrEnum
 from types import MappingProxyType
 
 import pytest
-from whenever import Date, Instant, OffsetDateTime, ZonedDateTime, hours
+from whenever import Date, Instant, OffsetDateTime, PlainDateTime, ZonedDateTime, hours
 
 from hassette.integration.declarations import (
     UNAVAILABLE_STATE,
     Declaration,
     EntityState,
+    EntityValue,
     IntegrationPlatform,
     check_attributes,
+    check_restored,
     check_value,
     decode_value,
     default_state,
@@ -301,3 +304,66 @@ def test_resolve_state_keeps_a_restored_unavailable_state() -> None:
 def test_resolve_state_keeps_a_pending_unavailable_mark() -> None:
     state, _ = resolve_state(NUMERIC, UNAVAILABLE_STATE, EntityState(value=3))
     assert state is UNAVAILABLE_STATE
+
+
+@pytest.mark.parametrize("value", [None, True, 5, 2.5, "away", Date(2026, 1, 2), Instant.from_utc(2026, 1, 1)])
+def test_check_restored_wraps_a_bare_value(value: EntityValue) -> None:
+    assert check_restored("visits", value) == EntityState(value)
+
+
+def test_check_restored_gives_the_plain_type_of_an_enum_member() -> None:
+    """As a restart does: the value was stored as JSON."""
+
+    class Mode(StrEnum):
+        AWAY = "away"
+
+    class Level(IntEnum):
+        HIGH = 3
+
+    mode, level = check_restored("mode", Mode.AWAY), check_restored("level", EntityState(Level.HIGH))
+    assert (mode.value, type(mode.value)) == ("away", str)
+    assert (level.value, type(level.value)) == (3, int)
+
+
+@pytest.mark.parametrize(
+    "value", [ZonedDateTime(2026, 1, 1, 8, tz="Europe/Paris"), OffsetDateTime(2026, 1, 1, 8, offset=hours(1))]
+)
+def test_check_restored_turns_an_aware_time_into_an_instant(value: ZonedDateTime | OffsetDateTime) -> None:
+    state = EntityState(value)  # pyright: ignore[reportArgumentType]
+    for restored in (check_restored("last_visit", value), check_restored("last_visit", state)):
+        assert isinstance(restored.value, Instant)
+        assert restored.value == Instant.from_utc(2026, 1, 1, 7)
+
+
+def test_check_restored_copies_attributes_as_json() -> None:
+    attributes = {"rooms": ["hall"]}
+    restored = check_restored("visits", EntityState(3, attributes))
+    attributes["rooms"].append("den")
+    assert restored == EntityState(3, {"rooms": ["hall"]})
+
+
+def test_check_restored_drops_the_unavailable_mark() -> None:
+    assert check_restored("visits", UNAVAILABLE_STATE) == EntityState()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param([1], id="list"),
+        pytest.param(object(), id="object"),
+        pytest.param(PlainDateTime(2026, 1, 1), id="naive-datetime"),
+        pytest.param(float("inf"), id="infinite"),
+        pytest.param(10**255, id="int-too-long"),
+        pytest.param(EntityState([1]), id="list-in-a-state"),  # pyright: ignore[reportArgumentType]
+        pytest.param(EntityState(EntityState(3)), id="nested-state"),  # pyright: ignore[reportArgumentType]
+    ],
+)
+def test_check_restored_rejects_what_no_entity_can_hold(value: object) -> None:
+    with pytest.raises(ValueError, match="visits"):
+        check_restored("visits", value)
+
+
+@pytest.mark.parametrize("key", ["light.kitchen", "Visits", "", 5])
+def test_check_restored_rejects_an_invalid_key(key: object) -> None:
+    with pytest.raises(ValueError, match="restored entity key"):
+        check_restored(key, 3)

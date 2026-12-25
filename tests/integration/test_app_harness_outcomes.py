@@ -1,12 +1,15 @@
 """Outcomes set on ``harness.api``, seen from an app running under ``AppTestHarness``."""
 
+from types import MappingProxyType
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 
 from hassette import App, AppConfig, AppSync
 from hassette.exceptions import CommandNotSentError
 from hassette.testing import AppTestHarness
+from hassette.testing.api_outcomes import response_data
 
 CONFIG = {"instance_name": "outcomes"}
 
@@ -88,9 +91,21 @@ async def test_response_data_that_contains_itself_fails_the_block_even_when_the_
     forecast: dict[str, Any] = {}
     forecast["weather.home"] = forecast
     harness = AppTestHarness(ForecastApp, config=CONFIG)
-    with pytest.raises(TypeError, match="what Home Assistant could send as JSON"):
+    # "Circular reference" is json.dumps's own check: recursing to the limit instead gives a traceback so deep that
+    # formatting it can time out the drain.
+    with pytest.raises(TypeError, match=r"what Home Assistant could send as JSON: Circular reference"):
         async with harness:
             await trigger_with_result(harness, forecast)
+
+
+def test_response_data_rejects_nan() -> None:
+    with pytest.raises(TypeError, match="what Home Assistant could send as JSON"):
+        response_data({"temperature": float("nan")})
+
+
+def test_response_data_converts_secrets_and_other_mappings() -> None:
+    data = {"key": SecretStr("s3cret"), "nested": MappingProxyType({"items": (1, SecretStr("two"))})}
+    assert response_data(data) == {"key": "s3cret", "nested": {"items": [1, "two"]}}
 
 
 async def test_a_configured_failure_the_app_catches_passes() -> None:

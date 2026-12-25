@@ -164,12 +164,15 @@ def resolve_state(
     return default_state(declaration), True
 
 
-def validate_key(key: object, platform: IntegrationPlatform) -> str:
-    """Return ``key`` if it follows the ``instance_name`` rule, else raise ``ValueError``."""
+def validate_key(key: object, label: str) -> str:
+    """Return ``key`` if it follows the ``instance_name`` rule, else raise ``ValueError``.
+
+    ``label`` says whose key it is in the error, such as the entity's platform.
+    """
     if not isinstance(key, str):
-        raise ValueError(f"{platform} key must be a string, got {key!r}")
+        raise ValueError(f"{label} key must be a string, got {key!r}")
     if reason := instance_name_reason(key):
-        raise ValueError(f"{platform} key {key!r} {reason}")
+        raise ValueError(f"{label} key {key!r} {reason}")
     return key
 
 
@@ -308,15 +311,7 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
     if shape is SensorShape.NUMERIC:
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise ValueError(f"numeric sensor {key!r} takes an int or float, got {value!r}")
-        # Every int is finite, and math.isfinite raises OverflowError on an int beyond float range.
-        if isinstance(value, float) and not math.isfinite(value):
-            raise ValueError(f"numeric sensor {key!r} takes a finite number, got {value!r}")
-        if isinstance(value, int) and not MIN_NUMERIC_INT <= value <= MAX_NUMERIC_INT:
-            raise ValueError(
-                f"numeric sensor {key!r} takes an int of at most {HA_MAX_STATE_LENGTH} characters "
-                f"(Home Assistant's state length limit, sign included), got one of {value.bit_length()} bits"
-            )
-        return value
+        return check_number(key, value)
     if shape is SensorShape.ENUM:
         if not isinstance(value, str) or value not in (declaration.options or ()):
             raise ValueError(f"enum sensor {key!r} takes one of {list(declaration.options or ())}, got {value!r}")
@@ -326,7 +321,7 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
             raise ValueError(
                 f"timestamp sensor {key!r} takes a whenever Instant, ZonedDateTime or OffsetDateTime, got {value!r}"
             )
-        return value if isinstance(value, Instant) else value.to_instant()
+        return as_instant(value)
     if shape is SensorShape.DATE:
         if not isinstance(value, Date):
             raise ValueError(f"date sensor {key!r} takes a whenever Date, got {value!r}")
@@ -336,6 +331,67 @@ def check_value(declaration: Declaration, value: object) -> EntityValue:
             f"sensor {key!r} takes a string (it has no numeric, enum, timestamp or date shape), got {value!r}"
         )
     return value
+
+
+def as_instant(value: Instant | ZonedDateTime | OffsetDateTime) -> Instant:
+    """Return the ``Instant`` a timestamp sensor stores for ``value``, one of ``AWARE_TYPES``."""
+    return value if isinstance(value, Instant) else value.to_instant()
+
+
+def check_number(key: str, value: int | float) -> int | float:
+    """Return ``value`` if a numeric sensor can hold it, or raise ``ValueError`` if it isn't finite or is too long."""
+    # Every int is finite, and math.isfinite raises OverflowError on an int beyond float range.
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"numeric sensor {key!r} takes a finite number, got {value!r}")
+    if isinstance(value, int) and not MIN_NUMERIC_INT <= value <= MAX_NUMERIC_INT:
+        raise ValueError(
+            f"numeric sensor {key!r} takes an int of at most {HA_MAX_STATE_LENGTH} characters "
+            f"(Home Assistant's state length limit, sign included), got one of {value.bit_length()} bits"
+        )
+    return value
+
+
+def check_restored(key: object, restored: object) -> EntityState:
+    """Return the state a restart would restore for ``key``, from what a test says the last run left.
+
+    ``restored`` is a value or an ``EntityState``. No declaration exists yet, so this rejects only what no entity could
+    have saved; ``resolve_state`` later checks the value against the entity the app declares. The result has the form
+    a restart gives: an aware ``whenever`` time as an ``Instant``, attributes as JSON data, and a state marked
+    unavailable as unknown, since the mark is never stored.
+
+    Raises:
+        ValueError: ``key`` isn't a valid entity key, or no entity could hold the value or attributes.
+    """
+    try:
+        key = validate_key(key, "restored entity")
+    except ValueError as exc:
+        raise ValueError(
+            f"{exc}. Use the key the app declares the entity with, not a Home Assistant entity ID"
+        ) from None
+    if not isinstance(restored, EntityState):
+        return EntityState(value=check_restored_value(key, restored))
+    if restored.is_unavailable:
+        return EntityState()
+    return EntityState(
+        value=check_restored_value(key, restored.value), attributes=check_attributes(key, restored.attributes)
+    )
+
+
+def check_restored_value(key: str, value: object) -> EntityValue:
+    """Return ``value`` as some entity would hold it, or raise ``ValueError`` if none could; see ``check_restored``."""
+    if isinstance(value, AWARE_TYPES):
+        return as_instant(value)
+    if value is None or isinstance(value, bool | Date):
+        return value
+    if isinstance(value, int | float | str):
+        if not isinstance(value, str):
+            check_number(key, value)
+        # A subclass such as a StrEnum member is stored as JSON, so a restart gives back the plain type.
+        return json.loads(json.dumps(value))
+    raise ValueError(
+        f"no entity can hold {value!r}, given as the restored value of {key!r}. Use a bool, int, float, str, None or a "
+        "whenever Instant, ZonedDateTime, OffsetDateTime or Date; for attributes, use EntityState(value, attributes)"
+    )
 
 
 def fits(declaration: Declaration, value: EntityValue) -> bool:

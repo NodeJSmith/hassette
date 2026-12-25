@@ -189,6 +189,8 @@ Helpers suit an app that has to work without the Hassette integration installed.
 
 `AppTestHarness` presses and toggles declared entities with `simulate_button_press` and `simulate_switch_toggle`. See [Declared Buttons, Switches and Sensors](../../testing/harness.md#declared-buttons-switches-and-sensors).
 
+The harness doesn't save declared entities between tests. Its `restored_entities=` argument sets the values an app finds at startup, as if an earlier run had saved them. See [Restoring Declared Entities](../../testing/harness.md#restoring-declared-entities).
+
 ## Next Steps
 
 - **[Control Apps from Home Assistant](../../getting-started/home-assistant-integration.md)**: install and pair the Hassette integration, which these entities need.
