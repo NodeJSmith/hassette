@@ -554,14 +554,14 @@ class HarnessIntegrationService(IntegrationService):
         return super().committed(instance, declaration)
 
     def entities(self, app_key: str, instance_name: str) -> list[CommittedEntity]:
-        """The committed entities or, until the instance commits, the supplied states under ``undeclared`` placeholders.
+        """The committed entities or, until the instance commits, the supplied states under placeholder declarations.
 
         ``Integration`` skips the commit when an app declares nothing and this is empty, so the supplied states must
         show here for such an app's commit to remove them. Before the commit, only that emptiness check reads this.
         """
         supplied = self._supplied.get((app_key, instance_name))
         if supplied:
-            return [CommittedEntity(undeclared(key), supplied[key]) for key in sorted(supplied)]
+            return [CommittedEntity(placeholder_declaration(key), supplied[key]) for key in sorted(supplied)]
         return super().entities(app_key, instance_name)
 
     async def commit_job(
@@ -570,7 +570,10 @@ class HarnessIntegrationService(IntegrationService):
         supplied = self._supplied.pop(owner.instance_key, {})
         if supplied:
             declared = {declaration.key: declaration for declaration in declarations}
-            restored = [CommittedEntity(declared.get(key, undeclared(key)), state) for key, state in supplied.items()]
+            restored = [
+                CommittedEntity(declared.get(key, placeholder_declaration(key)), state)
+                for key, state in supplied.items()
+            ]
             self._entities[owner.instance_key] = {
                 (entity.declaration.key, entity.declaration.platform): entity for entity in restored
             }
@@ -591,7 +594,7 @@ class HarnessIntegrationService(IntegrationService):
         pass
 
 
-def undeclared(key: str) -> Declaration:
+def placeholder_declaration(key: str) -> Declaration:
     """A placeholder declaration for a supplied value.
 
     It covers any supplied value before the commit, and in the commit one whose key the app didn't declare. Its

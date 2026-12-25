@@ -383,9 +383,9 @@ def check_restored_value(key: str, value: object) -> EntityValue:
         return as_instant(value)
     if value is None or isinstance(value, bool | Date):
         return value
-    if isinstance(value, int | float):
-        check_number(key, value)
     if isinstance(value, int | float | str):
+        if not isinstance(value, str):
+            check_number(key, value)
         # A subclass such as a StrEnum member is stored as JSON, so a restart gives back the plain type.
         return json.loads(json.dumps(value))
     raise ValueError(
