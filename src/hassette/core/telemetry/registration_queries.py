@@ -53,7 +53,7 @@ class RegistrationSummarySource:
     """SQL alias for the view; ``select_columns`` must reference the view through it."""
 
     fk_column: str
-    """Column on ``executions`` that references the view's ``id``."""
+    """Column on ``executions`` holding the registration row's ``id``."""
 
     kind: str
     """SQL literal for the ``executions.kind`` value belonging to this registration type."""

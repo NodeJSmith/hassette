@@ -187,7 +187,11 @@ def source_tier_clause(source_tier: QuerySourceTier, alias: str) -> tuple[str, d
 
 
 def active_registration_views(source_tier: QuerySourceTier) -> tuple[str, str]:
-    """Return the ``(listener_view, job_view)`` pair of ``active_*`` views for a source tier."""
+    """Return the ``(listener_view, job_view)`` pair of ``active_*`` views for a source tier.
+
+    The views, created in ``migrations_sql/``, define which listener and job rows count as live for telemetry
+    reads. Query them instead of repeating their filter.
+    """
     match source_tier:
         case "app":
             return "active_app_listeners", "active_app_scheduled_jobs"
