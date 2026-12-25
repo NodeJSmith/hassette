@@ -23,6 +23,7 @@ from hassette.core.telemetry.insert_params import (
 )
 from hassette.core.telemetry.lifecycle_rows import AppDetails, LifecycleChange
 from hassette.schemas.log_models import BlockingEvent
+from hassette.utils.stack_frames import encode_frames
 from tests.support.factories import make_execution_record, make_job_registration, make_listener_registration
 
 # Columns present in the real schema but intentionally absent from the registration
@@ -115,9 +116,8 @@ def test_blocking_event_insert_params_round_trip(_migrated_db_template: Path):  
     params = blocking_event_insert_params(event)
 
     assert set(params) == _table_columns(_migrated_db_template, "blocking_events") - {"id"}
-    assert {key: value for key, value in params.items() if key != "frames"} == event.model_dump(
-        include=set(params) - {"frames"}
-    )
+    # frames is the one column the builder encodes; the rest are copied from the event as they are.
+    assert params == {**event.model_dump(include=set(params)), "frames": encode_frames(event.frames)}
 
 
 def test_api_write_insert_params_round_trip(_migrated_db_template: Path):  # noqa: PT019
@@ -155,11 +155,16 @@ def test_lifecycle_event_insert_params_round_trip(_migrated_db_template: Path): 
     params = lifecycle_event_insert_params(change, session_id=1, details_json="{}", ts=100.0)
 
     assert set(params) == _table_columns(_migrated_db_template, "lifecycle_events") - {"id"}
-    assert params["session_id"] == 1
-    assert params["from_status"] == "starting"
-    assert params["to_status"] == "running"
-    assert params["details"] == "{}"
-    assert params["ts"] == 100.0
+    assert params == {
+        "session_id": 1,
+        "kind": "app",
+        "app_key": "my_app",
+        "instance_name": "main",
+        "from_status": "starting",
+        "to_status": "running",
+        "details": "{}",
+        "ts": 100.0,
+    }
 
 
 def test_session_columns_match_schema(_migrated_db_template: Path):  # noqa: PT019
