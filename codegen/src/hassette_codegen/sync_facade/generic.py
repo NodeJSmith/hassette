@@ -386,9 +386,9 @@ so the two special cases can't silently drift apart via a typo in one of the two
 _WAIT_FOR_SYNC_TIMEOUT_WARNING = (
     "Warning:\n"
     "    Calling this from sync code with `timeout=None` blocks one of a small, fixed pool\n"
-    "    of `SyncExecutor` worker threads indefinitely — a stuck sync thread has no\n"
-    "    cancellation path the way `Task.cancel()` interrupts an async wait. Prefer a\n"
-    "    bounded timeout when calling `wait_for` from sync code."
+    "    of `SyncExecutor` worker threads until an event matches or the listener is removed,\n"
+    "    for example at app shutdown. Prefer a bounded timeout when calling `wait_for` from\n"
+    "    sync code."
 )
 
 
@@ -432,8 +432,8 @@ def gen_wrapper(
     name = func.name
     returns = format_return_annotation(func)
     # A blocked async wait costs nothing (a suspended coroutine); a blocked sync wait
-    # pins one of SyncExecutor's small, fixed pool of worker threads, with no
-    # Task.cancel()-equivalent way to interrupt it. Only the sync facade can reach this
+    # pins one of SyncExecutor's small, fixed pool of worker threads until
+    # an event matches or the listener is removed. Only the sync facade can reach this
     # failure mode, so the warning belongs here, not on the async docstring it's copied
     # from — see Finding 7, design/specs/112-wait-for-bus/design.md.
     doc_block = format_doc_block(func, _WAIT_FOR_SYNC_TIMEOUT_WARNING if name == _WAIT_FOR_METHOD_NAME else None)

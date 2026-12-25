@@ -21,7 +21,8 @@ class BusErrorContext(ErrorContext):
         traceback: Formatted traceback string. Always a non-empty string — the
             design explicitly requires always-populated tracebacks in the user-facing
             context, unlike the framework's own log suppression which may suppress them.
-        topic: The topic the listener was registered on.
+        topic: The topic the event matched on. For a glob subscription this is normally the concrete topic,
+            such as ``hass.event.state_changed.light.kitchen_main``, not the registered pattern.
         listener_name: The name of the listener function that raised the exception.
         event: The event that was being processed when the exception occurred.
     """
