@@ -548,14 +548,15 @@ Reads such as `get_state` record nothing. Neither does `harness.set_state()`,
 which seeds an entity; `self.api.set_state()` in the app is the write that
 records `set_state`.
 
-A misspelled method, an argument the method doesn't take, or a glob in an id such
-as `entity_id="light.*"` raises `ValueError`. Otherwise `assert_not_called` would
-pass on a typo. List the ids instead. `domain="light"` matches every call to a
-`light` service, but not a light turned on with `domain="homeassistant"`.
+A misspelled method or an argument the method doesn't take raises `ValueError`. So
+does a glob in `entity_id`, `device_id`, `area_id`, `floor_id` or `label_id`, such as
+`entity_id="light.*"`. Otherwise `assert_not_called` would pass on a typo. List
+the ids instead. `domain="light"` matches every call to a `light` service, but not a
+light turned on with `domain="homeassistant"`.
 
-Other values are compared literally, so a typo or a glob in `domain`, `service` or
-`event_type` matches nothing. An unknown keyword on a service call isn't caught
-either, because a service accepts any field.
+Other values are compared literally, so a typo or a glob in `domain`, `service`,
+`event_type` or a helper write's `helper_id` matches nothing. An unknown keyword on a
+service call isn't caught either, because a service accepts any field.
 
 ### assert_called
 

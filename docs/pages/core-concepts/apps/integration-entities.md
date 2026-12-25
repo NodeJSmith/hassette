@@ -23,11 +23,13 @@ A button runs its `on_press` handler each time it is pressed in Home Assistant:
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:press"
 ```
 
-Hassette registers `on_press` as a bus listener named `integration.button.<key>`. The handler gets the same execution modes, error handling and telemetry as any other listener, and shows in the app's listeners view. `mode=` on `add_button` takes the bus's [`ExecutionMode`](../bus/execution-modes.md), as a string or as an `ExecutionMode` imported from `hassette`. The default, `single`, drops a press that arrives while the previous one is still running. `"queued"` runs every press, one after another:
+Hassette registers `on_press` as a bus listener named `integration.button.<key>`. The handler gets the same execution modes, error handling and telemetry as any other listener, and shows in the app's listeners view. `mode=` on `add_button` takes the bus's [`ExecutionMode`](../bus/execution-modes.md), as a string or as an `ExecutionMode` imported from `hassette`. The default, `single`, drops a press that arrives while the previous one is still running. `"queued"` runs presses one after another:
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/integration_entities.py:mode"
 ```
+
+Up to 10 presses wait while one runs. A press that arrives when the queue is full is dropped. `"parallel"` drops no presses, but their runs can overlap.
 
 ## Switches
 
@@ -135,7 +137,7 @@ Home Assistant skips commands sent to an unavailable entity, so toggling an unav
 
 ## Keys and Entity IDs
 
-The key identifies an entity within its instance. It follows the `instance_name` rule: lowercase letters, digits and `_`, starting with a letter. Each key is used once per instance, across every platform. Changing a key makes a new entity and removes the old one.
+The key identifies an entity within its instance. It follows the `instance_name` rule: lowercase letters, digits and `_`, starting with a letter and not ending in `_`. A key is at most 128 characters long, and one that breaks the rule raises `ValueError`. Each key is used once per instance, across every platform. Changing a key makes a new entity and removes the old one.
 
 Home Assistant picks the entity ID from the device and entity names when it first creates the entity. `default_entity_id="sensor.cat_feeder_mode"` suggests one instead. Home Assistant applies it only at creation, so changing it later does nothing, and a rename in Home Assistant wins. An app that replaces an existing helper gets a new entity ID, so automations and dashboards that used the helper need updating.
 
