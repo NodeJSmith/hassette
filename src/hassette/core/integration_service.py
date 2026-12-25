@@ -56,9 +56,10 @@ class IntegrationService(Resource):
 
     Each write has three layers: the public entry point (``commit_instance``, ``set_state``) submits a ``*_job``
     through ``run_write``; the job decides what to write and updates memory; ``persist_*`` hands the result to the
-    store. ``run_write``, ``open_store`` and ``persist_*`` are the harness seam: the test harness's
-    in-memory subclass overrides exactly those, so it never creates a store, and the shutdown hooks find ``store``
-    still ``None`` and close nothing.
+    store. ``run_write``, ``open_store`` and ``persist_*`` are the harness's storage seam: the test harness's
+    in-memory subclass overrides them, so it never creates a store, and the shutdown hooks find ``store`` still
+    ``None`` and close nothing. It also wraps ``committed``, ``entities`` and ``commit_job``, to stand in for the
+    stored rows ``on_initialize`` loads.
     """
 
     depends_on: ClassVar[list[type[Resource]]] = []

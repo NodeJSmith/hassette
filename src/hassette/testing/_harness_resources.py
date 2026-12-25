@@ -543,12 +543,22 @@ class HarnessIntegrationService(IntegrationService):
         self._supplied[instance] = dict(states)
 
     def committed(self, instance: InstanceKey, declaration: Declaration) -> CommittedEntity | None:
+        """The committed entity or, until the instance commits, the supplied state for ``declaration``'s key.
+
+        A supplied state isn't checked against ``declaration`` here: ``resolve_state`` does that for a handle's read
+        and for the commit, as it does for a stored row.
+        """
         state = self._supplied.get(instance, {}).get(declaration.key)
         if state is not None:
             return CommittedEntity(declaration, state)
         return super().committed(instance, declaration)
 
     def entities(self, app_key: str, instance_name: str) -> list[CommittedEntity]:
+        """The committed entities or, until the instance commits, the supplied states under ``undeclared`` placeholders.
+
+        ``Integration`` skips the commit when an app declares nothing and this is empty, so the supplied states must
+        show here for such an app's commit to remove them. Before the commit, only that emptiness check reads this.
+        """
         supplied = self._supplied.get((app_key, instance_name))
         if supplied:
             return [CommittedEntity(undeclared(key), supplied[key]) for key in sorted(supplied)]
@@ -582,7 +592,10 @@ class HarnessIntegrationService(IntegrationService):
 
 
 def undeclared(key: str) -> Declaration:
-    """A placeholder declaration for a supplied value whose key the app hasn't declared; its platform means nothing."""
+    """A placeholder declaration for a supplied value whose key the app hasn't declared.
+
+    Its platform is arbitrary: nobody knows the real one, and the commit removes the entity whichever it is.
+    """
     return Declaration(key=key, platform=IntegrationPlatform.SENSOR, name=key)
 
 

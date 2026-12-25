@@ -207,10 +207,13 @@ The second is documented behavior an app author may want to test. #4623 asks for
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+
+- A supplied `str`, `int` or `float` is copied through JSON: production does that to every value it saves, so an enum member such as a `StrEnum`'s comes back as a plain `str`, and a test that kept the member would pass where production fails. This narrows the Assumed bullet that no encoding step is needed: it holds for plain values.
+- `reset_integration` also clears supplied values, though only `AppTestHarness` supplies them and it never resets: it is documented to forget everything the service holds for a test.
 
 ## Addendum

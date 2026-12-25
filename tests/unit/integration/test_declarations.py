@@ -1,5 +1,6 @@
 """Declaration and value rules for app-declared entities (spec 157 D5, D6, D12; spec 162 D1-D3)."""
 
+from enum import IntEnum, StrEnum
 from types import MappingProxyType
 
 import pytest
@@ -308,6 +309,20 @@ def test_resolve_state_keeps_a_pending_unavailable_mark() -> None:
 @pytest.mark.parametrize("value", [None, True, 5, 2.5, "away", Date(2026, 1, 2), Instant.from_utc(2026, 1, 1)])
 def test_check_restored_wraps_a_bare_value(value: EntityValue) -> None:
     assert check_restored("visits", value) == EntityState(value)
+
+
+def test_check_restored_gives_the_plain_type_of_an_enum_member() -> None:
+    """As a restart does: the value was stored as JSON."""
+
+    class Mode(StrEnum):
+        AWAY = "away"
+
+    class Level(IntEnum):
+        HIGH = 3
+
+    mode, level = check_restored("mode", Mode.AWAY), check_restored("level", EntityState(Level.HIGH))
+    assert (mode.value, type(mode.value)) == ("away", str)
+    assert (level.value, type(level.value)) == (3, int)
 
 
 @pytest.mark.parametrize(

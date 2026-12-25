@@ -72,32 +72,32 @@ Each value is written with the same `set` the app uses, under the app's default 
 
 ### Restoring Declared Entities
 
-Hassette saves the value and attributes of each switch, sensor and binary sensor an app declares with [`self.integration`](../core-concepts/apps/integration-entities.md), and restores them at the next start. The `restored_entities=` argument says what the last run left, so a test can cover an app that starts with saved values:
+Hassette saves each switch, sensor and binary sensor an app declares with [`self.integration`](../core-concepts/apps/integration-entities.md). The next start restores their values and attributes. The `restored_entities=` argument says what the last run left, so a test can start an app with saved values:
 
 ```python
 --8<-- "pages/testing/snippets/testing_restored_entities.py:restore"
 ```
 
-The keys are the ones the app passes to `add_switch`, `add_sensor` and `add_binary_sensor`, not Home Assistant entity IDs. `paused` reads as on from the first line of `on_initialize` after its `add_switch` call. An entity without a restored value starts at its default.
+The keys are the ones the app passes to `add_switch`, `add_sensor` and `add_binary_sensor`, not Home Assistant entity IDs. Here, `paused` reads as on as soon as `on_initialize` has called `add_switch`. An entity without a restored value starts at its default.
 
-A value is any type a declared entity can hold: `bool`, `int`, `float`, `str`, `None`, or a `whenever` time or date. For an entity with attributes, pass an `EntityState`, imported from `hassette.integration`:
+A value is any type a declared entity can hold: `bool`, `int`, `float`, `str`, `None`, or a `whenever` `Instant`, `ZonedDateTime`, `OffsetDateTime` or `Date`. An entity with attributes takes an `EntityState`, imported from `hassette.integration`:
 
 ```python
 --8<-- "pages/testing/snippets/testing_restored_entities.py:attributes"
 ```
 
-When the values don't match what the app declares, the harness does what production does:
+The harness handles a value that doesn't match the app's declarations as production does:
 
-- **The app doesn't declare the key, or declares it as a button.** The value is ignored, with no error or warning. If a restored value doesn't show up, check the key's spelling.
+- **The app doesn't declare the key, or declares it as a button.** The value is ignored, with no error or warning. A misspelled key therefore leaves the entity at its default.
 - **The declaration rejects the value**, such as a number on a sensor that is now an enum. The entity resets to its default, with a warning in the log.
 
 A key that isn't a valid entity key, or a value no entity can hold, such as a list, raises `ValueError` when the harness is built.
 
-An entity that keeps its key but changes platform, such as a sensor that becomes a binary sensor, can't be tested this way. In production it starts at its default, because Hassette stores each value under its key and platform. The harness has only the key, so it restores the value to whichever platform the app declares now.
+The harness can't test an entity that keeps its key but changes platform, such as a sensor that becomes a binary sensor. Production stores each value under its key and platform, so that entity starts at its default. `restored_entities=` names only the key, so the harness restores the value to whichever platform the app declares now.
 
 #### Checking what the next run restores
 
-An entity's current state is what Hassette has saved for it, so `harness.integration_entities` shows what the next run would restore. To test a whole restart, pass one harness's states to a second one:
+An entity's current state is what Hassette has saved for it, so `harness.integration_entities` shows what the next run would restore. Passing one harness's states to a second one tests a whole restart:
 
 ```python
 --8<-- "pages/testing/snippets/testing_restored_entities.py:restart"
@@ -106,7 +106,7 @@ An entity's current state is what Hassette has saved for it, so `harness.integra
 Two kinds of state need more care:
 
 - **Unavailable entities.** Hassette saves no value for an entity marked with `set_unavailable()`, and doesn't save the mark. In `harness.integration_entities` the entity is unavailable, and in the second harness it starts as `unknown`, as after a real restart.
-- **Values set in `on_shutdown`.** `harness.integration_entities` raises once the block begins to exit. Awaiting `harness.app.on_shutdown()` inside the block shows what the hook sets, and the hook then runs again at exit.
+- **Values set in `on_shutdown`.** `harness.integration_entities` raises once the block begins to exit. Awaiting `harness.app.on_shutdown()` inside the block shows those values, but the hook runs again at exit.
 
 ## Arranging Before the App Starts
 
@@ -928,7 +928,7 @@ The harness starts, runs and stops an app with the same code Hassette runs in pr
 |---|---|---|
 | `app_cls` | `type[App]` | The `App` subclass to test |
 | `config` | `Mapping[str, Any]` | Config values validated against the app's [AppConfig][hassette.app.app_config.AppConfig]. Must set `instance_name`. |
-| `tmp_path` | `Path \| None` | Directory for Hassette data. Auto-created and cleaned up if omitted. Two harnesses given the same directory share the app store, but not declared entities; use `restored_entities` for those. |
+| `tmp_path` | `Path \| None` | Directory for Hassette data. Auto-created and cleaned up if omitted. Two harnesses given the same directory share the app store, but not declared entities. `restored_entities` covers those. |
 | `store` | `Mapping[str, Any] \| None` | Values written to the app's store before the app starts. See [Seeding the App Store](#seeding-the-app-store). |
 | `restored_entities` | `Mapping[str, EntityValue \| ZonedDateTime \| OffsetDateTime \| EntityState] \| None` | What the last run left in the app's declared entities, by entity key. See [Restoring Declared Entities](#restoring-declared-entities). |
 | `start_time` | `Instant \| ZonedDateTime \| None` | The virtual clock's starting time. Defaults to the current wall time, truncated to the second. See [Choosing the start time](time-control.md#choosing-the-start-time). |
