@@ -30,8 +30,8 @@ Subscription methods are plain calls and take no `await`. Each returns the `Subs
 
 `"light.*"` matches any entity in the `light` domain. `"sensor.bedroom_*"` matches sensors with a `bedroom_` prefix. The same patterns work for `domain` and `service` parameters on `on_call_service`.
 
-!!! warning "Glob patterns match identifiers only"
-    Glob patterns do not match attribute names or data values. Predicates (functions that decide whether to run the handler — see [Filtering](filtering.md)) handle those cases.
+!!! warning "Glob patterns do not match states or attributes"
+    Glob patterns do not match attribute names, state values, or attribute values. Predicates (functions that decide whether to run the handler — see [Filtering](filtering.md)) handle those cases. Service data is the exception: a glob string in an `on_call_service(where={...})` mapping [matches as a glob](filtering.md#dict-filtering).
 
 ??? note "Synchronous usage (AppSync only)"
     `self.bus.sync` exposes a [`BusSyncFacade`][hassette.bus.sync.BusSyncFacade] that mirrors all subscription methods as blocking calls. It exists for [`AppSync`][hassette.app.app.AppSync] lifecycle hooks, which run in a worker thread outside the async event loop. The [Apps](../apps/index.md) page covers the `AppSync` pattern.
