@@ -432,8 +432,8 @@ def gen_wrapper(
     name = func.name
     returns = format_return_annotation(func)
     # A blocked async wait costs nothing (a suspended coroutine); a blocked sync wait
-    # pins one of SyncExecutor's small, fixed pool of worker threads, with no
-    # Task.cancel()-equivalent way to interrupt it. Only the sync facade can reach this
+    # pins one of SyncExecutor's small, fixed pool of worker threads until
+    # an event matches or the listener is removed. Only the sync facade can reach this
     # failure mode, so the warning belongs here, not on the async docstring it's copied
     # from — see Finding 7, design/specs/112-wait-for-bus/design.md.
     doc_block = format_doc_block(func, _WAIT_FOR_SYNC_TIMEOUT_WARNING if name == _WAIT_FOR_METHOD_NAME else None)

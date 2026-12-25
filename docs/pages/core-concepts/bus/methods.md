@@ -279,8 +279,8 @@ Unlike the other registration methods, `wait_for` is `async` and must be awaited
     A pending `wait_for` ties up shared resources until it resolves, times out, or is cancelled. Three cases matter:
 
     - **Dispatch slots.** A handler that calls `wait_for` holds its dispatch slot (`max_concurrent_dispatches`, default 50) for the full duration of the wait. Enough concurrent handlers parked in `wait_for` exhaust all slots and block all new event delivery — including the events the waiters need. The default `mode="single"` helps here — it caps each listener to one in-flight invocation, so a single listener can only park one `wait_for` at a time. Avoid `mode="parallel"` on handlers that call `wait_for`, since every concurrent re-fire spawns another parked wait. Use a finite `timeout` and keep the total number of concurrent `wait_for` calls well below the dispatch limit.
-    - **Sync worker threads.** `self.bus.sync.wait_for(topic, timeout=None)` pins one of the small, fixed `SyncExecutor` pool threads until an event matches or the listener is removed, for example at app shutdown. Always use a finite `timeout` from sync code.
-    - **Shutdown race.** `wait_for` registers its listener when its task first runs. If `remove_all_listeners()` runs before that task has run, the listener misses the sweep. With a finite `timeout` the wait times out normally; with `timeout=None` it stays pending until the app's shutdown cancels the task. The window is extremely narrow in practice.
+    - **Sync worker threads.** `self.bus.sync.wait_for(topic, timeout=None)` pins one of the small, fixed `SyncExecutor` pool threads. The thread stays pinned until an event matches or the listener is removed, for example at app shutdown. Always use a finite `timeout` from sync code.
+    - **Shutdown race.** `wait_for` registers its listener when its task first runs. If `remove_all_listeners()` runs before that task has run, the listener misses the sweep. The wait then stays pending until it times out or a later step of the app's shutdown cancels the task. The window is extremely narrow in practice.
 
 ### Composition Recipes
 
