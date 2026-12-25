@@ -1,9 +1,23 @@
 """Integration tests for telemetry query helper functions and source_tier scoping behavior."""
 
+import pytest
+from hassette_wire import QuerySourceTier
+
 from hassette.core.telemetry.helpers import source_tier_clause
 from hassette.core.telemetry.query_service import TelemetryQueryService
 
-from .helpers import DbFixture, insert_execution, insert_invocation, insert_job, insert_listener
+from .helpers import (
+    BASE_TS,
+    DbFixture,
+    insert_execution,
+    insert_invocation,
+    insert_job,
+    insert_listener,
+    set_job_removed_at,
+    set_job_retired_at,
+    set_listener_removed_at,
+    set_listener_retired_at,
+)
 
 
 class TestSourceTierClause:
@@ -93,3 +107,40 @@ class TestGetAllAppSummariesFrameworkTier:
         summary = result["my_app"]
         assert summary.handler_count == 1  # only the framework listener
         assert summary.aggregates.total_invocations == 1
+
+
+class TestLiveRegistrationsAgree:
+    @pytest.mark.parametrize(
+        ("source_tier", "live_tiers"),
+        [("app", {"app"}), ("framework", {"framework"}), ("all", {"app", "framework"})],
+    )
+    async def test_summary_lists_match_app_counts(
+        self,
+        query_service: TelemetryQueryService,
+        db: DbFixture,
+        source_tier: QuerySourceTier,
+        live_tiers: set[str],
+    ) -> None:
+        """The listener and job lists hold exactly the live rows that handler_count and job_count count."""
+        db_svc, _ = db
+        for tier in ("app", "framework"):
+            for state in ("live", "removed", "retired"):
+                name = f"{tier}_{state}"
+                listener = await insert_listener(db_svc, app_key="my_app", handler_method=name, source_tier=tier)
+                job = await insert_job(db_svc, app_key="my_app", job_name=name, source_tier=tier)
+                if state == "removed":
+                    await set_listener_removed_at(db_svc, listener, BASE_TS)
+                    await set_job_removed_at(db_svc, job, BASE_TS)
+                elif state == "retired":
+                    await set_listener_retired_at(db_svc, listener, BASE_TS)
+                    await set_job_retired_at(db_svc, job, BASE_TS)
+
+        listeners = await query_service.get_listener_summary(app_key="my_app", source_tier=source_tier)
+        jobs = await query_service.get_job_summary(app_key="my_app", source_tier=source_tier)
+        summary = (await query_service.get_all_app_summaries(source_tier=source_tier))["my_app"]
+
+        expected = {f"{tier}_live" for tier in live_tiers}
+        assert {row.handler_method for row in listeners} == expected
+        assert {row.job_name for row in jobs} == expected
+        assert summary.handler_count == len(listeners)
+        assert summary.job_count == len(jobs)

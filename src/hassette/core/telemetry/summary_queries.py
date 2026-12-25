@@ -2,7 +2,7 @@
 
 import asyncio
 import contextlib
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import TYPE_CHECKING, Any
 
 from hassette_wire import QueryAuthor, QuerySourceTier
 
@@ -14,6 +14,7 @@ from hassette.core.telemetry.helpers import (
     SQL_STATUS_ERROR,
     SQL_STATUS_TIMED_OUT,
     STORAGE_ERRORS,
+    active_registration_views,
     build_app_summaries,
     fetch_all_as_dicts,
     instance_clause,
@@ -262,19 +263,6 @@ class SummaryQueriesMixin:
             rows = list(await cursor.fetchall())
         truncated = len(rows) > limit
         return [row_to_dict(row) for row in rows[:limit]], truncated
-
-
-def active_registration_views(source_tier: QuerySourceTier) -> tuple[str, str]:
-    """Return the ``(listener_view, job_view)`` pair of ``active_*`` views for a source tier."""
-    match source_tier:
-        case "app":
-            return "active_app_listeners", "active_app_scheduled_jobs"
-        case "framework":
-            return "active_framework_listeners", "active_framework_scheduled_jobs"
-        case "all":
-            return "active_listeners", "active_scheduled_jobs"
-        case _ as unreachable:
-            assert_never(unreachable)
 
 
 # Registration queries count distinct handler/job identities across all instances, not rows.
