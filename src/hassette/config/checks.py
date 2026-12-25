@@ -243,9 +243,9 @@ class EnvNames:
             return f"{self.apps_prefix}{suggested_path}".upper() if suggested_path else None
         # `known` includes the derived fields, which are rejected as input
         accepted = self.known - {f"{self.apps_prefix}{field}" for field in DERIVED_FIELDS}
-        by_tail = {env_name.removeprefix(SETTINGS_ENV_PREFIX): env_name for env_name in accepted}
-        tail = closest(lowered.removeprefix(SETTINGS_ENV_PREFIX), by_tail)
-        return by_tail[tail].upper() if tail else None
+        tails = [n.removeprefix(SETTINGS_ENV_PREFIX) for n in accepted if n.startswith(SETTINGS_ENV_PREFIX)]
+        tail = closest(lowered.removeprefix(SETTINGS_ENV_PREFIX), tails)
+        return f"{SETTINGS_ENV_PREFIX}{tail}".upper() if tail else None
 
 
 def suggest_app_env_path(segments: list[str]) -> str | None:
@@ -257,6 +257,8 @@ def suggest_app_env_path(segments: list[str]) -> str | None:
     """
     if len(segments) == 1:
         return closest(segments[0], APPS_SETTINGS)
+    if (setting := "_".join(segments)) in APPS_SETTINGS:
+        return setting  # an [apps] setting split by a doubled underscore, not an app
     app_key, entry_key, *rest = segments
     suggestion = suggest_app_key(entry_key)
     if suggestion is None or (rest and suggestion != "config"):

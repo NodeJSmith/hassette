@@ -360,7 +360,10 @@ class TestSuggestions:
             pytest.param("HASSETTE__APPS_DIRECTORY", "HASSETTE__APPS__DIRECTORY", id="single-underscore"),
             pytest.param("HASSETTE__APPS_APPS", "HASSETTE__APPS", id="derived-field-excluded"),
             pytest.param("HASSETTE__BASE_ULR", "HASSETTE__BASE_URL", id="top-level-setting"),
-            pytest.param("HASSETTE__HA_TOKEN", "HA_TOKEN", id="unprefixed-alias"),
+            pytest.param("HASSETTE__TOKENS", "HASSETTE__TOKEN", id="setting-with-an-unprefixed-alias"),
+            pytest.param(
+                "HASSETTE__APPS__WARN__UNCONFIGURED", "HASSETTE__APPS__WARN_UNCONFIGURED", id="doubled-underscore"
+            ),
         ],
     )
     def test_env_typo_suggests_an_accepted_name(self, cfg: Path, name: str, suggestion: str) -> None:
