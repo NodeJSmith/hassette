@@ -2,15 +2,7 @@
 
 `make_app` builds an app so a test can call one of its methods directly. It skips the app lifecycle: `on_initialize` never runs on its own, no handler registers with the bus, and no job is scheduled. The app's `api`, `bus`, `scheduler`, `states` and `integration` are mocks, so the test controls what the app reads and checks what it called.
 
-## Which Tool to Use
-
-| You want to test | Use |
-|---|---|
-| Logic that needs no app at all | A plain function and a plain test |
-| One app method: what it reads, what it calls | `make_app` |
-| How the app reacts to events, jobs firing, time passing, startup | [`AppTestHarness`](harness.md) |
-
-A method test with `make_app` is short and fails close to the bug. A harness test proves the wiring: that the handler is registered, that the job fires, that a state change reaches the method.
+A method test with `make_app` is short and fails close to the bug. It can't show that a handler is registered or that a job fires. An [`AppTestHarness`](harness.md) test can. [Which Kind of Test to Write](index.md#which-kind-of-test-to-write) compares the two.
 
 ## A First Test
 
@@ -139,7 +131,7 @@ A failed task that something still holds, such as `self._task = self.task_bucket
 ## Limits
 
 - **One block at a time.** `hassette.utils.date_utils.now()` and the instance timezone read the newest open `make_app` or `AppTestHarness` block. In overlapping blocks, app code calling them in the older block sees the newer block's clock. `app.now()` always reads its own. Nest or overlap blocks only when no code under test reads the clock that way.
-- **The mocks are shaped like the classes, not the instances.** `app.bus.logger`, `app.api.hassette` and other attributes set in `__init__` raise `AttributeError`. Assign a value first if the code under test reads one: `app.bus.logger = logging.getLogger("test")`.
+- **The mocks are shaped like the classes, not the instances.** `app.bus.logger`, `app.api.hassette` and most other attributes set in `__init__` raise `AttributeError`. Assign a value first if the code under test reads one: `app.bus.logger = logging.getLogger("test")`.
 - **Unstubbed states can't be copied or serialized.** A state the test didn't stub, such as `app.states.cover["cover.garage"]`, is a mock. Passing it or its attributes to `copy.deepcopy`, `dataclasses.asdict` or `json.dumps` raises `TypeError`, often `cannot pickle ... object`. Stub every state the code under test reads, as in [Control What the App Reads](#control-what-the-app-reads).
 
 ## Type Checkers
@@ -148,10 +140,11 @@ A failed task that something still holds, such as `self._task = self.task_bucket
 
 ## More Examples
 
-Hassette's own tests use `make_app` on the apps in `examples/`. [`test_example_app_methods.py`](https://github.com/NodeJSmith/hassette/blob/main/tests/integration/test_example_app_methods.py) tests the motion lights app's handlers and checks the security monitor's log output with `caplog`.
+Hassette's own tests use `make_app` on the apps in `examples/`. [`test_example_app_methods.py`](https://github.com/NodeJSmith/hassette/blob/main/tests/integration/test_example_app_methods.py) tests the motion lights app's handlers and checks the security monitor's log output with `caplog`. It loads those apps through `tests.support`, which isn't installed with Hassette. In your own tests, import the app class directly.
 
 ## Next Steps
 
 - [Test Harness Reference](harness.md): run the whole app against simulated events
+- [Check Listeners, Jobs and Logs](listeners-jobs-logs.md): check what the app registered, in a harness test
 - [Time Control](time-control.md): test jobs that fire later
 - [Factories](factories.md): build state dicts, typed states and events

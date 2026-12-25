@@ -34,7 +34,7 @@ Hassette's API calls are `async` and need `await`. Bus and scheduler registratio
 | Migrate if... | Stay with AppDaemon if... |
 |---------------|--------------------------|
 | You want IDE autocomplete and type errors at write time | Your apps work and you don't need type safety |
-| You want to unit-test automations with a real test harness | You prefer synchronous code without `async`/`await` |
+| You want to test automations without a running Home Assistant | You prefer synchronous code without `async`/`await` |
 | You want Pydantic-validated config with clear error messages | Your team already knows AppDaemon well |
 | You want dependency injection in event handlers | You rely on AppDaemon features not yet in Hassette |
 | You want structured per-app logs with method and line context | |

@@ -141,6 +141,21 @@ A harness starts its app once. A second `start_app()` raises `RuntimeError`, as 
 
 The mock also answers a sync app's `self.api.sync.get_history()`, which calls the async method. Other calls are recorded as usual.
 
+## Sharing Setup Between Tests
+
+Tests that need the same app, config and seeded states can share one pytest fixture:
+
+```python
+--8<-- "pages/testing/snippets/testing_harness_fixture.py"
+```
+
+Each test gets its own harness. A fixture used by one file belongs in that file. A fixture shared by several files belongs in `conftest.py`. Hassette ships no fixture that builds a harness, because the setup worth sharing is specific to each app.
+
+A fixture suits setup that every test needs in the same form. Two cases call for something else:
+
+- **The config differs between tests.** A context manager that takes the differing values keeps them visible in each test. [Give Each Test Its Own Config](make-app.md#give-each-test-its-own-config) shows one for `make_app`, and the same shape works around `AppTestHarness`.
+- **The test expects the block to raise.** A fixture's block exits after the test has finished, so `pytest.raises` in the test can't catch an exception raised on exit. pytest reports a handler failure as a teardown error, and still marks the test itself as passed. In [Testing an expected failure](#testing-an-expected-failure), the `async with` block stays in the test.
+
 ## Simulating Events
 
 Every `simulate_*` method sends an event through the bus and waits for all
@@ -946,8 +961,8 @@ Every property and method raises `RuntimeError` before the block is entered and 
 | Property | Type | Description |
 |---|---|---|
 | `harness.app` | `App` | The app instance. With `start_app=False`, `on_initialize` runs only at `start_app()` |
-| `harness.bus` | [Bus][hassette.bus.bus.Bus] | Test bus owned by the app |
-| `harness.scheduler` | [Scheduler][hassette.scheduler.scheduler.Scheduler] | Test scheduler owned by the app |
+| `harness.bus` | [Bus][hassette.bus.bus.Bus] | Test bus owned by the app. `get_listeners()` returns [its listeners](listeners-jobs-logs.md#listeners) |
+| `harness.scheduler` | [Scheduler][hassette.scheduler.scheduler.Scheduler] | Test scheduler owned by the app. `list_jobs()` returns [its jobs](listeners-jobs-logs.md#jobs) |
 | `harness.api` | [FakeApi][hassette.testing.FakeApi] | The app's `self.api`: records its writes, answers its reads from the entities' current states |
 | `harness.states` | [StateManager][hassette.state_manager.state_manager.StateManager] | State manager owned by the app |
 
@@ -963,6 +978,8 @@ Every property and method raises `RuntimeError` before the block is entered and 
 
 ## Next Steps
 
+- [Check Listeners, Jobs and Logs](listeners-jobs-logs.md): check what the app
+  registered and logged
 - [Time Control](time-control.md): choose the start time and advance the clock
 - [Concurrency & pytest-xdist](concurrency.md): parallel test execution and
   drain failure details
