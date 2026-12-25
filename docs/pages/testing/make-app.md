@@ -2,7 +2,7 @@
 
 `make_app` builds an app so a test can call one of its methods directly. It skips the app lifecycle: `on_initialize` never runs on its own, no handler registers with the bus, and no job is scheduled. The app's `api`, `bus`, `scheduler`, `states` and `integration` are mocks, so the test controls what the app reads and checks what it called.
 
-A method test with `make_app` is short and fails close to the bug. It can't show that a handler is registered or that a job fires; [`AppTestHarness`](harness.md) does that. [Which Kind of Test to Write](index.md#which-kind-of-test-to-write) compares the two.
+A method test with `make_app` is short and fails close to the bug. It can't show that a handler is registered or that a job fires. An [`AppTestHarness`](harness.md) test can. [Which Kind of Test to Write](index.md#which-kind-of-test-to-write) compares the two.
 
 ## A First Test
 
@@ -131,7 +131,7 @@ A failed task that something still holds, such as `self._task = self.task_bucket
 ## Limits
 
 - **One block at a time.** `hassette.utils.date_utils.now()` and the instance timezone read the newest open `make_app` or `AppTestHarness` block. In overlapping blocks, app code calling them in the older block sees the newer block's clock. `app.now()` always reads its own. Nest or overlap blocks only when no code under test reads the clock that way.
-- **The mocks are shaped like the classes, not the instances.** `app.bus.logger`, `app.api.hassette` and other attributes set in `__init__` raise `AttributeError`. Assign a value first if the code under test reads one: `app.bus.logger = logging.getLogger("test")`.
+- **The mocks are shaped like the classes, not the instances.** `app.bus.logger`, `app.api.hassette` and most other attributes set in `__init__` raise `AttributeError`. Assign a value first if the code under test reads one: `app.bus.logger = logging.getLogger("test")`.
 - **Unstubbed states can't be copied or serialized.** A state the test didn't stub, such as `app.states.cover["cover.garage"]`, is a mock. Passing it or its attributes to `copy.deepcopy`, `dataclasses.asdict` or `json.dumps` raises `TypeError`, often `cannot pickle ... object`. Stub every state the code under test reads, as in [Control What the App Reads](#control-what-the-app-reads).
 
 ## Type Checkers

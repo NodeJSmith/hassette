@@ -143,18 +143,18 @@ The mock also answers a sync app's `self.api.sync.get_history()`, which calls th
 
 ## Sharing Setup Between Tests
 
-When several tests need the same app, config and seeded states, a pytest fixture in the project holds that setup once:
+Tests that need the same app, config and seeded states can share one pytest fixture:
 
 ```python
 --8<-- "pages/testing/snippets/testing_harness_fixture.py"
 ```
 
-Each test gets its own harness. A fixture used by one file belongs in that file, and one shared by several files belongs in `conftest.py`. Hassette ships no fixtures of its own, because the setup worth sharing is specific to each app.
+Each test gets its own harness. A fixture used by one file belongs in that file. A fixture shared by several files belongs in `conftest.py`. Hassette ships no fixture that builds a harness, because the setup worth sharing is specific to each app.
 
 A fixture suits setup that every test needs in the same form. Two cases call for something else:
 
 - **The config differs between tests.** A context manager that takes the differing values keeps them visible in each test. [Give Each Test Its Own Config](make-app.md#give-each-test-its-own-config) shows one for `make_app`, and the same shape works around `AppTestHarness`.
-- **The test expects the block to raise.** A fixture's block exits after the test has finished, so `pytest.raises` in the test can't catch what the exit raises. pytest reports a handler failure as an error at teardown, next to a test that passed. [Testing an expected failure](#testing-an-expected-failure) keeps the `async with` block in the test.
+- **The test expects the block to raise.** A fixture's block exits after the test has finished, so `pytest.raises` in the test can't catch an exception raised on exit. pytest reports a handler failure as a teardown error, and still marks the test itself as passed. In [Testing an expected failure](#testing-an-expected-failure), the `async with` block stays in the test.
 
 ## Simulating Events
 

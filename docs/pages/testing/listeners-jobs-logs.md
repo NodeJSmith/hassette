@@ -24,7 +24,7 @@ Comparing the whole set catches a listener that's missing and one that shouldn't
 
 `listener.entity_watch.entity_id` holds the entity for a listener made with `on_state_change` or `on_attribute_change`. For other listeners `entity_watch` is `None`, and `listener.topic` says what they listen to.
 
-A listener leaves the list when the app cancels its subscription. One registered with `once=True` leaves after it fires.
+A listener leaves the list when the app cancels its subscription. A listener registered with `once=True` leaves after it fires.
 
 ## Jobs
 
@@ -34,7 +34,7 @@ A listener leaves the list when the app cancels its subscription. One registered
 --8<-- "pages/testing/snippets/listeners-jobs-logs/check_jobs.py"
 ```
 
-The harness clock moves only when the test moves it, so `next_run` can be compared to an exact time.
+The harness clock moves only when the test moves it, so a test can compare `next_run` to an exact time.
 
 !!! warning "A job that has finished is still listed"
     A one-time job stays in `list_jobs()` after it runs, with `next_run` set to `None` and `schedule_status` set to `completed`. Only a removed job leaves the list. To check that a one-time job has no run left, assert on `next_run`. [Schedule status](../core-concepts/scheduler/management.md#schedule-status) lists the other values.
@@ -53,7 +53,7 @@ The app's `self.logger` writes to Python's standard logging, so pytest's [`caplo
 
 The app's logger drops `DEBUG` messages by default, before `caplog` sees them. `"log_level": "DEBUG"` in the app's config lets them through from startup on, as in the second test above.
 
-`caplog.set_level(logging.DEBUG, logger=harness.app.logger.name)` does the same from inside the block, for messages logged after that line. It has no effect before the block, because building the app sets the logger's level again.
+`caplog.set_level(logging.DEBUG, logger=harness.app.logger.name)` does the same from inside the block, for messages logged after that line. Calling it before the block has no effect, because building the app sets the logger's level again.
 
 ### Startup messages with a fixture
 
@@ -64,7 +64,7 @@ pytest keeps a fixture's log output apart from the test's. When a [fixture start
 A [`make_app`](make-app.md) app has mocks for its bus and scheduler, so nothing is registered. The test checks the call the app made instead, such as `app.bus.on_state_change.assert_called_once_with(...)`.
 
 !!! warning "The list methods return mocks there"
-    `app.bus.get_listeners()` and `app.scheduler.list_jobs()` return a mock that iterates as empty. An assertion that a listener or job is absent passes whatever the app does. Use the harness for those checks.
+    `app.bus.get_listeners()` and `app.scheduler.list_jobs()` return a mock that is empty when looped over. An assertion that a listener or job is absent passes whatever the app does. Use the harness for those checks.
 
 [Check Log Output](make-app.md#check-log-output) covers `caplog` with `make_app`.
 

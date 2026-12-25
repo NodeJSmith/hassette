@@ -4,7 +4,7 @@ Hassette ships a test harness that runs your app without a live HA instance. Sim
 
 ## Which Kind of Test to Write
 
-Hassette apps can be tested three ways. Use the first row that covers what you want to check, because the smaller tests are shorter and fail closer to the bug.
+You can test a Hassette app three ways. Use the first row that covers what you want to check, because the smaller tests are shorter and fail closer to the bug.
 
 | You want to test | Write | What runs |
 |---|---|---|
@@ -14,7 +14,7 @@ Hassette apps can be tested three ways. Use the first row that covers what you w
 
 Most apps end up with a mix. Only a harness test proves the wiring: that the handler is registered, that the job fires, that a state change reaches the method.
 
-This page writes a harness test.
+The example on this page is a harness test.
 
 ## What You'll Learn
 
