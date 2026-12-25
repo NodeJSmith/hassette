@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from hassette import HassetteConfig
-from hassette.config.checks import APP_ENTRY_KEYS, CONFIG_REFERENCE_URL, RENAMED_APP_KEYS
+from hassette.config.checks import CONFIG_REFERENCE_URL
 from hassette.exceptions import ConfigError
 
 DOCS_DIR = Path(__file__).parents[3] / "docs"
@@ -327,7 +327,17 @@ class TestSuggestions:
         assert "zzzqqq (from" in message
         assert "did you mean" not in message
 
-    @pytest.mark.parametrize(("old", "new"), RENAMED_APP_KEYS.items())
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            ("cache_key", "store_key"),
+            ("cache_shared", "store_shared"),
+            ("class", "class_name"),
+            ("file_name", "filename"),
+            ("module", "class_name"),
+            ("module_name", "class_name"),
+        ],
+    )
     def test_renamed_app_key_suggests_its_replacement(self, cfg: Path, old: str, new: str) -> None:
         """Every way to write an app entry names the replacement, whatever the app is called."""
         message = unknown_error(
@@ -336,7 +346,6 @@ class TestSuggestions:
             env={f"HASSETTE__APPS__A__{old.upper()}": "x", "HASSETTE__APPS__B": json.dumps({old: "x"})},
         )
 
-        assert new in APP_ENTRY_KEYS
         assert f"did you mean apps.porch.{new}?" in message
         assert f"did you mean HASSETTE__APPS__A__{new.upper()}?" in message
         assert f"did you mean HASSETTE__APPS__B.{new}?" in message
@@ -349,6 +358,9 @@ class TestSuggestions:
                 "HASSETTE__APPS__PORCH__CONFIGS__SENSOR", "HASSETTE__APPS__PORCH__CONFIG__SENSOR", id="config-path"
             ),
             pytest.param("HASSETTE__APPS_DIRECTORY", "HASSETTE__APPS__DIRECTORY", id="single-underscore"),
+            pytest.param("HASSETTE__APPS_APPS", "HASSETTE__APPS", id="derived-field-excluded"),
+            pytest.param("HASSETTE__BASE_ULR", "HASSETTE__BASE_URL", id="top-level-setting"),
+            pytest.param("HASSETTE__HA_TOKEN", "HA_TOKEN", id="unprefixed-alias"),
         ],
     )
     def test_env_typo_suggests_an_accepted_name(self, cfg: Path, name: str, suggestion: str) -> None:
@@ -358,6 +370,7 @@ class TestSuggestions:
         "kwargs",
         [
             pytest.param({"env": {"HASSETTE__APPS__A__ZZZQQQ": "x"}}, id="unknown-app-entry-key"),
+            pytest.param({"env": {"HASSETTE__ZZZQQQ": "x"}}, id="unknown-setting"),
             pytest.param({"env": {"HASSETTE__APPS__A__CACHE_KEY__X": "x"}}, id="path-below-a-scalar-entry-key"),
             pytest.param({"env": {"HASSETTE__APPS__MY_APP": "x"}}, id="scalar-app"),
             pytest.param({"env": {"HASSETTE__APPS__APP": "x"}}, id="env-near-a-derived-field"),

@@ -42,7 +42,7 @@ RENAMED_APP_KEYS = {
 }
 """Each retired app entry key, to the `APP_ENTRY_KEYS` key that replaced it. Spelling alone can't pair them all."""
 
-APPS_SETTINGS = sorted(AppsConfig.model_fields.keys() - DERIVED_FIELDS)
+APPS_SETTINGS = AppsConfig.model_fields.keys() - DERIVED_FIELDS
 """The ``[apps]`` settings a config can set, which leaves out the derived fields it rejects as input."""
 
 
@@ -230,27 +230,30 @@ class EnvNames:
         return lowered[len(self.apps_prefix) :].split(ENV_NESTED_DELIMITER)
 
     def suggest(self, name: str) -> str | None:
-        """Return the accepted env name closest to `name`, upper-cased, or None if nothing is close.
+        """Return the accepted env name to use instead of `name`, upper-cased, or None if nothing is close.
 
-        A name under ``HASSETTE__APPS__`` is matched on its unknown segment alone: the shared prefix and the app's own
-        key would otherwise make unrelated names look close.
+        Only the part of `name` that can be wrong is matched, because shared text makes unrelated names look close.
+        That is the unknown segment for an app's key or a misspelled ``[apps]`` setting under ``HASSETTE__APPS__``, and
+        everything after ``HASSETTE__`` for any other name.
         """
         lowered = name.lower()
         segments = self.app_segments(lowered)
-        if segments is None or segments[0] in self.apps_fields:
-            derived = {f"{self.apps_prefix}{field}" for field in DERIVED_FIELDS}
-            suggestion = closest(lowered, self.known - derived)
-        else:
+        if segments is not None and segments[0] not in self.apps_fields:
             suggested_path = suggest_app_env_path(segments)
-            suggestion = f"{self.apps_prefix}{suggested_path}" if suggested_path else None
-        return suggestion.upper() if suggestion else None
+            return f"{self.apps_prefix}{suggested_path}".upper() if suggested_path else None
+        # `known` includes the derived fields, which are rejected as input
+        accepted = self.known - {f"{self.apps_prefix}{field}" for field in DERIVED_FIELDS}
+        by_tail = {env_name.removeprefix(SETTINGS_ENV_PREFIX): env_name for env_name in accepted}
+        tail = closest(lowered.removeprefix(SETTINGS_ENV_PREFIX), by_tail)
+        return by_tail[tail].upper() if tail else None
 
 
 def suggest_app_env_path(segments: list[str]) -> str | None:
     """Return the closest accepted path to `segments`, the lowercased ones after ``HASSETTE__APPS__``, or None.
 
-    One segment is a misspelled ``[apps]`` setting. With more, the first is an app's key and the second is the unknown
-    app entry key; ``config`` is the only entry key that takes further segments.
+    One segment is a misspelled ``[apps]`` setting, or an app given a scalar value, which matches none. With more, the
+    first is an app's key and the second is the unknown app entry key; ``config`` is the only entry key that takes
+    further segments.
     """
     if len(segments) == 1:
         return closest(segments[0], APPS_SETTINGS)
@@ -320,8 +323,8 @@ def closest(name: str, candidates: Iterable[str]) -> str | None:
 def suggest_toml_name(model: type[BaseModel], dotted: str) -> str | None:
     """Return the setting in the same table whose name is closest to `dotted`'s last segment.
 
-    An app entry (``apps.<key>.<name>``) has no model to walk into, so its leaf is matched against the app entry
-    keys instead.
+    An app entry (``apps.<key>.<name>``) has no model to walk into, so its leaf goes through
+    `suggest_app_key` instead.
     """
     *parents, leaf = dotted.split(".")
     for index, parent in enumerate(parents):
