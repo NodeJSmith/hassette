@@ -137,10 +137,10 @@ class RawStateChangePayload:
     """The entity ID of the entity that changed state."""
 
     old_state: HassStateDict | None
-    """The previous state of the entity before it changed. Omitted if the state is set for the first time."""
+    """The previous state of the entity before it changed. ``None`` if the state is set for the first time."""
 
     new_state: HassStateDict | None
-    """The new state of the entity. Omitted if the state has been removed.
+    """The new state of the entity. ``None`` if the state has been removed.
 
     Shared with the state cache and every other handler for this event, so treat it as read-only.
     """
@@ -190,10 +190,10 @@ class TypedStateChangePayload(Generic[StateT]):
     """The entity ID of the entity that changed state."""
 
     old_state: StateT | None
-    """The previous state of the entity before it changed. Omitted if the state is set for the first time."""
+    """The previous state of the entity before it changed. ``None`` if the state is set for the first time."""
 
     new_state: StateT | None
-    """The new state of the entity. Omitted if the state has been removed."""
+    """The new state of the entity. ``None`` if the state has been removed."""
 
     @property
     def domain(self) -> str:
@@ -219,7 +219,7 @@ class TypedStateChangeEvent(Event[HassPayload[TypedStateChangePayload[StateT]]])
 
 
 class CallServiceEvent(Event[HassPayload[CallServicePayload]]):
-    """Event representing a call service in Home Assistant."""
+    """Event representing a service call in Home Assistant."""
 
 
 class ComponentLoadedEvent(Event[HassPayload[ComponentLoadedPayload]]):
@@ -354,7 +354,7 @@ def create_event_from_hass(data: HassEventEnvelopeDict) -> AnyEvent:
     event = data["event"]
     event_type = event["event_type"]
     if not event_type:
-        raise ValueError("Event data must contain 'event_type' key")
+        raise ValueError("Home Assistant event has an empty 'event_type'")
 
     event_data = event.get("data") or {}
     common_fields = {
