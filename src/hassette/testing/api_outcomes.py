@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from typing import Any
 from unittest.mock import NonCallableMock
 
+from pydantic import SecretStr
+
 from hassette.api import Api
 from hassette.models.services import ServiceResponse
 from hassette.testing.api_call import (
@@ -23,7 +25,6 @@ from hassette.testing.api_call import (
     expect_call,
     filter_calls,
 )
-from hassette.utils.request_utils import unwrap_secrets
 
 if sys.version_info >= (3, 14):
     from annotationlib import Format
@@ -189,10 +190,20 @@ def response_data(data: Mapping[str, Any]) -> dict[str, Any]:
         TypeError: If it holds a value JSON can't carry.
     """
     try:
-        return json.loads(json.dumps(unwrap_secrets(data)))
+        # json.dumps itself finds data that contains itself. Copying the data first would recurse to the limit, and
+        # each log line that formats that traceback is slow enough to time out the test's drain.
+        return json.loads(json.dumps(data, default=json_form))
     except (TypeError, ValueError, RecursionError) as exc:
-        # unwrap_secrets raises RecursionError for data that contains itself.
         raise TypeError(f"Response data must be what Home Assistant could send as JSON: {exc}.") from exc
+
+
+def json_form(value: object) -> object:
+    """``json.dumps``'s fallback: a ``SecretStr`` as its plaintext, and any other mapping as a dict."""
+    if isinstance(value, SecretStr):
+        return value.get_secret_value()
+    if isinstance(value, Mapping):
+        return dict(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def unusable_value_error(source: str, value: Any, wanted: str, *, verb: str = "be") -> TypeError:
