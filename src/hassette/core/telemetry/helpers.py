@@ -219,6 +219,19 @@ def instance_clause(instance_name: str | None, column: str) -> tuple[str, dict[s
     return (f"AND {column} = :instance_name", {"instance_name": instance_name})
 
 
+def ran_duration_sql(alias: str) -> str:
+    """Return a SQL expression for a job run's duration that is NULL when the run was skipped.
+
+    A skipped job run did no work, so its duration would drag the average and minimum down. SQL
+    aggregates ignore NULLs, so wrapping this in ``AVG``, ``MIN`` or ``MAX`` covers only runs that ran.
+
+    Args:
+        alias: The SQL alias of the ``executions`` table.
+    """
+    # alias is an internal SQL table alias; no user data flows through this parameter
+    return f"CASE WHEN {alias}.status != {SQL_STATUS_SKIPPED} THEN {alias}.duration_ms END"
+
+
 def handler_job_union_arms(
     handler_select: str,
     job_select: str,

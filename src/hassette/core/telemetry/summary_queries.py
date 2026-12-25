@@ -12,13 +12,13 @@ from hassette.core.telemetry.helpers import (
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
     SQL_STATUS_ERROR,
-    SQL_STATUS_SKIPPED,
     SQL_STATUS_TIMED_OUT,
     STORAGE_ERRORS,
     build_app_summaries,
     fetch_all_as_dicts,
     instance_clause,
     log_record_filter_clauses,
+    ran_duration_sql,
     row_to_dict,
     run_read_cleanup,
     since_clause,
@@ -98,9 +98,7 @@ class SummaryQueriesMixin:
                     THEN 1 ELSE 0 END) AS job_errors,
                 SUM(CASE WHEN e.kind = {SQL_KIND_JOB} AND e.status = {SQL_STATUS_TIMED_OUT}
                     THEN 1 ELSE 0 END) AS job_timed_out,
-                -- A skipped job run did no work, so its duration would drag the average down.
-                AVG(CASE WHEN e.kind = {SQL_KIND_JOB} AND e.status != {SQL_STATUS_SKIPPED}
-                    THEN e.duration_ms END) AS job_avg_duration_ms,
+                AVG(CASE WHEN e.kind = {SQL_KIND_JOB} THEN {ran_duration_sql("e")} END) AS job_avg_duration_ms,
                 MAX(e.execution_start_ts) AS last_activity_ts
             FROM executions e
             LEFT JOIN listeners l ON l.id = e.listener_id AND e.kind = {SQL_KIND_HANDLER}
@@ -339,8 +337,7 @@ def job_activity_query(source_tier: QuerySourceTier, since: float | None) -> tup
             COUNT(e_j.rowid) AS total_executions,
             SUM(CASE WHEN e_j.status = {SQL_STATUS_ERROR} THEN 1 ELSE 0 END) AS job_errors,
             SUM(CASE WHEN e_j.status = {SQL_STATUS_TIMED_OUT} THEN 1 ELSE 0 END) AS job_timed_out,
-            -- Skipped runs excluded, as in get_app_health_aggregates.
-            AVG(CASE WHEN e_j.status != {SQL_STATUS_SKIPPED} THEN e_j.duration_ms END) AS job_avg_duration_ms,
+            AVG({ran_duration_sql("e_j")}) AS job_avg_duration_ms,
             MAX(e_j.execution_start_ts) AS last_job_activity_ts
         FROM scheduled_jobs sj
         JOIN executions e_j ON e_j.job_id = sj.id AND e_j.kind = {SQL_KIND_JOB}
