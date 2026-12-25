@@ -20,7 +20,7 @@ from hassette.config.build import ENVIRONMENT_SOURCE, ConfigBuild, EnvKey
 from hassette.config.classes import AppManifest, is_mapping_annotation, model_annotation
 from hassette.config.helpers import is_json_object
 from hassette.config.locations import ENV_NESTED_DELIMITER, SETTINGS_ENV_PREFIX, ConfigLocations, is_config_dir_env
-from hassette.config.models import AppsConfig, is_app_entry, is_app_key
+from hassette.config.models import DERIVED_FIELDS, AppsConfig, is_app_entry, is_app_key
 from hassette.exceptions import ConfigError
 from hassette.types.types import RawAppDict
 from hassette.utils.alias_utils import str_aliases
@@ -31,6 +31,19 @@ CONFIG_REFERENCE_URL = "https://hassette.readthedocs.io/en/stable/pages/core-con
 
 APP_ENTRY_KEYS = RawAppDict.__required_keys__ | RawAppDict.__optional_keys__
 """The keys an app entry (``[apps.<key>]``, or ``HASSETTE__APPS__<KEY>``) accepts: the ones app loading reads."""
+
+RENAMED_APP_KEYS = {
+    "cache_key": "store_key",
+    "cache_shared": "store_shared",
+    "class": "class_name",
+    "file_name": "filename",
+    "module": "class_name",
+    "module_name": "class_name",
+}
+"""Each retired app entry key, to the `APP_ENTRY_KEYS` key that replaced it. Spelling alone can't pair them all."""
+
+APPS_SETTINGS = sorted(AppsConfig.model_fields.keys() - DERIVED_FIELDS)
+"""The ``[apps]`` settings a config can set, which leaves out the derived fields it rejects as input."""
 
 
 @dataclass(frozen=True)
@@ -217,9 +230,35 @@ class EnvNames:
         return lowered[len(self.apps_prefix) :].split(ENV_NESTED_DELIMITER)
 
     def suggest(self, name: str) -> str | None:
-        """Return the closest known env name to `name`, upper-cased, or None if nothing is close."""
-        matches = difflib.get_close_matches(name.lower(), sorted(self.known), n=1)
-        return matches[0].upper() if matches else None
+        """Return the accepted env name closest to `name`, upper-cased, or None if nothing is close.
+
+        A name under ``HASSETTE__APPS__`` is matched on its unknown segment alone: the shared prefix and the app's own
+        key would otherwise make unrelated names look close.
+        """
+        lowered = name.lower()
+        segments = self.app_segments(lowered)
+        if segments is None or segments[0] in self.apps_fields:
+            derived = {f"{self.apps_prefix}{field}" for field in DERIVED_FIELDS}
+            suggestion = closest(lowered, self.known - derived)
+        else:
+            suggested_path = suggest_app_env_path(segments)
+            suggestion = f"{self.apps_prefix}{suggested_path}" if suggested_path else None
+        return suggestion.upper() if suggestion else None
+
+
+def suggest_app_env_path(segments: list[str]) -> str | None:
+    """Return the closest accepted path to `segments`, the lowercased ones after ``HASSETTE__APPS__``, or None.
+
+    One segment is a misspelled ``[apps]`` setting. With more, the first is an app's key and the second is the unknown
+    app entry key; ``config`` is the only entry key that takes further segments.
+    """
+    if len(segments) == 1:
+        return closest(segments[0], APPS_SETTINGS)
+    app_key, entry_key, *rest = segments
+    suggestion = suggest_app_key(entry_key)
+    if suggestion is None or (rest and suggestion != "config"):
+        return None
+    return ENV_NESTED_DELIMITER.join([app_key, suggestion, *rest])
 
 
 def collect_env_names(
@@ -268,8 +307,13 @@ def unknown_app_keys(data: dict[str, Any]) -> Iterator[str]:
 
 
 def suggest_app_key(key: str) -> str | None:
-    """Return the app entry key closest to `key`, or None if nothing is close."""
-    matches = difflib.get_close_matches(key, sorted(APP_ENTRY_KEYS), n=1)
+    """Return the key that replaced `key` if it was renamed, else the closest app entry key, or None."""
+    return RENAMED_APP_KEYS.get(key) or closest(key, APP_ENTRY_KEYS)
+
+
+def closest(name: str, candidates: Iterable[str]) -> str | None:
+    """Return the candidate spelled most like `name`, or None if nothing is close."""
+    matches = difflib.get_close_matches(name, sorted(candidates), n=1)
     return matches[0] if matches else None
 
 
@@ -287,8 +331,8 @@ def suggest_toml_name(model: type[BaseModel], dotted: str) -> str | None:
             suggestion = suggest_app_key(leaf) if leaf_in_app_table else None
             return ".".join([*parents, suggestion]) if suggestion else None
         model = model_annotation(model.model_fields[parent].annotation) or model
-    matches = difflib.get_close_matches(leaf, sorted(model.model_fields), n=1)
-    return ".".join([*parents, matches[0]]) if matches else None
+    suggestion = closest(leaf, APPS_SETTINGS if model is AppsConfig else model.model_fields)
+    return ".".join([*parents, suggestion]) if suggestion else None
 
 
 def field_spellings(name: str, info: FieldInfo) -> list[str]:

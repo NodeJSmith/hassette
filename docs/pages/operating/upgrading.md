@@ -275,7 +275,7 @@ This applies when upgrading from 0.68 or earlier. The app cache is now the [app 
 | `default_cache_ttl` in `[hassette]` | `default_store_ttl` |
 | `default_cache_ttl` class attribute on an app | `default_store_ttl` |
 
-An old `cache_key` or `cache_shared` key stops Hassette at startup with the unknown-key error, in `hassette.toml` or in a `HASSETTE__APPS__*` variable. The error suggests `store_shared` for `cache_shared`, but it suggests nothing for `cache_key`, so rename that one by hand. An old `default_cache_ttl` class attribute on an app raises no error: it is simply never read, so the app's entries stop expiring until it is renamed.
+An old `cache_key` or `cache_shared` key stops Hassette at startup with the unknown-key error, in `hassette.toml` or in a `HASSETTE__APPS__*` variable. In both places, the error names the replacement: `store_key` or `store_shared`. An old `default_cache_ttl` class attribute on an app raises no error: it is simply never read, so the app's entries stop expiring until it is renamed.
 
 **Removed test helpers.** `DummyCache`, `DummySyncCache`, `CacheProtocol`, the `dummy_cache` fixture and the `cache=` argument to `App` are gone. Tests run apps through `AppTestHarness`, which backs every app with a real store; its `store=` argument seeds values before the app starts (see [Seeding the App Store](../testing/harness.md#seeding-the-app-store)). Helper code typed against `CacheProtocol` takes an `AsyncStore` instead.
 
