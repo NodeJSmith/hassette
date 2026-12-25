@@ -95,7 +95,7 @@ async def test_minimal_history_differs_if_not_normalized(hassette_with_mock_api:
                 entity_id="light.entryway",
                 start_time=START,
                 end_time=END,
-                significant_changes_only=False,
+                significant_changes_only=True,
                 minimal_response=minimal_response,
                 no_attributes=False,
             )

@@ -202,7 +202,7 @@ class ApiEntityDataMixin:
         entity_id: str,
         start_time: PlainDateTime | ZonedDateTime | Date | str,
         end_time: PlainDateTime | ZonedDateTime | Date | str | None = None,
-        significant_changes_only: bool = False,
+        significant_changes_only: bool = True,
         minimal_response: bool = False,
         no_attributes: bool = False,
     ) -> list[HistoryEntry]:
@@ -213,7 +213,8 @@ class ApiEntityDataMixin:
             start_time: The start time for the history range.
             end_time: The end time for the history range. When omitted, Home Assistant ends the range
                 one day after `start_time`, not at the current time.
-            significant_changes_only: Whether to only include significant changes.
+            significant_changes_only: Whether to leave out entries where only attributes changed. Home Assistant
+                keeps them for a few domains, such as ``climate``, either way.
             minimal_response: Whether to request a minimal response.
             no_attributes: Whether to exclude attributes from the response.
 
@@ -246,7 +247,7 @@ class ApiEntityDataMixin:
         entity_ids: list[str],
         start_time: PlainDateTime | ZonedDateTime | Date | str,
         end_time: PlainDateTime | ZonedDateTime | Date | str | None = None,
-        significant_changes_only: bool = False,
+        significant_changes_only: bool = True,
         minimal_response: bool = False,
         no_attributes: bool = False,
     ) -> dict[str, list[HistoryEntry]]:
@@ -257,7 +258,8 @@ class ApiEntityDataMixin:
             start_time: The start time for the history range.
             end_time: The end time for the history range. When omitted, Home Assistant ends the range
                 one day after `start_time`, not at the current time.
-            significant_changes_only: Whether to only include significant changes.
+            significant_changes_only: Whether to leave out entries where only attributes changed. Home Assistant
+                keeps them for a few domains, such as ``climate``, either way.
             minimal_response: Whether to request a minimal response.
             no_attributes: Whether to exclude attributes from the response.
 
@@ -502,12 +504,11 @@ async def fetch_history(
     response leaves out.
     """
     params: dict[str, Any] = {"filter_entity_id": entity_id, "end_time": end_time}
-    # Sent only when set: Home Assistant turns minimal_response and no_attributes on whatever value they carry.
-    flags = {
-        "significant_changes_only": significant_changes_only,
-        "minimal_response": minimal_response,
-        "no_attributes": no_attributes,
-    }
+    # Home Assistant has this on unless the value is exactly "0", so a bool, sent as "false", would leave it on.
+    if not significant_changes_only:
+        params["significant_changes_only"] = 0
+    # Sent only when set: Home Assistant turns these on whatever value they carry.
+    flags = {"minimal_response": minimal_response, "no_attributes": no_attributes}
     params.update({name: value for name, value in flags.items() if value})
 
     response = await api.get_rest_request(f"history/period/{format_time_param(start_time)}", params=params)

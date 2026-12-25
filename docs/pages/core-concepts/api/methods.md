@@ -418,7 +418,7 @@ Passing `end_time=self.now()` reads a longer span or up to the present.
 | `entity_id` | `str` | — | Single entity ID. Comma-separated strings raise `ValueError`. |
 | `start_time` | `PlainDateTime \| ZonedDateTime \| Date \| str` | — | Start of the time window. Accepts [`whenever`](https://whenever.readthedocs.io/) types or an ISO 8601 string. |
 | `end_time` | `PlainDateTime \| ZonedDateTime \| Date \| str \| None` | `None` | End of the time window. `None` means one day after `start_time`. |
-| `significant_changes_only` | `bool` | `False` | Skips attribute-only updates; returns state-string transitions only. |
+| `significant_changes_only` | `bool` | `True` | Skips entries where only attributes changed. HA always keeps them for `climate`, `device_tracker`, `humidifier`, and `water_heater`. `False` returns them for every entity, but `minimal_response=True` still drops most of them. |
 | `minimal_response` | `bool` | `False` | Asks HA to send attributes only on the first entry per entity, which shrinks the payload. Hassette fills each later entry's missing fields from that first entry, so their `attributes` are copies, not the values at that point in time. |
 | `no_attributes` | `bool` | `False` | Strips attributes entirely from every entry. |
 
