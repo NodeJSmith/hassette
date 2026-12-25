@@ -1,13 +1,10 @@
 import uuid
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar
+from typing import Any, Generic, Literal, TypeAlias, TypeVar
 
 from whenever import ZonedDateTime
 
-from hassette.types import PayloadT
-
-if TYPE_CHECKING:
-    from hassette.types import Topic
+from hassette.types import PayloadT, Topic
 
 DataT = TypeVar("DataT", covariant=True)
 """Represents the data type within an event payload."""
@@ -127,7 +124,7 @@ class HassettePayload(EventPayload[DataT]):
 class Event(Generic[PayloadT]):
     """Base event with strongly typed payload."""
 
-    topic: "Topic | str"
+    topic: Topic | str
     """Topic of the event."""
 
     payload: PayloadT
