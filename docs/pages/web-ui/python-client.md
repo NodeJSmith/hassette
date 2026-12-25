@@ -193,7 +193,7 @@ Inside Home Assistant, don't retry in the integration at all. Raise `ConfigEntry
 
 ## Streaming entity state
 
-`get_apps()` returns a snapshot. `listen()` opens Hassette's WebSocket stream, which pushes a declared sensor or switch the moment its app sets it. This complete script prints every entity, then each change as it arrives. It also refetches and reprints the listing every 60 seconds:
+`get_apps()` returns a snapshot. `listen()` opens Hassette's WebSocket stream, which pushes a declared sensor or switch the moment its app sets it. This complete script prints every entity, then each change as it arrives. It also refetches the listing every 60 seconds, and reprints it unless a newer change arrived during the fetch:
 
 ```python
 --8<-- "pages/web-ui/snippets/python_client_stream.py"
@@ -205,7 +205,7 @@ Both callbacks are async functions. `on_message` takes the parsed message. The `
 
 `listen()` never returns and never reconnects, so run it as a background task. When the stream ends, it raises `HassetteConnectionError`: the server closed it, the connection stopped answering the heartbeat sent every 30 seconds, or it was reset. Reconnecting is the caller's decision. Cancel the task to close the stream.
 
-In the script, `asyncio.TaskGroup` runs the stream and the timed fetch (`poll`) together. When the stream drops, the group cancels the timed fetch and raises the error inside an exception group, whose `exceptions` attribute lists what the tasks raised. `except*` matches errors inside a group; a plain `except HassetteClientError` doesn't. A failed fetch, such as one that times out, also ends the stream, and the same `except*` clause catches it.
+In the script, `asyncio.TaskGroup` runs the stream and the timed fetch (`poll`) together. When the stream drops, the group cancels the timed fetch and raises an exception group. Its `exceptions` attribute lists what the tasks raised. `except*` matches errors inside a group; a plain `except HassetteClientError` doesn't. A failed fetch, such as one that times out, also ends the stream, and the same `except*` clause catches it.
 
 A bad token raises `AuthenticationError`, as on any other method. A Hassette server older than the release that added `listen()` rejects the token with a bare 403 instead, which raises `ForbiddenError`, and it sends no entity messages at all, so the poll described below matters there even more.
 
