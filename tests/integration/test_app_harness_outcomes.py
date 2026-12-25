@@ -91,11 +91,16 @@ async def test_response_data_that_contains_itself_fails_the_block_even_when_the_
     forecast: dict[str, Any] = {}
     forecast["weather.home"] = forecast
     harness = AppTestHarness(ForecastApp, config=CONFIG)
-    # "Circular reference" is json.dumps's own check: recursing to the limit instead gives a traceback so long that
-    # logging it can time out the drain.
+    # "Circular reference" is json.dumps's own check: recursing to the limit instead gives a traceback so deep that
+    # formatting it can time out the drain.
     with pytest.raises(TypeError, match=r"what Home Assistant could send as JSON: Circular reference"):
         async with harness:
             await trigger_with_result(harness, forecast)
+
+
+def test_response_data_rejects_nan() -> None:
+    with pytest.raises(TypeError, match="what Home Assistant could send as JSON"):
+        response_data({"temperature": float("nan")})
 
 
 def test_response_data_converts_secrets_and_other_mappings() -> None:

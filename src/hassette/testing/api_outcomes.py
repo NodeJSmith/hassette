@@ -191,8 +191,8 @@ def response_data(data: Mapping[str, Any]) -> dict[str, Any]:
     """
     try:
         # json.dumps itself finds data that contains itself. Copying the data first would recurse to the limit, and
-        # each log line that formats that traceback is slow enough to time out the test's drain.
-        return json.loads(json.dumps(data, default=json_form))
+        # formatting a traceback that deep is slow enough to time out a busy machine's drain.
+        return json.loads(json.dumps(data, default=json_form, allow_nan=False))
     except (TypeError, ValueError, RecursionError) as exc:
         raise TypeError(f"Response data must be what Home Assistant could send as JSON: {exc}.") from exc
 
