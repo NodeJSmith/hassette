@@ -150,6 +150,25 @@ class TestGetJobSummary:
         assert row.max_duration_ms == pytest.approx(200.0)
         assert row.avg_duration_ms == pytest.approx((50.0 + 200.0 + 10.0) / 3)
 
+    async def test_get_job_summary_skipped_runs_count_only_toward_total_duration(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        """Skipped runs are left out of the average, min and max duration, but not the total."""
+        db_svc, session_id = db
+
+        job_id = await insert_job(db_svc, job_name="sometimes_skipped_job")
+        await insert_execution(db_svc, job_id, session_id, status="success", duration_ms=100.0)
+        await insert_execution(db_svc, job_id, session_id, status="error", duration_ms=200.0)
+        await insert_execution(db_svc, job_id, session_id, status="skipped", duration_ms=1.0)
+        await insert_execution(db_svc, job_id, session_id, status="skipped", duration_ms=999.0)
+
+        row = await only_row(query_service.get_job_summary("test_app", "instance_0"))
+        assert row.skipped == 2
+        assert row.avg_duration_ms == pytest.approx(150.0)
+        assert row.min_duration_ms == pytest.approx(100.0)
+        assert row.max_duration_ms == pytest.approx(200.0)
+        assert row.total_duration_ms == pytest.approx(1300.0)
+
     async def test_get_job_summary_last_error_picks_up_timed_out(
         self, query_service: TelemetryQueryService, db: DbFixture
     ) -> None:

@@ -19,6 +19,7 @@ from hassette.core.telemetry.helpers import (
     SQL_STATUS_TIMED_OUT,
     fetch_all_as_dicts,
     instance_clause,
+    ran_duration_sql,
     since_clause,
     source_tier_clause,
 )
@@ -60,7 +61,7 @@ class RegistrationSummarySource:
     """SQL literal for the ``executions.kind`` value belonging to this registration type."""
 
     select_columns: str
-    """Registration columns and execution aggregates; ``e`` is the executions row, ``last_err`` the latest failure."""
+    """Registration columns and execution aggregates, with no trailing comma; ``e`` is the executions row."""
 
 
 LISTENER_SUMMARY_SOURCE = RegistrationSummarySource(
@@ -98,12 +99,7 @@ LISTENER_SUMMARY_SOURCE = RegistrationSummarySource(
                 COALESCE(AVG(e.duration_ms), 0.0) AS avg_duration_ms,
                 MIN(e.duration_ms) AS min_duration_ms,
                 MAX(e.duration_ms) AS max_duration_ms,
-                MAX(e.execution_start_ts) AS last_invoked_at,
-                last_err.error_type AS last_error_type,
-                last_err.error_message AS last_error_message,
-                last_err.execution_start_ts AS last_error_ts,
-                last_err.error_traceback AS last_error_traceback,
-                last_err.execution_id AS last_error_execution_id""",
+                MAX(e.execution_start_ts) AS last_invoked_at""",
 )
 
 JOB_SUMMARY_SOURCE = RegistrationSummarySource(
@@ -140,15 +136,9 @@ JOB_SUMMARY_SOURCE = RegistrationSummarySource(
                 SUM(CASE WHEN e.thread_leaked = 1 THEN 1 ELSE 0 END) AS thread_leaked,
                 MAX(e.execution_start_ts) AS last_executed_at,
                 COALESCE(SUM(e.duration_ms), 0.0) AS total_duration_ms,
-                COALESCE(AVG(CASE WHEN e.status != {SQL_STATUS_SKIPPED} THEN e.duration_ms END), 0.0)
-                    AS avg_duration_ms,
-                MIN(CASE WHEN e.status != {SQL_STATUS_SKIPPED} THEN e.duration_ms END) AS min_duration_ms,
-                MAX(CASE WHEN e.status != {SQL_STATUS_SKIPPED} THEN e.duration_ms END) AS max_duration_ms,
-                last_err.error_type AS last_error_type,
-                last_err.error_message AS last_error_message,
-                last_err.execution_start_ts AS last_error_ts,
-                last_err.error_traceback AS last_error_traceback,
-                last_err.execution_id AS last_error_execution_id""",
+                COALESCE(AVG({ran_duration_sql("e")}), 0.0) AS avg_duration_ms,
+                MIN({ran_duration_sql("e")}) AS min_duration_ms,
+                MAX({ran_duration_sql("e")}) AS max_duration_ms""",
 )
 
 
@@ -320,7 +310,12 @@ def build_registration_summary_query(
                 WHERE e_err.kind = {source.kind}
                   AND e_err.status IN {SQL_FAILED_STATUSES} {since_err_clause}
             )
-            SELECT {source.select_columns}
+            SELECT {source.select_columns},
+                last_err.error_type AS last_error_type,
+                last_err.error_message AS last_error_message,
+                last_err.execution_start_ts AS last_error_ts,
+                last_err.error_traceback AS last_error_traceback,
+                last_err.execution_id AS last_error_execution_id
             FROM {source.table} {alias}
             LEFT JOIN executions e ON e.{source.fk_column} = {alias}.id {since_join_clause} AND e.kind = {source.kind}
             LEFT JOIN ranked_errors last_err ON last_err.{source.fk_column} = {alias}.id AND last_err.rn = 1
