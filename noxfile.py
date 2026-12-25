@@ -215,7 +215,7 @@ def client_compat(session: "Session"):
     )
 
 
-@nox.session(python=FLOOR_PYTHON)
+@nox.session(python=SUPPORTED_PYTHONS)
 def wheel_smoke(session: "Session"):
     """Build the wheels and verify the hassette.testing / hassette.test_utils boundary.
 
