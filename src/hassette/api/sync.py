@@ -504,7 +504,7 @@ class ApiSyncFacade(Resource):
         entity_id: str,
         start_time: PlainDateTime | ZonedDateTime | Date | str,
         end_time: PlainDateTime | ZonedDateTime | Date | str | None = None,
-        significant_changes_only: bool = False,
+        significant_changes_only: bool = True,
         minimal_response: bool = False,
         no_attributes: bool = False,
     ) -> list[HistoryEntry]:
@@ -515,7 +515,9 @@ class ApiSyncFacade(Resource):
             start_time: The start time for the history range.
             end_time: The end time for the history range. When omitted, Home Assistant ends the range
                 one day after `start_time`, not at the current time.
-            significant_changes_only: Whether to only include significant changes.
+            significant_changes_only: Whether to leave out entries where only attributes changed. Home Assistant
+                keeps them for a few domains, such as `climate`, even when True. For most domains,
+                `minimal_response` leaves them out even when this is False.
             minimal_response: Whether to request a minimal response.
             no_attributes: Whether to exclude attributes from the response.
 
@@ -533,7 +535,7 @@ class ApiSyncFacade(Resource):
         entity_ids: list[str],
         start_time: PlainDateTime | ZonedDateTime | Date | str,
         end_time: PlainDateTime | ZonedDateTime | Date | str | None = None,
-        significant_changes_only: bool = False,
+        significant_changes_only: bool = True,
         minimal_response: bool = False,
         no_attributes: bool = False,
     ) -> dict[str, list[HistoryEntry]]:
@@ -544,7 +546,9 @@ class ApiSyncFacade(Resource):
             start_time: The start time for the history range.
             end_time: The end time for the history range. When omitted, Home Assistant ends the range
                 one day after `start_time`, not at the current time.
-            significant_changes_only: Whether to only include significant changes.
+            significant_changes_only: Whether to leave out entries where only attributes changed. Home Assistant
+                keeps them for a few domains, such as `climate`, even when True. For most domains,
+                `minimal_response` leaves them out even when this is False.
             minimal_response: Whether to request a minimal response.
             no_attributes: Whether to exclude attributes from the response.
 

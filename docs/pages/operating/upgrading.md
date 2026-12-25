@@ -70,6 +70,12 @@ This applies when upgrading from 0.70 or earlier. Once an app starts stopping, i
 
 An `on_shutdown` hook that calls `job.submit()` needs a change. Await an `async` job method directly, or await `self.task_bucket.run_in_thread(method)` for a synchronous one. In an `AppSync` app, `on_shutdown_sync` calls the synchronous method directly. [Jobs stop automatically when the app stops](../core-concepts/scheduler/management.md#jobs-stop-automatically-when-the-app-stops) shows the pattern.
 
+## History Reads Can Return Attribute-Only Changes
+
+This applies when upgrading from 0.70 or earlier, to apps that pass `significant_changes_only=False` to `get_history` or `get_histories`. Home Assistant never received that value, so it left out entries where only attributes changed. These calls now return those entries too. With `minimal_response=True`, Home Assistant still leaves them out for most domains.
+
+To keep the old results, remove the argument. The default is now `True`, so calls that omit it return what they did before. [`get_history`](../core-concepts/api/methods.md#get_historyentity_id-start_time-end_timenone) describes the option.
+
 ## Test Recorder Is Now `harness.api`
 
 This applies to tests that use `AppTestHarness`, when upgrading from 0.70 or earlier. App code doesn't change.

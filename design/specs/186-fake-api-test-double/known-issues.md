@@ -25,7 +25,7 @@ Acceptance criteria:
 
 ## KI-002: `significant_changes_only=False` never reaches Home Assistant
 
-Status: filed (#5041)
+Status: resolved (#5041: `False` is sent as `0`, and the default is now `True`)
 Recorded: 2026-12-23 (1347)
 Source: pre-commit-review
 Reason not fixed now: behavior-change
