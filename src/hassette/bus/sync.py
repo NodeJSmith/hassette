@@ -91,9 +91,9 @@ class BusSyncFacade(BusSyncEventShortcuts):
 
         Warning:
             Calling this from sync code with `timeout=None` blocks one of a small, fixed pool
-            of `SyncExecutor` worker threads indefinitely — a stuck sync thread has no
-            cancellation path the way `Task.cancel()` interrupts an async wait. Prefer a
-            bounded timeout when calling `wait_for` from sync code.
+            of `SyncExecutor` worker threads until an event matches or the listener is removed,
+            for example at app shutdown. Prefer a bounded timeout when calling `wait_for` from
+            sync code.
         """
         return self.task_bucket.run_sync(
             self._bus.wait_for(topic, where=where, timeout=timeout, name=name),

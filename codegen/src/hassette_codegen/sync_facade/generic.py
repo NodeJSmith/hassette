@@ -386,9 +386,9 @@ so the two special cases can't silently drift apart via a typo in one of the two
 _WAIT_FOR_SYNC_TIMEOUT_WARNING = (
     "Warning:\n"
     "    Calling this from sync code with `timeout=None` blocks one of a small, fixed pool\n"
-    "    of `SyncExecutor` worker threads indefinitely — a stuck sync thread has no\n"
-    "    cancellation path the way `Task.cancel()` interrupts an async wait. Prefer a\n"
-    "    bounded timeout when calling `wait_for` from sync code."
+    "    of `SyncExecutor` worker threads until an event matches or the listener is removed,\n"
+    "    for example at app shutdown. Prefer a bounded timeout when calling `wait_for` from\n"
+    "    sync code."
 )
 
 
