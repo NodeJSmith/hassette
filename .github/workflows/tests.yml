@@ -246,8 +246,8 @@ jobs:
             - name: Check hassette-client against its floor release
               run: uv run python tools/check_client_floor.py
 
-            # Builds all three wheels, installs them without the source checkout, and drives a real
-            # AppTestHarness, catching missing runtime dependencies or package data before a release.
+            # On each supported Python: builds all three wheels, installs them without the source checkout, and
+            # drives a real AppTestHarness, catching missing runtime dependencies or package data before a release.
             - name: Smoke-test the built wheels
               run: uv run nox -s wheel_smoke
 
