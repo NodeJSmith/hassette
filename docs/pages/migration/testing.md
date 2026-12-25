@@ -40,4 +40,4 @@ Run it with `pytest -v`. A passing test prints `PASSED`; if pytest fails with `a
 
 ## Full Reference
 
-The [Testing Your Apps](../testing/index.md) section covers the complete harness API: state seeding, event simulation, API call assertions, and time control. It also covers running tests in parallel.
+The [Testing Your Apps](../testing/index.md) section covers the complete harness API: state seeding, event simulation, API call assertions, and time control. It also covers running tests in parallel, and [which kind of test to write](../testing/index.md#which-kind-of-test-to-write), including tests that call one app method directly.

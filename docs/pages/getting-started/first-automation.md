@@ -62,6 +62,6 @@ Next, confirm the light itself turned on. The log line only means the command wa
 - [`Bus` & Handlers](../core-concepts/bus/index.md): attribute changes, service calls, glob patterns, predicates, and conditions
 - [Dependency Injection](../core-concepts/bus/dependency-injection.md): all the types you can extract into handler parameters
 - [`Scheduler` Methods](../core-concepts/scheduler/methods.md): `run_daily`, `run_cron`, `run_once`, and jitter
-- [Testing Your Apps](../testing/index.md): unit tests using `AppTestHarness`
+- [Testing Your Apps](../testing/index.md): run your app in a test, without Home Assistant
 - [Recipes](../recipes/index.md): complete worked examples for motion lights, presence detection, and more
 - [Docker](docker/index.md): run Hassette in production as a container

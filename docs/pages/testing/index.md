@@ -2,6 +2,20 @@
 
 Hassette ships a test harness that runs your app without a live HA instance. Simulate events, assert API calls, control time.
 
+## Which Kind of Test to Write
+
+Hassette apps can be tested three ways. Use the first row that covers what you want to check, because the smaller tests are shorter and fail closer to the bug.
+
+| You want to test | Write | What runs |
+|---|---|---|
+| Logic that needs no app, such as a calculation | A plain function and a plain test | Only that function |
+| One app method: what it reads, what it calls | A test with [`make_app`](make-app.md) | That method, with mocks for the API, bus, scheduler and states |
+| How the app reacts to events, jobs, time passing or startup | A test with [`AppTestHarness`](harness.md) | The whole app, on a real bus and scheduler |
+
+Most apps end up with a mix. Only a harness test proves the wiring: that the handler is registered, that the job fires, that a state change reaches the method.
+
+This page writes a harness test.
+
 ## What You'll Learn
 
 - Set up the test harness
@@ -97,10 +111,17 @@ test_my_app.py::test_light_turns_on_when_motion_detected PASSED
 1 passed in 0.12s
 ```
 
+## What You Can Import
+
+Import test tools from [`hassette.testing`][hassette.testing], which comes with the `hassette` package. The names it exports are the supported ones. Its modules that start with an underscore, such as `hassette.testing._factories`, can change in any release.
+
+If you copy from Hassette's own test suite, watch for imports from `tests.support`. That code is only in the Hassette repository and isn't installed with the package.
+
 ## Next Steps
 
 - [Unit-Test App Methods](make-app.md): call one app method directly with `make_app`, with mocks in place of the API, bus and scheduler
 - [Test Harness Reference](harness.md): full `AppTestHarness` API — all simulate methods, all assert methods, error handling
+- [Check Listeners, Jobs and Logs](listeners-jobs-logs.md): see what your app registered and what it logged
 - [Time Control](time-control.md): advance or set the harness clock to test delayed and recurring jobs
 - [Concurrency & pytest-xdist](concurrency.md): parallel test execution with `pytest-xdist` and concurrent harness patterns
 - [Factories](factories.md): factory functions for building test state dicts, typed states, events, and a test config

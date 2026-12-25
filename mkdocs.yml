@@ -105,6 +105,7 @@ nav:
       - Write Your First Test: pages/testing/index.md
       - Unit-Test App Methods: pages/testing/make-app.md
       - Test Harness Reference: pages/testing/harness.md
+      - Check Listeners, Jobs and Logs: pages/testing/listeners-jobs-logs.md
       - Time Control: pages/testing/time-control.md
       - Concurrency & pytest-xdist: pages/testing/concurrency.md
       - Factories: pages/testing/factories.md
