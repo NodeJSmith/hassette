@@ -70,6 +70,44 @@ The harness backs the app with a real [app store](../core-concepts/store/index.m
 
 Each value is written with the same `set` the app uses, under the app's default TTL, so it reads back as JSON, as it would in production. `harness.app.store` reads and writes the store during the test.
 
+### Restoring Declared Entities
+
+Hassette saves the value and attributes of each switch, sensor and binary sensor an app declares with [`self.integration`](../core-concepts/apps/integration-entities.md), and restores them at the next start. The `restored_entities=` argument says what the last run left, so a test can cover an app that starts with saved values:
+
+```python
+--8<-- "pages/testing/snippets/testing_restored_entities.py:restore"
+```
+
+The keys are the ones the app passes to `add_switch`, `add_sensor` and `add_binary_sensor`, not Home Assistant entity IDs. `paused` reads as on from the first line of `on_initialize` after its `add_switch` call. An entity without a restored value starts at its default.
+
+A value is any type a declared entity can hold: `bool`, `int`, `float`, `str`, `None`, or a `whenever` time or date. For an entity with attributes, pass an `EntityState`, imported from `hassette.integration`:
+
+```python
+--8<-- "pages/testing/snippets/testing_restored_entities.py:attributes"
+```
+
+When the values don't match what the app declares, the harness does what production does:
+
+- **The app doesn't declare the key, or declares it as a button.** The value is ignored, with no error or warning. If a restored value doesn't show up, check the key's spelling.
+- **The declaration rejects the value**, such as a number on a sensor that is now an enum. The entity resets to its default, with a warning in the log.
+
+A key that isn't a valid entity key, or a value no entity can hold, such as a list, raises `ValueError` when the harness is built.
+
+An entity that keeps its key but changes platform, such as a sensor that becomes a binary sensor, can't be tested this way. In production it starts at its default, because Hassette stores each value under its key and platform. The harness has only the key, so it restores the value to whichever platform the app declares now.
+
+#### Checking what the next run restores
+
+An entity's current state is what Hassette has saved for it, so `harness.integration_entities` shows what the next run would restore. To test a whole restart, pass one harness's states to a second one:
+
+```python
+--8<-- "pages/testing/snippets/testing_restored_entities.py:restart"
+```
+
+Two kinds of state need more care:
+
+- **Unavailable entities.** Hassette saves no value for an entity marked with `set_unavailable()`, and doesn't save the mark. In `harness.integration_entities` the entity is unavailable, and in the second harness it starts as `unknown`, as after a real restart.
+- **Values set in `on_shutdown`.** `harness.integration_entities` raises once the block begins to exit. Awaiting `harness.app.on_shutdown()` inside the block shows what the hook sets, and the hook then runs again at exit.
+
 ## Arranging Before the App Starts
 
 Entering the `async with` block starts the app, so `on_initialize` has already run when the test body begins. With `start_app=False`, entering builds the app without starting it. The test arranges what startup code reads, then calls `start_app()`:
@@ -86,7 +124,7 @@ These work before `start_app()`:
 - `advance_time()` and `set_time()`, to make a seeded state older than the app. See [Aging a State Before the App Starts](time-control.md#aging-a-state-before-the-app-starts).
 - `harness.app`, `bus`, `scheduler`, `states` and `api`.
 
-The `simulate_*` methods, `drain()` and `integration_entities` raise `RuntimeError` until the app has started, because the app has no handlers or declared entities yet. While `start_app()` is running, seeding and the clock are refused too, so a test can't send an event that `on_initialize` waits for. `harness.app.store` isn't open before the start either. The [`store=` argument](#seeding-the-app-store) seeds it.
+The `simulate_*` methods, `drain()` and `integration_entities` raise `RuntimeError` until the app has started, because the app has no handlers or declared entities yet. While `start_app()` is running, seeding and the clock are refused too, so a test can't send an event that `on_initialize` waits for. `harness.app.store` isn't open before the start either. The [`store=` argument](#seeding-the-app-store) seeds it, and [`restored_entities=`](#restoring-declared-entities) sets what declared entities start with.
 
 A harness starts its app once. A second `start_app()` raises `RuntimeError`, as does calling it on a harness that started the app on entry.
 
@@ -304,7 +342,8 @@ pages/core-concepts/apps/snippets/integration_entities.py:toggle
 A toggle changes the switch only if the handler calls `set()`, as in
 production. Here `on_paused` calls `self.paused.set(on)`, so `is_on` reads
 `True` after the toggle. `harness.integration_entities` lists every committed
-declaration with its current state, in key order.
+declaration with its current state, in key order. To start the app with values
+from an earlier run, see [Restoring Declared Entities](#restoring-declared-entities).
 
 Pressing a key the app never declared, or pressing or toggling after the app
 instance has stopped, raises `IntegrationCommandRejectedError`. Its `reason`
@@ -874,7 +913,7 @@ The harness starts, runs and stops an app with the same code Hassette runs in pr
 - **Startup limit.** `on_initialize()` gets `WAIT_FOR_READY_TIMEOUT_SECONDS` instead of `lifecycle.app_startup_timeout_seconds`, so a hung test fails quickly.
 - **Startup handlers.** Entry or `start_app()` waits up to 2 seconds for the handlers that startup triggers, such as one for the app's own `RUNNING` event, so the next line of a test doesn't race them. A handler still running after that logs a warning, and the test continues. Later `simulate_*` calls and drains still wait for that handler, so they raise `DrainTimeout` if it never finishes.
 - **`pytest.fail()`.** A handler, job or error handler that calls `pytest.fail()` fails the test. Production has no handling for such an exception, since only test code raises one.
-- **Nothing is saved.** Execution records, listener and job rows, and declared entities stay out of the database. Rows left by an earlier run aren't cleaned up either.
+- **Nothing is saved.** Execution records, listener and job rows, and declared entities stay out of the database. Rows left by an earlier run aren't cleaned up either. [`restored_entities=`](#restoring-declared-entities) supplies the entity values an earlier run would have saved.
 - **Log context.** During `on_initialize()` and in tasks it starts, lines from loggers other than the app's own, such as a library's, don't carry the app's key and instance name. Assert on app context only in lines from `self.logger`.
 
 ## Harness Constructor and Properties
@@ -889,8 +928,9 @@ The harness starts, runs and stops an app with the same code Hassette runs in pr
 |---|---|---|
 | `app_cls` | `type[App]` | The `App` subclass to test |
 | `config` | `Mapping[str, Any]` | Config values validated against the app's [AppConfig][hassette.app.app_config.AppConfig]. Must set `instance_name`. |
-| `tmp_path` | `Path \| None` | Directory for Hassette data. Auto-created and cleaned up if omitted. |
+| `tmp_path` | `Path \| None` | Directory for Hassette data. Auto-created and cleaned up if omitted. Two harnesses given the same directory share the app store, but not declared entities; use `restored_entities` for those. |
 | `store` | `Mapping[str, Any] \| None` | Values written to the app's store before the app starts. See [Seeding the App Store](#seeding-the-app-store). |
+| `restored_entities` | `Mapping[str, EntityValue \| ZonedDateTime \| OffsetDateTime \| EntityState] \| None` | What the last run left in the app's declared entities, by entity key. See [Restoring Declared Entities](#restoring-declared-entities). |
 | `start_time` | `Instant \| ZonedDateTime \| None` | The virtual clock's starting time. Defaults to the current wall time, truncated to the second. See [Choosing the start time](time-control.md#choosing-the-start-time). |
 | `timezone` | `str \| None` | IANA zone the app runs in (`HassetteConfig.timezone`). Defaults to the system timezone. |
 | `start_app` | `bool` | Whether entering the block starts the app. Defaults to `True`. See [Arranging Before the App Starts](#arranging-before-the-app-starts). |

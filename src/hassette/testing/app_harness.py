@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 import pydantic
 from hassette_wire import ResourceStatus
 from pydantic import BaseModel
-from whenever import Instant, ZonedDateTime
+from whenever import Instant, OffsetDateTime, ZonedDateTime
 
 from hassette.api import Api
 from hassette.app.app import App
@@ -38,6 +38,7 @@ from hassette.bus import Bus
 from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle_common import ActionOutcomes
 from hassette.core.failure_report import describe_exception
+from hassette.integration.declarations import EntityState, EntityValue, check_restored
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import skip_own_shutdown_hooks
 from hassette.scheduler import Scheduler
@@ -247,6 +248,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         *,
         tmp_path: Path | None = None,
         store: Mapping[str, Any] | None = None,
+        restored_entities: Mapping[str, EntityValue | ZonedDateTime | OffsetDateTime | EntityState] | None = None,
         start_time: Instant | ZonedDateTime | None = None,
         timezone: str | None = None,
         start_app: bool = True,
@@ -263,6 +265,11 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 reads them. Each is written through ``set()`` with no TTL (the app's
                 ``default_store_ttl`` applies) and reads back as JSON, as in production. Read the
                 store during the test through ``harness.app.store``.
+            restored_entities: What the last run left in the entities the app declares through
+                ``self.integration``, by entity key, so ``on_initialize`` reads it from their handles. Each is a
+                value, or an ``EntityState`` for one with attributes. Restored as in production: a value the
+                app's declaration rejects resets to the default with a warning, and a key the app doesn't declare,
+                or declares as a button, is ignored.
             start_time: The harness clock's start time, in effect before ``on_initialize`` runs, so jobs the app
                 schedules at startup see it. Defaults to the current wall time. The clock stays frozen there
                 until the test calls ``advance_time`` or ``set_time``.
@@ -270,11 +277,15 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
                 and ``"HH:MM"`` trigger times resolve in. Defaults to the system timezone.
             start_app: Whether entering the block starts the app. Pass False to arrange states, helpers and API
                 stubs first, then call ``start_app()``; a block that ends without that call raises.
+
+        Raises:
+            ValueError: A ``restored_entities`` key isn't a valid entity key, or no entity could hold its value.
         """
         self._app_cls = app_cls
         self._config_dict = dict(config)
         self._tmp_path = tmp_path
         self._store_seed = dict(store or {})
+        self._restored_entities = {key: check_restored(key, value) for key, value in (restored_entities or {}).items()}
         self._start_time = start_time
         self._timezone = timezone
         self._start_on_entry = start_app
@@ -317,6 +328,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
         self._app = await construct_app(
             harness, self._app_cls, self._config_dict, store=self._store_seed, api_cls=FakeApi
         )
+        harness.integration_service.supply_restored(self._app.integration.instance_key, self._restored_entities)
         self._harness = harness
         self._phase = HarnessPhase.ARRANGING
 

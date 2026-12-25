@@ -10,7 +10,7 @@ import asyncio
 import contextlib
 import inspect
 import itertools
-from collections.abc import Callable, Coroutine, Generator
+from collections.abc import Callable, Coroutine, Generator, Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -25,7 +25,7 @@ from hassette.core.core import Hassette
 from hassette.core.database_service import DatabaseService
 from hassette.core.failure_report import FailureSinkT
 from hassette.core.file_watcher import FileWatcherService
-from hassette.core.integration_service import IntegrationService
+from hassette.core.integration_service import CommitCounts, IntegrationService
 from hassette.core.integration_store import InstanceKey, StoredRow
 from hassette.core.session_manager import SessionManager
 from hassette.core.state_proxy import StateProxy
@@ -36,7 +36,7 @@ from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket_service import WebsocketService
 from hassette.error_context import ErrorContext
 from hassette.exceptions import HassetteError
-from hassette.integration.declarations import Declaration, EntityState
+from hassette.integration.declarations import CommittedEntity, Declaration, EntityState, IntegrationPlatform
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
@@ -47,6 +47,7 @@ from hassette.testing.fake_states import FakeStates
 
 if TYPE_CHECKING:
     from hassette.events import AnyEvent, HassStateDict
+    from hassette.integration.integration import Integration
 
 T = TypeVar("T")
 
@@ -527,7 +528,43 @@ class HarnessIntegrationService(IntegrationService):
     write job runs straight away with no storage step. The commit and ``set()`` rules (the replace-set commit, the
     restore check, the identical-``set()`` no-op, the owner check) are the base class's and hold unchanged. A write
     here never fails, so failed-write behavior needs the real service.
+
+    ``supply_restored`` stands in for the stored rows production loads. A row has a declaration and a supplied value
+    has only a key, so supplied values wait in ``_supplied`` until the app declares its entities. Its commit then moves
+    them into ``_entities``, where the base class restores, counts and replaces them as it does stored rows.
     """
+
+    def __init__(self, hassette: Hassette, *, parent: Resource | None = None) -> None:
+        super().__init__(hassette, parent=parent)
+        self._supplied: dict[InstanceKey, dict[str, EntityState]] = {}
+
+    def supply_restored(self, instance: InstanceKey, states: Mapping[str, EntityState]) -> None:
+        """Set the states ``instance``'s last run left, by entity key. Call before the instance starts."""
+        self._supplied[instance] = dict(states)
+
+    def committed(self, instance: InstanceKey, declaration: Declaration) -> CommittedEntity | None:
+        state = self._supplied.get(instance, {}).get(declaration.key)
+        if state is not None:
+            return CommittedEntity(declaration, state)
+        return super().committed(instance, declaration)
+
+    def entities(self, app_key: str, instance_name: str) -> list[CommittedEntity]:
+        supplied = self._supplied.get((app_key, instance_name))
+        if supplied:
+            return [CommittedEntity(undeclared(key), supplied[key]) for key in sorted(supplied)]
+        return super().entities(app_key, instance_name)
+
+    async def commit_job(
+        self, owner: "Integration", declarations: list[Declaration], pending: Mapping[str, EntityState]
+    ) -> CommitCounts:
+        supplied = self._supplied.pop(owner.instance_key, {})
+        if supplied:
+            declared = {declaration.key: declaration for declaration in declarations}
+            restored = [CommittedEntity(declared.get(key, undeclared(key)), state) for key, state in supplied.items()]
+            self._entities[owner.instance_key] = {
+                (entity.declaration.key, entity.declaration.platform): entity for entity in restored
+            }
+        return await super().commit_job(owner, declarations, pending)
 
     async def run_write(self, coro: Coroutine[Any, Any, T]) -> T:
         return await coro
@@ -542,6 +579,11 @@ class HarnessIntegrationService(IntegrationService):
 
     async def persist_state(self, instance: InstanceKey, declaration: Declaration, state: EntityState) -> None:
         pass
+
+
+def undeclared(key: str) -> Declaration:
+    """A placeholder declaration for a supplied value whose key the app hasn't declared; its platform means nothing."""
+    return Declaration(key=key, platform=IntegrationPlatform.SENSOR, name=key)
 
 
 class HarnessTelemetryQueryService(TelemetryQueryService):

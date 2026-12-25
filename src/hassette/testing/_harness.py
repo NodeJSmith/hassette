@@ -14,7 +14,7 @@ from hassette.clock import Clock
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.failure_report import FailureSinkT, describe_exception
 from hassette.testing._factories import clock_stamp
-from hassette.testing._harness_resources import HarnessCommandExecutor, HarnessHassette
+from hassette.testing._harness_resources import HarnessCommandExecutor, HarnessHassette, HarnessIntegrationService
 from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors, wait_for, wait_tasks
 from hassette.testing._reset import reset_app_handler, reset_error_handlers, reset_integration, reset_state_proxy
 from hassette.testing._server import SimpleTestServer
@@ -30,7 +30,6 @@ if typing.TYPE_CHECKING:
     from hassette.core.app_handler import AppHandler
     from hassette.core.bus_service import BusService
     from hassette.core.file_watcher import FileWatcherService
-    from hassette.core.integration_service import IntegrationService
     from hassette.core.scheduler_service import SchedulerService
     from hassette.core.state_proxy import StateProxy
     from hassette.events import AnyEvent, HassStateDict
@@ -142,9 +141,9 @@ class HassetteHarness:
         return cast("HarnessCommandExecutor", self.hassette.command_executor)
 
     @property
-    def integration_service(self) -> "IntegrationService":
+    def integration_service(self) -> "HarnessIntegrationService":
         """The root's in-memory IntegrationService."""
-        return self.hassette.integration_service
+        return cast("HarnessIntegrationService", self.hassette.integration_service)
 
     @property
     def bus(self) -> "Bus":
