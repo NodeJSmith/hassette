@@ -283,6 +283,8 @@ hassette.wait_for_ready.assert_called_once_with([dep_a])
 
 `FakeApi` (`harness.api`, or `make_fake_api()` in a unit test) is production's `Api` with its last step replaced. Its docstrings and `docs/pages/testing/harness.md` ("Asserting API Calls") say how assertions match and what a record holds. `src/hassette/testing/api_call.py` owns both: the record format, the shortcut table, and the matching rules.
 
+`set_outcome` makes a write fail, return service data or run a function, and `src/hassette/testing/api_outcomes.py` owns its rules. Under `make_fake_api()` the errors that would fail an `AppTestHarness` block at exit go to the mock `hassette.report_failure`.
+
 A new `Api` or `HelperClient` method fails `tests/unit/test_fake_api.py` until it is added to the table that describes it.
 
 ## Mocking at Boundaries

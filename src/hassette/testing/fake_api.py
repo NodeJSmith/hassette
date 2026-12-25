@@ -2,6 +2,7 @@
 
 import copy
 import json
+from contextvars import ContextVar
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
@@ -9,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 from hassette.api import Api
 from hassette.api.helpers import DOMAIN_DISPATCH, ID_KEYS
 from hassette.api.writes import ApiWrite
-from hassette.exceptions import HttpRequestError
+from hassette.exceptions import CommandRejectedError, HttpRequestError, OutcomeUnknownError
 from hassette.resources.base import Resource
 from hassette.testing._factories import clock_stamp, make_full_state_change_event
 from hassette.testing.api_call import (
@@ -23,6 +24,7 @@ from hassette.testing.api_call import (
     filter_calls,
     validate_method,
 )
+from hassette.testing.api_outcomes import OutcomeRules, PendingOutcome, WriteOutcome, check_result, run_outcome
 from hassette.testing.fake_helpers import HelperStore
 from hassette.testing.fake_states import FakeStates, StateChange
 from hassette.utils.request_utils import json_dump, unwrap_secrets
@@ -35,7 +37,13 @@ if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.api.writes import WireRequest, WsRequest
     from hassette.core.api_write_recorder import ApiWriteHandle
-    from hassette.exceptions import CommandRejectedError
+
+SENDING_OUTCOME: ContextVar[PendingOutcome | None] = ContextVar("SENDING_OUTCOME", default=None)
+"""The outcome of the write being sent, from ``FakeApi.send_write`` to the transport that applies it.
+
+Set only once nothing but the write itself is left to send, and cleared as the transport takes it, so a read the write
+does first, a concurrent write and a write made by an outcome function never see it.
+"""
 
 
 @dataclass(frozen=True)
@@ -61,6 +69,16 @@ def unanswered(request: str) -> NotImplementedError:
     )
 
 
+def unanswered_response(domain: str, service: str) -> NotImplementedError:
+    """The error for a service call that asked for response data no test supplied."""
+    return NotImplementedError(
+        f"FakeApi has no response data for {domain}.{service}, which the app called with return_response=True. "
+        f'Supply it with harness.api.set_outcome("call_service", {{...}}, domain="{domain}", service="{service}"), '
+        "with {} as the data if the app ignores the response. A newer matching outcome that gives no data, such as "
+        "None or a function that returns None, hides an older one that does."
+    )
+
+
 def require_json_encodable(message: dict[str, Any]) -> None:
     """Raise ``TypeError`` for a message the real WebSocket couldn't send.
 
@@ -76,15 +94,17 @@ class FakeApi(Api):
     the write before sending it, and the transports (``ws_send_and_wait``, ``ws_send_json``, ``rest_request``) answer
     it. A request they have no answer for raises ``NotImplementedError``.
 
+    ``set_outcome`` makes a write fail, return service data or run a function of the test's, while still recording it.
+
     Reads see the states and helpers the test seeded. ``set_state`` and ``delete_entity`` change what later reads
     return and send the ``state_changed`` event Home Assistant would, so the app's handlers for it run; a write that
-    changes nothing sends none. A service call changes no state. One that asks for a response gets an empty one; mock
-    ``call_service`` to return data.
+    changes nothing sends none. A service call changes no state. One that asks for a response raises
+    ``NotImplementedError`` until ``set_outcome`` supplies the data.
 
     Needs a harness root, which holds the states: ``AppTestHarness`` builds one for its app.
 
-    A method replaced with a mock records nothing, and neither do the methods that call it: with ``call_service``
-    mocked, assert the app's ``turn_on`` calls on that mock.
+    Mock only the reads it can't answer. A write replaced with a mock records nothing, and neither do the methods that
+    call it: with ``call_service`` mocked, the app's ``turn_on`` calls reach that mock instead.
 
     Example::
 
@@ -115,16 +135,56 @@ class FakeApi(Api):
             )
         super().__init__(hassette, parent=parent)
         self._states = states
-        self.reset()
-
-    def reset(self) -> None:
-        """Clear the recorded calls, the seeded notifiers and the stored helpers. Entity states stay.
-
-        Each is replaced rather than emptied, so a list saved from ``calls`` earlier keeps its contents.
-        """
+        self._outcomes = OutcomeRules()
         self.calls = []
         self.notify_services = []
         self.helper_store = HelperStore()
+
+    def clear_calls(self) -> None:
+        """Forget the recorded calls, so a test can assert on its next phase alone.
+
+        Everything the test arranged stays: entity states, helpers, notifier names and outcomes, including how much of
+        a list of outcomes is used up. A list saved from ``calls`` earlier keeps its contents.
+        """
+        self.calls = []
+
+    def set_outcome(self, method: str, outcome: WriteOutcome | list[Any], /, **kwargs: Any) -> None:
+        """Choose what the app's matching writes do. They are still recorded.
+
+        The outcome is applied where the real ``Api`` would send the write, after any read the write does first. A
+        write that fails changes no state or helper. When several outcomes match a call, the newest one applies.
+
+        Args:
+            method: An ``Api`` write method or a helper write such as ``create_input_boolean``, as for
+                :meth:`get_calls`. ``turn_on`` also covers a ``call_service`` call to a ``turn_on`` service.
+            outcome: What every matching call does:
+
+                - An exception, or an exception class, is raised. A call the app doesn't wait for (``call_service``
+                  and its shortcuts, without ``wait_for_ack`` or ``return_response``) can't raise
+                  ``CommandRejectedError`` or ``OutcomeUnknownError`` in production, so the fake logs a warning instead.
+                - A mapping is the ``response`` of a ``call_service`` call that asks for one, and is ignored by a call
+                  that doesn't.
+                - A function, plain or ``async``, is called with the recorded :class:`ApiCall`. It can raise, return
+                  a mapping, or return None for the normal answer.
+                - None is the normal answer. Use it to cancel an earlier outcome. A call that asks for a response has
+                  no normal answer and raises ``NotImplementedError``.
+
+                A list gives one outcome to each matching call in turn, and then no longer applies.
+            **kwargs: Arguments a call must have to match, compared as in :meth:`assert_called`.
+
+        Raises:
+            TypeError: If the outcome is something else, a mapping for a write that returns no service data, a
+                mapping holding a value JSON can't carry, an exception class that needs arguments, or a function
+                that can't take the call as its one argument.
+            ValueError: If the method, an argument or an id can never match a recorded call.
+
+        Example::
+
+            api.set_outcome("turn_off", CommandNotSentError("down"), entity_id="light.porch")
+            api.set_outcome("call_service", {"events": []}, domain="calendar", service="get_events")
+            api.set_outcome("call_service", [None, CommandNotSentError("down")])  # only the second call fails
+        """
+        self._outcomes.add(method, outcome, kwargs)
 
     async def send_write(
         self,
@@ -134,23 +194,67 @@ class FakeApi(Api):
         on_rejected: "Callable[[CommandRejectedError, WsRequest], Exception] | None" = None,
     ) -> Any:
         """Record the write, then send it as production does. A write that then fails stays recorded."""
-        self.calls.append(call_from_write(write))
-        return await super().send_write(write, prepare=prepare, on_rejected=on_rejected)
+        call = call_from_write(write)
+        self.calls.append(call)
+        pending = PendingOutcome(call, self._outcomes.pick(call))
+
+        async def prepare_then_hand_over() -> "WireRequest":
+            assert prepare is not None
+            request = await prepare()
+            SENDING_OUTCOME.set(pending)
+            return request
+
+        try:
+            if prepare is None:
+                SENDING_OUTCOME.set(pending)
+                return await super().send_write(write, on_rejected=on_rejected)
+            return await super().send_write(write, prepare=prepare_then_hand_over, on_rejected=on_rejected)
+        finally:
+            SENDING_OUTCOME.set(None)
+
+    async def _apply_outcome(self) -> dict[str, Any] | None:
+        """Carry out the outcome of the write being sent.
+
+        Returns:
+            The response data a test supplied, or None when the write gets its normal answer.
+
+        Raises:
+            Exception: Whatever the outcome raises. A ``TypeError`` for a value an outcome function can't return also
+                fails the test at the block's exit, in case the app catches it.
+        """
+        pending = SENDING_OUTCOME.get()
+        if pending is None:
+            return None
+        SENDING_OUTCOME.set(None)
+        result = await run_outcome(pending)
+        try:
+            return check_result(pending.call, result)
+        except TypeError as exc:
+            self.hassette.report_failure(self, exc)
+            raise
 
     async def ws_send_and_wait(
         self, *, retry_on_timeout: bool = True, record: "ApiWriteHandle | None" = None, **data: Any
     ) -> Any:
         """Answer a WebSocket message, or raise ``NotImplementedError``.
 
+        A service call that asks for response data nobody supplied also fails the test at the block's exit, in case the
+        app catches the error.
+
         Raises:
             TypeError: If the message holds a value JSON can't encode, as when the real transport sends it.
         """
         require_json_encodable(data)
+        response = await self._apply_outcome()
         message_type = str(data.pop("type", None))
         if message_type == "get_states":
             return self._states.all()
         if message_type == "call_service":
-            return {"context": {"id": None, "parent_id": None, "user_id": None}, "response": {}}
+            if data.get("return_response") and response is None:
+                error = unanswered_response(data["domain"], data["service"])
+                self.hassette.report_failure(self, error)
+                raise error
+            return {"context": {"id": None, "parent_id": None, "user_id": None}, "response": response or {}}
         if message_type == "fire_event":
             return {}
         domain, _, command = message_type.partition("/")
@@ -169,12 +273,25 @@ class FakeApi(Api):
     async def ws_send_json(self, *, record: "ApiWriteHandle | None" = None, **data: Any) -> None:
         """Accept a service call nobody waits for; any other message raises ``NotImplementedError``.
 
+        An error that would arrive with Home Assistant's reply is only logged, since nobody waits for the reply.
+
         Raises:
             TypeError: If the message holds a value JSON can't encode, as when the real transport sends it.
         """
         require_json_encodable(data)
         if data.get("type") != "call_service":
             raise unanswered(f"the WebSocket message {data.get('type')!r}")
+        try:
+            await self._apply_outcome()
+        except (CommandRejectedError, OutcomeUnknownError) as exc:
+            self.logger.warning(
+                "%s.%s failed with %s (%s), but the app didn't wait for Home Assistant's reply, so the error wasn't "
+                "raised. The app needs wait_for_ack=True to see it.",
+                data["domain"],
+                data["service"],
+                type(exc).__name__,
+                exc,
+            )
 
     async def rest_request(
         self,
@@ -191,6 +308,7 @@ class FakeApi(Api):
             EntityNotFoundError: If a GET or DELETE names an entity that doesn't exist.
             HttpRequestError: If a POST has no state, which Home Assistant rejects.
         """
+        await self._apply_outcome()
         response = await self._answer_state_request(method.upper(), url, data or {})
         return cast("aiohttp.ClientResponse", response)
 

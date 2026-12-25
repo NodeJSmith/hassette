@@ -38,6 +38,9 @@ async def test_timer_list_state_and_services_through_harness() -> None:
     async with AppTestHarness(TimerListApp, config={"instance_name": "timer_list_app"}) as harness:
         await harness.set_state(TIMER_LIST_ID, "1", supported_features=int(sum(TimerListEntityFeature)))
 
+        # create_timer and get_timers ask for a response, which this app ignores.
+        harness.api.set_outcome("call_service", {}, domain="timer_list")
+
         await harness.simulate_state_change("sensor.trigger", old_value="off", new_value="on")
 
         state = harness.app.timer_list_state

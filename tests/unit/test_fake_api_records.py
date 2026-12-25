@@ -110,6 +110,7 @@ async def test_invalid_notifier_raises_and_records_nothing() -> None:
 @pytest.mark.parametrize("asked", [{"return_response": True}, {"wait_for_ack": True}])
 async def test_wait_for_ack_is_true_whenever_the_call_waits(asked: dict[str, Any]) -> None:
     api = make_api()
+    api.set_outcome("call_service", {})
     await api.call_service("script", "run", **asked)
     assert api.calls == [service_call("script", "run", None, **({"wait_for_ack": True} | asked))]
 

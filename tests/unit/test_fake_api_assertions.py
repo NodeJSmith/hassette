@@ -169,6 +169,7 @@ class TestExact:
 
     async def test_a_call_for_a_response_counts_as_waited(self) -> None:
         api = make_fake_api()
+        api.set_outcome("call_service", {}, service="get_forecasts")
         await api.call_service("weather", "get_forecasts", return_response=True)
         api.assert_called_exact("call_service", domain="weather", service="get_forecasts", return_response=True)
 

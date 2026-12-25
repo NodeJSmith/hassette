@@ -3,7 +3,7 @@ from hassette.testing import AppTestHarness
 from my_apps.motion_lights import MotionLights
 
 
-async def test_reset_between_phases():
+async def test_two_phases():
     async with AppTestHarness(
         MotionLights,
         config={
@@ -16,7 +16,7 @@ async def test_reset_between_phases():
         await harness.simulate_state_change(
             "binary_sensor.motion", new_value="on"
         )
-        harness.api.reset()  # ignore calls from the above simulate
+        harness.api.clear_calls()  # forget the first phase
 
         await harness.simulate_state_change(
             "binary_sensor.motion", new_value="off"

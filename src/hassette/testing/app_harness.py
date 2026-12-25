@@ -495,7 +495,7 @@ class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMix
 
         Raises:
             ValueError: If the record's type is not a known helper record type,
-                or if a record with the same id is already seeded.
+                or if a record with the same id is already stored.
         """
         # self.api still answers after a failed start, when seeding must not.
         self.require_harness()

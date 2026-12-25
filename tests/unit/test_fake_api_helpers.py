@@ -6,7 +6,6 @@ Covers:
 - create → list round-trip (slug transformation, collision auto-suffix)
 - update raises CommandRejectedError on missing id, mutates on hit
 - delete raises CommandRejectedError on missing id, removes on hit
-- reset clears the stored helpers
 - ids reused after a delete, and nested values copied in and out
 """
 
@@ -203,21 +202,6 @@ async def test_delete_input_boolean_removes_from_list():
     assert result == []
 
 
-async def test_reset_clears_stored_helpers():
-    api = make_fake_api()
-    # Seed across multiple domains
-    await api.helpers.create(CreateInputBooleanParams(name="vacation_mode"))
-    await api.helpers.create(CreateCounterParams(name="my_counter"))
-    api.helper_store.seed(TimerRecord(id="manual_timer", name="Manual Timer"))
-
-    api.reset()
-
-    assert await api.helpers.list("input_boolean") == []
-    assert await api.helpers.list("counter") == []
-    assert await api.helpers.list("timer") == []
-    assert api.calls == []
-
-
 def test_slugify_helper_name_fallback_for_empty_slug():
     """Cover all three branches of slugify_helper_name.
 
@@ -275,7 +259,7 @@ async def test_seed_helper_rejects_duplicate_id():
         def seed_duplicate() -> None:
             harness.seed_helper(InputBooleanRecord(id="vacation_mode", name="Second"))
 
-        with pytest.raises(ValueError, match="already seeded"):
+        with pytest.raises(ValueError, match="already stored"):
             seed_duplicate()
 
 
