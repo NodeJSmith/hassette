@@ -237,9 +237,6 @@ class RegistrationQueriesMixin:
     ) -> list[SlowHandlerRecord]:
         """Return handler executions whose duration exceeds threshold_ms.
 
-        Uses LEFT JOIN so that orphaned executions (whose listener was deleted)
-        still appear in results with null ``app_key``.
-
         Args:
             threshold_ms: Only return executions slower than this value.
             limit: Maximum number of records to return.
@@ -255,7 +252,7 @@ class RegistrationQueriesMixin:
                 e.duration_ms,
                 e.source_tier
             FROM executions e
-            LEFT JOIN listeners l ON l.id = e.listener_id
+            JOIN listeners l ON l.id = e.listener_id
             WHERE e.kind = {SQL_KIND_HANDLER}
               AND e.duration_ms > :threshold_ms
               {tier_clause}

@@ -2,7 +2,7 @@
 
 Covers get_all_app_summaries, per-instance vs per-app health agreement,
 cross-session/retired-row behaviour and retention cleanup, source-tier filtering,
-DI failure flags, and the slow-handler left-join.
+DI failure flags, and the slow-handler source-tier filter.
 """
 
 import time
@@ -663,26 +663,7 @@ class TestDiFailureFlag:
         assert row.di_failures == 1
 
 
-class TestGetSlowHandlersLeftJoin:
-    async def test_get_slow_handlers_left_join(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
-        """Delete a listener; its slow invocations still appear with null app_key."""
-        db_svc, session_id = db
-        listener_id = await insert_listener(db_svc, handler_method="on_slow")
-
-        await insert_invocation(db_svc, listener_id, session_id, duration_ms=500.0)
-        # Delete the listener with FK enforcement off so ON DELETE SET NULL doesn't
-        # fire — the execution row keeps its listener_id (pointing to a now-gone row),
-        # satisfying the CHECK constraint while making the LEFT JOIN return null app_key.
-        await db_svc.db.execute("PRAGMA foreign_keys = OFF")
-        await db_svc.db.execute("DELETE FROM listeners WHERE id = ?", (listener_id,))
-        await db_svc.db.commit()
-        await db_svc.db.execute("PRAGMA foreign_keys = ON")
-
-        rows = await query_service.get_slow_handlers(threshold_ms=100.0)
-        assert len(rows) == 1
-        # Orphaned row: app_key should be None (LEFT JOIN with no match)
-        assert rows[0].duration_ms == pytest.approx(500.0)
-
+class TestGetSlowHandlersSourceTier:
     async def test_get_slow_handlers_source_tier_filter(
         self, query_service: TelemetryQueryService, db: DbFixture
     ) -> None:
