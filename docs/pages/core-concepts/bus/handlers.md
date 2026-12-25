@@ -1,6 +1,8 @@
 # Writing Event Handlers
 
-A handler is an async method on an [`App`](../apps/index.md) that runs when an event matches a subscription.
+A handler is a method on an [`App`](../apps/index.md), usually async, that runs when an event matches a subscription.
+Hassette runs a plain `def` handler in a [worker thread](../../operating/index.md#sync-handler-pool).
+
 Hassette supports four handler patterns: no parameters, extracted data via
 dependency injection, raw events, and typed events. [Choosing a Pattern](#choosing-a-pattern) summarizes when to use each.
 
@@ -66,7 +68,8 @@ a raw state change event into a typed version with both old and new states as ty
 --8<-- "pages/core-concepts/bus/snippets/handlers_typed_event.py"
 ```
 
-This pattern works only with `on_state_change` and `on_attribute_change`.
+This pattern works only with state change events. They come from `on_state_change`,
+`on_attribute_change`, or [`on()`](methods.md#ontopic) with a state change topic such as `Topic.HASS_EVENT_STATE_CHANGED`.
 Service call handlers use the [extracted data](#extracted-data-recommended)
 pattern with [`D.EntityId`](dependency-injection.md) instead.
 
