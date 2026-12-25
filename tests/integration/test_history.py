@@ -1,8 +1,10 @@
 import json
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
+import pytest
 from whenever import PlainDateTime
 
 from hassette.api import Api
@@ -103,3 +105,27 @@ async def test_minimal_history_differs_if_not_normalized(hassette_with_mock_api:
     assert minimal, "Minimal history should not be empty"
     assert full, "Normal history should not be empty"
     assert minimal != full, "Minimal and normal history responses should differ"
+
+
+@pytest.mark.parametrize(
+    ("options", "expected_flag"),
+    [
+        pytest.param({}, "", id="omitted"),
+        pytest.param({"significant_changes_only": True}, "", id="true"),
+        pytest.param({"significant_changes_only": False}, "&significant_changes_only=0", id="false"),
+    ],
+)
+async def test_significant_changes_only_query(
+    hassette_with_mock_api: tuple[Api, SimpleTestServer], options: dict[str, Any], expected_flag: str
+) -> None:
+    """Both history reads send ``significant_changes_only=0`` for False, and leave the option out otherwise."""
+    api_client, mock_server = hassette_with_mock_api
+    path, qs = make_history_path(["light.entryway"], START, END)
+    for _ in range(2):
+        mock_server.expect("GET", path, qs + expected_flag, json=[light_entryway_raw_history])
+
+    history = await api_client.get_history("light.entryway", START, END, **options)
+    histories = await api_client.get_histories(["light.entryway"], START, END, **options)
+
+    assert history, "The mock server should have matched the get_history query"
+    assert histories == {"light.entryway": history}
