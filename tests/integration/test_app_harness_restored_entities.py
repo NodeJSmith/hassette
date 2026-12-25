@@ -150,13 +150,16 @@ async def test_a_value_the_declaration_rejects_resets_with_a_warning(caplog: pyt
     assert len(resets) == 3
 
 
-async def test_undeclared_keys_and_buttons_are_ignored() -> None:
+async def test_undeclared_keys_and_buttons_are_ignored_without_a_warning(caplog: pytest.LogCaptureFixture) -> None:
     restored = {"old_count": 3, "clear": 5}
-    async with AppTestHarness(VisitsApp, CONFIG, restored_entities=restored) as harness:
-        states = states_of(harness)
-        assert "old_count" not in states
-        assert states["clear"] == EntityState()
-        assert harness.app.start_values["visits"] is None
+    with caplog.at_level(logging.WARNING):
+        async with AppTestHarness(VisitsApp, CONFIG, restored_entities=restored) as harness:
+            states = states_of(harness)
+            assert "old_count" not in states
+            assert states["clear"] == EntityState()
+            assert harness.app.start_values["visits"] is None
+    warnings = [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+    assert not [message for message in warnings if any(key in message for key in restored)]
 
 
 @pytest.mark.parametrize("app_cls", [VisitsApp, DeclaresNothingApp])

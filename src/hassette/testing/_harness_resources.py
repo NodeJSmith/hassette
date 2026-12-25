@@ -592,9 +592,11 @@ class HarnessIntegrationService(IntegrationService):
 
 
 def undeclared(key: str) -> Declaration:
-    """A placeholder declaration for a supplied value whose key the app hasn't declared.
+    """A placeholder declaration for a supplied value.
 
-    Its platform is arbitrary: nobody knows the real one, and the commit removes the entity whichever it is.
+    It covers any supplied value before the commit, and in the commit one whose key the app didn't declare. Its
+    platform is arbitrary. Before the commit only an emptiness check sees it, and the commit removes any entity still
+    under it.
     """
     return Declaration(key=key, platform=IntegrationPlatform.SENSOR, name=key)
 

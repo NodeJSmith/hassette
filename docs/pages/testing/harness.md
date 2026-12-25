@@ -97,7 +97,7 @@ The harness can't test an entity that keeps its key but changes platform, such a
 
 #### Checking what the next run restores
 
-An entity's current state is what Hassette has saved for it, so `harness.integration_entities` shows what the next run would restore. Passing one harness's states to a second one tests a whole restart:
+An entity's current state is what Hassette has saved for it, so `harness.integration_entities` shows what the next run would restore. To test a whole restart, pass one harness's states to a second one. Give both the same `tmp_path`, so the second also starts with what the app left in its [store](#seeding-the-app-store):
 
 ```python
 --8<-- "pages/testing/snippets/testing_restored_entities.py:restart"

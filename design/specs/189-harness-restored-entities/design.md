@@ -1,7 +1,7 @@
 # Design: Arrange restored entity values in AppTestHarness
 
 **Date:** 2026-12-25
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4623
 **Prior art:** design/research/2026-12-04-harness-lifecycle-arrangement/research.md
@@ -209,7 +209,7 @@ The second is documented behavior an app author may want to test. #4623 asks for
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 
