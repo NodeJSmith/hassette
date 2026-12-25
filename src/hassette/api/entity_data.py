@@ -214,7 +214,8 @@ class ApiEntityDataMixin:
             end_time: The end time for the history range. When omitted, Home Assistant ends the range
                 one day after `start_time`, not at the current time.
             significant_changes_only: Whether to leave out entries where only attributes changed. Home Assistant
-                keeps them for a few domains, such as ``climate``, either way.
+                keeps them for a few domains, such as `climate`, even when True. For most domains,
+                `minimal_response` leaves them out even when this is False.
             minimal_response: Whether to request a minimal response.
             no_attributes: Whether to exclude attributes from the response.
 
@@ -259,7 +260,8 @@ class ApiEntityDataMixin:
             end_time: The end time for the history range. When omitted, Home Assistant ends the range
                 one day after `start_time`, not at the current time.
             significant_changes_only: Whether to leave out entries where only attributes changed. Home Assistant
-                keeps them for a few domains, such as ``climate``, either way.
+                keeps them for a few domains, such as `climate`, even when True. For most domains,
+                `minimal_response` leaves them out even when this is False.
             minimal_response: Whether to request a minimal response.
             no_attributes: Whether to exclude attributes from the response.
 
@@ -504,7 +506,8 @@ async def fetch_history(
     response leaves out.
     """
     params: dict[str, Any] = {"filter_entity_id": entity_id, "end_time": end_time}
-    # Home Assistant has this on unless the value is exactly "0", so a bool, sent as "false", would leave it on.
+    # Home Assistant has significant_changes_only on unless the value is exactly "0". A bool would be sent as
+    # "false" (see clean_kwargs), which leaves it on.
     if not significant_changes_only:
         params["significant_changes_only"] = 0
     # Sent only when set: Home Assistant turns these on whatever value they carry.

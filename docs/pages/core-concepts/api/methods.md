@@ -418,7 +418,7 @@ Passing `end_time=self.now()` reads a longer span or up to the present.
 | `entity_id` | `str` | — | Single entity ID. Comma-separated strings raise `ValueError`. |
 | `start_time` | `PlainDateTime \| ZonedDateTime \| Date \| str` | — | Start of the time window. Accepts [`whenever`](https://whenever.readthedocs.io/) types or an ISO 8601 string. |
 | `end_time` | `PlainDateTime \| ZonedDateTime \| Date \| str \| None` | `None` | End of the time window. `None` means one day after `start_time`. |
-| `significant_changes_only` | `bool` | `True` | Skips entries where only attributes changed. HA always keeps them for `climate`, `device_tracker`, `humidifier`, and `water_heater`. `False` returns them for every entity, but `minimal_response=True` still drops most of them. |
+| `significant_changes_only` | `bool` | `True` | Skips entries where only attributes changed. HA keeps them anyway for `climate`, `device_tracker`, `humidifier`, and `water_heater`. `False` returns them for every entity. |
 | `minimal_response` | `bool` | `False` | Asks HA to send attributes only on the first entry per entity, which shrinks the payload. Hassette fills each later entry's missing fields from that first entry, so their `attributes` are copies, not the values at that point in time. |
 | `no_attributes` | `bool` | `False` | Strips attributes entirely from every entry. |
 
@@ -431,15 +431,18 @@ from `whenever`, the date/time library that ships with Hassette. `self.now()` is
 --8<-- "pages/core-concepts/api/snippets/api_history.py"
 ```
 
-The three payload flags (`significant_changes_only`, `minimal_response`, `no_attributes`) reduce
-response size for long time windows or large attribute sets.
+`minimal_response=True` and `no_attributes=True` shrink the response for long time windows or large
+attribute sets. `significant_changes_only=False` makes it larger.
+
+`minimal_response=True` also drops attribute-only entries for most domains, even with
+`significant_changes_only=False`. Leaving `minimal_response` off returns them all.
 
 Both `get_history` and `get_histories` return [`HistoryEntry`][hassette.models.history.HistoryEntry] objects. Each carries `entity_id`, `state` (the raw value at that point), `attributes` (a dict, or `None` when stripped by a payload flag), and `last_changed`/`last_updated` timestamps as `whenever.Instant`.
 
 ### `get_histories(entity_ids, start_time, end_time=None, ...)`
 
 Fetches multiple entities in a single request. `entity_ids` is `list[str]`. Returns a `dict`
-mapping each entity ID to its list of history entries. Accepts the same payload-reduction flags
+mapping each entity ID to its list of history entries. Accepts the same three flags
 as `get_history`.
 
 `entity_ids` must be a list. Passing a comma-separated string to `get_history` raises `ValueError`.
