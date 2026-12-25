@@ -327,6 +327,62 @@ class TestSuggestions:
         assert "zzzqqq (from" in message
         assert "did you mean" not in message
 
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            ("cache_key", "store_key"),
+            ("cache_shared", "store_shared"),
+            ("class", "class_name"),
+            ("file_name", "filename"),
+            ("module", "class_name"),
+            ("module_name", "class_name"),
+        ],
+    )
+    def test_renamed_app_key_suggests_its_replacement(self, cfg: Path, old: str, new: str) -> None:
+        """Every way to write an app entry names the replacement, whatever the app is called."""
+        message = unknown_error(
+            cfg,
+            toml=f"[apps.porch]\nfilename = 'p.py'\nclass_name = 'P'\n{old} = 'x'\n",
+            env={f"HASSETTE__APPS__A__{old.upper()}": "x", "HASSETTE__APPS__B": json.dumps({old: "x"})},
+        )
+
+        assert f"did you mean apps.porch.{new}?" in message
+        assert f"did you mean HASSETTE__APPS__A__{new.upper()}?" in message
+        assert f"did you mean HASSETTE__APPS__B.{new}?" in message
+
+    @pytest.mark.parametrize(
+        ("name", "suggestion"),
+        [
+            pytest.param("HASSETTE__APPS__PORCH__FILENAM", "HASSETTE__APPS__PORCH__FILENAME", id="app-entry-key"),
+            pytest.param(
+                "HASSETTE__APPS__PORCH__CONFIGS__SENSOR", "HASSETTE__APPS__PORCH__CONFIG__SENSOR", id="config-path"
+            ),
+            pytest.param("HASSETTE__APPS_DIRECTORY", "HASSETTE__APPS__DIRECTORY", id="single-underscore"),
+            pytest.param("HASSETTE__APPS_APPS", "HASSETTE__APPS", id="derived-field-excluded"),
+            pytest.param("HASSETTE__BASE_ULR", "HASSETTE__BASE_URL", id="top-level-setting"),
+            pytest.param("HASSETTE__TOKENS", "HASSETTE__TOKEN", id="setting-with-an-unprefixed-alias"),
+            pytest.param(
+                "HASSETTE__APPS__WARN__UNCONFIGURED", "HASSETTE__APPS__WARN_UNCONFIGURED", id="doubled-underscore"
+            ),
+        ],
+    )
+    def test_env_typo_suggests_an_accepted_name(self, cfg: Path, name: str, suggestion: str) -> None:
+        assert f"did you mean {suggestion}?" in unknown_error(cfg, env={name: "x"})
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            pytest.param({"env": {"HASSETTE__APPS__A__ZZZQQQ": "x"}}, id="unknown-app-entry-key"),
+            pytest.param({"env": {"HASSETTE__ZZZQQQ": "x"}}, id="unknown-setting"),
+            pytest.param({"env": {"HASSETTE__APPS__A__CACHE_KEY__X": "x"}}, id="path-below-a-scalar-entry-key"),
+            pytest.param({"env": {"HASSETTE__APPS__MY_APP": "x"}}, id="scalar-app"),
+            pytest.param({"env": {"HASSETTE__APPS__APP": "x"}}, id="env-near-a-derived-field"),
+            pytest.param({"toml": "[apps]\napp = 'x'\n"}, id="toml-near-a-derived-field"),
+        ],
+    )
+    def test_no_accepted_match_gets_no_suggestion(self, cfg: Path, kwargs: dict[str, str | dict[str, str]]) -> None:
+        assert "did you mean" not in unknown_error(cfg, **kwargs)
+
     def test_error_links_the_configuration_reference(self, cfg: Path) -> None:
         assert CONFIG_REFERENCE_URL in unknown_error(cfg, toml="bogus = 1\n")
 
