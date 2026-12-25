@@ -186,6 +186,19 @@ def source_tier_clause(source_tier: QuerySourceTier, alias: str) -> tuple[str, d
             assert_never(unreachable)
 
 
+def active_registration_views(source_tier: QuerySourceTier) -> tuple[str, str]:
+    """Return the ``(listener_view, job_view)`` pair of ``active_*`` views for a source tier."""
+    match source_tier:
+        case "app":
+            return "active_app_listeners", "active_app_scheduled_jobs"
+        case "framework":
+            return "active_framework_listeners", "active_framework_scheduled_jobs"
+        case "all":
+            return "active_listeners", "active_scheduled_jobs"
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
 def since_clause(since: float | None, timestamp_col: str) -> tuple[str, dict[str, float]]:
     """Return a (fragment, params) tuple for timestamp lower-bound filtering.
 

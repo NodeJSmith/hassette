@@ -1,5 +1,6 @@
 """Registration-level telemetry query methods: listener and job summaries, listener near-misses, slow handlers."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from hassette.core.telemetry.helpers import (
     SQL_STATUS_SKIPPED,
     SQL_STATUS_SUCCESS,
     SQL_STATUS_TIMED_OUT,
+    active_registration_views,
     fetch_all_as_dicts,
     instance_clause,
     ran_duration_sql,
@@ -28,13 +30,9 @@ from hassette.schemas.query_constants import DEFAULT_QUERY_LIMIT
 from hassette.types.types import APP_SOURCE_TIER
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from contextlib import AbstractAsyncContextManager
 
     import aiosqlite
-
-TOMBSTONE_COLUMNS = ("removed_at", "retired_at")
-"""Timestamp columns that must all be NULL for a listener or scheduled job row to count as live."""
 
 _LISTENER_MISS_SELECT_COLUMNS = (
     "m.hour_ts, m.reason, m.filter, m.count, m.first_ts, m.last_ts, "
@@ -48,14 +46,14 @@ _LISTENER_MISS_SELECT_COLUMNS = (
 class RegistrationSummarySource:
     """The per-kind pieces of a registration summary query; see ``build_registration_summary_query``."""
 
-    table: str
-    """Registration table (``listeners`` or ``scheduled_jobs``)."""
+    view_for_tier: Callable[[QuerySourceTier], str]
+    """Returns the ``active_*`` view holding this registration type's live rows for a source tier."""
 
     alias: str
-    """SQL alias for ``table``; ``select_columns`` must reference the table through it."""
+    """SQL alias for the view; ``select_columns`` must reference the view through it."""
 
     fk_column: str
-    """Column on ``executions`` that references ``table.id``."""
+    """Column on ``executions`` that references the view's ``id``."""
 
     kind: str
     """SQL literal for the ``executions.kind`` value belonging to this registration type."""
@@ -65,7 +63,7 @@ class RegistrationSummarySource:
 
 
 LISTENER_SUMMARY_SOURCE = RegistrationSummarySource(
-    table="listeners",
+    view_for_tier=lambda source_tier: active_registration_views(source_tier)[0],
     alias="l",
     fk_column="listener_id",
     kind=SQL_KIND_HANDLER,
@@ -103,7 +101,7 @@ LISTENER_SUMMARY_SOURCE = RegistrationSummarySource(
 )
 
 JOB_SUMMARY_SOURCE = RegistrationSummarySource(
-    table="scheduled_jobs",
+    view_for_tier=lambda source_tier: active_registration_views(source_tier)[1],
     alias="sj",
     fk_column="job_id",
     kind=SQL_KIND_JOB,
@@ -280,25 +278,24 @@ def build_registration_summary_query(
 ) -> tuple[str, dict[str, Any]]:
     """Build the per-registration summary query and its bind parameters.
 
-    Every live registration row is left-joined to its executions (restricted by ``since``) for the
-    aggregate columns, and to its most recent failed execution (via the ``ranked_errors`` CTE) for
-    the ``last_err`` columns. When ``app_key`` is ``None`` no app/instance filter is applied; otherwise
-    ``instance_name`` narrows to one instance, and ``None`` covers every instance of the app.
+    Every live registration row (each row of ``source``'s ``active_*`` view for the tier) is left-joined
+    to its executions (restricted by ``since``) for the aggregate columns, and to its most recent failed
+    execution (via the ``ranked_errors`` CTE) for the ``last_err`` columns. When ``app_key`` is ``None``
+    no app/instance filter is applied; otherwise ``instance_name`` narrows to one instance, and ``None``
+    covers every instance of the app.
     """
     alias = source.alias
-    tier_clause, tier_params = source_tier_clause(source_tier, alias)
     since_join_clause, since_params = since_clause(since, "e.execution_start_ts")
     since_err_clause, _ = since_clause(since, "e_err.execution_start_ts")
 
     if app_key is not None:
         instance_sql, instance_params = instance_clause(instance_name, f"{alias}.instance_name")
         where_clause = f"{alias}.app_key = :app_key {instance_sql}"
-        params: dict[str, Any] = {"app_key": app_key, **tier_params, **since_params, **instance_params}
+        params: dict[str, Any] = {"app_key": app_key, **since_params, **instance_params}
     else:
         where_clause = SQL_NO_FILTER
-        params = {**tier_params, **since_params}
+        params = {**since_params}
 
-    live_filter = "".join(f"\n            AND {alias}.{column} IS NULL" for column in TOMBSTONE_COLUMNS)
     query = f"""
             WITH ranked_errors AS (
                 SELECT e_err.{source.fk_column}, e_err.execution_id, e_err.error_type, e_err.error_message,
@@ -316,11 +313,10 @@ def build_registration_summary_query(
                 last_err.execution_start_ts AS last_error_ts,
                 last_err.error_traceback AS last_error_traceback,
                 last_err.execution_id AS last_error_execution_id
-            FROM {source.table} {alias}
+            FROM {source.view_for_tier(source_tier)} {alias}
             LEFT JOIN executions e ON e.{source.fk_column} = {alias}.id {since_join_clause} AND e.kind = {source.kind}
             LEFT JOIN ranked_errors last_err ON last_err.{source.fk_column} = {alias}.id AND last_err.rn = 1
-            WHERE {where_clause}{live_filter}
-            {tier_clause}
+            WHERE {where_clause}
             GROUP BY {alias}.id
         """
     return query, params
