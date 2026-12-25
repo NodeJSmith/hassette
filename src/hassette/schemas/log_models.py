@@ -1,32 +1,9 @@
-"""Pydantic models for log record and blocking event DB query results."""
+"""Pydantic model for rows of the ``blocking_events`` table."""
 
-from hassette_wire import BlockingTier, LogAuthor, LogLevel, SourceTier, StackFrame
+from hassette_wire import BlockingTier, SourceTier, StackFrame
 from pydantic import BaseModel
 
 from hassette.types.types import BlockingAttributionReason
-
-
-class LogRecord(BaseModel):
-    """Single log record returned by ``get_log_records()`` and ``get_log_records_by_execution()``."""
-
-    id: int
-    seq: int
-    timestamp: float
-    level: LogLevel
-    logger_name: str
-    func_name: str | None = None
-    lineno: int | None = None
-    message: str
-    exc_info: str | None = None
-    app_key: str | None = None
-    instance_name: str | None = None
-    execution_id: str | None = None
-    """UUID string identifying the execution that produced this log record. None for framework logs.
-
-    UUIDv7 for new executions (embeds timestamp); UUIDv4 for historical executions."""
-    author: LogAuthor
-    """``'app'`` for lines an app's own code wrote, ``'framework'`` for Hassette's lines, including its lines
-    about an app."""
 
 
 class BlockingEvent(BaseModel):

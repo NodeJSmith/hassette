@@ -28,7 +28,6 @@ from hassette_wire import (
 )
 from pydantic import ValidationError
 
-from hassette.schemas.log_models import LogRecord
 from tests.support.web_response_helpers import make_app_activity
 
 STANDARD_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
@@ -123,23 +122,6 @@ def minimal_listener_summary(**overrides: Any) -> ListenerSummary:
             "failed": 0,
             "di_failures": 0,
             "cancelled": 0,
-        },
-        overrides,
-    )
-
-
-def minimal_log_record(**overrides: Any) -> LogRecord:
-    """LogRecord with only its required fields set."""
-    return build(
-        LogRecord,
-        {
-            "id": 1,
-            "seq": 1,
-            "timestamp": 1.0,
-            "level": "INFO",
-            "logger_name": "test",
-            "message": "test",
-            "author": "app",
         },
         overrides,
     )
@@ -349,16 +331,8 @@ class TestListenerKind:
 
 
 class TestLogLevelType:
-    def test_rejects_warn_non_standard(self) -> None:
-        # non-standard; valid Python levels use "WARNING"
-        with pytest.raises(ValidationError):
-            minimal_log_record(level="WARN")
-
-    def test_accepts_all_five_standard_levels_on_log_record(self) -> None:
-        for level in STANDARD_LOG_LEVELS:
-            assert minimal_log_record(level=level).level == level
-
     def test_rejects_warn_on_log_entry(self) -> None:
+        # non-standard; valid Python levels use "WARNING"
         with pytest.raises(ValidationError):
             minimal_log_entry(level="WARN")
 

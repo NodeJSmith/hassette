@@ -1,4 +1,4 @@
-"""Unit tests for log_records table, insert method, query filters, model, and config validation."""
+"""Unit tests for log_records table, insert method, query filters, and config validation."""
 
 import sqlite3
 import time
@@ -18,7 +18,6 @@ from hassette.core.telemetry.helpers import log_record_filter_clauses
 from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.core.telemetry.summary_queries import LOG_RECORD_SELECT
 from hassette.exceptions import ConfigError
-from hassette.schemas.log_models import LogRecord
 from hassette.testing.config import LATEST_MIGRATION_VERSION
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.factories import make_query_service
@@ -633,53 +632,6 @@ class TestGetLogRecordsByExecution:
         records, truncated = await service.get_log_records_by_execution("exec-mixed", limit=2)
         assert len(records) == 2
         assert not truncated
-
-
-class TestLogRecordModel:
-    def test_log_record_has_all_fields(self) -> None:
-        """LogRecord model has all required fields."""
-        now = time.time()
-        record = LogRecord(
-            id=1,
-            seq=1,
-            timestamp=now,
-            level="INFO",
-            logger_name="my.logger",
-            func_name="run",
-            lineno=10,
-            message="hello",
-            author="framework",
-        )
-        assert record.id == 1
-        assert record.level == "INFO"
-        assert record.message == "hello"
-        assert record.app_key is None
-        assert record.execution_id is None
-        assert record.author == "framework"
-        assert record.exc_info is None
-        assert record.instance_name is None
-
-    def test_log_record_accepts_full_fields(self) -> None:
-        """LogRecord model accepts all optional fields."""
-        now = time.time()
-        record = LogRecord(
-            id=2,
-            seq=5,
-            timestamp=now,
-            level="ERROR",
-            logger_name="x.y",
-            func_name="handler",
-            lineno=42,
-            message="boom",
-            exc_info="Traceback...",
-            app_key="my_app",
-            instance_name="my_app_0",
-            execution_id="exec-abc",
-            author="app",
-        )
-        assert record.execution_id == "exec-abc"
-        assert record.author == "app"
-        assert record.exc_info == "Traceback..."
 
 
 class TestConfigValidator:
