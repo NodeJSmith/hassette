@@ -89,6 +89,14 @@ async def test_a_configured_failure_the_app_catches_passes() -> None:
         assert isinstance(harness.app.recovered, CommandNotSentError)
 
 
+async def test_outcomes_no_call_used_do_not_fail_the_block() -> None:
+    async with AppTestHarness(ForecastApp, config=CONFIG) as harness:
+        harness.api.set_outcome("turn_off", CommandNotSentError("never called"))
+        harness.api.set_outcome("call_service", [CommandNotSentError("used"), CommandNotSentError("left over")])
+        await trigger(harness)
+    assert harness.app_failures() == []
+
+
 @pytest.mark.parametrize("app_cls", [StartupApp, SyncStartupApp])
 async def test_an_outcome_set_before_the_start_reaches_startup_code(
     app_cls: type[StartupApp] | type[SyncStartupApp],

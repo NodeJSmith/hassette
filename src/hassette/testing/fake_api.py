@@ -74,7 +74,8 @@ def unanswered_response(domain: str, service: str) -> NotImplementedError:
     return NotImplementedError(
         f"FakeApi has no response data for {domain}.{service}, which the app called with return_response=True. "
         f'Supply it with harness.api.set_outcome("call_service", {{...}}, domain="{domain}", service="{service}"), '
-        "with {} as the data if the app ignores the response."
+        "with {} as the data if the app ignores the response. A newer matching outcome that gives no data, such as "
+        "None or a function that returns None, hides an older one that does."
     )
 
 
@@ -173,7 +174,8 @@ class FakeApi(Api):
 
         Raises:
             TypeError: If the outcome is something else, a mapping for a write that returns no service data, a
-                mapping holding a value JSON can't carry, or an exception class that needs arguments.
+                mapping holding a value JSON can't carry, an exception class that needs arguments, or a function
+                that can't take the call as its one argument.
             ValueError: If the method, an argument or an id can never match a recorded call.
 
         Example::

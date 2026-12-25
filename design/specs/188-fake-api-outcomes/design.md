@@ -1,7 +1,7 @@
 # Design: Configurable outcomes and a calls-only clear for FakeApi
 
 **Date:** 2026-12-24
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #1351, #1353
 **Prior art:** design/research/2026-12-04-test-api-double/research.md
@@ -262,10 +262,11 @@ Under every option, clearing calls keeps helpers, notifier names, entity states 
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - Response data must be something JSON can carry, and `set_outcome` raises `TypeError` for it otherwise: Home Assistant could never send an `Instant` or a model, so a test that supplies one would pass on data production never delivers. The app gets its own copy each time.
 - A function set under `turn_on`, `turn_off`, `toggle` or `notify` isn't refused when it returns a mapping: those outcomes cover `call_service` calls, which may ask for a response. Only a mapping given directly is refused, as D1 says.
-- An unhandled D4 or D7 error is listed twice in `harness.app_failures()`, once from the fake and once from the handler that failed. Merging them by identity would also merge two handlers that fail with one configured exception. The error raised at block exit reads cleanly either way.
+- An unhandled D4 or D7 error is listed twice in `harness.app_failures()`, once from the fake and once from the handler that failed. Merging every duplicate by identity would also merge two handlers that fail with one configured exception. Dropping only the fake's own entry would work, but isn't worth a special case (KI-001). The error raised at block exit reads cleanly either way.
 - `WriteOutcome` isn't exported from `hassette.testing`: test authors don't need to name it, and exporting it later is easy.
+- `set_outcome` refuses a function that can't take the call as its one argument, as it refuses an exception class that needs arguments. It extends D1's rule that a setup mistake fails at the line that made it.

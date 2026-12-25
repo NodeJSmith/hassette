@@ -113,9 +113,31 @@ def check_outcome(method: str, outcome: WriteOutcome) -> CheckedOutcome:
                 "Only a call_service outcome can be one."
             )
         return response_data(outcome)
-    if outcome is None or isinstance(outcome, BaseException) or (callable(outcome) and not isinstance(outcome, type)):
+    if outcome is None or isinstance(outcome, BaseException):
+        return outcome
+    if callable(outcome) and not isinstance(outcome, type):
+        require_takes_call(outcome)
         return outcome
     raise unusable_value_error("An outcome", outcome, "an exception, a mapping of response data, a function or None")
+
+
+def require_takes_call(function: OutcomeFunction) -> None:
+    """Raise ``TypeError`` for a function that can't be called with the recorded call as its one argument.
+
+    One whose signature can't be read passes: some built-in functions have none, and Python 3.14 evaluates the
+    annotations, which raises for a name imported only under ``TYPE_CHECKING``.
+    """
+    try:
+        # A decorator may add or remove arguments, so what counts is the wrapper that gets called.
+        signature = inspect.signature(function, follow_wrapped=False)
+    except Exception:
+        return
+    try:
+        signature.bind(None)
+    except TypeError as exc:
+        raise TypeError(
+            f"An outcome function is called with one argument, the recorded ApiCall, and this one can't be: {exc}."
+        ) from exc
 
 
 async def run_outcome(pending: PendingOutcome) -> Any:

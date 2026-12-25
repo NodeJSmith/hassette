@@ -1,7 +1,9 @@
 """``FakeApi.set_outcome``: which calls an outcome applies to, what the app sees, and which outcomes are refused."""
 
 import asyncio
+import functools
 import logging
+import sys
 from collections.abc import Callable
 from types import MappingProxyType
 from typing import Any
@@ -192,6 +194,33 @@ class TestFunctions:
         await api.turn_on(LIGHT)
         watcher.assert_awaited_once_with(api.calls[0])
 
+    async def test_a_decorator_that_supplies_an_argument_is_accepted(self) -> None:
+        api = make_seeded_api()
+        seen: list[tuple[ApiCall, str]] = []
+
+        def watch(call: ApiCall, label: str) -> None:
+            seen.append((call, label))
+
+        @functools.wraps(watch)
+        def with_label(call: ApiCall) -> None:
+            watch(call, "porch")
+
+        api.set_outcome("turn_on", with_label)
+        await api.turn_on(LIGHT)
+        assert seen == [(api.calls[0], "porch")]
+
+    @pytest.mark.skipif(
+        sys.version_info < (3, 14), reason="earlier versions reject the hint when defining the function"
+    )
+    async def test_a_type_hint_that_does_not_exist_at_runtime_is_accepted(self) -> None:
+        api = make_seeded_api()
+        namespace: dict[str, Any] = {}
+        # Compiled from text, so linters don't reject the missing name a TYPE_CHECKING import leaves behind.
+        exec("def check(call: OnlyForTypeCheckers): raise RuntimeError('ran')", namespace)
+        api.set_outcome("turn_on", namespace["check"])
+        with pytest.raises(RuntimeError, match="ran"):
+            await api.turn_on(LIGHT)
+
     async def test_a_write_it_makes_does_not_get_the_outer_outcome(self) -> None:
         api = make_seeded_api()
 
@@ -336,6 +365,8 @@ class TestRefusedOutcomes:
             ((None, DOWN), "got tuple"),
             ([[DOWN]], "got list"),
             ({"at": Instant.now()}, "JSON"),
+            (lambda: None, "one argument, the recorded ApiCall"),
+            (lambda _domain, _service, **_kwargs: None, "one argument, the recorded ApiCall"),
         ],
     )
     def test_a_value_no_call_can_use(self, outcome: Any, hint: str) -> None:

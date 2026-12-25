@@ -751,7 +751,9 @@ carry, so dates go in as strings, the way Home Assistant sends them. A call that
 doesn't ask for a response still returns `None`.
 
 A call that asks for data the test didn't supply raises `NotImplementedError`.
-The test fails when the block exits, even if the app catches that error. Entity
+The test fails when the block exits, even if the app catches that error. The same
+happens when the newest matching outcome gives no data (`None`, or a function that
+returns `None`), even if an older outcome supplied some. Entity
 methods such as `TimerListEntity.create_timer()` always ask for a response. An app
 that ignores it still needs an empty one:
 `set_outcome("call_service", {}, service="create_timer")`.
@@ -760,17 +762,24 @@ that ignores it still needs an empty one:
 
 A function receives the recorded [`ApiCall`][hassette.testing.ApiCall] and runs
 before the app's call returns. It can raise, return a mapping for `call_service`,
-or return `None` for the normal answer. This one saves what the app's store held
-at that moment:
+or return `None` for the normal answer. `set_outcome` raises `TypeError` for a
+function that can't take that one argument. The example saves what the app's
+store held at that moment:
 
 ```python
 --8<-- "pages/testing/snippets/testing_outcome_function.py"
 ```
 
-!!! warning "Assertions go after the call"
-    A failed `assert` or other exception in the function goes to the app. The
-    app's `except` can hide it, so the function saves values for later
-    assertions.
+!!! warning "What doesn't work inside the function"
+    **Assertions.** A failed `assert` or other exception in the function goes to
+    the app. The app's `except` can hide it, so the function saves values for
+    later assertions.
+
+    **`simulate_*` and `drain()`.** They wait for every running handler. When a
+    handler made the call, it is itself waiting for the function, so the test ends
+    in a `DrainTimeout`.
+    `await harness.set_state(...)` changes what the app reads without running
+    handlers. To run them, simulate the event after the app's call.
 
 An `AsyncMock` works as the function when its `return_value` is `None` or a
 mapping. Any other result, such as a bare `AsyncMock()`'s, raises `TypeError` and
