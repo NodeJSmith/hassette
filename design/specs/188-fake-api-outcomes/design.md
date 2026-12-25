@@ -270,3 +270,7 @@ Under every option, clearing calls keeps helpers, notifier names, entity states 
 - An unhandled D4 or D7 error is listed twice in `harness.app_failures()`, once from the fake and once from the handler that failed. Merging every duplicate by identity would also merge two handlers that fail with one configured exception. Dropping only the fake's own entry would work, but isn't worth a special case (KI-001). The error raised at block exit reads cleanly either way.
 - `WriteOutcome` isn't exported from `hassette.testing`: test authors don't need to name it, and exporting it later is easy.
 - `set_outcome` refuses a function that can't take the call as its one argument, as it refuses an exception class that needs arguments. It extends D1's rule that a setup mistake fails at the line that made it.
+
+## Addendum
+
+**2026-12-24: seeding before the start replaces D5's wider reset only for an app that looks for the helper first.** An app that always calls `create` gets a second helper with a `_2` id, as from Home Assistant, so a test changes that app's own helper with `harness.api.helpers.update()`. The docs and the duplicate-id error say both. The PR's review also closed two holes in the checks for a test's own mistakes without changing their design. Prior art: `design/research/2026-12-24-swallowed-outcome-mistakes/prior-art.md`.
