@@ -25,6 +25,10 @@ from hassette.models.services import ServiceResponse
 from hassette.testing import ApiCall, FakeApi, make_state_dict
 from tests.support.factories import make_fake_api
 
+needs_deferred_hints = pytest.mark.skipif(
+    sys.version_info < (3, 14), reason="earlier versions reject the hint when defining the function"
+)
+
 LIGHT = "light.kitchen"
 DOWN = CommandNotSentError("down")
 
@@ -34,6 +38,16 @@ def make_seeded_api() -> FakeApi:
     api = make_fake_api(states=[make_state_dict(LIGHT, "on")])
     api.helper_store.seed(InputBooleanRecord(id="away", name="Away"))
     return api
+
+
+def function_from(source: str) -> Any:
+    """The function ``check`` that ``source`` defines.
+
+    Compiled from text, so linters don't reject the missing name a ``TYPE_CHECKING`` import leaves behind.
+    """
+    namespace: dict[str, Any] = {}
+    exec(source, namespace)
+    return namespace["check"]
 
 
 def reported(api: FakeApi) -> Any:
@@ -209,17 +223,19 @@ class TestFunctions:
         await api.turn_on(LIGHT)
         assert seen == [(api.calls[0], "porch")]
 
-    @pytest.mark.skipif(
-        sys.version_info < (3, 14), reason="earlier versions reject the hint when defining the function"
-    )
+    @needs_deferred_hints
     async def test_a_type_hint_that_does_not_exist_at_runtime_is_accepted(self) -> None:
         api = make_seeded_api()
-        namespace: dict[str, Any] = {}
-        # Compiled from text, so linters don't reject the missing name a TYPE_CHECKING import leaves behind.
-        exec("def check(call: OnlyForTypeCheckers): raise RuntimeError('ran')", namespace)
-        api.set_outcome("turn_on", namespace["check"])
+        api.set_outcome("turn_on", function_from("def check(call: OnlyForTypeCheckers): raise RuntimeError('ran')"))
         with pytest.raises(RuntimeError, match="ran"):
             await api.turn_on(LIGHT)
+
+    @needs_deferred_hints
+    def test_a_type_hint_that_does_not_exist_at_runtime_does_not_hide_an_extra_argument(self) -> None:
+        with pytest.raises(TypeError, match="called with one argument"):
+            make_seeded_api().set_outcome(
+                "turn_on", function_from("def check(call: OnlyForTypeCheckers, required): pass")
+            )
 
     async def test_a_write_it_makes_does_not_get_the_outer_outcome(self) -> None:
         api = make_seeded_api()

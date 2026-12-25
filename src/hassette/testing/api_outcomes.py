@@ -7,6 +7,7 @@ send the write.
 
 import inspect
 import json
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -23,6 +24,9 @@ from hassette.testing.api_call import (
     filter_calls,
 )
 from hassette.utils.request_utils import unwrap_secrets
+
+if sys.version_info >= (3, 14):
+    from annotationlib import Format
 
 OutcomeFunction = Callable[[ApiCall], Any]
 """Called with the recorded call, and awaited if it returns an awaitable. It raises, returns a service call's response
@@ -124,13 +128,11 @@ def check_outcome(method: str, outcome: WriteOutcome) -> CheckedOutcome:
 def require_takes_call(function: OutcomeFunction) -> None:
     """Raise ``TypeError`` for a function that can't be called with the recorded call as its one argument.
 
-    One whose signature can't be read passes: some built-in functions have none, and Python 3.14 evaluates the
-    annotations, which raises for a name imported only under ``TYPE_CHECKING``.
+    One whose signature can't be read passes: some built-in functions have none.
     """
     try:
-        # A decorator may add or remove arguments, so what counts is the wrapper that gets called.
-        signature = inspect.signature(function, follow_wrapped=False)
-    except Exception:
+        signature = signature_as_called(function)
+    except (TypeError, ValueError):
         return
     try:
         signature.bind(None)
@@ -138,6 +140,14 @@ def require_takes_call(function: OutcomeFunction) -> None:
         raise TypeError(
             f"An outcome function is called with one argument, the recorded ApiCall, and this one can't be: {exc}."
         ) from exc
+
+
+def signature_as_called(function: OutcomeFunction) -> inspect.Signature:
+    """Return the signature of ``function`` itself, not of one it wraps: a decorator may add or remove arguments."""
+    if sys.version_info >= (3, 14):
+        # The default evaluates annotations, which raises for a name imported only under TYPE_CHECKING.
+        return inspect.signature(function, follow_wrapped=False, annotation_format=Format.STRING)
+    return inspect.signature(function, follow_wrapped=False)
 
 
 async def run_outcome(pending: PendingOutcome) -> Any:
@@ -180,7 +190,8 @@ def response_data(data: Mapping[str, Any]) -> dict[str, Any]:
     """
     try:
         return json.loads(json.dumps(unwrap_secrets(data)))
-    except TypeError as exc:
+    except (TypeError, ValueError, RecursionError) as exc:
+        # unwrap_secrets raises RecursionError for data that contains itself.
         raise TypeError(f"Response data must be what Home Assistant could send as JSON: {exc}.") from exc
 
 

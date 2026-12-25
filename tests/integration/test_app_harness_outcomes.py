@@ -1,5 +1,7 @@
 """Outcomes set on ``harness.api``, seen from an app running under ``AppTestHarness``."""
 
+from typing import Any
+
 import pytest
 
 from hassette import App, AppConfig, AppSync
@@ -53,8 +55,8 @@ async def trigger(harness: AppTestHarness) -> None:
     await harness.simulate_state_change("sensor.trigger", old_value="off", new_value="on")
 
 
-async def trigger_with_unusable_result(harness: AppTestHarness) -> None:
-    harness.api.set_outcome("call_service", lambda _call: "sunny")
+async def trigger_with_result(harness: AppTestHarness, result: Any) -> None:
+    harness.api.set_outcome("call_service", lambda _call: result)
     await trigger(harness)
 
 
@@ -79,7 +81,16 @@ async def test_an_unusable_function_result_fails_the_block_even_when_the_app_cau
     harness = AppTestHarness(ForecastApp, config=CONFIG)
     with pytest.raises(TypeError, match="An outcome function must return"):
         async with harness:
-            await trigger_with_unusable_result(harness)
+            await trigger_with_result(harness, "sunny")
+
+
+async def test_response_data_that_contains_itself_fails_the_block_even_when_the_app_caught_the_error() -> None:
+    forecast: dict[str, Any] = {}
+    forecast["weather.home"] = forecast
+    harness = AppTestHarness(ForecastApp, config=CONFIG)
+    with pytest.raises(TypeError, match="what Home Assistant could send as JSON"):
+        async with harness:
+            await trigger_with_result(harness, forecast)
 
 
 async def test_a_configured_failure_the_app_catches_passes() -> None:
