@@ -116,3 +116,9 @@ def test_missing_required_field_raises_naming_the_field(extra: dict[str, Any]) -
 
     assert exc_info.value.payload_name == "ComponentLoadedPayload"
     assert exc_info.value.missing == ("component",)
+
+
+def test_empty_event_type_raises() -> None:
+    """An envelope whose event_type is present but empty is rejected with an error that says so."""
+    with pytest.raises(ValueError, match="empty 'event_type'"):
+        create_hass_event("", {})
