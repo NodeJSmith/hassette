@@ -6,7 +6,6 @@ Covers:
 - create → list round-trip (slug transformation, collision auto-suffix)
 - update raises CommandRejectedError on missing id, mutates on hit
 - delete raises CommandRejectedError on missing id, removes on hit
-- reset clears the stored helpers
 - ids reused after a delete, and nested values copied in and out
 """
 
