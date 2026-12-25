@@ -218,11 +218,22 @@ setup in [Write Your First Test](../../testing/index.md#install):
 
 By default the harness runs `on_initialize` before the test body starts. `seed_helper` then adds
 to a store that already holds any helpers the app created. Seeding an id the app already created
-raises `ValueError`. A different id avoids the collision. So does seeding before the app starts.
+raises `ValueError`. A different id avoids the collision.
+
+`harness.api.helpers.update` changes the stored configuration of a helper the app already
+created. It doesn't change the entity's state:
+
+```python
+--8<-- "pages/core-concepts/api/snippets/managing-helpers/testing_update_created.py"
+```
 
 With `start_app=False`, helpers seeded before `await harness.start_app()` are in the store when
 `on_initialize` reads it (see
 [Arranging Before the App Starts](../../testing/harness.md#arranging-before-the-app-starts)).
+An app that checks for the helper before creating it, as in
+[Creating a Helper on Startup](#creating-a-helper-on-startup), uses the seeded one.
+`VacationModeApp` above always calls `create`, so it gets a second helper with the id
+`vacation_mode_2`, as it would from Home Assistant.
 
 Seeded records are stored as deep copies. Later mutations to the record passed into
 `seed_helper` do not affect harness state.
