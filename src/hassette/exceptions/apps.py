@@ -147,15 +147,17 @@ class LifecycleReentryError(HassetteError):
     hooks, and any handler, job, or task that belongs to it or to one of its children. For an app, that is
     everything run through ``self.bus``, ``self.scheduler``, and ``self.task_bucket``.
 
-    Shutting a resource down cancels its handlers, jobs, and tasks, so the call would cancel its own caller
-    partway through. A hook runs on the task the call would have to wait for. The error is raised before anything
-    is started, stopped, or cancelled, so the resource stays as it was.
+    A resource can't drive its own lifecycle. ``shutdown()`` cancels the resource's handlers, jobs, and tasks, so
+    it would cancel its own caller partway through, and a hook runs on the task the call would have to wait for.
+    All three methods follow the one rule, including where ``initialize()`` or ``start()`` would have had nothing
+    to do. The error is raised before the call starts, stops, or cancels anything. If a hook lets it escape, that
+    hook fails, as with any other exception.
 
-    To stop reacting to events, remove the app's subscriptions and jobs. A hook that can't continue should
-    raise or return.
+    To make an app stop reacting to events, call ``cancel()`` on its subscriptions and ``remove()`` on its jobs. A
+    hook that can't continue should raise or return.
 
-    Lifecycle hooks are checked only against their own resource. A child's hook that calls into its parent's
-    lifecycle, or two resources' hooks that wait on each other, are not detected: they hang until a timeout or the
+    A hook is only stopped from calling its own resource's lifecycle methods. A child's hook that calls its
+    parent's, or two resources' hooks that wait on each other, are not detected: they hang until a timeout or the
     owner's shutdown deadline ends the wait.
 
     Attributes:
@@ -168,7 +170,8 @@ class LifecycleReentryError(HassetteError):
         self.method_name = method_name
         super().__init__(
             f"'{resource_name}' called its own {method_name}() from one of its hooks, handlers, jobs or tasks. "
-            "The call was rejected and nothing changed, because it would have cancelled or waited on the code that "
-            "made it. To stop reacting to events, remove the subscriptions and jobs instead; a hook that can't "
-            "continue should raise or return."
+            "The call was rejected before it changed anything: a resource can't start or stop itself from its own "
+            "code. To make an app stop reacting to events, call cancel() on its subscriptions and remove() on its "
+            "jobs. To stop the app, use the web UI or `hassette app stop`. A hook that can't continue should raise "
+            "or return."
         )

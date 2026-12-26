@@ -440,11 +440,14 @@ def reject_lifecycle_reentry(resource: LifecycleMixin, method_name: str) -> None
 
     - the resource's own initialization coordinator, shutdown coordinator, or shutdown body. The calling task
       *is* the one the front door would join or cancel.
-    - a task its shutdown would cancel (``owns_task()``): a handler, a job, or anything they start. The call
-      would cancel its own caller partway through.
+    - a task its shutdown would cancel (``owns_task()``): a handler, a job, or anything they start. ``shutdown()``
+      would cancel its own caller partway through; the other two are rejected under the same rule.
 
     Every public front door (``initialize()``, ``start()``, ``shutdown()``) calls this first, before creating,
     joining, or cancelling any lifecycle task, so a rejected call changes nothing.
+
+    A call that can't be traced to the resource isn't recognized: one from a thread that doesn't copy the caller's
+    context (``loop.run_in_executor()``, ``threading.Thread``), or a ``start()`` redispatched from another thread.
 
     Args:
         resource: The resource whose front door was called.
