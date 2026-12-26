@@ -69,13 +69,11 @@ types_or = ["python", "pyi"]
 exclude = '^((docs|scripts)/.*\.(py|rst)|design/.*)$'
 stages = ["pre-push"]
 
-# HSL102 (file-size) is excluded here because of its known backlog. Only growth is gated,
-# by the `check-file-size-regressions` hook below and the `file-sizes` job in lint.yml.
 [[repos.hooks]]
 id = "house-lint"
 name = "house-lint"
 language = "system"
-entry = "uv run house-lint check --ignore HSL102"
+entry = "uv run house-lint check"
 require_serial = true
 types = ["python"]
 files = '^(src|tests|scripts|tools|codegen|wire|client|docs|examples)/.*\.py$'
@@ -310,26 +308,16 @@ pass_filenames = false
 files = "^(src/hassette/cli/|tests/snapshots/cli_)"
 stages = ["pre-push"]
 
-# Local runs of the `file-sizes` and `duplicate-code` PR gates in lint.yml, through the same mise
-# tasks (mise.toml), so a regression shows up before the push instead of as a red check. They can
-# disagree with CI in three ways: they diff against the merge-base with the local origin/HEAD
-# (stale, or wrong for a branch stacked on another branch); they scan what's checked out (HSL104 the
-# HEAD commit, the others the working tree), not the pushed ref, so push from a clean checkout of the
-# branch being pushed; and they fail the push outright when origin/HEAD is missing.
-# `SKIP=<hook-id> git push` bypasses one.
-# CI keeps the gates because pushes from machines without these hooks (Renovate, --no-verify)
-# never run them. The CI `python` job `--skip`s both: the dedicated jobs already gate the PR
-# against its exact base/head SHAs.
-[[repos.hooks]]
-id = "check-file-size-regressions"
-name = "Check for new file-size regressions"
-language = "system"
-entry = "mise run gates:file-sizes"
-pass_filenames = false
-require_serial = true
-types = ["python"]
-stages = ["pre-push"]
-
+# Local run of the `duplicate-code` PR gate in lint.yml, through the same mise task (mise.toml), so
+# a new copy shows up before the push instead of as a red check. It can disagree with CI in three
+# ways: it diffs against the merge-base with the local origin/HEAD (stale, or wrong for a branch
+# stacked on another branch); it scans what's checked out (HSL104 the HEAD commit, the frontend
+# check the working tree), not the pushed ref, so push from a clean checkout of the branch being
+# pushed; and it fails the push outright when origin/HEAD is missing.
+# `SKIP=check-duplicate-code git push` bypasses it.
+# CI keeps the gate because pushes from machines without these hooks (Renovate, --no-verify)
+# never run it. The CI `python` job `--skip`s it: the dedicated job already gates the PR against
+# its exact base SHA.
 [[repos.hooks]]
 id = "check-duplicate-code"
 name = "Check for new 3+-way duplicate code"

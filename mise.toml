@@ -30,22 +30,13 @@ if [ -d frontend ]; then
 fi
 """
 
-# CI's two new-code gates. The gate steps of the `file-sizes` and `duplicate-code` jobs in
-# lint.yml, the `check-file-size-regressions` and `check-duplicate-code` pre-push hooks, and the
-# autofix recipe's prose (.github/autofix.toml) all run these tasks, so the gate commands live
-# only here.
-# Both compare BASE..HEAD (default origin/HEAD..HEAD) and judge only code the change touched.
-[tasks."gates:file-sizes"]
-description = "New-code gate: fail if BASE..HEAD grows a file past the size limit"
-usage = '''
-arg "[base]" default="origin/HEAD"
-arg "[head]" default="HEAD"
-'''
-run = 'uv run python tools/check_file_size_regressions.py "$usage_base" "$usage_head"'
-
+# CI's new-code gate. The gate step of the `duplicate-code` job in lint.yml, the
+# `check-duplicate-code` pre-push hook, and the autofix recipe's prose (.github/autofix.toml) all
+# run this task, so the gate commands live only here.
+# It compares BASE..HEAD (default origin/HEAD..HEAD) and judges only code the change touched.
 [tasks."gates:duplicates"]
 description = "New-code gate: fail if BASE..HEAD adds a 3rd+ copy of a code block (Python: house-lint HSL104, frontend: tools/check_duplicate_code.py)"
-# No head argument, unlike the file-size gate: house-lint --base always judges the HEAD commit.
+# No head argument: house-lint --base always judges the HEAD commit.
 usage = '''
 arg "[base]" default="origin/HEAD"
 '''
@@ -58,17 +49,5 @@ uv run python tools/check_duplicate_code.py "$usage_base" || { frontend=FAILED; 
 echo
 echo "Duplicate-code gate: Python (HSL104, above) $python, frontend (check_duplicate_code.py) $frontend."
 [ "$status" = 0 ] || echo "How to fix or excuse a copy: .claude/reference/github-workflow.md, 'PR checks'."
-exit $status
-'''
-
-[tasks.gates]
-description = "Both new-code gates on the HEAD commit; runs each even if the first fails"
-usage = '''
-arg "[base]" default="origin/HEAD"
-'''
-run = '''
-status=0
-mise run gates:file-sizes "$usage_base" || status=1
-mise run gates:duplicates "$usage_base" || status=1
 exit $status
 '''

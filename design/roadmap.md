@@ -49,7 +49,7 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 | Initiative | Milestone | Note |
 |---|---|---|
-| **Module boundaries** | *Module Boundaries* (parent #633) | Enforce the layer map with no exceptions, split `core/` into subpackages, clear the 800-line backlog so HSL102 can block. Mostly mechanical, so it fits between bigger PRs. Promoted 2026-12-25 when the Testing API redesign closed (50/50 issues, shipped in 0.71.0) |
+| **Module boundaries** | *Module Boundaries* (parent #633) | Enforce the layer map with no exceptions, and split `core/` into subpackages. Mostly mechanical, so it fits between bigger PRs. Promoted 2026-12-25 when the Testing API redesign closed (50/50 issues, shipped in 0.71.0) |
 
 ## Next
 
@@ -85,7 +85,6 @@ all breaking changes ──> v1.0 tag
 #2989 seed anchor ──> #2996 snapshot mode
 #3231 layer map ──> #3965 core subpackages
 #1697 import semantics ──> #4527 reconcile rework ──> #4498 reload-all ──> #4141 dependency reload (parked)
-#2333, #2730, #3966 ──> #3967 HSL102 blocking
 ```
 
 Remove a chain once every step on it has closed.

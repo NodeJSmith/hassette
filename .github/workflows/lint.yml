@@ -129,13 +129,13 @@ jobs:
               uses: ./.github/actions/setup-oasdiff
 
             - name: Run lint checks
-              # gitleaks-tree runs in the unfiltered `secrets` job. The other two are local mirrors
-              # of the `file-sizes` and `duplicate-code` jobs below, which gate against the PR's
-              # exact base/head SHAs. Skip ids match prek.toml.
+              # gitleaks-tree runs in the unfiltered `secrets` job. check-duplicate-code is a local
+              # mirror of the `duplicate-code` job below, which gates against the PR's exact base
+              # SHA. Skip ids match prek.toml.
               run: |
                   uv tool install ruff==0.17.8
                   prek run --no-group frontend --all-files --stage pre-push \
-                      --skip gitleaks-tree --skip check-file-size-regressions --skip check-duplicate-code
+                      --skip gitleaks-tree --skip check-duplicate-code
 
             - name: Fail if generators produced drift
               # Uses the generator's --check mode, which runs ruff on both the committed
@@ -356,64 +356,6 @@ jobs:
                       --remap '^https://github\.com/NodeJSmith/hassette/blob/main/([^#?]*)([#?].*)?$ file://${{ github.workspace }}/$1'
                   fail: true
 
-    file-sizes:
-        needs: changes
-        if: needs.changes.outputs.python == 'true' || needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
-        runs-on: ubuntu-latest
-        permissions:
-            contents: read
-            # `gh pr view` in the gate step reads the PR's labels.
-            pull-requests: read
-        steps:
-            - name: Checkout code
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-              with:
-                  persist-credentials: false
-                  # Full history, not the default shallow clone: the "new regressions" step below
-                  # needs to reach this PR's merge-base, which a shallow fetch of just the checked-
-                  # out ref won't include once the base branch has moved past the PR's branch point.
-                  fetch-depth: 0
-                  # actions/checkout's default ref on a pull_request event is GitHub's ephemeral
-                  # merge commit (base + head merged), not the raw head commit. house-lint scans
-                  # whatever's checked out, while the regressions step below is handed HEAD_SHA
-                  # (the raw head) to diff against — pin the checkout to that same commit so both
-                  # halves of this gate agree on which tree they're looking at.
-                  ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-
-            # mise installs the repo's pinned tools (Python and uv), so the gate task
-            # below runs the same way it does locally and in the pre-push hooks.
-            - name: Install tools
-              uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-
-            - run: uv sync
-
-            - name: Check file sizes (full backlog)
-              # Runs on every trigger, including PRs (unlike duplicate-code's equivalent steps,
-              # which skip PRs) — house-lint is cheap
-              # enough that running it twice per PR (once here, once inside the regressions
-              # script below) costs nothing worth optimizing away.
-              #
-              # Informational only (continue-on-error) — tracks the backlog of files already over
-              # the threshold without blocking. The "new file-size regressions" step below is what
-              # actually gates PRs.
-              continue-on-error: true
-              run: uv run house-lint check --select HSL102
-
-            - name: Check for new file-size regressions
-              # Only meaningful on a PR — there's no "other side" to diff against on a direct
-              # push to main (which only happens via a PR merge, already gated once as a PR).
-              # The script resolves the actual merge-base itself from these raw refs.
-              if: github.event_name == 'pull_request'
-              # A failing result passes when the PR carries the script's ALLOW_LABEL; labels are
-              # read live via `gh pr view` (PR_NUMBER), not from the event payload, which a re-run
-              # reuses unchanged.
-              env:
-                  PR_NUMBER: ${{ github.event.pull_request.number }}
-                  GH_TOKEN: ${{ github.token }}
-                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
-                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-              run: mise run gates:file-sizes "$BASE_SHA" "$HEAD_SHA"
-
     # house-lint HSL104 covers Python, tools/check_duplicate_code.py covers TypeScript — trigger on either.
     duplicate-code:
         needs: changes
@@ -424,12 +366,11 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   persist-credentials: false
-                  # See the matching comment in the file-sizes job above — the gate step below
-                  # needs this PR's merge-base, not just the default shallow history.
+                  # Full history, not the default shallow clone: the gate step below needs this
+                  # PR's merge-base, which a shallow fetch can miss once the base branch has moved on.
                   fetch-depth: 0
-                  # See the matching comment in the file-sizes job above — pin the checkout to the
-                  # raw head commit, not GitHub's ephemeral pull_request merge commit, so HEAD,
-                  # which the gate step below judges, is the PR's own commit.
+                  # Pin the checkout to the raw head commit, not GitHub's ephemeral pull_request
+                  # merge commit, so HEAD, which the gate step below judges, is the PR's own commit.
                   ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
             # mise installs the repo's pinned tools (Python and uv), so the gate task
@@ -459,7 +400,7 @@ jobs:
               run: mise run gates:duplicates "$BASE_SHA"
 
     lint-complete:
-        needs: [secrets, python, frontend, codegen-freshness, ha-version-staleness, security, lockfile-fresh, slotscheck, link-check, file-sizes, duplicate-code]
+        needs: [secrets, python, frontend, codegen-freshness, ha-version-staleness, security, lockfile-fresh, slotscheck, link-check, duplicate-code]
         if: always()
         runs-on: ubuntu-latest
         steps:
