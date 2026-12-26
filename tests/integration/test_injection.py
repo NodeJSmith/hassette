@@ -112,10 +112,10 @@ class TestMaybeAnnotations:
         assert result is not MISSING_VALUE
         assert result == call_service_event.payload.data.domain
 
-    def test_absent_identity_is_injected_as_missing_value(self):
+    def test_absent_identity_is_injected_as_missing_value(self) -> None:
         """MaybeEntityId and MaybeDomain reach the handler as MISSING_VALUE, not its string form."""
 
-        def handler(entity_id: D.MaybeEntityId, domain: D.MaybeDomain):
+        def handler(entity_id: D.MaybeEntityId, domain: D.MaybeDomain) -> None:
             pass
 
         injector = ParameterInjector(handler.__name__, get_typed_signature(handler))
