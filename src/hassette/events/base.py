@@ -26,7 +26,7 @@ class EventPayload(Generic[DataT]):
     origin: str = field(default="UNKNOWN", kw_only=True)
     """Origin of the event.
 
-    Subclasses set this: HassPayload from the HA context, HassettePayload per instance.
+    Subclasses set this: HassPayload from the HA event, HassettePayload always to "HASSETTE".
     """
 
 

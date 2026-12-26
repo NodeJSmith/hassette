@@ -189,7 +189,8 @@ class IntegrationCommandEvent(Event[HassettePayload[IntegrationCommandPayload]])
 class AppStateChangePayload:
     """Payload for app instance state change events.
 
-    Exceptions are flattened to strings so the payload stays serialisable for WebSocket clients.
+    Delivered to bus handlers, with exceptions flattened to strings. WebSocket clients don't receive this payload:
+    they get a separate message, which ``RuntimeQueryService.publish_app_status`` builds from the ``StatusChange``.
     """
 
     app_key: str
@@ -291,6 +292,7 @@ class ExecutionCompletedPayload:
     listener_id: int | None = None
     job_id: int | None = None
     app_key: str = ""
+    """Key of the app that owns the listener or job. Empty only when the owner couldn't be determined."""
     error_type: str | None = None
     thread_leaked: bool = False
 
