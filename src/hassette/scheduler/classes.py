@@ -152,7 +152,7 @@ class Job:
     """A live scheduler registration — automatically triggered, entity-waiting, completed, or manual-only."""
 
     sort_index: tuple[int, int] = field(init=False, repr=False)
-    """Tuple of (next_run timestamp with nanoseconds, object id) for ordering in a priority queue.
+    """Tuple of (``fire_at`` timestamp in nanoseconds, object id) for ordering in a priority queue.
 
     Assigned the real ordering key when the job transitions to ``SCHEDULED`` with a concrete
     ``next_run`` (see ``set_next_run``/``transition_to``). A job constructed as ``WAITING``,
@@ -174,7 +174,8 @@ class Job:
 
     Equals ``next_run`` when no jitter is configured. Set by ``set_next_run()``, which rolls
     the jitter offset at the same moment it sets ``next_run``, so the value is final before
-    the job is enqueued or persisted.
+    the job is enqueued or persisted. The one later change is ``_move_by()``, which moves a queued
+    job that counts elapsed time when the system clock changes.
     The pop loop in ``_ScheduledJobQueue.pop_due_and_peek_next`` compares against
     ``fire_at`` (not ``next_run``) to decide when to dispatch. ``None`` for every status
     other than ``SCHEDULED``.

@@ -1,7 +1,7 @@
 """Integration tests: what a system clock correction does to scheduled jobs.
 
-A delay or a plain interval counts elapsed time, so a correction must not move it. A job that names a time of day
-follows the clock.
+A delay or a plain interval counts elapsed time, so a correction must not change the wait. A job that names a time
+of day follows the clock.
 """
 
 from collections.abc import AsyncIterator

@@ -162,7 +162,8 @@ def parse_hh_mm(at: str, label: str) -> tuple[int, int]:
 class After:
     """One-shot trigger that fires once after a fixed delay.
 
-    Accepts seconds, minutes, hours (or a combination), or a TimeDelta directly.
+    Accepts seconds, minutes, hours (or a combination), or a TimeDelta directly. The delay counts elapsed time, so
+    a system clock change doesn't affect it.
 
     Args:
         seconds: Delay component in seconds.
@@ -325,7 +326,8 @@ class Every:
 
     Accepts seconds, hours, minutes, or a combination. An optional ``start``
     parameter anchors the interval grid; if omitted, the first call to
-    ``first_run_time`` is used as the anchor.
+    ``first_run_time`` is used as the anchor. Without ``start`` the interval counts elapsed time, so a system
+    clock change doesn't affect it. With ``start``, runs stay on the clock times it asks for.
 
     Args:
         seconds: Interval component in seconds.
@@ -411,7 +413,7 @@ class Every:
 
 
 def counts_elapsed_time(trigger: "TriggerProtocol | None") -> bool:
-    """Whether ``trigger`` names an amount of time to wait, so a system clock change must not move its jobs.
+    """Whether ``trigger`` names an amount of time to wait, which a system clock change must not lengthen or shorten.
 
     True for ``After``, and for ``Every`` without ``start=``. Every other trigger names times of day, and its jobs
     follow the clock: ``start=`` asks for particular clock times, and a custom trigger returns a time without saying

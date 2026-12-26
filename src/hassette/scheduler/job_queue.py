@@ -7,7 +7,6 @@ from typing import Generic, TypeVar
 from hassette_wire import LogLevel, ScheduleStatus
 from whenever import ZonedDateTime
 
-from hassette.clock import CLOCK_STEP_SECONDS
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.scheduler.triggers import counts_elapsed_time
@@ -19,6 +18,12 @@ if typing.TYPE_CHECKING:
 T = TypeVar("T")
 
 __all__ = ["HeapQueue", "_ScheduledJobQueue"]
+
+CLOCK_STEP_SECONDS = 1.0
+"""How far the wall clock must move against elapsed time to count as a system clock change.
+
+The scheduler works in whole seconds, and the two readings always differ slightly: they aren't taken at the same
+instant, and NTP speeds the wall clock up or slows it down to correct small errors."""
 
 
 class _ScheduledJobQueue(Resource):
@@ -99,9 +104,10 @@ class _ScheduledJobQueue(Resource):
         for job in self._queue:
             if job._elapsed_due is None or job.fire_at is None:
                 continue
-            error = ((now + (job._elapsed_due - elapsed)) - job.fire_at).total("seconds")
-            if abs(error) >= CLOCK_STEP_SECONDS:
-                job._move_by(round(error))
+            due = now + (job._elapsed_due - elapsed)
+            shift = (due - job.fire_at).total("seconds")
+            if abs(shift) >= CLOCK_STEP_SECONDS:
+                job._move_by(round(shift))
                 moved.append(job)
         if moved:
             self._queue.restore_order()

@@ -14,8 +14,8 @@ class SteppingClock(ManualClock):
     def step_wall(self, by: TimeDelta) -> None:
         """Move ``now()`` by ``by``, in either direction, and leave ``monotonic()`` where it is.
 
-        Ends every ``sleep_until`` in progress, as ``Clock.sleep_until`` does once it notices a step. Not for use
-        with a pending ``sleep_until_monotonic``, which shares the sleeper list and would end early too.
+        Ends every ``sleep_until`` in progress, so the scheduler re-reads the clock now, not up to 30 s later.
+        Not for use with a pending ``sleep_until_monotonic``, which shares the sleeper list and would end early too.
         """
         self._now = self._now.add(by)
         self._start = self._start.add(by)

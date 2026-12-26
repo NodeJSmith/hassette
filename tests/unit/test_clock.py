@@ -15,45 +15,15 @@ START = ZonedDateTime(2026, 3, 1, 12, 0, tz="America/Chicago")
 
 
 class TestClockSleepUntil:
-    async def test_far_deadline_sleeps_in_capped_chunks_and_rechecks_wall_time(self) -> None:
-        """Each loop sleep is capped at MAX_SLEEP_SECONDS and the wall clock is re-read after it."""
+    @pytest.mark.parametrize(("until_due", "slept"), [(5, 5), (3600, MAX_SLEEP_SECONDS)])
+    async def test_sleeps_once_then_returns_so_the_caller_can_recheck(self, until_due: float, slept: float) -> None:
+        """It returns after one capped sleep even when ``deadline`` is still ahead, as after a backward clock change."""
         clock = Clock("UTC")
-        elapsed = TimeDelta(seconds=0)
+        sleep = AsyncMock()
+        with patch.object(clock, "now", return_value=START), patch("asyncio.sleep", sleep):
+            await clock.sleep_until(START.add(seconds=until_due))
 
-        async def pass_time(seconds: float) -> None:
-            nonlocal elapsed
-            elapsed += TimeDelta(seconds=seconds)
-
-        sleep = AsyncMock(side_effect=pass_time)
-        with (
-            patch.object(clock, "now", side_effect=lambda: START.add(elapsed)),
-            patch.object(clock, "monotonic", side_effect=lambda: elapsed),
-            patch("asyncio.sleep", sleep),
-        ):
-            await clock.sleep_until(START.add(seconds=45))
-
-        assert [call.args[0] for call in sleep.await_args_list] == [MAX_SLEEP_SECONDS, pytest.approx(15.0)]
-
-    async def test_a_clock_step_ends_the_sleep_early(self) -> None:
-        """The caller gets to reconsider its deadline after the first chunk that shows the wall clock moved back."""
-        clock = Clock("UTC")
-        elapsed = TimeDelta(seconds=0)
-        step = TimeDelta(seconds=0)
-
-        async def pass_time_and_step_back(seconds: float) -> None:
-            nonlocal elapsed, step
-            elapsed += TimeDelta(seconds=seconds)
-            step = TimeDelta(seconds=-10)
-
-        sleep = AsyncMock(side_effect=pass_time_and_step_back)
-        with (
-            patch.object(clock, "now", side_effect=lambda: START.add(elapsed + step)),
-            patch.object(clock, "monotonic", side_effect=lambda: elapsed),
-            patch("asyncio.sleep", sleep),
-        ):
-            await clock.sleep_until(START.add(seconds=5))
-
-        assert [call.args[0] for call in sleep.await_args_list] == [pytest.approx(5.0)]
+        assert [call.args[0] for call in sleep.await_args_list] == [pytest.approx(slept)]
 
     async def test_past_deadline_returns_without_sleeping(self) -> None:
         clock = Clock("UTC")

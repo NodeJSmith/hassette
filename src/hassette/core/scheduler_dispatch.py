@@ -115,8 +115,9 @@ class SchedulerDispatchMixin:
         """Persist ``job``'s current schedule status, reason, and timing to the DB.
 
         Called after every ``Job.transition_to()`` call in ``dispatch_and_log`` and
-        ``reschedule_job`` so a degraded (DB-only) response still reflects the job's true
-        status and next occurrence when live enrichment is unavailable. A ``SCHEDULED`` job
+        ``reschedule_job``, and when a system clock change moves a queued job, so a degraded
+        (DB-only) response still reflects the job's true status and next occurrence when live
+        enrichment is unavailable. A ``SCHEDULED`` job
         writes its ``next_run``, ``fire_at`` (already jittered by ``Job.set_next_run``), and
         ``jitter``; every other status writes ``None`` for all three, clearing the row's
         timing. No-op for a job with no ``db_id`` yet — an unregistered or

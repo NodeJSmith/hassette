@@ -112,7 +112,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             # HassetteHarness's settle check (has_due_job + pending_work) relies on this.
             if moved := self._job_queue.correct_for_clock_change():
                 self.logger.info(
-                    "The system clock changed; moved the next run of %d delay and interval job(s) to match", len(moved)
+                    "The system clock changed or the machine slept; moved the next run of %d delay and interval job(s)",
+                    len(moved),
                 )
                 self.task_bucket.spawn(self.persist_moved_jobs(moved), name="scheduler:persist_moved_jobs")
             due_jobs, next_run_time = self._job_queue.pop_due_and_peek_next(self.hassette.clock.now())
@@ -156,7 +157,9 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         ]
 
     async def sleep(self, next_run_time: ZonedDateTime | None = None) -> None:
-        """Sleep on the instance clock until ``next_run_time``, a system clock change, or ``kick()``.
+        """Sleep on the instance clock toward ``next_run_time``, or until ``kick()`` cancels the sleep.
+
+        Can return early (see ``Clock.sleep_until``); ``serve()`` loops and works out what is due each time.
 
         Args:
             next_run_time: The heap's next fire time, or ``None`` to sleep until kicked.
@@ -180,7 +183,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
             self.logger.debug("Scheduler woke up due to kick")
         else:
             sleep_task.result()
-            self.logger.debug("Scheduler woke up at its next run time, or on a system clock change")
+            self.logger.debug("Scheduler woke up from its sleep")
 
     def add_job(self, job: "Job", registration: ScheduledJobRegistration) -> None:
         """Register the job synchronously: assign its db_id, add it to the live registry, then enqueue if due.
