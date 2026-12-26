@@ -130,8 +130,8 @@ class SessionManager(Resource):
     async def cleanup_stale_once_listeners(self) -> None:
         """Delete stale once=True listeners from previous sessions.
 
-        Must be called after CommandExecutor is ready, not during session creation,
-        to avoid racing with unflushed invocation records from the previous session.
+        Must run before anything registers a listener. A re-registered listener keeps its old row and
+        executions, so until it fires it looks stale and its row would be deleted.
         """
         if self._session_id is not None:
             await self._database_service.submit(self._do_cleanup_once_listeners())
