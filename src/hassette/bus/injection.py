@@ -118,7 +118,7 @@ class ParameterInjector:
         if raw_value is None and is_optional(normalized):
             return None
 
-        # TYPE_MATCHER only accepts a union's first member, so without this check a sentinel in a
+        # TYPE_MATCHER only accepts a plain union's first member, so without this check a sentinel in a
         # `str | FalseySentinel` annotation would be converted to the truthy string "<MISSING_VALUE>".
         if isinstance(raw_value, FalseySentinel) and is_union(normalized) and FalseySentinel in get_args(normalized):
             return raw_value
