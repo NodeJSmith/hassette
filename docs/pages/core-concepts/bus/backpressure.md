@@ -1,7 +1,8 @@
 # Backpressure Policy
 
-The `backpressure` parameter controls what a listener does when the bus
-is saturated — when all of its dispatch slots are in use. Two policies are available: `"block"` and `"drop_newest"`.
+The `backpressure` parameter controls what a listener does when the bus is
+saturated — when all of its dispatch slots are in use. Two policies are
+available: `"block"` and `"drop_newest"`.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/backpressure_drop.py:drop_newest_basic"
@@ -60,9 +61,9 @@ The slot count is set by
 under `[hassette.lifecycle]` in `hassette.toml` (default 50).
 The bus is saturated when that many handlers are running at once. A handler
 waiting in [`wait_for`](methods.md#wait_fortopic) doesn't count, and neither
-does an event waiting its turn behind a `mode="queued"` handler. A regular (non-async) handler in `wait_for` still occupies a
-worker thread, and once every thread is waiting, new non-async handlers fill the
-slots while they wait for one.
+does an event waiting its turn behind a running handler. A regular (non-async)
+handler in `wait_for` still occupies a worker thread, and once every thread is
+waiting, new non-async handlers fill the slots while they wait for one.
 
 This is different from `throttle` and `debounce`, which are per-listener rate
 controls that operate inside the handler invoker. `backpressure` acts
