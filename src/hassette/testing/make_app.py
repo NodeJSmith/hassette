@@ -15,12 +15,15 @@ import inspect
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
-from unittest.mock import NonCallableMagicMock, create_autospec, seal
+from unittest.mock import DEFAULT, MagicMock, NonCallableMagicMock, create_autospec, seal
 
 from whenever import Instant, ZonedDateTime
 
+from hassette.bus import Subscription
+from hassette.integration import IntegrationBinarySensor, IntegrationButton, IntegrationSensor, IntegrationSwitch
 from hassette.models.states import BaseState
 from hassette.resources.base import Resource
+from hassette.scheduler import Job
 from hassette.state_manager import StateManager
 from hassette.state_manager.state_manager import DomainStates
 from hassette.testing.app_harness import (
@@ -35,6 +38,19 @@ if TYPE_CHECKING:
     from hassette.bus import Bus
     from hassette.integration import Integration
     from hassette.scheduler import Scheduler
+
+HANDLE_CLASSES: dict[str, type] = {
+    cls.__name__: cls
+    for cls in (
+        Job,
+        Subscription,
+        IntegrationButton,
+        IntegrationSwitch,
+        IntegrationSensor,
+        IntegrationBinarySensor,
+    )
+}
+"""What registration methods return, by the name their return annotations use."""
 
 
 @contextlib.asynccontextmanager
@@ -146,6 +162,9 @@ class ResourceDouble(NonCallableMagicMock):
 
     Every attribute built is a child of this mock, so ``mock_calls`` and ``reset_mock`` reach it; one not built yet
     has nothing to record or reset.
+
+    A method annotated to return one of ``HANDLE_CLASSES`` (``bus.on_state_change``, ``scheduler.run_in``,
+    ``integration.add_sensor``) returns a double of that class, a different one per call (see ``HandleSource``).
     """
 
     def __init__(self, real: Resource) -> None:  # pyright: ignore[reportInconsistentConstructor]
@@ -177,7 +196,69 @@ class ResourceDouble(NonCallableMagicMock):
 
     def build_double(self, name: str) -> Any:
         """A new double for ``real.<name>``, or None when the real resource has no such attribute."""
-        return build_attribute_double(self._real, name)
+        double = build_attribute_double(self._real, name)
+        handle_cls = returned_handle_class(type(self._real), name)
+        if double is not None and handle_cls is not None:
+            HandleSource(double, handle_cls)  # installs itself on the method
+        return double
+
+
+class HandleSource:
+    """The default ``side_effect`` of a registration method's double: a separate handle double for each call.
+
+    The method's ``return_value`` is the handle its first call returns, so a test of an app that registers one job
+    can check it through ``app.scheduler.run_in.return_value``. It stays that first handle after a plain
+    ``reset_mock()``; ``reset_mock(return_value=True)`` starts over with a new one. A
+    ``return_value`` or ``side_effect`` the test sets replaces these handles.
+    """
+
+    def __init__(self, method: MagicMock, handle_cls: type) -> None:
+        self.method = method
+        self.handle_cls = handle_cls
+        self.built = 0
+        self.first: NonCallableMagicMock | None = None
+        """The handle set as ``return_value``."""
+        self.first_returned = False
+        self.stock_reset = method.reset_mock
+        # On the method itself, so a reset of the method and one that reaches it from above both land here.
+        method.__dict__["reset_mock"] = self.reset
+        self.restore(return_value=True, side_effect=True)
+
+    def reset(self, visited: list[int] | None = None, *, return_value: bool = False, side_effect: bool = False) -> None:
+        """The method's ``reset_mock``: the stock reset, then the defaults it cleared."""
+        self.stock_reset(visited, return_value=return_value, side_effect=side_effect)
+        self.restore(return_value=return_value, side_effect=side_effect)
+
+    def restore(self, *, return_value: bool = False, side_effect: bool = False) -> None:
+        """Install the defaults for each flag that is set."""
+        if return_value:
+            self.first = self.build()
+            self.first_returned = False
+            self.method.return_value = self.first
+        if side_effect:
+            self.method.side_effect = self
+
+    def __call__(self, *_args: Any, **_kwargs: Any) -> Any:
+        # The private attribute, because reading return_value when it's unset sets it to a plain mock.
+        current = self.method._mock_return_value
+        if current is not self.first and current is not DEFAULT:
+            return DEFAULT  # the test set return_value: DEFAULT tells mock to use it
+        if current is self.first and not self.first_returned:
+            self.first_returned = True
+            return self.first
+        return self.build()
+
+    def build(self) -> NonCallableMagicMock:
+        """A new handle double, sealed if the method is."""
+        handle = build_handle(self.handle_cls, self.method)
+        # reset_mock() walks _mock_children and seal() walks attributes, so it goes in both to be reached by each. Not
+        # setattr, which a sealed method rejects.
+        name = f"handle_{self.built}"
+        self.method._mock_children[name] = self.method.__dict__[name] = handle
+        self.built += 1
+        if self.method._mock_sealed:
+            seal(handle)
+        return handle
 
 
 def build_attribute_double(real: Resource, name: str) -> Any:
@@ -195,6 +276,43 @@ def build_attribute_double(real: Resource, name: str) -> Any:
     # autospec would (self skipped, AsyncMock for an async def). The stand-in keeps the class name for mock reprs.
     one_member_cls = type(cls.__name__, (), {name: member})
     return getattr(create_autospec(one_member_cls, instance=True), name)
+
+
+def handle_class_for(annotation: Any) -> type | None:
+    """The handle class an annotation names, quoted or not; None for any other annotation."""
+    return HANDLE_CLASSES.get(annotation if isinstance(annotation, str) else getattr(annotation, "__name__", ""))
+
+
+def returned_handle_class(cls: type, name: str) -> type | None:
+    """The handle class ``cls.<name>`` is annotated to return, or None when it isn't a registration method."""
+    member = inspect.getattr_static(cls, name, None)
+    return handle_class_for(inspect.signature(member).return_annotation) if inspect.isfunction(member) else None
+
+
+def build_handle(cls: type, parent: MagicMock | None = None) -> NonCallableMagicMock:
+    """A double for the handle class ``cls``: autospecced methods, and a plain mock for each data attribute.
+
+    An attribute that holds another handle class (a switch's ``subscription``) gets that class's double instead.
+    ``parent`` is the method double that returns it, which puts the handle's calls in the parent's ``mock_calls``.
+    """
+    annotations = {name: value for base in cls.__mro__ for name, value in inspect.get_annotations(base).items()}
+    methods = dict(inspect.getmembers_static(cls, inspect.isfunction))
+    # create_autospec(cls) rejects an attribute that is only annotated, specs a property on the property object
+    # (``sensor.state.value`` raises), and builds a mock per member of an enum value. So data attributes go in as
+    # None, which declares the name and nothing else.
+    data = {name: None for name in [*dir(cls), *annotations] if not name.startswith("__") and name not in methods}
+    stand_in = type(cls.__name__, (), {**data, **methods})
+    # "()" is mock's own name for a return value: calls show as call.add_sensor().set(1).
+    handle = create_autospec(stand_in, instance=True, _parent=parent, _name=None if parent is None else "()")
+    handle.__class__ = cls  # what isinstance() reads
+    for name in data:
+        # The mock built from None can't be called, and ``subscription.unsubscribe()`` has to be.
+        setattr(handle, name, MagicMock())
+    for name, annotation in annotations.items():
+        nested = handle_class_for(annotation)
+        if nested is not None:  # a button or switch handle holds its Subscription
+            setattr(handle, name, build_handle(nested))
+    return handle
 
 
 class StatesDouble(ResourceDouble):

@@ -9,7 +9,7 @@ You can test a Hassette app three ways. Use the first row that covers what you w
 | You want to test | Write | What runs |
 |---|---|---|
 | Logic that needs no app, such as a calculation | A plain function and a plain test | Only that function |
-| One app method: what it reads, what it calls | A test with [`make_app`](make-app.md) | That method, with mocks for the API, bus, scheduler and states |
+| One app method: what it reads, what it calls | A test with [`make_app`](make-app.md) | That method, with mocks for the API, bus, scheduler, states and integration |
 | How the app reacts to events, jobs, time passing or startup | A test with [`AppTestHarness`](harness.md) | The whole app, on a real bus and scheduler |
 
 Most apps end up with a mix. Only a harness test proves the wiring: that the handler is registered, that the job fires, that a state change reaches the method.
@@ -119,7 +119,7 @@ If you copy from Hassette's own test suite, watch for imports from `tests.suppor
 
 ## Next Steps
 
-- [Unit-Test App Methods](make-app.md): call one app method directly with `make_app`, with mocks in place of the API, bus and scheduler
+- [Unit-Test App Methods](make-app.md): call one app method directly with `make_app`, with mocks in place of the API, bus, scheduler, states and integration
 - [Test Harness Reference](harness.md): full `AppTestHarness` API — all simulate methods, all assert methods, error handling
 - [Check Listeners, Jobs and Logs](listeners-jobs-logs.md): see what your app registered and what it logged
 - [Time Control](time-control.md): advance or set the harness clock to test delayed and recurring jobs

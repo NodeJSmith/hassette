@@ -16,13 +16,20 @@ from whenever import Instant
 
 from hassette import App, AppConfig, AppSync
 from hassette.api import Api
-from hassette.bus import Bus
-from hassette.integration import Integration
+from hassette.bus import Bus, Subscription
+from hassette.integration import (
+    Integration,
+    IntegrationBinarySensor,
+    IntegrationButton,
+    IntegrationSensor,
+    IntegrationSwitch,
+    IntegrationSyncFacade,
+)
 from hassette.models import entities
 from hassette.models.entities import BaseEntity
 from hassette.models.states import LightState
 from hassette.resources.base import Resource
-from hassette.scheduler import Scheduler
+from hassette.scheduler import Job, Scheduler
 from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.testing import AppConfigurationError, AppTestHarness, make_app
@@ -33,6 +40,9 @@ START = Instant.from_utc(2026, 1, 2, 3, 4, 5)
 CONFIG = {"instance_name": "lights"}
 AWAITABLE_ANNOTATIONS = ("Coroutine", "Awaitable")
 DOUBLED = {"api": Api, "bus": Bus, "scheduler": Scheduler, "integration": Integration}
+
+STATEFUL_KINDS = ("sensor", "binary_sensor", "switch")
+HANDLE_CLASSES = (Job, Subscription, IntegrationButton, IntegrationSwitch, IntegrationSensor, IntegrationBinarySensor)
 
 
 class LightsConfig(AppConfig):
@@ -231,6 +241,146 @@ async def test_every_child_resource_has_a_specced_double() -> None:
                 assert isinstance(double, NonCallableMagicMock), path
                 assert isinstance(double, type(real_child)), path
                 assert not plain_defs_returning_awaitables(type(real_child)), path
+
+
+def handle_methods(real: Resource) -> dict[str, type]:
+    """Every public method of ``real`` annotated to return a handle class, with that class."""
+    by_name = {cls.__name__: cls for cls in HANDLE_CLASSES}
+    found = {}
+    for name, member in inspect.getmembers(type(real), inspect.isfunction):
+        annotation = inspect.signature(member).return_annotation
+        annotation_name = annotation if isinstance(annotation, str) else getattr(annotation, "__name__", "")
+        if not name.startswith("_") and annotation_name in by_name:
+            found[name] = by_name[annotation_name]
+    return found
+
+
+async def test_every_registration_method_returns_a_mock_shaped_like_its_handle() -> None:
+    covered = set()
+    async with make_app(SyncLightsApp, CONFIG) as app:
+        for attr, cls in DOUBLED.items():
+            real = next(child for child in app.children if type(child) is cls)
+            for path, real_child, double in walk_doubles(real, getattr(app, attr), f"app.{attr}"):
+                for name, handle_cls in handle_methods(real_child).items():
+                    handle = getattr(double, name).return_value
+                    assert isinstance(handle, handle_cls), f"{path}.{name}"
+                    with pytest.raises(AttributeError):
+                        _ = handle.not_a_method
+                    covered.add(f"{path}.{name}")
+    # Spot checks, so an annotation the walk can't read fails here instead of dropping out of it.
+    assert covered >= {
+        "app.bus.on_state_change",
+        "app.bus.sync.on_state_change",
+        "app.scheduler.run_in",
+        "app.scheduler.schedule",
+        "app.scheduler.sync.run_in",
+    }
+    # Named by prefix, so a new add_* method whose handle class nobody listed fails here.
+    for cls, path in ((Integration, "app.integration"), (IntegrationSyncFacade, "app.integration.sync")):
+        declared = {name for name in dir(cls) if name.startswith("add_") and name != "add_child"}
+        assert {f"{path}.{name}" for name in declared} <= covered
+
+
+@pytest.mark.parametrize("sync", [False, True])
+@pytest.mark.parametrize("kind", STATEFUL_KINDS)
+async def test_entity_handle_writes_can_be_awaited(kind: str, sync: bool) -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        integration = app.integration.sync if sync else app.integration
+        kwargs = {"on_toggle": app.switch_on} if kind == "switch" else {}
+        handle = getattr(integration, f"add_{kind}")("porch", name="Porch", **kwargs)
+        await handle.set(True)
+        await handle.set_unavailable()
+        handle.set.assert_awaited_once_with(True)
+        handle.set_unavailable.assert_awaited_once_with()
+
+
+async def test_handles_have_the_data_attributes_of_the_real_class() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        switch = app.integration.add_switch("porch", name="Porch", on_toggle=app.switch_on)
+        switch.subscription.cancel()
+        assert isinstance(switch.subscription, Subscription)
+        _ = switch.declaration, switch.state.value
+        job = app.scheduler.run_in(app.switch_on, 5, name="later")
+        _ = job.next_run, job.owner_id
+        # Data attributes that hold a callable can be called.
+        app.bus.on_state_change("light.porch", handler=app.switch_on, name="porch").unsubscribe()
+        job.job()
+
+
+async def test_each_registration_gets_its_own_handle() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        first, second, third = (app.integration.add_sensor(key, name=key) for key in ("a", "b", "c"))
+        await first.set(1)
+        await second.set(2)
+        for handle, value in ((first, 1), (second, 2)):
+            handle.set.assert_awaited_once_with(value)  # pyright: ignore[reportAttributeAccessIssue]
+        third.set.assert_not_awaited()  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_return_value_is_the_first_handle() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        job = app.scheduler.run_in(app.switch_on, 5, name="later")
+        app.scheduler.run_in(app.switch_on, 5, name="other")
+        job.remove()
+        app.scheduler.run_in.return_value.remove.assert_called_once_with()  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_a_tests_own_return_value_or_side_effect_wins() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        run_in: MagicMock = app.scheduler.run_in  # pyright: ignore[reportAssignmentType]
+        app.scheduler.run_in(app.switch_on, 5, name="before")
+        run_in.return_value = "mine"
+        assert [app.scheduler.run_in(app.switch_on, 5, name=name) for name in ("a", "b")] == ["mine", "mine"]
+        run_in.side_effect = ["one", "two"]
+        assert [app.scheduler.run_in(app.switch_on, 5, name=name) for name in ("a", "b")] == ["one", "two"]
+
+
+@pytest.mark.parametrize("target", ["integration", "add_sensor"])
+@pytest.mark.parametrize("flags", [{}, {"return_value": True}, {"side_effect": True}])
+async def test_reset_mock_resets_every_handle(target: str, flags: dict[str, bool]) -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        handles = [app.integration.add_sensor(key, name=key) for key in ("a", "b")]
+        for handle in handles:
+            await handle.set(1)
+        mock: MagicMock = app.integration if target == "integration" else app.integration.add_sensor  # pyright: ignore[reportAssignmentType]
+        mock.reset_mock(**flags)
+        for handle in handles:
+            handle.set.assert_not_awaited()  # pyright: ignore[reportAttributeAccessIssue]
+
+
+@pytest.mark.parametrize("target", ["integration", "add_sensor"])
+@pytest.mark.parametrize("flags", [{}, {"return_value": True}, {"side_effect": True}])
+async def test_registrations_after_a_reset_get_new_handles(target: str, flags: dict[str, bool]) -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        handles = [app.integration.add_sensor(key, name=key) for key in ("a", "b")]
+        mock: MagicMock = app.integration if target == "integration" else app.integration.add_sensor  # pyright: ignore[reportAssignmentType]
+        mock.reset_mock(**flags)
+        assert isinstance(app.integration.add_sensor.return_value, IntegrationSensor)  # pyright: ignore[reportAttributeAccessIssue]
+        handles += [app.integration.add_sensor(key, name=key) for key in ("c", "d")]
+        assert len({id(handle) for handle in handles}) == 4
+        await handles[-1].set(1)
+
+
+async def test_handles_from_a_sealed_double_are_sealed() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        seal(app.integration)
+        for key in ("a", "b"):
+            handle = app.integration.add_sensor(key, name=key)
+            await handle.set(1)
+            handle.value = 3  # pyright: ignore[reportAttributeAccessIssue]
+            assert handle.value == 3
+            _ = handle.is_unavailable
+            with pytest.raises(AttributeError):
+                handle.not_a_method = 1  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_sealing_reaches_handles_already_returned() -> None:
+    async with make_app(LightsApp, CONFIG) as app:
+        handles = [app.integration.add_sensor(key, name=key) for key in ("a", "b")]
+        seal(app.integration)
+        for handle in handles:
+            with pytest.raises(AttributeError):
+                handle.not_a_method = 1  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def test_entity_service_methods_are_async_so_get_entity_stubs_are_awaitable() -> None:
