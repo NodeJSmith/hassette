@@ -131,6 +131,24 @@ async def test_duration_with_once_fires_exactly_once(
     assert len(received) == 1, f"once=True handler fired {len(received)} times"
 
 
+async def test_duration_once_stays_registered_when_its_hold_is_dropped(
+    bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
+) -> None:
+    """A hold dropped at fire time doesn't use up the once: the next full hold still runs the handler (#3953)."""
+    harness, _hassette, _bus = bus_harness
+    _sub, received = await start_kitchen_hold(bus_harness, name="duration_once_dropped_hold", once=True)
+
+    # Change the cached state without an event, so the hold isn't cancelled and its fire-time recheck fails.
+    await seed(harness, "light.kitchen", "off")
+    await harness.advance_time(seconds=DURATION)
+    assert received == []
+
+    await send_state_change(harness, "light.kitchen", "off", "on")
+    await harness.advance_time(seconds=DURATION)
+    assert len(received) == 1
+    await assert_kitchen_arms_no_hold(harness)
+
+
 async def test_duration_once_removal_on_exception(
     bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
 ) -> None:

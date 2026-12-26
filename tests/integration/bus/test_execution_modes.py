@@ -20,6 +20,7 @@ from hassette.events import RawStateChangeEvent
 from hassette.execution_mode import DEFAULT_QUEUE_DEPTH
 from hassette.testing import wait_for
 from tests.support.factories import make_mock_parent
+from tests.support.helpers import advance_clock
 
 from .conftest import DURATION
 from .helpers import (
@@ -364,3 +365,47 @@ async def test_framework_tier_listener_processes_concurrent_events(
         await harness.bus_service.await_dispatch_idle()
     finally:
         bus.parent = original_parent
+
+
+@pytest.mark.parametrize("mode", ["single", "restart", "queued", "parallel"])
+async def test_once_run_survives_a_refire(bus_harness: "tuple[HassetteHarness, Hassette, Bus]", mode: str) -> None:
+    """A second event during a once handler's run is dropped without cancelling the run (#2302)."""
+    harness, _hassette, bus = bus_harness
+    await seed(harness, ENTITY, "0")
+    handler, record = make_gated_handler()
+    bus.on_state_change(ENTITY, handler=handler, name="once_refire", mode=mode, once=True)
+
+    await fire(harness, "0", "1")
+    await wait_for(lambda: record.started == 1, desc="once handler started")
+    await fire(harness, "1", "2")
+    await pump_event_loop()
+
+    record.gate.set()
+    await wait_for(lambda: not harness.bus_service.get_listeners_by_owner(bus.owner_id), desc="once listener removed")
+    assert (record.started, record.completed, record.cancelled) == (1, 1, 0)
+
+
+async def test_once_run_survives_a_second_hold(bus_harness: "tuple[HassetteHarness, Hassette, Bus]") -> None:
+    """A second hold that elapses during a once handler's run is dropped without cancelling the run (#2302)."""
+    harness, _hassette, bus = bus_harness
+    await seed(harness, ENTITY, "off")
+    handler, record = make_gated_handler()
+    bus.on_state_change(
+        ENTITY, handler=handler, name="once_second_hold", mode="single", changed_to="on", duration=DURATION, once=True
+    )
+
+    await fire(harness, "off", "on")
+    await wait_for(lambda: len(harness.bus_service.waiting_timers(bus)) == 1, desc="first hold armed")
+    advance_clock(harness.clock, DURATION)
+    await wait_for(lambda: record.started == 1, desc="once handler started")
+
+    await fire(harness, "on", "off")
+    await fire(harness, "off", "on")
+    await wait_for(lambda: len(harness.bus_service.waiting_timers(bus)) == 1, desc="second hold armed")
+    advance_clock(harness.clock, DURATION)
+    await wait_for(lambda: not harness.bus_service.waiting_timers(bus), desc="second hold fired")
+    await pump_event_loop()
+
+    record.gate.set()
+    await wait_for(lambda: not harness.bus_service.get_listeners_by_owner(bus.owner_id), desc="once listener removed")
+    assert (record.started, record.completed, record.cancelled) == (1, 1, 0)
