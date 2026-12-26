@@ -3,7 +3,7 @@
 The single place that says what's being worked on, what's next, and what order actually
 matters. Update it when an initiative changes column — not per issue.
 
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-25
 
 ## How the pieces fit
 
@@ -12,7 +12,7 @@ Last reviewed: 2026-12-03
 | **Milestone** | An initiative. Its description holds the **Done when** line. Being in the milestone means the Done-when needs it |
 | **`epic:*` label** | Topic only ("related to HACS"). Apply freely; it never adds scope |
 | **`topic:*` / `epic:correctness` labels** | Buckets. Never in a milestone unless an initiative's Done-when needs them |
-| **Tracker issue** | Optional — only where there's a brief or discussion to hang off it (#1336, #1427) |
+| **Tracker issue** | Optional — only where there's a brief or discussion to hang off it (#1427) |
 | **This file** | Which milestone is Now / Next / Later, and the forced orderings |
 
 An initiative gets its milestone when it enters Now, or earlier once its Done-when can be
@@ -49,7 +49,7 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 | Initiative | Milestone | Note |
 |---|---|---|
-| **Testing API redesign** | *Testing API Redesign* (tracker #1336) | Breaking changes to `hassette.testing` belong before 1.0. Promoted 2026-12-03 when Owned state durability closed (8/8 issues; its `self.cache` → `self.store` break shipped) |
+| **Module boundaries** | *Module Boundaries* (parent #633) | Enforce the layer map with no exceptions, split `core/` into subpackages, clear the 800-line backlog so HSL102 can block. Mostly mechanical, so it fits between bigger PRs. Promoted 2026-12-25 when the Testing API redesign closed (50/50 issues, shipped in 0.71.0) |
 
 ## Next
 
@@ -57,7 +57,6 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 
 | Initiative | Milestone / pool | Why here |
 |---|---|---|
-| **Module boundaries** | *Module Boundaries* (parent #633) | Enforce the layer map with no exceptions, split `core/` into subpackages, clear the 800-line backlog so HSL102 can block. Mostly mechanical, so it fits between bigger PRs. After the testing redesign, which reshapes `testing/` (#2731) |
 | **Runtime correctness sweep** | pool: `epic:correctness` | High-priority runtime bugs (open `epic:correctness` + `priority:high`) plus the remaining `wait_for` races (#2302, #2304). Any can be pulled forward as an interrupt |
 | **DB retention** | pool: `epic:db-retention` | Self-contained, no dependencies |
 
@@ -68,7 +67,7 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 | **App reload without restart** | *App Reload Without Restart* (briefs: `design/research/2026-11-27-helper-module-reload/`; reload-all prior art linked from #4527) | hautomate restarts its container on every deploy (a ~16 s listener gap; one restart dropped a button press), but that workaround works. Moved out of Next after PR #4525 was closed unmerged: building reload-all (#4498) on the current reconcile model kept hitting its foundation, so the app-lifecycle reconcile rework (#4527) comes first and needs a sketch. The precise dependency reload (#4141) stays parked out of the milestone |
 | **HACS webhooks & templates** | pool: #594, #46 (`epic:hacs`) | Webhooks (#594), `@template` (#46), HACS default store. Unblocked: app-declared entities (#3993) shipped 2026-11-24 |
 | **DB as source of truth** | *DB as Source of Truth* | Design: `design/specs/132-db-source-of-truth/design.md`. #2695 lands first; the tail (WS invalidations, snapshot mode) is frontend-heavy. Makes the seed scripts servable to the UI |
-| **v1.0 release** | pool: `release:v1.0.0` | Tag after the testing redesign and every remaining planned breaking change |
+| **v1.0 release** | pool: `release:v1.0.0` | Tag after every remaining planned breaking change |
 | **Frontend visual system alignment** | pool: tracker #1427 (lists all 15 child issues) | Lower priority by choice: frontend is the least familiar area. Needs a very concrete spec before starting. Recreate the milestone from #1427's list when promoted |
 | **Frontend quality & facelift** | pool: `area:ui` | Same. Rescope from scratch into a milestone with a Done-when if promoted. Individual UI *bugs* can still come in as interrupts. Pick up #4084 (`hassette timeline`, the lifecycle-history read path) with it: the timeline's read model is designed alongside the view that displays it |
 | **Feature ideas** | unlabeled `type:enhancement` | The icebox. Promote an idea by making it an initiative, not by starting it |
@@ -78,7 +77,7 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 These are the only forced orderings. Anything not on a chain can go in any order.
 
 ```
-testing redesign + all breaking changes ──> v1.0 tag
+all breaking changes ──> v1.0 tag
 #2695 required DB ──> #2992 WebContext ──> #2994 status from DB
 #2695, #2990 write path, #2938 service_status scope ──> #1446 projector ──> #2806 issues registry ──> #2994 status from DB ──> #2995 WS invalidations ──> #2996 snapshot mode
 #2992, #1446, #2991 job timing, #2555 apps cleanup ──> #2993 apps from DB ──> #2996 snapshot mode
@@ -86,7 +85,7 @@ testing redesign + all breaking changes ──> v1.0 tag
 #2989 seed anchor ──> #2996 snapshot mode
 #3231 layer map ──> #3965 core subpackages
 #1697 import semantics ──> #4527 reconcile rework ──> #4498 reload-all ──> #4141 dependency reload (parked)
-testing redesign (#2731), #2333, #2730, #3966 ──> #3967 HSL102 blocking
+#2333, #2730, #3966 ──> #3967 HSL102 blocking
 ```
 
 Remove a chain once every step on it has closed.
