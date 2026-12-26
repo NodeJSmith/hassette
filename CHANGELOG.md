@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.72.0](https://github.com/NodeJSmith/hassette/compare/v0.71.1...v0.72.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* An app that calls `self.shutdown()` or `self.initialize()` from its own handler, job or task now gets a `LifecycleReentryError` and keeps running. Before, `self.shutdown()` stopped the app but cancelled the code that called it. Remove the call. To stop reacting to events, call `cancel()` on the app's subscriptions and `remove()` on its jobs. To stop the app, use the web UI or `hassette app stop`.
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-table to v9 ([#5022](https://github.com/NodeJSmith/hassette/issues/5022)) ([5eb8384](https://github.com/NodeJSmith/hassette/commit/5eb83846700a5065e9e8e8cea15e14bfe0290a10))
+* don't let the event handler timeout cancel an app reload partway ([#5154](https://github.com/NodeJSmith/hassette/issues/5154)) ([67528f8](https://github.com/NodeJSmith/hassette/commit/67528f80c69fa36270f58c470afd25ecbdaaa7ea))
+* keep delivering events while handlers wait in bus.wait_for ([#5155](https://github.com/NodeJSmith/hassette/issues/5155)) ([8f93302](https://github.com/NodeJSmith/hassette/commit/8f9330233e9bb1ae5b7d88affc360866bcf94033))
+* keep run history for once=True listeners registered during startup ([#5152](https://github.com/NodeJSmith/hassette/issues/5152)) ([631b545](https://github.com/NodeJSmith/hassette/commit/631b545aab51548e936b8e8ceff6ff0b4b821ab0))
+* keep run_in and run_every on time when the system clock changes ([#5159](https://github.com/NodeJSmith/hassette/issues/5159)) ([84534d1](https://github.com/NodeJSmith/hassette/commit/84534d16f22233e904b0c6a74f747b348298d38f))
+* let a once=True handler finish when its event fires again ([#5145](https://github.com/NodeJSmith/hassette/issues/5145)) ([c3ec59d](https://github.com/NodeJSmith/hassette/commit/c3ec59d3db4180d4b877b0fa603b5ddbc27b8015))
+* raise a clear error when an app shuts itself down from its own code ([#5158](https://github.com/NodeJSmith/hassette/issues/5158)) ([565bb9e](https://github.com/NodeJSmith/hassette/commit/565bb9eff70e6920dd07337674fdca3dece61b34))
+
+
+### Refactoring
+
+* split app_utils and remove upward imports between packages ([#5136](https://github.com/NodeJSmith/hassette/issues/5136)) ([8d45014](https://github.com/NodeJSmith/hassette/commit/8d4501495cb0f25c9ac2879318f7dc2ed01e4c6b))
+* **telemetry:** derive insert and upsert SQL from the param builders ([#5141](https://github.com/NodeJSmith/hassette/issues/5141)) ([9a66347](https://github.com/NodeJSmith/hassette/commit/9a663478d9b75896ce642305ea8d6a86d39670ae))
+
+
+### Documentation
+
+* correct when name-required errors are raised and what hassette.exceptions contains ([#5133](https://github.com/NodeJSmith/hassette/issues/5133)) ([2566a44](https://github.com/NodeJSmith/hassette/commit/2566a44b7e88ed579180fae68d176c082ead455b))
+
 ## [0.71.1](https://github.com/NodeJSmith/hassette/compare/v0.71.0...v0.71.1) (2026-12-26)
 
 A patch release. `make_app` tests can now check what an app writes to its own entities, and handlers and predicates get the right entity ID and domain when an event leaves them out. Two of the fixes can turn up mistakes in your code: a test that uses a method the real class doesn't have now fails, and a type checker rejects `state["domain"]`.
