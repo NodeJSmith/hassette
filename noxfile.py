@@ -274,10 +274,15 @@ def tests(session: "Session"):
         XDIST_WORKERS,
         "--dist",
         "loadscope",
+        # End the run when a worker dies: with xdist's default of replacing it, the run stalls until the
+        # CI job's limit and never prints which test the worker was running.
+        "--max-worker-restart",
+        "0",
         "--tb=line",
         # Fail a hung test instead of letting CI hang until the job is cancelled.
         # thread method dumps every thread's stack then os._exit()s — it catches
         # C-level/lock hangs that the signal method can't interrupt.
+        # tests/worker_timeout_report.py makes the dump visible from xdist workers.
         "--timeout",
         "60",
         "--timeout-method",
@@ -517,6 +522,9 @@ def tests_with_coverage(session: "Session"):
         XDIST_WORKERS,
         "--dist",
         "loadscope",
+        # See `tests` session.
+        "--max-worker-restart",
+        "0",
         "--tb=line",
         # See `tests` session: thread method dumps stacks then os._exit()s, catching
         # hangs the signal method can't. Safe under coverage — it does not inject

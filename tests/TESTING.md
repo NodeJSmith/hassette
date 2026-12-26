@@ -331,6 +331,14 @@ ended it), or run against the scripted HA server in `tests/support/fake_ha_ws.py
 
 ---
 
+## When a Test Hangs in CI
+
+In the `tests` and `tests_with_coverage` nox sessions, a test that runs past `--timeout` is killed along with its xdist worker. `tests/worker_timeout_report.py` first writes a `+++ Timeout: <test id>` block to the log: the stdout and stderr captured in the phase that hung, every thread's stack, then each asyncio task with the chain of awaits it is stuck in. If the main thread's stack ends in the event loop's `select`, the test is stuck on an `await`, so read the tasks.
+
+Both sessions pass `--max-worker-restart 0`, which ends the run when a worker dies. Without it, xdist replaces the worker and the run stalls until the job's limit. The other workers finish the tests already queued to them, and the rest are not run.
+
+The `e2e` and `system` sessions run without xdist and get pytest-timeout's own report. `dev` has no timeout.
+
 ## Coverage Measurement
 
 ### Why local `pytest --cov` reports lower numbers than CI
