@@ -17,9 +17,9 @@ from typing import Any
 
 from hassette_wire import ResourceStatus
 
-from hassette.core.failure_report import report_when_done
 from hassette.events import HassetteServiceEvent
 from hassette.exceptions import LifecycleReentryError, ResourceFailedError, RestartRefusedError
+from hassette.resources.failure_report import report_when_done
 from hassette.resources.mixins import LifecycleMixin
 from hassette.resources.shutdown_deadline import elapsed_since, format_bound, shutdown_hook_bound
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome, merge_outcomes

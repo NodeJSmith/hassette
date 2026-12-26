@@ -7,7 +7,6 @@ from fair_async_rlock import FairAsyncRLock
 from hassette_wire import LogLevel
 
 from hassette.core.api_resource import ApiResource
-from hassette.core.failure_report import report_when_done
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy_sync import (
     ActiveSynchronization,
@@ -22,6 +21,7 @@ from hassette.core.state_proxy_write_hints import StateProxyWriteHints
 from hassette.events import RawStateChangeEvent
 from hassette.exceptions import ResourceNotReadyError
 from hassette.resources.base import Resource
+from hassette.resources.failure_report import report_when_done
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.scheduler import Job, Scheduler
 from hassette.utils.hass_utils import extract_domain

@@ -24,6 +24,7 @@ from websockets.sync.client import connect
 
 from hassette import Hassette
 from hassette.api import Api
+from hassette.app.discovery import find_unconfigured_app_classes, suggested_app_key
 from hassette.bus import Bus
 from hassette.config.config import HassetteConfig
 from hassette.config.models import AppsConfig, LifecycleConfig, WebApiConfig
@@ -32,7 +33,6 @@ from hassette.scheduler import Scheduler
 from hassette.server import create_core
 from hassette.testing import wait_for
 from hassette.types.types import RawAppDict
-from hassette.utils.app_utils import find_unconfigured_app_classes, suggested_app_key
 
 logger = logging.getLogger(__name__)
 
@@ -342,7 +342,7 @@ def app_entries(app_dir: Path) -> dict[str, RawAppDict]:
 
     Reuses the unconfigured-app scan with nothing configured, so every class it finds gets an entry, named the
     way the scan's warning would suggest; the scan's own behavior is pinned in
-    ``tests/unit/utils/test_unconfigured_apps.py``.
+    ``tests/unit/app/test_unconfigured_apps.py``.
     """
     entries: dict[str, RawAppDict] = {}
     names: set[str] = set()

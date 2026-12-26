@@ -9,6 +9,7 @@ from typing import Annotated, Any
 
 from cyclopts import Parameter
 
+from hassette.app.discovery import missing_apps_dir_warning
 from hassette.cli.client_errors import emit_usage_error
 from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
 from hassette.config.config import HassetteConfig
@@ -17,7 +18,6 @@ from hassette.exceptions import AppPrecheckFailedError, ConfigError, FatalError
 from hassette.logging_setup import enable_basic_logging
 from hassette.server import EX_CONFIG, exit_code_for
 from hassette.server import run as run_server
-from hassette.utils.app_utils import missing_apps_dir_warning
 
 LOGGER = getLogger("hassette.cli")
 

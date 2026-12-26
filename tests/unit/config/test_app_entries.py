@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Any
 
-from hassette.utils.app_utils import clean_app
+from hassette.config.app_entries import clean_app
 
 
 def raw_entry(**fields: Any) -> Any:
@@ -42,8 +42,8 @@ def test_entry_app_dir_wins_over_the_default(tmp_path: Path) -> None:
 
 
 def test_single_config_is_wrapped_in_a_list(tmp_path: Path) -> None:
-    assert clean_app("my_app", raw_entry(config={"a": 1}), tmp_path)["config"] == [{"a": 1}]
-    assert clean_app("my_app", raw_entry(config=[{"a": 1}, {"a": 2}]), tmp_path)["config"] == [{"a": 1}, {"a": 2}]
+    assert clean_app("my_app", raw_entry(config={"a": 1}), tmp_path).get("config") == [{"a": 1}]
+    assert clean_app("my_app", raw_entry(config=[{"a": 1}, {"a": 2}]), tmp_path).get("config") == [{"a": 1}, {"a": 2}]
 
 
 def test_empty_display_name_is_dropped_but_empty_description_is_kept(tmp_path: Path) -> None:

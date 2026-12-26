@@ -16,9 +16,9 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock, seal
 
 from hassette.clock import Clock
-from hassette.core.failure_report import deliver_failure
 from hassette.core.pipeline_counters import PipelineCounters
 from hassette.logging_ import LogIdentity
+from hassette.resources.failure_report import deliver_failure
 from hassette.testing.config import TEST_WS_URL, make_test_config
 
 

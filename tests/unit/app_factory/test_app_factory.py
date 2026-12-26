@@ -565,7 +565,7 @@ class TestAppFactoryLoadClass:
 class TestAppFactoryGetLoadError:
     @patch("hassette.core.app_factory.cached_load_error")
     def test_get_load_error_returns_cached_exception(self, mock_get_error, factory: AppFactory, mock_manifest):
-        """Returns cached exception from app_utils."""
+        """Returns cached exception from the loader."""
         cached_error = ValueError("Cached error")
         mock_get_error.return_value = cached_error
 

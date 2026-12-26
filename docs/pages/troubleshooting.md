@@ -27,7 +27,7 @@ The app precheck runs before the WebSocket connection opens. It imports each app
 **Syntax error or bad import.** Look for this pattern in the log:
 
 ```
-ERROR hassette.utils.app_utils — Failed to load app 'MyApp': SyntaxError: invalid syntax (at /config/apps/my_app.py:12)
+ERROR hassette.app.precheck — Failed to load app 'MyApp': SyntaxError: invalid syntax (at /config/apps/my_app.py:12)
 ```
 
 Fix the syntax error or install the missing dependency.
@@ -43,7 +43,7 @@ Check for typos in `class_name` in `hassette.toml` and confirm the class is defi
 **Wrong base-class order.** A base class that defines its own `__init__` is listed before `App`, so its `__init__` would run instead of `App.__init__`:
 
 ```
-ERROR hassette.utils.app_utils — Failed to load app 'MyApp' due to bad configuration: MyApp inherits from MyMixin before App. ...
+ERROR hassette.app.precheck — Failed to load app 'MyApp' due to bad configuration: MyApp inherits from MyMixin before App. ...
 ```
 
 Move `App` ahead of that base class in the class definition.

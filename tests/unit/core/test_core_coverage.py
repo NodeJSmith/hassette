@@ -176,7 +176,7 @@ class TestStartupTasksAppWarnings:
         """run_startup_tasks() logs each startup warning at WARNING.
 
         The log line is the warning's only delivery surface, so the logger is the boundary under test;
-        the warning text itself is pinned in tests/unit/utils/test_unconfigured_apps.py.
+        the warning text itself is pinned in tests/unit/app/test_unconfigured_apps.py.
         """
         monkeypatch.setattr(startup_tasks_module, "run_apps_pre_check", Mock())
         write_app(tmp_path, "lights.py", "from hassette import App\n\nclass LightsApp(App): ...\n")

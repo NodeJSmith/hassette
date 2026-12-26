@@ -270,10 +270,10 @@ def layer_of(path: Path) -> str:
 def package_of(path: Path) -> str:
     """Return the dotted package a file's relative imports resolve against.
 
-    ``src/hassette/app/utils.py`` and ``src/hassette/app/__init__.py`` both anchor
+    ``src/hassette/app/loader.py`` and ``src/hassette/app/__init__.py`` both anchor
     at ``hassette.app`` — the package is every path part except the file stem.
     """
-    rel = path.relative_to(SRC.parent).with_suffix("")  # e.g. hassette/app/utils
+    rel = path.relative_to(SRC.parent).with_suffix("")  # e.g. hassette/app/loader
     return ".".join(rel.parts[:-1])
 
 

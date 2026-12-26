@@ -11,9 +11,9 @@ from unittest.mock import patch
 
 import pytest
 
+from hassette.app import loader, module_setup
+from hassette.app.loader import cached_class, cached_load_error, load_app_class
 from hassette.testing import make_test_config
-from hassette.utils import app_utils
-from hassette.utils.app_utils import cached_class, cached_load_error, load_app_class
 from tests.support.app_staging_helpers import clear_app_modules, new_unique_app_dir
 from tests.support.helpers import write_app
 
@@ -132,7 +132,7 @@ def test_module_imported_by_another_app_module_is_not_run_again(sandbox: AppSand
     assert sandbox.runs() == 1
     assert sandbox.load(main_path, "MainApp") is helper_class
     # The loader adopted a module it didn't import, so it has no hash and a forced load re-imports it.
-    assert app_utils.APP_MODULES[helper_path].content_hash is None
+    assert loader.APP_MODULES[helper_path].content_hash is None
     sandbox.load(helper_path, "FirstApp", force_reload=True)
     assert sandbox.runs() == 2
 
@@ -147,7 +147,7 @@ def test_module_level_failure_is_raised_for_every_class_without_importing_again(
 
     assert second.value is first.value
     assert sandbox.runs() == 1
-    assert app_utils.APP_MODULES[module_path].name not in sys.modules
+    assert loader.APP_MODULES[module_path].name not in sys.modules
 
 
 def test_forced_load_of_an_unchanged_file_reuses_the_module(
@@ -156,7 +156,7 @@ def test_forced_load_of_an_unchanged_file_reuses_the_module(
     module_path = sandbox.write("two.py", TWO_APPS_SOURCE, value=1)
     original = sandbox.load(module_path, "FirstApp")
 
-    with caplog.at_level(logging.INFO, logger=app_utils.LOGGER.name):
+    with caplog.at_level(logging.INFO, logger=loader.LOGGER.name):
         reloaded = sandbox.load(module_path, "FirstApp", force_reload=True)
 
     assert reloaded is original
@@ -173,7 +173,7 @@ def test_forced_load_of_a_changed_file_runs_it_once_for_sibling_classes(
     sandbox.load(module_path, "SecondApp")
     sandbox.write("two.py", TWO_APPS_SOURCE, value=22)
 
-    with caplog.at_level(logging.INFO, logger=app_utils.LOGGER.name):
+    with caplog.at_level(logging.INFO, logger=loader.LOGGER.name):
         new_first = sandbox.load(module_path, "FirstApp", force_reload=True)
         new_second = sandbox.load(module_path, "SecondApp", force_reload=True)
 
@@ -190,14 +190,14 @@ def test_a_save_racing_a_forced_import_is_picked_up_by_the_next_reload(sandbox: 
     module_path = sandbox.write("racy.py", TWO_APPS_SOURCE, value=1)
     sandbox.load(module_path, "FirstApp")
     sandbox.write("racy.py", TWO_APPS_SOURCE, value=5)
-    real_hash = app_utils.file_content_hash
+    real_hash = loader.file_content_hash
 
     def hash_then_save(path: Path) -> str:
         digest = real_hash(path)
         sandbox.write("racy.py", TWO_APPS_SOURCE, value=66)  # the save lands between the hash read and the import
         return digest
 
-    with patch.object(app_utils, "file_content_hash", side_effect=hash_then_save):
+    with patch.object(loader, "file_content_hash", side_effect=hash_then_save):
         sandbox.load(module_path, "FirstApp", force_reload=True)
     assert sandbox.runs() == 2
 
@@ -250,7 +250,7 @@ def test_unremovable_bytecode_logs_a_warning_and_still_imports(
 
     with (
         patch.object(Path, "unlink", side_effect=PermissionError("read-only")),
-        caplog.at_level(logging.WARNING, logger=app_utils.LOGGER.name),
+        caplog.at_level(logging.WARNING, logger=module_setup.LOGGER.name),
     ):
         app_class = sandbox.load(module_path, "FirstApp", force_reload=True)
 
@@ -276,7 +276,7 @@ def test_forced_load_that_cannot_read_the_file_drops_the_old_module(sandbox: App
     original = sandbox.load(module_path, "FirstApp")
 
     with (
-        patch.object(app_utils, "file_content_hash", side_effect=PermissionError("denied")),
+        patch.object(loader, "file_content_hash", side_effect=PermissionError("denied")),
         pytest.raises(PermissionError),
     ):
         sandbox.load(module_path, "FirstApp", force_reload=True)
@@ -311,7 +311,7 @@ def test_clear_app_module_removes_the_module_and_its_record_together(sandbox: Ap
     module_path = sandbox.write("two.py", TWO_APPS_SOURCE, value=1)
     app_class = sandbox.load(module_path, "FirstApp")
 
-    app_utils.clear_app_module(module_path, app_class.__module__)
+    loader.clear_app_module(module_path, app_class.__module__)
 
     assert app_class.__module__ not in sys.modules
-    assert module_path not in app_utils.APP_MODULES
+    assert module_path not in loader.APP_MODULES

@@ -10,9 +10,9 @@ from pydantic import AliasChoices, AliasPath
 from pydantic.fields import FieldInfo
 
 from hassette.app.app_config import AppConfig
+from hassette.app.loader import cached_load_error, load_app_class_from_manifest
 from hassette.core.app_lifecycle_common import ALREADY_RUNNING_REASON, CLASS_LOAD_FAILED_PREFIX, failure_reason
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
-from hassette.utils.app_utils import cached_load_error, load_app_class_from_manifest
 from hassette.utils.exception_utils import get_short_traceback
 
 SUGGESTION_CUTOFF = 0.5

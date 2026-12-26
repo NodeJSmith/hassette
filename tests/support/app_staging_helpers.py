@@ -15,8 +15,8 @@ from pathlib import Path
 from pydantic import SecretStr
 
 from hassette import HassetteConfig
+from hassette.app import loader
 from hassette.testing.config import TEST_TOKEN
-from hassette.utils import app_utils
 
 APP_KEY = "env_reader"
 ENV_IMPORT_KEY = "HASSETTE_TEST_APP_IMPORT"
@@ -54,10 +54,10 @@ def clear_app_import_caches(pkg_name: str, module_name: str) -> None:
 
 
 def clear_app_modules(under: Path | None = None) -> None:
-    """Drop every app module app_utils loaded (only those under ``under``, if given), with its cached results."""
-    for module_path, record in list(app_utils.APP_MODULES.items()):
+    """Drop every app module the loader imported (only those under ``under``, if given), with its cached results."""
+    for module_path, record in list(loader.APP_MODULES.items()):
         if under is None or module_path.is_relative_to(under):
-            app_utils.clear_app_module(module_path, record.name)
+            loader.clear_app_module(module_path, record.name)
 
 
 def write_env_reader_app(app_dir: Path) -> None:
