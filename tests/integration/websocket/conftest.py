@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 
 if TYPE_CHECKING:
     from hassette.testing import HassetteHarness

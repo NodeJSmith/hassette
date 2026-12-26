@@ -1,4 +1,4 @@
-"""Message send, receive, and inbound dispatch for :class:`~hassette.core.websocket_service.WebsocketService`.
+"""Message send, receive, and inbound dispatch for :class:`~hassette.core.websocket.service.WebsocketService`.
 
 The mixin owns no connection state: it reads the socket, send gate, and pending-responses
 table its host provides, and never transitions ``ConnectionState``.
@@ -19,9 +19,9 @@ from tenacity import before_sleep_log, retry, retry_if_exception, stop_after_att
 
 from hassette.core.ha_core_config import CORE_CONFIG_UPDATED_EVENT_TYPE
 from hassette.core.retry_policy import MAX_RETRY_ATTEMPTS, SINGLE_ATTEMPT
-from hassette.core.websocket_inbound import log_dispatch_failure, parse_text_frame
-from hassette.core.websocket_reconnect import CLOSE_MSG_TYPE_MESSAGES, HA_STARTED_EVENT_TYPE
-from hassette.core.websocket_responses import PendingResponses, ResolveCallback, command_label
+from hassette.core.websocket.inbound import log_dispatch_failure, parse_text_frame
+from hassette.core.websocket.reconnect import CLOSE_MSG_TYPE_MESSAGES, HA_STARTED_EVENT_TYPE
+from hassette.core.websocket.responses import PendingResponses, ResolveCallback, command_label
 from hassette.events import RawStateChangeEvent, create_event_from_hass
 from hassette.events.metadata import stamp_websocket_generation
 from hassette.exceptions import (

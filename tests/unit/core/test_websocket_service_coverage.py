@@ -19,8 +19,8 @@ import pytest
 from aiohttp import WSMessageTypeError, WSMsgType
 from aiohttp.client_exceptions import ClientConnectorError
 
-import hassette.core.websocket_io as websocket_io_module
-from hassette.core.websocket_service import WebsocketService
+import hassette.core.websocket.io as websocket_io_module
+from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import CommandNotSentError, CommandRejectedError, ResponseTimeoutError, WebsocketClosedError
 from hassette.testing import EventCapture
 from hassette.testing._ws_mocks import build_fake_ws, mark_websocket_service_connected
@@ -141,7 +141,7 @@ class TestSendAndWaitRetryOnTimeout:
         monkeypatch.setattr(websocket_io_module, "RESPONSE_TIMEOUT_SECONDS", 0)
         websocket_service.send_json = AsyncMock()
 
-        with patch("hassette.core.websocket_io.MAX_RETRY_ATTEMPTS", 2), pytest.raises(ResponseTimeoutError):
+        with patch("hassette.core.websocket.io.MAX_RETRY_ATTEMPTS", 2), pytest.raises(ResponseTimeoutError):
             await websocket_service.send_and_wait(type="get_states")
 
         assert websocket_service.send_json.await_count == 2

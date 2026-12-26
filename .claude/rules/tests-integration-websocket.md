@@ -16,7 +16,7 @@ Each of these lives at module scope in its own file, not in `conftest.py` — a 
 
 - `test_reconnect_loop.py`:
   - `fast_reconnect` fixture — shrinks the reconnect pacing constants in
-    `hassette.core.websocket_reconnect` (and the RUNNING-gate recheck interval in
+    `hassette.core.websocket.reconnect` (and the RUNNING-gate recheck interval in
     `websocket_service`) so loop tests run in milliseconds. `SLOW_TEST_DELAY_SECONDS` stays
     distinct from the shrunk Fast cap so a recorded plan's delay tells Slow from Fast.
   - `serving(websocket_service, fake_ha)` — async context manager that points the service at a

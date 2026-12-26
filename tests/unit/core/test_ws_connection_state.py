@@ -10,10 +10,10 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-import hassette.core.websocket_reconnect as reconnect_module
-import hassette.core.websocket_service as service_module
+import hassette.core.websocket.reconnect as reconnect_module
+import hassette.core.websocket.service as service_module
 from hassette.core.database.telemetry.lifecycle_rows import ConnectionDetails
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import WebsocketClosedError
 from hassette.testing._ws_mocks import mark_websocket_service_connected
 from hassette.testing.config import TEST_WS_URL

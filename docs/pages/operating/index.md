@@ -6,7 +6,7 @@ The defaults cover typical deployments — nothing here is required reading befo
 
 ## WebSocket Reconnection
 
-Hassette talks to Home Assistant over a WebSocket — a persistent connection that lets HA push events instantly instead of being polled. That connection drops whenever HA restarts, the Supervisor restarts, or the network blips. Hassette never exits because Home Assistant is unreachable. [`WebsocketService`][hassette.core.websocket_service.WebsocketService], the framework component that owns the HA connection, retries in place until HA answers again. Apps never call it directly.
+Hassette talks to Home Assistant over a WebSocket — a persistent connection that lets HA push events instantly instead of being polled. That connection drops whenever HA restarts, the Supervisor restarts, or the network blips. Hassette never exits because Home Assistant is unreachable. [`WebsocketService`][hassette.core.websocket.service.WebsocketService], the framework component that owns the HA connection, retries in place until HA answers again. Apps never call it directly.
 
 ### Starting while Home Assistant is down
 

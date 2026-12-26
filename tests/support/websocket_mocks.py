@@ -9,7 +9,7 @@ from hassette.testing._ws_mocks import make_task_bucket_spawn_stub
 if TYPE_CHECKING:
     import asyncio
 
-    from hassette.core.websocket_service import WebsocketService
+    from hassette.core.websocket.service import WebsocketService
 
 
 def stub_connect_sequence(websocket_service: "WebsocketService") -> list[Coroutine]:

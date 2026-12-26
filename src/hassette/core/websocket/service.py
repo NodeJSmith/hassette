@@ -20,8 +20,8 @@ from pydantic import ValidationError
 from hassette.core.database.telemetry.lifecycle_rows import ConnectionDetails, record_connection_change
 from hassette.core.ha_core_config import HaCoreConfig
 from hassette.core.observer_list import ObserverList
-from hassette.core.websocket_io import WebsocketMessageIOMixin
-from hassette.core.websocket_reconnect import (
+from hassette.core.websocket.io import WebsocketMessageIOMixin
+from hassette.core.websocket.reconnect import (
     AUTH_REJECTED_REASON,
     CONNECTED_REASON,
     CORE_NOT_RUNNING_REASON,
@@ -40,7 +40,7 @@ from hassette.core.websocket_reconnect import (
     race_recv_task,
     raise_recv_task_end,
 )
-from hassette.core.websocket_responses import PendingResponses
+from hassette.core.websocket.responses import PendingResponses
 from hassette.events import HassetteSimpleEvent, create_event_from_hass
 from hassette.exceptions import InvalidAuthError, WebsocketClosedError
 from hassette.resources.lifecycle import mark_ready, set_ready_reason

@@ -1,4 +1,4 @@
-"""Unit tests for hassette.core.websocket_reconnect: failure classification, pacing, and outage logging.
+"""Unit tests for hassette.core.websocket.reconnect: failure classification, pacing, and outage logging.
 
 The values pinned here are the ratified ones in design/specs/131-ha-restart-reconnect (D2, D3,
 D8, D9, D11, D13). The loop that consumes them is exercised end to end in
@@ -15,7 +15,7 @@ from aiohttp.client_reqrep import ConnectionKey
 from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
-from hassette.core.websocket_reconnect import (
+from hassette.core.websocket.reconnect import (
     AUTH_RETRIES,
     AUTH_RETRY_SECONDS,
     FAST_BACKOFF_CAP_SECONDS,

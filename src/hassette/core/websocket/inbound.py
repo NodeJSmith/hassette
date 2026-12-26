@@ -11,7 +11,7 @@ import logging
 import traceback
 from typing import Any
 
-from hassette.core.websocket_responses import command_label
+from hassette.core.websocket.responses import command_label
 from hassette.events.hass.hass import MissingPayloadFieldsError
 
 

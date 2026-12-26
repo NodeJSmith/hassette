@@ -1,4 +1,4 @@
-"""Reconnect policy for :class:`~hassette.core.websocket_service.WebsocketService`.
+"""Reconnect policy for :class:`~hassette.core.websocket.service.WebsocketService`.
 
 ``WebsocketService.serve()`` owns the only retry loop for the Home Assistant connection. This
 module holds the parts of that loop that need no service state: how a failure is classified

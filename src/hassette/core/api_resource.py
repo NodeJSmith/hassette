@@ -34,7 +34,7 @@ _SSL_SHUTDOWN_DELAY = 0.25
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
-    from hassette.core.websocket_service import WebsocketService
+    from hassette.core.websocket.service import WebsocketService
 
 
 NOT_RETRYABLE = (

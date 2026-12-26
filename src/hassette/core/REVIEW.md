@@ -63,14 +63,14 @@ the next, or an empty tier that silently consumes the deletion budget, has been 
 repeated Codex finding.
 
 ## Recv-Task Detach Before Cancel
-`_handle_recv_task_done` in `src/hassette/core/websocket_service.py` treats any
+`_handle_recv_task_done` in `src/hassette/core/websocket/service.py` treats any
 end of the still-attached `_recv_task`, cancellation included, as a lost
 connection. Does every site that cancels the recv task on purpose (cleanup,
 shutdown) set `_recv_task` to `None` first? A site that cancels while the task is
 still attached turns a deliberate teardown into a spurious DISCONNECTED transition.
 
 ## Connection State Has One Writer
-`WebsocketService.set_connection_state` in `src/hassette/core/websocket_service.py` is the only
+`WebsocketService.set_connection_state` in `src/hassette/core/websocket/service.py` is the only
 writer of `_connection_state` under `src/` after `__init__`; it latches ever-connected, clears the
 connected event and generation, checks the edge against `WS_VALID_TRANSITIONS`, and records the
 transition as a `lifecycle_events` row. Does new code (including `src/hassette/testing/`) assign

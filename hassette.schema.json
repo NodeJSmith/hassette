@@ -1027,7 +1027,7 @@
       }
     },
     "WebSocketConfig": {
-      "description": "WebSocket connection and timeout settings.\n\nReconnect pacing is fixed, not configurable: see ``hassette.core.websocket_reconnect``. The\nauthentication, response, total and cleanup timeouts are module constants in\n``hassette.core.websocket_service`` and ``hassette.core.websocket_io``.",
+      "description": "WebSocket connection and timeout settings.\n\nReconnect pacing is fixed, not configurable: see ``hassette.core.websocket.reconnect``. The\nauthentication, response, total and cleanup timeouts are module constants in\n``hassette.core.websocket.service`` and ``hassette.core.websocket.io``.",
       "properties": {
         "connection_timeout_seconds": {
           "default": 5,

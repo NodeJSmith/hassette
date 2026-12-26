@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
-from hassette.core.websocket_reconnect import fast_backoff_delay
+from hassette.core.websocket.reconnect import fast_backoff_delay
 
 if TYPE_CHECKING:
     from hassette.core.state_proxy import StateProxy

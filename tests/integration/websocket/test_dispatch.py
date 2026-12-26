@@ -12,9 +12,9 @@ import pytest
 from aiohttp import ClientWebSocketResponse
 from aiohttp.client_exceptions import ClientConnectionResetError
 
-import hassette.core.websocket_io as websocket_io_module
+import hassette.core.websocket.io as websocket_io_module
 from hassette.api.api import Api
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.events import RawStateChangeEvent
 from hassette.exceptions import CommandNotSentError, CommandRejectedError, ResponseTimeoutError
 from hassette.testing._ws_mocks import build_fake_ws, mark_websocket_service_connected

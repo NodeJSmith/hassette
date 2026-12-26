@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from hassette.core.ha_core_config import HaCoreConfig
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import ResponseTimeoutError
 from hassette.testing._ws_mocks import make_task_bucket_spawn_stub
 from hassette.types.enums import ConnectionState
