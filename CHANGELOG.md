@@ -7,26 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.71.1](https://github.com/NodeJSmith/hassette/compare/v0.71.0...v0.71.1) (2026-12-26)
 
+A patch release. `make_app` tests can now check what an app writes to its own entities, and handlers and predicates get the right entity ID and domain when an event leaves them out. Two of the fixes can turn up mistakes in your code: a test that uses a method the real class doesn't have now fails, and a type checker rejects `state["domain"]`.
+
+### For App Authors: You Can Now Delete
+
+- **Fake sensor or switch handles in `make_app` tests**, such as a `side_effect` on `app.integration.add_sensor` that returns a mock with an async `set`. The default mocks can be awaited. (#5121)
+- **Comparisons with the string `"<MISSING_VALUE>"` in handlers that take `D.MaybeEntityId` or `D.MaybeDomain`.** Use `if entity_id:`. (#5115)
 
 ### Bug Fixes
 
-* **deps:** update dependency cyclopts to &gt;=5.9,&lt;5.10 ([#5132](https://github.com/NodeJSmith/hassette/issues/5132)) ([f53ded9](https://github.com/NodeJSmith/hassette/commit/f53ded944b684bff92cfd3508d32f706c7bfc554))
-* pass MISSING_VALUE to handlers using D.MaybeEntityId and D.MaybeDomain ([#5115](https://github.com/NodeJSmith/hassette/issues/5115)) ([e84fb7b](https://github.com/NodeJSmith/hassette/commit/e84fb7bdd966f10c964d416fbcaff5df9bb60ea4))
-* remove the domain key Home Assistant never sends from HassStateDict ([#5110](https://github.com/NodeJSmith/hassette/issues/5110)) ([808c345](https://github.com/NodeJSmith/hassette/commit/808c345ed3e4b03cbd1947db21ff18ec455b6792))
-* return awaitable, correctly shaped handles from make_app mocks ([#5121](https://github.com/NodeJSmith/hassette/issues/5121)) ([ee7051e](https://github.com/NodeJSmith/hassette/commit/ee7051ee0cddd14d2343e934840c17a6039e3b08))
-* return the entity's domain for logbook events that have no domain field ([#5125](https://github.com/NodeJSmith/hassette/issues/5125)) ([d127061](https://github.com/NodeJSmith/hassette/commit/d127061b8246d18231fcb47991014b3394ed226d))
-* suggest a hook that exists when a final lifecycle method is overridden ([#5128](https://github.com/NodeJSmith/hassette/issues/5128)) ([84e5c88](https://github.com/NodeJSmith/hassette/commit/84e5c880842ad01f11ed8eff90980a5fa28e00e9))
-
-
-### Refactoring
-
-* **telemetry:** move param builders, execution insert and app summaries to their own modules ([#5109](https://github.com/NodeJSmith/hassette/issues/5109)) ([05fbd74](https://github.com/NodeJSmith/hassette/commit/05fbd746d686eb2063ccf5e977ed0e101e607ccb))
-
+- `make_app`: the mocks returned when an app declares an entity, schedules a job or subscribes to events now behave like the real `IntegrationSensor`, `Job`, `Subscription` and so on. Before, `await handle.set(...)` raised `TypeError`, and misspelled names passed unnoticed. See [Check What the App Wrote to Its Entities](https://hassette.readthedocs.io/en/stable/pages/testing/make-app/#check-what-the-app-wrote-to-its-entities). (#5121)
+  - A test that uses a name the real class doesn't have now fails. For example, `job.cancel()` must be `job.remove()`.
+  - Each call returns its own mock, so writes to two sensors are recorded separately. The method's `return_value` is the one the first call returned.
+- Handlers that take `D.MaybeEntityId` or `D.MaybeDomain` receive `MISSING_VALUE` when the event has no entity ID or domain. They used to receive the string `"<MISSING_VALUE>"`, so `if entity_id:` was always true. (#5115)
+- `P.DomainMatches("light")` matches a logbook entry for a light even when the entry has no domain of its own. `A.get_domain` and `A.get_entity_id` return `MISSING_VALUE` instead of `None` when they find nothing, so replace any `is None` check on their result. (#5125)
+- Type checkers reject `state["domain"]` on a `HassStateDict`. Home Assistant never sends that key, so reading it raised `KeyError`. Use `event.payload.domain` in a state change handler, or take the part of `entity_id` before the dot. (#5110)
+- The error for overriding a final lifecycle method suggests a hook you can override: `on_shutdown` for `cleanup`, and the `_sync` hooks on `AppSync`. (#5128)
 
 ### Documentation
 
-* **events:** correct app state, origin and app_key payload docstrings ([#5123](https://github.com/NodeJSmith/hassette/issues/5123)) ([d77abd0](https://github.com/NodeJSmith/hassette/commit/d77abd0c618d41831d8087c9742d83d9b7895979))
-* **web-ui:** explain how to recover a failed app after fixing its code ([#5119](https://github.com/NodeJSmith/hassette/issues/5119)) ([99eccec](https://github.com/NodeJSmith/hassette/commit/99eccec012d27e957c6479be37cbb40767099b3a))
+- [Manage Apps](https://hassette.readthedocs.io/en/stable/pages/web-ui/manage-apps/) explains how to recover a failed app after fixing its code: run `hassette app reload <key>`, because **Start** doesn't pick up code edits. (#5119)
 
 ## [0.71.0](https://github.com/NodeJSmith/hassette/compare/v0.70.0...v0.71.0) (2026-12-25)
 
