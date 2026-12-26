@@ -1,9 +1,10 @@
-"""Named-parameter builders for telemetry rows."""
+"""Named-parameter builders for telemetry rows, and the INSERT and upsert SQL derived from their keys."""
 
+from collections.abc import Collection, Iterable
 from typing import TYPE_CHECKING, Any
 
 import meteorjson
-from hassette_wire import ExecutionStatus, SourceTier
+from hassette_wire import ExecutionStatus, ScheduleStatus, SourceTier
 
 from hassette.config.classes import AppManifest
 from hassette.core.execution_record import ExecutionRecord
@@ -15,6 +16,41 @@ from hassette.utils.stack_frames import encode_frames
 if TYPE_CHECKING:
     from hassette.core.api_write_recorder import ApiWriteRow
     from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange
+
+
+def quoted_column_list(columns: Iterable[str]) -> str:
+    """Return ``columns`` as a comma-separated list, each quoted so a reserved word such as ``group`` is valid."""
+    return ", ".join(f'"{column}"' for column in columns)
+
+
+def build_insert_sql(table: str, columns: Collection[str]) -> str:
+    """Build an INSERT that binds each column to the named parameter of the same name.
+
+    Pass a param builder's dict as ``columns`` so the statement and its parameters can't disagree: sqlite3 ignores
+    a parameter the statement doesn't name, so a column missing from a hand-written list would never be stored.
+    """
+    placeholders = ", ".join(f":{column}" for column in columns)
+    return f"INSERT INTO {table} ({quoted_column_list(columns)}) VALUES ({placeholders})"
+
+
+def build_upsert_sql(table: str, columns: Collection[str], conflict: Collection[str]) -> str:
+    """Build the upsert for a registration table (``listeners`` or ``scheduled_jobs``).
+
+    The statement also binds ``:id``, which the caller adds to the param builder's dict. On conflict the stored row
+    keeps its id and natural key, every other column is overwritten, and ``retired_at`` and ``removed_at`` are
+    cleared because the registration is live again.
+
+    Args:
+        table: The table to write.
+        columns: The param builder's keys, without ``id``.
+        conflict: The natural-key columns, matching the table's unique index.
+    """
+    updates = ", ".join(f'"{column}" = excluded."{column}"' for column in columns if column not in conflict)
+    return (
+        f"{build_insert_sql(table, ('id', *columns))} "
+        f"ON CONFLICT({quoted_column_list(conflict)}) "
+        f"DO UPDATE SET {updates}, retired_at = NULL, removed_at = NULL"
+    )
 
 
 def execution_insert_params(record: ExecutionRecord) -> dict[str, Any]:
@@ -64,17 +100,13 @@ def execution_insert_params(record: ExecutionRecord) -> dict[str, Any]:
 # Every execution row inserts the same columns, so derive the INSERT statement once from a
 # representative record's parameter keys. The batch and FK-fallback paths share this constant,
 # which makes it impossible for them to build mismatched column lists.
-_EXECUTION_INSERT_COLUMNS = tuple(
+EXECUTION_INSERT_SQL = build_insert_sql(
+    "executions",
     execution_insert_params(
         ExecutionRecord(
             kind="handler", session_id=None, execution_start_ts=0.0, duration_ms=0.0, status=ExecutionStatus.SUCCESS
         )
-    )
-)
-
-EXECUTION_INSERT_SQL = (
-    f"INSERT INTO executions ({', '.join(_EXECUTION_INSERT_COLUMNS)}) "
-    f"VALUES ({', '.join(f':{c}' for c in _EXECUTION_INSERT_COLUMNS)})"
+    ),
 )
 
 
@@ -131,6 +163,29 @@ def listener_insert_params(registration: ListenerRegistration) -> dict[str, Any]
     }
 
 
+# Derived from a representative registration's keys, as EXECUTION_INSERT_SQL is.
+LISTENER_UPSERT_SQL = build_upsert_sql(
+    "listeners",
+    listener_insert_params(
+        ListenerRegistration(
+            app_key=FRAMEWORK_APP_KEY,
+            instance_name=None,
+            handler_method="",
+            topic="",
+            debounce=None,
+            throttle=None,
+            once=False,
+            predicate_description=None,
+            human_description=None,
+            source_location="",
+            registration_source=None,
+            source_tier="framework",
+        )
+    ),
+    conflict=("app_key", "instance_name", "name", "topic"),
+)
+
+
 def job_insert_params(registration: ScheduledJobRegistration) -> dict[str, Any]:
     """Build the named-parameter dict for a scheduled_jobs INSERT.
 
@@ -166,6 +221,30 @@ def job_insert_params(registration: ScheduledJobRegistration) -> dict[str, Any]:
         "fire_at": registration.fire_at,
         "jitter": registration.jitter,
     }
+
+
+# Derived from a representative registration's keys, as EXECUTION_INSERT_SQL is.
+JOB_UPSERT_SQL = build_upsert_sql(
+    "scheduled_jobs",
+    job_insert_params(
+        ScheduledJobRegistration(
+            app_key=FRAMEWORK_APP_KEY,
+            instance_name=None,
+            job_name="",
+            handler_method="",
+            trigger_type="",
+            trigger_label="",
+            trigger_detail=None,
+            args_json="",
+            kwargs_json="",
+            source_location="",
+            registration_source=None,
+            schedule_status=ScheduleStatus.SCHEDULED,
+            source_tier="framework",
+        )
+    ),
+    conflict=("app_key", "instance_name", "job_name"),
+)
 
 
 def manifest_insert_params(manifest: AppManifest) -> dict[str, Any]:
@@ -224,7 +303,7 @@ def blocking_event_insert_params(event: BlockingEvent) -> dict[str, Any]:
 def api_write_insert_params(row: "ApiWriteRow") -> dict[str, Any]:
     """Build the named-parameter dict for an api_writes INSERT.
 
-    ``outcome`` is left out because the INSERT always stores ``'pending'``.
+    ``outcome`` is always ``"pending"``: the row is written at send, before the write has one.
 
     Args:
         row: The write being sent.
@@ -242,6 +321,7 @@ def api_write_insert_params(row: "ApiWriteRow") -> dict[str, Any]:
         "operation": row.operation,
         "target": None if row.target is None else meteorjson.dumps(row.target).decode(),
         "data": row.data,
+        "outcome": "pending",
         "sent_ts": row.sent_ts,
     }
 

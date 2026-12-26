@@ -1,6 +1,5 @@
 """Unit tests for TelemetryRepository — error handling, FK fallback, rollback, and structural checks."""
 
-import inspect
 import sqlite3
 import time
 from collections.abc import Awaitable, Callable
@@ -11,7 +10,7 @@ import aiosqlite
 import pytest
 from hassette_wire import ExecutionStatus
 
-import hassette.core.database.telemetry.repository as telemetry_repository_module
+from hassette.core.database.telemetry.insert_params import LISTENER_UPSERT_SQL
 from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.pipeline_counters import PipelineCounter
@@ -371,7 +370,7 @@ async def test_on_conflict_target_matches_index(telemetry_db: aiosqlite.Connecti
 
     Queries sqlite_master for idx_listeners_natural and asserts:
     (a) its column list is exactly (app_key, instance_name, name, topic)
-    (b) the repository's ON CONFLICT target is verbatim (app_key, instance_name, name, topic)
+    (b) the upsert's ON CONFLICT target is exactly (app_key, instance_name, name, topic)
     """
     # (a) Verify the index SQL from sqlite_master
     cursor = await telemetry_db.execute(
@@ -390,14 +389,10 @@ async def test_on_conflict_target_matches_index(telemetry_db: aiosqlite.Connecti
     assert "WHERE" not in index_sql, "idx_listeners_natural must not be a partial index"
     assert "handler_method" not in index_sql, "idx_listeners_natural must not include handler_method"
 
-    # (b) Verify the repository ON CONFLICT target matches the index verbatim
-    source = inspect.getsource(telemetry_repository_module.TelemetryRepository.register_listener)
-    # The ON CONFLICT clause must contain exactly (app_key, instance_name, name, topic)
-    assert "ON CONFLICT(app_key, instance_name, name, topic)" in source, (
-        "register_listener() ON CONFLICT target must be (app_key, instance_name, name, topic) "
+    # (b) Verify the upsert's ON CONFLICT target names the same columns as the index
+    assert 'ON CONFLICT("app_key", "instance_name", "name", "topic")' in LISTENER_UPSERT_SQL, (
+        "LISTENER_UPSERT_SQL ON CONFLICT target must be (app_key, instance_name, name, topic) "
         "to match idx_listeners_natural"
     )
     # Must NOT contain the old partial/expression form
-    assert "COALESCE" not in source or "ON CONFLICT" not in source.split("COALESCE")[0], (
-        "register_listener() ON CONFLICT must not use COALESCE"
-    )
+    assert "COALESCE" not in LISTENER_UPSERT_SQL, "LISTENER_UPSERT_SQL must not use COALESCE"

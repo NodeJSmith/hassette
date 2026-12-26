@@ -16,8 +16,11 @@ from hassette.core.database.telemetry.execution_queries import TRIGGER_COLUMNS
 from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
 from hassette.core.database.telemetry.insert_params import (
     EXECUTION_INSERT_SQL,
+    JOB_UPSERT_SQL,
+    LISTENER_UPSERT_SQL,
     api_write_insert_params,
     blocking_event_insert_params,
+    build_insert_sql,
     execution_insert_params,
     job_insert_params,
     lifecycle_event_insert_params,
@@ -117,42 +120,7 @@ class TelemetryRepository:
         """
         db = self._db_service.db
 
-        await db.execute(
-            """
-            INSERT INTO listeners (
-                id, app_key, instance_name, handler_method, topic,
-                debounce, throttle, once,
-                predicate_description, human_description,
-                source_location, registration_source, name, source_tier,
-                immediate, duration, entity_id, mode, backpressure
-            ) VALUES (
-                :id, :app_key, :instance_name, :handler_method, :topic,
-                :debounce, :throttle, :once,
-                :predicate_description, :human_description,
-                :source_location, :registration_source, :name, :source_tier,
-                :immediate, :duration, :entity_id, :mode, :backpressure
-            )
-            ON CONFLICT(app_key, instance_name, name, topic)
-            DO UPDATE SET
-                handler_method = excluded.handler_method,
-                debounce = excluded.debounce,
-                throttle = excluded.throttle,
-                once = excluded.once,
-                predicate_description = excluded.predicate_description,
-                human_description = excluded.human_description,
-                source_location = excluded.source_location,
-                registration_source = excluded.registration_source,
-                source_tier = excluded.source_tier,
-                immediate = excluded.immediate,
-                duration = excluded.duration,
-                entity_id = excluded.entity_id,
-                mode = excluded.mode,
-                backpressure = excluded.backpressure,
-                retired_at = NULL,
-                removed_at = NULL  -- re-registration clears removal
-            """,
-            {**listener_insert_params(registration), "id": row_id},
-        )
+        await db.execute(LISTENER_UPSERT_SQL, {**listener_insert_params(registration), "id": row_id})
         await db.commit()
 
     async def register_job(self, registration: ScheduledJobRegistration, row_id: int) -> None:
@@ -174,57 +142,7 @@ class TelemetryRepository:
             row_id: The row's id.
         """
         db = self._db_service.db
-        await db.execute(
-            """
-            INSERT INTO scheduled_jobs (
-                id, app_key, instance_name, job_name, handler_method,
-                trigger_type,
-                trigger_label, trigger_detail,
-                repeat,
-                args_json, kwargs_json,
-                source_location, registration_source, source_tier,
-                "group", mode,
-                predicate_description, human_description,
-                schedule_status, schedule_status_reason,
-                next_run, fire_at, jitter
-            ) VALUES (
-                :id, :app_key, :instance_name, :job_name, :handler_method,
-                :trigger_type,
-                :trigger_label, :trigger_detail,
-                :repeat,
-                :args_json, :kwargs_json,
-                :source_location, :registration_source, :source_tier,
-                :group, :mode,
-                :predicate_description, :human_description,
-                :schedule_status, :schedule_status_reason,
-                :next_run, :fire_at, :jitter
-            )
-            ON CONFLICT(app_key, instance_name, job_name)
-            DO UPDATE SET
-                handler_method = excluded.handler_method,
-                trigger_type = excluded.trigger_type,
-                trigger_label = excluded.trigger_label,
-                trigger_detail = excluded.trigger_detail,
-                repeat = excluded.repeat,
-                args_json = excluded.args_json,
-                kwargs_json = excluded.kwargs_json,
-                source_location = excluded.source_location,
-                registration_source = excluded.registration_source,
-                source_tier = excluded.source_tier,
-                "group" = excluded."group",
-                mode = excluded.mode,
-                predicate_description = excluded.predicate_description,
-                human_description = excluded.human_description,
-                schedule_status = excluded.schedule_status,
-                schedule_status_reason = excluded.schedule_status_reason,
-                next_run = excluded.next_run,
-                fire_at = excluded.fire_at,
-                jitter = excluded.jitter,
-                retired_at = NULL,
-                removed_at = NULL  -- re-registration clears removal
-            """,
-            {**job_insert_params(registration), "id": row_id},
-        )
+        await db.execute(JOB_UPSERT_SQL, {**job_insert_params(registration), "id": row_id})
         await db.commit()
 
     async def upsert_app_manifest(self, manifest: AppManifest) -> int:
@@ -432,19 +350,10 @@ class TelemetryRepository:
         Args:
             event: The ``BlockingEvent`` record to persist.
         """
+        params = blocking_event_insert_params(event)
         await self.best_effort_write(
-            """
-            INSERT INTO blocking_events (
-                session_id, app_key, instance_name,
-                execution_id, tier, primitive, source_location,
-                stall_duration_ms, detected_ts, source_tier, reason, frames
-            ) VALUES (
-                :session_id, :app_key, :instance_name,
-                :execution_id, :tier, :primitive, :source_location,
-                :stall_duration_ms, :detected_ts, :source_tier, :reason, :frames
-            )
-            """,
-            blocking_event_insert_params(event),
+            build_insert_sql("blocking_events", params),
+            params,
             "Dropped blocking_events row (DB write failed) — tier=%s app=%s primitive=%s",
             event.tier,
             event.app_key,
@@ -457,17 +366,10 @@ class TelemetryRepository:
         A DB write failure is logged with the write's identity and the row dropped; its later outcome
         update then matches nothing.
         """
+        params = api_write_insert_params(row)
         await self.best_effort_write(
-            """
-            INSERT INTO api_writes (
-                write_id, session_id, app_key, instance_name, execution_id,
-                kind, operation, target, data, outcome, sent_ts
-            ) VALUES (
-                :write_id, :session_id, :app_key, :instance_name, :execution_id,
-                :kind, :operation, :target, :data, 'pending', :sent_ts
-            )
-            """,
-            api_write_insert_params(row),
+            build_insert_sql("api_writes", params),
+            params,
             "Dropped api_writes row (DB write failed) — app=%s kind=%s write=%s",
             row.app_key,
             row.kind,
@@ -572,15 +474,10 @@ class TelemetryRepository:
         Called by the write-queue worker for rows ``SessionManager.write_lifecycle_row`` queued. ``details_json`` is
         ``change.details`` already serialized, so a model that can't serialize is dropped before it is queued.
         """
+        params = lifecycle_event_insert_params(change, session_id=session_id, details_json=details_json, ts=ts)
         await self.best_effort_write(
-            """
-            INSERT INTO lifecycle_events (
-                session_id, kind, app_key, instance_name, from_status, to_status, details, ts
-            ) VALUES (
-                :session_id, :kind, :app_key, :instance_name, :from_status, :to_status, :details, :ts
-            )
-            """,
-            lifecycle_event_insert_params(change, session_id=session_id, details_json=details_json, ts=ts),
+            build_insert_sql("lifecycle_events", params),
+            params,
             "Dropped lifecycle_events row (DB write failed) — kind=%s app=%s %s -> %s",
             change.kind,
             change.app_key,

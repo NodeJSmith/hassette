@@ -18,6 +18,7 @@ from hassette_wire import ExecutionStatus, LogAuthor, LogLevel, SourceTier
 from whenever import Instant
 
 from hassette.core.database.service import LOG_RECORD_COLUMNS
+from hassette.core.database.telemetry import insert_params
 from hassette.core.database.telemetry.helpers import LISTENER_MISS_NO_FILTER
 from hassette.core.database.telemetry.insert_params import (
     execution_insert_params,
@@ -59,10 +60,6 @@ REASON_FRAMEWORK = "framework"
 REASON_ATTRIBUTED = "attributed"
 """Two of the three ``blocking_events.reason`` values this seed script generates (the third,
 "displaced", has no scenario call site today)."""
-
-# SQLite reserved words that appear as column names and must be quoted when building
-# dynamic INSERT statements. Only "group" (scheduled_jobs.group) needs this today.
-_RESERVED_COLUMNS = frozenset({"group"})
 
 # sessions table columns (see migrations_sql/001.sql), excluding the autoincrement id.
 _SESSION_COLUMNS = (
@@ -152,22 +149,14 @@ def make_instance_name(class_name: str, ordinal: int) -> str:
     return f"{class_name.lower()}_{ordinal}"
 
 
-def _quote_column(name: str) -> str:
-    """Quote a column name if it collides with a SQLite reserved word."""
-    return f'"{name}"' if name in _RESERVED_COLUMNS else name
-
-
 def build_insert_sql(table: str, columns: Iterable[str], *, returning: bool = False) -> str:
-    """Build a plain INSERT statement from a table name and column names.
+    """Build a plain INSERT statement with the framework's own builder, optionally returning the new row's id.
 
     Column order matches the order of ``columns`` (dict key order, for callers that pass
     ``tuple(params)``). Deriving the column list from the same dict used for parameter
     binding keeps the seed script from drifting out of sync with param builder changes.
     """
-    columns = tuple(columns)
-    col_list = ", ".join(_quote_column(c) for c in columns)
-    placeholders = ", ".join(f":{c}" for c in columns)
-    sql = f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})"  # noqa: S608 — table/columns are static literals
+    sql = insert_params.build_insert_sql(table, tuple(columns))
     if returning:
         sql += " RETURNING id"
     return sql
