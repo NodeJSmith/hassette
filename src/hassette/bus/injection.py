@@ -3,14 +3,15 @@
 import inspect
 from collections.abc import Callable
 from logging import getLogger
-from typing import Any
+from typing import Any, get_args
 
+from hassette.const import FalseySentinel
 from hassette.conversion import ANNOTATION_CONVERTER, TYPE_MATCHER
 from hassette.di import AnnotatedMatcher, CallableInvoker, TypeMatcher, build_injection_plan
 from hassette.events import AnyEvent, Event
 from hassette.exceptions import DependencyError, DependencyInjectionError, DependencyResolutionError
 from hassette.utils.func_utils import callable_short_name
-from hassette.utils.type_utils import get_pretty_actual_type_from_value, is_optional, normalize_annotation
+from hassette.utils.type_utils import get_pretty_actual_type_from_value, is_optional, is_union, normalize_annotation
 
 LOGGER = getLogger(__name__)
 
@@ -107,8 +108,8 @@ class ParameterInjector:
             converter: Optional converter; falls back to ``ANNOTATION_CONVERTER``.
 
         Returns:
-            The raw value unchanged when it already matches ``param_type``,
-            or the converted value otherwise.
+            The raw value unchanged when it already matches ``param_type`` or is a sentinel the
+            annotation allows, or the converted value otherwise.
 
         Raises:
             DependencyResolutionError: If conversion fails.
@@ -116,6 +117,11 @@ class ParameterInjector:
         normalized = normalize_annotation(param_type, constructible=True)
         if raw_value is None and is_optional(normalized):
             return None
+
+        # TYPE_MATCHER only accepts a union's first member, so without this check a sentinel in a
+        # `str | FalseySentinel` annotation would be converted to the truthy string "<MISSING_VALUE>".
+        if isinstance(raw_value, FalseySentinel) and is_union(normalized) and FalseySentinel in get_args(normalized):
+            return raw_value
 
         effective_converter = converter or ANNOTATION_CONVERTER.convert
 
