@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.1](https://github.com/NodeJSmith/hassette/compare/v0.71.0...v0.71.1) (2026-12-26)
+
+A patch release. `make_app` tests can now check what an app writes to its own entities, and handlers and predicates get the right entity ID and domain when an event leaves them out. Two of the fixes can turn up mistakes in your code: a test that uses a method the real class doesn't have now fails, and a type checker rejects `state["domain"]`.
+
+### For App Authors: You Can Now Delete
+
+- **Fake sensor or switch handles in `make_app` tests**, such as a `side_effect` on `app.integration.add_sensor` that returns a mock with an async `set`. The default mocks can be awaited. (#5121)
+- **Comparisons with the string `"<MISSING_VALUE>"` in handlers that take `D.MaybeEntityId` or `D.MaybeDomain`.** Use `if entity_id:`. (#5115)
+
+### Bug Fixes
+
+- `make_app`: the mocks returned when an app declares an entity, schedules a job or subscribes to events now behave like the real `IntegrationSensor`, `Job`, `Subscription` and so on. Before, `await handle.set(...)` raised `TypeError`, and misspelled names passed unnoticed. See [Check What the App Wrote to Its Entities](https://hassette.readthedocs.io/en/stable/pages/testing/make-app/#check-what-the-app-wrote-to-its-entities). (#5121)
+  - A test that uses a name the real class doesn't have now fails. For example, `job.cancel()` must be `job.remove()`.
+  - Each call returns its own mock, so writes to two sensors are recorded separately. The method's `return_value` is the one the first call returned.
+- Handlers that take `D.MaybeEntityId` or `D.MaybeDomain` receive `MISSING_VALUE` when the event has no entity ID or domain. They used to receive the string `"<MISSING_VALUE>"`, so `if entity_id:` was always true. (#5115)
+- `P.DomainMatches("light")` matches a logbook entry for a light even when the entry has no domain of its own. `A.get_domain` and `A.get_entity_id` return `MISSING_VALUE` instead of `None` when they find nothing, so replace any `is None` check on their result. (#5125)
+- Type checkers reject `state["domain"]` on a `HassStateDict`. Home Assistant never sends that key, so reading it raised `KeyError`. Use `event.payload.domain` in a state change handler, or take the part of `entity_id` before the dot. (#5110)
+- The error for overriding a final lifecycle method suggests a hook you can override: `on_shutdown` for `cleanup`, and the `_sync` hooks on `AppSync`. (#5128)
+
+### Documentation
+
+- [Manage Apps](https://hassette.readthedocs.io/en/stable/pages/web-ui/manage-apps/) explains how to recover a failed app after fixing its code: run `hassette app reload <key>`, because **Start** doesn't pick up code edits. (#5119)
+
 ## [0.71.0](https://github.com/NodeJSmith/hassette/compare/v0.70.0...v0.71.0) (2026-12-25)
 
 Registering a listener or a job no longer takes `await`, so most apps need an edit: a script in the repo makes it for you. App tests now run your app's real API code, on a clock the test controls, and an app's own state changes run its handlers. `make_app` tests a single method without starting the app. The breaking changes come first, grouped by who they affect; the [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) has the full migration steps.
