@@ -331,6 +331,17 @@ ended it), or run against the scripted HA server in `tests/support/fake_ha_ws.py
 
 ---
 
+## Hung Tests in CI
+
+The parallel nox sessions (`tests`, `tests_with_coverage`) kill a worker whose test passes the per-test limit, and end the run there. `xdist_hang_args()` in `noxfile.py` holds the options. To find the test in the job log:
+
+- `FAILED <test id>` in the short summary, next to `xdist: worker gwN crashed and worker restarting disabled`, names it.
+- The thread stacks are printed shortly before `[gwN] node down`, under `Timeout (...)!`. For an async test they usually show only the idle event loop, so go by the test id.
+
+Tests that hadn't run when the worker died are not reported. A `Timeout (...)!` dump with no `node down` after it is a slow test that finished just under the limit.
+
+---
+
 ## Coverage Measurement
 
 ### Why local `pytest --cov` reports lower numbers than CI

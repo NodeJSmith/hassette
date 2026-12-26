@@ -36,6 +36,10 @@ _BENCHMARK_STORAGE = Path(".benchmarks")
 # until someone updates this line. Re-check against a CI run's ``created: N/N workers`` line.
 XDIST_WORKERS = "4"
 
+# Per-test limit for the parallel CI sessions, and how long before it the hung test's stacks are dumped.
+HANG_TIMEOUT_SECONDS = 60
+STACK_DUMP_LEAD_SECONDS = 5
+
 # Oldest Python allowed by requires-python in pyproject.toml, wire/pyproject.toml and client/pyproject.toml;
 # SUPPORTED_PYTHONS is the full range the test sessions cover.
 FLOOR_PYTHON = "3.12"
@@ -259,6 +263,28 @@ def wheel_smoke(session: "Session"):
     session.run("python", "-I", "tools/release/wheel_smoke_harness.py")
 
 
+def xdist_hang_args(timeout_seconds: int = HANG_TIMEOUT_SECONDS) -> list[str]:
+    """Pytest arguments that make a hung test in an xdist worker fail the run and say which test it was.
+
+    - ``--timeout-method thread`` kills the worker with ``os._exit()``, which ends lock hangs the signal method
+      can't interrupt. It prints stacks first, but xdist discards a worker's stdout, so they never reach the log.
+    - ``faulthandler_timeout`` dumps the stacks to the worker's real stderr, which does reach the log. It has to
+      fire before the kill, so a slow test that passes just under the limit prints a dump too.
+    - ``--max-worker-restart 0`` ends the run when a worker dies, and the summary then names the test it was
+      running. With restarts allowed, xdist's loadscope scheduler can wait forever after replacing a worker.
+    """
+    return [
+        "--timeout",
+        str(timeout_seconds),
+        "--timeout-method",
+        "thread",
+        "-o",
+        f"faulthandler_timeout={timeout_seconds - STACK_DUMP_LEAD_SECONDS}",
+        "--max-worker-restart",
+        "0",
+    ]
+
+
 @nox.session(python=SUPPORTED_PYTHONS)
 def tests(session: "Session"):
     session.run(
@@ -275,13 +301,7 @@ def tests(session: "Session"):
         "--dist",
         "loadscope",
         "--tb=line",
-        # Fail a hung test instead of letting CI hang until the job is cancelled.
-        # thread method dumps every thread's stack then os._exit()s — it catches
-        # C-level/lock hangs that the signal method can't interrupt.
-        "--timeout",
-        "60",
-        "--timeout-method",
-        "thread",
+        *xdist_hang_args(),
         external=True,
     )
 
@@ -314,7 +334,8 @@ def e2e(session: "Session"):
         "--tb=line",
         # Browser tests can stall on a never-resolving wait; fail the test instead
         # of letting the whole job run to its timeout. 120s is well above the
-        # slowest real e2e test (single digits of seconds). See `tests` session.
+        # slowest real e2e test (single digits of seconds). The thread method also
+        # ends lock hangs that the signal method can't interrupt.
         "--timeout",
         "120",
         "--timeout-method",
@@ -476,8 +497,8 @@ def _run_system_tests(
         "0",
         "--tb=short",
         # Fail a hung test (e.g. a reconnect that never completes) instead of
-        # stalling the job. 120s covers docker restart + reconnect backoff. See
-        # `tests` session for why the thread method is used.
+        # stalling the job. 120s covers docker restart + reconnect backoff. The thread
+        # method also ends lock hangs that the signal method can't interrupt.
         "--timeout",
         "120",
         "--timeout-method",
@@ -518,13 +539,9 @@ def tests_with_coverage(session: "Session"):
         "--dist",
         "loadscope",
         "--tb=line",
-        # See `tests` session: thread method dumps stacks then os._exit()s, catching
-        # hangs the signal method can't. Safe under coverage — it does not inject
-        # async exceptions (no SetAsyncExc), so it cannot trigger the settrace deadlock.
-        "--timeout",
-        "60",
-        "--timeout-method",
-        "thread",
+        # Safe under coverage: the thread timeout method does not inject async exceptions
+        # (no SetAsyncExc), so it cannot trigger the settrace deadlock.
+        *xdist_hang_args(),
         external=True,
     )
     _check_coverage_complete(session)
