@@ -1,21 +1,29 @@
-"""Unit tests for the seed script's extracted param builder functions.
+"""Unit tests for the telemetry param builder functions.
 
-Verifies that ``execution_insert_params``, ``listener_insert_params``, and
-``job_insert_params`` (all in ``hassette.core.telemetry.insert_params``) produce dicts whose
+Verifies that the builders in ``hassette.core.telemetry.insert_params`` produce dicts whose
 keys line up with the real, migrated table schema -- catching schema drift between the
-param builders and the migrations at test time rather than at seed-script runtime.
+param builders and the migrations at test time rather than when a row is written.
 """
 
+import json
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 from seed_scenarios.base import _BLOCKING_EVENT_COLUMNS, _SESSION_COLUMNS
 
+from hassette.core.api_write_recorder import ApiWriteRow
 from hassette.core.telemetry.insert_params import (
+    api_write_insert_params,
+    blocking_event_insert_params,
     execution_insert_params,
     job_insert_params,
+    lifecycle_event_insert_params,
     listener_insert_params,
 )
+from hassette.core.telemetry.lifecycle_rows import AppDetails, LifecycleChange
+from hassette.schemas.log_models import BlockingEvent
+from hassette.utils.stack_frames import encode_frames
 from tests.support.factories import make_execution_record, make_job_registration, make_listener_registration
 
 # Columns present in the real schema but intentionally absent from the registration
@@ -24,6 +32,10 @@ from tests.support.factories import make_execution_record, make_job_registration
 # Lifecycle Field Contract) and by
 # TelemetryRepository.mark_job_removed/mark_listener_cancelled/reconcile_registrations.
 _LIFECYCLE_ONLY_COLUMNS = {"retired_at", "removed_at"}
+
+
+# Columns the api_writes INSERT leaves to its literal ``'pending'`` and to the later outcome update.
+_API_WRITE_OUTCOME_COLUMNS = {"outcome", "context_id", "error_code", "error_message", "resolved_ts"}
 
 
 def _table_columns(db_path: Path, table: str) -> set[str]:
@@ -84,6 +96,75 @@ def test_listener_insert_params_round_trip(_migrated_db_template: Path):  # noqa
     assert params["app_key"] == registration.app_key
     assert params["name"] == registration.name
     assert params["topic"] == registration.topic
+
+
+def test_blocking_event_insert_params_round_trip(_migrated_db_template: Path) -> None:  # noqa: PT019
+    """blocking_event_insert_params() keys must match blocking_events columns, minus id."""
+    event = BlockingEvent(
+        session_id=1,
+        app_key="my_app",
+        instance_name="main",
+        execution_id="exec-1",
+        tier="monkeypatch",
+        primitive="time.sleep",
+        source_location="my_app.py:10",
+        stall_duration_ms=None,
+        detected_ts=100.0,
+        source_tier="app",
+        reason="attributed",
+    )
+    params = blocking_event_insert_params(event)
+
+    assert set(params) == _table_columns(_migrated_db_template, "blocking_events") - {"id"}
+    # frames is the one column the builder encodes; the rest are copied from the event as they are.
+    assert params == {**event.model_dump(include=set(params)), "frames": encode_frames(event.frames)}
+
+
+def test_api_write_insert_params_round_trip(_migrated_db_template: Path) -> None:  # noqa: PT019
+    """api_write_insert_params() keys must match api_writes columns, minus id and the outcome columns."""
+    row = ApiWriteRow(
+        write_id="write-1",
+        session_id=1,
+        app_key="my_app",
+        instance_name="main",
+        execution_id=None,
+        kind="call_service",
+        operation="light.turn_on",
+        target={"entity_id": ["light.kitchen"]},
+        data=None,
+        sent_ts=100.0,
+    )
+    params = api_write_insert_params(row)
+
+    assert set(params) == _table_columns(_migrated_db_template, "api_writes") - {"id"} - _API_WRITE_OUTCOME_COLUMNS
+    assert json.loads(params["target"]) == row.target
+    assert params["operation"] == row.operation
+    assert api_write_insert_params(replace(row, target=None))["target"] is None
+
+
+def test_lifecycle_event_insert_params_round_trip(_migrated_db_template: Path) -> None:  # noqa: PT019
+    """lifecycle_event_insert_params() keys must match lifecycle_events columns, minus id."""
+    change = LifecycleChange(
+        kind="app",
+        app_key="my_app",
+        instance_name="main",
+        from_status="starting",
+        to_status="running",
+        details=AppDetails(),
+    )
+    params = lifecycle_event_insert_params(change, session_id=1, details_json="{}", ts=100.0)
+
+    assert set(params) == _table_columns(_migrated_db_template, "lifecycle_events") - {"id"}
+    assert params == {
+        "session_id": 1,
+        "kind": "app",
+        "app_key": "my_app",
+        "instance_name": "main",
+        "from_status": "starting",
+        "to_status": "running",
+        "details": "{}",
+        "ts": 100.0,
+    }
 
 
 def test_session_columns_match_schema(_migrated_db_template: Path):  # noqa: PT019

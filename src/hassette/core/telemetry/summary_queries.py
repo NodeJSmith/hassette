@@ -15,7 +15,6 @@ from hassette.core.telemetry.helpers import (
     SQL_STATUS_TIMED_OUT,
     STORAGE_ERRORS,
     active_registration_views,
-    build_app_summaries,
     fetch_all_as_dicts,
     instance_clause,
     log_record_filter_clauses,
@@ -27,7 +26,7 @@ from hassette.core.telemetry.helpers import (
 )
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
-from hassette.types.types import APP_SOURCE_TIER
+from hassette.types.types import APP_SOURCE_TIER, is_framework_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -334,3 +333,57 @@ def job_activity_query(source_tier: QuerySourceTier, since: float | None) -> tup
         GROUP BY sj.app_key
     """
     return query, {**tier_params, **since_params}
+
+
+def build_app_summaries(
+    *,
+    listener_reg_rows: "Iterable[aiosqlite.Row]",
+    listener_act_rows: "Iterable[aiosqlite.Row]",
+    job_reg_rows: "Iterable[aiosqlite.Row]",
+    job_act_rows: "Iterable[aiosqlite.Row]",
+    source_tier: QuerySourceTier,
+) -> dict[str, AppHealthSummary]:
+    """Aggregate raw query rows from ``get_all_app_summaries`` into per-app summaries.
+
+    ``source_tier`` controls whether framework app keys are filtered from the result.
+    """
+
+    def index_by_app_key(rows: "Iterable[aiosqlite.Row]") -> dict[str, dict[str, Any]]:
+        row_dicts = [row_to_dict(row) for row in rows]
+        return {row_dict["app_key"]: row_dict for row_dict in row_dicts}
+
+    listener_reg = index_by_app_key(listener_reg_rows)
+    listener_act = index_by_app_key(listener_act_rows)
+    job_reg = index_by_app_key(job_reg_rows)
+    job_act = index_by_app_key(job_act_rows)
+
+    all_keys = {
+        key
+        for key in set(listener_reg.keys()) | set(listener_act.keys()) | set(job_reg.keys()) | set(job_act.keys())
+        if source_tier in ("framework", "all") or not is_framework_key(key)
+    }
+    result: dict[str, AppHealthSummary] = {}
+    for app_key in all_keys:
+        app_listener_reg = listener_reg.get(app_key, {})
+        app_listener_act = listener_act.get(app_key, {})
+        app_job_reg = job_reg.get(app_key, {})
+        app_job_act = job_act.get(app_key, {})
+        last_listener_ts = app_listener_act.get("last_listener_activity_ts")
+        last_job_ts = app_job_act.get("last_job_activity_ts")
+        last_times = [t for t in (last_listener_ts, last_job_ts) if t is not None]
+        result[app_key] = AppHealthSummary(
+            handler_count=app_listener_reg.get("handler_count", 0),
+            job_count=app_job_reg.get("job_count", 0),
+            aggregates=AppHealthAggregates(
+                total_invocations=app_listener_act.get("total_invocations", 0),
+                handler_errors=app_listener_act.get("handler_errors", 0),
+                handler_timed_out=app_listener_act.get("handler_timed_out", 0),
+                handler_avg_duration_ms=app_listener_act.get("handler_avg_duration_ms"),
+                total_executions=app_job_act.get("total_executions", 0),
+                job_errors=app_job_act.get("job_errors", 0),
+                job_timed_out=app_job_act.get("job_timed_out", 0),
+                job_avg_duration_ms=app_job_act.get("job_avg_duration_ms"),
+                last_activity_ts=max(last_times) if last_times else None,
+            ),
+        )
+    return result

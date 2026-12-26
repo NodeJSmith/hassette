@@ -1,13 +1,13 @@
 """TelemetryRepository: write SQL for registration, execution and other telemetry rows."""
 
 import contextlib
+import sqlite3
 import time
 from collections.abc import AsyncIterator
 from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
 import aiosqlite
-import meteorjson
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
 
 from hassette.config.classes import AppManifest
@@ -18,11 +18,13 @@ from hassette.core.telemetry.execution_queries import TRIGGER_COLUMNS
 from hassette.core.telemetry.helpers import STORAGE_ERRORS
 from hassette.core.telemetry.insert_params import (
     EXECUTION_INSERT_SQL,
+    api_write_insert_params,
+    blocking_event_insert_params,
     execution_insert_params,
     job_insert_params,
+    lifecycle_event_insert_params,
     listener_insert_params,
     manifest_insert_params,
-    try_insert_execution_row,
 )
 from hassette.core.telemetry.reconcile_sql import (
     build_clear_stale_job_timing_query,
@@ -31,7 +33,6 @@ from hassette.core.telemetry.reconcile_sql import (
 )
 from hassette.schemas.log_models import BlockingEvent
 from hassette.types.types import is_framework_key
-from hassette.utils.stack_frames import encode_frames
 
 if TYPE_CHECKING:
     from hassette_wire import ApiWriteOutcome
@@ -443,20 +444,7 @@ class TelemetryRepository:
                 :stall_duration_ms, :detected_ts, :source_tier, :reason, :frames
             )
             """,
-            {
-                "session_id": event.session_id,
-                "app_key": event.app_key,
-                "instance_name": event.instance_name,
-                "execution_id": event.execution_id,
-                "tier": event.tier,
-                "primitive": event.primitive,
-                "source_location": event.source_location,
-                "stall_duration_ms": event.stall_duration_ms,
-                "detected_ts": event.detected_ts,
-                "source_tier": event.source_tier,
-                "reason": event.reason,
-                "frames": encode_frames(event.frames),
-            },
+            blocking_event_insert_params(event),
             "Dropped blocking_events row (DB write failed) — tier=%s app=%s primitive=%s",
             event.tier,
             event.app_key,
@@ -479,18 +467,7 @@ class TelemetryRepository:
                 :kind, :operation, :target, :data, 'pending', :sent_ts
             )
             """,
-            {
-                "write_id": row.write_id,
-                "session_id": row.session_id,
-                "app_key": row.app_key,
-                "instance_name": row.instance_name,
-                "execution_id": row.execution_id,
-                "kind": row.kind,
-                "operation": row.operation,
-                "target": None if row.target is None else meteorjson.dumps(row.target).decode(),
-                "data": row.data,
-                "sent_ts": row.sent_ts,
-            },
+            api_write_insert_params(row),
             "Dropped api_writes row (DB write failed) — app=%s kind=%s write=%s",
             row.app_key,
             row.kind,
@@ -582,7 +559,7 @@ class TelemetryRepository:
             for record in records:
                 params = execution_insert_params(record)
                 fk_field = "listener_id" if record.kind == "handler" else "job_id"
-                if not await try_insert_execution_row(db, params, fk_field, LOGGER, registration_ids):
+                if not await try_insert_execution_row(db, params, fk_field, registration_ids):
                     dropped.append(record)
 
         return dropped
@@ -603,16 +580,7 @@ class TelemetryRepository:
                 :session_id, :kind, :app_key, :instance_name, :from_status, :to_status, :details, :ts
             )
             """,
-            {
-                "session_id": session_id,
-                "kind": change.kind,
-                "app_key": change.app_key,
-                "instance_name": change.instance_name,
-                "from_status": change.from_status,
-                "to_status": change.to_status,
-                "details": details_json,
-                "ts": ts,
-            },
+            lifecycle_event_insert_params(change, session_id=session_id, details_json=details_json, ts=ts),
             "Dropped lifecycle_events row (DB write failed) — kind=%s app=%s %s -> %s",
             change.kind,
             change.app_key,
@@ -641,6 +609,51 @@ async def write_transaction(db: aiosqlite.Connection, owner: LoggerOwner, contex
     except Exception:  # any failure rolls back, then re-raises to the caller
         await safe_rollback(db, owner, context)
         raise
+
+
+def is_fk_violation(exc: sqlite3.IntegrityError) -> bool:
+    """Return True if the IntegrityError is a foreign key constraint violation.
+
+    SQLite error messages for FK violations contain "FOREIGN KEY". Other
+    IntegrityError subtypes (CHECK, NOT NULL, UNIQUE) use different messages.
+    """
+    return "FOREIGN KEY" in str(exc).upper()
+
+
+async def try_insert_execution_row(
+    db: aiosqlite.Connection,
+    record_params: dict,
+    fk_field: str,
+    registration_ids: "RegistrationIds",
+) -> bool:
+    """Try to INSERT one row into executions; drop it if its listener or job row is missing.
+
+    An execution must point at exactly one listener or job row (the table's CHECK), so a record whose row is
+    missing can't be kept. ``registration_ids`` logs the first such drop per id and counts the rest.
+
+    Args:
+        db: An open aiosqlite connection.
+        record_params: Named-parameter dict for the INSERT.
+        fk_field: The FK column the record points through (``"listener_id"`` or ``"job_id"``).
+        registration_ids: Reports a missing registration row once per id.
+
+    Returns:
+        True if the row was inserted, False if it was dropped.
+    """
+    try:
+        await db.execute(EXECUTION_INSERT_SQL, record_params)
+        return True
+    except sqlite3.IntegrityError as exc:
+        if is_fk_violation(exc):
+            registration_ids.report_missing_row(fk_field, record_params[fk_field], LOGGER)
+        else:
+            LOGGER.error(
+                "Non-FK IntegrityError on executions row (%s=%s) — dropping: %s",
+                fk_field,
+                record_params.get(fk_field),
+                exc,
+            )
+        return False
 
 
 async def commit_returning_id(db: aiosqlite.Connection, cursor: aiosqlite.Cursor) -> int:

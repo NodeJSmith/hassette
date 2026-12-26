@@ -1,20 +1,20 @@
-"""Named-parameter builders and the FK-fallback INSERT helper for telemetry rows."""
+"""Named-parameter builders for telemetry rows."""
 
-import sqlite3
-from logging import Logger
 from typing import TYPE_CHECKING, Any
 
+import meteorjson
 from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.config.classes import AppManifest
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
+from hassette.schemas.log_models import BlockingEvent
 from hassette.types.types import FRAMEWORK_APP_KEY
+from hassette.utils.stack_frames import encode_frames
 
 if TYPE_CHECKING:
-    import aiosqlite
-
-    from hassette.core.registration_ids import RegistrationIds
+    from hassette.core.api_write_recorder import ApiWriteRow
+    from hassette.core.telemetry.lifecycle_rows import LifecycleChange
 
 
 def execution_insert_params(record: ExecutionRecord) -> dict[str, Any]:
@@ -76,15 +76,6 @@ EXECUTION_INSERT_SQL = (
     f"INSERT INTO executions ({', '.join(_EXECUTION_INSERT_COLUMNS)}) "
     f"VALUES ({', '.join(f':{c}' for c in _EXECUTION_INSERT_COLUMNS)})"
 )
-
-
-def is_fk_violation(exc: sqlite3.IntegrityError) -> bool:
-    """Return True if the IntegrityError is a foreign key constraint violation.
-
-    SQLite error messages for FK violations contain "FOREIGN KEY". Other
-    IntegrityError subtypes (CHECK, NOT NULL, UNIQUE) use different messages.
-    """
-    return "FOREIGN KEY" in str(exc).upper()
 
 
 def stored_instance_name(app_key: str, instance_name: str | None, source_tier: SourceTier) -> str:
@@ -205,39 +196,77 @@ def manifest_insert_params(manifest: AppManifest) -> dict[str, Any]:
     }
 
 
-async def try_insert_execution_row(
-    db: "aiosqlite.Connection",
-    record_params: dict,
-    fk_field: str,
-    logger: Logger,
-    registration_ids: "RegistrationIds",
-) -> bool:
-    """Try to INSERT one row into executions; drop it if its listener or job row is missing.
-
-    An execution must point at exactly one listener or job row (the table's CHECK), so a record whose row is
-    missing can't be kept. ``registration_ids`` logs the first such drop per id and counts the rest.
+def blocking_event_insert_params(event: BlockingEvent) -> dict[str, Any]:
+    """Build the named-parameter dict for a blocking_events INSERT.
 
     Args:
-        db: An open aiosqlite connection.
-        record_params: Named-parameter dict for the INSERT.
-        fk_field: The FK column the record points through (``"listener_id"`` or ``"job_id"``).
-        logger: Logger instance for error messages.
-        registration_ids: Reports a missing registration row once per id.
+        event: The blocking event to convert.
 
     Returns:
-        True if the row was inserted, False if it was dropped.
+        A dict of named parameters ready for ``db.execute()``.
     """
-    try:
-        await db.execute(EXECUTION_INSERT_SQL, record_params)
-        return True
-    except sqlite3.IntegrityError as exc:
-        if is_fk_violation(exc):
-            registration_ids.report_missing_row(fk_field, record_params[fk_field], logger)
-        else:
-            logger.error(
-                "Non-FK IntegrityError on executions row (%s=%s) — dropping: %s",
-                fk_field,
-                record_params.get(fk_field),
-                exc,
-            )
-        return False
+    return {
+        "session_id": event.session_id,
+        "app_key": event.app_key,
+        "instance_name": event.instance_name,
+        "execution_id": event.execution_id,
+        "tier": event.tier,
+        "primitive": event.primitive,
+        "source_location": event.source_location,
+        "stall_duration_ms": event.stall_duration_ms,
+        "detected_ts": event.detected_ts,
+        "source_tier": event.source_tier,
+        "reason": event.reason,
+        "frames": encode_frames(event.frames),
+    }
+
+
+def api_write_insert_params(row: "ApiWriteRow") -> dict[str, Any]:
+    """Build the named-parameter dict for an api_writes INSERT.
+
+    ``outcome`` is left out because the INSERT always stores ``'pending'``.
+
+    Args:
+        row: The write being sent.
+
+    Returns:
+        A dict of named parameters ready for ``db.execute()``.
+    """
+    return {
+        "write_id": row.write_id,
+        "session_id": row.session_id,
+        "app_key": row.app_key,
+        "instance_name": row.instance_name,
+        "execution_id": row.execution_id,
+        "kind": row.kind,
+        "operation": row.operation,
+        "target": None if row.target is None else meteorjson.dumps(row.target).decode(),
+        "data": row.data,
+        "sent_ts": row.sent_ts,
+    }
+
+
+def lifecycle_event_insert_params(
+    change: "LifecycleChange", *, session_id: int, details_json: str, ts: float
+) -> dict[str, Any]:
+    """Build the named-parameter dict for a lifecycle_events INSERT.
+
+    Args:
+        change: The lifecycle change to convert.
+        session_id: The session the change happened in.
+        details_json: ``change.details`` already serialized.
+        ts: When the change happened, as a Unix epoch float.
+
+    Returns:
+        A dict of named parameters ready for ``db.execute()``.
+    """
+    return {
+        "session_id": session_id,
+        "kind": change.kind,
+        "app_key": change.app_key,
+        "instance_name": change.instance_name,
+        "from_status": change.from_status,
+        "to_status": change.to_status,
+        "details": details_json,
+        "ts": ts,
+    }
