@@ -6,7 +6,7 @@ uv = "latest"
 # oasdiff: tools/check_wire_compat.py and tools/check_client_floor.py (.github/actions/setup-oasdiff).
 "github:oasdiff/oasdiff" = "1.46.0"
 # muffet: docs link check (docs.yml link-check job).
-"github:raviqqe/muffet" = "2.11.14"
+"github:raviqqe/muffet" = "2.11.15"
 
 [env]
 # _.file = '.env'
