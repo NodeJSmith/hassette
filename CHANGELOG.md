@@ -7,33 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.72.0](https://github.com/NodeJSmith/hassette/compare/v0.71.1...v0.72.0) (2026-12-26)
 
+Fixes for event handlers and timers that could stall, get cut off or run at the wrong time. One change can affect your code: an app that shuts itself down now gets an error instead of being cancelled partway.
 
-### ⚠ BREAKING CHANGES
+### Breaking Changes
 
-* An app that calls `self.shutdown()` or `self.initialize()` from its own handler, job or task now gets a `LifecycleReentryError` and keeps running. Before, `self.shutdown()` stopped the app but cancelled the code that called it. Remove the call. To stop reacting to events, call `cancel()` on the app's subscriptions and `remove()` on its jobs. To stop the app, use the web UI or `hassette app stop`.
+- **An app that calls `self.shutdown()` or `self.initialize()` from its own handler, job or task now gets a `LifecycleReentryError` and keeps running.** Before, `self.shutdown()` stopped the app but cancelled the code that called it, and `self.initialize()` did nothing on a running app. The same applies to a custom `Service` or `Resource` that calls these on itself. (#5158)
+  - Remove the call. To stop reacting to events, call `cancel()` on the app's subscriptions and `remove()` on its jobs. To stop the app, use the web UI or `hassette app stop`.
+  - See [An App Can't Shut Itself Down](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#an-app-cant-shut-itself-down).
+
+### For App Authors: You Can Now Delete
+
+- **A `max_concurrent_dispatches` you raised because handlers waiting in `bus.wait_for` blocked other events.** Waiting handlers no longer count toward the limit. Keep the `timeout` on waits in non-async handlers, which still hold a worker thread. (#5155)
+- **An `event_handler_timeout_seconds` you raised so app reloads could finish.** Reloads no longer use that timeout. (#5154)
+
+### Bus
+
+- Events keep arriving while handlers wait in `bus.wait_for`. Before, enough waiting handlers (50 by default) blocked the events they were waiting for. Events waiting their turn behind a busy `queued` or `restart` handler no longer block others either. (#5155)
+- A `once=True` handler finishes even if its event fires again while it runs. Before, the second event cancelled it, except in `parallel` mode. (#5145)
+- A `once=True` listener with `duration=` stays registered when a hold ends without running the handler, for example because the state no longer matches. Before, it was removed and the handler never ran. (#5145)
+- A `once=True` listener that registers during startup keeps its run history. Before, its record could be deleted, and later runs weren't saved. (#5152)
+
+### Scheduler
+
+- `run_in`, `run_every`, `run_minutely` and `run_hourly` stay on time when the system clock is corrected, such as on a Raspberry Pi that starts with the wrong time. Before, a jump forward ran jobs early, and a clock set back by a day could stop them for a day. (#5159)
+  - Jobs set for a clock time, such as `run_daily`, `run_cron` and `Every(..., start=...)`, still follow the clock.
+  - After a laptop wakes from sleep, a pending delay may take the rest of its time before it runs. It used to run right away.
 
 ### Bug Fixes
 
-* **deps:** update dependency @tanstack/react-table to v9 ([#5022](https://github.com/NodeJSmith/hassette/issues/5022)) ([5eb8384](https://github.com/NodeJSmith/hassette/commit/5eb83846700a5065e9e8e8cea15e14bfe0290a10))
-* don't let the event handler timeout cancel an app reload partway ([#5154](https://github.com/NodeJSmith/hassette/issues/5154)) ([67528f8](https://github.com/NodeJSmith/hassette/commit/67528f80c69fa36270f58c470afd25ecbdaaa7ea))
-* keep delivering events while handlers wait in bus.wait_for ([#5155](https://github.com/NodeJSmith/hassette/issues/5155)) ([8f93302](https://github.com/NodeJSmith/hassette/commit/8f9330233e9bb1ae5b7d88affc360866bcf94033))
-* keep run history for once=True listeners registered during startup ([#5152](https://github.com/NodeJSmith/hassette/issues/5152)) ([631b545](https://github.com/NodeJSmith/hassette/commit/631b545aab51548e936b8e8ceff6ff0b4b821ab0))
-* keep run_in and run_every on time when the system clock changes ([#5159](https://github.com/NodeJSmith/hassette/issues/5159)) ([84534d1](https://github.com/NodeJSmith/hassette/commit/84534d16f22233e904b0c6a74f747b348298d38f))
-* let a once=True handler finish when its event fires again ([#5145](https://github.com/NodeJSmith/hassette/issues/5145)) ([c3ec59d](https://github.com/NodeJSmith/hassette/commit/c3ec59d3db4180d4b877b0fa603b5ddbc27b8015))
-* raise a clear error when an app shuts itself down from its own code ([#5158](https://github.com/NodeJSmith/hassette/issues/5158)) ([565bb9e](https://github.com/NodeJSmith/hassette/commit/565bb9eff70e6920dd07337674fdca3dece61b34))
-* reload an app when only the order of a list in its config changes ([#5163](https://github.com/NodeJSmith/hassette/issues/5163)) ([a86aeca](https://github.com/NodeJSmith/hassette/commit/a86aeca883f76a86e7ace85a11beb3b9d2f81728))
-
-
-### Refactoring
-
-* split app_utils and remove upward imports between packages ([#5136](https://github.com/NodeJSmith/hassette/issues/5136)) ([8d45014](https://github.com/NodeJSmith/hassette/commit/8d4501495cb0f25c9ac2879318f7dc2ed01e4c6b))
-* **telemetry:** derive insert and upsert SQL from the param builders ([#5141](https://github.com/NodeJSmith/hassette/issues/5141)) ([9a66347](https://github.com/NodeJSmith/hassette/commit/9a663478d9b75896ce642305ea8d6a86d39670ae))
-
+- Editing a file no longer leaves apps stopped or stuck in `STARTING` when the reload takes longer than `event_handler_timeout_seconds`. (#5154)
+- Changing only the order of a list in an app's config, or how many times a value repeats in it, now reloads the app. Before, the app kept running with the old value and nothing was logged. (#5163)
+- App load errors are now logged as `hassette.app.precheck` instead of `hassette.utils.app_utils`. Update any log filter that uses the old name. (#5136)
 
 ### Documentation
 
-* correct accessor and IsOrContains descriptions in the predicate reference ([#5164](https://github.com/NodeJSmith/hassette/issues/5164)) ([e7a70ae](https://github.com/NodeJSmith/hassette/commit/e7a70aeabb6167b61f2922bbc958ec9cf3ea11f8))
-* correct when name-required errors are raised and what hassette.exceptions contains ([#5133](https://github.com/NodeJSmith/hassette/issues/5133)) ([2566a44](https://github.com/NodeJSmith/hassette/commit/2566a44b7e88ed579180fae68d176c082ead455b))
+- The [predicate reference](https://hassette.readthedocs.io/en/stable/pages/core-concepts/bus/predicate-reference/) now describes what `A.get_all_changes`, `A.get_service_data` and `C.IsOrContains` really do. For example, `A.get_service_data` gives an empty dict when a call has no data, not `MISSING_VALUE`. (#5164)
 
 ## [0.71.1](https://github.com/NodeJSmith/hassette/compare/v0.71.0...v0.71.1) (2026-12-26)
 
@@ -223,32 +231,28 @@ Registering a listener or a job no longer takes `await`, so most apps need an ed
 
 ## [0.70.0](https://github.com/NodeJSmith/hassette/compare/v0.69.0...v0.70.0) (2026-12-04)
 
+### Breaking Changes
 
-### ⚠ BREAKING CHANGES
-
-* `CannotOverrideFinalError`'s `suggested_alt` keyword argument is renamed to `alternative`. Code that constructs the error with `suggested_alt=...` must pass `alternative=...` (or pass it positionally); the resulting `suggestion` text is unchanged.
+- **`CannotOverrideFinalError`'s `suggested_alt` keyword argument is renamed to `alternative`.** Code that constructs the error with `suggested_alt=...` must pass `alternative=...` (or pass it positionally). The resulting `suggestion` text is unchanged. (#4598)
 
 ### Features
 
-* add type= to store reads so apps get their stored types back ([#4600](https://github.com/NodeJSmith/hassette/issues/4600)) ([6acd20a](https://github.com/NodeJSmith/hassette/commit/6acd20a24ce7a1dce70c75bd926b7f43c77bb165))
-
+- Add `type=` to store reads so apps get their stored types back. (#4600)
 
 ### Bug Fixes
 
-* raise HassetteNotInitializedError when an entity is used outside a Hassette context ([#4601](https://github.com/NodeJSmith/hassette/issues/4601)) ([f1120f7](https://github.com/NodeJSmith/hassette/commit/f1120f7b23fcb403dc551202da379a4b1f49b970))
-* validate typed get_or_set results before storing and show store keys in errors ([#4608](https://github.com/NodeJSmith/hassette/issues/4608)) ([97415ee](https://github.com/NodeJSmith/hassette/commit/97415ee2a32b139f7172111cd2af7d3d2ecfc73a))
-
+- Raise `HassetteNotInitializedError` when an entity is used outside a Hassette context. (#4601)
+- Validate typed `get_or_set` results before storing, and show store keys in errors. (#4608)
 
 ### Refactoring
 
-* **store:** fold AsyncStore close and file-check forwarders into their callers ([#4593](https://github.com/NodeJSmith/hassette/issues/4593)) ([d68d444](https://github.com/NodeJSmith/hassette/commit/d68d444d39244081334b12ea7695d7a9a306a940))
-* tidy annotations and string prefixes in hassette.exceptions ([#4598](https://github.com/NodeJSmith/hassette/issues/4598)) ([8ebae04](https://github.com/NodeJSmith/hassette/commit/8ebae04acdfcec81506e6b16ea034111b86120c0))
-
+- Fold `AsyncStore` close and file-check forwarders into their callers. (#4593)
+- Tidy annotations and string prefixes in `hassette.exceptions`. (#4598)
 
 ### Documentation
 
-* correct BaseUrlRequiredError cause and make entity-state reset report deleted rows ([#4603](https://github.com/NodeJSmith/hassette/issues/4603)) ([de29a9a](https://github.com/NodeJSmith/hassette/commit/de29a9a98a87e5da68ab9168898d4e7d14a7f9b0))
-* say app table keys are checked for unknown keys on the upgrading page ([#4596](https://github.com/NodeJSmith/hassette/issues/4596)) ([9def534](https://github.com/NodeJSmith/hassette/commit/9def534f90d68f33ff2beb108e1a1596798cac58))
+- Correct the cause of `BaseUrlRequiredError`, and make the entity-state reset report deleted rows. (#4603)
+- Say on the upgrading page that app table keys are checked for unknown keys. (#4596)
 
 ## [0.69.0](https://github.com/NodeJSmith/hassette/compare/v0.68.0...v0.69.0) (2026-12-04)
 
