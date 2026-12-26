@@ -141,7 +141,7 @@ Filtering at this level removes the events from every app simultaneously. Per-ha
 
 `lifecycle.max_concurrent_dispatches` (default 50) caps how many handler invocations run at once. The bus delivers each event to every matching handler as a separate task, so an event that matches many handlers would otherwise spawn that many tasks at once. When the cap is reached, the bus waits for a running handler to finish before starting the next (listeners with the `DROP_NEWEST` backpressure policy skip the event instead) — and that wait flows back through the event buffer to the WebSocket reader, so a slow handler throttles intake instead of exhausting memory.
 
-A running handler holds its slot until it returns or reaches `lifecycle.event_handler_timeout_seconds`. Raise the cap for workloads with many fast handlers; lower it to bound peak concurrency on constrained hardware.
+A running handler holds its slot until it returns or reaches `lifecycle.event_handler_timeout_seconds`. A handler waiting in [`wait_for`](../bus/methods.md#wait_fortopic) doesn't count, and neither does an event waiting its turn behind a `mode="queued"` handler. Both continue as soon as their wait ends, so the number running can briefly exceed the cap. Raise the cap for workloads with many fast handlers; lower it to bound peak concurrency on constrained hardware.
 
 ### Development and Debugging
 

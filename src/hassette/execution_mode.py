@@ -13,7 +13,7 @@ bus (``HandlerInvoker``) and the scheduler (``SchedulerService``) call to wrap t
 completion-future bridge, a stall watchdog, and the drain. The module also provides
 ``resolve_execution_mode()``, the tier-aware mode resolution shared by both subsystems'
 registration paths. The module stays a dependency-free
-leaf (stdlib + ``hassette_wire`` + ``hassette.types.enums``) so neither subsystem has to
+leaf (stdlib + ``hassette_wire`` + ``hassette.types.enums`` + ``hassette.dispatch_slots``) so neither subsystem has to
 import the other.
 """
 
@@ -26,6 +26,7 @@ from typing import Final
 
 from hassette_wire import ExecutionMode, SourceTier
 
+from hassette.dispatch_slots import DispatchSlot
 from hassette.types.enums import GuardOutcome
 
 LOGGER = getLogger(__name__)
@@ -360,6 +361,7 @@ async def run_through_guard(
     resolve_timeout: Callable[[], float | None],
     *,
     owner_running: Callable[[], bool],
+    slot: DispatchSlot | None = None,
 ) -> GuardOutcome:
     """Route one non-parallel invocation through ``guard``, bridging completion via a future.
 
@@ -382,6 +384,8 @@ async def run_through_guard(
     first saw ``QUEUED_ACCEPTED``) returns ``OWNER_STOPPED`` once the skip happens. A queued invocation that
     runs keeps ``QUEUED_ACCEPTED``.
 
+    ``slot`` is the bus dispatch slot this trigger holds, given up while it waits in a ``queued`` listener's line.
+
     Completion bridge: every call adds one future to ``pending_done``, and the outer task parks
     on that future until something resolves it. Three paths do:
 
@@ -402,6 +406,7 @@ async def run_through_guard(
     done: asyncio.Future[None] = loop.create_future()
     pending_done.add(done)
     skipped = False
+    in_line = False
 
     def resolve_done() -> None:
         pending_done.discard(done)
@@ -409,11 +414,14 @@ async def run_through_guard(
             done.set_result(None)
 
     def run_and_track() -> asyncio.Task[None]:
-        nonlocal skipped
+        nonlocal skipped, in_line
         if not owner_running():
             skipped = True
             resolve_done()
             raise InvocationSkipped
+        if in_line and slot is not None:
+            in_line = False
+            slot.resume()
         try:
             task = spawn(run_with_stall_watch(invoke, warn, resolve_timeout), name=spawn_name)
         except BaseException:
@@ -435,6 +443,9 @@ async def run_through_guard(
     if outcome in (GuardOutcome.SUPPRESSED, GuardOutcome.DROPPED):
         resolve_done()
         return outcome
+    if outcome is GuardOutcome.QUEUED_ACCEPTED and slot is not None:
+        in_line = True
+        slot.pause()
     await done
     return GuardOutcome.OWNER_STOPPED if skipped else outcome
 

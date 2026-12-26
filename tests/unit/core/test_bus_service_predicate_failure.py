@@ -2,12 +2,13 @@
 
 import time
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 from hassette_wire import ExecutionStatus
 
 from hassette.bus.error_context import BusErrorContext
 from hassette.core.bus_service import BusService
+from hassette.dispatch_slots import DispatchSlots
 from hassette.testing import create_state_change_event
 from tests.support.factories import make_hassette_event
 from tests.support.helpers import create_listener
@@ -163,9 +164,7 @@ class TestDispatchPredicateRecordingIsolation:
         bs.router = MagicMock()
         bs._event_filter = MagicMock()
         bs._event_filter.should_skip.return_value = False
-        bs._dispatch_semaphore = MagicMock()
-        bs._dispatch_semaphore.locked.return_value = False
-        bs._dispatch_semaphore.acquire = AsyncMock()
+        bs.dispatch_slots = DispatchSlots(1)
 
         def raising_pred(_ev: object) -> bool:
             raise ValueError("pred boom")

@@ -1,4 +1,4 @@
-"""Tests for the BusService dispatch concurrency semaphore (#678, backpressure epic #72).
+"""Tests for the BusService dispatch concurrency limit (#678, backpressure epic #72).
 
 The bus fans an event out to one task per matching listener. These tests pin the bound:
 no more than ``max_concurrent_dispatches`` handlers run at once, slots are released on every
@@ -33,8 +33,8 @@ def register_listeners(svc: BusService, topic: str, count: int) -> None:
 async def assert_all_slots_reacquirable(svc: BusService, count: int) -> None:
     """Acquire every dispatch slot without blocking — proves no permit leaked on completion."""
     for _ in range(count):
-        await asyncio.wait_for(svc._dispatch_semaphore.acquire(), timeout=TEST_TIMEOUT)
-    assert svc._dispatch_semaphore.locked()
+        await asyncio.wait_for(svc.dispatch_slots.acquire(), timeout=TEST_TIMEOUT)
+    assert svc.dispatch_slots.full
 
 
 async def test_dispatch_bounds_concurrent_handlers() -> None:
@@ -70,7 +70,7 @@ async def test_dispatch_bounds_concurrent_handlers() -> None:
     await asyncio.wait_for(two_running.wait(), timeout=TEST_TIMEOUT)
 
     assert running == 2
-    assert svc._dispatch_semaphore.locked()
+    assert svc.dispatch_slots.full
     assert not dispatch_task.done(), "dispatch loop should block once the ceiling is hit"
 
     # Release: remaining handlers drain through the freed slots.
@@ -80,7 +80,7 @@ async def test_dispatch_bounds_concurrent_handlers() -> None:
 
     assert completed == 4
     assert peak == 2, "concurrency never exceeded the ceiling"
-    assert not svc._dispatch_semaphore.locked(), "all slots released after drain"
+    assert not svc.dispatch_slots.full, "all slots released after drain"
 
 
 async def test_dispatch_under_limit_runs_all_without_blocking() -> None:
@@ -100,7 +100,7 @@ async def test_dispatch_under_limit_runs_all_without_blocking() -> None:
     await svc.await_dispatch_idle(timeout=TEST_TIMEOUT)
 
     assert seen == 3
-    assert not svc._dispatch_semaphore.locked()
+    assert not svc.dispatch_slots.full
 
 
 async def test_slot_released_when_handler_raises() -> None:
@@ -140,7 +140,7 @@ async def test_slot_released_when_handler_cancelled() -> None:
     svc._dispatch = hanging_dispatch  # pyright: ignore[reportAttributeAccessIssue]
 
     await asyncio.wait_for(svc.dispatch("test.topic", make_mock_event()), timeout=TEST_TIMEOUT)
-    assert svc._dispatch_semaphore.locked()  # both slots held by the hanging handlers
+    assert svc.dispatch_slots.full  # both slots held by the hanging handlers
 
     # Cancel the in-flight handler tasks (as shutdown would).
     for task in spawned:
@@ -175,15 +175,15 @@ async def test_saturation_warning_is_rate_limited() -> None:
 
 
 async def test_drop_newest_skips_handler_when_saturated() -> None:
-    """Under a held-locked semaphore, DROP_NEWEST skips the event and increments backpressure_dropped.
+    """With every slot in use, DROP_NEWEST skips the event and increments backpressure_dropped.
 
     Handler is not invoked and backpressure_dropped increments by exactly one per dropped event.
     """
     svc = make_bus_service(max_concurrent_dispatches=1)
 
-    # Saturate the semaphore — hold it manually so dispatch sees locked().
-    await svc._dispatch_semaphore.acquire()
-    assert svc._dispatch_semaphore.locked()
+    # Hold the only slot so dispatch finds the bus full.
+    held = await svc.dispatch_slots.acquire()
+    assert svc.dispatch_slots.full
 
     listener = create_listener(topic="test.topic", name="dropper", backpressure=BackpressurePolicy.DROP_NEWEST)
     svc.router.add_route(listener.topic, listener)
@@ -203,13 +203,13 @@ async def test_drop_newest_skips_handler_when_saturated() -> None:
     assert svc.dispatch_tracker.pending_tasks == 0
     assert svc.dispatch_tracker.is_idle
 
-    svc._dispatch_semaphore.release()
+    held.close()
 
 
 async def test_drop_newest_multiple_drops_increment_counter() -> None:
     """Each dropped event increments backpressure_dropped by exactly one."""
     svc = make_bus_service(max_concurrent_dispatches=1)
-    await svc._dispatch_semaphore.acquire()
+    held = await svc.dispatch_slots.acquire()
 
     listener = create_listener(topic="test.topic", name="dropper", backpressure=BackpressurePolicy.DROP_NEWEST)
     svc.router.add_route(listener.topic, listener)
@@ -222,11 +222,11 @@ async def test_drop_newest_multiple_drops_increment_counter() -> None:
 
     assert listener.invoker.backpressure_dropped == 3
 
-    svc._dispatch_semaphore.release()
+    held.close()
 
 
 async def test_drop_newest_dispatches_normally_when_not_saturated() -> None:
-    """A DROP_NEWEST listener dispatches normally when the semaphore is free."""
+    """A DROP_NEWEST listener dispatches normally when a slot is free."""
     svc = make_bus_service(max_concurrent_dispatches=10)
 
     listener = create_listener(topic="test.topic", name="dropper", backpressure=BackpressurePolicy.DROP_NEWEST)
@@ -248,11 +248,11 @@ async def test_drop_newest_dispatches_normally_when_not_saturated() -> None:
 
 
 async def test_block_listener_blocks_then_runs_under_saturation() -> None:
-    """A BLOCK listener still blocks-then-runs when the semaphore is held."""
+    """A BLOCK listener still blocks-then-runs when every slot is in use."""
     svc = make_bus_service(max_concurrent_dispatches=1)
 
     # Saturate initially — released only after the block is confirmed.
-    await svc._dispatch_semaphore.acquire()
+    held = await svc.dispatch_slots.acquire()
 
     listener = create_listener(topic="test.topic", name="blocker", backpressure=BackpressurePolicy.BLOCK)
     svc.router.add_route(listener.topic, listener)
@@ -285,7 +285,7 @@ async def test_block_listener_blocks_then_runs_under_saturation() -> None:
     assert not dispatched.is_set(), "BLOCK listener must not run while the slot is held"
 
     # Release the slot — dispatch should unblock and run.
-    svc._dispatch_semaphore.release()
+    held.close()
     await asyncio.wait_for(dispatch_task, timeout=TEST_TIMEOUT)
     await svc.await_dispatch_idle(timeout=TEST_TIMEOUT)
 
@@ -295,7 +295,7 @@ async def test_block_listener_blocks_then_runs_under_saturation() -> None:
 async def test_drop_newest_does_not_perturb_dispatch_idle() -> None:
     """A dropped event leaves the pending-task count unchanged and await_dispatch_idle returns."""
     svc = make_bus_service(max_concurrent_dispatches=1)
-    await svc._dispatch_semaphore.acquire()
+    held = await svc.dispatch_slots.acquire()
 
     listener = create_listener(topic="test.topic", name="dropper", backpressure=BackpressurePolicy.DROP_NEWEST)
     svc.router.add_route(listener.topic, listener)
@@ -312,16 +312,15 @@ async def test_drop_newest_does_not_perturb_dispatch_idle() -> None:
     # await_dispatch_idle must return immediately (does not hang).
     await asyncio.wait_for(svc.await_dispatch_idle(timeout=TEST_TIMEOUT), timeout=TEST_TIMEOUT)
 
-    svc._dispatch_semaphore.release()
+    held.close()
 
 
-async def test_queued_factory_rejected_at_drain_releases_its_dispatch_slot() -> None:
-    """A queued invocation whose spawn is rejected at drain time still frees its slot (#1805).
+async def test_queued_factory_rejected_at_drain_ends_its_dispatch() -> None:
+    """A queued invocation whose spawn is rejected at drain time still ends its dispatch (#1805).
 
     ``ExecutionModeGuard.drain_next`` drops a factory whose spawn raises (a cross-thread spawn
     timing out, say) and keeps draining. Without the bridge resolving that factory's completion
-    future, the queued trigger's dispatch task parks forever holding one of the
-    ``max_concurrent_dispatches`` permits — a silent, permanent capacity leak.
+    future, the queued trigger's dispatch task parks forever, and the bus never goes idle.
     """
     svc = make_bus_service(max_concurrent_dispatches=2)
 
@@ -349,10 +348,10 @@ async def test_queued_factory_rejected_at_drain_releases_its_dispatch_slot() -> 
     await asyncio.wait_for(running.wait(), timeout=TEST_TIMEOUT)
 
     # Second event is QUEUED_ACCEPTED — its dispatch task parks on the completion future
-    # while holding the second permit.
+    # and gives its slot up while it waits in line.
     await asyncio.wait_for(svc.dispatch("test.topic", make_mock_event()), timeout=TEST_TIMEOUT)
     await wait_for(lambda: len(listener.invoker.guard.pending) >= 1)
-    assert svc._dispatch_semaphore.locked(), "both permits are held while one trigger is queued"
+    assert svc.dispatch_slots.in_use == 1, "only the running handler holds a slot"
 
     # Make the handler bucket's spawn fail, then let the running invocation finish: drain_next
     # pops the queued factory and its spawn raises.

@@ -374,7 +374,9 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     Home Assistant WebSocket reader (true backpressure).
 
     A running handler holds its slot until it returns or hits ``event_handler_timeout_seconds``,
-    so a slow handler can stall dispatch up to that timeout. Read once at startup; changing it
+    so a slow handler can stall dispatch up to that timeout. A handler waiting in ``Bus.wait_for``
+    and a trigger waiting in a ``queued`` listener's line don't count. When their wait ends they
+    continue at once, which can briefly exceed this number. Read once at startup; changing it
     requires a restart."""
 
     error_handler_timeout_seconds: PositiveTimeoutOrNone = Field(default=5.0)

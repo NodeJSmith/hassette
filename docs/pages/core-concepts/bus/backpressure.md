@@ -56,7 +56,9 @@ when the *whole bus* has no free slots.
 The slot count is set by
 [`lifecycle.max_concurrent_dispatches`](../configuration/index.md#event-filtering),
 under `[hassette.lifecycle]` in `hassette.toml` (default 50).
-The bus is saturated when that many handlers are in flight at once.
+The bus is saturated when that many handlers are running at once. A handler
+waiting in [`wait_for`](methods.md#wait_fortopic) doesn't count, and neither
+does an event waiting its turn behind a `mode="queued"` handler.
 
 This is different from `throttle` and `debounce`, which are per-listener rate
 controls that operate inside the handler invoker. `backpressure` acts at the

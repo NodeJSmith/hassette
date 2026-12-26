@@ -23,7 +23,7 @@ shutdown still produce exactly one `removed_at`/`retired_at` write per listener?
 futures that the dispatch tasks `DispatchTracker` counts are parked on?
 
 ## Backpressure vs Execution Mode Telemetry
-`backpressure` gates at the dispatch semaphore in
+`backpressure` gates on `DispatchSlots.full` in
 `src/hassette/core/bus_service.py`, while `mode` gates inside
 `HandlerInvoker.dispatch()` in `src/hassette/bus/invoker.py`. A `DROP_NEWEST`
 listener in `queued` mode has two independent drop paths. Do `backpressure_dropped`
