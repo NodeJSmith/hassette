@@ -1,47 +1,44 @@
 """Verify that built wheels include the SPA frontend assets."""
 
-import contextlib
+import shutil
 import subprocess
-from collections.abc import Generator
 from pathlib import Path
 
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SPA_DIR = PROJECT_ROOT / "src" / "hassette" / "web" / "static" / "spa"
+SPA_DIR = Path("src", "hassette", "web", "static", "spa")
+
+BUILD_INPUTS = ("pyproject.toml", "README.md", "LICENSE")
+"""Files the wheel build reads besides ``src/``."""
 
 STUB_FILES = ("index.html", "assets/index-abc123.js", "assets/index-abc123.css")
 
 
 @pytest.fixture
-def stub_spa() -> Generator[Path, None, None]:
-    """Create minimal stub SPA files so we can test packaging without Node."""
-    SPA_DIR.mkdir(parents=True, exist_ok=True)
-    assets_dir = SPA_DIR / "assets"
-    assets_dir.mkdir(exist_ok=True)
+def project_copy(tmp_path: Path) -> Path:
+    """A copy of what the wheel build reads, with a stub SPA so packaging is testable without Node.
 
-    created: list[Path] = []
-    try:
-        for relative in STUB_FILES:
-            f = SPA_DIR / relative
-            f.write_text("<!-- stub -->" if relative.endswith(".html") else "/* stub */")
-            created.append(f)
-        yield SPA_DIR
-    finally:
-        for f in created:
-            f.unlink(missing_ok=True)
-        with contextlib.suppress(OSError):
-            assets_dir.rmdir()
-        with contextlib.suppress(OSError):
-            SPA_DIR.rmdir()
+    A copy because the stub would otherwise replace the checkout's own SPA build, and apps started by tests
+    running in parallel would try to serve it.
+    """
+    project = tmp_path / "project"
+    shutil.copytree(PROJECT_ROOT / "src", project / "src", ignore=shutil.ignore_patterns("__pycache__", "spa"))
+    for name in BUILD_INPUTS:
+        shutil.copy(PROJECT_ROOT / name, project / name)
+    for relative in STUB_FILES:
+        stub = project / SPA_DIR / relative
+        stub.parent.mkdir(parents=True, exist_ok=True)
+        stub.write_text("stub")
+    return project
 
 
 @pytest.mark.integration
-@pytest.mark.usefixtures("stub_spa")
-def test_wheel_contains_spa_assets(tmp_path: Path) -> None:
+def test_wheel_contains_spa_assets(project_copy: Path, tmp_path: Path) -> None:
+    dist = tmp_path / "dist"
     build = subprocess.run(
-        ["uv", "build", "--wheel", "--out-dir", str(tmp_path)],
-        cwd=str(PROJECT_ROOT),
+        ["uv", "build", "--wheel", "--out-dir", str(dist)],
+        cwd=str(project_copy),
         capture_output=True,
         text=True,
         timeout=120,
@@ -49,7 +46,7 @@ def test_wheel_contains_spa_assets(tmp_path: Path) -> None:
     assert build.returncode == 0, f"uv build failed:\n{build.stderr}"
 
     check = subprocess.run(
-        ["uv", "run", "./tools/release/check_wheel_spa.py", "--dist-dir", str(tmp_path)],
+        ["uv", "run", "./tools/release/check_wheel_spa.py", "--dist-dir", str(dist)],
         cwd=str(PROJECT_ROOT),
         capture_output=True,
         text=True,

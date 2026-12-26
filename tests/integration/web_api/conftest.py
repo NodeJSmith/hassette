@@ -145,12 +145,9 @@ def stub_spa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     without this fixture `GET /` and `GET /assets/*` would 404 (no route at all) rather than
     exercising the actual SPA-serving code path.
 
-    Uses `tmp_path` (unique per test, and therefore per pytest-xdist worker) and monkeypatches
-    `hassette.web.app._SPA_DIR` rather than writing to the real, shared `src/hassette/web/
-    static/spa/` directory `web/app.py` normally reads -- writing to that shared path raced
-    against `tests/integration/test_packaging.py`'s own `stub_spa` fixture under parallel test
-    runs (#1629). `_SPA_DIR` is read fresh from the module on every `create_fastapi_app()` call,
-    so patching it here is sufficient without touching production code.
+    Writing to the real `src/hassette/web/static/spa/` instead would replace the checkout's own SPA
+    build and leak into tests running in parallel. `_SPA_DIR` is read
+    from the module on every `create_fastapi_app()` call, so patching it here is enough.
     """
     spa_dir = tmp_path / "spa"
     (spa_dir / "assets").mkdir(parents=True)
