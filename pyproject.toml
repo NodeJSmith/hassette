@@ -222,17 +222,15 @@ output = "coverage.xml"
 
 # house-lint is a generalized extraction of this repo's former tools/check_lazy_imports.py,
 # check_llm_cruft.py, check_type_checking_position.py, check_constants_position.py,
-# check_spec_tokens.py, and check_exception_names.py (same author, verified rule-for-rule
-# equivalent before the swap). check_file_size.py's rule (HSL102) is configured here too but
-# excluded from the house-lint prek hook; only growth past it is gated (see the comment on that
-# hook in prek.toml).
+# check_spec_tokens.py, check_exception_names.py, and check_file_size.py (same author, verified
+# rule-for-rule equivalent before the swap).
 #
 # HSL001 AI-writing tells (divider comments, filler phrases) in comments/docstrings
 # HSL002 imports inside function/method bodies ("lazy imports")
 # HSL003 a top-level TYPE_CHECKING guard followed by a later top-level import
 # HSL004 UPPER_CASE module constants defined after the first class/function
 # HSL101 leaked spec-artifact tokens (AC#/FR#/NFR#/WP#/T##) in comments, docstrings, filenames
-# HSL102 files over max_lines (tracked separately in CI, see above)
+# HSL102 files over max_lines
 # HSL103 except-handler bindings that aren't named 'exc' or '*_exc'
 # HSL104 code copied into 3+ places (jscpd). Not in `select`: only copies a PR adds are gated, by
 #        `mise run gates:duplicates` (pre-push hook and the `duplicate-code` job in lint.yml)

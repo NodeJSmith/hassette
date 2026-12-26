@@ -45,9 +45,9 @@ FLAKY_TITLE_RE = re.compile(r"^Fix flaky (\S+)")
 
 GH_ISSUE_LIST_LIMIT = 200
 
-# Backlog steps that report known debt on main (see .claude/reference/github-workflow.md,
+# This job's backlog steps report known debt on main (see .claude/reference/github-workflow.md,
 # "PR checks") -- not test flakiness, skip entirely.
-SKIP_JOB_NAMES = frozenset({"file-sizes", "duplicate-code"})
+SKIP_JOB_NAMES = frozenset({"duplicate-code"})
 
 # Matches pytest's short test summary lines, e.g.:
 #   FAILED tests/unit/test_foo.py::test_bar - AssertionError: boom

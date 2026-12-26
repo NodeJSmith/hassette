@@ -1,7 +1,6 @@
 """Regression tests for issue #2283 (TOCTOU race between update_heartbeat's guard and submit()).
 
-Split out from test_database_service.py to avoid growing that already-oversized file further --
-see tools/check_file_size_regressions.py.
+Split out from test_database_service.py to stay under house-lint's HSL102 threshold.
 """
 
 import asyncio

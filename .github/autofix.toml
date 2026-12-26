@@ -9,15 +9,15 @@ schema_version = 2
 test_workflows = ["Tests", "E2E Tests", "Docker Integration Tests"]
 # Inserted into the review skill as its "Repo checks" section.
 checks = """
-**Triage.** The `file-sizes` and `duplicate-code` gates are the ones autofix PRs trip most: a red one always means this PR grew an oversized file or added a duplicate block, so it's a **Fix**, never a skip (`.claude/reference/github-workflow.md` explains both gates). Shrink or move code to fix a file-size failure; don't contort it just to hit the count. An aggregate job like `lint-complete` fails whenever one of its inputs does, so fix the input.
+**Triage.** Two failures are always a **Fix**, never a skip (`.claude/reference/github-workflow.md` explains both): a red `duplicate-code` job (this PR added a copy of a code block), and `HSL102` from house-lint in the `python` job (a file is over the line limit). Split an oversized file or move code out of it; don't contort the code just to hit the count. An aggregate job like `lint-complete` fails whenever one of its inputs does, so fix the input.
 
 **After each fix.** If the fix touches web models or schemas, regenerate: `uv run python scripts/export_schemas.py --types`
 
 **Before committing.** Run `prek -a` and `prek run pyright -a --stage pre-push`.
 
-**After committing.** Run `mise run gates`: the two merge-blocking new-code gates, the same mise tasks CI's `file-sizes` and `duplicate-code` jobs and the pre-push hooks run. Run them here anyway so the result doesn't depend on hooks being installed; a fix can trip them on its own. Both compare commits, so run them after committing.
+**After committing.** Run `mise run gates:duplicates`: the merge-blocking duplicate-code gate, the same mise task CI's `duplicate-code` job and the pre-push hook run. Run it here anyway so the result doesn't depend on hooks being installed; a fix can trip it on its own. It compares commits, so run it after committing.
 
-If either fails, fix it, amend, and repeat the before-committing checks and `mise run gates` on the amended commit before pushing. Moving code to fix a file-size failure can break imports or types or add duplication, and a duplication fix can grow a file, so earlier results don't cover the amended `HEAD`.
+If it fails, fix it, amend, and repeat the before-committing checks and `mise run gates:duplicates` on the amended commit before pushing. Fixing a duplicate can break imports or types or push a file over the line limit, so earlier results don't cover the amended `HEAD`.
 """
 
 [fix]
@@ -31,9 +31,9 @@ checks = """
 
 **Tests, lint and types.** Run tests with `uv run nox -s dev`. Run `prek -a --no-group frontend` for lint and type checks; if the change touches anything under `frontend/`, use plain `prek -a` instead, so the frontend hooks run too.
 
-**New-code gates.** `mise run gates` runs both, the same tasks CI runs on every PR:
-- `gates:file-sizes` fails if your change grows a file past 800 lines, or grows one that's already over. Fix by splitting the file or moving code out, not by adding a suppression pragma.
-- `gates:duplicates` fails if your change adds a 3rd+ copy of a code block. Fix by extracting the shared block into a helper or fixture, not by adding `ignore-next[HSL104]` pragmas or `jscpd:ignore` markers.
+**File size.** The house-lint hook in `prek -a` fails on any Python file over the line limit (`HSL102`). Fix by splitting the file or moving code out, not by adding a suppression pragma.
+
+**Duplicate code.** `mise run gates:duplicates`, the same task CI runs on every PR, fails if your change adds a 3rd+ copy of a code block. It compares commits, so run it after committing. Fix by extracting the shared block into a helper or fixture, not by adding `ignore-next[HSL104]` pragmas or `jscpd:ignore` markers.
 """
 # Inserted into the ship prompt as its "Repo checks" section.
 ship_checks = """
@@ -41,7 +41,7 @@ ship_checks = """
 
 **Lint and type checks.** `prek -a --no-group frontend`. If the change touches anything under `frontend/`, use plain `prek -a` instead, so the frontend hooks run too.
 
-**New-code gates.** `mise run gates`.
+**Duplicate-code gate.** `mise run gates:duplicates`.
 
 **Repairs the repair pass may make**, besides a formatter or a lint rule's `--fix`:
 - a drift snapshot (`tools/check_cli_drift.py`) whose drift is the change this branch meant to make: run `uv run python tools/check_cli_drift.py --update`. This is the one repair that may go beyond the failing file: also update the docs page describing that CLI surface, since the snapshot only proves the code matches itself.
