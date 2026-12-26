@@ -2,10 +2,11 @@
 
 ## Lifecycle Reentry Coverage
 `reject_lifecycle_reentry()` in `src/hassette/resources/lifecycle.py` checks
-`current_task` against `_init_task`, `_shutdown_task`, and `_shutdown_body_task`.
-Does this catch a lifecycle hook that spawns a new task (via `task_bucket.spawn()`)
-which then calls back into `initialize()` or `shutdown()` on the same resource?
-That spawn runs in a different task, so the direct task check would miss it.
+`current_task` against the resource's lifecycle tasks, and `owns_task()` checks it against
+the task buckets of the resource and its descendants. Does the change add a way for a
+resource's work to run on a task neither check sees (a lifecycle task awaited by a
+handler, a bucket no descendant holds), or make a shutdown cancel a bucket that
+`owns_task()` doesn't walk?
 
 ## Force-Terminal Outcome Storage
 `_force_terminal()` in `src/hassette/resources/base.py` stores a shutdown outcome

@@ -55,7 +55,9 @@ After the shutdown hooks complete, Hassette cancels all bus subscriptions create
 Scheduled jobs stop starting new runs earlier, before the shutdown hooks run. [Jobs stop automatically when the app stops](../scheduler/management.md#jobs-stop-automatically-when-the-app-stops) covers what happens to a job that is due, queued, or running at that point.
 
 !!! warning
-    `initialize()` and `shutdown()` are the framework methods that run the hooks above in order, and `cleanup()` performs the automatic cleanup. An app never calls them on itself. All three are marked `@final`, and overriding any of them raises [`CannotOverrideFinalError`][hassette.exceptions.CannotOverrideFinalError] at class load time. The `before_*`, `on_*`, and `after_*` hooks are the extension points.
+    `initialize()` and `shutdown()` are the framework methods that run the hooks above in order, and `cleanup()` performs the automatic cleanup. An app never calls them on itself: `initialize()` or `shutdown()` called from the app's own hook, handler, job, or task raises [`LifecycleReentryError`][hassette.exceptions.LifecycleReentryError], and the app keeps running. All three are marked `@final`, and overriding any of them raises [`CannotOverrideFinalError`][hassette.exceptions.CannotOverrideFinalError] at class load time. The `before_*`, `on_*`, and `after_*` hooks are the extension points.
+
+To make an app stop reacting while it keeps running, call `cancel()` on its [subscriptions](../bus/index.md) and [`remove()`](../scheduler/management.md) on its jobs. To stop the app itself, use the web UI or [`hassette app stop`](../../cli/commands.md#hassette-app-stop-key).
 
 ## If `on_initialize` Fails
 

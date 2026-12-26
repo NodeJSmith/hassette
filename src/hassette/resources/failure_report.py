@@ -15,8 +15,8 @@ The channel logs every call; it does not de-duplicate by identity. Two rules kee
   scheduler job), hands it here like any other, and the channel logs one WARNING naming the failed resource
   instead of reporting it again. No receiving site needs to know which exceptions are already reported.
 
-``LifecycleReentryError`` is raised only from inside the resource's own lifecycle task, so the catch around that
-task's work reports it as that resource's own failure.
+``LifecycleReentryError`` is raised only into the resource's own code (a lifecycle task, or a handler, job or task
+it owns), so the catch around that work reports it as that resource's own failure.
 """
 
 import contextlib

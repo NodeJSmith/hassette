@@ -434,23 +434,39 @@ def mark_exception_retrieved(task: asyncio.Task[Any]) -> None:
 
 
 def reject_lifecycle_reentry(resource: LifecycleMixin, method_name: str) -> None:
-    """Raise ``LifecycleReentryError`` when a lifecycle front door re-enters its own active lifecycle task.
+    """Raise ``LifecycleReentryError`` when a lifecycle front door is called from the resource's own work.
 
-    The active task is the resource's own initialization coordinator, shutdown coordinator, or shutdown body.
+    That work is either of:
 
-    Every public front door (``initialize()``, ``start()``, ``shutdown()``)
-    calls this first, before creating, joining, or cancelling any lifecycle task. A hook that
-    calls back into its own owner's lifecycle orchestration cannot be joined or cancelled
-    safely -- the calling task *is* the coordinator or body being awaited.
+    - the resource's own initialization coordinator, shutdown coordinator, or shutdown body. The calling task
+      *is* the one the front door would join or cancel.
+    - a task its shutdown would cancel (``owns_task()``): a handler, a job, or anything they start. The call
+      would cancel its own caller partway through.
+
+    Every public front door (``initialize()``, ``start()``, ``shutdown()``) calls this first, before creating,
+    joining, or cancelling any lifecycle task, so a rejected call changes nothing.
 
     Args:
-        resource: The resource whose lifecycle task identity is being checked.
+        resource: The resource whose front door was called.
         method_name: The name of the front-door method performing the check, used in the
             raised error's message.
     """
     current = asyncio.current_task()
-    if current is not None and current in (resource._init_task, resource._shutdown_task, resource._shutdown_body_task):
+    if current is None:
+        return
+    if current in (resource._init_task, resource._shutdown_task, resource._shutdown_body_task) or owns_task(
+        resource, current
+    ):
         raise LifecycleReentryError(resource.unique_name, method_name)
+
+
+def owns_task(resource: LifecycleMixin, task: asyncio.Task[Any]) -> bool:
+    """Whether shutting ``resource`` down would cancel ``task``: its bucket or a descendant's tracks it.
+
+    Reads the buckets themselves, not ``CURRENT_BUCKET`` in the task's context. A lifecycle task created while an
+    app's handler runs inherits that context, but no bucket tracks it, so it may still stop the app.
+    """
+    return resource.task_bucket.tracks(task) or any(owns_task(child, task) for child in resource.children)
 
 
 def create_lifecycle_task(coro: "Coroutine[Any, Any, Any]", *, name: str) -> asyncio.Task:

@@ -141,33 +141,34 @@ class RestartRefusedError(FatalError):
 
 
 class LifecycleReentryError(HassetteError):
-    """Raised when a lifecycle front door is invoked from the resource's own active lifecycle code.
+    """Raised when a resource's own code calls one of its lifecycle methods.
 
-    The front doors are ``initialize()``, ``start()``, and ``shutdown()``; the
-    guarded callers are the resource's own active initialization coordinator, shutdown
-    coordinator, or shutdown body.
+    The methods are ``initialize()``, ``start()``, and ``shutdown()``. The resource's own code is its lifecycle
+    hooks, and any handler, job, or task that belongs to it or to one of its children. For an app, that is
+    everything run through ``self.bus``, ``self.scheduler``, and ``self.task_bucket``.
 
-    A hook that calls back into its own owner's lifecycle orchestration cannot be joined,
-    cancelled, or awaited safely -- the calling task *is* the coordinator or body being awaited,
-    so joining or cancelling it would create a self-referential deadlock or cancellation cycle.
-    Raised before creating, joining, or cancelling another lifecycle task. A hook that cannot
-    continue should raise or return and let its lifecycle owner decide recovery.
+    Shutting a resource down cancels its handlers, jobs, and tasks, so the call would cancel its own caller
+    partway through. A hook runs on the task the call would have to wait for. The error is raised before anything
+    is started, stopped, or cancelled, so the resource stays as it was.
 
-    Detection is limited to a resource re-entering its own active coordinator or body task.
-    Cross-resource lifecycle cycles -- a child's hook calling into its parent's lifecycle, or two
-    resources awaiting each other -- are not detected here and rely on the whole-body shutdown
-    timeout to eventually force-terminate.
+    To stop reacting to events, remove the app's subscriptions and jobs. A hook that can't continue should
+    raise or return.
+
+    Lifecycle hooks are checked only against their own resource. A child's hook that calls into its parent's
+    lifecycle, or two resources' hooks that wait on each other, are not detected: they hang until a timeout or the
+    owner's shutdown deadline ends the wait.
 
     Attributes:
         resource_name: The ``unique_name`` of the resource whose lifecycle was re-entered.
-        method_name: The name of the front-door method that detected the re-entrant call.
+        method_name: The name of the lifecycle method that was called.
     """
 
     def __init__(self, resource_name: str, method_name: str) -> None:
         self.resource_name = resource_name
         self.method_name = method_name
         super().__init__(
-            f"Lifecycle re-entry detected for '{resource_name}': '{method_name}' was called from "
-            "its own active initialization coordinator, shutdown coordinator, or shutdown body. "
-            "Hooks must not call back into lifecycle orchestration; raise or return instead."
+            f"'{resource_name}' called its own {method_name}() from one of its hooks, handlers, jobs or tasks. "
+            "The call was rejected and nothing changed, because it would have cancelled or waited on the code that "
+            "made it. To stop reacting to events, remove the subscriptions and jobs instead; a hook that can't "
+            "continue should raise or return."
         )
