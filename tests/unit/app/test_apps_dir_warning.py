@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from hassette.utils.app_utils import apps_dir_warning
+from hassette.app.discovery import apps_dir_warning
 
 
 def test_missing_directory(tmp_path: Path) -> None:

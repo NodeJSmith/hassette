@@ -5,17 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from hassette.config.classes import instance_name_reason
-from hassette.config.config import HassetteConfig
-from hassette.testing import make_test_config
-from hassette.utils.app_utils import (
+from hassette.app.discovery import (
     AppScan,
     app_startup_warnings,
     find_unconfigured_app_classes,
-    load_app_class_from_manifest,
     suggested_app_key,
     unconfigured_app_warning,
 )
+from hassette.app.loader import load_app_class_from_manifest
+from hassette.config.classes import instance_name_reason
+from hassette.config.config import HassetteConfig
+from hassette.testing import make_test_config
 from tests.support.helpers import write_app
 
 APP_SOURCE = """

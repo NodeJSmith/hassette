@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 import jsonref
 
 from hassette.app.app_config import AppConfig
-from hassette.utils.app_utils import cached_class
+from hassette.app.loader import cached_class
 
 if TYPE_CHECKING:
     from hassette import Hassette

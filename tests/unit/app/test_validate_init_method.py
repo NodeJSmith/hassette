@@ -3,7 +3,7 @@
 import pytest
 
 from hassette.app import App, AppConfig
-from hassette.app.utils import validate_init_method
+from hassette.app.loader import validate_init_method
 from hassette.exceptions import InvalidInheritanceError
 
 

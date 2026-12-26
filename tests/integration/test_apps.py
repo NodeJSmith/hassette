@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from hassette_wire import AppStatus
 
+from hassette.app.loader import load_app_class_from_manifest
 from hassette.config.classes import AppManifest
 from hassette.core.app_change_detector import ChangeSet
 from hassette.testing import HassetteHarness, wait_for
 from hassette.types import Topic
-from hassette.utils.app_utils import load_app_class_from_manifest
 from tests.support.factories import make_change_set
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
 

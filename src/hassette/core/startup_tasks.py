@@ -4,9 +4,10 @@ import logging
 
 from dotenv import load_dotenv
 
+from hassette.app.discovery import app_startup_warnings
+from hassette.app.precheck import run_apps_pre_check
 from hassette.config import HassetteConfig
 from hassette.exceptions import AppPrecheckFailedError
-from hassette.utils.app_utils import app_startup_warnings, run_apps_pre_check
 
 
 def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:

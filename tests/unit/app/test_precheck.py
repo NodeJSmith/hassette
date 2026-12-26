@@ -1,15 +1,64 @@
-"""Unit tests for the extracted helper functions in hassette.utils.app_utils.
+"""The startup precheck: every app is tried, each failure is logged, then one error is raised."""
 
-Covers root_cause, find_user_frame, and log_compact_load_error.
-"""
-
+import logging
 import traceback
 from pathlib import Path
-from unittest.mock import MagicMock
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from hassette.utils.app_utils import find_user_frame, log_compact_load_error, root_cause
+from hassette.app import precheck
+from hassette.app.precheck import find_user_frame, log_compact_load_error, root_cause, run_apps_pre_check
+from hassette.exceptions import AppPrecheckFailedError, CannotOverrideFinalError, UndefinedUserConfigError
+
+
+def make_config(**enabled_by_name: bool) -> Any:
+    manifests = {
+        name: SimpleNamespace(display_name=name, enabled=enabled, app_dir=Path("/apps"))
+        for name, enabled in enabled_by_name.items()
+    }
+    return SimpleNamespace(apps=SimpleNamespace(manifests=manifests))
+
+
+def run_with_failures(config: Any, failures: dict[str, Exception]) -> tuple[list[str], bool]:
+    """Run the precheck with each named app failing as given; returns the apps tried and whether it raised."""
+    tried: list[str] = []
+
+    def load(*, app_manifest: Any, config: Any) -> None:  # noqa: ARG001
+        tried.append(app_manifest.display_name)
+        if failure := failures.get(app_manifest.display_name):
+            raise failure
+
+    with patch.object(precheck, "load_app_class_from_manifest", side_effect=load):
+        try:
+            run_apps_pre_check(config)
+        except AppPrecheckFailedError:
+            return tried, True
+    return tried, False
+
+
+def test_disabled_apps_are_not_loaded() -> None:
+    assert run_with_failures(make_config(on=True, off=False), {}) == (["on"], False)
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (CannotOverrideFinalError("cleanup", "Resource", "apps.bad"), "App bad: Class 'apps.bad' attempted"),
+        (UndefinedUserConfigError("no config"), "Failed to load app 'bad' due to bad configuration: no config"),
+        (ValueError("boom"), "Failed to load app 'bad':\n\tValueError: boom"),
+    ],
+)
+def test_a_failure_is_logged_and_the_remaining_apps_are_still_tried(
+    failure: Exception, expected: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.ERROR, logger=precheck.LOGGER.name):
+        result = run_with_failures(make_config(bad=True, good=True), {"bad": failure})
+
+    assert result == (["bad", "good"], True)
+    assert expected in caplog.text
 
 
 class TestRootCause:

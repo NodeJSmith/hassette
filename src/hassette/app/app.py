@@ -1,6 +1,6 @@
 import asyncio
 from logging import Logger, getLogger
-from typing import TYPE_CHECKING, ClassVar, Generic, final
+from typing import TYPE_CHECKING, ClassVar, Generic, final, get_origin
 
 from hassette_wire import LogAuthor, LogLevel, SourceTier
 from whenever import ZonedDateTime
@@ -23,7 +23,6 @@ from hassette.types.enums import ResourceRole
 from hassette.utils.exception_utils import failure_type_name
 
 from .app_config import AppConfig
-from .utils import get_app_config_class
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -78,6 +77,38 @@ _APPSYNC_HOOKS: frozenset[str] = frozenset(
     }
 )
 """AppSync's additional app-author-visible sync hooks, layered on top of `_APP_PUBLIC_API`."""
+
+
+def get_app_config_class(cls: type["App"]) -> type[AppConfig]:
+    """Get the AppConfig type from an App subclass.
+
+    This function walks the MRO and inspects each class's own `__orig_bases__`, returning the config class of
+    the nearest parametrised `App[...]` base. If no type is found, it returns the default class type of AppConfig.
+
+    Args:
+        cls: The subclass of App to inspect.
+
+    Returns:
+        The subclass of AppConfig for this app.
+
+    Note:
+        `App.__init_subclass__` stores the result on `app_config_cls`, so the class variable matches the nearest
+        `App[...]` parameter in the MRO, including for subclasses that also list another generic base.
+    """
+    # read each class's own __orig_bases__: a subclass listing any generic base gets its own tuple, which
+    # would hide the parent's App[...] entry from a plain getattr
+    for klass in cls.__mro__:
+        for base in klass.__dict__.get("__orig_bases__", ()):
+            origin = get_origin(base)
+            if not origin or not issubclass(origin, App):
+                continue
+
+            for arg in getattr(base, "__args__", ()):
+                if isinstance(arg, type) and issubclass(arg, AppConfig):
+                    return arg
+
+    # no AppConfig subclass found; fall back to the default
+    return AppConfig
 
 
 class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):

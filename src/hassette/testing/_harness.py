@@ -12,7 +12,7 @@ from yarl import URL
 from hassette import HassetteConfig, context
 from hassette.clock import Clock
 from hassette.const import HASSETTE_LOGGER_NAME
-from hassette.core.failure_report import FailureSinkT, describe_exception
+from hassette.resources.failure_report import FailureSinkT, describe_exception
 from hassette.testing._factories import clock_stamp
 from hassette.testing._harness_resources import HarnessCommandExecutor, HarnessHassette, HarnessIntegrationService
 from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors, wait_for, wait_tasks

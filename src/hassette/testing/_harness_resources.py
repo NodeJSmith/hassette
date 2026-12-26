@@ -23,7 +23,6 @@ from hassette.core.api_resource import ApiResource
 from hassette.core.command_executor import CommandExecutor, job_owner_bucket
 from hassette.core.core import Hassette
 from hassette.core.database_service import DatabaseService
-from hassette.core.failure_report import FailureSinkT
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import CommitCounts, IntegrationService
 from hassette.core.integration_store import InstanceKey, StoredRow
@@ -38,6 +37,7 @@ from hassette.error_context import ErrorContext
 from hassette.exceptions import HassetteError
 from hassette.integration.declarations import CommittedEntity, Declaration, EntityState, IntegrationPlatform
 from hassette.resources.base import Resource
+from hassette.resources.failure_report import FailureSinkT
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
 from hassette.task_bucket.task_bucket import TaskBucket, bucket_owner

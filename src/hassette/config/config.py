@@ -25,6 +25,7 @@ from pydantic_settings import (
 )
 
 from hassette import context as ctx
+from hassette.config.app_entries import clean_app
 from hassette.config.build import ACTIVE_BUILD, ConfigBuild, default_build_data_dir, open_build
 from hassette.config.checks import check_config_dir_not_in_files, check_explicit_locations, check_unknown_keys
 from hassette.config.classes import (
@@ -65,7 +66,6 @@ from hassette.config.sources import (
 from hassette.exceptions import ConfigError
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX, AppDict, is_framework_key
-from hassette.utils.app_utils import clean_app
 
 LOGGER = getLogger(__name__)
 

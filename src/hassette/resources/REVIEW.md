@@ -22,7 +22,7 @@ outcome before later evidence, children in shutdown order), and does every
 producer of a non-`DONE` result give it a reason naming the resource and step?
 
 ## One Report per Failure
-`deliver_failure()` in `src/hassette/core/failure_report.py` logs every call and
+`deliver_failure()` in `src/hassette/resources/failure_report.py` logs every call and
 de-duplicates by type only: a `ResourceFailedError` was reported where it was raised and
 gets one WARNING. Its module docstring states the rule. Does a new lifecycle operation
 that fails report the failure and then raise `ResourceFailedError` chained from it, in

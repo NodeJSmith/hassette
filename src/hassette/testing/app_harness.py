@@ -31,15 +31,14 @@ from pydantic import BaseModel
 from whenever import Instant, OffsetDateTime, ZonedDateTime
 
 from hassette.api import Api
-from hassette.app.app import App
+from hassette.app.app import App, get_app_config_class
 from hassette.app.app_config import AppConfig
-from hassette.app.utils import get_app_config_class
 from hassette.bus import Bus
 from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle_common import ActionOutcomes
-from hassette.core.failure_report import describe_exception
 from hassette.integration.declarations import EntityState, EntityValue, check_restored
 from hassette.resources.base import Resource
+from hassette.resources.failure_report import describe_exception
 from hassette.resources.lifecycle import skip_own_shutdown_hooks
 from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager

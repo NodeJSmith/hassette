@@ -21,6 +21,7 @@ from hassette.config.models import (
 from hassette.conversion import STATE_REGISTRY, TYPE_REGISTRY, StateRegistry, TypeRegistry, validate_registries
 from hassette.exceptions import FatalError
 from hassette.resources.base import Resource
+from hassette.resources.failure_report import FailureSinkT, deliver_failure, describe_exception
 from hassette.resources.lifecycle import create_lifecycle_task, handle_stop, mark_not_ready, start
 from hassette.resources.operations import shutdown_batch
 from hassette.resources.shutdown_deadline import deadline_in, elapsed_since, tighten_shutdown_deadline
@@ -49,7 +50,6 @@ from .bus_service import BusService
 from .command_executor import CommandExecutor
 from .database_service import DatabaseService
 from .event_stream_service import ChannelState, EventStreamService
-from .failure_report import FailureSinkT, deliver_failure, describe_exception
 from .file_watcher import FileWatcherService
 from .hassette_accessors import HassetteAccessorsMixin
 from .integration_service import IntegrationService
@@ -530,7 +530,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         Every site that absorbs a failure reports it here instead of logging it, passing its context as
         ``note``. Never raises and never awaits. A ``ResourceFailedError`` was already reported where it was raised,
         so it gets one WARNING and no sink call; anything else is a new report (rule in
-        ``hassette.core.failure_report``).
+        ``hassette.resources.failure_report``).
         """
         deliver_failure(self, owner, exc, note=note)
 

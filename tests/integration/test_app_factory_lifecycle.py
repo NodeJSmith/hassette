@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING
 import pytest
 from hassette_wire import ResourceStatus
 
+from hassette.app import loader, precheck
 from hassette.config.classes import AppManifest
 from hassette.core.app_factory import AppFactory
 from hassette.core.app_lifecycle_common import AppAdmissionMode
 from hassette.core.app_lifecycle_service import AppLifecycleService
 from hassette.core.app_registry import AppRegistry
 from hassette.exceptions import AppPrecheckFailedError, InvalidInheritanceError
-from hassette.utils import app_utils
 from tests.integration.app_factory_lifecycle_helpers import (
     bring_up_app,
     clear_cache,  # noqa: F401  # pyright: ignore[reportUnusedImport] -- autouse fixture, applied by importing it
@@ -189,21 +189,21 @@ class TestAppFactoryIntegration:
         manifest = make_test_app_manifest("my_app", "my_app.py", "MyApp")
 
         # Simulate a prior failed load (e.g. a syntax error the user has since fixed).
-        app_utils.APP_MODULES[manifest.full_path] = app_utils.AppModuleRecord(
+        loader.APP_MODULES[manifest.full_path] = loader.AppModuleRecord(
             name=None, module=None, import_failure=ImportError("boom")
         )
         try:
             # Without force_reload the cached failure blocks loading — no instance is created.
             create_app(app_factory, app_registry, manifest)
             assert "my_app" not in app_registry
-            assert app_utils.cached_load_error(manifest.full_path, manifest.class_name) is not None
+            assert loader.cached_load_error(manifest.full_path, manifest.class_name) is not None
 
             # With force_reload the failure is retried and the app loads from disk.
             create_instances(app_factory, app_registry, manifest, force_reload=True)
             assert "my_app" in app_registry
-            assert app_utils.cached_load_error(manifest.full_path, manifest.class_name) is None
+            assert loader.cached_load_error(manifest.full_path, manifest.class_name) is None
         finally:
-            app_utils.APP_MODULES.pop(manifest.full_path, None)
+            loader.APP_MODULES.pop(manifest.full_path, None)
 
 
 class TestAppLifecycleServiceIntegration:
@@ -563,9 +563,9 @@ class TestInvalidInheritanceBlocksLoad:
         config = test_config.model_copy(update={"apps": apps})
 
         with pytest.raises(AppPrecheckFailedError):
-            app_utils.run_apps_pre_check(config)
+            precheck.run_apps_pre_check(config)
 
-        assert isinstance(app_utils.cached_load_error(manifest.full_path, manifest.class_name), InvalidInheritanceError)
+        assert isinstance(loader.cached_load_error(manifest.full_path, manifest.class_name), InvalidInheritanceError)
 
     async def test_start_app_records_failure_for_invalid_inheritance(
         self, app_lifecycle: AppLifecycleService, app_registry: AppRegistry

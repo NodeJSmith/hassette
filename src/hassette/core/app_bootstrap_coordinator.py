@@ -5,12 +5,12 @@ from hassette_wire import LogLevel
 
 from hassette.core.api_resource import ApiResource
 from hassette.core.bus_service import BusService
-from hassette.core.failure_report import report_when_done
 from hassette.core.integration_service import IntegrationService
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.resources.base import Resource
+from hassette.resources.failure_report import report_when_done
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.utils.service_utils import cancel_and_drain
 

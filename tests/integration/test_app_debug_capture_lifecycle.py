@@ -9,13 +9,13 @@ from types import ModuleType
 
 import pytest
 
+from hassette.app.loader import load_app_class_from_manifest
 from hassette.config.classes import AppManifest
 from hassette.core.app_handler import AppHandler
 from hassette.core.app_registry import listed_apps, overlay_runtime_state
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
 from hassette.schemas.app_snapshots import AppFullSnapshot
 from hassette.testing import HassetteHarness
-from hassette.utils.app_utils import load_app_class_from_manifest
 from hassette.web.mappers import app_list_response_from
 from tests.support.app_manifests import make_test_app_manifest
 from tests.support.factories import make_change_set
