@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import pytest
 from hassette_wire import ResourceStatus
 
-import hassette.core.app_lifecycle_config as config_module
-import hassette.core.app_lifecycle_instances as instances_module
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import StatusChange
+import hassette.core.app_lifecycle.config_state as config_module
+import hassette.core.app_lifecycle.instances as instances_module
+from hassette.core.app_lifecycle.registry import StatusChange
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.types.enums import BlockReason
 
 from .conftest import make_app_instance, make_manifest_obj

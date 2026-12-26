@@ -10,8 +10,8 @@ from hassette_wire import AppStatus, ExecutionCompletedData, ExecutionStatus, Re
 from pydantic import TypeAdapter, ValidationError
 
 from hassette.clock import Clock
-from hassette.core.app_handler import AppHandler
-from hassette.core.app_registry import AppRegistry, StatusChange
+from hassette.core.app_lifecycle.handler import AppHandler
+from hassette.core.app_lifecycle.registry import AppRegistry, StatusChange
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.runtime_query_service import WS_CLIENT_QUEUE_MAX, RuntimeQueryService
 from hassette.events.hassette import (

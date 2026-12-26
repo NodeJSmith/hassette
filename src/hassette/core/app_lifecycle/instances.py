@@ -11,7 +11,7 @@ import structlog.contextvars
 from hassette_wire import ResourceStatus
 from humanize import precisedelta
 
-from hassette.core.app_lifecycle_common import (
+from hassette.core.app_lifecycle.common import (
     FAILED,
     NOT_STARTED,
     RUNNING,
@@ -33,7 +33,7 @@ if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
     from hassette.app.app import App
     from hassette.config.classes import AppManifest
-    from hassette.core.app_registry import AppRegistry
+    from hassette.core.app_lifecycle.registry import AppRegistry
 
 T = typing.TypeVar("T")
 

@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import pytest
 from hassette_wire import AppStatus, ResourceStatus
 
-from hassette.core.app_change_detector import ChangeSet
-from hassette.core.app_handler import AppHandler
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry, StatusChange
+from hassette.core.app_lifecycle.change_detector import ChangeSet
+from hassette.core.app_lifecycle.handler import AppHandler
+from hassette.core.app_lifecycle.registry import AppRegistry, StatusChange
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.testing import EventCapture
 from hassette.types import Topic
@@ -68,8 +68,8 @@ def app_handler_mock_hassette() -> AsyncMock:
 @pytest.fixture
 def app_handler(app_handler_mock_hassette: MagicMock) -> AppHandler:
     with (
-        patch("hassette.core.app_lifecycle_service.AppFactory"),
-        patch("hassette.core.app_lifecycle_service.AppChangeDetector"),
+        patch("hassette.core.app_lifecycle.service.AppFactory"),
+        patch("hassette.core.app_lifecycle.service.AppChangeDetector"),
     ):
         handler = AppHandler(app_handler_mock_hassette)
     return handler
@@ -289,8 +289,8 @@ def lifecycle_service(
 ) -> AppLifecycleService:
     """Create an AppLifecycleService with mocked dependencies."""
     with (
-        patch("hassette.core.app_lifecycle_service.AppFactory", return_value=mock_factory),
-        patch("hassette.core.app_lifecycle_service.AppChangeDetector"),
+        patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory),
+        patch("hassette.core.app_lifecycle.service.AppChangeDetector"),
     ):
         service = AppLifecycleService(mock_hassette, parent=None, registry=mock_registry)
     service.factory = mock_factory
@@ -301,8 +301,8 @@ def lifecycle_service(
 def real_registry_service(mock_hassette: MagicMock, mock_factory: MagicMock) -> AppLifecycleService:
     """An AppLifecycleService over a real ``AppRegistry`` (``service.registry``), for tests of registry state."""
     with (
-        patch("hassette.core.app_lifecycle_service.AppFactory", return_value=mock_factory),
-        patch("hassette.core.app_lifecycle_service.AppChangeDetector"),
+        patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory),
+        patch("hassette.core.app_lifecycle.service.AppChangeDetector"),
     ):
         service = AppLifecycleService(mock_hassette, parent=None, registry=AppRegistry())
     service.factory = mock_factory

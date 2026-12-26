@@ -23,7 +23,7 @@ The contracts have the same shape as `import-linter`'s `layers` (with `exhaustiv
 - **Runtime imports only, imports inside functions included.** A `TYPE_CHECKING` import creates no runtime dependency. An import inside a function does, and exempting it would let a lazy import hide a cycle.
 - **No baseline and no exceptions.** The tree was clean when the check landed, after #2489 removed the last upward imports.
 
-A package that needs its own internal order gets a second entry in `LAYERS`. #3965 is meant to use this for `core/`.
+`core/` has its own entry in `LAYERS`, ordering its subpackages and every module that sits directly in it (#3965). Any other package can get one the same way.
 
 ## What it doesn't count
 

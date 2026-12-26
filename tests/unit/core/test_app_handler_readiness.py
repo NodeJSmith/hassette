@@ -9,9 +9,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
-from hassette.core.app_handler import AppHandler
-from hassette.core.app_lifecycle_common import AppAdmissionMode
+from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
+from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.resources.lifecycle import mark_ready
 from hassette.testing import wait_for
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS

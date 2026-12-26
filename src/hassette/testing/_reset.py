@@ -6,13 +6,13 @@ fixtures without test pollution.
 
 from typing import TYPE_CHECKING
 
-from hassette.core.app_lifecycle_common import AppAdmissionMode
+from hassette.core.app_lifecycle.common import AppAdmissionMode
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from hassette.bus.bus import Bus
     from hassette.config.classes import AppManifest
-    from hassette.core.app_handler import AppHandler
+    from hassette.core.app_lifecycle.handler import AppHandler
     from hassette.core.state_proxy import StateProxy
     from hassette.scheduler.scheduler import Scheduler
     from hassette.testing._harness_resources import HarnessIntegrationService

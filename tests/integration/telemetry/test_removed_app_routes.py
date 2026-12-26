@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 import pytest
 from httpx2 import ASGITransport, AsyncClient
 
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.types.types import FRAMEWORK_APP_KEY
 from hassette.web.app import create_fastapi_app

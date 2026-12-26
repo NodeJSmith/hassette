@@ -7,9 +7,9 @@ from unittest.mock import patch
 import pytest
 
 from hassette.config.classes import AppManifest
-from hassette.core.app_lifecycle_common import ActionOutcomes
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.common import ActionOutcomes
+from hassette.core.app_lifecycle.registry import AppRegistry
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.core import Hassette
 from hassette.core.database.service import DatabaseService

@@ -8,7 +8,7 @@ import asyncio
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, Mock
 
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.types.enums import BlockReason
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 

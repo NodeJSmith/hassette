@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import pytest
 
-from hassette.core.app_lifecycle_common import failure_reason
+from hassette.core.app_lifecycle.common import failure_reason
 from hassette.events.hassette import extract_exception_fields
 from hassette.exceptions import ResourceFailedError
 from hassette.resources.operations import shutdown_hook_outcome

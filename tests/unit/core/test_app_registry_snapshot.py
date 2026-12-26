@@ -13,7 +13,7 @@ from hassette_wire import AppStatus, ResourceStatus
 from whenever import ZonedDateTime
 
 from hassette.config.classes import AppManifest
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.schemas.app_snapshots import (
     AppFullSnapshot,
     AppInstanceInfo,

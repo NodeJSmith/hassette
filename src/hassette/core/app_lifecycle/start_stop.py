@@ -4,7 +4,7 @@ import typing
 from collections.abc import Awaitable, Callable
 from logging import Logger
 
-from hassette.core.app_lifecycle_common import (
+from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
     ALREADY_STOPPED_REASON,
     BAD_CONFIGURATION_PREFIX,
@@ -18,7 +18,7 @@ from hassette.core.app_lifecycle_common import (
     AppAdmissionMode,
     failure_reason,
 )
-from hassette.core.app_registry import name_in_current_config
+from hassette.core.app_lifecycle.registry import name_in_current_config
 from hassette.exceptions import (
     AppBlockedError,
     AppRemovedError,
@@ -32,9 +32,9 @@ if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
     from hassette.app import App
     from hassette.config.classes import AppManifest
-    from hassette.core.app_factory import AppFactory
-    from hassette.core.app_key_lock import AppKeyLock
-    from hassette.core.app_registry import AppRegistry
+    from hassette.core.app_lifecycle.factory import AppFactory
+    from hassette.core.app_lifecycle.key_lock import AppKeyLock
+    from hassette.core.app_lifecycle.registry import AppRegistry
     from hassette.resources.shutdown_outcome import ShutdownOutcome
     from hassette.schemas.app_outcomes import InstanceOutcome
 

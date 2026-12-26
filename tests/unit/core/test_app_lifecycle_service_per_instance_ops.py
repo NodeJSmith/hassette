@@ -10,7 +10,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, Mock
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppBlockedError, AppRemovedError
 from hassette.testing import EventCapture, wait_for
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS

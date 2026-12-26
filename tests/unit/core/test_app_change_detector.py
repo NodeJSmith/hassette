@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from hassette.config.classes import AppManifest
-from hassette.core.app_change_detector import (
+from hassette.core.app_lifecycle.change_detector import (
     APP_CONFIG_PATH_PATTERN,
     REIMPORT_PATH_PATTERN,
     AppChangeDetector,
@@ -568,7 +568,7 @@ class TestAppChangeDetector:
           app_config, so a store_key-only change would otherwise silently no-op and leave the
           running instance bound to its old store path.
 
-        See `REIMPORT_FIELDS` and its docstring in app_change_detector.py.
+        See `REIMPORT_FIELDS` and its docstring in app_lifecycle/change_detector.py.
         """
         original = {"app1": make_manifest("app1", **{field: old_value})}
         current = {"app1": make_manifest("app1", **{field: new_value})}

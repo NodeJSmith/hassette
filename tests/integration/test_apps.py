@@ -9,14 +9,14 @@ from hassette_wire import AppStatus
 
 from hassette.app.loader import load_app_class_from_manifest
 from hassette.config.classes import AppManifest
-from hassette.core.app_change_detector import ChangeSet
+from hassette.core.app_lifecycle.change_detector import ChangeSet
 from hassette.testing import HassetteHarness, wait_for
 from hassette.types import Topic
 from tests.support.factories import make_change_set
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
 
 if typing.TYPE_CHECKING:
-    from hassette.core.app_handler import AppHandler
+    from hassette.core.app_lifecycle.handler import AppHandler
     from tests.data.apps.my_app import MyApp
 
 

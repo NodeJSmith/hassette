@@ -3,7 +3,7 @@
 Used by both :mod:`hassette.core.api_resource` (REST) and :mod:`hassette.core.websocket.service`
 (``subscribe_events``/``send_and_wait``) — same concept, "how many times to retry a single HA
 request/reply round-trip before giving up," just over different transports. Not shared with
-``StateProxy``'s sync retry, which paces itself with ``websocket_reconnect.fast_backoff_delay``
+``StateProxy``'s sync retry, which paces itself with ``websocket.reconnect.fast_backoff_delay``
 instead of a fixed attempt budget.
 """
 

@@ -7,9 +7,9 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette import IntegrationHandleClosedError
-from hassette.core.app_factory import AppFactory
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.factory import AppFactory
+from hassette.core.app_lifecycle.registry import AppRegistry
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.integration.declarations import EntityState
 from tests.support.app_manifests import make_test_app_manifest
 from tests.support.outcomes import AnyNameOutcomes

@@ -9,7 +9,7 @@ from hassette_wire import ResourceStatus
 from whenever import TimeDelta, ZonedDateTime
 
 from hassette import App, AppConfig, AppSync
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.models.helpers import CounterRecord
 from hassette.testing import AppTestHarness, make_state_dict, wait_for
 

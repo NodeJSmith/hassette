@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from hassette_wire import ResourceStatus
 
-import hassette.core.app_lifecycle_instances as instances_module
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry, StatusChange
+import hassette.core.app_lifecycle.instances as instances_module
+from hassette.core.app_lifecycle.registry import AppRegistry, StatusChange
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.core.runtime_query_service import RuntimeQueryService
 from tests.support.web_mocks import create_mock_runtime_query_service
 

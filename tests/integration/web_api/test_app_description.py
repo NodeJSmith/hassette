@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from hassette.config.classes import AppManifest
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from tests.support.web_manifest_helpers import make_manifest_db_row
 
 if TYPE_CHECKING:

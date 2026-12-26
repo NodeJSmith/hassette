@@ -10,7 +10,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, Mock, call
 
 import pytest
 
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError
 from hassette.testing import wait_for
 from tests.support.factories import make_change_set

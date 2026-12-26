@@ -10,7 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from hassette.core.app_handler import AppHandler
+from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from tests.support.app_registry_helpers import seed_running
 

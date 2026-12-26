@@ -8,7 +8,7 @@ from pydantic.alias_generators import to_camel
 from pydantic_settings import SettingsConfigDict
 
 from hassette import AppConfig
-from hassette.core.app_factory import AppFactory, accepted_config_keys
+from hassette.core.app_lifecycle.factory import AppFactory, accepted_config_keys
 from tests.support.outcomes import AnyNameOutcomes
 
 from .conftest import as_app_class, make_app_class

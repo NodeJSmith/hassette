@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from hassette.config.config import HassetteConfig
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.exceptions import ConfigError
 from hassette.testing import make_test_config
 from hassette.web.mappers import app_summary_from

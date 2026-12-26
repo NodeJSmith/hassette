@@ -5,7 +5,7 @@ from typing import Any
 from hassette_wire import ResourceStatus
 
 from hassette.clock import Clock
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 
 

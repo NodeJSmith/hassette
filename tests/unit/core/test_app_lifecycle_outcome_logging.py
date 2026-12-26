@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
-from hassette.core.app_lifecycle_common import AppAdmissionMode
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from tests.support.outcomes import AnyNameOutcomes
 
 

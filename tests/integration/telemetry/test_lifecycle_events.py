@@ -13,7 +13,7 @@ import pytest
 from hassette_wire import AppStatus, ResourceStatus
 from whenever import ZonedDateTime
 
-from hassette.core.app_registry import StatusChange
+from hassette.core.app_lifecycle.registry import StatusChange
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.session_manager import SessionManager
 from hassette.core.database.telemetry.lifecycle_rows import (

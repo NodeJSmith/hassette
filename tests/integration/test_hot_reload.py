@@ -25,7 +25,7 @@ from tests.support.helpers import (
 )
 
 if TYPE_CHECKING:
-    from hassette.core.app_handler import AppHandler
+    from hassette.core.app_lifecycle.handler import AppHandler
 
 
 @pytest.fixture

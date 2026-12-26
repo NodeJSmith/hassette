@@ -42,8 +42,8 @@ from hassette.utils.service_utils import (
 
 from .api_resource import ApiResource
 from .api_write_recorder import ApiWriteRecorder
-from .app_bootstrap_coordinator import AppBootstrapCoordinator
-from .app_handler import AppHandler
+from .app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
+from .app_lifecycle.handler import AppHandler
 from .block_io_guard import install as install_block_io_guard
 from .block_io_guard import uninstall as uninstall_block_io_guard
 from .bus_service import BusService

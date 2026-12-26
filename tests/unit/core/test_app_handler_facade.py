@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from hassette.core.app_handler import AppHandler
+from hassette.core.app_lifecycle.handler import AppHandler
 
 
 class TestAppHandlerInstanceFacade:

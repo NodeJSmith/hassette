@@ -14,9 +14,9 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core import app_lifecycle_instances
-from hassette.core.app_lifecycle_common import STOPPED_BEFORE_INIT_REASON
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle import instances as app_lifecycle_instances
+from hassette.core.app_lifecycle.common import STOPPED_BEFORE_INIT_REASON
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.testing import EventCapture
@@ -37,7 +37,7 @@ async def initialize_with_mark_ready_patched(
     service: AppLifecycleService, instances: "dict[str, App]", manifest: MagicMock
 ) -> MagicMock:
     """Run ``initialize_instances`` for ``test_app`` with ``mark_ready`` patched out, returning the patch."""
-    with patch("hassette.core.app_lifecycle_instances.mark_ready") as mock_mark_ready:
+    with patch("hassette.core.app_lifecycle.instances.mark_ready") as mock_mark_ready:
         await service.initialize_instances("test_app", instances, manifest, outcomes=AnyNameOutcomes())
     return mock_mark_ready
 

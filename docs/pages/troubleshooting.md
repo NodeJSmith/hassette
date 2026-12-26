@@ -51,7 +51,7 @@ Move `App` ahead of that base class in the class definition.
 **Invalid config.** A required [`AppConfig`][hassette.app.app_config.AppConfig] field has no value and no default, or a value fails validation. This is caught when the instance is created, after the precheck, and is followed by the pydantic `ValidationError`:
 
 ```
-ERROR hassette.core.app_factory.AppFactory — Failed to validate/init config for my_app (MyApp):
+ERROR hassette.core.app_lifecycle.factory.AppFactory — Failed to validate/init config for my_app (MyApp):
 ```
 
 Only that instance fails to start; other apps and instances still run. Set the missing field in `hassette.toml` or via an environment variable.

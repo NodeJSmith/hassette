@@ -7,7 +7,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.clock import Clock
-from hassette.core.app_registry import UNKNOWN_LABEL, AppRegistry, StatusChange
+from hassette.core.app_lifecycle.registry import UNKNOWN_LABEL, AppRegistry, StatusChange
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from tests.support.app_registry_helpers import seed_failed, seed_running
 

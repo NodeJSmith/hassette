@@ -461,7 +461,7 @@ def create_lifecycle_task(coro: "Coroutine[Any, Any, Any]", *, name: str) -> asy
     the task to whichever TaskBucket is current in context. The shutdown body cancels TaskBucket work, so
     a coordinator or body task in that bucket would cancel itself.
 
-    ``shutdown_batch()`` (operations.py) and ``gather_all()`` (core/app_lifecycle_instances.py) use it for
+    ``shutdown_batch()`` (operations.py) and ``gather_all()`` (core/app_lifecycle/instances.py) use it for
     each child shutdown they gather: those run after the parent's task-cancel stage, and a task arriving in
     a bucket whose stage has finished is logged with a WARNING and cancelled before it runs (``TaskBucket.add``).
     """

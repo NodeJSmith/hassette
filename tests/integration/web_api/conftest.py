@@ -11,7 +11,7 @@ from httpx2 import ASGITransport, AsyncClient
 import hassette.web.app as web_app  # module alias so `stub_spa` can monkeypatch `_SPA_DIR`
 import hassette.web.errors as web_errors  # module alias so the code check can wrap the handler
 from hassette.config.classes import AppManifest
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppStatusSnapshot
 from hassette.testing.config import TEST_ISO_TIMESTAMP, TEST_SESSION_TTL, WEB_API_TEST_TOKEN

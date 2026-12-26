@@ -10,7 +10,8 @@ AST-based and covers runtime imports only, including those inside functions. Any
 and root modules. A package may import only from layers below its own; packages on the same layer
 are independent of each other. Every package and root module must be placed,
 so a new one fails the check until someone decides where it belongs. A second entry keyed by a
-package (``"hassette.core"``) orders that package's own children the same way.
+package (``"hassette.core"``) orders that package's direct children the same way. Files inside a child
+(``core/database/``) aren't ordered; only the cycle check covers those.
 
 **Import cycles**: no file may import itself through other files. The layer map already rules out
 cycles between packages; this catches them between the files of one package. Importing
@@ -80,12 +81,57 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
         ("cli",),
         ("testing", "__main__"),
     ),
+    # Each file sits on the lowest layer its imports allow, except the group just below ``core``: those are
+    # wired up only by ``core`` or the server, so nothing else in ``core/`` should import them.
+    "hassette.core": (
+        (
+            "block_io_guard",
+            "dispatch_tracker",
+            "duration_hold_adapters",
+            "event_filter",
+            "event_stream_service",
+            "execution_context",
+            "execution_record",
+            "ha_core_config",
+            "observer_list",
+            "pipeline_counters",
+            "registration",
+            "retry_policy",
+            "service_failure",
+            "sync_executor",
+        ),
+        (
+            "api_resource",
+            "database",
+            "execution_pipeline",
+            "execution_record_builder",
+            "loop_watchdog",
+            "sync_executor_service",
+        ),
+        (
+            "api_write_recorder",
+            "integration_store",
+            "listener_miss_recorder",
+            "logging_service",
+            "registration_ids",
+            "scheduler_dispatch",
+            "websocket",
+        ),
+        ("command_executor", "integration_service", "owned_state_snapshot", "state_proxy_sync"),
+        ("bus_service", "owned_state_snapshot_cli", "state_proxy_write_hints"),
+        ("scheduler_service",),
+        ("state_proxy",),
+        ("app_lifecycle",),
+        ("runtime_query_service",),
+        ("file_watcher", "hassette_accessors", "startup_tasks", "web_api_service", "web_ui_watcher"),
+        ("core",),
+        ("__init__",),
+    ),
 }
 
 #: Violation message for an import that breaks the layer map.
 LAYER_MSG_TEMPLATE = (
-    "layer-map: imports {module} — {target} is {relation} {importer} in LAYERS, "
-    "and a package may import only from layers below it"
+    "layer-map: imports {module} — {target} is {relation} {importer} in LAYERS, so {importer} may not import it"
 )
 #: Violation message for a package or root module that ``LAYERS`` doesn't place.
 UNPLACED_MSG_TEMPLATE = (

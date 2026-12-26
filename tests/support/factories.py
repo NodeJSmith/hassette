@@ -17,7 +17,7 @@ from hassette.app.app_config import AppConfig
 from hassette.clock import Clock
 from hassette.commands import InvokeHandler
 from hassette.conversion import STATE_REGISTRY
-from hassette.core.app_change_detector import ChangeSet
+from hassette.core.app_lifecycle.change_detector import ChangeSet
 from hassette.core.bus_service import BusService
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.execution_record import ExecutionRecord

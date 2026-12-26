@@ -7,8 +7,8 @@ from unittest.mock import Mock
 import pytest
 
 from hassette import App, AppConfig
-from hassette.core.app_factory import AppFactory
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.factory import AppFactory
+from hassette.core.app_lifecycle.registry import AppRegistry
 
 
 def make_app_class(config_cls: type[AppConfig] = AppConfig, **kwargs) -> Mock:

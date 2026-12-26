@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core import app_lifecycle_instances
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle import instances as app_lifecycle_instances
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.schemas.app_outcomes import OutcomeResult
 from tests.support.app_registry_helpers import seed_failed, seed_running
 from tests.support.outcomes import AnyNameOutcomes

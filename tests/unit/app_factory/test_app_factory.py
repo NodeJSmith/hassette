@@ -5,8 +5,8 @@ from unittest.mock import Mock, patch
 from pydantic import field_validator
 
 from hassette import AppConfig
-from hassette.core.app_factory import AppFactory
-from hassette.core.app_lifecycle_common import ActionOutcomes
+from hassette.core.app_lifecycle.common import ActionOutcomes
+from hassette.core.app_lifecycle.factory import AppFactory
 from hassette.schemas.app_config_shape import normalize_app_config
 from hassette.schemas.app_outcomes import OutcomeResult
 from tests.support.outcomes import AnyNameOutcomes
@@ -24,7 +24,7 @@ class TestAppFactoryInit:
 
 
 class TestAppFactoryCreateInstances:
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_success_single_config(
         self,
         mock_load_class,
@@ -40,7 +40,7 @@ class TestAppFactoryCreateInstances:
         mock_app_class.assert_called_once()
         assert created_names(results) == ["test_instance"]
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_success_multiple_configs(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -57,7 +57,7 @@ class TestAppFactoryCreateInstances:
         assert len(created_names(results)) == 2
         assert created_names(results) == ["instance_0", "instance_1"]
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_empty_config(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -70,7 +70,7 @@ class TestAppFactoryCreateInstances:
         mock_app_class.assert_not_called()
         assert not created_names(results)
 
-    @patch("hassette.core.app_factory.cached_load_error")
+    @patch("hassette.core.app_lifecycle.factory.cached_load_error")
     def test_create_instances_class_load_failure(
         self, mock_get_error, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -83,7 +83,7 @@ class TestAppFactoryCreateInstances:
         assert failures(results) == {"test_instance": cached_error}
         assert not created_names(results)
 
-    @patch("hassette.core.app_factory.cached_load_error")
+    @patch("hassette.core.app_lifecycle.factory.cached_load_error")
     def test_create_instances_class_load_failure_reports_unoccupied_sibling(
         self, mock_get_error, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -107,7 +107,7 @@ class TestAppFactoryCreateInstances:
         assert failures(results) == {"instance_1": cached_error}
         assert not created_names(results)
 
-    @patch("hassette.core.app_factory.cached_load_error")
+    @patch("hassette.core.app_lifecycle.factory.cached_load_error")
     def test_create_instances_class_load_failure_all_instances_occupied(
         self, mock_get_error, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -125,7 +125,7 @@ class TestAppFactoryCreateInstances:
         assert not failures(results)
         assert not created_names(results)
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_validation_failure(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -141,7 +141,7 @@ class TestAppFactoryCreateInstances:
         assert failures(results) == {"test_instance": validation_error}
         assert not created_names(results)
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_app_create_failure(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -156,7 +156,7 @@ class TestAppFactoryCreateInstances:
         assert failures(results) == {"test_instance": create_error}
         assert not created_names(results)
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_passes_manifest_to_constructor(self, mock_load_class, factory: AppFactory, mock_manifest):
         """Passes the section's manifest to the App constructor per instance (regression #1062)."""
         mock_load_class.return_value = mock_app_class = make_app_class()
@@ -166,7 +166,7 @@ class TestAppFactoryCreateInstances:
 
         assert mock_app_class.call_args.kwargs["app_manifest"] is mock_manifest
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_passes_app_key_to_constructor(
         self, mock_load_class, factory: AppFactory, mock_manifest
     ) -> None:
@@ -178,7 +178,7 @@ class TestAppFactoryCreateInstances:
 
         assert mock_app_class.call_args.kwargs["app_key"] == "kitchen_lights"
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_passes_each_instance_capture_state(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ) -> None:
@@ -195,7 +195,7 @@ class TestAppFactoryCreateInstances:
         }
         assert flags == {"captured": True, "plain": False}
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_returns_each_app(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -211,7 +211,7 @@ class TestAppFactoryCreateInstances:
 
         assert len(created_names(results)) == 3
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_force_reload(self, mock_load_class, factory: AppFactory, mock_manifest):
         """Passes force_reload=True through to load_class()."""
         mock_load_class.return_value = make_app_class()
@@ -221,7 +221,7 @@ class TestAppFactoryCreateInstances:
         # When force_reload=True, should call load_app_class_from_manifest even if already loaded
         mock_load_class.assert_called_once_with(mock_manifest, config=factory.hassette.config, force_reload=True)
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_force_reload_ignored_when_instance_already_running(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -246,7 +246,7 @@ class TestAppFactoryCreateInstances:
         assert isinstance(results["instance_1"], RunningApp)
         mock_load_class.assert_not_called()
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_force_reload_ignored_when_all_instances_occupied(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -265,7 +265,7 @@ class TestAppFactoryCreateInstances:
         mock_load_class.assert_not_called()
         assert results == {}
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_force_reload_ignored_for_unconfigured_running_orphan(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -286,7 +286,7 @@ class TestAppFactoryCreateInstances:
         assert isinstance(results["instance_0"], RunningApp)
         mock_load_class.assert_not_called()
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_skips_already_running_instances(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -320,7 +320,7 @@ class TestAppFactoryNeedsRestartGate:
         {"instance_name": "instance_2"},
     )
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_flagged_instance_is_skipped_and_siblings_are_created(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest, caplog
     ):
@@ -339,7 +339,7 @@ class TestAppFactoryNeedsRestartGate:
         ]
         assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_every_instance_flagged_refuses_before_loading_the_class(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest, caplog
     ):
@@ -358,7 +358,7 @@ class TestAppFactoryNeedsRestartGate:
         assert [o.result for o in outcomes.snapshot()] == [OutcomeResult.REFUSED, OutcomeResult.REFUSED]
         assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_flagged_and_live_instances_with_nothing_to_create_refuse_before_loading_the_class(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest, caplog
     ):
@@ -383,7 +383,7 @@ class TestAppFactoryNeedsRestartGate:
         ]
         assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
-    @patch("hassette.core.app_factory.cached_load_error")
+    @patch("hassette.core.app_lifecycle.factory.cached_load_error")
     def test_class_load_failure_skips_flagged_instance_when_choosing_where_to_record(
         self, mock_get_error, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -398,7 +398,7 @@ class TestAppFactoryNeedsRestartGate:
 
         assert failures(results) == {"instance_2": cached_error}
 
-    @patch("hassette.core.app_factory.cached_load_error")
+    @patch("hassette.core.app_lifecycle.factory.cached_load_error")
     def test_class_load_failure_fails_every_instance_left_to_create(
         self, mock_get_error, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -486,7 +486,7 @@ class TestAppFactoryCreateSingleInstance:
 
 
 class TestAppFactoryLoadClass:
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_load_class_fresh_load_success(self, mock_load_class, factory: AppFactory, mock_manifest):
         """Loads class when not cached."""
         mock_load_class.return_value = mock_app_class = Mock()
@@ -500,13 +500,13 @@ class TestAppFactoryLoadClass:
         """While an instance of the app key is live, a new instance gets its class, even on a forced load."""
         mock_registry.get_live_apps = Mock(return_value={"instance_0": running_app("instance_0", mock_manifest)})
 
-        with patch("hassette.core.app_factory.load_app_class_from_manifest") as mock_load_class:
+        with patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest") as mock_load_class:
             assert factory.load_class("test_app", mock_manifest, force_reload=False) is RunningApp
             assert factory.load_class("test_app", mock_manifest, force_reload=True) is RunningApp
 
         mock_load_class.assert_not_called()
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_load_class_ignores_a_live_instance_with_no_manifest(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -516,7 +516,7 @@ class TestAppFactoryLoadClass:
 
         assert factory.load_class("test_app", mock_manifest, force_reload=False) is loaded
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_load_class_ignores_a_live_instance_built_from_another_class(
         self, mock_load_class, factory: AppFactory, mock_registry: Mock, mock_manifest
     ):
@@ -528,8 +528,8 @@ class TestAppFactoryLoadClass:
         assert factory.load_class("test_app", mock_manifest, force_reload=True) is loaded
         mock_load_class.assert_called_once_with(mock_manifest, config=factory.hassette.config, force_reload=True)
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
-    @patch("hassette.core.app_factory.cached_load_error", return_value=ValueError("boom"))
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.cached_load_error", return_value=ValueError("boom"))
     def test_load_class_returns_none_when_previously_failed(
         self, mock_failed, mock_load_class, factory: AppFactory, mock_manifest
     ):
@@ -539,8 +539,8 @@ class TestAppFactoryLoadClass:
         assert result is None
         mock_load_class.assert_not_called()
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
-    @patch("hassette.core.app_factory.cached_load_error", return_value=ValueError("boom"))
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.cached_load_error", return_value=ValueError("boom"))
     def test_load_class_force_reload_retries_a_failed_class(
         self, mock_failed, mock_load_class, factory: AppFactory, mock_manifest
     ):
@@ -552,7 +552,7 @@ class TestAppFactoryLoadClass:
         assert result is mock_app_class
         mock_load_class.assert_called_once_with(mock_manifest, config=factory.hassette.config, force_reload=True)
 
-    @patch("hassette.core.app_factory.load_app_class_from_manifest")
+    @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_load_class_logs_error_on_failure(self, mock_load_class, factory: AppFactory, mock_manifest):
         """Returns None on load failure."""
         mock_load_class.side_effect = ImportError("Module not found")
@@ -563,7 +563,7 @@ class TestAppFactoryLoadClass:
 
 
 class TestAppFactoryGetLoadError:
-    @patch("hassette.core.app_factory.cached_load_error")
+    @patch("hassette.core.app_lifecycle.factory.cached_load_error")
     def test_get_load_error_returns_cached_exception(self, mock_get_error, factory: AppFactory, mock_manifest):
         """Returns cached exception from the loader."""
         cached_error = ValueError("Cached error")

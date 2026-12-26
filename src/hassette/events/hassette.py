@@ -10,7 +10,7 @@ from hassette.types import ResourceRole, Topic
 from hassette.utils.exception_utils import exception_message, get_traceback_string, unwrap_failure
 
 if TYPE_CHECKING:
-    from hassette.core.app_registry import StatusChange
+    from hassette.core.app_lifecycle.registry import StatusChange
 
 
 def extract_exception_fields(

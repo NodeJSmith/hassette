@@ -6,7 +6,7 @@ asyncio.to_thread calls (logging, database) are NOT routed here — they continu
 the loop-default executor.
 
 SyncExecutor is a plain class (no Resource/Service base), following the Router
-(hassette.bus.router) and AppRegistry (hassette.core.app_registry) precedent — it is
+(hassette.bus.router) and AppRegistry (hassette.core.app_lifecycle.registry) precedent — it is
 constructed during Hassette.__init__() before the Resource lifecycle starts, so every
 TaskBucket holds a SyncExecutor reference from birth. The pool is not created at
 construction — rebuild_pool() is the sole pool constructor, called by
@@ -95,7 +95,7 @@ handle reference.
 class SyncExecutor:
     """Plain capability class that owns the dedicated thread-pool executor for sync user code.
 
-    Follows the Router (``hassette.bus.router``) / AppRegistry (``hassette.core.app_registry``)
+    Follows the Router (``hassette.bus.router``) / AppRegistry (``hassette.core.app_lifecycle.registry``)
     pattern — no ``Resource``/``Service`` base class, no ``hassette`` parameter, no lifecycle
     hooks. This is what makes it constructable during ``Hassette.__init__()`` before the
     Resource lifecycle starts, so every ``TaskBucket`` holds a ``SyncExecutor`` reference from birth.

@@ -13,10 +13,10 @@ from hassette_wire import LogLevel
 
 from hassette.app.app import DEBUG_CAPTURE_ENDS
 from hassette.bus import Bus
-from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
-from hassette.core.app_lifecycle_common import AppAdmissionMode
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
+from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.core.app_lifecycle.registry import AppRegistry
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
