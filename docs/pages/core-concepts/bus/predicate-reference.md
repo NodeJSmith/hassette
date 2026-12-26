@@ -138,7 +138,7 @@ A condition is a single-value callable `(value) -> bool`. Predicates like `P.Val
 | `C.NotIn` | `NotIn(collection: Sequence[Any])` | Returns `True` when the value is not in `collection`. |
 | `C.Intersects` | `Intersects(collection: Sequence[Any])` | Returns `True` when the value (itself a sequence) shares at least one element with `collection`. |
 | `C.NotIntersects` | `NotIntersects(collection: Sequence[Any])` | Returns `True` when the value (itself a sequence) shares no elements with `collection`. |
-| `C.IsOrContains` | `IsOrContains(condition: Any)` | Returns `True` when the value equals `condition`, or when the value is a sequence containing it. |
+| `C.IsOrContains` | `IsOrContains(condition: Any)` | For a non-string sequence, returns `True` when any item equals `condition`. For any other value, returns `True` when the value equals `condition`. |
 
 `collection` must be a sequence, not a string. Passing a string raises `ValueError`.
 
@@ -202,9 +202,9 @@ Works with: `RawStateChangeEvent`.
 | `A.get_attr_old` | `get_attr_old(name: str)` | `Any \| MISSING_VALUE` | The named attribute from the old state; `MISSING_VALUE` when absent. |
 | `A.get_attr_new` | `get_attr_new(name: str)` | `Any \| MISSING_VALUE` | The named attribute from the new state; `MISSING_VALUE` when absent. |
 | `A.get_attr_old_new` | `get_attr_old_new(name: str)` | `tuple[Any, Any]` | `(old_attr, new_attr)` for the named attribute. |
-| `A.get_attrs_old` | `get_attrs_old(names: list[str])` | `dict[str, Any]` | A dict of the named attributes from the old state. Missing names map to `MISSING_VALUE`. |
-| `A.get_attrs_new` | `get_attrs_new(names: list[str])` | `dict[str, Any]` | A dict of the named attributes from the new state. Missing names map to `MISSING_VALUE`. |
-| `A.get_attrs_old_new` | `get_attrs_old_new(names: list[str])` | `tuple[dict, dict]` | Both attribute dicts as a tuple. |
+| `A.get_attrs_old` | `get_attrs_old(names: Sequence[str])` | `dict[str, Any]` | A dict of the named attributes from the old state. Missing names map to `MISSING_VALUE`. |
+| `A.get_attrs_new` | `get_attrs_new(names: Sequence[str])` | `dict[str, Any]` | A dict of the named attributes from the new state. Missing names map to `MISSING_VALUE`. |
+| `A.get_attrs_old_new` | `get_attrs_old_new(names: Sequence[str])` | `tuple[dict, dict]` | Both attribute dicts as a tuple. |
 | `A.get_all_attrs_old` | `get_all_attrs_old` | `dict[str, Any] \| MISSING_VALUE` | All attributes from the old state, or `MISSING_VALUE` when `old_state` is `None`. |
 | `A.get_all_attrs_new` | `get_all_attrs_new` | `dict[str, Any] \| MISSING_VALUE` | All attributes from the new state, or `MISSING_VALUE` when `new_state` is `None`. |
 | `A.get_all_attrs_old_new` | `get_all_attrs_old_new` | `tuple[dict \| MISSING_VALUE, dict \| MISSING_VALUE]` | Both full attribute dicts as a tuple. |
@@ -226,7 +226,7 @@ Works with: `CallServiceEvent`.
 | Accessor | Signature | Returns | Description |
 |---|---|---|---|
 | `A.get_service` | `get_service` | `str \| MISSING_VALUE` | The service name being called. |
-| `A.get_service_data` | `get_service_data` | `dict[str, Any] \| MISSING_VALUE` | The full `service_data` dict, or `MISSING_VALUE` when absent. |
+| `A.get_service_data` | `get_service_data` | `dict[str, Any]` | The full `service_data` dict; an empty dict when the call carried no service data. |
 | `A.get_service_data_key` | `get_service_data_key(key: str)` | `Any \| MISSING_VALUE` | A specific key from `service_data`; `MISSING_VALUE` when absent. |
 
 ### Other
@@ -234,7 +234,7 @@ Works with: `CallServiceEvent`.
 | Accessor | Signature | Returns | Description |
 |---|---|---|---|
 | `A.get_path` | `get_path(path: str)` | `Any \| MISSING_VALUE` | Extracts a nested value by dot-separated path (e.g., `"payload.data.new_state.attributes.brightness"`); `MISSING_VALUE` on any access failure. |
-| `A.get_all_changes` | `get_all_changes(exclude: Sequence[str] = DEFAULT_EXCLUDE)` | `dict[str, Any]` | A recursive diff between old and new state, mapping changed keys to `(old_value, new_value)`. Excludes `last_reported`, `last_updated`, `last_changed`, and `context` by default. |
+| `A.get_all_changes` | `get_all_changes(exclude: Sequence[str] = DEFAULT_EXCLUDE)` | `dict[str, Any]` | A recursive diff between old and new state. Each changed key maps to `(old_value, new_value)`; a key that holds a dict in both states, such as `attributes`, maps to a nested dict of the same shape. Excludes `last_reported`, `last_updated`, `last_changed`, and `context` by default. |
 
 `get_path` works with any event type. `get_all_changes` works with `RawStateChangeEvent`.
 
