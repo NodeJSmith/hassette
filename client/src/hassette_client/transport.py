@@ -77,6 +77,7 @@ class RawResponse:
     location: str | None
 
     def excerpt(self) -> str:
+        """Return the start of the body as text, replacing bytes that aren't UTF-8."""
         return self.payload[:MAX_BODY_EXCERPT_BYTES].decode("utf-8", errors="replace")
 
 
@@ -183,6 +184,12 @@ class Transport:
         body: BaseModel | None,
         status_model_on_503: bool,
     ) -> RawResponse:
+        """Send one request and read its response, capping an error body only kept for its excerpt.
+
+        Raises:
+            HassetteTimeoutError: The request didn't complete in time.
+            HassetteConnectionError: The request failed below HTTP.
+        """
         try:
             async with self.session.request(
                 method,

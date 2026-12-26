@@ -152,6 +152,7 @@ class UnexpectedResponseError(ResponseValidationError):
         )
 
     def describe(self) -> str:
+        """Build the exception message, which leaves out the body itself."""
         return (
             f"{self.endpoint} returned {self.status} with a non-JSON body "
             f"({self.content_type or 'no Content-Type'}, {self.body_size} bytes) where {self.model} was expected: "

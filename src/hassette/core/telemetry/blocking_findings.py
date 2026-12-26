@@ -52,6 +52,7 @@ class FindingBuilder:
     stall_count: int = 0
 
     def add(self, group: Mapping[str, Any]) -> None:
+        """Fold one group row's counts, stalls, handler and instance into the finding."""
         self.event_count += group["event_count"]
         # max_stall_ms is NULL only when none of the group's events recorded a stall (Tier 2 rows
         # never do), and then the group adds nothing to any of the three stall aggregates.
@@ -67,6 +68,7 @@ class FindingBuilder:
         self.instances.setdefault(name, BlockingInstanceRef(name=name))
 
     def build(self) -> BlockingFinding:
+        """Return the finding for every group added so far."""
         return BlockingFinding(
             app_key=self.app_key,
             tier=self.tier,

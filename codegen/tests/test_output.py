@@ -19,6 +19,10 @@ class TestFormatViaRuff:
         import_lines = [line for line in lines if line.startswith("import")]
         assert import_lines == sorted(import_lines)
 
+    def test_accepts_undocumented_public_method(self) -> None:
+        raw = "class Attributes:\n    @property\n    def supports_stream(self) -> bool:\n        return True\n"
+        assert format_via_ruff(raw) == raw
+
 
 class TestAtomicWrite:
     def test_creates_file_on_success(self, tmp_path: Path) -> None:

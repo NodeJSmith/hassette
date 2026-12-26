@@ -49,12 +49,14 @@ class InputDatetimeAttributes(InputAttributesBase):
 
     @property
     def timestamp_as_instant(self) -> Instant | None:
+        """``timestamp`` as an ``Instant``, or ``None`` if it isn't set."""
         if self.timestamp is None:
             return None
         return Instant.from_timestamp(self.timestamp)
 
     @property
     def timestamp_as_datetime(self) -> ZonedDateTime | None:
+        """``timestamp`` as a ``ZonedDateTime`` in the active timezone, or ``None`` if it isn't set."""
         if self.timestamp is None:
             return None
         return convert_utc_timestamp_to_tz(self.timestamp)

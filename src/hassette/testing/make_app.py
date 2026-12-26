@@ -239,6 +239,7 @@ class HandleSource:
             self.method.side_effect = self
 
     def __call__(self, *_args: Any, **_kwargs: Any) -> Any:
+        """Return the first handle on the first call and a new one after that, unless the test set ``return_value``."""
         # The private attribute, because reading return_value when it's unset sets it to a plain mock.
         current = self.method._mock_return_value
         if current is not self.first and current is not DEFAULT:
