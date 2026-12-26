@@ -77,6 +77,26 @@ Set `timezone=` whenever a test depends on local time, such as the `self.now().h
 
 The clock stays frozen for the whole block. To test time passing, use `AppTestHarness` and [Time Control](time-control.md).
 
+## Check What the App Wrote to Its Entities
+
+`add_sensor`, `add_binary_sensor`, `add_switch` and `add_button` return mock handles. On every handle but a button's, `set()` and `set_unavailable()` are async mocks, so the app can await them and the test can check the values. Call `on_initialize` first if that's where the app declares its entities:
+
+```python
+--8<-- "pages/testing/snippets/make-app/make_app_sensor_handle.py:check"
+```
+
+Each call returns its own mock, so writes to `loads` and `last` are recorded separately. The full test:
+
+```python
+--8<-- "pages/testing/snippets/make-app/make_app_sensor_handle.py"
+```
+
+Reading a handle's `value`, `state` or `is_on` returns a mock, not what was last set. A mock counts as true, so `if self.loads.is_unavailable:` takes that branch unless the test assigns a value first: `app.loads.is_unavailable = False`.
+
+An app that writes through `self.integration.sync` passes the handle as an argument, so check the call there: `app.integration.sync.set.assert_called_once_with(app.loads, 3)`.
+
+Methods that register a job or a listener, such as `app.scheduler.run_in` and `app.bus.on_state_change`, also return a separate mock for each call, shaped like the real `Job` or `Subscription`. If the app doesn't keep the job, use the method's `return_value`, which is what the first call returned: `app.scheduler.run_in.return_value.remove.assert_called_once_with()`. It stays the first call's mock after `app.scheduler.reset_mock()`; `app.scheduler.reset_mock(return_value=True)` starts over. Setting `return_value` or `side_effect` yourself replaces these mocks.
+
 ## Give Each Test Its Own Config
 
 A pytest fixture builds the app before the test runs. The test can't pass it a config value. Wrap `make_app` in a context manager that takes the values that vary:
