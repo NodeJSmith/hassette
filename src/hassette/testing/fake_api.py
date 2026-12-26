@@ -55,9 +55,11 @@ class FakeResponse:
 
     @property
     def reason(self) -> str:
+        """The standard phrase for ``status``, such as ``Not Found``."""
         return self.status.phrase
 
     async def json(self) -> Any:
+        """Return ``body`` as it was given, with nothing to parse."""
         return self.body
 
 
