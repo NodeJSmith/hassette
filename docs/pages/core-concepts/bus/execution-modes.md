@@ -215,9 +215,10 @@ the dispatch path before the mode guard runs — a concurrent re-fire hits the
 once-check and returns immediately, never reaching the mode logic. No mode runs
 the handler a second time.
 
-A re-fire during the run does remove the listener. In every mode except
-`parallel`, that removal cancels the run. `mode="parallel"` lets the run finish.
-With `duration`, the removal waits until a later hold completes.
+A re-fire during the run doesn't disturb it. The listener is removed when the run
+ends, even if the handler raised an exception. With `duration`, a hold that ends
+without running the handler doesn't use up the listener: it stays registered for
+the next hold.
 
 `mode` affects the single run in two other ways. In every mode except
 `parallel`, a stalled run logs the [stall WARNING](#stall-detection). Cancelling

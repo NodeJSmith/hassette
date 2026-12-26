@@ -439,9 +439,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
                 return False
 
         # Clean up stale once=True listeners from previous sessions. Safe to run here
-        # because: (a) CommandExecutor is ready, (b) session_id is set, and (c) the
-        # NOT EXISTS(... session_id = ?) guard prevents deletion of any listener that
-        # has current-session invocations still in the write queue.
+        # because CommandExecutor is ready and session_id is set, and the query skips any
+        # listener that ran in a session that hasn't stopped, which includes this one.
         await self.session_manager.cleanup_stale_once_listeners()
         return True
 

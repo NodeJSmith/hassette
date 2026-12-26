@@ -148,7 +148,7 @@ class DurationHoldManager:
             if entity_watch.duration is not None:
                 elapsed = self.compute_elapsed(current_state, entity_watch)
                 if elapsed >= entity_watch.duration:
-                    await self.dispatch_and_release_once(delivery)
+                    await delivery.dispatch(self.executor, self.config_resolver, self.remove_listener)
                 else:
                     remaining = entity_watch.duration - elapsed
                     self.logger.debug(
@@ -160,7 +160,7 @@ class DurationHoldManager:
                     self.start_duration_timer(delivery, override_duration=remaining)
                 return
 
-            await self.dispatch_and_release_once(delivery)
+            await delivery.dispatch(self.executor, self.config_resolver, self.remove_listener)
         except Exception as exc:
             task_bucket = listener.invoker.task_bucket
             task_bucket.hassette.report_failure(
@@ -168,15 +168,6 @@ class DurationHoldManager:
                 exc,
                 note=f"immediate fire for {entity_id} did not occur (owner={listener.identity.owner_id})",
             )
-
-    async def dispatch_and_release_once(self, delivery: Delivery) -> None:
-        """Dispatch ``delivery`` and remove a ``once`` listener afterwards, even if dispatch raises."""
-        listener = delivery.listener
-        try:
-            await listener.invoker.dispatch(delivery, self.executor, self.config_resolver)
-        finally:
-            if listener.options.once:
-                self.remove_listener(listener)
 
     def start_duration_timer(self, delivery: Delivery, override_duration: float | None = None) -> None:
         """Start the hold timer for ``delivery``, a duration listener's; rechecks predicates at fire time.
@@ -190,7 +181,8 @@ class DurationHoldManager:
 
         A failed recheck is a ``hold_recheck_failed`` near-miss that records the event built from the state at fire
         time, as synthetic. An entity missing from the cache is a ``hold_entity_missing`` near-miss that records
-        ``delivery`` itself, since there is no state to build one from.
+        ``delivery`` itself, since there is no state to build one from. Neither uses up a ``once`` listener, which
+        stays registered for the next hold.
         """
         listener = delivery.listener
         entity_watch = listener.entity_watch
@@ -201,31 +193,27 @@ class DurationHoldManager:
         entity_id = entity_watch.entity_id
 
         async def on_duration_fire() -> None:
-            try:
-                current_state = self.state_reader(entity_id)
-                if current_state is None:
-                    self.logger.debug(
-                        "duration_fire: entity %s not found in StateProxy, dropping fire",
-                        entity_id,
-                    )
-                    delivery.drop("hold_entity_missing")
-                    return
-                recheck_event = self.make_synthetic_event(entity_id, current_state)
-                matched = self.hold_matches(listener, recheck_event)
-                if not matched:
-                    self.logger.debug(
-                        "duration_fire: entity %s predicate no longer matches, dropping fire",
-                        entity_id,
-                    )
-                    # None means a hold predicate raised: that is recorded as an error run, not a miss.
-                    # The recheck event is rebuilt from the cached state, so it is synthetic whatever started the hold.
-                    if matched is False:
-                        Delivery(listener, recheck_event, listener.topic, is_synthetic=True).drop("hold_recheck_failed")
-                    return
-                await listener.invoker.dispatch(delivery, self.executor, self.config_resolver)
-            finally:
-                if listener.options.once:
-                    self.remove_listener(listener)
+            current_state = self.state_reader(entity_id)
+            if current_state is None:
+                self.logger.debug(
+                    "duration_fire: entity %s not found in StateProxy, dropping fire",
+                    entity_id,
+                )
+                delivery.drop("hold_entity_missing")
+                return
+            recheck_event = self.make_synthetic_event(entity_id, current_state)
+            matched = self.hold_matches(listener, recheck_event)
+            if not matched:
+                self.logger.debug(
+                    "duration_fire: entity %s predicate no longer matches, dropping fire",
+                    entity_id,
+                )
+                # None means a hold predicate raised: that is recorded as an error run, not a miss.
+                # The recheck event is rebuilt from the cached state, so it is synthetic whatever started the hold.
+                if matched is False:
+                    Delivery(listener, recheck_event, listener.topic, is_synthetic=True).drop("hold_recheck_failed")
+                return
+            await delivery.dispatch(self.executor, self.config_resolver, self.remove_listener)
 
         entity_watch.timer.start(on_duration_fire, override_duration=override_duration)
 
