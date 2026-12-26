@@ -1,7 +1,7 @@
 # Design: Reconcile Apps Against Desired State
 
 **Date:** 2026-12-26
-**Status:** draft
+**Status:** ratified
 **Mode:** sketch
 **Issues:** #4527, #4057
 **Prior art:** design/research/2026-12-26-app-desired-state-reconcile/prior-art.md, design/research/2026-11-28-reload-all-guarantees/prior-art.md
