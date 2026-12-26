@@ -174,10 +174,12 @@ class Differences:
 
     @property
     def count(self) -> int:
+        """Number of arguments listed as missing, mismatched or extra. All the target ids together count as one."""
         return len(self.missing) + len(self.mismatched) + len(self.extra)
 
     @property
     def is_match(self) -> bool:
+        """Whether the call satisfies the expected one, under the rule it was compared with."""
         return self.count == 0
 
 
