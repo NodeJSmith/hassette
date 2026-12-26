@@ -37,7 +37,7 @@ def project_copy(tmp_path: Path) -> Path:
 def test_wheel_contains_spa_assets(project_copy: Path, tmp_path: Path) -> None:
     dist = tmp_path / "dist"
     build = subprocess.run(
-        ["uv", "build", "--wheel", "--out-dir", str(dist)],
+        ["uv", "build", "--out-dir", str(dist)],  # as the release does: the wheel is built from the sdist
         cwd=str(project_copy),
         capture_output=True,
         text=True,

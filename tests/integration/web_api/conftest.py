@@ -141,13 +141,12 @@ def stub_spa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Create minimal stub SPA files in a private tmp directory and point `_SPA_DIR` at it.
 
     `create_fastapi_app()` only mounts `/assets` and registers the SPA catch-all when
-    `_SPA_DIR.exists()` is True at call time -- this dev checkout has no built frontend, so
-    without this fixture `GET /` and `GET /assets/*` would 404 (no route at all) rather than
-    exercising the actual SPA-serving code path.
+    `_SPA_DIR.exists()` is True at call time. A checkout may have no built frontend, and then
+    `GET /` and `GET /assets/*` would 404 (no route at all) without this fixture.
 
     Writing to the real `src/hassette/web/static/spa/` instead would replace the checkout's own SPA
-    build and leak into tests running in parallel. `_SPA_DIR` is read
-    from the module on every `create_fastapi_app()` call, so patching it here is enough.
+    build and leak into tests running in parallel. `_SPA_DIR` is read from the module on every
+    `create_fastapi_app()` call, so patching it here is enough.
     """
     spa_dir = tmp_path / "spa"
     (spa_dir / "assets").mkdir(parents=True)
