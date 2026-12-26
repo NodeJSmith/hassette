@@ -321,7 +321,7 @@ Api calls raise one of three classes, named for whether the command reached Home
 
 **`StoreRefusedError`** An app's store file, or `hassette-state.db`, is damaged or was written by a newer Hassette, so the app fails to start. See [Store File Refused](#store-file-refused) or [Entity State File Refused](#entity-state-file-refused).
 
-**`CannotOverrideFinalError`** An app class overrides a lifecycle method marked as final (such as `initialize`). Use the public hook (`on_initialize`) instead.
+**`CannotOverrideFinalError`** A class overrides a lifecycle method marked as final (such as `initialize`). Use the public hook instead: `on_initialize` on `App`, or `on_initialize_sync` on `AppSync`.
 
 **`InvalidInheritanceError`** An app class inherits from [App][hassette.app.app.App] incorrectly. Check the class definition and the error message for details.
 

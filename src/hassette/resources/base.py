@@ -70,8 +70,7 @@ class FinalMeta(type):
 
                 origin_name = f"{origin.__qualname__}"
                 subclass_name = f"{cls.__module__}.{cls.__qualname__}"
-                # A final on_* hook has no further hook to point at, so offer no suggestion.
-                suggested_alt = None if method_name.startswith("on_") else f"on_{method_name}"
+                suggested_alt = _find_alternative_hook(cls, method_name, finals)
 
                 loc = None
                 code = getattr(new_obj, "__code__", None)
@@ -79,6 +78,22 @@ class FinalMeta(type):
                     loc = f"{code.co_filename}:{code.co_firstlineno}"
 
                 raise CannotOverrideFinalError(method_name, origin_name, subclass_name, suggested_alt, loc)
+
+
+def _find_alternative_hook(cls: type, method_name: str, finals: dict[str, type]) -> str | None:
+    """Return the ``on_*`` hook on ``cls`` to override instead of the final ``method_name``, or None if none applies."""
+    # Final on_* hooks get no suggestion.
+    if method_name.startswith("on_"):
+        return None
+
+    # There is no on_cleanup hook; teardown belongs in on_shutdown.
+    candidate = "on_shutdown" if method_name == "cleanup" else f"on_{method_name}"
+    # AppSync makes the async on_* hooks final; its overridable versions end in _sync.
+    if candidate in finals:
+        candidate = f"{candidate}_sync"
+    if candidate in finals or not hasattr(cls, candidate):
+        return None
+    return candidate
 
 
 class Resource(LifecycleMixin, metaclass=FinalMeta):
