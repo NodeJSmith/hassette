@@ -3,6 +3,7 @@ audience: open-source library
 developers: solo
 data-sensitivity: personal
 peers: AppDaemon, pyscript, NetDaemon, Node-RED, Home Assistant core, Home Assistant frontend
+auto-merge: squash
 ---
 
 # CLAUDE.md

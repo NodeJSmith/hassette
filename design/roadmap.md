@@ -49,7 +49,7 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 | Initiative | Milestone | Note |
 |---|---|---|
-| **Runtime correctness sweep** | *Runtime Correctness* | Bugs that hit running apps: once handlers cancelled part-way, `wait_for` starving event delivery, a handler killed by its own shutdown, and delays that move with the system clock. #1715 and #5008 need a design decision first. Promoted 2026-12-26 when Module Boundaries closed |
+| **App reload without restart** | *App Reload Without Restart* (briefs: `design/research/2026-11-27-helper-module-reload/`; reload-all prior art linked from #4527) | A downstream app restarts its container on every deploy (a ~16 s listener gap; one restart dropped a button press). The app-lifecycle reconcile rework (#4527) comes first and starts with a sketch, because PR #4525 kept hitting that foundation when it built reload-all (#4498) without it. Then #4498 is rebuilt on top. The precise dependency reload (#4141) stays parked out of the milestone. Promoted 2026-12-26 when Runtime Correctness closed, ahead of DB retention, because it keeps causing friction |
 
 ## Next
 
@@ -63,7 +63,6 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 
 | Initiative | Milestone / pool | Blocked on / note |
 |---|---|---|
-| **App reload without restart** | *App Reload Without Restart* (briefs: `design/research/2026-11-27-helper-module-reload/`; reload-all prior art linked from #4527) | hautomate restarts its container on every deploy (a ~16 s listener gap; one restart dropped a button press), but that workaround works. Moved out of Next after PR #4525 was closed unmerged: building reload-all (#4498) on the current reconcile model kept hitting its foundation, so the app-lifecycle reconcile rework (#4527) comes first and needs a sketch. The precise dependency reload (#4141) stays parked out of the milestone |
 | **HACS webhooks & templates** | pool: #594, #46 (`epic:hacs`) | Webhooks (#594), `@template` (#46), HACS default store. Unblocked: app-declared entities (#3993) shipped 2026-11-24 |
 | **DB as source of truth** | *DB as Source of Truth* | Design: `design/specs/132-db-source-of-truth/design.md`. #2695 lands first; the tail (WS invalidations, snapshot mode) is frontend-heavy. Makes the seed scripts servable to the UI |
 | **v1.0 release** | pool: `release:v1.0.0` | Tag after every remaining planned breaking change |
