@@ -8,7 +8,7 @@ import pytest
 from hassette_wire import ProblemCode
 
 from hassette import Hassette
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.web.errors import WebApiError
 from hassette.web.routes.apps import _require_addressable_instance
 from tests.support.app_registry_helpers import seed_running

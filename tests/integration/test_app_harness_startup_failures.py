@@ -8,7 +8,7 @@ from hassette_wire import ResourceStatus
 from hassette import context
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.testing import AppTestHarness
 from hassette.testing._harness import HassetteHarness
 from hassette.testing._harness_support import Timeouts

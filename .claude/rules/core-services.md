@@ -10,7 +10,7 @@ paths:
   - "src/hassette/clock.py"
   - "src/hassette/scheduler/**"
   - "src/hassette/core/integration_service.py"
-  - "src/hassette/core/app_lifecycle_instances.py"
+  - "src/hassette/core/app_lifecycle/instances.py"
   - "src/hassette/web/routes/ws.py"
 ---
 

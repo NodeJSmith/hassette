@@ -42,6 +42,9 @@ from check_module_boundaries import (
 #: A stand-in allowlist entry; the real ``PRIVATE_ATTR_ALLOWLIST`` may be empty.
 ALLOWLIST_FIXTURE: frozenset[tuple[str, str]] = frozenset({("resources/base.py", "_internal_hook")})
 
+#: Any placed file in ``core/``; an invented name would be flagged as unplaced.
+ANY_CORE_FILE = "core/core.py"
+
 NO_HASSETTE_CLIENT_REASON = (
     "only hassette.cli may import hassette_client; the framework and server never depend on the client (#3302)"
 )
@@ -73,9 +76,13 @@ def reach_through_msg(attr: str) -> str:
     return PRIVATE_ATTR_MSG_TEMPLATE.format(attr=attr)
 
 
-def test_layers_place_each_package_and_root_module_once() -> None:
-    placed = [child for layer in LAYERS["hassette"] for child in layer]
-    on_disk = {path.relative_to(SRC).parts[0].removesuffix(".py") for path in iter_paths()}
+@pytest.mark.parametrize("container", LAYERS)
+def test_layers_place_each_child_once(container: str) -> None:
+    root = SRC.parent / container.replace(".", "/")
+    placed = [child for layer in LAYERS[container] for child in layer]
+    on_disk = {
+        path.relative_to(root).parts[0].removesuffix(".py") for path in iter_paths() if path.is_relative_to(root)
+    }
     assert sorted(placed) == sorted(on_disk)
 
 
@@ -93,7 +100,7 @@ def test_same_layer_import_flagged() -> None:
 def test_import_within_a_package_not_flagged() -> None:
     src = "from hassette.testing.helpers import wire_up\n"
     assert check_source(src, "testing/x.py") == []
-    assert check_source("from hassette.core.core import Hassette\n", "core/database/telemetry/x.py") == []
+    assert check_source("from hassette.core.database.sql import x\n", "core/database/telemetry/x.py") == []
 
 
 def test_nested_file_takes_its_package_layer() -> None:
@@ -130,15 +137,19 @@ def test_unplaced_root_module_flagged() -> None:
     assert check_source("", "newmod.py") == [(1, expected)]
 
 
-def test_nested_map_orders_a_packages_children(monkeypatch: pytest.MonkeyPatch) -> None:
-    nested = {**LAYERS, "hassette.core": (("database",), ("websocket",), ("__init__",))}
-    monkeypatch.setattr(check_module_boundaries, "LAYERS", nested)
+def test_core_packages_are_ordered() -> None:
     upward = "from hassette.core.websocket.io import x\n"
     assert check_source(upward, "core/database/x.py") == [
         (1, layer_msg("hassette.core.websocket.io", "websocket", "above", "database"))
     ]
-    assert check_source("from hassette.core.database.sql import x\n", "core/websocket/x.py") == []
+    assert check_source(upward, "core/app_lifecycle/x.py") == []
+    # The order inside core doesn't apply to an importer outside it.
     assert check_source(upward, "server.py") == []
+
+
+def test_unplaced_core_file_flagged() -> None:
+    expected = UNPLACED_MSG_TEMPLATE.format(child="newmod", container="hassette.core")
+    assert check_source("", "core/newmod.py") == [(1, expected)]
 
 
 def test_cycle_between_files_of_one_package_flagged(fake_src: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -208,7 +219,7 @@ def test_name_from_own_package_init_closes_a_cycle(fake_src: Path) -> None:
 
 def test_production_import_of_testing_flagged() -> None:
     src = "from hassette.testing import build_fake_ws\n"
-    assert check_source(src, "core/x.py") == [
+    assert check_source(src, ANY_CORE_FILE) == [
         (
             1,
             layer_msg("hassette.testing", "testing", "above", "core"),
@@ -229,7 +240,7 @@ def test_submodule_import_flagged() -> None:
 def test_bare_hassette_import_of_testing_flagged() -> None:
     # ``testing`` is a module, so it is the import target, not the root package.
     src = "from hassette import testing\n"
-    assert check_source(src, "core/x.py") == [
+    assert check_source(src, ANY_CORE_FILE) == [
         (
             1,
             layer_msg("hassette.testing", "testing", "above", "core"),
@@ -246,7 +257,7 @@ def test_type_checking_import_exempt() -> None:
             from hassette.testing import FakeApi
         """
     )
-    assert check_source(src, "core/x.py") == []
+    assert check_source(src, ANY_CORE_FILE) == []
 
 
 def test_runtime_import_in_type_checking_else_not_exempt() -> None:
@@ -261,7 +272,7 @@ def test_runtime_import_in_type_checking_else_not_exempt() -> None:
             from hassette.testing import build_fake_ws
         """
     )
-    assert check_source(src, "core/x.py") == [
+    assert check_source(src, ANY_CORE_FILE) == [
         (
             6,
             layer_msg("hassette.testing", "testing", "above", "core"),
@@ -272,7 +283,7 @@ def test_runtime_import_in_type_checking_else_not_exempt() -> None:
 def test_relative_import_of_testing_module_flagged() -> None:
     # ``from ..testing import x`` inside hassette.core resolves to hassette.testing.
     src = "from ..testing import build_fake_ws\n"
-    assert check_source(src, "core/x.py") == [
+    assert check_source(src, ANY_CORE_FILE) == [
         (
             1,
             layer_msg("hassette.testing", "testing", "above", "core"),
@@ -283,7 +294,7 @@ def test_relative_import_of_testing_module_flagged() -> None:
 def test_relative_bare_import_of_testing_flagged() -> None:
     # ``from .. import testing`` inside hassette.core: the alias is the submodule.
     src = "from .. import testing\n"
-    assert check_source(src, "core/x.py") == [
+    assert check_source(src, ANY_CORE_FILE) == [
         (
             1,
             layer_msg("hassette.testing", "testing", "above", "core"),
@@ -295,7 +306,7 @@ def test_relative_import_to_sibling_testing_not_flagged() -> None:
     # ``from .testing import x`` resolves to hassette.core.testing, a different
     # package than the real hassette.testing — no false positive.
     src = "from .testing import x\n"
-    assert check_source(src, "core/x.py") == []
+    assert check_source(src, ANY_CORE_FILE) == []
 
 
 def test_relative_import_above_root_not_flagged() -> None:
@@ -306,7 +317,7 @@ def test_relative_import_above_root_not_flagged() -> None:
 
 
 def test_non_hassette_import_ignored() -> None:
-    assert check_source("import os\nfrom collections import abc\n", "core/x.py") == []
+    assert check_source("import os\nfrom collections import abc\n", ANY_CORE_FILE) == []
 
 
 def test_bare_hassette_private_access_flagged() -> None:
@@ -336,7 +347,7 @@ def test_dunder_hassette_attr_not_flagged() -> None:
 
 def test_private_access_in_core_exempt() -> None:
     # core owns Hassette; reading its private slots there is not a reach-through.
-    assert check_source("x = self.hassette._state_proxy\n", "core/x.py") == []
+    assert check_source("x = self.hassette._state_proxy\n", ANY_CORE_FILE) == []
 
 
 def test_allowlisted_path_attr_suppressed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -549,10 +560,10 @@ def test_testing_import_of_private_module_not_flagged() -> None:
 def test_testing_isolation_not_applied_outside_testing_layer() -> None:
     # tests.support imports are only forbidden inside hassette.testing itself.
     src = "from tests.support.factories import make_scheduled_job\n"
-    assert check_source(src, "core/x.py") == []
+    assert check_source(src, ANY_CORE_FILE) == []
 
 
-@pytest.mark.parametrize("rel_path", ["core/x.py", "web/x.py", "api/x.py", "server.py"])
+@pytest.mark.parametrize("rel_path", ["core/core.py", "web/x.py", "api/x.py", "server.py"])
 def test_hassette_client_import_rejected_outside_cli(rel_path: str) -> None:
     # "hassette_client" is a bare WATCHED_ROOTS entry, so the imported name is reassembled onto the root.
     src = "from hassette_client import HassetteClient\n"
@@ -567,14 +578,14 @@ def test_hassette_client_import_allowed_in_cli(rel_path: str) -> None:
 
 
 def test_hassette_client_star_import_rejected_outside_cli() -> None:
-    assert check_source("from hassette_client import *\n", "core/x.py") == [
+    assert check_source("from hassette_client import *\n", ANY_CORE_FILE) == [
         (1, f"no-hassette-client: imports hassette_client — {NO_HASSETTE_CLIENT_REASON}")
     ]
 
 
 def test_hassette_client_submodule_import_rejected_outside_cli() -> None:
     src = "import hassette_client.plugin\n"
-    assert check_source(src, "core/x.py") == [
+    assert check_source(src, ANY_CORE_FILE) == [
         (1, f"no-hassette-client: imports hassette_client.plugin — {NO_HASSETTE_CLIENT_REASON}")
     ]
 
@@ -642,7 +653,7 @@ def test_nested_rule_scopes_to_prefix_not_siblings() -> None:
     assert rule.applies("core/database/telemetry")
     assert rule.applies("core/database/telemetry/exporters")
     assert not rule.applies("core")
-    assert not rule.applies("core/app_lifecycle_service")
+    assert not rule.applies("core/app_lifecycle")
 
 
 def test_private_access_in_nested_core_layer_exempt() -> None:
@@ -676,7 +687,7 @@ def test_model_copy_update_not_flagged_outside_scope() -> None:
 def test_model_copy_update_not_flagged_in_sibling_core_file() -> None:
     # core/runtime_query_service.py is scoped exactly — a sibling core/ file is not swept in.
     src = "resp = model.model_copy(update={'status': 'ok'})\n"
-    assert check_source(src, "core/core.py") == []
+    assert check_source(src, ANY_CORE_FILE) == []
 
 
 def test_model_copy_without_update_kwarg_not_flagged() -> None:

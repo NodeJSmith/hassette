@@ -23,7 +23,7 @@ from hassette_wire import (
 from pydantic import BaseModel
 
 from hassette.bus import Bus
-from hassette.core.app_registry import StatusChange, listed_apps, overlay_runtime_state
+from hassette.core.app_lifecycle.registry import StatusChange, listed_apps, overlay_runtime_state
 from hassette.core.bus_service import BusService
 from hassette.core.logging_service import LoggingService
 from hassette.core.pipeline_counters import PipelineCounter

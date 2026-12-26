@@ -11,7 +11,7 @@ from pydantic.fields import FieldInfo
 
 from hassette.app.app_config import AppConfig
 from hassette.app.loader import cached_load_error, load_app_class_from_manifest
-from hassette.core.app_lifecycle_common import ALREADY_RUNNING_REASON, CLASS_LOAD_FAILED_PREFIX, failure_reason
+from hassette.core.app_lifecycle.common import ALREADY_RUNNING_REASON, CLASS_LOAD_FAILED_PREFIX, failure_reason
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.utils.exception_utils import get_short_traceback
 
@@ -24,8 +24,8 @@ if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.app import App
     from hassette.config.classes import AppManifest
-    from hassette.core.app_lifecycle_common import ActionOutcomes
-    from hassette.core.app_registry import AppRegistry
+    from hassette.core.app_lifecycle.common import ActionOutcomes
+    from hassette.core.app_lifecycle.registry import AppRegistry
 
 
 class AppFactory:

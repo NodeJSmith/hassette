@@ -3,7 +3,7 @@
 import pytest
 from hassette_wire import AppStatus, ResourceStatus
 
-from hassette.core.app_registry import AppRegistry, overlay_runtime_state
+from hassette.core.app_lifecycle.registry import AppRegistry, overlay_runtime_state
 from hassette.schemas import AppInstanceInfo
 from tests.support.app_registry_helpers import seed_failed, seed_running
 from tests.support.web_manifest_helpers import make_manifest_db_row

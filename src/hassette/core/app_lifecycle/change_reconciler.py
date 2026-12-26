@@ -10,8 +10,8 @@ from logging import Logger
 from pathlib import Path
 
 import hassette.event_handling.accessors as A
-from hassette.core.app_change_detector import ChangeSet
-from hassette.core.app_lifecycle_common import ActionOutcomes, log_refusals
+from hassette.core.app_lifecycle.change_detector import ChangeSet
+from hassette.core.app_lifecycle.common import ActionOutcomes, log_refusals
 from hassette.events.hassette import HassetteSimpleEvent
 from hassette.exceptions import AppBlockedError, AppRemovedError, ConfigError
 from hassette.schemas.app_config_shape import configs_by_name, configured_instance_names
@@ -21,11 +21,11 @@ from hassette.utils.exception_utils import get_short_traceback
 if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.config.classes import AppManifest
-    from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
-    from hassette.core.app_change_detector import AppChangeDetector
-    from hassette.core.app_key_lock import AppKeyLock
-    from hassette.core.app_lifecycle_common import PendingReconciliation
-    from hassette.core.app_registry import AppRegistry
+    from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
+    from hassette.core.app_lifecycle.change_detector import AppChangeDetector
+    from hassette.core.app_lifecycle.common import PendingReconciliation
+    from hassette.core.app_lifecycle.key_lock import AppKeyLock
+    from hassette.core.app_lifecycle.registry import AppRegistry
     from hassette.schemas.app_outcomes import InstanceOutcome
 
 

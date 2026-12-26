@@ -21,9 +21,9 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
-from hassette.core.app_change_detector import ChangeSet
-from hassette.core.app_lifecycle_common import AppAdmissionMode, PendingReconciliation
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.change_detector import ChangeSet
+from hassette.core.app_lifecycle.common import AppAdmissionMode, PendingReconciliation
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import InvalidInheritanceError, UndefinedUserConfigError
 from hassette.testing import EventCapture, wait_for
 from hassette.types import Topic

@@ -9,7 +9,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, Mock
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppBlockedError
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.testing import EventCapture

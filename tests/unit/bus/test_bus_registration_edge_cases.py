@@ -19,7 +19,7 @@ import pytest
 from hassette_wire import AppStatus, BackpressurePolicy, ExecutionMode, ResourceStatus
 
 from hassette import C
-from hassette.core.app_registry import StatusChange
+from hassette.core.app_lifecycle.registry import StatusChange
 from hassette.events.hassette import HassetteAppStateEvent
 from hassette.exceptions import ListenerNameRequiredError
 from hassette.testing import (

@@ -21,8 +21,8 @@ from hassette.app.app import App
 from hassette.app.app_config import AppConfig
 from hassette.bus.bus import Bus
 from hassette.core.api_resource import ApiResource
-from hassette.core.app_handler import AppHandler
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.handler import AppHandler
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService

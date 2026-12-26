@@ -9,9 +9,9 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.config.classes import AppManifest
-from hassette.core.app_factory import AppFactory
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.factory import AppFactory
+from hassette.core.app_lifecycle.registry import AppRegistry
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.resources import lifecycle as lifecycle_module
 from tests.integration.app_factory_lifecycle_helpers import (
     clear_cache,  # noqa: F401  # pyright: ignore[reportUnusedImport] -- autouse fixture, applied by importing it

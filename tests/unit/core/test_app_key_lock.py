@@ -2,7 +2,7 @@
 
 import asyncio
 
-from hassette.core.app_key_lock import AppKeyLock
+from hassette.core.app_lifecycle.key_lock import AppKeyLock
 from hassette.testing import wait_for
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 

@@ -7,15 +7,15 @@ from logging import Logger
 
 import anyio
 
-from hassette.core.app_change_detector import ChangeSet
-from hassette.core.app_lifecycle_common import MANIFEST_UPSERT_TIMEOUT_SECONDS
+from hassette.core.app_lifecycle.change_detector import ChangeSet
+from hassette.core.app_lifecycle.common import MANIFEST_UPSERT_TIMEOUT_SECONDS
 from hassette.core.database.telemetry.lifecycle_rows import BlockStatus, record_block_change
 from hassette.types.enums import BlockReason
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.config.classes import AppManifest
-    from hassette.core.app_registry import AppRegistry
+    from hassette.core.app_lifecycle.registry import AppRegistry
 
 
 class AppConfigStateMixin:

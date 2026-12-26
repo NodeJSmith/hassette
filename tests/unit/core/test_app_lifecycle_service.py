@@ -15,8 +15,8 @@ import pytest
 
 from hassette.bus import Bus
 from hassette.config.models import FOUNDATION_SHUTDOWN_BUDGET_SECONDS
-from hassette.core.app_lifecycle_common import AppAdmissionMode
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.testing import EventCapture, wait_for
 from tests.support.factories import make_change_set
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
@@ -34,8 +34,8 @@ class TestAppLifecycleServiceInit:
     def test_creates_factory_internally(self, mock_hassette: MagicMock, mock_registry: MagicMock) -> None:
         """Verify constructor creates an AppFactory."""
         with (
-            patch("hassette.core.app_lifecycle_service.AppFactory") as factory_cls,
-            patch("hassette.core.app_lifecycle_service.AppChangeDetector"),
+            patch("hassette.core.app_lifecycle.service.AppFactory") as factory_cls,
+            patch("hassette.core.app_lifecycle.service.AppChangeDetector"),
         ):
             service = AppLifecycleService(mock_hassette, parent=None, registry=mock_registry)
             factory_cls.assert_called_once_with(mock_hassette, mock_registry)
@@ -46,8 +46,8 @@ class TestAppLifecycleServiceInit:
     ) -> None:
         """Verify constructor creates an AppChangeDetector."""
         with (
-            patch("hassette.core.app_lifecycle_service.AppFactory", return_value=mock_factory),
-            patch("hassette.core.app_lifecycle_service.AppChangeDetector") as detector_cls,
+            patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory),
+            patch("hassette.core.app_lifecycle.service.AppChangeDetector") as detector_cls,
         ):
             service = AppLifecycleService(mock_hassette, parent=None, registry=mock_registry)
             detector_cls.assert_called_once()

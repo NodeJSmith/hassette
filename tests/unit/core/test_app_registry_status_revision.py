@@ -7,7 +7,7 @@ import pytest
 from hassette_wire import AppStatus, ResourceStatus
 
 from hassette.clock import Clock
-from hassette.core.app_registry import AppRegistry, overlay_runtime_state
+from hassette.core.app_lifecycle.registry import AppRegistry, overlay_runtime_state
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types.enums import BlockReason
 from tests.support.app_registry_helpers import seed_failed, seed_running

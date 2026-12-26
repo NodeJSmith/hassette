@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from hassette.config.classes import AppManifest
-from hassette.core.app_lifecycle_common import AppAdmissionMode
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.core.app_lifecycle.registry import AppRegistry
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from tests.support.app_staging_helpers import clear_app_modules
 from tests.support.helpers import write_app
 

@@ -24,7 +24,7 @@ from hassette.utils.exception_utils import failure_type_name
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
-    from hassette.core.app_registry import StatusChange
+    from hassette.core.app_lifecycle.registry import StatusChange
 
 
 LifecycleKind = Literal["app", "connection", "block"]

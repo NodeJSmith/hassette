@@ -1,6 +1,6 @@
 """An ``ActionOutcomes`` for tests that call a lifecycle internal directly, with no request to declare targets."""
 
-from hassette.core.app_lifecycle_common import ActionOutcomes
+from hassette.core.app_lifecycle.common import ActionOutcomes
 
 
 class AnyNameOutcomes(ActionOutcomes):

@@ -15,8 +15,8 @@ if typing.TYPE_CHECKING:
 
     from .api_resource import ApiResource
     from .api_write_recorder import ApiWriteRecorder
-    from .app_bootstrap_coordinator import AppBootstrapCoordinator
-    from .app_handler import AppHandler
+    from .app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
+    from .app_lifecycle.handler import AppHandler
     from .bus_service import BusService
     from .command_executor import CommandExecutor
     from .database.service import DatabaseService

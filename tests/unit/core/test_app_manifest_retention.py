@@ -12,7 +12,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.database.service import DatabaseService
 from tests.support.app_registry_helpers import seed_failed, seed_running
 from tests.support.helpers import create_app_manifest

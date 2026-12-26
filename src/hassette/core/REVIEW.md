@@ -14,7 +14,7 @@ A new service that does outside I/O (network, files, a port) starts in every `Ha
 get a factory method on `Hassette` (`_build_*`) and a double in `src/hassette/testing/_harness_resources.py`?
 
 ## Bootstrap Latch Semantics
-`AppBootstrapCoordinator` in `src/hassette/core/app_bootstrap_coordinator.py` opens
+`AppBootstrapCoordinator` in `src/hassette/core/app_lifecycle/bootstrap_coordinator.py` opens
 a one-time latch that never re-closes. Does every caller of `is_released()` or
 `wait_released()` account for the case where bootstrap released in a previous
 connection generation but `src/hassette/core/state_proxy.py` has since marked the
@@ -48,7 +48,7 @@ the reason, and a second route lets required and optional handling drift apart.
 ## Shutdown Deadlines
 Shutdown deadlines are owned by operations (`src/hassette/resources/shutdown_deadline.py`): the
 root's stop and foundation stages in `src/hassette/core/core.py`, and the entry deadline in
-`src/hassette/core/app_lifecycle_instances.py`. Does new shutdown work bound itself only as a leaf
+`src/hassette/core/app_lifecycle/instances.py`. Does new shutdown work bound itself only as a leaf
 (its own cap clamped to the deadline), leaving interior waits unbounded and walking away to those two
 owners? Does anything added to the foundation stage fit inside `FOUNDATION_SHUTDOWN_BUDGET_SECONDS`,
 and does a walk-away force-terminate what it leaves running, so its shutdown outcome is `INCOMPLETE`
@@ -79,7 +79,7 @@ does a new state or edge land in `WS_VALID_TRANSITIONS` and the test table `ALLO
 together?
 
 ## App Status Writes and the Needs-Restart Flag
-`AppRegistry.set_status()` in `src/hassette/core/app_registry.py` is the only writer of app instance status,
+`AppRegistry.set_status()` in `src/hassette/core/app_lifecycle/registry.py` is the only writer of app instance status,
 and lifecycle code reaches it only through `AppInstanceLifecycleMixin.set_app_status()`, which writes, publishes
 the change to `/ws` clients, records a `lifecycle_events` row and sends the event in one call. Does a new status
 write go through `set_app_status()` rather than calling `registry.set_status()` directly (whose returned change
@@ -90,9 +90,9 @@ an `apps_changed` so clients refetch? The needs-restart flag lives on
 the FAILED entry and is set by the FAILED write itself (`needs_restart=`); its `StatusChange` and
 `HassetteAppStateEvent` carry it. Does a consumer of app status events read the flag from the event rather than
 the registry, which may already hold a later write? Does every new FAILED outcome in
-`src/hassette/core/app_lifecycle_instances.py` whose `ShutdownOutcome` is not restart-safe pass the flag on that
+`src/hassette/core/app_lifecycle/instances.py` whose `ShutdownOutcome` is not restart-safe pass the flag on that
 write (`fail_needs_restart()`)? Does a new path that creates an instance go through
-`AppFactory.create_instances` or `_create_instance_unlocked` in `src/hassette/core/app_lifecycle_start_stop.py`,
+`AppFactory.create_instances` or `_create_instance_unlocked` in `src/hassette/core/app_lifecycle/start_stop.py`,
 whose `AppRegistry.refusal_reason` check keeps a replacement off a flagged name? Does `initialize_instance` keep
 all three `admits_init` checks, one before the STARTING write, one before `initialize()`, and one before
 `inst.integration._commit_declarations()` (between `initialize()` and the RUNNING write), with no `await` between a

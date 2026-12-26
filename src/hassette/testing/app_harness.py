@@ -35,7 +35,7 @@ from hassette.app.app import App, get_app_config_class
 from hassette.app.app_config import AppConfig
 from hassette.bus import Bus
 from hassette.config.classes import AppManifest
-from hassette.core.app_lifecycle_common import ActionOutcomes
+from hassette.core.app_lifecycle.common import ActionOutcomes
 from hassette.integration.declarations import EntityState, EntityValue, check_restored
 from hassette.resources.base import Resource
 from hassette.resources.failure_report import describe_exception

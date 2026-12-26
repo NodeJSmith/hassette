@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_lifecycle_service import AppLifecycleService
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import ResourceFailedError
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome, merge_outcomes

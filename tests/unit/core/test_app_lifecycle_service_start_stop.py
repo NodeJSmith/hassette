@@ -12,9 +12,9 @@ import pytest
 import structlog
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_lifecycle_common import AppAdmissionMode
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.core.app_lifecycle.registry import AppRegistry
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.schemas.app_outcomes import OutcomeResult

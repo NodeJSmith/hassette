@@ -10,10 +10,10 @@ from hassette_wire import ResourceStatus
 
 from hassette.app import loader, precheck
 from hassette.config.classes import AppManifest
-from hassette.core.app_factory import AppFactory
-from hassette.core.app_lifecycle_common import AppAdmissionMode
-from hassette.core.app_lifecycle_service import AppLifecycleService
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.core.app_lifecycle.factory import AppFactory
+from hassette.core.app_lifecycle.registry import AppRegistry
+from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppPrecheckFailedError, InvalidInheritanceError
 from tests.integration.app_factory_lifecycle_helpers import (
     bring_up_app,

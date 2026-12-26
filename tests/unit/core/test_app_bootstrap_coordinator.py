@@ -4,7 +4,7 @@ import asyncio
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
-from hassette.core.app_bootstrap_coordinator import AppBootstrapCoordinator
+from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 

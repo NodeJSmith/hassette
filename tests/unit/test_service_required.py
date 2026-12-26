@@ -7,7 +7,7 @@ only disables hot reload.
 
 import pytest
 
-from hassette.core.app_handler import AppHandler
+from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService

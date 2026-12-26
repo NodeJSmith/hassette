@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_registry import AppRegistry, InstanceEntry
+from hassette.core.app_lifecycle.registry import AppRegistry, InstanceEntry
 from hassette.exceptions import ResourceFailedError
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppStatusSnapshot
 from tests.support.app_registry_helpers import seed_failed, seed_running

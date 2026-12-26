@@ -11,8 +11,8 @@ import pytest
 
 from hassette.app.loader import load_app_class_from_manifest
 from hassette.config.classes import AppManifest
-from hassette.core.app_handler import AppHandler
-from hassette.core.app_registry import listed_apps, overlay_runtime_state
+from hassette.core.app_lifecycle.handler import AppHandler
+from hassette.core.app_lifecycle.registry import listed_apps, overlay_runtime_state
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
 from hassette.schemas.app_snapshots import AppFullSnapshot
 from hassette.testing import HassetteHarness

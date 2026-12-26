@@ -3,7 +3,7 @@
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_registry import AppRegistry
+from hassette.core.app_lifecycle.registry import AppRegistry
 from tests.support.app_registry_helpers import seed_failed, seed_running
 
 from .conftest import make_app_instance, make_manifest_obj
