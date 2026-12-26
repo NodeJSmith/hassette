@@ -7,12 +7,11 @@ from typing import TYPE_CHECKING
 
 from deepdiff import DeepDiff
 
+from hassette.schemas.app_config_shape import configs_by_name
+
 if TYPE_CHECKING:
     from hassette.config.classes import AppManifest
 
-
-APP_CONFIG_FIELD = "app_config"
-"""The `AppManifest` attribute whose changes should trigger a config reload."""
 
 REIMPORT_FIELDS = ("filename", "class_name", "app_dir", "store_key")
 """`AppManifest` attributes that require a full app reimport rather than a config-only reload.
@@ -33,22 +32,11 @@ rebuilds the instance -- and its store -- against the new manifest.
 
 See `REIMPORT_PATH_PATTERN`."""
 
+REIMPORT_PATH_PATTERN = re.compile(rf"\.({'|'.join(re.escape(field) for field in REIMPORT_FIELDS)})(\[|\.|$)")
+"""Matches any of `REIMPORT_FIELDS` as a full DeepDiff path segment.
 
-def _field_path_pattern(*fields: str) -> re.Pattern[str]:
-    """Build a regex matching any of ``fields`` as a full DeepDiff path segment.
-
-    Anchors on `.field` so a field name is never matched as a substring of a longer one
-    (e.g. `app_config` must not match a future `app_config_overrides` field).
-    """
-    return re.compile(rf"\.({'|'.join(re.escape(field) for field in fields)})(\[|\.|$)")
-
-
-APP_CONFIG_PATH_PATTERN = _field_path_pattern(APP_CONFIG_FIELD)
-"""Matches `.app_config` as a full path segment -- see `_field_path_pattern`."""
-
-REIMPORT_PATH_PATTERN = _field_path_pattern(*REIMPORT_FIELDS)
-"""Matches `.filename`, `.class_name`, `.app_dir`, or `.store_key` as a full path segment --
-see `_field_path_pattern`."""
+Anchored on `.field` so a field name never matches as a substring of a longer one (e.g. `filename`
+must not match a future `filename_prefix` field)."""
 
 
 @dataclass(frozen=True)
@@ -71,8 +59,8 @@ class ChangeSet:
     metadata_apps: frozenset[str] = frozenset()
     """Apps whose manifest changed in some way (e.g. ``display_name``, ``autostart``) that
     doesn't require a reload, reimport, or lifecycle action -- but which still means the
-    persisted manifest differs from what any connected dashboard last fetched. An order-only edit
-    isn't one of these; see `has_any_change`."""
+    persisted manifest differs from what any connected dashboard last fetched. An edit that only
+    reorders an app's instances isn't one of these; see `has_any_change`."""
 
     @property
     def has_changes(self) -> bool:
@@ -85,8 +73,8 @@ class ChangeSet:
 
         A superset of `has_changes` -- true whenever the persisted manifest data differs from
         before, even if nothing here requires starting, stopping, reloading, or reimporting an
-        app. The exception is the order of an app's instances: the comparison ignores order, so a
-        reorder-only edit broadcasts nothing and row order updates on the next fetch. Callers that
+        app. The exception is the order of an app's instances: they compare by name, so an edit that
+        only reorders them broadcasts nothing and row order updates on the next fetch. Callers that
         only care about refreshing a cached view (e.g. broadcasting a WebSocket refetch signal)
         should check this instead of `has_changes`, which a metadata-only edit (e.g.
         `display_name`) never sets.
@@ -102,7 +90,7 @@ class ChangeSet:
 
 
 class AppChangeDetector:
-    """Detects changes between app configurations using DeepDiff."""
+    """Detects changes between app configurations."""
 
     def detect_changes(
         self,
@@ -129,26 +117,29 @@ class AppChangeDetector:
         Returns:
             ChangeSet with categorized changes
         """
+        # Compared by instance name, the same way _plan_reload picks which instances restart: moving a
+        # `config` block is no change, while the order and repeats of a list setting inside one are.
+        config_changed_keys = {
+            app_key
+            for app_key in original_config.keys() & current_config.keys()
+            if configs_by_name(original_config[app_key].app_config)
+            != configs_by_name(current_config[app_key].app_config)
+        }
+
         # DeepDiff.include_paths does substring matching against every level visited during
         # traversal (see DeepDiff._skip_this): a level is skipped unless one of the include_paths
         # is a substring of the level's path, or vice versa. "root['app1']" (the level DeepDiff
-        # visits on its way down to "root['app1'].app_config") does not contain "app_config" as a
+        # visits on its way down to "root['app1'].filename") does not contain "filename" as a
         # substring, so that level is pruned and the traversal never reaches the nested attribute
         # at all -- include_paths can't express "only descend into this specific nested field."
-        # Instead, run the diff unrestricted and filter the resulting change tree ourselves,
-        # keeping only entries whose path touches the app_config attribute.
+        # Instead, run the diff unrestricted and filter the resulting change tree ourselves.
+        # ignore_order keeps a reorder of an app's `config` blocks out of all_changed_keys; it also
+        # hides order-only edits to list settings, which config_changed_keys catches.
         config_diff = DeepDiff(
             original_config,
             current_config,
             ignore_order=True,
         )
-
-        config_changed_keys = {
-            item.get_root_key()
-            for entries in config_diff.tree.values()
-            for item in entries
-            if APP_CONFIG_PATH_PATTERN.search(item.path())
-        }
 
         # Apps whose implementation target (filename/class_name/app_dir) or store_key changed.
         # A live edit to any of these means the app must be fully reimported -- either because
@@ -169,7 +160,9 @@ class AppChangeDetector:
         # Every app whose manifest differs in *any* way, regardless of which attribute --
         # a superset of config_changed_keys/reimport_field_changed_keys used below to compute
         # metadata_apps (any diff not already claimed by a lifecycle-actionable category).
-        all_changed_keys = {item.get_root_key() for entries in config_diff.tree.values() for item in entries}
+        all_changed_keys = config_changed_keys | {
+            item.get_root_key() for entries in config_diff.tree.values() for item in entries
+        }
 
         # Enabled-only key sets drive lifecycle actions -- disabling an app is treated as
         # removal (it gets stopped), enabling one as addition (it gets started). A disabled
