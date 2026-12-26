@@ -5,6 +5,169 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.0](https://github.com/NodeJSmith/hassette/compare/v0.70.0...v0.71.0) (2026-12-25)
+
+Registering a listener or a job no longer takes `await`, so most apps need an edit: a script in the repo makes it for you. App tests now run your app's real API code, on a clock the test controls, and an app's own state changes run its handlers. `make_app` tests a single method without starting the app. The breaking changes come first, grouped by who they affect; the [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) has the full migration steps.
+
+### Breaking Changes
+
+#### Every install
+
+- **Python 3.12 or later is required.** This applies to `hassette`, `hassette-wire` and `hassette-client`. The `py3.11` Docker image tags are no longer published, so switch to a later tag. (#4651)
+- **`total_shutdown_timeout_seconds` must be greater than 25.** A lower value is rejected at startup. The default is still valid, so this affects only configs that set it. (#4897)
+- **`base_url` accepts only `http` and `https`.** A `wss://` URL used to be accepted and then connected over unencrypted `ws://`. It now fails with `SchemeRequiredInBaseUrlError`. Write it as `https://`, and Hassette works out the WebSocket URL. (#4715)
+- **The CLI no longer picks up the local server's token by itself.** It used to send the server's own token to whatever answered on that port, including an unrelated container. Set `cli.token_file` once to the server's token file (`<data_dir>/.web_api_token` by default), or set `HASSETTE__CLI__AUTH_TOKEN`. See [CLI configuration](https://hassette.readthedocs.io/en/stable/pages/cli/configuration/). (#4684)
+
+#### Apps
+
+- **Registering a listener, job or integration entity no longer takes `await`.** Awaiting one raises `TypeError`. (#4914)
+  - Run `tools/strip_registration_await.py` over your apps and tests, then Pyright. [Registration Is Now Synchronous](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#registration-is-now-synchronous) has the download command and the cases the script skips.
+  - This covers every `Bus` `on*` method and `add_listener`; the `Scheduler` methods `schedule`, `register`, `add_job` and `run_*`; `remove_all_jobs()`, which now returns `None`; and the integration methods `add_button`, `add_switch`, `add_sensor` and `add_binary_sensor`. `bus.wait_for(...)` is still awaited, and so are service calls.
+  - Registering from a thread without the `.sync` facade raises `RuntimeError`. Use `self.bus.sync` or `self.scheduler.sync`.
+  - Remove the `forgotten_await_behavior` setting from `hassette.toml` and any `AppConfig`. `HassetteForgottenAwaitWarning` and `ForgottenAwaitBehavior` are gone too.
+  - `if_exists="replace"` on a job no longer waits for the old job's running invocation to finish.
+  - A `Job` you build yourself and pass to `scheduler.add_job()` needs `app_key` and `instance_name`.
+- **App modules can't read Hassette's config, root or clock at import time.** `HassetteConfig.get_config()`, `Hassette.get_instance()` and `date_utils.now()` at module level now raise `HassetteNotInitializedError`, and Hassette won't start. Move them into `on_initialize`. (#4897)
+- **A stopping app's jobs start no new runs, and `job.submit()` raises `SchedulerStoppedError`.** This includes calls from the app's own `on_shutdown`. If the hook needs a job's work done, await the `async` method directly, or use `self.task_bucket.run_in_thread(method)` for a synchronous one. (#5047)
+- **Tasks started in `on_initialize` are cancelled when the app stops.** This now includes plain `asyncio.create_task()`. An `on_shutdown` that raises now marks the stop as `FAILED`. (#4663)
+- **`on_homeassistant_start` handlers now run, and receive a different event.** They used to wait for a service call Home Assistant never makes. They now receive the `homeassistant_started` event, whose `payload.data` is empty, so change handlers that read `payload.data.domain` or `payload.data.service`. (#5012)
+- **`get_history` and `get_histories` return attribute-only changes when you pass `significant_changes_only=False`.** The option used to be ignored. To keep the old results, remove the argument: the default is now `True`. (#5101)
+- **Generated models follow Home Assistant 2026.12.** `MediaPlayerStateValue.STANDBY` is gone, so check for `OFF` or `IDLE`. `ClimateEntity.set_hvac_mode()` now requires `hvac_mode`, and `MediaPlayerEntity.select_sound_mode()` requires `sound_mode`. (#4629)
+- **Type checkers now see an entity's real `.value` type instead of `str`.** `LightEntity.value` is `bool | None`, and `NumberEntity.value` is `int | float | Decimal | None`. Replace `light.value == "on"` with `light.value is True`, and handle `None` for unavailable or unknown states. Runtime behavior is unchanged. (#4632)
+- **Type checkers now see precise types on `self.api.sync`.** Pass `return_response=True` when you use the result of `call_service()`, and type helper params as the specific `Create*Params` or `Update*Params` model instead of `BaseModel`. Runtime behavior is unchanged. (#5036)
+- **`Once("HH:MM")` resolves when the job is scheduled.** `if_past="error"` therefore raises from `schedule()`, not from the constructor. (#4768)
+- **Three names changed.** `Outcome` in `hassette.types` is now `GuardOutcome` (#4707). `StateRegistry.registry` is gone; use `dict(registry.items())` (#5038). `date_utils.configure()` is gone; set `timezone` in the config (#4768).
+
+#### Tests that use `AppTestHarness`
+
+- **`harness.api_recorder` is now `harness.api`, and `RecordingApi` is now `FakeApi`.** Most assertions work after the rename, including `assert_called("turn_on", entity_id="light.kitchen")`. (#5043)
+  - `turn_on`, `turn_off`, `toggle` and `notify` are recorded as the `call_service` call they make, with ids in a list. Code that reads records uses `call.kwargs["target"]["entity_id"] == ["light.kitchen"]`.
+  - `assert_not_called("call_service")` now fails after a `turn_on`.
+  - `ApiCall.args` is removed. Read the same values by name from `ApiCall.kwargs`. (#5033)
+  - Calling `harness.api.sync` from an async test raises `RuntimeError`. Call the async method instead.
+  - [Test Recorder Is Now `harness.api`](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#test-recorder-is-now-harnessapi) lists the remaining differences.
+- **`harness.api_recorder.reset()` becomes `harness.api.clear_calls()`.** It forgets recorded calls but keeps helpers and `notify_services`. To clear those too, open a new harness block. (#5075)
+- **`call_service(..., return_response=True)` needs data from the test.** Without it the call raises `NotImplementedError`, and the test fails even if the app catches the error. Add `harness.api.set_outcome("call_service", {...}, service="get_events")`, or `{}` as the data when the app ignores the response. (#5075)
+- **An app's own `set_state()` and `delete_entity()` now change its states and run its handlers.** Delete any `simulate_state_change()` that stood in for the app's own write, or those handlers run twice. (#5065)
+- **`harness.set_states()` takes a list of state dicts.** Write `set_states([make_state_dict("light.kitchen", "on")])`. (#5065)
+- **`simulate_attribute_change()` with `old_value=` needs a seeded entity or `state=`.** Otherwise it raises `ValueError`. (#5065)
+- **The test clock is frozen, and moving it is async.** (#4768, #5023)
+  - Replace `freeze_time(...)` with `await harness.set_time(...)`, and await `advance_time(...)`. Both run the jobs that come due, so delete calls to `trigger_due_jobs()`.
+  - `debounce=`, `duration=` and `throttle=` follow the test clock. A test that sleeps through a delay must call `await harness.advance_time(...)` instead.
+  - Both wait for the handlers they trigger. If a handler waits for something the test supplies, supply it first.
+  - State models built outside a Hassette instance raise when you read `time_since_last_*`.
+- **`drain_task_bucket()` is now `drain()`.** (#5028) It also waits for tasks a handler starts with `asyncio.create_task`, as the `simulate_*` methods do, so a handler that starts a never-ending task raises `DrainTimeout`. (#5023)
+- **A harness works for one `async with` block.** Entering it again raises `RuntimeError`, and so does using anything except `app_failures()` once the block starts to exit. Build a new harness for each block, and save `harness.api` to a variable inside the block if you assert on it afterwards. (#4982)
+- **A failing `on_initialize` raises the app's own exception.** Replace `pytest.raises(TimeoutError)` with the exception the app raises. `TimeoutError` now means only that startup didn't finish in time. (#4683)
+- **`DrainError` is gone; an app's failures raise when the block exits.** To test a failure, wrap the whole harness block in `pytest.raises`. (#4663)
+- **Handlers, jobs and startup run as they do in production.** Handler and job timeouts apply, a `where=` predicate that raises runs its error handler, and an app that listens for its own status events receives them. A test that also calls `simulate_app_running()` sees that handler run twice. (#4965)
+- **Simulated states carry the test clock's time instead of 1970.** An `immediate=True` duration listener registered after seeding waits its full duration, so call `advance_time` first if it should fire at once. `last_changed` stays the same when a simulated change keeps the state value. `EPOCH_TIMESTAMP` is gone. (#4779, #5065)
+- **State dict factories return `HassStateDict`.** A type checker rejects them where your test declares `dict[str, Any]`. (#5065)
+- **`App(...)` no longer accepts `parent` or `api_factory`.** Drop them from tests that build an app directly. (#4911, #4899)
+
+#### Programs that embed Hassette, and custom services
+
+- **`Hassette(config)` builds everything, and `wire_services()` is gone.** Run it through `create_core()`, which is now a context manager. `HASSETTE_INSTANCE`, `HASSETTE_CONFIG`, `set_global_hassette()`, `use_hassette_config()` and `get_hassette_config()` are removed; use `context.get_hassette()`. In `HassetteHarness`, the component builders such as `with_bus()`, `has_component()` and `skip_global_set=` are removed. See [Building Hassette in One Step](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#building-hassette-in-one-step). (#4897)
+- **`Bus.bus_service` and `Scheduler.scheduler_service` are removed.** Use `self.hassette.bus_service` and `self.hassette.scheduler_service`. An event sent with `Hassette.send_event()` before `run_forever()` starts is now dropped instead of delivered later. (#4893)
+- **Starting or stopping a resource raises `ResourceFailedError` when it fails.** Replace `except SomeError` around `initialize()`, `start()` or `shutdown()` with `except ResourceFailedError as exc`, and check `exc.original`. A custom service that called `handle_failed()` or `handle_crash()` to log its failure should call `self.hassette.report_failure(self, exc)` first. (#4674)
+- **Task buckets no longer seal.** `TaskBucketSealedError`, `is_sealed`, `seal()` and `reopen()` are removed; check `TaskBucket.shutdown_stage_finished`. The exception recorder functions and `PROTECT_TASK` are removed; set `Hassette.failure_sink`. (#4663)
+
+### For App Authors: You Can Now Delete
+
+- **Subscriptions to `homeassistant_started` written because `on_homeassistant_start` never fired.** It does now. (#5012)
+- **Shutdown flags that jobs check before doing work**, such as `if self.stopping: return`. No job run starts once the app is stopping. (#5047)
+- **`except ValueError` around `self.store` in jobs and handlers, for `Connection closed` during shutdown.** The store now stays open until the app's jobs and listeners have stopped. (#4679)
+- **Code that saves tasks from `asyncio.create_task()` in `on_initialize` just to cancel them in `on_shutdown`.** Hassette cancels them. (#4663)
+- **`list(...)` or `tuple(...)` around a set passed to `IsIn`, `NotIn`, `Intersects` or `NotIntersects`.** Sets of any size work. (#5062)
+- **`asyncio.sleep()` and `wait_for` polling in tests of `debounce=`, `duration=` or `throttle=`.** Use `await harness.advance_time(...)`. (#5023)
+- **Mocks and wrappers around the harness's `call_service` that make a call fail or return data.** Use `harness.api.set_outcome(...)`, which keeps the call recorded. (#5075)
+- **Hand-built apps in unit tests**, such as `MyApp.__new__(MyApp)` with mocks assigned to `api`, `bus` and `scheduler`. Use `make_app`. (#4911)
+- **Patches that set up state before `on_initialize` runs in a test.** Pass `start_app=False`, seed the harness, then call `await harness.start_app()`. (#4982)
+- **`old_value=` in `simulate_state_change()` and `simulate_attribute_change()` when the entity is already seeded.** (#5065)
+- **Made-up timestamps that keep two hand-built events for one entity from sharing a `last_updated`.** The second event is no longer dropped. (#4779)
+
+### Test Utilities
+
+- `make_app` builds a real app for testing one method, without running its lifecycle. `api`, `bus`, `scheduler` and `states` are mocks that reject misspelled methods and wrong arguments. The store and task bucket are real. (#4911, #4921)
+- `harness.api` runs your app's real API code, including `self.api.sync` and its helpers, so return values and errors match production. A request the harness can't answer raises an error naming it. (#5043)
+- `harness.api.set_outcome(...)` makes a call fail, return data, or run a function of yours, while still recording it. (#5075)
+- `AppTestHarness(..., start_app=False)` lets a test seed states, stub reads or move the clock before the app starts. (#4982)
+- `AppTestHarness(..., restored_entities={...})` starts an app with the entity values its last run saved. (#5103)
+- `advance_time` and `set_time` fire jobs, debounces and holds in order, and time follow-up work from when it was scheduled. Each harness has its own clock, so harnesses running at the same time don't affect each other. (#4768, #5023)
+- An app's state writes update its states and run its handlers, so a test can follow a chain of handlers. (#5065)
+- Recorded API calls keep the values they had when they were made, even if the app changes the dict or list afterwards. (#5033)
+- When both startup and teardown fail, the test shows the startup failure. (#4683, #4701)
+- App configs built at the same time in different threads no longer read each other's values. (#4859)
+- `make_app` and `AppTestHarness` no longer log a false `Could not queue lifecycle row` warning. (#4944)
+
+### API
+
+- `set_state` takes the current attributes from the state cache instead of reading the entity from Home Assistant before every write. It still reads first when the cache might be out of date. (#4823)
+- `EntityState`, `EntityValue` and `Declaration` can be imported from `hassette.integration`. (#4754)
+
+### Bus
+
+- Conversion error details are built only when a conversion fails, so handlers with converted parameters do less work per event. (#4800)
+
+### State Models
+
+- Home Assistant 2026.12's `timer_list` domain is supported: `self.states.timer_list`, and a `TimerListEntity` with all nine services. Domains such as `alert` and `automation` also have generated enums now. (#4632)
+- New 2026.12 attributes include cover tilt positions and angles, and `temperature_unit` on climate and water heater entities. (#4629)
+- `gps_accuracy` on person entities and `initial` on `input_number` accept whole numbers without turning them into floats. (#4642)
+
+### CLI
+
+- `hassette app list` works, and does the same as `hassette app`. (#4952)
+- `hassette listener <id>` and `hassette job <id>` reject `--app`, `--instance` and `--source-tier`, which used to be silently ignored. (#4871)
+
+### Error Handling
+
+- Each background or lifecycle failure is logged once, with its traceback, under the app or service that failed. Web API and app startup failures are no longer logged twice. (#4663, #4674, #5051)
+- A state or attribute condition that can't work is rejected when you register it. An `async` comparison used to match every event, and `C.IsNone` without parentheses gave an unrelated error. (#5072)
+- A custom type converter without a `value` parameter or a return annotation raises a `TypeError` that says so. (#4874)
+- A non-string `timezone` is reported as a config error. (#4857)
+- Hints for unknown environment variables and app keys suggest only names Hassette accepts, and renamed keys such as `cache_key` point to their replacement. (#5084)
+- The "Invalid Annotated metadata" warning points at your app's registration call. (#4964)
+
+### Security
+
+- `orjson` is replaced by `meteorjson`, a maintained fork that fixes three security advisories: PYSEC-2026-4403, PYSEC-2026-4405 and PYSEC-2026-4406. (#4710)
+- Two WebSocket warnings no longer print data from Home Assistant, which could include your home's location. (#5056)
+
+### Bug Fixes
+
+- State changes that share a `last_updated` timestamp are no longer dropped. (#4779)
+- Handlers and job predicates receive their event or job when the parameter uses a type alias inside a union (`MyEvent | None`) or `Annotated` with plain metadata. (#4970)
+- An app that also inherits a generic mixin gets its own config class instead of the default. (#4794)
+- An app defined as one JSON environment variable loads instead of being dropped. (#4861)
+- Changing an `Every` trigger's `start` takes effect when the job is registered again with `if_exists="skip"`. (#4640)
+- A `duration=` listener whose `where=` raises on the cancelling event reports to the app's error handler and ends the hold. (#4810)
+- A listener registered with `if_exists="replace"` no longer shows as removed, and listeners or jobs registered while an app finishes starting no longer lose their telemetry row. (#4804, #5003)
+- Docker startup no longer fails when a project file changes while it is being copied. (#5032)
+- A slow disk no longer makes an app fail to stop while its store closes. (#4948)
+- Cancelling an app's start while its store opens no longer leaks a database connection. (#5044)
+- A connection closed during authentication counts as an ordinary lost connection, and the connection state stays correct when the socket drops while a failure is being handled. (#4935, #4933)
+- When a new app instance fails to start, the web UI and CLI show the real reason. (#4923)
+- The warning about a full sync handler pool keeps appearing while timed-out handlers still hold its threads. (#4934)
+- Starting a resource twice no longer runs its setup again, and a start requested just as shutdown begins is no longer lost. (#4633, #5009)
+- Removing one instance from an app's config also clears its debug logging, so a new instance with that name doesn't inherit it. (#4888)
+- `TaskBucket.post_to_loop` passes keyword arguments to your function. (#4665)
+- A numeric sensor value too long for Home Assistant raises `ValueError` instead of `OverflowError`. (#4727)
+- `typing.get_type_hints(Event)` works. (#5080)
+- Very long URL paths show the web UI instead of a 500 error. (#4740)
+
+### Documentation
+
+- The testing pages explain the three kinds of app test, how to check registered listeners, jobs and logs, how to control time, and how to send events you built yourself. (#5107, #4635, #4775, #4850, #4925)
+- The AppDaemon guide is now titled "Migrating from AppDaemon". It says `run_every` first fires one interval after registration, and names the lifecycle hooks `AppSync` uses. (#5026, #4619, #4622)
+- The operating pages cover starting while Home Assistant is down, monitoring the telemetry database, and what happens when that database fails: Hassette exits, which the docs previously got wrong. (#4818, #4954, #5013)
+- `get_history` without `end_time` covers one day after `start_time`, not everything up to now. The docs now say so. (#4865)
+- The handler page shows how to fix a handler that fires too often. (#4879)
+- The execution modes and sensor threshold examples are corrected. The first crashed on import. (#5010, #4743)
+- The bus pages correct what globs match, which handlers and subscriptions are supported, and how `once=True` and `wait_for` behave. (#5087, #5074, #4978, #5099)
+- The declared entities page gives the queue limit for `"queued"` buttons (10 waiting presses) and the entity key length limit. (#5105)
+- The Python client guide shows `listen()` running alongside a timed fetch. (#5108)
+
 ## [0.70.0](https://github.com/NodeJSmith/hassette/compare/v0.69.0...v0.70.0) (2026-12-04)
 
 
