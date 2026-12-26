@@ -14,6 +14,7 @@ from hassette.bus.duration_hold import DurationHoldManager
 from hassette.bus.error_context import BusErrorContext
 from hassette.bus.listeners import MATCHED, Listener, Subscription
 from hassette.bus.router import Router
+from hassette.context import use
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService
 from hassette.core.dispatch_tracker import DISPATCH_IDLE_DEFAULT_TIMEOUT, DispatchTracker
@@ -29,6 +30,7 @@ from hassette.core.listener_miss_recorder import ListenerMissRecorder
 from hassette.core.registration import ListenerRegistration
 from hassette.core.registration_ids import require_storable_key
 from hassette.core.sync_executor_service import SyncExecutorService
+from hassette.dispatch_slots import CURRENT_DISPATCH_SLOT, DispatchSlots
 from hassette.event_handling.predicates import summarize_top_level
 from hassette.events import AnyEvent, HassPayload, RawStateChangeEvent
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
@@ -51,6 +53,9 @@ if typing.TYPE_CHECKING:
 # Rate-limit window for the "dispatch saturated" warning so a sustained flood logs once
 # per window, not once per blocked dispatch. Mirrors sync_executor_service saturation warns.
 _DISPATCH_SATURATION_WARN_RATE_LIMIT_SECS = 30.0
+
+TOTAL_WAIT_FOR_PENDING_WARNING_THRESHOLD = 40
+"""Pending ``wait_for`` calls across all apps that suggest a leak. ``Bus`` warns separately about one bus's count."""
 
 
 class BusService(Service):
@@ -79,16 +84,13 @@ class BusService(Service):
 
         # Bound concurrent handler invocations so a fan-out flood can't spawn unbounded tasks.
         # Read once at startup — resizing requires a restart (see LifecycleConfig docstring).
-        self._dispatch_semaphore: asyncio.Semaphore = asyncio.Semaphore(
-            hassette.config.lifecycle.max_concurrent_dispatches
-        )
+        self.dispatch_slots = DispatchSlots(hassette.config.lifecycle.max_concurrent_dispatches)
         self.saturation_warn_pacer = WarnPacer()
         # True only while serve()'s drain loop runs; the bus's own answer to "will anything drain the channel?"
         self._draining: bool = False
 
-        # Pending `Bus.wait_for` calls across every Bus; one awaited inside a handler holds a dispatch slot.
+        # Pending `Bus.wait_for` calls across every Bus. Waiting takes no dispatch slot, so nothing else bounds them.
         self.pending_wait_for_count: int = 0
-        self._wait_for_warning_threshold = max(1, hassette.config.lifecycle.max_concurrent_dispatches * 4 // 5)
 
         self._event_filter = EventFilter(
             excluded_domains=hassette.config.bus_excluded_domains,
@@ -121,20 +123,12 @@ class BusService(Service):
         """Return the configured log level for the bus service (``logging.bus_service``)."""
         return self.hassette.config.logging.bus_service
 
-    def release_dispatch_slot(self, _task: asyncio.Task[Any]) -> None:
-        """Release one dispatch slot when a fan-out task finishes (success, error, or cancel).
-
-        Attached only to fan-out tasks, which each acquire exactly one slot. The immediate-fire
-        path in ``add_listener`` spawns without acquiring, so it must not get this callback.
-        """
-        self._dispatch_semaphore.release()
-
     def warn_dispatch_saturated(self) -> None:
         """Log a rate-limited warning when dispatch is at its concurrency ceiling."""
         if not self.saturation_warn_pacer.allow(_DISPATCH_SATURATION_WARN_RATE_LIMIT_SECS):
             return
         self.logger.warning(
-            "Event dispatch saturated: %d concurrent handlers in flight (max_concurrent_dispatches). "
+            "Event dispatch saturated: all %d dispatch slots are in use (max_concurrent_dispatches). "
             "Listeners may wait for a slot or drop events per their backpressure policy; "
             "sustained saturation backpressures HA event intake. "
             "Raise lifecycle.max_concurrent_dispatches or speed up slow handlers.",
@@ -142,14 +136,13 @@ class BusService(Service):
         )
 
     def wait_for_started(self) -> None:
-        """Count a pending `Bus.wait_for`, warning once the process-wide total nears the dispatch ceiling."""
+        """Count a pending `Bus.wait_for`, warning once the process-wide total looks like a leak."""
         self.pending_wait_for_count += 1
-        if self.pending_wait_for_count == self._wait_for_warning_threshold:
+        if self.pending_wait_for_count == TOTAL_WAIT_FOR_PENDING_WARNING_THRESHOLD:
             self.logger.warning(
-                "%d wait_for calls pending across all apps (max_concurrent_dispatches=%d) — this may indicate a leak; "
-                "each wait_for awaited inside an event handler holds a dispatch slot until it resolves or times out",
+                "%d wait_for calls pending across all apps — this may indicate a leak, such as handlers that keep "
+                "starting waits with no timeout",
                 self.pending_wait_for_count,
-                self.hassette.config.lifecycle.max_concurrent_dispatches,
             )
 
     def wait_for_finished(self) -> None:
@@ -187,10 +180,12 @@ class BusService(Service):
 
         if listener.entity_watch is not None and listener.entity_watch.immediate:
             self.dispatch_tracker.task_started()
-            immediate_task = listener.invoker.task_bucket.spawn(
-                self._duration_hold.immediate_fire_task(listener, listener.entity_watch),
-                name="bus:immediate_fire",
-            )
+            # A handler may be registering this listener; the immediate fire must not give up that handler's slot.
+            with use(CURRENT_DISPATCH_SLOT, None):
+                immediate_task = listener.invoker.task_bucket.spawn(
+                    self._duration_hold.immediate_fire_task(listener, listener.entity_watch),
+                    name="bus:immediate_fire",
+                )
             immediate_task.add_done_callback(self.dispatch_tracker.on_task_done)
 
     def build_registration(self, listener: Listener) -> ListenerRegistration:
@@ -426,22 +421,22 @@ class BusService(Service):
     async def _spawn_dispatch_task(self, delivery: Delivery) -> None:
         """Acquire a dispatch slot for ``delivery`` and spawn its handler task.
 
-        Honors the listener's backpressure policy when the dispatch semaphore is saturated,
+        Honors the listener's backpressure policy when every dispatch slot is in use,
         and unwinds slot/pending bookkeeping by hand if the spawn itself fails.
         """
         # Acquire a slot before spawning so the fan-out can't outrun handler capacity.
         # A blocked acquire stalls the dispatch loop -> serve loop -> inbound channel,
-        # propagating backpressure to the WS reader. locked() exactly predicts a blocking
+        # propagating backpressure to the WS reader. ``full`` exactly predicts a blocking
         # acquire here: no await separates the two, so no other task changes the count between.
         listener = delivery.listener
-        if self._dispatch_semaphore.locked():
+        if self.dispatch_slots.full:
             # Keep this call before the `await acquire()` below: the BLOCK-path test
             # `test_block_listener_blocks_then_runs_under_saturation` hooks
             # `warn_dispatch_saturated` as a deterministic signal that dispatch has reached
             # the block. Moving it after the acquire would make that test pass vacuously.
             self.warn_dispatch_saturated()
             if listener.options.backpressure is BackpressurePolicy.DROP_NEWEST:
-                # Single writer: this loop, on the event loop, NO await between locked() and
+                # Single writer: this loop, on the event loop, NO await between ``full`` and
                 # the increment — the same no-await window that makes the saturation check
                 # race-free. Do not insert an await (e.g. metrics emit) between them.
                 listener.invoker.backpressure_dropped += 1
@@ -451,20 +446,22 @@ class BusService(Service):
                 )
                 delivery.drop("backpressure")
                 return  # no acquire, no spawn, no pending/idle bookkeeping
-        await self._dispatch_semaphore.acquire()
+        slot = await self.dispatch_slots.acquire()
 
         self.dispatch_tracker.task_started()
         try:
-            task = self.task_bucket.spawn(self._dispatch(delivery), name="bus:dispatch_listener")
+            # The task copies this context, so the handler and what it starts can reach the slot.
+            with use(CURRENT_DISPATCH_SLOT, slot):
+                task = self.task_bucket.spawn(self._dispatch(delivery), name="bus:dispatch_listener")
         except BaseException:
             # Spawn failed: no task runs, so no done-callback fires. Release the slot and
             # unwind the pending bookkeeping by hand.
-            self._dispatch_semaphore.release()
+            slot.close()
             self.dispatch_tracker.task_finished()
             raise
         # Release the slot before decrementing pending so a newly-unblocked waiter sees
         # a consistent state (slot free, pending still counts the completing task).
-        task.add_done_callback(self.release_dispatch_slot)
+        task.add_done_callback(lambda _task: slot.close())
         task.add_done_callback(self.dispatch_tracker.on_task_done)
 
     def expand_topics(self, topic: str, event: AnyEvent) -> list[str]:

@@ -6,6 +6,7 @@ from hassette_wire import LogLevel, ScheduleStatus
 from whenever import ZonedDateTime
 
 from hassette.bus import Bus
+from hassette.context import use
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService
@@ -13,6 +14,7 @@ from hassette.core.registration import ScheduledJobRegistration
 from hassette.core.registration_ids import require_storable_key
 from hassette.core.scheduler_dispatch import SchedulerDispatchMixin
 from hassette.core.sync_executor_service import SyncExecutorService
+from hassette.dispatch_slots import CURRENT_DISPATCH_SLOT
 from hassette.exceptions import JobRemovedError, SchedulerStoppedError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
@@ -430,7 +432,9 @@ class SchedulerService(SchedulerDispatchMixin, Service):
                 f"The owner of job {job.name!r} is stopping, or its scheduler isn't running; the job was not submitted"
             )
 
-        self.task_bucket.spawn(
-            self.run_job_with_guard(job, trigger_mode="manual"),
-            name=f"scheduler:manual_trigger:{job.name}",
-        )
+        # A bus handler may be submitting this job; the job's run must not give up that handler's slot.
+        with use(CURRENT_DISPATCH_SLOT, None):
+            self.task_bucket.spawn(
+                self.run_job_with_guard(job, trigger_mode="manual"),
+                name=f"scheduler:manual_trigger:{job.name}",
+            )

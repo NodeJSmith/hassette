@@ -22,11 +22,11 @@ class BackpressureDemoConfig(AppConfig):
 
 
 class BackpressureDemo(App[BackpressureDemoConfig]):
-    """Saturate the dispatch semaphore so a ``drop_newest`` listener sheds load.
+    """Fill the bus's dispatch slots so a ``drop_newest`` listener sheds load.
 
     One slow handler runs in parallel mode on a single topic. A periodic driver emits a
     burst larger than ``lifecycle.max_concurrent_dispatches`` (default 50); once the
-    semaphore is locked, the ``drop_newest`` policy skips the remaining events at the
+    slots are full, the ``drop_newest`` policy skips the remaining events at the
     acquire gate instead of waiting for a slot. Each skip increments the listener's
     backpressure-dropped counter, which surfaces as the "Backpressure Dropped" stat
     (count and rate) in the listener detail panel.

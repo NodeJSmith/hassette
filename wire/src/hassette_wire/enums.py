@@ -24,9 +24,9 @@ OpenExecutionMode = Annotated[ExecutionMode | UnknownValue, LenientValue("Execut
 
 
 class BackpressurePolicy(StrEnum):
-    """What a listener does when the *global* dispatch semaphore is saturated.
+    """What a listener does when the bus is saturated: every dispatch slot is in use.
 
-    The semaphore is shared by all listeners across all apps — saturation means
+    The slots are shared by all listeners across all apps — saturation means
     the whole bus is at capacity, not that this listener alone is busy. This is
     distinct from per-listener rate controls (``debounce``, ``throttle``, ``mode``),
     which operate inside the handler invoker after a dispatch slot is acquired.
@@ -35,17 +35,17 @@ class BackpressurePolicy(StrEnum):
     BLOCK = "block"
     """Wait for a dispatch slot — the default for all listeners.
 
-    When the global semaphore is saturated, the dispatch loop blocks until a slot
+    When the bus is saturated, the dispatch loop blocks until a slot
     opens, then runs the handler. No events are lost; the cost is added latency.
     Omitting ``backpressure=`` on a subscription is identical to passing ``BLOCK``.
     """
 
     DROP_NEWEST = "drop_newest"
-    """Skip this event when the global semaphore is saturated; never waits.
+    """Skip this event when the bus is saturated; never waits.
 
-    The dispatch loop checks the semaphore without acquiring it. If saturated, no
+    The dispatch loop checks for a free slot without taking one. If there is none, no
     task is spawned, one drop is recorded on the listener, and the loop moves on.
-    Under normal load (semaphore not locked), dispatches identically to ``BLOCK``.
+    Under normal load (a slot is free), dispatches identically to ``BLOCK``.
 
     A ``DROP_NEWEST`` listener may not run at all during a sustained saturation
     period — every event it receives while the bus is full is dropped. Use ``BLOCK``

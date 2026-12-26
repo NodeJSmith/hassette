@@ -20,6 +20,7 @@ import pytest
 
 from hassette.bus.bus import WAIT_FOR_PENDING_WARNING_THRESHOLD
 from hassette.bus.listeners import Subscription
+from hassette.core.bus_service import TOTAL_WAIT_FOR_PENDING_WARNING_THRESHOLD
 from hassette.event_handling import predicates as P
 from hassette.events.base import Event
 from hassette.testing import create_state_change_event
@@ -355,15 +356,13 @@ async def test_pending_futures_warning_at_threshold(bus: "Bus", caplog: pytest.L
 
 
 async def test_pending_count_is_aggregated_on_bus_service(bus: "Bus", caplog: pytest.LogCaptureFixture) -> None:
-    """The process-wide pending count lives on BusService and WARNs as it nears the dispatch ceiling.
+    """The process-wide pending count lives on BusService and WARNs once it suggests a leak.
 
     The pre-seeded count stands in for wait_for calls pending on other apps' Bus instances, none of
     which crossed its own per-Bus threshold.
     """
     bus_service = bus.hassette.bus_service
-    max_dispatches = bus.hassette.config.lifecycle.max_concurrent_dispatches
-    threshold = max(1, max_dispatches * 4 // 5)
-    assert threshold < max_dispatches
+    threshold = TOTAL_WAIT_FOR_PENDING_WARNING_THRESHOLD
     baseline = bus_service.pending_wait_for_count
     bus_service.pending_wait_for_count = threshold - 1
 

@@ -1,7 +1,7 @@
 """Handler invocation for bus listeners: ``HandlerInvoker`` and the near-miss ``DropReporter`` protocol."""
 
 import typing
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from logging import getLogger
 from typing import Any, cast
@@ -10,6 +10,8 @@ from hassette_wire import ExecutionMode
 
 from hassette.bus.injection import ParameterInjector
 from hassette.bus.rate_limiter import RateLimiter
+from hassette.context import use
+from hassette.dispatch_slots import CURRENT_DISPATCH_SLOT
 from hassette.execution_mode import (
     ExecutionModeGuard,
     describe_stall_threshold,
@@ -97,7 +99,7 @@ class HandlerInvoker:
     backpressure_dropped: int = 0
     """Count of events dropped at the dispatch acquire gate due to DROP_NEWEST backpressure.
     Incremented only in BusService.dispatch — one writer, on the event loop, no await between
-    the locked() check and the increment. Live-only; resets on restart, never persisted."""
+    the ``DispatchSlots.full`` check and the increment. Live-only; resets on restart, never persisted."""
 
     fired: bool = field(default=False, init=False)
     """Guard for once=True: set before the first invocation to prevent double-fire."""
@@ -227,9 +229,12 @@ class HandlerInvoker:
         config_resolver: Callable[[], float | None],
     ) -> None:
         """Apply the overlap mode guard to a single started invocation, reporting a ``busy``/``queue_full`` drop."""
+        slot = CURRENT_DISPATCH_SLOT.get()
 
-        def invoke_fn() -> Awaitable[None]:
-            return delivery.invoke(executor, config_resolver)
+        async def invoke_fn() -> None:
+            # Set here because a queued run starts from the previous run's done-callback, in that run's context.
+            with use(CURRENT_DISPATCH_SLOT, slot):
+                await delivery.invoke(executor, config_resolver)
 
         if self.task_bucket.shutdown_stage_finished:
             LOGGER.debug("Owner of handler '%s' has stopped, so the invocation didn't run", self.handler_short_name)
@@ -252,6 +257,7 @@ class HandlerInvoker:
             spawn_name=f"bus:mode_invocation:{self.handler_short_name}",
             resolve_timeout=lambda: self.effective_timeout(config_resolver),
             owner_running=lambda: not self.task_bucket.shutdown_stage_finished,
+            slot=slot,
         )
         # OWNER_STOPPED records nothing, like the owner-stopped check above.
         if outcome is GuardOutcome.SUPPRESSED:

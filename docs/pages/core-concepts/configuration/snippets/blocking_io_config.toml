@@ -1,8 +1,7 @@
-[hassette]
-# Global default: "warn" (default), "ignore", or "error".
-# blocking_io.behavior = "warn"
-
 [hassette.blocking_io]
+# Global default: "warn" (default), "ignore", or "error".
+# behavior = "warn"
+
 # Tier 1: always-on responsiveness watchdog.
 watchdog_enabled = true          # default
 lag_threshold_seconds = 0.1      # report stalls ≥ 100ms (default)

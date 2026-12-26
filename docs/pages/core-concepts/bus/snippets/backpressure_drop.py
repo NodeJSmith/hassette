@@ -33,7 +33,7 @@ class PowerApp(App[AppConfig]):
 
     async def on_reading(self):
         # Under normal load, every reading dispatches.
-        # When the global dispatch semaphore is saturated,
+        # When every dispatch slot is in use,
         # this event is dropped instead of queuing behind it.
         self.logger.info("Power reading received")
 # --8<-- [end:drop_newest_basic]

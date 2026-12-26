@@ -23,6 +23,7 @@ from hassette.bus.rate_limiter import RateLimiter
 from hassette.bus.router import Router
 from hassette.core.bus_service import BusService
 from hassette.core.duration_hold_adapters import strip_old_state
+from hassette.dispatch_slots import DispatchSlots
 from hassette.event_handling import predicates as P
 from hassette.events import AnyEvent
 from hassette.testing import ManualClock, create_state_change_event, wait_for
@@ -388,7 +389,7 @@ class TestBackpressure:
         reports = bind(listener)
         service = BusService.__new__(BusService)
         service.logger = QUIET_LOGGER
-        service._dispatch_semaphore = asyncio.Semaphore(0)
+        service.dispatch_slots = DispatchSlots(0)
         service.saturation_warn_pacer = WarnPacer()
         service.saturation_warn_pacer.last_ts = time.monotonic()  # inside the warning window: no config read
         event = state_event("off", "on")

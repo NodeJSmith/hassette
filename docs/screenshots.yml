@@ -420,7 +420,7 @@
 # ===========================================================================
 # Backpressure dropped stat (drop_newest policy)
 # The backpressure_demo demo app self-drives a slow drop_newest listener
-# past the dispatch semaphore, so its listener detail accumulates a non-zero
+# past the bus's dispatch slots, so its listener detail accumulates a non-zero
 # backpressure-dropped count and rate. The longer wait gives the self-driving
 # bursts time to shed enough events for a representative rate.
 # ===========================================================================

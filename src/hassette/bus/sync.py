@@ -200,8 +200,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 Suppressed/dropped counts are live-only diagnostics, reset on restart.
                 See `Execution Modes <https://hassette.dev/core-concepts/bus/execution-modes/>`_.
 
-                ``backpressure`` controls what this listener does when the dispatch concurrency
-                semaphore is saturated: ``"block"`` (default) waits for a dispatch slot
+                ``backpressure`` controls what this listener does when every dispatch
+                slot is in use: ``"block"`` (default) waits for a dispatch slot
                 before invoking the handler; ``"drop_newest"`` skips the event immediately rather than waiting. It gates
                 at the dispatch acquire point (global bus saturation), orthogonal to
                 ``mode``/``debounce``/``throttle``.
@@ -279,8 +279,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``"restart"`` cancels and replaces, ``"queued"`` serializes in arrival order (bounded at 10 pending),
                 ``"parallel"`` runs concurrently. Suppressed/dropped counts are live-only diagnostics, reset on restart.
 
-                ``backpressure`` controls what this listener does when the dispatch concurrency
-                semaphore is saturated: ``"block"`` (default) waits for a dispatch slot
+                ``backpressure`` controls what this listener does when every dispatch
+                slot is in use: ``"block"`` (default) waits for a dispatch slot
                 before invoking the handler; ``"drop_newest"`` skips the event immediately rather than waiting. It gates
                 at the dispatch acquire point (global bus saturation), orthogonal to
                 ``mode``/``debounce``/``throttle``.
@@ -345,8 +345,8 @@ class BusSyncFacade(BusSyncEventShortcuts):
                 ``"restart"`` cancels and replaces, ``"queued"`` serializes in arrival order (bounded at 10 pending),
                 ``"parallel"`` runs concurrently. Suppressed/dropped counts are live-only diagnostics, reset on restart.
 
-                ``backpressure`` controls what this listener does when the dispatch concurrency
-                semaphore is saturated: ``"block"`` (default) waits for a dispatch slot
+                ``backpressure`` controls what this listener does when every dispatch
+                slot is in use: ``"block"`` (default) waits for a dispatch slot
                 before invoking the handler; ``"drop_newest"`` skips the event immediately rather than waiting. It gates
                 at the dispatch acquire point (global bus saturation), orthogonal to
                 ``mode``/``debounce``/``throttle``.

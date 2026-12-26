@@ -65,7 +65,7 @@ SRC = REPO_ROOT / "src" / "hassette"
 #: ``__init__`` is that package's own ``__init__.py``. See the module docstring for the rules.
 LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
     "hassette": (
-        ("const", "types", "exceptions", "clock", "error_context", "startup_clock"),
+        ("const", "types", "exceptions", "clock", "dispatch_slots", "error_context", "startup_clock"),
         ("schemas", "context", "commands", "execution_mode"),
         ("utils",),
         ("di", "events", "models", "store", "logging_processors"),

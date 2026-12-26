@@ -12,6 +12,7 @@ from hassette.core.dispatch_tracker import DispatchTracker
 from hassette.core.duration_hold_adapters import compute_elapsed, make_synthetic_state_event
 from hassette.core.event_filter import EventFilter
 from hassette.core.scheduler_service import SchedulerService
+from hassette.dispatch_slots import DispatchSlots
 from hassette.scheduler.classes import Job
 from hassette.testing.config import TEST_CONFIG_TIMEOUT_SECONDS
 from hassette.utils.warn_pacer import WarnPacer
@@ -62,7 +63,7 @@ def make_bus_service(
         record_predicate_failure=svc.record_predicate_failure_safely,
     )
     svc.dispatch_tracker = DispatchTracker(svc.logger)
-    svc._dispatch_semaphore = asyncio.Semaphore(max_concurrent_dispatches)
+    svc.dispatch_slots = DispatchSlots(max_concurrent_dispatches)
     svc.saturation_warn_pacer = WarnPacer()
     return svc
 

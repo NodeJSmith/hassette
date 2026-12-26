@@ -1,8 +1,8 @@
 # Backpressure Policy
 
-The `backpressure` parameter controls what a listener does when the bus
-dispatch semaphore is saturated — when all concurrent dispatch slots are in
-use. Two policies are available: `"block"` and `"drop_newest"`.
+The `backpressure` parameter controls what a listener does when the bus is
+saturated — when all of its dispatch slots are in use. Two policies are
+available: `"block"` and `"drop_newest"`.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/backpressure_drop.py:drop_newest_basic"
@@ -16,9 +16,9 @@ use. Two policies are available: `"block"` and `"drop_newest"`.
 
 ### `block` — wait for a slot (default)
 
-`block` is the default for all listeners. When the semaphore is saturated,
-the dispatch loop waits until a slot opens, then runs the handler. No events
-are lost; the cost is latency.
+`block` is the default for all listeners. When the bus is saturated,
+the dispatch loop waits until a slot opens, then runs the handler. A full bus
+never costs an event; the price is latency.
 
 Omitting `backpressure=` is identical to passing `backpressure="block"`.
 Existing listeners see no behavior change.
@@ -29,11 +29,14 @@ Existing listeners see no behavior change.
 
 `block` is the right policy for handlers that must not miss events — smoke
 alarms, audit logs, or any handler where a dropped event leaves the system
-in an incorrect state.
+in an incorrect state. It only covers a full bus. The default
+[`mode="single"`](execution-modes.md) still drops an event that arrives while the
+handler is running, so a handler that must process every event also needs
+`mode="queued"`, which holds up to 10 waiting events.
 
 ### `drop_newest` — skip if saturated
 
-`drop_newest` skips the event immediately when the semaphore is saturated.
+`drop_newest` skips the event immediately when the bus is saturated.
 No dispatch slot is acquired, no handler task is spawned, and one drop is
 recorded on the listener. The dispatch loop continues to the next listener
 without waiting.
@@ -49,18 +52,22 @@ every event dispatches; the drop only fires when the bus is already saturated.
 
 ## What "Saturated" Means
 
-The dispatch semaphore is **global** — shared by all listeners across all
+The dispatch slots are **global** — shared by all listeners across all
 apps. `drop_newest` does not drop when *this listener alone* is busy. It drops
 when the *whole bus* has no free slots.
 
 The slot count is set by
 [`lifecycle.max_concurrent_dispatches`](../configuration/index.md#event-filtering),
 under `[hassette.lifecycle]` in `hassette.toml` (default 50).
-The bus is saturated when that many handlers are in flight at once.
+The bus is saturated when that many handlers are running at once. A handler
+waiting in [`wait_for`](methods.md#wait_fortopic) doesn't count, and neither
+does an event waiting its turn behind a running handler. A regular (non-async)
+handler in `wait_for` still occupies a worker thread, and once every thread is
+waiting, new non-async handlers fill the slots while they wait for one.
 
 This is different from `throttle` and `debounce`, which are per-listener rate
-controls that operate inside the handler invoker. `backpressure` acts at the
-acquire gate, before any handler runs.
+controls that operate inside the handler invoker. `backpressure` acts
+when an event asks for a slot, before any handler runs.
 
 ## Non-Obvious Properties
 
@@ -68,17 +75,17 @@ acquire gate, before any handler runs.
 
 A `drop_newest` listener may not run at all while the bus stays saturated.
 Every event it receives during a saturation period is dropped. The listener
-resumes only once the semaphore clears.
+resumes only once a slot frees up.
 
 Use `block` for handlers that must run at least once, even under load.
 
 ### Fan-out order affects which listener drops
 
 Within a single event, the bus fans out to all matching listeners in sequence.
-Each `drop_newest` listener checks the semaphore at the moment it is reached
+Each `drop_newest` listener checks for a free slot at the moment it is reached
 in that sequence. A `block` listener earlier in the fan-out may take the last
-slot; a `drop_newest` listener reached afterward then sees the semaphore
-locked and drops.
+slot; a `drop_newest` listener reached afterward then finds none
+free and drops.
 
 The effective contract is: "drop if no free slot at the instant this listener
 is reached." Which listener drops within one event depends on dispatch order.
@@ -99,12 +106,12 @@ that listener's events arrived. Addressing the root cause — raising
 `lifecycle.max_concurrent_dispatches`, speeding up slow handlers, or reducing
 event volume — is preferable to accepting permanent drop rates.
 
-### Drop counts are live-only
+### The UI's drop count is live-only
 
-The drop count resets to zero on every app reload and process restart. The
-configured *policy* is persisted to the database (the `listeners` table holds
-a `backpressure` column), but the *count* is not. The monitoring UI's Handlers
-tab shows the count for the current process lifetime only.
+The drop count in the monitoring UI's Handlers tab resets to zero on every app
+reload and process restart. Hassette also stores each app listener's drops in the
+database as hourly counts, which survive restarts. `hassette listener <id> --misses`
+lists them with the reason `backpressure`.
 
 ## Observability
 
@@ -117,8 +124,8 @@ visually distinct from one that dropped a single event under a brief spike.
 
 The `backpressure_dropped_count` field is also available on the listener
 summary returned by the web API. Only `drop_newest` listeners count drops, so
-a zero count does not prove the bus never saturated: a `block` listener waits at
-a saturated gate without touching any counter. Saturation always logs a
+a zero count does not prove the bus never saturated: a `block` listener waits for
+a slot without touching any counter. Saturation always logs a
 rate-limited `Event dispatch saturated` warning, which is the signal to watch
 when your listeners use `block`.
 
@@ -129,7 +136,7 @@ when your listeners use `block`.
 `backpressure` and [`mode`](execution-modes.md) operate at different points in
 the dispatch pipeline and do not conflict.
 
-- `backpressure` gates at the **semaphore acquire** — before any task is
+- `backpressure` gates at the **dispatch slot** — before any task is
   spawned.
 - `mode` governs **handler overlap** — what happens when a started invocation
   is still running when the next trigger arrives.
@@ -140,16 +147,16 @@ Both can be active at the same time:
 --8<-- "pages/core-concepts/bus/snippets/backpressure_drop.py:drop_newest_single"
 ```
 
-A `drop_newest` listener that passes the semaphore gate still has its overlap
+A `drop_newest` listener that gets a slot still has its overlap
 handled by `mode`. If the handler is still running when the next event arrives
-(and that event clears the gate), `single` drops the re-fire.
+(and that event gets a slot too), `single` drops the re-fire.
 
 ### With `debounce` and `throttle`
 
 `debounce` and `throttle` are per-listener rate controls that fire inside the
-invoker — downstream of the semaphore gate. A debounced event that clears the
-gate then waits the debounce window before dispatching; a saturated gate drops
-it before debounce ever runs.
+invoker — after the dispatch slot. A debounced event that gets a slot
+then waits the debounce window before dispatching; a saturated bus drops it
+before debounce ever runs.
 
 The two mechanisms are independent and do not interfere.
 

@@ -13,7 +13,7 @@ bus (``HandlerInvoker``) and the scheduler (``SchedulerService``) call to wrap t
 completion-future bridge, a stall watchdog, and the drain. The module also provides
 ``resolve_execution_mode()``, the tier-aware mode resolution shared by both subsystems'
 registration paths. The module stays a dependency-free
-leaf (stdlib + ``hassette_wire`` + ``hassette.types.enums``) so neither subsystem has to
+leaf (stdlib + ``hassette_wire`` + ``hassette.types.enums`` + ``hassette.dispatch_slots``) so neither subsystem has to
 import the other.
 """
 
@@ -26,6 +26,7 @@ from typing import Final
 
 from hassette_wire import ExecutionMode, SourceTier
 
+from hassette.dispatch_slots import DispatchSlot
 from hassette.types.enums import GuardOutcome
 
 LOGGER = getLogger(__name__)
@@ -360,6 +361,7 @@ async def run_through_guard(
     resolve_timeout: Callable[[], float | None],
     *,
     owner_running: Callable[[], bool],
+    slot: DispatchSlot | None = None,
 ) -> GuardOutcome:
     """Route one non-parallel invocation through ``guard``, bridging completion via a future.
 
@@ -381,6 +383,9 @@ async def run_through_guard(
     skipped this way is dropped from the queue as the guard drains it, and its original call (which
     first saw ``QUEUED_ACCEPTED``) returns ``OWNER_STOPPED`` once the skip happens. A queued invocation that
     runs keeps ``QUEUED_ACCEPTED``.
+
+    ``slot`` is the bus dispatch slot this trigger holds. It is given up until the invocation starts, because the
+    trigger may wait behind a running one first. A trigger that never starts leaves it given up for its owner to close.
 
     Completion bridge: every call adds one future to ``pending_done``, and the outer task parks
     on that future until something resolves it. Three paths do:
@@ -414,18 +419,22 @@ async def run_through_guard(
             skipped = True
             resolve_done()
             raise InvocationSkipped
+        if slot is not None:
+            slot.take_back()
         try:
             task = spawn(run_with_stall_watch(invoke, warn, resolve_timeout), name=spawn_name)
         except BaseException:
             # No task, so nothing below will ever fire the done-callback — see the completion
             # bridge notes in the docstring for why this must resolve here. Same shape as the
-            # by-hand unwind in ``BusService._spawn_dispatch_task``, which releases its
-            # semaphore permit under the same circumstances.
+            # by-hand unwind in ``BusService._spawn_dispatch_task``, which closes its dispatch
+            # slot under the same circumstances.
             resolve_done()
             raise
         task.add_done_callback(lambda _t: resolve_done())
         return task
 
+    if slot is not None:
+        slot.give_up()
     try:
         outcome = await guard.run(run_and_track)
     except InvocationSkipped:
