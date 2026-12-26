@@ -91,6 +91,8 @@ pytest_plugins: list[str] = [
     # noxfile because pytest resolves `-p` before the repo root is on sys.path. No-ops unless
     # coverage was started by the nox sessions' .pth file. See tests/coverage_integrity.py.
     "tests.coverage_integrity",
+    # Shows the hung test's stacks in the CI log when a worker is killed by --timeout.
+    "tests.worker_timeout_report",
 ]
 
 

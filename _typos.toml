@@ -36,6 +36,9 @@ directry = "directry"
 DIRECTRY = "DIRECTRY"
 levle = "levle"
 
+# CPython's async generator method and type names (asend, async_generator_asend)
+asend = "asend"
+
 # Unicode category names (regex character classes)
 Nd = "Nd"
 
