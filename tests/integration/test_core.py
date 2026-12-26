@@ -272,6 +272,34 @@ async def test_run_forever_starts_and_shuts_down(hassette_instance: Hassette) ->
     assert hassette_instance.loop_thread_id == threading.get_ident(), "Thread ID does not match"
 
 
+async def test_once_listener_cleanup_runs_before_anything_can_register(hassette_instance: Hassette) -> None:
+    """Stale once listeners are deleted right after the session exists, before the bus and apps start.
+
+    A once listener that fired in an earlier session keeps its row and executions when it registers again.
+    Until it fires again, a later cleanup can't tell it from a stale one and would delete a live listener's row.
+    """
+    order: list[str] = []
+    stubs = stub_run_forever_collaborators(hassette_instance)
+
+    async def wait_for_wave(attempts: dict[Resource, asyncio.Task[None] | None], _timeout: float) -> WaveResult:
+        order.append("database wave" if hassette_instance.database_service in attempts else "later wave")
+        return WAVE_OK
+
+    stubs.wait_for_wave.side_effect = wait_for_wave
+    stubs.create_session.side_effect = lambda: order.append("session")
+
+    def cleanup() -> None:
+        order.append("cleanup")
+        hassette_instance.shutdown_event.set()  # ends run_forever(); the stubbed waves still run first
+
+    stubs.cleanup_stale_once_listeners.side_effect = cleanup
+
+    with patch("hassette.core.core.start"):
+        await hassette_instance.run_forever()
+
+    assert order[:4] == ["database wave", "session", "cleanup", "later wave"]
+
+
 async def test_run_forever_chains_the_prior_task_factory_and_leaves_it_called(hassette_instance: Hassette) -> None:
     """run_forever() wraps the loop's existing task factory rather than replacing it, and never removes the
     wrapper: a task with no bucket in context still goes through the prior factory after the root stops (D4).

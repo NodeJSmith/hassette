@@ -21,6 +21,7 @@ class RunForeverStubs:
     """Called once per startup wave; the database service's wave comes first."""
     mark_orphaned_sessions: AsyncMock
     create_session: AsyncMock
+    cleanup_stale_once_listeners: AsyncMock
     shutdown: AsyncMock | None
     """``None`` when ``stub_shutdown=False`` left the real ``shutdown()`` in place."""
 
@@ -28,9 +29,9 @@ class RunForeverStubs:
 def stub_run_forever_collaborators(hassette: Hassette, *, stub_shutdown: bool = True) -> RunForeverStubs:
     """Replace the collaborators ``run_forever()`` awaits during startup with ``AsyncMock``s.
 
-    Stubs ``_wait_for_wave`` (returning ``WAVE_OK``), ``session_manager.mark_orphaned_sessions``,
-    ``session_manager.create_session``, and, when ``stub_shutdown`` is true, ``shutdown``. Tests
-    that need different behavior set ``side_effect``/``return_value`` on a returned stub.
+    Stubs ``_wait_for_wave`` (returning ``WAVE_OK``), ``session_manager``'s ``mark_orphaned_sessions``,
+    ``create_session`` and ``cleanup_stale_once_listeners``, and, when ``stub_shutdown`` is true, ``shutdown``.
+    Tests that need different behavior set ``side_effect``/``return_value`` on a returned stub.
     Pass ``stub_shutdown=False`` when the test exercises the real ``shutdown()`` path.
 
     This does not stub ``start()``: it is a module-level function in
@@ -45,11 +46,13 @@ def stub_run_forever_collaborators(hassette: Hassette, *, stub_shutdown: bool = 
         wait_for_wave=AsyncMock(return_value=WAVE_OK),
         mark_orphaned_sessions=AsyncMock(),
         create_session=AsyncMock(),
+        cleanup_stale_once_listeners=AsyncMock(),
         shutdown=AsyncMock() if stub_shutdown else None,
     )
     hassette._wait_for_wave = stubs.wait_for_wave
     hassette.session_manager.mark_orphaned_sessions = stubs.mark_orphaned_sessions
     hassette.session_manager.create_session = stubs.create_session
+    hassette.session_manager.cleanup_stale_once_listeners = stubs.cleanup_stale_once_listeners
     if stubs.shutdown is not None:
         hassette.shutdown = stubs.shutdown  # pyright: ignore[reportAttributeAccessIssue]
     return stubs

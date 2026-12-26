@@ -130,8 +130,9 @@ class SessionManager(Resource):
     async def cleanup_stale_once_listeners(self) -> None:
         """Delete stale once=True listeners from previous sessions.
 
-        Must be called after CommandExecutor is ready, not during session creation,
-        to avoid racing with unflushed invocation records from the previous session.
+        Must run before anything registers a listener. A once listener that fired in an earlier session keeps
+        its row and executions when it registers again, so until it fires again it looks stale and would lose
+        its row.
         """
         if self._session_id is not None:
             await self._database_service.submit(self._do_cleanup_once_listeners())
@@ -205,9 +206,11 @@ class SessionManager(Resource):
     async def _do_cleanup_once_listeners(self) -> None:
         """Delete stale once=True listeners from previous sessions.
 
-        Runs after session creation.  Removes ``once=True`` listener rows where:
+        Removes ``once=True`` listener rows where:
         - At least one execution is recorded for the listener
-        - None of its executions belong to a session that hasn't stopped, which includes the current one
+        - Every session those executions belong to has stopped
+
+        That can't recognize a live listener that hasn't fired yet: see ``cleanup_stale_once_listeners``.
 
         This prevents unbounded row growth from once=True listeners registered by
         long-running apps or framework components that restart across sessions.
@@ -225,9 +228,8 @@ class SessionManager(Resource):
             # A listener is stale when:
             #   - it fired at least once (an executions row exists for it), and
             #   - none of its executions belong to a still-running session.
-            # The current session is running (stopped_at IS NULL), so a listener that
-            # fired in it is excluded automatically. Checking every owning session avoids
-            # the false positive an arbitrary single-row pick could produce.
+            # Checking every owning session avoids the false positive an arbitrary
+            # single-row pick could produce.
             stale_cursor = await db.execute(
                 """
                 SELECT id FROM listeners
