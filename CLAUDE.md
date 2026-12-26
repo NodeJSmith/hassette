@@ -1,4 +1,8 @@
 ---
+auto-merge: squash
+---
+
+---
 audience: open-source library
 developers: solo
 data-sensitivity: personal
