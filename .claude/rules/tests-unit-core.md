@@ -53,7 +53,7 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 - `init_executor(queue_max=10)` — real `CommandExecutor` set up for write-pipeline tests (bounded queue, capacity-warning config, real `ready_event`); shared by `test_command_executor_pipeline_queue.py`, `test_command_executor_pipeline_persist.py`, `test_command_executor_pipeline_serve.py`
 - `make_invocation(**kw)` — `ExecutionRecord` for a handler execution, defaults tuned for the write-pipeline tests above
 - `make_mock_cmd_listener(**kw)` — `MagicMock` Listener for `CommandExecutor` tests (side_effect, error_handler); its `invoker.task_bucket` is a `make_task_bucket()` that runs the error handlers spawned there
-- `drain_spawned_tasks()` — await every other task on the loop, such as the error handlers a `make_executor()` test spawned in an owner's bucket
+- `drain_spawned_tasks(executor)` — await the tasks started since `make_executor()` built `executor`, such as error handlers spawned in an owner's bucket; older tasks on the shared session loop are left alone
 - `make_execute_job_cmd(**kw)` — `MagicMock` spec'd to `ExecuteJob` for executor tests
 - `make_bus_service(**kw)`, `make_scheduler_service(**kw)` — service instances bypassing `Resource.__init__`
 - `make_blocking_io_hassette(**kw)` — minimal mock Hassette for watchdog and monkeypatch guard tests
