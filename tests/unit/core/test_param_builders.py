@@ -1,4 +1,4 @@
-"""Unit tests for the telemetry param builder functions.
+"""Unit tests for the telemetry param builder functions and the SQL derived from their keys.
 
 Verifies that the builders in ``hassette.core.database.telemetry.insert_params`` produce dicts whose
 keys line up with the real, migrated table schema -- catching schema drift between the
@@ -6,16 +6,24 @@ param builders and the migrations at test time rather than when a row is written
 """
 
 import json
+import re
 import sqlite3
+from collections.abc import Collection
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
+import pytest
 from seed_scenarios.base import _BLOCKING_EVENT_COLUMNS, _SESSION_COLUMNS
 
 from hassette.core.api_write_recorder import ApiWriteRow
 from hassette.core.database.telemetry.insert_params import (
+    EXECUTION_INSERT_SQL,
+    JOB_UPSERT_SQL,
+    LISTENER_UPSERT_SQL,
     api_write_insert_params,
     blocking_event_insert_params,
+    build_insert_sql,
     execution_insert_params,
     job_insert_params,
     lifecycle_event_insert_params,
@@ -34,8 +42,8 @@ from tests.support.factories import make_execution_record, make_job_registration
 _LIFECYCLE_ONLY_COLUMNS = {"retired_at", "removed_at"}
 
 
-# Columns the api_writes INSERT leaves to its literal ``'pending'`` and to the later outcome update.
-_API_WRITE_OUTCOME_COLUMNS = {"outcome", "context_id", "error_code", "error_message", "resolved_ts"}
+# Columns the api_writes INSERT leaves to the later outcome update.
+_API_WRITE_RESOLUTION_COLUMNS = {"context_id", "error_code", "error_message", "resolved_ts"}
 
 
 def _table_columns(db_path: Path, table: str) -> set[str]:
@@ -46,6 +54,51 @@ def _table_columns(db_path: Path, table: str) -> set[str]:
     finally:
         conn.close()
     return {row[1] for row in rows}
+
+
+def _inserted_columns(sql: str) -> list[str]:
+    """Return the columns an INSERT writes, after checking each one binds the parameter of the same name."""
+    match = re.match(r"INSERT INTO \w+ \((.*?)\) VALUES \((.*?)\)", sql)
+    assert match is not None, f"Not a generated INSERT: {sql!r}"
+    columns = re.findall(r'"(\w+)"', match[1])
+    assert match[2] == ", ".join(f":{column}" for column in columns)
+    return columns
+
+
+def test_execution_insert_sql_covers_every_param() -> None:
+    """EXECUTION_INSERT_SQL writes every execution_insert_params() key."""
+    assert _inserted_columns(EXECUTION_INSERT_SQL) == list(execution_insert_params(make_execution_record()))
+
+
+@pytest.mark.parametrize(
+    ("sql", "params", "natural_key"),
+    [
+        pytest.param(
+            LISTENER_UPSERT_SQL,
+            listener_insert_params(make_listener_registration()),
+            {"app_key", "instance_name", "name", "topic"},
+            id="listeners",
+        ),
+        pytest.param(
+            JOB_UPSERT_SQL,
+            job_insert_params(make_job_registration()),
+            {"app_key", "instance_name", "job_name"},
+            id="scheduled_jobs",
+        ),
+    ],
+)
+def test_upsert_sql_covers_every_param(sql: str, params: dict[str, Any], natural_key: Collection[str]) -> None:
+    """Each upsert inserts id plus every param, and on conflict updates every param outside the natural key."""
+    assert _inserted_columns(sql) == ["id", *params]
+
+    updates = sql.split(" DO UPDATE SET ")[1].split(", ")
+    expected = [f'"{column}" = excluded."{column}"' for column in params if column not in natural_key]
+    assert updates == [*expected, "retired_at = NULL", "removed_at = NULL"]
+
+
+def test_build_insert_sql_quotes_columns() -> None:
+    """Columns are quoted, so a reserved word is a valid column name; placeholders are not."""
+    assert build_insert_sql("jobs", ("name", "group")) == 'INSERT INTO jobs ("name", "group") VALUES (:name, :group)'
 
 
 def test_job_insert_params_matches_register_job(_migrated_db_template: Path):  # noqa: PT019
@@ -121,7 +174,7 @@ def test_blocking_event_insert_params_round_trip(_migrated_db_template: Path) ->
 
 
 def test_api_write_insert_params_round_trip(_migrated_db_template: Path) -> None:  # noqa: PT019
-    """api_write_insert_params() keys must match api_writes columns, minus id and the outcome columns."""
+    """api_write_insert_params() keys must match api_writes columns, minus id and the resolution columns."""
     row = ApiWriteRow(
         write_id="write-1",
         session_id=1,
@@ -136,7 +189,8 @@ def test_api_write_insert_params_round_trip(_migrated_db_template: Path) -> None
     )
     params = api_write_insert_params(row)
 
-    assert set(params) == _table_columns(_migrated_db_template, "api_writes") - {"id"} - _API_WRITE_OUTCOME_COLUMNS
+    assert set(params) == _table_columns(_migrated_db_template, "api_writes") - {"id"} - _API_WRITE_RESOLUTION_COLUMNS
+    assert params["outcome"] == "pending"
     assert json.loads(params["target"]) == row.target
     assert params["operation"] == row.operation
     assert api_write_insert_params(replace(row, target=None))["target"] is None

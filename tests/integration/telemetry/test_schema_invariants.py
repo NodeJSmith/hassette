@@ -1,21 +1,19 @@
 """Schema structural invariants — verified against the canonical migrated database."""
 
-import inspect
-
 import aiosqlite
 import pytest
 
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.telemetry.insert_params import LISTENER_UPSERT_SQL
 
 from .helpers import DbFixture
 
 
 async def test_on_conflict_target_matches_index(db: DbFixture) -> None:
-    """idx_listeners_natural columns exactly match the ON CONFLICT target in register_listener().
+    """idx_listeners_natural columns exactly match the ON CONFLICT target in LISTENER_UPSERT_SQL.
 
     Queries sqlite_master for idx_listeners_natural and asserts:
     (a) its column list is exactly (app_key, instance_name, name, topic)
-    (b) the repository's ON CONFLICT target is verbatim (app_key, instance_name, name, topic)
+    (b) the upsert's ON CONFLICT target is exactly (app_key, instance_name, name, topic)
     """
     db_service, _ = db
     conn = db_service.db
@@ -32,14 +30,11 @@ async def test_on_conflict_target_matches_index(db: DbFixture) -> None:
     assert "WHERE" not in index_sql, "idx_listeners_natural must not be a partial index"
     assert "handler_method" not in index_sql, "idx_listeners_natural must not include handler_method"
 
-    source = inspect.getsource(TelemetryRepository.register_listener)
-    assert "ON CONFLICT(app_key, instance_name, name, topic)" in source, (
-        "register_listener() ON CONFLICT target must be (app_key, instance_name, name, topic) "
+    assert 'ON CONFLICT("app_key", "instance_name", "name", "topic")' in LISTENER_UPSERT_SQL, (
+        "LISTENER_UPSERT_SQL ON CONFLICT target must be (app_key, instance_name, name, topic) "
         "to match idx_listeners_natural"
     )
-    assert "COALESCE" not in source or "ON CONFLICT" not in source.split("COALESCE")[0], (
-        "register_listener() ON CONFLICT must not use COALESCE"
-    )
+    assert "COALESCE" not in LISTENER_UPSERT_SQL, "LISTENER_UPSERT_SQL must not use COALESCE"
 
 
 async def test_unique_index_enforced(db: DbFixture) -> None:
