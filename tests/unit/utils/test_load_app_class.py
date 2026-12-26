@@ -98,6 +98,19 @@ def test_class_name_naming_a_function_raises_not_a_subclass_and_caches_the_failu
     assert cached_load_error(module_path, "not_an_app") is first.value
 
 
+def test_missing_class_name_raises_attribute_error_and_caches_the_failure(sandbox: AppSandbox) -> None:
+    module_path = sandbox.write("function_app.py", NOT_A_CLASS_SOURCE)
+
+    with pytest.raises(AttributeError, match="Class NoSuchApp not found in module") as first:
+        sandbox.load(module_path, "NoSuchApp")
+    with pytest.raises(AttributeError) as second:
+        sandbox.load(module_path, "NoSuchApp")
+
+    assert second.value is first.value
+    assert cached_load_error(module_path, "NoSuchApp") is first.value
+    assert cached_class(module_path, "NoSuchApp") is None
+
+
 def test_plain_load_runs_a_module_once_for_every_class_in_it(sandbox: AppSandbox) -> None:
     module_path = sandbox.write("two.py", TWO_APPS_SOURCE, value=1)
 
