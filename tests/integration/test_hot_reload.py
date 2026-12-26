@@ -20,6 +20,7 @@ from tests.support.harness import preserve_config
 from tests.support.helpers import (
     create_app_manifest,
     emit_change_and_wait_for_app_status,
+    write_app,
     write_app_toml,
     write_test_app_with_decorator,
 )
@@ -145,6 +146,32 @@ class TestBasicHotReload(HotReloadTestBase):
         assert inst is not None
         # The class should be a new object after reimport
         assert inst.__class__ is not original_class
+
+    async def test_hot_reload_outlasts_event_handler_timeout(self, monkeypatch: pytest.MonkeyPatch):
+        """A reload that runs longer than the event handler timeout still leaves the app running."""
+        manifest = await self.deploy_running_app("slowstart")
+        original = self.app_handler.registry.get(manifest.app_key)
+
+        write_app(
+            self.app_dir,
+            manifest.full_path.name,
+            f"""
+            import asyncio
+
+            from hassette import App, AppConfig
+
+
+            class {manifest.class_name}(App[AppConfig]):
+                async def on_initialize(self) -> None:
+                    await asyncio.sleep(0.5)
+            """,
+        )
+        monkeypatch.setattr(self.harness.config.lifecycle, "event_handler_timeout_seconds", 0.1)
+        await emit_change_and_wait_for_app_status(self.harness.hassette, {manifest.full_path}, manifest.app_key)
+
+        reloaded = self.app_handler.registry.get(manifest.app_key)
+        assert reloaded is not None
+        assert reloaded is not original
 
 
 class TestOnlyAppsConfigFilter(HotReloadTestBase):
