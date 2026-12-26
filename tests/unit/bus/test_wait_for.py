@@ -391,8 +391,8 @@ async def test_dispatch_once_fire_removal_does_not_double_cancel(bus: "Bus") -> 
     listener that the real dispatch machinery already removed.
 
     `_fire()` (used by every other test in this file) calls the handler directly, bypassing
-    `BusService._dispatch`'s own `finally: self.remove_listener(listener)` for once=True
-    listeners — so it never exercises the double-removal bug. Here `listener.cancel()` plus
+    the `finally` in `Delivery.dispatch` that removes a used-up once=True
+    listener — so it never exercises the double-removal bug. Here `listener.cancel()` plus
     the listener's removal callback (`listener.notify_removed()`) are invoked directly to mirror
     exactly what `BusService.remove_listener` does, immediately after the handler resolves
     the future. This matches the real event-loop ordering: the handler runs synchronously

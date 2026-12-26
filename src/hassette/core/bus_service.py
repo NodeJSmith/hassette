@@ -269,8 +269,8 @@ class BusService(Service):
     def remove_listener(self, listener: "Listener") -> None:
         """Synchronously cancel and remove a listener from the routing table, then notify its owner.
 
-        The notice is ``Listener.notify_removed``; the dispatch finally block's once-fire removal reaches the Bus
-        only through it (see ``Bus._on_listener_removed``).
+        The notice is ``Listener.notify_removed``; a used-up ``once`` listener's removal (``Delivery.dispatch``)
+        reaches the Bus only through it (see ``Bus._on_listener_removed``).
         """
         listener.cancel()
         self.router.remove_listener_by_id(listener.topic, listener.listener_id)
@@ -594,18 +594,14 @@ class BusService(Service):
 
         Duration listeners delegate to ``DurationHoldManager.start_duration_timer``, which re-verifies the
         current state at fire time but dispatches this delivery, so the handler receives the event that started
-        the hold. Non-duration listeners dispatch inline with ``once`` removal in a ``finally`` block.
+        the hold. Non-duration listeners dispatch inline.
         """
         listener = delivery.listener
         if listener.entity_watch is not None and listener.entity_watch.duration is not None:
             self._duration_hold.start_duration_timer(delivery)
             return
 
-        try:
-            await listener.invoker.dispatch(delivery, self._executor, self._config_resolver)
-        finally:
-            if listener.options.once:
-                self.remove_listener(listener)
+        await delivery.dispatch(self._executor, self._config_resolver, self.remove_listener)
 
     async def before_initialize(self) -> None:
         """Wait for Hassette's ready event before the bus service initializes."""

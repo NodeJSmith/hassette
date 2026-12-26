@@ -206,8 +206,8 @@ class SessionManager(Resource):
         """Delete stale once=True listeners from previous sessions.
 
         Runs after session creation.  Removes ``once=True`` listener rows where:
-        - The owning session has already stopped (``stopped_at IS NOT NULL``)
-        - No invocation for this listener exists in the current session
+        - At least one execution is recorded for the listener
+        - None of its executions belong to a session that hasn't stopped, which includes the current one
 
         This prevents unbounded row growth from once=True listeners registered by
         long-running apps or framework components that restart across sessions.

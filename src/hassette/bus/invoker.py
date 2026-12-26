@@ -190,7 +190,8 @@ class HandlerInvoker:
         ``delivery`` is for this invoker's listener.
 
         Once-guard: if ``once=True`` and the invoker has already fired, returns immediately. Safe
-        without a lock — no ``await`` between check-and-set.
+        without a lock — no ``await`` between check-and-set. ``Delivery.dispatch`` removes the used-up listener and
+        reads ``fired`` just before calling this, so nothing here may ``await`` before the guard.
 
         Mode guard: ``parallel`` runs ``invoke_fn`` as a child task in ``task_bucket`` (the owning
         ``Bus``'s) and awaits it through ``run_parallel``, so the owner's teardown cancels it. Once the

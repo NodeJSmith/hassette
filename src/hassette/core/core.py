@@ -438,10 +438,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
             if wave and not await self._start_wave(wave):
                 return False
 
-        # Clean up stale once=True listeners from previous sessions. Safe to run here
-        # because: (a) CommandExecutor is ready, (b) session_id is set, and (c) the
-        # NOT EXISTS(... session_id = ?) guard prevents deletion of any listener that
-        # has current-session invocations still in the write queue.
+        # Clean up stale once=True listeners from previous sessions. The query skips any listener
+        # with a recorded execution in a session that hasn't stopped, including the current session.
         await self.session_manager.cleanup_stale_once_listeners()
         return True
 

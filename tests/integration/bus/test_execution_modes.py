@@ -18,12 +18,14 @@ import pytest
 
 from hassette.events import RawStateChangeEvent
 from hassette.execution_mode import DEFAULT_QUEUE_DEPTH
-from hassette.testing import wait_for
+from hassette.testing import ManualClock, wait_for
 from tests.support.factories import make_mock_parent
+from tests.support.helpers import advance_clock
 
 from .conftest import DURATION
 from .helpers import (
     ENTITY,
+    GatedHandlerRecord,
     fire,
     make_gated_concurrency_handler,
     make_gated_handler,
@@ -35,7 +37,23 @@ from .helpers import (
 if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.bus import Bus
+    from hassette.bus.listeners import Subscription
     from hassette.testing import HassetteHarness
+
+
+async def start_gated_run(
+    harness: "HassetteHarness", bus: "Bus", *, name: str, mode: str, once: bool = False
+) -> "tuple[Subscription, GatedHandlerRecord]":
+    """Register a gated handler on ENTITY, send ``0`` -> ``1`` and return once that run has started.
+
+    The run blocks until the test sets ``record.gate``.
+    """
+    await seed(harness, ENTITY, "0")
+    handler, record = make_gated_handler()
+    sub = bus.on_state_change(ENTITY, handler=handler, name=name, mode=mode, once=once)
+    await fire(harness, "0", "1")
+    await wait_for(lambda: record.started == 1, desc=f"{name} handler started")
+    return sub, record
 
 
 async def test_single_runs_once_and_suppresses_refire(
@@ -43,14 +61,8 @@ async def test_single_runs_once_and_suppresses_refire(
 ) -> None:
     """Single yields exactly one execution on a double-fire; the second is suppressed."""
     harness, _hassette, bus = bus_harness
-    await seed(harness, ENTITY, "0")
+    sub, record = await start_gated_run(harness, bus, name="single_mode", mode="single")
 
-    handler, record = make_gated_handler()
-
-    sub = bus.on_state_change(ENTITY, handler=handler, name="single_mode", mode="single")
-
-    await fire(harness, "0", "1")  # starts handler #1, which blocks on the gate
-    await wait_for(lambda: record.started == 1)  # ensure #1 is running before the re-fire
     await fire(harness, "1", "2")  # re-fire while #1 is running -> suppressed
     await wait_for(lambda: sub.listener.invoker.guard.suppressed == 1)
 
@@ -67,14 +79,8 @@ async def test_restart_cancels_first_and_runs_second(
 ) -> None:
     """Restart cancels the running invocation and runs the new one; the bucket does not error."""
     harness, _hassette, bus = bus_harness
-    await seed(harness, ENTITY, "0")
+    _sub, record = await start_gated_run(harness, bus, name="restart_mode", mode="restart")
 
-    handler, record = make_gated_handler()
-
-    bus.on_state_change(ENTITY, handler=handler, name="restart_mode", mode="restart")
-
-    await fire(harness, "0", "1")  # starts #1, blocks
-    await wait_for(lambda: record.started == 1)
     await fire(harness, "1", "2")  # cancels #1, starts #2
     await wait_for(lambda: record.started == 2 and record.cancelled == 1)
 
@@ -364,3 +370,46 @@ async def test_framework_tier_listener_processes_concurrent_events(
         await harness.bus_service.await_dispatch_idle()
     finally:
         bus.parent = original_parent
+
+
+@pytest.mark.parametrize("mode", ["single", "restart", "queued", "parallel"])
+async def test_once_run_survives_a_refire(bus_harness: "tuple[HassetteHarness, Hassette, Bus]", mode: str) -> None:
+    """A second event during a once handler's run is dropped without cancelling the run (#2302)."""
+    harness, _hassette, bus = bus_harness
+    _sub, record = await start_gated_run(harness, bus, name="once_refire", mode=mode, once=True)
+
+    await fire(harness, "1", "2")
+    await pump_event_loop()
+
+    record.gate.set()
+    await wait_for(lambda: not harness.bus_service.get_listeners_by_owner(bus.owner_id), desc="once listener removed")
+    assert (record.started, record.completed, record.cancelled) == (1, 1, 0)
+
+
+async def test_once_run_survives_a_second_hold(bus_harness: "tuple[HassetteHarness, Hassette, Bus]") -> None:
+    """A second hold that elapses during a once handler's run is dropped without cancelling the run (#2302)."""
+    harness, _hassette, bus = bus_harness
+    assert isinstance(harness.clock, ManualClock)
+    await seed(harness, ENTITY, "off")
+    handler, record = make_gated_handler()
+    bus.on_state_change(
+        ENTITY, handler=handler, name="once_second_hold", mode="single", changed_to="on", duration=DURATION, once=True
+    )
+
+    await fire(harness, "off", "on")
+    await wait_for(lambda: len(harness.bus_service.waiting_timers(bus)) == 1, desc="first hold armed")
+    # Not harness.advance_time: it waits for the gated handler before moving the clock, so the second hold
+    # could never elapse during the run.
+    advance_clock(harness.clock, DURATION)
+    await wait_for(lambda: record.started == 1, desc="once handler started")
+
+    await fire(harness, "on", "off")
+    await fire(harness, "off", "on")
+    await wait_for(lambda: len(harness.bus_service.waiting_timers(bus)) == 1, desc="second hold armed")
+    advance_clock(harness.clock, DURATION)
+    await wait_for(lambda: not harness.bus_service.waiting_timers(bus), desc="second hold fired")
+    await pump_event_loop()
+
+    record.gate.set()
+    await wait_for(lambda: not harness.bus_service.get_listeners_by_owner(bus.owner_id), desc="once listener removed")
+    assert (record.started, record.completed, record.cancelled) == (1, 1, 0)

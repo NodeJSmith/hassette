@@ -57,6 +57,27 @@ class Delivery:
         if result >= 0:
             self.drop("filter", filter_index=result)
 
+    async def dispatch(
+        self,
+        executor: "CommandExecutor",
+        config_resolver: Callable[[], float | None],
+        remove_listener: "Callable[[Listener], None]",
+    ) -> None:
+        """Run this delivery through the listener's invoker, then remove a ``once`` listener it used up.
+
+        Only the delivery that starts the ``once`` run removes the listener, and only when that run ends, even if the
+        handler raised. Removal cancels a run in progress, so a later delivery, which the once-guard drops, must not
+        remove the listener. There is no ``await`` between reading ``fired`` and the once-guard setting it, so at
+        most one delivery sees it unset.
+        """
+        listener = self.listener
+        uses_up_once = listener.options.once and not listener.invoker.fired
+        try:
+            await listener.invoker.dispatch(self, executor, config_resolver)
+        finally:
+            if uses_up_once:
+                remove_listener(listener)
+
     async def invoke(self, executor: "CommandExecutor", config_resolver: Callable[[], float | None]) -> None:
         """Run the listener's handler for this event through ``executor``, which records the execution.
 

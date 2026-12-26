@@ -30,6 +30,7 @@ These live at module scope in their own test file, not in `helpers.py` — a rea
 - `test_bus_duration.py` — `start_kitchen_hold()`: registers a plain `DURATION` hold on the kitchen light and arms it, for the tests whose point is what happens after that. Tests that vary the registration still spell it out.
 - `test_bus_error_handler_combos.py` — `hold_on_and_wait_for_error(harness, collector)`: turns `light.kitchen` on, advances past the hold and waits for the collector, the trigger tail shared by the four duration error-handler tests.
 - `test_bus_error_handler_combos.py` — `assert_on_error_passthrough()`: the run-and-assert tail of the tests proving a delegate forwards `on_error`.
+- `test_execution_modes.py` — `start_gated_run()`: registers a gated handler with a given mode and returns once its first run is blocked, for the tests about what a second event does.
 - `test_execution_modes_guards.py` — `read_backpressure()`: reads a listener row's persisted backpressure policy.
 - `test_bus_error_handler_combos.py` — `make_error_collector_pair()`: builds the `(app_level, per_listener)` `_ErrorCollector()` pair used by the three tests proving a per-listener `on_error` handler takes precedence over an app-level one.
 
