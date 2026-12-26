@@ -222,7 +222,6 @@ class SchedulerDispatchMixin:
                             -delta_to_now,
                         )
                         job.transition_to(ScheduleStatus.SCHEDULED, next_run=self.hassette.clock.now().add(seconds=1))
-                    await self.persist_schedule_status(job)
                     self.logger.debug(
                         "Rescheduling repeating job %s from %s to %s",
                         job,
@@ -230,9 +229,10 @@ class SchedulerDispatchMixin:
                         job.next_run,
                     )
                     # Enqueue next occurrence BEFORE running — enables overlap.
-                    # The _dequeued re-check inside _job_queue.add guards
-                    # against a removal landing between here and the push.
+                    # Before the status write too: the heap corrects a queued job when the system clock
+                    # changes, and the write can wait on a busy database.
                     self.enqueue_job(job)
+                    await self.persist_schedule_status(job)
                     if job._pending_entity_time_transition is not None:
                         pending_transition = job._pending_entity_time_transition
                         job._pending_entity_time_transition = None

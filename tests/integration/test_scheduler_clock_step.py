@@ -42,6 +42,11 @@ class Rig:
         await settle()
         await self.harness.wait_until_settled()
 
+    async def step_without_settling(self, by: TimeDelta) -> None:
+        """Correct the system clock from inside a job's dispatch, which ``step`` would wait on forever."""
+        self.clock.step_wall(by)
+        await settle()
+
     async def runs_after(self, seconds: float) -> int:
         """Let ``seconds`` pass and return how many runs that brought."""
         before = self.runs
@@ -110,6 +115,26 @@ async def test_a_job_added_before_the_scheduler_notices_a_step_is_not_moved(rig:
 
     expected = START.add(FORWARD).add(minutes=5)
     assert (old.next_run, new.next_run) == (expected, expected)
+
+
+@BOTH_WAYS
+async def test_a_step_while_the_next_run_is_being_stored_is_corrected(rig: Rig, step: TimeDelta) -> None:
+    """The database write can take a while, so the next run must already be queued when it starts."""
+    rig.scheduler.run_every(rig.count_run, seconds=60, name="interval")
+    mark_job_status = rig.harness.mock_executor.mark_job_status
+
+    async def step_during_first_write(*_args: object, **_kwargs: object) -> None:
+        mark_job_status.side_effect = None
+        await rig.step_without_settling(step)
+
+    mark_job_status.side_effect = step_during_first_write
+    rig.clock.set(rig.clock.now().add(seconds=60))
+    await settle()
+    await rig.harness.wait_until_settled()
+    assert rig.runs == 1
+
+    assert await rig.runs_after(59) == 0
+    assert await rig.runs_after(1) == 1
 
 
 async def test_a_change_under_a_second_moves_nothing(rig: Rig) -> None:
