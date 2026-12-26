@@ -70,7 +70,7 @@ class FinalMeta(type):
 
                 origin_name = f"{origin.__qualname__}"
                 subclass_name = f"{cls.__module__}.{cls.__qualname__}"
-                suggested_alt = find_alternative_hook(cls, method_name, finals)
+                suggested_alt = _find_alternative_hook(cls, method_name, finals)
 
                 loc = None
                 code = getattr(new_obj, "__code__", None)
@@ -80,15 +80,15 @@ class FinalMeta(type):
                 raise CannotOverrideFinalError(method_name, origin_name, subclass_name, suggested_alt, loc)
 
 
-def find_alternative_hook(cls: type, method_name: str, finals: dict[str, type]) -> str | None:
-    """Return the hook on ``cls`` to override instead of the final ``method_name``, or None if there isn't one."""
-    # A final on_* hook has no further hook to point at.
+def _find_alternative_hook(cls: type, method_name: str, finals: dict[str, type]) -> str | None:
+    """Return the ``on_*`` hook on ``cls`` to override instead of the final ``method_name``, or None if none applies."""
+    # Final on_* hooks get no suggestion.
     if method_name.startswith("on_"):
         return None
 
     # There is no on_cleanup hook; teardown belongs in on_shutdown.
     candidate = "on_shutdown" if method_name == "cleanup" else f"on_{method_name}"
-    # AppSync makes the async hooks final and has a _sync variant of each.
+    # AppSync makes the async on_* hooks final; its overridable versions end in _sync.
     if candidate in finals:
         candidate = f"{candidate}_sync"
     return candidate if hasattr(cls, candidate) else None

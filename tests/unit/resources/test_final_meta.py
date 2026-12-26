@@ -8,7 +8,7 @@ import pytest
 
 from hassette.app.app import App, AppSync
 from hassette.exceptions import CannotOverrideFinalError
-from hassette.resources.base import Resource
+from hassette.resources.base import FinalMeta, Resource
 
 LEGAL_SOURCE = """
 from hassette.resources.base import Resource
@@ -90,7 +90,7 @@ def test_suggestion_names_an_existing_overridable_hook(
         pass
 
     with pytest.raises(CannotOverrideFinalError) as exc_info:
-        type(base)("_Bad", (base,), {method_name: override})
+        FinalMeta("_Bad", (base,), {method_name: override})
 
     assert exc_info.value.suggestion == expected
 
