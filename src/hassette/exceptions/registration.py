@@ -43,7 +43,9 @@ class DependencyResolutionError(DependencyError):
 
 
 class ListenerNameRequiredError(HassetteError):
-    """Raised at call time when ``name=`` is omitted on a DB-registered listener.
+    """Raised when a DB-registered listener is given an empty ``name``.
+
+    Leaving ``name=`` out of a registration call raises ``TypeError`` instead.
 
     Attributes:
         handler_method: Fully-qualified name of the handler function.
@@ -62,7 +64,9 @@ class ListenerNameRequiredError(HassetteError):
 
 
 class SchedulerNameRequiredError(HassetteError):
-    """Raised at call time when ``name=`` is omitted on a scheduled job.
+    """Raised when a scheduled job is given an empty ``name``.
+
+    Leaving ``name=`` out of a registration call raises ``TypeError`` instead.
 
     Attributes:
         handler_method: Fully-qualified name of the handler function.

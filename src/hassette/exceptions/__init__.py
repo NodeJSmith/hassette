@@ -1,4 +1,7 @@
-"""Every exception and warning Hassette raises, importable from ``hassette.exceptions``."""
+"""Hassette's shared exceptions and warnings.
+
+Some subsystems define their own beside the code that raises them.
+"""
 
 from hassette.exceptions.apps import (
     AppBlockedError,
