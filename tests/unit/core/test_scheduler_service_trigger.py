@@ -327,7 +327,11 @@ class TestOwnerStopping:
         cast("MagicMock", svc._job_queue).add.assert_not_called()
 
     async def test_a_stop_during_the_status_write_drops_the_fire_and_its_next_occurrence(self) -> None:
-        """Dispatch awaits the status write, so the owner can start stopping after the entry check passed."""
+        """Dispatch awaits the status write, so the owner can start stopping after the entry check passed.
+
+        The next occurrence is already queued by then, as any waiting job is when its owner stops; it is dropped when
+        it comes due.
+        """
         svc = _make_trigger_service()
         svc.run_job = AsyncMock()
         predicate = MagicMock(return_value=True)
@@ -341,7 +345,9 @@ class TestOwnerStopping:
 
         await svc.dispatch_and_log(job)
 
+        await svc.dispatch_and_log(job)
+
         svc._executor.mark_job_status.assert_awaited_once()
-        cast("MagicMock", svc._job_queue).add.assert_not_called()
+        cast("MagicMock", svc._job_queue).add.assert_called_once_with(job)
         predicate.assert_not_called()
         svc.run_job.assert_not_called()
