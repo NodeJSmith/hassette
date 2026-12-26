@@ -4,9 +4,10 @@ Some subsystems define their own beside the code that raises them.
 """
 
 from hassette.exceptions.apps import (
+    AppActionFromHookError,
+    AppActionsClosedError,
     AppBlockedError,
     AppBootstrapNotReleasedError,
-    AppPrecheckFailedError,
     AppRemovedError,
     LifecycleReentryError,
     ResourceFailedError,
@@ -76,9 +77,10 @@ from hassette.exceptions.storage import (
 )
 
 __all__ = [
+    "AppActionFromHookError",
+    "AppActionsClosedError",
     "AppBlockedError",
     "AppBootstrapNotReleasedError",
-    "AppPrecheckFailedError",
     "AppRemovedError",
     "AuthTokenWriteError",
     "BaseUrlRequiredError",

@@ -190,9 +190,9 @@ class HassetteClient:
         After a timeout or connection error the outcome is unknown. Sending ``start`` or ``stop``
         again is safe, since each converges on a state, except on an instance that needs a hassette
         restart, which answers ``NeedsRestartError`` until hassette restarts. Sending ``reload`` again
-        reloads the app a second time, so check the app's status first. While the first action is still running, the
-        server rejects a second one on the same app with ``ActionInProgressError`` rather than
-        queuing it.
+        reloads the app a second time, so check the app's status first. The server never refuses an action for being
+        busy: it waits for whatever apps are starting or stopping, then runs. It still runs when this client has
+        given up on it.
 
         Args:
             app_key: The app to act on.
@@ -206,11 +206,10 @@ class HassetteClient:
             InstanceNotFoundError: The app's config has no instance named ``instance``.
             BootstrapNotReleasedError: Apps can't be started yet; retry later. Not raised for a stop.
             AppBlockedError: The server's ``--app`` filter excludes this app. Not raised for a stop.
-            ActionInProgressError: Another action on this app is still running. Nothing was done.
             NeedsRestartError: A targeted instance needs a hassette restart, so nothing was done to it. Not
                 retryable until hassette restarts.
             ActionFailedError: The action failed on at least one targeted instance.
-            HassetteTimeoutError: No answer in time. The action may still have run, or still be running.
+            HassetteTimeoutError: No answer in time. The action may still be waiting, still be running, or have run.
         """
         path = app_target_path(app_key, instance)
         return await self._transport.request("POST", f"{path}/{path_segment(action)}", ActionResponse)

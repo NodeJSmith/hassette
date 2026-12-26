@@ -15,7 +15,6 @@ from urllib.parse import quote
 
 from client_compat_live_state import (
     APP_KEY_BLOCKED_APP,
-    APP_KEY_BUSY_APP,
     APP_KEY_ESCAPING_APP,
     APP_KEY_FLAGGED_APP,
     APP_KEY_UNREADABLE_APP,
@@ -126,13 +125,6 @@ PROBLEM_REQUESTS = [
         "/api/apps/{app_key}/start",
         {"app_key": APP_KEY_BLOCKED_APP},
         problem_code=ProblemCode.APP_BLOCKED,
-    ),
-    FixtureRequest(
-        "problem-action-in-progress",
-        "POST",
-        "/api/apps/{app_key}/start",
-        {"app_key": APP_KEY_BUSY_APP},
-        problem_code=ProblemCode.ACTION_IN_PROGRESS,
     ),
     FixtureRequest(
         "problem-action-failed",

@@ -1,0 +1,203 @@
+"""One pass at a time: what waits, what shares a run, and who may not ask."""
+
+import asyncio
+
+import pytest
+from hassette_wire import ResourceStatus
+
+from hassette.config.classes import AppManifest
+from hassette.exceptions import AppActionFromHookError, AppActionsClosedError
+from hassette.schemas.app_outcomes import OutcomeResult
+from tests.support import app_pass_probe as probe
+from tests.support.app_pass import AppPassTestBase
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_app_manifest
+
+GATED_APP = """
+from hassette import App
+from tests.support.app_pass_probe import GATES, LOG
+
+
+class {class_name}(App):
+    async def on_initialize(self) -> None:
+        LOG.append(f"start {{self.instance_name}}")
+        GATES[f"{{self.instance_name}} starting"].set()
+        await GATES[f"{{self.instance_name}} may start"].wait()
+
+    async def on_shutdown(self) -> None:
+        LOG.append(f"stop {{self.instance_name}}")
+"""
+
+HOOK_APP = """
+from hassette import App
+from tests.support.app_pass_probe import ERRORS, GATES, LOG
+
+
+class {class_name}(App):
+    async def on_initialize(self) -> None:
+        self.bus.on_state_change("light.stop_me", handler=self.stop_self, name="stop_me")
+        for call in (self.ask(), self.task_bucket.spawn(self.ask(), name="ask")):
+            await call
+        self.task_bucket.spawn(self.ask_later(), name="ask_later")
+
+    async def on_shutdown(self) -> None:
+        await self.ask()
+
+    async def ask(self) -> None:
+        try:
+            await self.hassette.app_handler.stop_app("someone_else")
+        except Exception as exc:
+            ERRORS.append(exc)
+
+    async def ask_later(self) -> None:
+        await GATES["hook returned"].wait()
+        await self.hassette.app_handler.stop_app("someone_else")
+        GATES["asked later"].set()
+
+    async def stop_self(self) -> None:
+        LOG.append("stopping myself")
+        await self.hassette.app_handler.stop_app(self.app_key)
+"""
+
+SYNC_HOOK_APP = """
+from hassette import AppSync
+from tests.support.app_pass_probe import ERRORS
+
+
+class {class_name}(AppSync):
+    def on_initialize_sync(self) -> None:
+        try:
+            self.task_bucket.run_sync(self.hassette.app_handler.stop_app("someone_else"))
+        except Exception as exc:
+            ERRORS.append(exc)
+"""
+
+
+class TestOnePassAtATime(AppPassTestBase):
+    async def deploy_gated(self, *suffixes: str) -> tuple[list[AppManifest], asyncio.Task[None]]:
+        """Deploy apps that hang in ``on_initialize``, and return once every one of them is there."""
+        manifests = [create_app_manifest(name, self.app_dir) for name in suffixes]
+        for manifest in manifests:
+            self.write_source(manifest, GATED_APP)
+        self.write_toml(*manifests)
+        deploying = asyncio.create_task(self.refresh())
+        for manifest in manifests:
+            await asyncio.wait_for(
+                probe.GATES[f"{manifest.app_key} starting"].wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS
+            )
+        return manifests, deploying
+
+    def let_start(self, manifest: AppManifest) -> None:
+        probe.GATES[f"{manifest.app_key} may start"].set()
+
+    async def test_apps_start_concurrently_and_a_stop_waits_for_the_pass(self) -> None:
+        (first, second), deploying = await self.deploy_gated("pga", "pgb")
+
+        stopping = asyncio.create_task(self.handler.stop_app(first.app_key))
+        self.let_start(first)
+        await asyncio.sleep(0)
+        assert not stopping.done()
+        assert f"stop {first.app_key}" not in probe.LOG
+
+        self.let_start(second)
+        (outcome,) = await stopping
+        await deploying
+
+        assert outcome.result is OutcomeResult.SUCCEEDED
+        assert self.status(first) is None
+        assert self.status(second) is ResourceStatus.RUNNING
+
+    async def test_repeated_requests_share_one_run_and_different_ones_run_in_order(self) -> None:
+        (manifest,), deploying = await self.deploy_gated("pqueue")
+        probe.LOG.clear()
+
+        reloads = [asyncio.create_task(self.handler.reload_app(manifest.app_key)) for _ in range(3)]
+        await asyncio.sleep(0)
+        stop = asyncio.create_task(self.handler.stop_app(manifest.app_key))
+        await asyncio.sleep(0)
+        self.let_start(manifest)
+        results = await asyncio.gather(*reloads)
+        await stop
+        await deploying
+
+        key = manifest.app_key
+        assert [f"stop {key}", f"start {key}", f"stop {key}"] == probe.LOG
+        assert results[0] is results[1] is results[2]
+        assert self.status(manifest) is None
+
+    async def test_an_action_runs_even_if_its_caller_stops_waiting(self) -> None:
+        (manifest,), deploying = await self.deploy_gated("pcancel")
+
+        stop = asyncio.create_task(self.handler.stop_app(manifest.app_key))
+        await asyncio.sleep(0)
+        stop.cancel()
+        self.let_start(manifest)
+        await deploying
+        await self.refresh()
+
+        assert self.status(manifest) is None
+
+    async def test_an_unexpected_error_fails_its_requests_and_the_next_pass_still_runs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pcrash")
+        lifecycle = self.handler.lifecycle
+
+        async def crash(*_args: object) -> None:
+            raise RuntimeError("the pass broke")
+
+        with monkeypatch.context() as patched:
+            patched.setattr(lifecycle, "_start_planned", crash)
+            with pytest.raises(RuntimeError, match="the pass broke"):
+                await self.handler.reload_app(manifest.app_key)
+        assert self.status(manifest) is None, "Precondition: it broke between the stop and the start"
+
+        await self.refresh()
+
+        assert self.status(manifest) is ResourceStatus.RUNNING
+
+    async def test_shutdown_fails_the_running_and_the_waiting_action(self) -> None:
+        (manifest, other), deploying = await self.deploy_gated("pexit", "pexitb")
+        waiting = asyncio.create_task(self.handler.stop_app(other.app_key))
+        await asyncio.sleep(0)
+
+        assert self.handler._serve_task is not None
+        self.handler._serve_task.cancel()
+
+        with pytest.raises(AppActionsClosedError):
+            await waiting
+        await deploying
+        with pytest.raises(AppActionsClosedError):
+            await self.handler.start_app(manifest.app_key)
+
+
+class TestActionsFromAppCode(AppPassTestBase):
+    async def test_a_hook_that_asks_for_an_action_gets_an_error_at_once(self) -> None:
+        (manifest,) = await self.deploy("phook", source=HOOK_APP)
+        assert [type(exc) for exc in probe.ERRORS] == [AppActionFromHookError] * 2, "the hook's own call and its task's"
+        assert self.status(manifest) is ResourceStatus.RUNNING
+
+        await self.handler.stop_app(manifest.app_key)
+        assert [type(exc) for exc in probe.ERRORS] == [AppActionFromHookError] * 3
+
+    async def test_a_task_a_hook_left_running_may_ask_once_the_hook_returned(self) -> None:
+        await self.deploy("plater", source=HOOK_APP)
+
+        probe.GATES["hook returned"].set()
+
+        await asyncio.wait_for(probe.GATES["asked later"].wait(), HANG_GUARD_TIMEOUT_SECONDS)
+
+    async def test_a_sync_hook_gets_the_error_too(self) -> None:
+        await self.deploy("psync", source=SYNC_HOOK_APP)
+
+        assert [type(exc) for exc in probe.ERRORS] == [AppActionFromHookError]
+
+    async def test_a_handler_can_stop_its_own_app(self) -> None:
+        (manifest,) = await self.deploy("pself", source=HOOK_APP)
+
+        handler = self.running(manifest).task_bucket.spawn(self.running(manifest).stop_self(), name="stop_self")
+        await asyncio.wait({handler}, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        await self.refresh()
+
+        assert probe.LOG == ["stopping myself"]
+        assert self.status(manifest) is None

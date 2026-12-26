@@ -478,5 +478,14 @@ The same call from a handler or job is accepted, because no pass waits on those.
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+- D15's check is a context variable set around each hook a pass runs (`hook_runs.py`), not a record of which apps the pass is acting on: tasks and `AppSync` threads inherit it, and it switches off when the hook returns.
+- The records behind D1 and D2 live in `desired_state.py`, held by `AppRegistry` as `intents`: `registry.py` passed the 800-line limit.
+- An instance no pass created (the app under test in `AppTestHarness`) is left alone unless a request names it, because the registry holds no manifest or inputs for it to be compared with.
+- The harness waits for the first pass before a test starts. That pass now reads the config and app files, so it ends later than bootstrap did.
+- A failed import remembers what every app file held when it failed, so another app's reload can't hide the fix from the next refresh (D6's third rule).
+- `AppRegistry.is_blocked` also covers a disabled app outside the `--app` filter, so a hand start can't get around it (D2, "beats every record").
+- If the code swap itself raises, the apps still start on what is loaded and the next refresh tries again.
+- `AppAdmissionMode` is gone: only bootstrap waited for the release, and the pass does that now.
+- Two exceptions are new: `AppActionFromHookError` (D15) and `AppActionsClosedError` (D8, a request at or after shutdown).
 
 ## Addendum

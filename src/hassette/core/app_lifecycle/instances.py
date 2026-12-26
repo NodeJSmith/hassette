@@ -22,6 +22,7 @@ from hassette.core.app_lifecycle.common import (
     ActionOutcomes,
     failure_reason,
 )
+from hassette.core.app_lifecycle.hook_runs import running_hooks
 from hassette.core.database.telemetry.lifecycle_rows import record_app_change
 from hassette.events.hassette import HassetteAppStateEvent
 from hassette.resources.lifecycle import create_lifecycle_task, mark_ready, skip_own_shutdown_hooks
@@ -108,7 +109,7 @@ class AppInstanceLifecycleMixin:
         write follows it, and a failure to send its event is a telemetry failure, not an app failure: it is
         logged and the app keeps running.
 
-        Initialization is skipped for an instance process exit reached first. Exit takes no app-key lock, so
+        Initialization is skipped for an instance process exit reached first. Exit doesn't wait for the pass, so
         while an earlier sibling initializes, or while this instance's STARTING event is sent, it may flag this
         instance or begin stopping it. The admission check therefore runs twice: before the STARTING write, so a
         flagged name never reaches the registry's refused-write WARNING and STARTING never replaces STOPPING, and
@@ -120,7 +121,7 @@ class AppInstanceLifecycleMixin:
         if not self.admits_init(inst, class_name, STARTING, outcomes=outcomes):
             return
         try:
-            with anyio.fail_after(self.startup_timeout) as startup_scope:
+            with running_hooks(inst.instance_name), anyio.fail_after(self.startup_timeout) as startup_scope:
                 await inst.initialize()
         except Exception as exc:
             # This site absorbs the failure, so it hands it to the channel. A failure initialize() raised is a
@@ -297,9 +298,10 @@ class AppInstanceLifecycleMixin:
                 entry_deadline = deadline_in(self.entry_deadline_seconds)
                 stop_deadline = entry_deadline if deadline is None else min(entry_deadline, deadline)
                 tighten_shutdown_deadline(inst, stop_deadline)
-                task = create_lifecycle_task(inst.shutdown(), name=f"app:shutdown:{inst.unique_name}")
-                timeout = max(0.0, stop_deadline - asyncio.get_running_loop().time())
-                done, _pending = await asyncio.wait([task], timeout=timeout)
+                with running_hooks(inst.instance_name):
+                    task = create_lifecycle_task(inst.shutdown(), name=f"app:shutdown:{inst.unique_name}")
+                    timeout = max(0.0, stop_deadline - asyncio.get_running_loop().time())
+                    done, _pending = await asyncio.wait([task], timeout=timeout)
                 force_terminated = task not in done
                 if force_terminated:
                     outcome = await self.walk_away_from_instance(inst, task)
@@ -485,7 +487,7 @@ class AppInstanceLifecycleMixin:
         ``outcome_reason`` is what ``outcomes`` records for this action, usually the error itself.
 
         Whether this write flags the name is read before it: the first flag on a name stands, so a name
-        already flagged (process exit's teardown takes no app-key lock) reports the earlier flag as a refusal.
+        already flagged (process exit's teardown doesn't wait for the pass) reports the earlier flag as a refusal.
         """
         newly_flagged = self.registry.get_needs_restart(inst.app_key, inst.instance_name) is None
         self.logger.error(
@@ -505,7 +507,7 @@ class AppInstanceLifecycleMixin:
         """Record the outcome of a failure that leaves the instance flagged needs-restart.
 
         ``failed`` with ``needs_restart`` when this action flagged it. When something else flagged it first
-        (process exit's teardown takes no app-key lock), the instance reports the earlier flag as a refusal.
+        (process exit's teardown doesn't wait for the pass), the instance reports the earlier flag as a refusal.
         """
         refusal = None if newly_flagged else self.registry.refusal_reason(inst.app_key, inst.instance_name)
         if refusal is None:
@@ -567,8 +569,10 @@ class AppInstanceLifecycleMixin:
         teardown), so it is reached here too: this joins its single shielded shutdown attempt under the
         tighter deadline, and both owners handle the outcome.
 
-        Known limitation: this takes no app-key lock, so a hung start can't hold up exit, and it races any
-        start, reload or stop still in flight. ``AppRegistry.set_status`` settles the interleaved writes with
+        ``AppHandler``'s serve task is cancelled first, so no pass starts anything after this.
+
+        Known limitation: a stop or start the cancelled pass had under way can still be settling, and this doesn't
+        wait for it, so a hung one can't hold up exit. ``AppRegistry.set_status`` settles the interleaved writes with
         its usual rules, so statuses stored and sent between here and ``clear_all`` can be wrong:
 
         - a late RUNNING can follow STOPPING;

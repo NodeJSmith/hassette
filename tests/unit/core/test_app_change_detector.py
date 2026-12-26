@@ -4,12 +4,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-
-from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.change_detector import (
     REIMPORT_PATH_PATTERN,
     AppChangeDetector,
 )
+
+from hassette.config.classes import AppManifest
 from tests.support.factories import make_change_set
 
 

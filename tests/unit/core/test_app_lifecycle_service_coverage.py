@@ -20,8 +20,8 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
-
 from hassette.core.app_lifecycle.change_detector import ChangeSet
+
 from hassette.core.app_lifecycle.common import AppAdmissionMode, PendingReconciliation
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import InvalidInheritanceError, UndefinedUserConfigError

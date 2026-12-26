@@ -51,9 +51,8 @@ APP_KEY_FLAGGED_APP = "flagged_app"
 """A live app whose only instance needs a hassette restart, so any action on it answers ``needs_restart``
 (:func:`wire_app_actions`)."""
 
-APP_KEY_BUSY_APP = "busy_app"
-"""A live app with an action always in flight, so any action on it answers ``action_in_progress``
-(:func:`wire_busy_app`). It reports ``STARTING``, as an app whose start is still running does."""
+APP_KEY_STARTING_APP = "starting_app"
+"""A live app that reports ``STARTING``, so every ``AppStatus`` appears."""
 
 APP_KEY_ESCAPING_APP = "escaping_app"
 """A live app whose source path resolves outside its app directory, so reading its source answers
@@ -299,7 +298,7 @@ def live_manifests() -> list[AppManifestInfo]:
             for key, name, status in (
                 (APP_KEY_ESCAPING_APP, "EscapingApp", AppStatus.STOPPING),
                 (APP_KEY_UNREADABLE_APP, "UnreadableApp", AppStatus.STOPPED),
-                (APP_KEY_BUSY_APP, "BusyApp", AppStatus.STARTING),
+                (APP_KEY_STARTING_APP, "StartingApp", AppStatus.STARTING),
             )
         ),
     ]
@@ -309,7 +308,6 @@ def wire_app_outcomes(hassette: MagicMock, manifests: Iterable[AppManifestInfo])
     """Make app actions, config and source reads answer the way each live app's state implies."""
     by_key = {manifest.app_key: manifest for manifest in manifests}
     wire_app_actions(hassette, by_key)
-    wire_busy_app(hassette)
     wire_multi_app_config(hassette, by_key[APP_KEY_MULTI_APP])
     wire_source_paths(hassette)
     wire_framework_services(hassette)
@@ -398,14 +396,6 @@ def instance_outcome(info: AppInstanceInfo) -> InstanceOutcome:
             reason=info.error_message,
         )
     return InstanceOutcome(instance_name=info.instance_name, result=OutcomeResult.SUCCEEDED)
-
-
-def wire_busy_app(hassette: MagicMock) -> None:
-    """:data:`APP_KEY_BUSY_APP` reports an action in progress, so any action on it answers ``action_in_progress``.
-
-    The route checks this before running the action, so the stub's action mocks are never reached for it.
-    """
-    hassette._app_handler.is_action_in_progress.side_effect = lambda app_key: app_key == APP_KEY_BUSY_APP
 
 
 def wire_multi_app_config(hassette: MagicMock, multi_app: AppManifestInfo) -> None:

@@ -5,11 +5,11 @@ from copy import deepcopy
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from hassette.core.app_lifecycle.change_detector import ChangeSet
 from hassette_wire import AppStatus
 
 from hassette.app.loader import load_app_class_from_manifest
 from hassette.config.classes import AppManifest
-from hassette.core.app_lifecycle.change_detector import ChangeSet
 from hassette.testing import HassetteHarness, wait_for
 from hassette.types import Topic
 from tests.support.factories import make_change_set

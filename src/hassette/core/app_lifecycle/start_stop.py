@@ -1,46 +1,40 @@
-"""AppStartStopMixin — app-level and instance-level start/stop/reload."""
+"""AppStartStopMixin — the start, stop and reload requests, and the bodies a pass runs for them."""
 
+import asyncio
 import typing
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from logging import Logger
 
+from hassette.core.app_lifecycle.change_reconciler import Action, PassQueue
 from hassette.core.app_lifecycle.common import (
-    ALREADY_RUNNING_REASON,
-    ALREADY_STOPPED_REASON,
-    BAD_CONFIGURATION_PREFIX,
-    CLASS_LOAD_FAILED_PREFIX,
     CLEARED_FAILURE_REASON,
     FAILED,
-    NOT_IN_CONFIG_REASON,
     NOT_STARTED,
     STOPPED,
     ActionOutcomes,
-    AppAdmissionMode,
     failure_reason,
 )
-from hassette.core.app_lifecycle.registry import name_in_current_config
-from hassette.exceptions import (
-    AppBlockedError,
-    AppRemovedError,
-    InvalidInheritanceError,
-    UndefinedUserConfigError,
-)
-from hassette.schemas.app_config_shape import configured_instance_names
+from hassette.core.app_lifecycle.hook_runs import active_hook
+from hassette.exceptions import AppActionFromHookError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.utils.exception_utils import get_short_traceback
 
 if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
     from hassette.app import App
-    from hassette.config.classes import AppManifest
+    from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
+    from hassette.core.app_lifecycle.desired_state import InstanceInputs
     from hassette.core.app_lifecycle.factory import AppFactory
-    from hassette.core.app_lifecycle.key_lock import AppKeyLock
     from hassette.core.app_lifecycle.registry import AppRegistry
     from hassette.resources.shutdown_outcome import ShutdownOutcome
     from hassette.schemas.app_outcomes import InstanceOutcome
 
 
 class AppStartStopMixin:
-    """App-level and instance-level start/stop/reload for ``AppLifecycleService``."""
+    """App-level and instance-level start/stop/reload for ``AppLifecycleService``.
+
+    Each public method queues a request and waits for the pass that serves it, so it can wait behind another
+    app's slow start or stop. Nothing is refused for being busy. A caller that stops waiting doesn't cancel the action.
+    """
 
     # Provided by the AppLifecycleService host (its own body, Resource, or a sibling mixin);
     # declared here for type narrowing within the mixin.
@@ -48,150 +42,225 @@ class AppStartStopMixin:
     logger: Logger
     registry: "AppRegistry"
     factory: "AppFactory"
-    _admit_start: Callable[..., Awaitable[None]]
-    _get_app_key_lock: Callable[[str], "AppKeyLock"]
-    _resolve_manifest: Callable[[str], "AppManifest | None"]
+    queue: PassQueue
+    bootstrap_coordinator: "AppBootstrapCoordinator"
     initialize_instances: Callable[..., Awaitable[None]]
-    shutdown_instance: "Callable[..., Awaitable[ShutdownOutcome | None]]"
     shutdown_instances: "Callable[..., Awaitable[ShutdownOutcome]]"
     set_app_status: Callable[..., Awaitable[None]]
 
-    async def start_app(
-        self,
-        app_key: str,
-        force_reload: bool = False,
-        *,
-        admission_mode: AppAdmissionMode = AppAdmissionMode.REJECT_IF_UNRELEASED,
-    ) -> "tuple[InstanceOutcome, ...]":
-        """Create instances for an app and await their initialization.
+    async def start_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
+        """Start every instance of an app that isn't running, and keep it running until it is stopped by hand.
 
-        No-ops for any instance that already has a live registry entry (``succeeded``, "already running") —
-        calling start on an already-running app does not recreate its instances. While any instance of this
-        app_key is live, new instances get its class and ``force_reload`` is ignored (``AppFactory.load_class``),
-        so one app key never runs two class versions. Use ``reload_app()`` to stop-then-recreate with a fresh
-        class.
+        A failed instance is tried again, and an import that failed is read from disk again. One that is already
+        running is left alone (``succeeded``, "already running"); use ``reload_app()`` to restart it.
 
         Args:
-            app_key: The app key to start
-            force_reload: Whether to re-import the app's module if its file changed or its last import failed
-            admission_mode: What to do if bootstrap has not released yet: wait for release, or raise
-                ``AppBootstrapNotReleasedError``.
+            app_key: The app to start. It may be disabled in config: a hand start lasts until Hassette restarts.
 
         Returns:
             One outcome per configured instance, in display order.
 
         Raises:
-            AppRemovedError: The app has no manifest (disabled, or removed from config).
+            AppRemovedError: The app has no manifest.
             AppBlockedError: The app is blocked by the ``--app`` filter.
+            AppBootstrapNotReleasedError: Home Assistant hasn't connected yet, so no app may start.
+            AppActionFromHookError: Called from an app's lifecycle hook.
         """
-        self._require_manifest(app_key)
+        return await self._request(Action.START, app_key)
 
-        await self._admit_start(app_key=app_key, admission_mode=admission_mode)
+    async def start_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
+        """Start one instance, as ``start_app`` does for a whole app.
 
-        async with self._get_app_key_lock(app_key):
-            # Re-fetch under the lock: _admit_start() can block indefinitely (WAIT_FOR_RELEASE
-            # awaits AppBootstrapCoordinator's release latch), and a concurrent file-watcher
-            # reconciliation can remove or replace this app's manifest while that wait is
-            # parked. Acting on the pre-wait manifest would create instances for an app that
-            # no longer exists (or no longer matches current config).
-            app_manifest = self._require_manifest(app_key)
-            outcomes = self._outcomes_for(app_key, configured_instance_names(app_manifest.app_config))
-            try:
-                await self._start_app_unlocked(app_key, app_manifest, force_reload, outcomes=outcomes)
-            except AppBlockedError:
-                raise
-            except Exception as exc:
-                self.logger.error("Failed to start app %s:\n%s", app_key, get_short_traceback())
-                return outcomes.finish(failure_reason(exc))
-            return outcomes.finish()
+        Args:
+            app_key: The app key.
+            instance_name: The instance to start. A name outside the config is reported as a failed outcome.
 
-    def _require_manifest(self, app_key: str, outcomes: "tuple[InstanceOutcome, ...]" = ()) -> "AppManifest":
-        """Return ``app_key``'s manifest, or raise ``AppRemovedError`` carrying ``outcomes`` when it is gone."""
-        app_manifest = self._resolve_manifest(app_key)
-        if app_manifest is None:
-            raise AppRemovedError(f"App {app_key!r} is not configured", outcomes=outcomes)
-        return app_manifest
+        Returns:
+            The instance's outcome, as a one-item tuple.
 
-    def _outcomes_for(self, app_key: str, names: "typing.Iterable[str]") -> ActionOutcomes:
-        """A new request's outcomes, targeting ``names`` of ``app_key``."""
-        return ActionOutcomes(self._targets(app_key, names))
+        Raises:
+            AppRemovedError: The app has no manifest.
+            AppBlockedError: The app is blocked by the ``--app`` filter.
+            AppBootstrapNotReleasedError: Home Assistant hasn't connected yet, so no app may start.
+            AppActionFromHookError: Called from an app's lifecycle hook.
+        """
+        return await self._request(Action.START, app_key, instance_name)
 
-    def _targets(self, app_key: str, names: "typing.Iterable[str]") -> list[str]:
-        """``names`` of ``app_key`` in display order, as ``ActionOutcomes`` targets them; unknown names sort last."""
-        order = {name: position for position, name in enumerate(self.registry.display_names(app_key))}
-        return sorted(names, key=lambda name: (order.get(name, len(order)), name))
+    async def reload_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
+        """Stop an app's instances and start every configured one, on the code already loaded.
 
-    async def _start_app_unlocked(
-        self, app_key: str, app_manifest: "AppManifest", force_reload: bool, *, outcomes: ActionOutcomes
+        Only an import that failed is read from disk again. When a loaded file has changed on disk since, each
+        success says so in its ``reason``.
+
+        Args:
+            app_key: The app to reload. One that was stopped by hand starts.
+
+        Returns:
+            One outcome per targeted instance, in display order: every configured name, plus any tracked
+            name outside the config, which is only stopped. Each is its start's, except that a stop which flagged
+            the instance needs-restart stands (spec 140 D6).
+
+        Raises:
+            AppRemovedError: The app has no manifest; carries the outcomes of any instance that was stopped.
+            AppBlockedError: The app is blocked by the ``--app`` filter; carries the same.
+            AppBootstrapNotReleasedError: Home Assistant hasn't connected yet, so no app may start.
+            AppActionFromHookError: Called from an app's lifecycle hook.
+        """
+        return await self._request(Action.RELOAD, app_key)
+
+    async def reload_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
+        """Stop and start one instance, as ``reload_app`` does for a whole app.
+
+        Args:
+            app_key: The app key.
+            instance_name: The instance to reload. A name outside the config is reported as a failed outcome.
+
+        Returns:
+            The instance's outcome, as a one-item tuple.
+
+        Raises:
+            AppRemovedError: The app has no manifest.
+            AppBlockedError: The app is blocked by the ``--app`` filter.
+            AppBootstrapNotReleasedError: Home Assistant hasn't connected yet, so no app may start.
+            AppActionFromHookError: Called from an app's lifecycle hook.
+        """
+        return await self._request(Action.RELOAD, app_key, instance_name)
+
+    async def stop_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
+        """Stop an app, and keep it stopped until it is started or reloaded by hand or its ``enabled`` setting changes.
+
+        Works before bootstrap release too, when it keeps the app from starting.
+
+        Args:
+            app_key: The app to stop.
+
+        Returns:
+            One outcome per targeted instance, in display order: every configured name, plus any tracked
+            name outside the config. A name flagged needs-restart is ``refused`` (spec 140 D3); one with
+            nothing to stop is ``succeeded``, "already stopped".
+
+        Raises:
+            AppActionFromHookError: Called from an app's lifecycle hook.
+        """
+        return await self._request(Action.STOP, app_key)
+
+    async def stop_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
+        """Stop one instance, as ``stop_app`` does for a whole app.
+
+        Args:
+            app_key: The app key.
+            instance_name: The instance to stop. One still running after its name left the config can be stopped too.
+
+        Returns:
+            The instance's outcome, as a one-item tuple.
+
+        Raises:
+            AppActionFromHookError: Called from an app's lifecycle hook.
+        """
+        return await self._request(Action.STOP, app_key, instance_name)
+
+    async def _request(
+        self, action: Action, app_key: str, instance_name: str | None = None
+    ) -> "tuple[InstanceOutcome, ...]":
+        """Queue one action and wait for its outcome, after the checks that need no pass."""
+        self.queue.require_open()
+        if (hook_of := active_hook()) is not None:
+            # The pass that would serve this waits for the hook, which would be waiting for the pass.
+            raise AppActionFromHookError(
+                f"Can't {action} app {app_key!r} from a lifecycle hook of app instance {hook_of!r}: Hassette is "
+                "waiting for that hook to finish first. Do it from an event handler or a scheduled job instead."
+            )
+        if action is not Action.STOP:
+            if self.registry.get_manifest(app_key) is None:
+                raise AppRemovedError(f"App {app_key!r} is not configured")
+            if not self.bootstrap_coordinator.is_released():
+                raise AppBootstrapNotReleasedError(f"App {app_key!r} cannot start before bootstrap release")
+        # Shielded: the result can be shared with other callers, and the action runs whoever is left waiting.
+        return await asyncio.shield(self.queue.add_action(action, app_key, instance_name))
+
+    async def _stop_names(self, app_key: str, names: Collection[str], *, outcomes: ActionOutcomes) -> None:
+        """Stop the tracked instances ``names``, recording each one's outcome. Only a pass calls this.
+
+        Running instances stay registered through their teardown: ``shutdown_instance`` writes STOPPED
+        for each one once its teardown has finished, so readers never see a STOPPED placeholder while
+        ``on_shutdown`` still runs. A name holding only a failure has no teardown, so it is discarded up front.
+        """
+        try:
+            live = self.registry.get_live_apps(app_key)
+            for name in names:
+                if name not in live:
+                    await self.set_app_status(app_key, name, STOPPED)
+                    outcomes.succeeded(name, CLEARED_FAILURE_REASON)
+            await self.shutdown_instances([live[name] for name in names if name in live], outcomes=outcomes)
+        except Exception as exc:
+            self.logger.error("Failed to stop app %s:\n%s", app_key, get_short_traceback())
+            outcomes.fail_undecided(failure_reason(exc), names)
+        for name in names:
+            # Process exit can flag an instance meanwhile. Its work may still be running, so it is never reported
+            # stopped (spec 140 D3). One this stop flagged keeps its failure (``ActionOutcomes``).
+            if (refusal := self.registry.refusal_reason(app_key, name)) is not None:
+                outcomes.refused(name, refusal)
+
+    async def _start_names(
+        self,
+        app_key: str,
+        names: Collection[str],
+        *,
+        inputs: "dict[str, InstanceInputs]",
+        outcomes: ActionOutcomes,
     ) -> None:
-        """Create instances for an app and await their initialization, recording each configured instance's outcome.
+        """Create the configured instances ``names`` and initialize them in turn. Only a pass calls this.
 
-        Caller must hold ``self._get_app_key_lock(app_key)``, and ``outcomes`` must target every
-        configured name of ``app_manifest``. Extracted from ``start_app`` so
-        ``reload_app`` can acquire the app-key lock once and call both the stop and start bodies
-        without deadlocking on the non-reentrant ``asyncio.Lock`` (calling the public,
-        lock-acquiring `start_app`/`stop_app` from inside an already-held lock would hang).
+        A name the stop before this flagged needs-restart is refused. A failure is recorded on the instance and in
+        ``outcomes``, and never raised, so one app can't end the pass for the others.
         """
-        if self.registry.is_blocked(app_key):
-            # A blocked app's manifest still exists and still reports a configured instance
-            # count, so it stays addressable by every check above this one — this is the only
-            # thing standing between a manual start/reload and bypassing the exclusive-app
-            # filter that blocked it in the first place. Raises so the web route and CLI surface an
-            # actionable rejection instead of reporting success for a request nothing acted on;
-            # start_app() and reload_app() re-raise it past their catch-all. It carries the outcomes
-            # of a reload's stop half, which really ran.
-            raise AppBlockedError(f"App {app_key!r} is blocked by the --app filter", outcomes=outcomes.snapshot())
-
-        # The config can change while a reload's stop half runs, so its create half may find more names.
-        configured_names = configured_instance_names(app_manifest.app_config)
-        outcomes.add_targets(self._targets(app_key, configured_names))
-
-        # A prior config can leave failed entries under names the *current* config no
-        # longer has — e.g. an autostart=false app that wasn't auto-reconciled on the config
-        # change (see should_auto_reconcile) and is now being started manually. Prune those
-        # before create_instances() runs (not inside it), so pruning applies uniformly whether
-        # or not class-loading itself fails. Each removal is a STOPPED write, which sends its own event.
-        # A no-op on the reload_app() path: _stop_app_unlocked() already removed every unflagged failed
-        # entry for app_key before this runs. This only ever does real work for a standalone start_app() call.
-        for name in self.registry.stale_failed_names(app_key, configured_names):
-            await self.set_app_status(app_key, name, STOPPED)
-        # A capture pair under a name that left the config would otherwise sit unseen until a restart (spec 148 D8).
-        self.registry.prune_stale_debug_capture(app_key, configured_names)
+        app_manifest = self.registry.get_manifest(app_key)
+        if app_manifest is None:
+            return
+        to_create: list[str] = []
+        for name in names:
+            if (refusal := self.registry.refusal_reason(app_key, name)) is None:
+                to_create.append(name)
+                continue
+            outcomes.refused(name, refusal)
+            # What it was refused for, so the next pass doesn't refuse the same change again.
+            self.registry.set_inputs(app_key, name, inputs[name])
+        if not to_create:
+            return
 
         try:
-            self.logger.debug("Creating instances for app %s", app_key)
-            results = self.factory.create_instances(app_key, app_manifest, force_reload=force_reload, outcomes=outcomes)
-        except (UndefinedUserConfigError, InvalidInheritanceError) as exc:
-            self.logger.error(
-                "Failed to load app '%s' due to bad configuration - check previous logs for details", app_key
-            )
-            outcomes.fail_undecided(f"{BAD_CONFIGURATION_PREFIX}{failure_reason(exc)}")
-            return
+            self.logger.debug("Creating instances %s of app %s", to_create, app_key)
+            results = self.factory.create_instances(app_key, app_manifest, to_create, outcomes=outcomes)
+            created = await self._record_created(app_key, results, inputs=inputs, outcomes=outcomes)
+            live = self.registry.get_live_apps(app_key)
+            if inputs.keys() <= {*names, *live}:
+                # Every live instance is passed, so reconciling the app's stored rows doesn't retire a sibling's.
+                if created:
+                    await self.initialize_instances(app_key, live, app_manifest, only_names=created, outcomes=outcomes)
+                return
+            # Another instance is stopped or failed, so its rows must be left alone: reconcile one name at a time.
+            for name in to_create:
+                if name in created and name in live:
+                    await self.initialize_instances(
+                        app_key, {name: live[name]}, app_manifest, instance_name=name, outcomes=outcomes
+                    )
         except Exception as exc:
-            self.logger.error("Failed to load app class for '%s':\n%s", app_key, get_short_traceback())
-            outcomes.fail_undecided(f"{CLASS_LOAD_FAILED_PREFIX}{failure_reason(exc)}")
-            return
-
-        created_names = await self._record_created(app_key, results, outcomes=outcomes)
-
-        # Pass all running instances so reconciliation sees every live listener/job ID.
-        # only_names restricts which instances actually run on_initialize() — pre-existing
-        # ones are skipped but still contribute to the reconciliation's live-ID set, preventing
-        # their telemetry rows from being retired.
-        instances = self.registry.get_live_apps(app_key)
-        if instances:
-            await self.initialize_instances(
-                app_key, instances, app_manifest, only_names=created_names, outcomes=outcomes
-            )
+            self.logger.error("Failed to start app %s:\n%s", app_key, get_short_traceback())
+            outcomes.fail_undecided(failure_reason(exc), names)
 
     async def _record_created(
-        self, app_key: str, results: "dict[str, App[AppConfig] | Exception]", *, outcomes: ActionOutcomes
+        self,
+        app_key: str,
+        results: "dict[str, App[AppConfig] | Exception]",
+        *,
+        inputs: "dict[str, InstanceInputs]",
+        outcomes: ActionOutcomes,
     ) -> set[str]:
-        """Write each factory result's status: NOT_STARTED registers a new ``App``, FAILED records its exception.
+        """Write each factory result's status and inputs: NOT_STARTED registers a new ``App``, FAILED an exception.
 
         A name flagged needs-restart since the factory checked is refused, and its ``App`` is never registered
         or initialized: the registry would drop the write, leaving the ``App`` to run unregistered. Process
-        exit flags names without the app-key lock, and each write here awaits its event send, so a later name
+        exit flags names without waiting for the pass, and each write here awaits its event send, so a later name
         can be flagged while an earlier one's event goes out. The check sits right before the write, with no
         ``await`` between it and ``registry.set_status``.
 
@@ -205,417 +274,13 @@ class AppStartStopMixin:
         for name, result in results.items():
             if isinstance(result, Exception):
                 await self.set_app_status(app_key, name, FAILED, error=result)
+                self.registry.set_inputs(app_key, name, inputs[name])
             elif (refusal := self.registry.refusal_reason(app_key, name)) is not None:
                 outcomes.refused(name, refusal)
             else:
                 if result.debug_capture != (captured := self.registry.is_debug_captured(app_key, name)):
                     result.set_debug_capture(captured)
                 await self.set_app_status(app_key, name, NOT_STARTED, app=result)
+                self.registry.set_inputs(app_key, name, inputs[name])
                 registered.add(name)
         return registered
-
-    async def stop_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
-        """Stop and remove all instances for a given app key.
-
-        Args:
-            app_key: The app key to stop
-
-        Returns:
-            One outcome per targeted instance, in display order: every configured name, plus any tracked
-            name outside the config. A name flagged needs-restart is ``refused`` (spec 140 D3); one with
-            nothing to stop is ``succeeded``, "already stopped".
-        """
-        async with self._get_app_key_lock(app_key):
-            outcomes = self._outcomes_for(app_key, self._stop_targets(app_key))
-            await self._stop_app_unlocked(app_key, outcomes=outcomes)
-            self._prune_stopped_debug_capture(app_key)
-            return outcomes.finish()
-
-    def _prune_stopped_debug_capture(self, app_key: str) -> None:
-        """Drop capture pairs whose name is neither configured nor running, such as a stopped orphan's (spec 148 D8).
-
-        No route or status read could reach such a pair. Called by the public stops only: a reload's start half
-        prunes the same way, in ``_start_app_unlocked`` or the names-only branch of ``_start_for_restart``.
-        """
-        self.registry.prune_stale_debug_capture(app_key, self.registry.configured_names(app_key))
-
-    def _stop_targets(self, app_key: str) -> set[str]:
-        """A whole-app stop's targets: every configured name, plus any tracked name outside the config."""
-        return set(self.registry.display_names(app_key))
-
-    async def _stop_app_unlocked(self, app_key: str, *, outcomes: ActionOutcomes) -> None:
-        """Shut down all instances for a given app key, recording each target's outcome.
-
-        Caller must hold ``self._get_app_key_lock(app_key)``. Extracted from ``stop_app`` so
-        ``reload_app`` can acquire the app-key lock once and call both the stop and start bodies
-        without deadlocking on the non-reentrant ``asyncio.Lock``.
-
-        Only an app key with no targets is "not found".
-
-        Running instances stay registered through their teardown: ``shutdown_instance`` writes STOPPED
-        for each one once its teardown has finished, so readers never see a STOPPED placeholder while
-        ``on_shutdown`` still runs. Names holding only an unflagged failure entry have no
-        teardown; each is discarded up front with a STOPPED write, so the WS status cache doesn't keep a stale
-        FAILED for it. A flagged name keeps its entry and is refused.
-        """
-        if not outcomes.names:
-            self.logger.warning("Cannot stop app %s, not found", app_key)
-            return
-        self._record_untracked_stops(app_key, outcomes.names, outcomes=outcomes)
-        try:
-            instances = self.registry.get_live_apps(app_key)
-            await self._discard_failed_instances(
-                app_key, self.registry.tracked_names(app_key) - set(instances), outcomes=outcomes
-            )
-            if instances:
-                await self.shutdown_instances(list(instances.values()), outcomes=outcomes)
-        except Exception as exc:
-            self.logger.error("Failed to stop app %s:\n%s", app_key, get_short_traceback())
-            outcomes.fail_undecided(failure_reason(exc))
-        self._refuse_flagged_stops(app_key, outcomes.names, outcomes=outcomes)
-
-    def _record_untracked_stops(self, app_key: str, names: "typing.Iterable[str]", *, outcomes: ActionOutcomes) -> None:
-        """Record each of ``names`` the registry doesn't track as ``succeeded``, "already stopped" (spec 140 D1).
-
-        Decided when the stop picks its targets, so a target its teardown never recorded fails at ``finish``
-        instead of passing as stopped.
-        """
-        tracked = self.registry.tracked_names(app_key)
-        for name in names:
-            if name not in tracked:
-                outcomes.succeeded(name, ALREADY_STOPPED_REASON)
-
-    def _refuse_flagged_stops(self, app_key: str, names: "typing.Iterable[str]", *, outcomes: ActionOutcomes) -> None:
-        """Record each of ``names`` flagged needs-restart as ``refused``, over whatever its teardown recorded.
-
-        A flagged instance's work may still be running, so a stop never reports it stopped (spec 140 D3). One this
-        stop flagged keeps its failure, since ``ActionOutcomes`` never replaces a newly flagged outcome. Scoped to
-        the caller's names: concurrent per-instance stops can share one collector.
-        """
-        for name in names:
-            if (refusal := self.registry.refusal_reason(app_key, name)) is not None:
-                outcomes.refused(name, refusal)
-
-    async def _discard_failed_instances(self, app_key: str, names: set[str], *, outcomes: ActionOutcomes) -> None:
-        """Write STOPPED for each unflagged failure entry under ``names``, and record each as cleared.
-
-        A flagged entry is left alone: only ``AppRegistry.clear_all`` removes one, and the stop refuses it
-        (``_refuse_flagged_stops``).
-        """
-        entries = self.registry.get_instances(app_key)
-        # Walked in display order, not set order, so the STOPPED events go out in the order the UI lists them.
-        for name in self.registry.display_names(app_key):
-            entry = entries.get(name)
-            if name not in names or entry is None or entry.holds_app or entry.needs_restart is not None:
-                continue
-            await self.set_app_status(app_key, name, STOPPED)
-            outcomes.succeeded(name, CLEARED_FAILURE_REASON)
-
-    async def reload_app(
-        self,
-        app_key: str,
-        force_reload: bool = False,
-        *,
-        admission_mode: AppAdmissionMode = AppAdmissionMode.REJECT_IF_UNRELEASED,
-    ) -> "tuple[InstanceOutcome, ...]":
-        """Stop and reinitialize a single app by key (based on current config).
-
-        Each instance's outcome is its create half's, except that a stop half which flagged the instance
-        needs-restart stands (spec 140 D6).
-
-        Args:
-            app_key: The app key to reload
-            force_reload: Whether to re-import the app's module if its file changed or its last import failed
-            admission_mode: What to do if bootstrap has not released yet: wait for release, or raise
-                ``AppBootstrapNotReleasedError``.
-
-        Returns:
-            One outcome per targeted instance, in display order: every configured name, plus any tracked
-            name outside the config, which is only stopped.
-
-        Raises:
-            AppRemovedError: The app's manifest was gone after the stop half; carries the stop half's outcomes.
-            AppBlockedError: The app is blocked by the ``--app`` filter; carries the stop half's outcomes.
-        """
-        self.logger.debug("Reloading app %s", app_key)
-        await self._admit_start(app_key=app_key, admission_mode=admission_mode)
-        # Acquire the app-key lock once and call the unlocked stop/start bodies directly —
-        # calling the public stop_app()/start_app() here (each of which also acquires this
-        # lock) would deadlock on the non-reentrant asyncio.Lock.
-        async with self._get_app_key_lock(app_key):
-            outcomes = self._outcomes_for(app_key, self._stop_targets(app_key))
-            try:
-                await self._stop_app_unlocked(app_key, outcomes=outcomes)
-
-                app_manifest = self._require_manifest(app_key, outcomes.snapshot())
-                outcomes.begin_create_half(configured_instance_names(app_manifest.app_config))
-                await self._start_app_unlocked(app_key, app_manifest, force_reload, outcomes=outcomes)
-            except (AppBlockedError, AppRemovedError):
-                # The stop above already ran — a blocked-but-running instance (e.g. left over
-                # from before this guard existed, or from an --app filter change that never
-                # auto-stops already-running apps) is still cleaned up. Only the restart is
-                # refused, and the caller must see that refusal rather than a lying "reloaded".
-                raise
-            except Exception as exc:
-                self.logger.error("Failed to reload app %s:\n%s", app_key, get_short_traceback())
-                return outcomes.finish(failure_reason(exc))
-            return outcomes.finish()
-
-    def _instance_in_config(self, app_key: str, instance_name: str, app_manifest: "AppManifest") -> bool:
-        """Check ``instance_name`` against the current manifest's configured names.
-
-        Shared by ``reload_instance``, ``start_instance`` and a config change's per-instance restarts.
-        Each re-validates the name after acquiring the per-app-key lock, mirroring
-        ``start_app()``'s post-lock re-fetch pattern, since the manifest (and therefore the
-        configured names) can change while a caller was parked in ``_admit_start()``.
-        ``stop_instance`` doesn't use it: an unconfigured name it doesn't track has nothing to
-        stop, and one it tracks is an orphan that must stay stoppable.
-        """
-        if name_in_current_config(instance_name, app_manifest):
-            return True
-        self.logger.debug("Instance %s of app %s is not in its config — skipping", instance_name, app_key)
-        return False
-
-    async def _create_instance_unlocked(
-        self,
-        app_key: str,
-        instance_name: str,
-        app_manifest: "AppManifest",
-        force_reload: bool = False,
-        *,
-        outcomes: ActionOutcomes,
-    ) -> None:
-        """Load the class, create, and initialize the instance ``instance_name``, recording its outcome.
-
-        Caller must hold ``self._get_app_key_lock(app_key)`` and have already validated that
-        the current manifest configures ``instance_name``. Shared by
-        ``_reload_instance_unlocked`` (after stopping the old instance) and ``start_instance``
-        (nothing to stop first).
-
-        Also the authoritative guard against starting an instance of a blocked app: a blocked
-        app's manifest still exists and still configures its instances, so a
-        not-yet-tracked instance still gets a synthetic ``STOPPED`` placeholder in
-        ``build_manifest_info()`` and stays addressable by configured-name and already-running
-        checks alone. Without this check, the web UI's per-instance Start button (and the CLI's
-        ``app start --instance``) could start an instance the exclusive-app filter excluded.
-
-        The blocked check raises (rather than a silent no-op) so the web route and CLI surface an
-        actionable rejection instead of reporting success for a request nothing acted on — see
-        ``_start_app_unlocked``'s matching guard for the same reasoning. ``start_instance()``
-        and ``_reload_instance_unlocked()``'s caller (``reload_instance()``) both special-case
-        this exception to re-raise past their otherwise-swallowing try/except.
-
-        An instance flagged as needing a hassette restart is the exception: it is recorded as refused and
-        returns without raising or logging (see the check below for why).
-        """
-        if self.registry.is_blocked(app_key):
-            raise AppBlockedError(f"App {app_key!r} is blocked by the --app filter", outcomes=outcomes.snapshot())
-
-        # The old instance under a flagged name may still be running work, so no replacement is created over
-        # it. Checked before load_class(), so a refused instance never re-imports the module or records a
-        # class-load failure over its flag. Recorded rather than raised or logged: an HTTP request reports it
-        # in its response, and a caller with no response logs it once (log_refusals).
-        if (refusal := self.registry.refusal_reason(app_key, instance_name)) is not None:
-            outcomes.refused(instance_name, refusal)
-            return
-
-        app_class = self.factory.load_class(app_key, app_manifest, force_reload)
-        if app_class is None:
-            load_error = self.factory.get_load_error(app_manifest)
-            outcomes.failed(instance_name, f"{CLASS_LOAD_FAILED_PREFIX}{failure_reason(load_error)}")
-            await self.set_app_status(app_key, instance_name, FAILED, error=load_error)
-            return
-
-        created = self.factory.create_single_instance(
-            app_key, app_manifest, instance_name, app_class, outcomes=outcomes
-        )
-        registered = await self._record_created(app_key, {instance_name: created}, outcomes=outcomes)
-        if isinstance(created, Exception) or instance_name not in registered:
-            return
-
-        # initialize_instances() settles its own init failures (shutdown_instance with a cause) and
-        # doesn't raise them, and nothing before inst.initialize() raises (the STARTING write logs a failed
-        # send instead), so an exception here comes from post-ready reconciliation: the app initialized,
-        # and its shutdown hooks may run.
-        try:
-            await self.initialize_instances(
-                app_key, {instance_name: created}, app_manifest, instance_name=instance_name, outcomes=outcomes
-            )
-        except Exception as exc:
-            phantom = self.registry.get(app_key, instance_name)
-            if phantom is not None:
-                # Still registered: it goes through shutdown, under the entry deadline, and is flagged
-                # if its work may still be running.
-                await self.shutdown_instance(phantom, cause=exc, outcomes=outcomes)
-            else:
-                # Already gone: nothing to shut down, so record the real failure so the instance doesn't
-                # look stopped.
-                outcomes.failed(instance_name, failure_reason(exc))
-                await self.set_app_status(app_key, instance_name, FAILED, error=exc)
-            raise
-
-    async def _stop_instance_unlocked(self, app_key: str, instance_name: str, *, outcomes: ActionOutcomes) -> None:
-        """Shut down the instance ``instance_name``, if one exists, and record its outcome.
-
-        Caller must hold ``self._get_app_key_lock(app_key)``. Scoped to the target instance only,
-        mirroring ``_stop_app_unlocked`` but for one instance instead of the whole app key — so
-        restarting one instance never emits a STOPPED event for an unrelated sibling's failed
-        entry. A running instance stays registered until ``shutdown_instance`` writes STOPPED for it
-        after its teardown; a name holding only a failure entry is discarded up front.
-
-        Wraps its body in try/except, mirroring ``_stop_app_unlocked`` — this keeps the
-        unguarded public ``stop_instance()`` (and ``_reload_instance_unlocked``, which calls
-        this before creating the replacement) from letting a shutdown failure escape uncaught.
-        """
-        self._record_untracked_stops(app_key, [instance_name], outcomes=outcomes)
-        try:
-            inst = self.registry.get(app_key, instance_name)
-            if inst is None:
-                await self._discard_failed_instances(app_key, {instance_name}, outcomes=outcomes)
-            else:
-                await self.shutdown_instances([inst], outcomes=outcomes)
-        except Exception as exc:
-            self.logger.error(
-                "Failed to stop instance %s of app %s:\n%s", instance_name, app_key, get_short_traceback()
-            )
-            outcomes.fail_undecided(failure_reason(exc), [instance_name])
-        self._refuse_flagged_stops(app_key, [instance_name], outcomes=outcomes)
-
-    async def reload_instance(
-        self,
-        app_key: str,
-        instance_name: str,
-        force_reload: bool = False,
-        *,
-        admission_mode: AppAdmissionMode = AppAdmissionMode.REJECT_IF_UNRELEASED,
-    ) -> "tuple[InstanceOutcome, ...]":
-        """Stop and reinitialize a single instance of an app by key and name (current config).
-
-        Its outcome is the create half's, except that a stop half which flagged the instance needs-restart
-        stands (spec 140 D6).
-
-        Args:
-            app_key: The app key
-            instance_name: The name of the instance to reload
-            force_reload: Whether to re-import the app's module if its file changed or its last import failed
-            admission_mode: What to do if bootstrap has not released yet: wait for release, or raise
-                ``AppBootstrapNotReleasedError``.
-
-        Returns:
-            The instance's outcome, as a one-item tuple.
-
-        Raises:
-            AppRemovedError: The app has no manifest once the lock is held.
-            AppBlockedError: The app is blocked by the ``--app`` filter; carries the stop half's outcome.
-        """
-        self.logger.debug("Reloading instance %s of app %s", instance_name, app_key)
-        await self._admit_start(app_key=app_key, admission_mode=admission_mode)
-        async with self._get_app_key_lock(app_key):
-            outcomes = self._outcomes_for(app_key, [instance_name])
-            try:
-                await self._reload_instance_unlocked(app_key, instance_name, force_reload, outcomes=outcomes)
-            except (AppBlockedError, AppRemovedError):
-                # The stop half of the reload may already have run (see _reload_instance_unlocked) — only
-                # the restart is refused, and the caller must see that refusal rather than a
-                # lying "reloaded". Mirrors reload_app()'s identical special-casing.
-                raise
-            except Exception as exc:
-                self.logger.error(
-                    "Failed to reload instance %s of app %s:\n%s", instance_name, app_key, get_short_traceback()
-                )
-                return outcomes.finish(failure_reason(exc))
-            return outcomes.finish()
-
-    async def _reload_instance_unlocked(
-        self, app_key: str, instance_name: str, force_reload: bool = False, *, outcomes: ActionOutcomes
-    ) -> None:
-        """Stop and reinitialize a single instance, recording its outcome.
-
-        Caller must hold ``self._get_app_key_lock(app_key)``; ``reload_instance`` takes it.
-        """
-        app_manifest = self._require_manifest(app_key)
-
-        if not self._instance_in_config(app_key, instance_name, app_manifest):
-            outcomes.failed(instance_name, NOT_IN_CONFIG_REASON)
-            return
-
-        await self._stop_instance_unlocked(app_key, instance_name, outcomes=outcomes)
-        outcomes.begin_create_half([instance_name])
-        await self._create_instance_unlocked(app_key, instance_name, app_manifest, force_reload, outcomes=outcomes)
-
-    async def stop_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
-        """Stop and remove a single instance for a given app key and name.
-
-        No admission check — matches the existing ``stop_app`` convention, which works before
-        bootstrap release too. No config check either: a still-tracked instance whose name left the
-        config while it was still running stays stoppable, and an untracked name has nothing to stop.
-
-        Args:
-            app_key: The app key
-            instance_name: The name of the instance to stop
-
-        Returns:
-            The instance's outcome, as a one-item tuple: ``refused`` when it is flagged needs-restart
-            (spec 140 D3), ``succeeded`` "already stopped" when nothing was there to stop.
-        """
-        async with self._get_app_key_lock(app_key):
-            outcomes = self._outcomes_for(app_key, [instance_name])
-            await self._stop_instance_unlocked(app_key, instance_name, outcomes=outcomes)
-            self._prune_stopped_debug_capture(app_key)
-            return outcomes.finish()
-
-    async def start_instance(
-        self,
-        app_key: str,
-        instance_name: str,
-        *,
-        admission_mode: AppAdmissionMode = AppAdmissionMode.REJECT_IF_UNRELEASED,
-    ) -> "tuple[InstanceOutcome, ...]":
-        """Create and initialize a single instance for a given app key and name.
-
-        No-ops (``succeeded``, "already running") if the target instance is already running — unlike
-        ``reload_instance``, this does not stop-then-recreate. Starting over a live instance without
-        stopping it first would overwrite the registry entry (a NOT_STARTED registration replaces any prior entry
-        under that name) while leaving the original instance's listeners, scheduler jobs, and tasks running but
-        unreachable by later stop/shutdown calls. Callers that want a fresh instance should use
-        ``reload_instance`` instead.
-
-        Args:
-            app_key: The app key
-            instance_name: The name of the instance to start
-            admission_mode: What to do if bootstrap has not released yet: wait for release, or raise
-                ``AppBootstrapNotReleasedError``.
-
-        Returns:
-            The instance's outcome, as a one-item tuple.
-
-        Raises:
-            AppRemovedError: The app has no manifest (disabled, or removed from config).
-            AppBlockedError: The app is blocked by the ``--app`` filter.
-        """
-        self._require_manifest(app_key)
-
-        await self._admit_start(app_key=app_key, admission_mode=admission_mode)
-
-        async with self._get_app_key_lock(app_key):
-            # Re-fetch under the lock — mirrors start_app()'s stale-manifest race guard.
-            app_manifest = self._require_manifest(app_key)
-            outcomes = self._outcomes_for(app_key, [instance_name])
-            try:
-                if not self._instance_in_config(app_key, instance_name, app_manifest):
-                    outcomes.failed(instance_name, NOT_IN_CONFIG_REASON)
-                elif self.registry.get(app_key, instance_name) is not None:
-                    self.logger.debug(
-                        "Instance %s of app %s is already running — skipping start", instance_name, app_key
-                    )
-                    outcomes.succeeded(instance_name, ALREADY_RUNNING_REASON)
-                else:
-                    await self._create_instance_unlocked(app_key, instance_name, app_manifest, outcomes=outcomes)
-            except AppBlockedError:
-                raise
-            except Exception as exc:
-                self.logger.error(
-                    "Failed to start instance %s of app %s:\n%s", instance_name, app_key, get_short_traceback()
-                )
-                return outcomes.finish(failure_reason(exc))
-            return outcomes.finish()

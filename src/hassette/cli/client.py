@@ -180,9 +180,10 @@ class HassetteCLIClient:
         except httpx.ConnectError as exc:
             self.errors.handle_network_error(f"Connection refused: {self.display_url} ({exc})")
         except httpx.TimeoutException:
-            self.errors.handle_network_error(
-                f"Request timed out after {self.timeout}s connecting to {self.display_url}"
-            )
+            message = f"Request timed out after {self.timeout}s connecting to {self.display_url}"
+            if method == "POST":
+                message += ". The action may still run: check with `hassette app` before sending it again"
+            self.errors.handle_network_error(message)
         except httpx.RequestError as exc:
             self.errors.handle_network_error(f"Network error: {exc}")
         return response

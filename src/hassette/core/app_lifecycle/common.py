@@ -1,20 +1,13 @@
 """Shared vocabulary for ``AppLifecycleService`` and its mixin modules."""
 
-import typing
 from collections.abc import Iterable
-from dataclasses import dataclass
-from enum import StrEnum
+from dataclasses import replace
 from logging import Logger
-from pathlib import Path
 
 from hassette_wire import ResourceStatus
 
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
 from hassette.utils.exception_utils import exception_message, failure_type_name
-
-if typing.TYPE_CHECKING:
-    from hassette.config.classes import AppManifest
-
 
 # Short aliases for ResourceStatus members.
 FAILED = ResourceStatus.FAILED
@@ -43,46 +36,25 @@ NO_OUTCOME_REASON = "no outcome was recorded"
 NOT_IN_CONFIG_REASON = "the instance is no longer in the app's config"
 """A target's failure reason when its instance was removed from the app's config."""
 
+NEWER_CODE_NOTE = "newer app code is on disk but not loaded; restart Hassette to load it"
+"""Added to a start's or reload's success when a loaded app file has changed on disk since it was imported."""
+
 STOPPED_BEFORE_INIT_REASON = "stopped before it was initialized"
 """An instance process exit reached between its registration and its initialization."""
 
 CLASS_LOAD_FAILED_PREFIX = "the app class failed to load: "
 """Leads a target's failure reason when its app class could not be loaded."""
 
-BAD_CONFIGURATION_PREFIX = "bad configuration: "
-"""Leads a target's failure reason when its app's configuration is invalid."""
-
 STOP_FAILED_PREFIX = "the stop before it failed: "
 """Leads the stop half's failure in the reason of a reload that recreated the instance anyway."""
 
 
-class AppAdmissionMode(StrEnum):
-    WAIT_FOR_RELEASE = "wait_for_release"
-    REJECT_IF_UNRELEASED = "reject_if_unreleased"
-
-
-@dataclass
-class PendingReconciliation:
-    """A deferred app-config reconciliation, queued while bootstrap release hasn't opened yet.
-
-    Presence of an instance (vs. ``None``) on ``AppLifecycleService._pending_reconciliation``
-    is the "is one queued?" signal — see ``_record_pre_release_reconciliation`` and
-    ``_take_pre_release_reconciliation``, which are the only code that constructs, merges, or
-    clears this record.
-    """
-
-    original_apps_config: dict[str, "AppManifest"]
-    current_apps_config: dict[str, "AppManifest"]
-    changed_paths: frozenset[Path]
-
-
 class ActionOutcomes:
-    """One lifecycle request's outcome for each instance it targets, one slot per targeted name.
+    """What one pass did to each instance of an app, one slot per targeted name.
 
-    Each public start, stop and reload creates one once it holds the app-key lock and knows its targets, and
-    passes it explicitly down the paths that settle each instance. A slot fills when its outcome is decided, so
-    an outcome decided before a sibling or a later step raises is kept. ``finish`` gives every target still
-    undecided an outcome, so each target ends with exactly one.
+    A pass creates one for each app and passes it explicitly down the paths that settle each instance. A slot fills
+    when its outcome is decided, so an outcome decided before a sibling or a later step raises is kept. ``finish``
+    gives every target still undecided an outcome, so each target ends with exactly one.
 
     A reload decides each instance twice, in its stop half and then its create half, which it opens with
     ``begin_create_half``. ``_write`` keeps the rules for combining the two (spec 140 D6).
@@ -95,10 +67,6 @@ class ActionOutcomes:
         self._decided: set[str] = set()
         """Names with an outcome from the current half. A reload's create half clears its names from it;
         their slots keep the stop half's outcome until the create half writes over it."""
-
-    def add_targets(self, targets: Iterable[str]) -> None:
-        """Target more instances after the existing ones, such as ones a config change added while the action ran."""
-        self._targets = list(dict.fromkeys([*self._targets, *targets]))
 
     @property
     def names(self) -> list[str]:
@@ -127,17 +95,23 @@ class ActionOutcomes:
             if name not in self._decided:
                 self.failed(name, reason)
 
-    def snapshot(self) -> tuple[InstanceOutcome, ...]:
-        """The outcomes recorded so far, in display order, leaving targets with none out."""
-        return tuple(self._slots[name] for name in self.names if name in self._slots)
+    def note_success(self, name: str, note: str) -> None:
+        """Add ``note`` to the reason of ``name``'s outcome, if it succeeded."""
+        outcome = self._slots.get(name)
+        if outcome is not None and outcome.result is OutcomeResult.SUCCEEDED:
+            reason = f"{outcome.reason}; {note}" if outcome.reason else note
+            self._slots[name] = replace(outcome, reason=reason)
 
-    def finish(self, reason: str = NO_OUTCOME_REASON) -> tuple[InstanceOutcome, ...]:
-        """Fail every target still undecided with ``reason``, then return every outcome in display order.
+    def snapshot(self, names: Iterable[str] | None = None) -> tuple[InstanceOutcome, ...]:
+        """The outcomes recorded so far (of ``names``, if given), in display order, leaving targets with none out."""
+        wanted = set(self._targets if names is None else names)
+        return tuple(self._slots[name] for name in self._targets if name in wanted and name in self._slots)
 
-        An action whose body raised passes the exception's message as ``reason`` (spec 140 D5).
-        """
-        self.fail_undecided(reason)
-        return self.snapshot()
+    def finish(self, names: Iterable[str]) -> tuple[InstanceOutcome, ...]:
+        """Fail every one of ``names`` still undecided, then return their outcomes in display order."""
+        names = set(names)
+        self.fail_undecided(NO_OUTCOME_REASON, [name for name in self._targets if name in names])
+        return self.snapshot(names)
 
     def _write(self, name: str, result: OutcomeResult, reason: str | None, *, needs_restart: bool) -> None:
         """Record ``name``'s outcome. A later write replaces an earlier one, unless the earlier one newly flagged it.
@@ -169,8 +143,8 @@ class ActionOutcomes:
 def log_refusals(logger: Logger, app_key: str, outcomes: Iterable[InstanceOutcome]) -> None:
     """Log one ERROR per refused instance, for a start or reload that has no response to carry the refusal.
 
-    HTTP actions report refusals in their response and never log them; every caller without one
-    (bootstrap, config and file reconciliation) logs them here, so a refused instance is logged once.
+    HTTP actions report refusals in their response and never log them. A pass logs the ones no request asked
+    for here.
     """
     for outcome in outcomes:
         if outcome.result is OutcomeResult.REFUSED:

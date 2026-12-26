@@ -56,16 +56,17 @@ interface ActionButtonSpec {
 // The status changes themselves arrive over the WebSocket.
 async function performAction(appKey: string, name: ActionName, instance?: string) {
   const { request, instanceRequest, verb, outcome } = ACTIONS[name];
+  let response: ActionResponse;
   try {
     if (instance) {
-      const response = await instanceRequest(appKey, instance);
+      response = await instanceRequest(appKey, instance);
       if (response.instance_name !== instance) {
         console.warn(
           `Requested instance '${instance}' of '${appKey}' but server confirmed instance '${response.instance_name}'`,
         );
       }
     } else {
-      await request(appKey);
+      response = await request(appKey);
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -76,10 +77,13 @@ async function performAction(appKey: string, name: ActionName, instance?: string
     }
     throw err;
   }
-  if (instance) {
-    toast.success(`Instance '${instance}' of '${appKey}' ${outcome}`);
+  const subject = instance ? `Instance '${instance}' of '${appKey}'` : `App '${appKey}'`;
+  // A success can carry a note, such as newer code on disk that this action didn't load.
+  const notes = [...new Set(response.outcomes.flatMap(({ reason }) => (reason ? [reason] : [])))];
+  if (notes.length > 0) {
+    toast.success(`${subject} ${outcome}`, { description: notes.join("; ") });
   } else {
-    toast.success(`App '${appKey}' ${outcome}`);
+    toast.success(`${subject} ${outcome}`);
   }
 }
 

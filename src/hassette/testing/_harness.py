@@ -469,7 +469,7 @@ class HassetteHarness:
             RuntimeError: If the harness was already started (running or stopped), or the root shut down while
                 starting.
             FatalError: If a startup wave failed (the root has torn down).
-            TimeoutError: If ``StateProxy``'s initial state capability didn't arrive in time.
+            TimeoutError: If ``StateProxy``'s initial state capability or the first app pass didn't finish in time.
         """
         if self._started:
             state = "running" if self._exit_stack is not None else "stopped or failed to start"
@@ -491,6 +491,8 @@ class HassetteHarness:
                 raise RuntimeError("HassetteHarness: the root was shut down while it was starting")
             if not await root.state_proxy.wait_initial_state_capability(timeout=Timeouts.WAIT_FOR_READY):
                 raise TimeoutError("Timed out waiting for StateProxy initial state capability")
+            # The first pass sends an event and may start apps, so a test must not begin in the middle of it.
+            await asyncio.wait_for(root.app_handler.lifecycle.wait_bootstrapped(), timeout=Timeouts.WAIT_FOR_READY)
             self._original_app_manifests = {
                 key: manifest.model_copy(deep=True) for key, manifest in root.app_handler.registry.manifests.items()
             }

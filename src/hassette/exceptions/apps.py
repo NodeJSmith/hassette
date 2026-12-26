@@ -47,8 +47,18 @@ class AppRemovedError(HassetteError):
         self.outcomes = outcomes
 
 
-class AppPrecheckFailedError(HassetteError):
-    """Raised at startup when at least one app failed to load; the earlier log lines name each app and its error."""
+class AppActionFromHookError(HassetteError):
+    """Raised when an app's lifecycle hook asks Hassette to start, stop or reload an app.
+
+    Hassette runs one round of starts and stops at a time, and each round waits for the hooks it runs. A hook that
+    waits for another round would wait for itself, so the call is rejected at once. It covers ``on_initialize``,
+    ``on_shutdown``, and any task the hook started, until the hook returns. Make the call from an event
+    handler or a scheduled job instead.
+    """
+
+
+class AppActionsClosedError(HassetteError):
+    """Raised when an app start, stop or reload can't run because Hassette is shutting down."""
 
 
 class ResourceFailedError(HassetteError):

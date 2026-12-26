@@ -11,8 +11,8 @@ from pydantic.fields import FieldInfo
 
 from hassette.app.app_config import AppConfig
 from hassette.app.loader import cached_load_error, load_app_class_from_manifest
-from hassette.core.app_lifecycle.common import ALREADY_RUNNING_REASON, CLASS_LOAD_FAILED_PREFIX, failure_reason
-from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
+from hassette.core.app_lifecycle.common import CLASS_LOAD_FAILED_PREFIX, failure_reason
+from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, normalize_app_config
 from hassette.utils.exception_utils import get_short_traceback
 
 SUGGESTION_CUTOFF = 0.5
@@ -21,6 +21,8 @@ SUGGESTION_CUTOFF = 0.5
 Looser than difflib's 0.6 default: a wrong guess costs a glance, a missing one leaves the user hunting."""
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from hassette import Hassette
     from hassette.app import App
     from hassette.config.classes import AppManifest
@@ -40,75 +42,30 @@ class AppFactory:
         self.logger = getLogger(f"{__name__}.AppFactory")
 
     def create_instances(
-        self,
-        app_key: str,
-        manifest: "AppManifest",
-        force_reload: bool = False,
-        *,
-        outcomes: "ActionOutcomes",
+        self, app_key: str, manifest: "AppManifest", names: "Collection[str]", *, outcomes: "ActionOutcomes"
     ) -> "dict[str, App[AppConfig] | Exception]":
-        """Create the app instances for a manifest that aren't live or flagged; writes nothing to the registry.
+        """Create the named instances of an app; writes nothing to the registry.
 
-        Returns a result for each name it created or tried to: its new ``App``, or the exception that stopped
-        it. The one exception is a class that fails to load: that fails every name left to create in
-        ``outcomes``, but is returned under one representative name only, the first name left to create. The
-        caller writes each result's status (NOT_STARTED with the ``App``, FAILED with the exception) and
-        initializes only the new instances.
-
-        Names that already have a live registry entry are skipped and recorded as succeeded ("already
-        running"). Names flagged as needing a hassette restart are skipped too, and recorded as refused; this
-        logs nothing for them, so a caller with no response to carry the refusal logs it (``log_refusals``).
-        When no configured name is left to create, the class isn't loaded.
+        The caller picks names that are configured and neither running nor flagged as needing a Hassette restart.
 
         Args:
-            app_key: The app key from configuration
-            manifest: The app manifest with config
-            force_reload: Whether to re-import the app's module if its file changed. Ignored while any
-                instance of this app_key is live (see ``load_class``); reload_app() stops them first.
-            outcomes: The request's outcomes; must target every configured name.
+            app_key: The app key from configuration.
+            manifest: The app manifest with config.
+            names: The instances to create.
+            outcomes: The app's outcomes; each failure is recorded there.
+
+        Returns:
+            Each name's new ``App``, or the exception that stopped it. A class that fails to load fails every name
+            with the same exception. The caller writes each result's status and initializes the new instances.
         """
-        # A flagged name's old instance may still be running work, so no replacement is created over it
-        # until hassette restarts. Its siblings are unaffected. When nothing is left to create (every name
-        # live or flagged), the class isn't loaded either, so a refused app is never re-imported and records
-        # no class-load failure. Deliberately scoped to the *current* config: creation and failure-target
-        # selection only ever act on configured names.
-        to_create: list[str] = []
-        for name in configured_instance_names(manifest.app_config):
-            if self.registry.get(app_key, name) is not None:
-                self.logger.debug("Instance %s of app %s is already running — skipping", name, app_key)
-                outcomes.succeeded(name, ALREADY_RUNNING_REASON)
-                continue
-            if (refusal := self.registry.refusal_reason(app_key, name)) is not None:
-                outcomes.refused(name, refusal)
-                continue
-            to_create.append(name)
-        if not to_create:
-            return {}
-
-        app_class = self.load_class(app_key, manifest, force_reload)
+        app_class = self.load_class(app_key, manifest)
         if app_class is None:
-            # Class loading failed — this affects every configured instance (one shared class
-            # serves all instances of this app_key), but only one representative failure is returned.
-            # It goes to the first configured name that is neither running nor flagged: if the first
-            # name is preserved from a prior successful start, failing it would both overwrite its live
-            # entry and leave a genuinely-failed, unstarted sibling unreported (looking like an ordinary
-            # stopped instance instead of FAILED). The request's outcomes fail every name left to create,
-            # naming the shared cause.
             load_error = self.get_load_error(manifest)
-            for name in to_create:
+            for name in names:
                 outcomes.failed(name, f"{CLASS_LOAD_FAILED_PREFIX}{failure_reason(load_error)}")
-            return {to_create[0]: load_error}
-
-        # Create only the names in to_create: live and flagged ones were skipped above.
-        # Without the live-instance skip, a second start_app() call silently overwrites running instances
-        # (a NOT_STARTED registration replaces any prior entry under that name), orphaning the
-        # originals' listeners, scheduler jobs, and tasks. Callers that want a fresh instance
-        # should use reload_app(), which stops before recreating. A no-op on the reload_app()
-        # path: _stop_app_unlocked() already removed all entries before create_instances() runs.
-        # Mirrors the per-instance guard in start_instance() (#1688).
+            return dict.fromkeys(names, load_error)
         return {
-            name: self.create_single_instance(app_key, manifest, name, app_class, outcomes=outcomes)
-            for name in to_create
+            name: self.create_single_instance(app_key, manifest, name, app_class, outcomes=outcomes) for name in names
         }
 
     def create_single_instance(
@@ -171,50 +128,17 @@ class AppFactory:
             outcomes.failed(instance_name, failure_reason(exc))
             return exc
 
-    def load_class(
-        self,
-        app_key: str,
-        manifest: "AppManifest",
-        force_reload: bool,
-    ) -> "type[App[AppConfig]] | None":
-        """Return the class for a new instance of ``app_key``, or None if it can't be loaded.
-
-        While any instance of ``app_key`` is live (configured or an orphan) and was built from the manifest's
-        file and class, a new instance gets that instance's class, forced or not, so one app key never runs
-        classes from two imports of its module. A forced reload of a sibling app key from the same file can
-        re-import the module, and a lone instance created afterwards would otherwise pick up the new class. A
-        live instance built from another file or class name (a stop that failed during a manifest change)
-        doesn't count, and the class comes from the loader. reload_app() stops every instance before
-        recreating them, so it reaches the loader.
-        """
-        # Every live instance of a key was built from one class, so the first one speaks for all of them;
-        # failed entries hold no App and aren't listed.
-        live = next(iter(self.registry.get_live_apps(app_key).values()), None)
-        if live is not None and built_from(live, manifest):
-            if force_reload:
-                self.logger.info(
-                    "Reload of '%s' reuses the class its running instance(s) use, so the app file is not "
-                    "re-imported; reload the whole app to pick up edits",
-                    app_key,
-                )
-            return type(live)
-
+    def load_class(self, app_key: str, manifest: "AppManifest") -> "type[App[AppConfig]] | None":
+        """Return the app's class from the current code generation, or None if it can't be loaded."""
         # The loader would re-raise this cached failure; checking here keeps it from being logged at ERROR again.
-        if not force_reload and cached_load_error(manifest.full_path, manifest.class_name) is not None:
-            self.logger.debug(
-                "Cannot create app instances for '%s' because class failed to load previously",
-                app_key,
-            )
+        if cached_load_error(manifest.full_path, manifest.class_name) is not None:
+            self.logger.debug("Not creating '%s': its class already failed to load from this code", app_key)
             return None
 
         try:
-            return load_app_class_from_manifest(manifest, config=self.hassette.config, force_reload=force_reload)
+            return load_app_class_from_manifest(manifest, config=self.hassette.config)
         except Exception:
-            self.logger.error(
-                "Failed to load app class for '%s':\n%s",
-                app_key,
-                get_short_traceback(),
-            )
+            self.logger.error("Failed to load app class for '%s':\n%s", app_key, get_short_traceback())
             return None
 
     def get_load_error(self, manifest: "AppManifest") -> Exception:
@@ -222,12 +146,6 @@ class AppFactory:
         if (error := cached_load_error(manifest.full_path, manifest.class_name)) is not None:
             return error
         return RuntimeError(f"Unknown error loading class for {manifest.class_name}")
-
-
-def built_from(app: "App[AppConfig]", manifest: "AppManifest") -> bool:
-    """Whether ``app`` was created from the same file and class name ``manifest`` names."""
-    built = app.app_manifest
-    return built is not None and built.full_path == manifest.full_path and built.class_name == manifest.class_name
 
 
 def warn_unrecognized_config_keys(

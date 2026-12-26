@@ -6,7 +6,6 @@ fixtures without test pollution.
 
 from typing import TYPE_CHECKING
 
-from hassette.core.app_lifecycle.common import AppAdmissionMode
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
@@ -81,7 +80,7 @@ async def reset_app_handler(app_handler: "AppHandler", original_manifests: dict[
 
     app_handler.registry.clear_all()
     app_handler.registry.set_manifests({k: v.model_copy(deep=True) for k, v in original_manifests.items()})
-    await app_handler.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
+    await app_handler.bootstrap_apps()
 
 
 def reset_error_handlers(bus: "Bus", scheduler: "Scheduler") -> None:
