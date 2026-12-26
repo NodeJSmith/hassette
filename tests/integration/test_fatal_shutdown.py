@@ -24,28 +24,28 @@ class TestRunForeverFatalOnCrash:
 
     async def test_run_forever_raises_fatal_error_when_reason_set(self, hassette_instance: Hassette):
         """When _fatal_shutdown_reason is set before shutdown completes, run_forever() raises FatalError."""
-        stub_run_forever_collaborators(hassette_instance)
-        hassette_instance.session_manager.cleanup_stale_once_listeners = AsyncMock()
+        stubs = stub_run_forever_collaborators(hassette_instance)
 
         # Set fatal reason then trigger shutdown — simulates what escalate_service_failure does
         def trigger_fatal_shutdown(*_args, **_kwargs):
             hassette_instance.record_fatal_reason("BusService crashed: RuntimeError")
             hassette_instance.shutdown_event.set()
 
-        hassette_instance.session_manager.cleanup_stale_once_listeners.side_effect = trigger_fatal_shutdown
+        # Startup still completes: the stubbed waves ignore the shutdown request.
+        stubs.cleanup_stale_once_listeners.side_effect = trigger_fatal_shutdown
 
         await run_forever_expecting_fatal(hassette_instance)
 
     async def test_run_forever_returns_normally_on_clean_shutdown(self, hassette_instance: Hassette):
         """When no fatal reason is set, run_forever() returns normally (exit 0 path)."""
-        stub_run_forever_collaborators(hassette_instance)
-        hassette_instance.session_manager.cleanup_stale_once_listeners = AsyncMock()
+        stubs = stub_run_forever_collaborators(hassette_instance)
 
         def trigger_clean_shutdown(*_args, **_kwargs):
             # No fatal reason — clean operator shutdown
             hassette_instance.shutdown_event.set()
 
-        hassette_instance.session_manager.cleanup_stale_once_listeners.side_effect = trigger_clean_shutdown
+        # Startup still completes: the stubbed waves ignore the shutdown request.
+        stubs.cleanup_stale_once_listeners.side_effect = trigger_clean_shutdown
 
         with patch("hassette.core.core.start"):
             # Must return normally, not raise
@@ -84,8 +84,7 @@ class TestSessionTelemetryOrdering:
         """
         finalize_calls: list[str] = []
 
-        stub_run_forever_collaborators(hassette_instance, stub_shutdown=False)
-        hassette_instance.session_manager.cleanup_stale_once_listeners = AsyncMock()
+        stubs = stub_run_forever_collaborators(hassette_instance, stub_shutdown=False)
         hassette_instance.session_manager.finalize_session = AsyncMock(
             side_effect=lambda **_kw: finalize_calls.append("finalized")
         )
@@ -101,7 +100,8 @@ class TestSessionTelemetryOrdering:
             hassette_instance.record_fatal_reason("BusService crashed")
             hassette_instance.shutdown_event.set()
 
-        hassette_instance.session_manager.cleanup_stale_once_listeners.side_effect = trigger_fatal_shutdown
+        # Startup still completes: the stubbed waves ignore the shutdown request.
+        stubs.cleanup_stale_once_listeners.side_effect = trigger_fatal_shutdown
 
         await run_forever_expecting_fatal(hassette_instance)
 

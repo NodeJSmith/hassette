@@ -275,8 +275,8 @@ async def test_run_forever_starts_and_shuts_down(hassette_instance: Hassette) ->
 async def test_once_listener_cleanup_runs_before_anything_can_register(hassette_instance: Hassette) -> None:
     """Stale once listeners are deleted right after the session exists, before the bus and apps start.
 
-    A re-registered once listener keeps its old row and old executions until it fires, so a later cleanup
-    can't tell it from a stale one and would delete a live listener's row.
+    A once listener that fired in an earlier session keeps its row and executions when it registers again.
+    Until it fires again, a later cleanup can't tell it from a stale one and would delete a live listener's row.
     """
     order: list[str] = []
     stubs = stub_run_forever_collaborators(hassette_instance)
@@ -290,9 +290,9 @@ async def test_once_listener_cleanup_runs_before_anything_can_register(hassette_
 
     def cleanup() -> None:
         order.append("cleanup")
-        hassette_instance.shutdown_event.set()
+        hassette_instance.shutdown_event.set()  # ends run_forever(); the stubbed waves still run first
 
-    hassette_instance.session_manager.cleanup_stale_once_listeners = AsyncMock(side_effect=cleanup)
+    stubs.cleanup_stale_once_listeners.side_effect = cleanup
 
     with patch("hassette.core.core.start"):
         await hassette_instance.run_forever()
