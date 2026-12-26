@@ -47,7 +47,9 @@ class ResolveCallback(Protocol):
         context_id: str | None = None,
         error_code: str | None = None,
         error_message: str | None = None,
-    ) -> None: ...
+    ) -> None:
+        """Resolve the record with ``outcome`` and whatever the reply said about it."""
+        ...
 
 
 @dataclass(slots=True)

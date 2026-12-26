@@ -34,6 +34,7 @@ class HASource:
     _cleanup_dir: Path | None = field(default=None, repr=False)
 
     def cleanup(self) -> None:
+        """Delete the temporary clone, if this source made one."""
         if self._cleanup_dir is not None:
             shutil.rmtree(self._cleanup_dir, ignore_errors=True)
 

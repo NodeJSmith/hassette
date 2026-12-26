@@ -49,6 +49,7 @@ class CoverageReport:
 
     @property
     def ok(self) -> bool:
+        """Whether there are no gaps and no stale allowlist entries."""
         return not self.gaps and not self.stale
 
 

@@ -71,9 +71,11 @@ class SpaPathConvertor(Convertor[str]):
     regex = rf"(?!{re.escape(API_PREFIX.removeprefix('/'))}(?:/|$)).*"
 
     def convert(self, value: str) -> str:
+        """Return the matched path unchanged."""
         return value
 
     def to_string(self, value: str) -> str:
+        """Return the path unchanged, for URL building."""
         return value
 
 

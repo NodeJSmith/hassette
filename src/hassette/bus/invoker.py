@@ -52,7 +52,9 @@ class DropReporter(typing.Protocol):
         *,
         filter_index: int | None = None,
         is_synthetic: bool = False,
-    ) -> None: ...
+    ) -> None:
+        """Record that ``event`` was dropped for ``reason``."""
+        ...
 
 
 @dataclass(slots=True)

@@ -136,6 +136,7 @@ class FailedAuthTracker:
         self._clock = clock
 
     def record(self, source: str) -> None:
+        """Count one failed auth attempt from ``source``, warning if it brings the burst to the threshold."""
         now = self._clock()
         window_start = now - FAILED_AUTH_WINDOW_SECONDS
 

@@ -27,7 +27,9 @@ class PredicateFailureRecorder(Protocol):
 
     def __call__(
         self, listener: Listener, topic: str, event: AnyEvent, exc: Exception, start_ts: float, *, is_synthetic: bool
-    ) -> None: ...
+    ) -> None:
+        """Record ``exc``, raised by a predicate that started evaluating ``event`` at ``start_ts``."""
+        ...
 
 
 class DurationHoldManager:

@@ -49,6 +49,7 @@ class ServiceForTemplate:
 
     @property
     def has_response(self) -> bool:
+        """Whether the service can return response data."""
         return self.supports_response in ("OPTIONAL", "ONLY")
 
 
