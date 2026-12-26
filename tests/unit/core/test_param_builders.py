@@ -98,7 +98,7 @@ def test_listener_insert_params_round_trip(_migrated_db_template: Path):  # noqa
     assert params["topic"] == registration.topic
 
 
-def test_blocking_event_insert_params_round_trip(_migrated_db_template: Path):  # noqa: PT019
+def test_blocking_event_insert_params_round_trip(_migrated_db_template: Path) -> None:  # noqa: PT019
     """blocking_event_insert_params() keys must match blocking_events columns, minus id."""
     event = BlockingEvent(
         session_id=1,
@@ -120,7 +120,7 @@ def test_blocking_event_insert_params_round_trip(_migrated_db_template: Path):  
     assert params == {**event.model_dump(include=set(params)), "frames": encode_frames(event.frames)}
 
 
-def test_api_write_insert_params_round_trip(_migrated_db_template: Path):  # noqa: PT019
+def test_api_write_insert_params_round_trip(_migrated_db_template: Path) -> None:  # noqa: PT019
     """api_write_insert_params() keys must match api_writes columns, minus id and the outcome columns."""
     row = ApiWriteRow(
         write_id="write-1",
@@ -142,7 +142,7 @@ def test_api_write_insert_params_round_trip(_migrated_db_template: Path):  # noq
     assert api_write_insert_params(replace(row, target=None))["target"] is None
 
 
-def test_lifecycle_event_insert_params_round_trip(_migrated_db_template: Path):  # noqa: PT019
+def test_lifecycle_event_insert_params_round_trip(_migrated_db_template: Path) -> None:  # noqa: PT019
     """lifecycle_event_insert_params() keys must match lifecycle_events columns, minus id."""
     change = LifecycleChange(
         kind="app",
