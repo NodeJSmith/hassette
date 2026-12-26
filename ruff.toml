@@ -152,8 +152,7 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 "tools/*.py" = ["S603", "S607"]
 "scripts/*.py" = ["S105", "S310", "S603", "S607"]
 "codegen/**/*.py" = ["S108", "S603", "S607", "S701"]
-"codegen/tests/**/*.py" = ["D102"]
-# App lifecycle hooks and handlers: the class docstring says what the app does.
+# D102: example apps, whose undocumented methods are standard lifecycle hooks such as `on_initialize`.
 "examples/*.py" = ["D102"]
 "docker/addon/seed/apps/*.py" = ["D102"]
 "src/hassette/core/database_service.py" = ["S608"]
@@ -170,7 +169,8 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 "src/hassette/core/websocket_reconnect.py" = ["S311"]
 "src/hassette/scheduler/classes.py" = ["S311"]
 # D102: hassette-codegen generates most of these files, and the methods it leaves undocumented are mechanical
-# (`supports_*`, `attributes`). Document the methods in the hand-written ones, which this doesn't check.
+# (`supports_*`, `attributes`). Files not listed in `.generated-manifest` are hand-written: document their methods,
+# since this exemption hides them from the check too.
 "src/hassette/models/states/*.py" = ["S105", "D102"]
 "src/hassette/models/entities/*.py" = ["D102"]
 

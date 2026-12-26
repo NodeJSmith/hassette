@@ -42,7 +42,7 @@ def format_via_ruff(content: str) -> str:
             tmp_path = tmp.name
 
         _run_ruff_quiet(["ruff", "format", tmp_path], "format")
-        # The temp path matches none of ruff.toml's per-file-ignores, so the ones generated models need go here.
+        # ruff.toml's per-file-ignores for the generated models don't match the temp path, so repeat them here.
         _run_ruff_quiet(["ruff", "check", "--fix", "--ignore", "S105,D102", tmp_path], "fix")
 
         return Path(tmp_path).read_text(encoding="utf-8")
