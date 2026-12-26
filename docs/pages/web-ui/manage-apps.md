@@ -64,7 +64,7 @@ Action buttons appear in the **ACTIONS** column and in the App Detail header. Wh
 
 | Button | Available when | What it does |
 |--------|---------------|-------------|
-| **Start** | `STOPPED`, `FAILED`, or `DISABLED` | Initializes the app and begins processing events. |
+| **Start** | `STOPPED`, `FAILED`, or `DISABLED` | Initializes the app and begins processing events. Doesn't pick up code edits; see [What Reload Re-imports](#what-reload-re-imports). |
 | **Stop** | `RUNNING` or `DEGRADED` | Shuts the app down gracefully and cancels its scheduled jobs. The app stops receiving events until started again. |
 | **Reload** | `RUNNING` or `DEGRADED` | Stops the app and starts it again without restarting the Hassette process. Re-imports the app's own module file first if it changed or its last import failed. See [What Reload Re-imports](#what-reload-re-imports). |
 
@@ -85,6 +85,8 @@ What a reload picks up depends on what triggered it:
 - **The Reload button, `hassette app reload`, the Home Assistant reload button, or saving the app's own file** (with automatic reloads on): Hassette re-imports the app's own module file. Every module that file imports, such as a sibling module in a package-style app or a shared helper, keeps its previously imported code.
 
     Hassette re-imports the file only when its contents changed since the last successful import, or when that import failed. Reloading an unchanged file restarts the app on the code already loaded, so the file's top-level code doesn't run again. Two apps defined in one file share one import, so reloading both after an edit runs the file once.
+
+    **Start** never re-imports a file Hassette has already tried to load, so it doesn't pick up a fix. `hassette app reload <key>` re-imports the fixed file and starts a `FAILED` or `STOPPED` app. It works even though the UI shows no **Reload** button for those states. With automatic reloads on, saving the file does the same, unless the app has `autostart = false`.
 
     Reloading a single instance (the instance's Reload button, or `hassette app reload --instance`) while sibling instances run restarts it on the siblings' code. Every instance of an app runs the same code. Reload the whole app to pick up an edit.
 
