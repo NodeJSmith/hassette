@@ -268,10 +268,9 @@ class TestRunForeverEdgeCases:
         hassette = built_hassette
         stubs = stub_run_forever_collaborators(hassette)
         hassette.shutdown_event.wait = AsyncMock(side_effect=RuntimeError("event loop primitive broke"))
-        error_mock = Mock()
-        hassette.logger.error = error_mock
 
-        with patch("hassette.core.core.start"):
+        # The logger is process-wide, so the patch must be undone for the tests that run after this one.
+        with patch("hassette.core.core.start"), patch.object(hassette.logger, "error") as error_mock:
             await hassette.run_forever()  # must not raise
 
         error_mock.assert_called()
