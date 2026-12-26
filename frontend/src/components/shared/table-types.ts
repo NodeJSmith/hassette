@@ -1,3 +1,4 @@
+import type { CellData, RowData, TableFeatures } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
 /**
@@ -24,8 +25,13 @@ export type ColumnFilters = Record<string, ColumnFilter>;
 // `ariaLabel` for log-table-view, `headerClassName` for execution-table) —
 // TanStack's ColumnMeta is a single interface per program, so these merge.
 declare module "@tanstack/react-table" {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match TanStack's ColumnMeta<TData, TValue> signature exactly for declaration merging
-  interface ColumnMeta<TData, TValue> {
+  /* eslint-disable @typescript-eslint/no-unused-vars -- must match TanStack's ColumnMeta<TFeatures, TData, TValue> signature exactly for declaration merging */
+  interface ColumnMeta<
+    in out TFeatures extends TableFeatures,
+    in out TData extends RowData,
+    TValue extends CellData = CellData,
+  > {
+    /* eslint-enable @typescript-eslint/no-unused-vars */
     cellClassName?: string;
     cellProps?: (entry: TData) => Record<string, unknown>;
   }

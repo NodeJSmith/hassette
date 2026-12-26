@@ -1,11 +1,14 @@
 import {
   type Cell,
+  type CellData,
   type ColumnDef,
   flexRender,
-  getCoreRowModel,
   type Row,
+  type RowData,
   type Table as TanStackTable,
-  useReactTable,
+  type TableFeatures,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { useState } from "react";
 import { useLocation } from "wouter";
@@ -29,8 +32,13 @@ import { StatusShape } from "./status-shape";
 // cellClassName/cellProps are declared once, shared with log-table-view.tsx,
 // in table-types.ts. This file only adds the field unique to execution tables.
 declare module "@tanstack/react-table" {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match TanStack's ColumnMeta<TData, TValue> signature exactly for declaration merging
-  interface ColumnMeta<TData, TValue> {
+  /* eslint-disable @typescript-eslint/no-unused-vars -- must match TanStack's ColumnMeta<TFeatures, TData, TValue> signature exactly for declaration merging */
+  interface ColumnMeta<
+    in out TFeatures extends TableFeatures,
+    in out TData extends RowData,
+    TValue extends CellData = CellData,
+  > {
+    /* eslint-enable @typescript-eslint/no-unused-vars */
     headerClassName?: string;
   }
 }
@@ -77,10 +85,13 @@ export interface ExecutionRecord {
   thread_leaked: boolean;
 }
 
+// Rows render as given, so no optional table features are registered.
+const features = tableFeatures({});
+
 // Static — no sorting/filtering/visibility, so no closures over component
 // state are needed (unlike log-table-view.tsx's columns, which are rebuilt
 // per render to close over sort/filter/mobile state).
-const columns: ColumnDef<ExecutionRecord, unknown>[] = [
+const columns: ColumnDef<typeof features, ExecutionRecord, unknown>[] = [
   {
     id: "status",
     header: "Status",
@@ -189,7 +200,7 @@ function ExecutionEmptyState({ kind }: { kind: ExecutionKind }) {
   return <EmptyState title="no executions recorded." />;
 }
 
-function ExecutionTableHead({ table }: { table: TanStackTable<ExecutionRecord> }) {
+function ExecutionTableHead({ table }: { table: TanStackTable<typeof features, ExecutionRecord> }) {
   return (
     <TableHeader className="[&_tr]:bg-muted">
       {table.getHeaderGroups().map((headerGroup) => (
@@ -211,7 +222,7 @@ function ExecutionTableHead({ table }: { table: TanStackTable<ExecutionRecord> }
 
 // The "detail" column has no `cell` definition — it needs the row's resolved href, which
 // isn't available at column-definition time — so it is rendered here instead of via flexRender.
-function ExecutionCell({ cell, href }: { cell: Cell<ExecutionRecord, unknown>; href: string | null }) {
+function ExecutionCell({ cell, href }: { cell: Cell<typeof features, ExecutionRecord, unknown>; href: string | null }) {
   const className = cn(CELL_CLASS, cell.column.columnDef.meta?.cellClassName);
 
   if (cell.column.id === "detail") {
@@ -238,7 +249,7 @@ function ExecutionCell({ cell, href }: { cell: Cell<ExecutionRecord, unknown>; h
 }
 
 interface ExecutionRowProps {
-  row: Row<ExecutionRecord>;
+  row: Row<typeof features, ExecutionRecord>;
   kind: ExecutionKind;
   href: string | null;
   // Undefined for inert rows (no href): they have no action, so they are not roving-tabindex stops.
@@ -271,7 +282,7 @@ function ExecutionRow({ row, kind, href, tabIndex, onSelect, onOpenDetail }: Exe
       }
       onKeyDown={href ? onActivateKeyDown(onOpenDetail) : undefined}
     >
-      {row.getVisibleCells().map((cell) => (
+      {row.getAllCells().map((cell) => (
         <ExecutionCell key={cell.id} cell={cell} href={href} />
       ))}
     </TableRow>
@@ -279,7 +290,7 @@ function ExecutionRow({ row, kind, href, tabIndex, onSelect, onOpenDetail }: Exe
 }
 
 interface ExecutionRowsProps extends DetailTarget {
-  table: TanStackTable<ExecutionRecord>;
+  table: TanStackTable<typeof features, ExecutionRecord>;
   kind: ExecutionKind;
 }
 
@@ -346,10 +357,10 @@ export function ExecutionTable({
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? records : records.slice(0, INITIAL_ROWS);
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: visible,
     columns,
-    getCoreRowModel: getCoreRowModel(),
     getRowId: (record, index) => record.execution_id ?? `${kind}-${index}`,
   });
 
