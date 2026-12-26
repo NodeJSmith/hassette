@@ -347,10 +347,11 @@ stages = ["pre-commit", "pre-push"]
 
 [[repos.hooks]]
 id = "check-module-boundaries"
-name = "Enforce import boundaries (test helper isolation) in src"
+name = "Enforce the import layer map and ban import cycles in src"
 language = "system"
 entry = "./tools/check_module_boundaries.py"
-files = '^src/.*\.py$'
+pass_filenames = false
+files = '^(src/.*|tools/(check_module_boundaries|lint_helpers))\.py$'
 stages = ["pre-commit", "pre-push"]
 
 [[repos.hooks]]
