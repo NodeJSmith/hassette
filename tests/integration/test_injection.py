@@ -13,6 +13,7 @@ from hassette.events import AnyEvent, CallServiceEvent, Event, RawStateChangeEve
 from hassette.exceptions import DependencyResolutionError
 from hassette.models import states
 from hassette.utils.type_utils import get_type_and_details, get_typed_signature
+from tests.support.factories import make_hass_event
 
 # Equivalent to `type MyStateEvent = RawStateChangeEvent` (PEP 695, 3.12+).
 MyStateEvent = TypeAliasType("MyStateEvent", RawStateChangeEvent)
@@ -110,6 +111,18 @@ class TestMaybeAnnotations:
 
         assert result is not MISSING_VALUE
         assert result == call_service_event.payload.data.domain
+
+    def test_absent_identity_is_injected_as_missing_value(self) -> None:
+        """MaybeEntityId and MaybeDomain reach the handler as MISSING_VALUE, not its string form."""
+
+        def handler(entity_id: D.MaybeEntityId, domain: D.MaybeDomain) -> None:
+            pass
+
+        injector = ParameterInjector(handler.__name__, get_typed_signature(handler))
+        result = injector.inject_parameters(make_hass_event(event_type="custom_event", data={}))
+
+        assert result["entity_id"] is MISSING_VALUE
+        assert result["domain"] is MISSING_VALUE
 
 
 class TestRequiredAnnotations:
