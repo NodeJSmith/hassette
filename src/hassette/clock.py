@@ -19,6 +19,12 @@ MAX_SLEEP_SECONDS = 30.0
 Bounds how long a sleeper goes without re-reading the wall clock, so a system clock change or a suspend
 delays a wake by at most this long."""
 
+CLOCK_STEP_SECONDS = 1.0
+"""How far the wall clock must move against elapsed time to count as a system clock change.
+
+The scheduler works in whole seconds, and the two readings always differ slightly: they aren't taken at the same
+instant, and NTP speeds the wall clock up or slows it down to correct small errors."""
+
 
 class Clock:
     """Wall-clock time in a fixed timezone, and elapsed time.
@@ -58,18 +64,22 @@ class Clock:
             await asyncio.sleep(remaining)
 
     async def sleep_until(self, deadline: ZonedDateTime | None) -> None:
-        """Sleep until ``deadline`` has passed, or until cancelled when it is ``None``.
+        """Sleep until ``deadline`` has passed, the system clock changes, or, when it is ``None``, until cancelled.
 
         With a deadline, each loop sleep is capped at ``MAX_SLEEP_SECONDS`` and wall time is re-read after it, so a
-        clock change or a suspend can't leave the sleeper waiting on a stale delay. Cancel the awaiting task to wake
-        early.
+        clock change or a suspend can't leave the sleeper waiting on a stale delay. Returns early when the wall clock
+        has moved ``CLOCK_STEP_SECONDS`` or more against elapsed time, so the caller can work out its deadline again.
+        Cancel the awaiting task to wake early.
         """
         if deadline is None:
             await asyncio.get_running_loop().create_future()
             return
+        started_at, started_elapsed = self.now(), self.monotonic()
         while True:
-            until_due = (deadline - self.now()).total("seconds")
-            if until_due <= 0:
+            now = self.now()
+            until_due = (deadline - now).total("seconds")
+            step = (now - started_at) - (self.monotonic() - started_elapsed)
+            if until_due <= 0 or abs(step.total("seconds")) >= CLOCK_STEP_SECONDS:
                 return
             delay = min(until_due, MAX_SLEEP_SECONDS)
             LOGGER.debug("Clock sleeping for %s seconds", delay)

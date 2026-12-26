@@ -166,8 +166,8 @@ class TimeControlMixin:
         """Jump the harness clock to ``instant`` and fire each job, debounce and hold that is due there once.
 
         Waits for what fires as ``advance_time`` does. Unlike ``advance_time``, a repeating job fires once however
-        many periods the jump crosses, as it would after a real stall or clock jump. For debounces, holds and
-        throttle windows the jump counts as elapsed time. A ``ZonedDateTime`` is converted to the clock's timezone,
+        many periods the jump crosses, as it would after a real stall. The jump counts as elapsed time for delays,
+        intervals, debounces, holds and throttle windows. A ``ZonedDateTime`` is converted to the clock's timezone,
         which comes from the harness config's ``timezone``. To start the app at a chosen time, pass
         ``AppTestHarness(start_time=...)`` instead. Works before ``start_app()`` too, as ``advance_time`` does.
 

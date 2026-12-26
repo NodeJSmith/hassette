@@ -20,6 +20,7 @@ if typing.TYPE_CHECKING:
     from collections.abc import Callable
 
     from hassette.events import HassStateDict
+    from hassette.types import TriggerProtocol
 
 LOGGER = getLogger(__name__)
 
@@ -407,6 +408,16 @@ class Every:
         """
         base = f"every:{int(self.interval_seconds)}"
         return base if self._start is None else f"{base}@{self._start.format_iso()}"
+
+
+def counts_elapsed_time(trigger: "TriggerProtocol | None") -> bool:
+    """Whether ``trigger`` names an amount of time to wait, so a system clock change must not move its jobs.
+
+    True for ``After``, and for ``Every`` without ``start=``. Every other trigger names times of day, and its jobs
+    follow the clock: ``start=`` asks for particular clock times, and a custom trigger returns a time without saying
+    what it meant by it.
+    """
+    return isinstance(trigger, After) or (isinstance(trigger, Every) and trigger._start is None)
 
 
 class _CronBacked:

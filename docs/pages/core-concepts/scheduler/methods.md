@@ -32,7 +32,7 @@ Shared parameters apply (see [Parameters every method accepts](#parameters-every
 
 ## Repeat on an interval: `run_every`
 
-The handler runs repeatedly at a fixed interval. The `hours`, `minutes`, and `seconds` parameters are additive. The total must be a whole number of seconds, at least 1. Each next run is calculated from the previous run time, not from wall-clock time. The interval stays drift-resistant under load.
+The handler runs repeatedly at a fixed interval. The `hours`, `minutes`, and `seconds` parameters are additive. The total must be a whole number of seconds, at least 1. Each next run is calculated from the previous run time, not from wall-clock time. The interval stays drift-resistant under load, and [a system clock correction](triggers.md#when-the-system-clock-changes) doesn't change it.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

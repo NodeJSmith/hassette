@@ -24,6 +24,15 @@ All six built-in trigger types and [`TriggerProtocol`][hassette.types.types.Trig
 !!! warning "Wall-clock times use the configured timezone"
     `Once(at="07:00")` and `Daily(at="07:00")` interpret the time in the configured timezone. The [`timezone`](../configuration/index.md#timezone) field in `hassette.toml` controls which timezone the scheduler uses; when unset, the process timezone applies. Docker containers commonly default to UTC while Home Assistant uses a local zone, so the job fires at 07:00 UTC with no warning. `timezone = "America/Chicago"` in `hassette.toml` (or `HASSETTE__TIMEZONE`) resolves this. The `TZ` environment variable works as a fallback.
 
+### When the system clock changes
+
+A computer's clock is sometimes corrected while Hassette runs. A Raspberry Pi without a clock battery, for example, can start with the wrong time and jump once it reaches a time server.
+
+- **Delays and intervals are unaffected.** `After`, and `Every` without `start=`, count elapsed time. A 5-minute delay still takes 5 minutes, and the job's `next_run` moves to the new clock time. `run_in`, `run_every`, `run_minutely`, and `run_hourly` all use these.
+- **Everything else follows the clock.** `Once`, `Daily`, `Cron`, `EntityTime`, `Every` with `start=`, and custom triggers name clock times. When the clock jumps past a job's time, the job runs once, within about 30 seconds. When the clock goes back, the job waits for the clock to reach its next run again, so a `Cron` job that runs every minute pauses for an hour after a one-hour correction. Daylight saving changes aren't corrections and don't cause this.
+
+Elapsed time may not include time the machine spends asleep. After a laptop wakes, a pending delay can take the rest of its time before it fires.
+
 Each convenience method on the scheduler maps to one trigger:
 
 | Method | Creates |

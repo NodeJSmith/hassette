@@ -7,8 +7,10 @@ from typing import Generic, TypeVar
 from hassette_wire import LogLevel, ScheduleStatus
 from whenever import ZonedDateTime
 
+from hassette.clock import CLOCK_STEP_SECONDS
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
+from hassette.scheduler.triggers import counts_elapsed_time
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -64,6 +66,10 @@ class _ScheduledJobQueue(Resource):
         if job._dequeued:
             self.logger.debug("Job %s was dequeued during re-enqueue window; skipping push", job)
             return
+        job._elapsed_due = None
+        if counts_elapsed_time(job.trigger):
+            clock = self.hassette.clock
+            job._elapsed_due = clock.monotonic() + (job.fire_at - clock.now())
         self._queue.push(job)
 
         if job.fire_at != job.next_run:
@@ -76,6 +82,30 @@ class _ScheduledJobQueue(Resource):
             )
         else:
             self.logger.debug("Queued job %s for %s", job, job.next_run)
+
+    def correct_for_clock_change(self) -> list["Job"]:
+        """Move every queued job that counts elapsed time to the clock time its wait now ends at.
+
+        A system clock change leaves such a job's ``fire_at`` wrong by the size of the change. Each job is compared
+        with its own ``_elapsed_due``, so one added after the change, whose times are already right, stays put.
+        Moves are whole seconds, the scheduler's resolution, and a job less than ``CLOCK_STEP_SECONDS`` out is left
+        alone.
+
+        Returns:
+            The jobs that moved. Empty when the clock hasn't changed.
+        """
+        now, elapsed = self.hassette.clock.now(), self.hassette.clock.monotonic()
+        moved: list[Job] = []
+        for job in self._queue:
+            if job._elapsed_due is None or job.fire_at is None:
+                continue
+            error = ((now + (job._elapsed_due - elapsed)) - job.fire_at).total("seconds")
+            if abs(error) >= CLOCK_STEP_SECONDS:
+                job._move_by(round(error))
+                moved.append(job)
+        if moved:
+            self._queue.restore_order()
+        return moved
 
     def pop_due_and_peek_next(self, reference_time: ZonedDateTime) -> tuple[list["Job"], ZonedDateTime | None]:
         """Pop all due jobs and return the next run time."""
@@ -150,6 +180,10 @@ class HeapQueue(Generic[T]):
         """
         return self._queue[0] if self._queue else None
 
+    def restore_order(self) -> None:
+        """Rebuild the heap after items' ordering keys changed in place."""
+        heapq.heapify(self._queue)  # pyright: ignore[reportArgumentType]
+
     def remove_item(self, item: T) -> bool:
         """Remove a specific item from the queue if present, by identity.
 
@@ -160,6 +194,6 @@ class HeapQueue(Generic[T]):
         for index, candidate in enumerate(self._queue):
             if candidate is item:
                 del self._queue[index]
-                heapq.heapify(self._queue)  # pyright: ignore[reportArgumentType]
+                self.restore_order()
                 return True
         return False
