@@ -2,8 +2,8 @@
 
 Run by the add-on's ``backup_pre.sh`` and ``run.sh`` (design/specs/165-addon-owned-state-snapshots/design.md)::
 
-    python -m hassette.core.database_snapshot_cli snapshot <data_dir>
-    python -m hassette.core.database_snapshot_cli restore <data_dir>
+    python -m hassette.core.owned_state_snapshot_cli snapshot <data_dir>
+    python -m hassette.core.owned_state_snapshot_cli restore <data_dir>
 
 Each prints one line per owned file with its outcome, and a failure line to stderr for each file that failed. A
 failure doesn't stop the other files, but the exit code is 1 if any failed: ``backup_pre.sh`` then leaves the
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from whenever import Instant
 
-from hassette.core.database_snapshot import (
+from hassette.core.owned_state_snapshot import (
     RestoreOutcome,
     owned_files_to_restore,
     owned_files_to_snapshot,
@@ -24,7 +24,7 @@ from hassette.core.database_snapshot import (
     write_snapshot,
 )
 
-USAGE = "usage: python -m hassette.core.database_snapshot_cli snapshot|restore <data_dir>"
+USAGE = "usage: python -m hassette.core.owned_state_snapshot_cli snapshot|restore <data_dir>"
 
 
 def snapshot(data_dir: Path) -> int:

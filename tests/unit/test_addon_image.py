@@ -154,8 +154,8 @@ def test_backup_hook_and_restore_read_the_images_data_dir() -> None:
     script = ADDON_RUN_SH.read_text(encoding="utf-8")
 
     assert 'DATA_DIR="${HASSETTE__DATA_DIR}"' in hook
-    assert '-m hassette.core.database_snapshot_cli snapshot "${DATA_DIR}"' in hook
-    assert '-m hassette.core.database_snapshot_cli restore "${HASSETTE__DATA_DIR}" ' in script
+    assert '-m hassette.core.owned_state_snapshot_cli snapshot "${DATA_DIR}"' in hook
+    assert '-m hassette.core.owned_state_snapshot_cli restore "${HASSETTE__DATA_DIR}" ' in script
     assert "export HASSETTE__DATA_DIR" not in script, "the add-on image's ENV is the one owner of the path"
     assert os.access(ADDON_BACKUP_PRE_SH, os.X_OK), "Supervisor execs backup_pre.sh directly"
 
@@ -164,7 +164,7 @@ def test_snapshot_restore_runs_before_hassette_starts() -> None:
     """Restored snapshots have to be in place before hassette opens (or creates) the owned files (spec 165)."""
     script = ADDON_RUN_SH.read_text(encoding="utf-8")
 
-    restore = script.index('"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore')
+    restore = script.index('"${VENV_PYTHON}" -m hassette.core.owned_state_snapshot_cli restore')
 
     assert restore < script.index("exec /app/scripts/docker_start.sh")
 
@@ -177,7 +177,7 @@ def test_seed_runs_before_anything_creates_the_data_dir() -> None:
 
     seed = script.index('cp -R "${SEED_DIR}/."')
 
-    assert seed < script.index('"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore')
+    assert seed < script.index('"${VENV_PYTHON}" -m hassette.core.owned_state_snapshot_cli restore')
 
 
 def test_start_removes_the_old_telemetry_snapshot() -> None:

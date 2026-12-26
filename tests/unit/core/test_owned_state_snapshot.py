@@ -1,4 +1,4 @@
-"""Tests for hassette.core.database_snapshot and its CLI: snapshotting and restoring owned-state files (spec 165)."""
+"""Tests for hassette.core.owned_state_snapshot and its CLI: snapshotting and restoring owned-state files (spec 165)."""
 
 import errno
 import os
@@ -13,8 +13,8 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from hassette.core import database_snapshot_cli
-from hassette.core.database_snapshot import (
+from hassette.core import owned_state_snapshot_cli
+from hassette.core.owned_state_snapshot import (
     CACHEDIR_TAG,
     CACHEDIR_TAG_SIGNATURE,
     STALE_TEMP_SECONDS,
@@ -27,7 +27,7 @@ from hassette.core.database_snapshot import (
     snapshot_path_for,
     write_snapshot,
 )
-from hassette.core.database_snapshot_cli import main
+from hassette.core.owned_state_snapshot_cli import main
 
 # Rows committed before the snapshot starts; every one must be in it.
 COMMITTED_ROWS = 200
@@ -512,7 +512,7 @@ def test_main_rejects_bad_arguments(argv: list[str]) -> None:
 
 def test_module_entry_point_writes_and_restores(data_dir: Path) -> None:
     """The add-on's backup_pre.sh and run.sh call the module with `python -m`."""
-    module = [sys.executable, "-m", "hassette.core.database_snapshot_cli"]
+    module = [sys.executable, "-m", "hassette.core.owned_state_snapshot_cli"]
     state = data_dir / "hassette-state.db"
 
     subprocess.run([*module, "snapshot", str(data_dir)], check=True, timeout=60)
@@ -596,7 +596,7 @@ def test_a_snapshot_time_that_cant_be_read_still_reports_the_restore(
             snapshot_path.unlink()  # the age read that follows now raises FileNotFoundError
         return outcome
 
-    monkeypatch.setattr(database_snapshot_cli, "restore_snapshot", restore_then_lose_the_snapshot)
+    monkeypatch.setattr(owned_state_snapshot_cli, "restore_snapshot", restore_then_lose_the_snapshot)
     capsys.readouterr()
 
     assert main(["restore", str(data_dir)]) == 0

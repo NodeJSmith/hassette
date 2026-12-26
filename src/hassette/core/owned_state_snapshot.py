@@ -8,7 +8,7 @@ writers continue. Each snapshot sits beside its live file (``snapshot_path_for``
 pattern for the live file matches.
 
 The Home Assistant add-on snapshots from its ``backup_pre`` hook and restores from its start glue, through
-``hassette.core.database_snapshot_cli``'s ``snapshot`` and ``restore``
+``hassette.core.owned_state_snapshot_cli``'s ``snapshot`` and ``restore``
 (design/specs/165-addon-owned-state-snapshots/design.md). The telemetry database is not owned state and is never
 snapshotted.
 """
