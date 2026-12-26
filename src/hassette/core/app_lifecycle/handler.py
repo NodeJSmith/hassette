@@ -91,6 +91,9 @@ class AppHandler(Service):
                 topic=str(Topic.HASSETTE_EVENT_FILE_WATCHER),
                 handler=self.lifecycle.handle_change_event,
                 name="hassette.app_handler.handle_change_event",
+                # One event stops and restarts every affected app, so a timeout here would strand the apps it
+                # hadn't restarted yet. Each instance's initialize() and teardown already have their own limits.
+                timeout_disabled=True,
             )
         else:
             self.logger.debug("Not watching for app changes, dev_mode is disabled")
