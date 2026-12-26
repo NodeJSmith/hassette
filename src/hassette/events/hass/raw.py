@@ -19,7 +19,6 @@ class HassStateDict(TypedDict, total=False):
     This structure is seen both in a state change event or by calling the HA API to get the state of an entity.
     """
 
-    domain: str
     entity_id: Required[str]
     last_changed: str | None
     last_reported: str | None
