@@ -21,12 +21,12 @@ This change replaces it with a **pass**: work out which app instances should be 
 **Where each piece lives**
 - **Applied inputs:** a field on `InstanceEntry` in `src/hassette/core/app_lifecycle/registry.py`, which already holds each instance's status and error.
 - **Intent:** `AppRegistry`, next to `_debug_capture`, which already holds user-set state that outlives an instance entry.
-- **The pass and its request queue:** `src/hassette/core/app_lifecycle/change_reconciler.py`, which already owns reconciling. Its mixin loses the diff code. The task that runs passes is `AppHandler`'s serve task in `handler.py` (D8). `start_stop.py` keeps the stop and create bodies, and its public start, stop and reload methods become requests to the pass.
+- **The pass and its request queue:** `src/hassette/core/app_lifecycle/change_reconciler.py`, which already owns reconciling. Its mixin loses the diff code. It also knows which apps the running pass is starting or stopping, which D15's check reads when a request is made. The task that runs passes is `AppHandler`'s serve task in `handler.py` (D8). `start_stop.py` keeps the stop and create bodies, and its public start, stop and reload methods become requests to the pass.
 - **Callers and helpers that change with it:** `service.py` (locks, pre-release queue, `should_auto_reconcile`, `bootstrap_apps`), `config_state.py` (`_fold_unblocked_apps_into_changes`), `factory.py` (sibling-class reuse, and D12's failure marking), `src/hassette/web/routes/apps.py` (the busy check), and the CLI and UI files that show D7's note.
-- **Docs that change:** `web-ui/manage-apps.md`, `web-ui/api-errors.md`, `web-ui/python-client.md`, `core-concepts/apps/configuration.md`, `core-concepts/configuration/index.md`, `getting-started/home-assistant-integration.md` (its warning says an edit restarts a stopped app), `cli/commands.md`, `troubleshooting.md` and `operating/upgrading.md`, all under `docs/pages/`.
+- **Docs that change:** `web-ui/manage-apps.md`, `web-ui/api-errors.md`, `web-ui/python-client.md`, `core-concepts/apps/configuration.md`, `core-concepts/configuration/index.md`, `getting-started/home-assistant-integration.md` (its warning says an edit restarts a stopped app), `getting-started/docker/troubleshooting.md`, `getting-started/docker/dependencies.md`, `web-ui/health-endpoints.md`, `core-concepts/configuration/snippets/file_discovery.md`, `core-concepts/apps/lifecycle.md` (D15), `cli/commands.md`, `troubleshooting.md` and `operating/upgrading.md`, all under `docs/pages/`. `src/hassette/config/hassette.dev.toml` and `hassette.prod.toml` set the key D13 removes, so it goes from them too.
 - **Test reset:** `reset_app_handler` in `src/hassette/testing/_reset.py` stops every app and bootstraps again. `clear_all` therefore also drops the intent records, and `bootstrap_apps` becomes a request to the pass, so a reset doesn't bypass the serve task.
 - **Generation, file fingerprints and eviction:** `src/hassette/app/loader.py`, which already owns module records and is the only code that removes app modules.
-- **Startup import:** `src/hassette/app/precheck.py`, without its refusal (D13, D14).
+- **Startup import:** `src/hassette/app/precheck.py`, without its refusal (D13, D14). The refusal itself is caught and raised in `src/hassette/core/startup_tasks.py`; its setting, error and exit code are also in `server.py`, `cli/commands/run.py`, `exceptions/apps.py`, `exceptions/__init__.py` and `config/config.py` under `src/hassette/`, and in `hassette.schema.json`.
 - **Deleted:** `change_detector.py`, `PendingReconciliation` in `common.py`, the per-app locks in `key_lock.py`, and every `force_reload` parameter (D13).
 
 **Out of scope**
@@ -92,7 +92,9 @@ A failed instance keeps its inputs too. A pass retries it only when they change 
 | States to reason about | Run, stopped, none, at two levels | Stopped or none | Stopped or none |
 | What peers do | None found with both levels | Docker, pm2 (per process) | AppDaemon, NetDaemon (one instance per app) |
 
-With no record, config decides: a disabled or removed app stops, and an `autostart` app starts. `autostart = false` never stops anything. It only means an instance that isn't tracked isn't started, so turning it off on a running app leaves the app running, as the docs describe it. The `--app` filter beats every record.
+With no record, config decides: a disabled or removed app stops, and an `autostart` app starts. `autostart = false` never stops anything. It only means an instance that isn't tracked isn't started, so turning it off on a running app leaves the app running, as the docs describe it. One thing changes for such an app: an instance added or renamed in config isn't tracked, so it doesn't start until the user starts it. Today it starts, because the app as a whole is tracked. The `--app` filter beats every record. A start, stop or reload an app requests through `app_handler` counts as made by hand and writes the same records.
+
+A hand stop that fails leaves its instance `FAILED`, and later passes leave it alone, so an unrelated save never clears the failure. It goes when the user acts on it, or when the app or instance is disabled or removed. A refused stop of an instance flagged needs-restart is likewise not tried again on every pass.
 
 **Recommendation:** A, because hand-starting a disabled app is documented behavior and only a "run" record keeps it.
 **Pick B instead if** hand-starting a disabled app should stop being supported. **Pick C instead if** per-instance stops needn't survive a config edit.
@@ -225,12 +227,12 @@ Three rules make A safe:
 | Deploys a pulled tree by surprise | No | Yes | Partly |
 | Every app on one version | Usually; the note says when not | Yes | No |
 | Recovers an app whose own file failed to import | Yes, see below | Yes | Yes |
-| Recovers an app that imports but fails to start, once its file is fixed | No, needs Reload all | Yes | Yes |
+| Recovers an app that imports but fails to start, once its file is fixed | No, needs Reload all (or a save, with automatic reloads on) | Yes | Yes |
 | What peers do | AppDaemon `restart`, HA config-entry reload | None found | pyscript, plus importers |
 
 Under A:
 - A module whose import failed isn't in the generation, so Start and Reload try it again from disk. A fixed typo in the app's own file, or in a helper that failed to import, therefore still recovers.
-- A module that imported counts as loaded even when its app then failed: `on_initialize` raised, or the class was missing or invalid. Reload runs that same code again with the "newer code on disk" note, so the fix needs Reload all or a Hassette restart. Today `hassette app reload` alone recovers such an app (`docs/pages/web-ui/manage-apps.md`, "What Reload Re-imports"), so the docs and the changelog entry say this changed.
+- A module that imported counts as loaded even when its app then failed: `on_initialize` raised, or the class was missing or invalid. With automatic reloads on, saving the fix swaps the generation and recovers the app (D5). Without them, Reload runs that same code again with the "newer code on disk" note, so the fix needs Reload all or a Hassette restart. Today `hassette app reload` alone recovers such an app (`docs/pages/web-ui/manage-apps.md`, "What Reload Re-imports"), so the docs and the changelog entry say this changed.
 - Importing code that isn't loaded yet is allowed even when loaded files no longer match disk. The app may then fail with an import error or run against older helpers until the next Reload all or restart, and the note says so.
 - Start and Reload both show the "newer code on disk" note. It uses the outcome's existing `reason` field. Today neither the CLI nor the UI shows a reason on a success (only `--json` has it), so both start to: `run_app_action` in `src/hassette/cli/commands/app.py` and `performAction` in `frontend/src/components/shared/action-buttons.tsx`.
 - Start, Stop and Reload never re-read `hassette.toml`, as today. For the note, Start and Reload compare the loaded files with disk, and never swap the generation. Only a watcher event, the first pass after bootstrap is released (D11) and later Reload all refresh.
@@ -261,9 +263,9 @@ Until #4498 lands, an install without the watcher has no way to load an edit to 
 | Gap during a full restart | The slowest app, not the sum | Same | Same if starts run concurrently |
 | What peers do | AppDaemon (one lock, but serial and with no timeout) | HA automations, kubelet | HA config entries |
 
-Stops of different apps run concurrently too, as they do at process exit. The longest a pass can hold others up is the stop deadline (`entry_deadline_seconds`) plus the startup timeout for each instance of the app with the most instances, since the instances of one app start in turn, as today.
+Stops of different apps run concurrently too, as they do at process exit. The longest a pass can hold others up is about one stop deadline (`entry_deadline_seconds`), plus a startup timeout and another stop deadline for each instance of the app with the most instances. The instances of one app start in turn, as today, and one that fails to start is shut down before the next begins. Writing its registrations and declarations sits outside the startup timeout.
 
-One task runs the passes: `AppHandler`'s serve task, which runs bootstrap today. A caller that goes away doesn't cancel a pass halfway. Process exit does, because it cancels the serve task before it stops the apps, so no app starts after that. Requests still waiting then fail. Requests that arrive during a pass are merged into the next, and each caller gets the outcomes of its own request. An unexpected error in a pass fails the requests it was serving and is logged, and later passes still run. A failed bootstrap still ends the process.
+One task runs the passes: `AppHandler`'s serve task, which runs bootstrap today. A caller that goes away doesn't cancel a pass halfway. Process exit does, because it cancels the serve task before it stops the apps, so no app starts after that. Requests still waiting then fail, and so does any made after that, at once. Requests that arrive during a pass are merged into the next, and each caller gets the outcomes of its own request. An unexpected error in a pass fails the requests it was serving and is logged, and later passes still run. A failed bootstrap still ends the process.
 
 All stops finish before the generation is swapped, and the swap happens before the first start. An instance name can move between apps, and an old app must not import new code while it shuts down.
 
@@ -297,8 +299,8 @@ All stops finish before the generation is swapped, and the swap happens before t
 
 Under C:
 - A request that matches the app's last waiting request, with the same action and target, shares its run and result. Any other request for an app that already has one waiting goes in the pass after it, so every caller gets what they asked for, in order.
-- One request is refused: one an app's own hook makes while a pass is waiting on that hook (D15).
-- `ProblemCode.ACTION_IN_PROGRESS`, the client's `ActionInProgressError`, the route's busy check, and their docs and compatibility entries are deleted. It's a breaking change and gets the changelog footer. The Home Assistant integration (`NodeJSmith/hass-hassette`) imports `ActionInProgressError` and limits its buttons and switches because of the 409, so it needs a follow-up when it moves its `hassette-client` pin past this release.
+- Nothing is refused for being busy, except a request an app's own hook makes while a pass is waiting on that hook (D15). The refusals that aren't about being busy stay: `bootstrap_not_released` (D11), a blocked app and an instance that needs a restart.
+- `ProblemCode.ACTION_IN_PROGRESS`, the client's `ActionInProgressError`, the route's busy check, and their docs and compatibility entries are deleted. The schemas and frontend types that carry the code are regenerated with `scripts/export_schemas.py --types`. It's a breaking change and gets the changelog footer. The Home Assistant integration (`NodeJSmith/hass-hassette`) imports `ActionInProgressError` and limits its buttons and switches because of the 409, so it needs a follow-up when it moves its `hassette-client` pin past this release.
 - A CLI or client timeout can mean the action is still queued. The timeout message and the docs say so.
 
 **Recommendation:** C, because it matches peers, removes the busy tracking, and makes #4498 simpler.
@@ -360,7 +362,7 @@ Under A, only the refresh is skipped. A start, stop or reload served by the same
 
 | Piece | Outcome | Replaced by |
 |---|---|---|
-| `orphans` | Delete | Tracked but shouldn't run: stop it. This also fixes #4057, because a filtered-out app isn't tracked. An app or instance that left the config still has its database rows retired and its debug capture cleared, as today |
+| `orphans` | Delete | Tracked but shouldn't run: stop it. This also fixes #4057, because a filtered-out app isn't tracked. A disabled or removed app, or an instance that left the config, still has its debug capture cleared and the row retire queued, as today |
 | `new_apps` | Delete | Should run but isn't tracked: start it |
 | `reimport_apps`, file changed | Delete | Generation swap (D5) |
 | `reimport_apps`, `filename` / `class_name` / `app_dir` / `store_key` changed | Delete | These are inputs (D1): restart that app's instances |
@@ -435,24 +437,28 @@ Under A, bootstrap reuses the early import unless files changed since (D6), so n
 **Deciding factor:** the app's author can tell what went wrong.
 
 **Options:**
-- **A:** Raise a clear error at once.
+- **A:** Raise a clear error at once, for calls from a hook only.
 - **B:** Queue the action and return without a result.
 - **C:** Document the hang and add no code.
+- **D:** A, and also refuse a stop or reload an app asks for on itself from a handler or job.
 
-| | A | B | C |
-|---|---|---|---|
-| What the app's author sees | An error saying why | Nothing, and no result | A timeout after 20 seconds |
-| The action happens | No | Yes, after the pass | Yes, after the app has failed |
-| Fits "never refuse" (D9) | One exception | Yes | Yes |
-| New code | A small check | The same check and a no-result path | None |
-| What peers do | Unknown | AppDaemon's calls return no result; timing not checked | Unknown |
+| | A | B | C | D |
+|---|---|---|---|---|
+| What the app's author sees | An error saying why | Nothing, and no result | A timeout after 20 seconds | An error saying why |
+| The action happens | No | Yes, after the pass | Yes, after the app has failed | No |
+| Self-stop from a handler or job (today it sticks in `stopping`) | Completes | Completes | Completes | Refused |
+| Fits "never refuse" (D9) | One exception | Yes | Yes | Two exceptions |
+| New code | A small check | The same check and a no-result path | None | Two checks |
+| What peers do | Unknown | AppDaemon's calls return no result; timing not checked | Unknown | None found; AppDaemon apps can stop themselves |
 
-Under A, the check covers a call from a hook of any app the running pass is starting or stopping. The same call from a handler or job is accepted, because no pass waits on those. A stop or reload an app asks for on itself, from any of its own code, raises `LifecycleReentryError` as #5158 set out (`reject_lifecycle_reentry` in `src/hassette/resources/lifecycle.py`). That function looks at the calling task, and a pass runs in a different one, so the check happens where the request is made.
+Under A, the error covers any call made on behalf of a hook that is still running, in any app the running pass is starting or stopping. That includes `AppSync` hooks, which run in a thread and reach the event loop through a new task, and tasks the hook starts. It stops applying when the hook returns, so a background task started in `on_initialize` can make the call later. The error is raised where the request is made, because the pass runs in a different task.
+
+The same call from a handler or job is accepted, because no pass waits on those. That includes an app stopping or reloading itself: the pass finishes the action, and the calling handler is cancelled when its app stops. Today that call cancels its own stop partway and leaves the instance in `stopping`, so the changelog lists this as a fix. A supported way for an app to stop itself is #5157.
 
 **Recommendation:** A, because it is a small check next to one that already exists, for a request that can't succeed by waiting.
-**Pick B instead if** apps should be able to start or stop others during their own startup. **Pick C instead if** no code should be carried for a call the docs never show.
+**Pick B instead if** apps should be able to start or stop others during their own startup. **Pick C instead if** no code should be carried for a call the docs never show. **Pick D instead if** an app stopping itself should be blocked until #5157 adds the supported way.
 **Reversibility:** easy
-**Ratified:** Chose raising a clear error over queueing without a result or documenting the hang, so the app's author sees why the call can't work, accepting one narrow exception to D9's "never refuse".
+**Ratified:** Chose raising a clear error for calls from a hook over queueing without a result, documenting the hang, or refusing self-stops too, so the app's author sees why the call can't work and an app can still stop itself until #5157, accepting one narrow exception to D9's "never refuse" and that a handler stopping its own app is still cancelled partway.
 
 ## Assumed
 
