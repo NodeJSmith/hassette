@@ -24,7 +24,6 @@ def make_minimal_state_dict(entity_id: str, state_value: str = "on") -> HassStat
     """Build the minimum dict DomainStates needs to validate a state."""
     return {
         "entity_id": entity_id,
-        "domain": entity_id.split(".")[0],
         "state": state_value,
         "attributes": {},
         "last_changed": "2024-01-01T00:00:00+00:00",
