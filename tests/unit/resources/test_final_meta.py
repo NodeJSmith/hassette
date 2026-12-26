@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from hassette.app.app import AppSync
+from hassette.app.app import App, AppSync
 from hassette.exceptions import CannotOverrideFinalError
 from hassette.resources.base import Resource
 
@@ -69,6 +69,30 @@ def test_suggestion_points_to_on_hook() -> None:
                 pass
 
     assert exc_info.value.suggestion == "Use 'on_initialize' instead."
+
+
+@pytest.mark.parametrize(
+    ("base", "method_name", "expected"),
+    [
+        (App, "cleanup", "Use 'on_shutdown' instead."),
+        (AppSync, "initialize", "Use 'on_initialize_sync' instead."),
+        (AppSync, "shutdown", "Use 'on_shutdown_sync' instead."),
+        (AppSync, "cleanup", "Use 'on_shutdown_sync' instead."),
+        (App, "_shutdown_children", None),
+    ],
+)
+def test_suggestion_names_an_existing_overridable_hook(
+    base: type[Resource], method_name: str, expected: str | None
+) -> None:
+    """The suggested hook exists on the class and isn't final there; with no such hook, nothing is suggested."""
+
+    async def override(self: Resource) -> None:
+        pass
+
+    with pytest.raises(CannotOverrideFinalError) as exc_info:
+        type(base)("_Bad", (base,), {method_name: override})
+
+    assert exc_info.value.suggestion == expected
 
 
 def test_overriding_final_on_hook_offers_no_suggestion() -> None:
