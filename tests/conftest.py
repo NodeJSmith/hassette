@@ -8,7 +8,6 @@ import sys
 import tempfile
 import threading
 import time
-import tracemalloc
 from collections.abc import AsyncIterator, MutableMapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -35,8 +34,6 @@ from tests.support.app_manifests import TEST_APPS_PATH
 
 if TYPE_CHECKING:
     from hassette.testing import HassetteHarness
-
-tracemalloc.start()
 
 # Seconds to wait after the session reports its result before declaring the interpreter
 # wedged at shutdown. Normal teardown finishes well within this even under load; a leaked
