@@ -20,10 +20,10 @@ import aiohttp
 import pytest
 from aiohttp.client_reqrep import ConnectionKey
 
-import hassette.core.websocket_reconnect as reconnect_module
-import hassette.core.websocket_service as websocket_service_module
+import hassette.core.websocket.reconnect as reconnect_module
+import hassette.core.websocket.service as websocket_service_module
 from hassette.core.database.telemetry.lifecycle_rows import ConnectionDetails
-from hassette.core.websocket_reconnect import (
+from hassette.core.websocket.reconnect import (
     AUTH_REJECTED_REASON,
     CONNECTED_REASON,
     CORE_NOT_RUNNING_REASON,
@@ -31,7 +31,7 @@ from hassette.core.websocket_reconnect import (
     Disposition,
     RetryPlan,
 )
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import ResponseLostError
 from hassette.testing import EventCapture, wait_for
 from hassette.types import Topic

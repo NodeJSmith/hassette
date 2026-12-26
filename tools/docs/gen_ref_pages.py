@@ -60,7 +60,7 @@ PUBLIC_MODULES: frozenset[str] = frozenset(
         "hassette.scheduler.error_context",  # SchedulerErrorContext referenced in scheduler docs
         "hassette.types",  # Public type aliases: HandlerType, Predicate, ChangeType, TriggerProtocol, etc.
         "hassette.types.types",  # Type definitions for handler, predicate, trigger, and change types
-        "hassette.core.websocket_service",  # WebsocketService referenced in internals/operating docs
+        "hassette.core.websocket.service",  # WebsocketService referenced in internals/operating docs
         "hassette.core.bus_service",  # BusService referenced in internals docs
         "hassette.core.scheduler_service",  # SchedulerService referenced in internals docs
         "hassette.core.database.service",  # DatabaseService referenced in internals docs

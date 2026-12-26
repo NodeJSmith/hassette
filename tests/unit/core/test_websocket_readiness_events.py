@@ -9,16 +9,16 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import hassette.core.websocket_reconnect as reconnect_module
-import hassette.core.websocket_service as service_module
-from hassette.core.websocket_reconnect import (
+import hassette.core.websocket.reconnect as reconnect_module
+import hassette.core.websocket.service as service_module
+from hassette.core.websocket.reconnect import (
     AUTH_REJECTED_REASON,
     CONNECTED_REASON,
     CORE_NOT_RUNNING_REASON,
     NOT_CONNECTED_REASON,
     OutageLog,
 )
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import WebsocketClosedError
 from hassette.testing import EventCapture
 from hassette.testing._ws_mocks import run_connect_sequence

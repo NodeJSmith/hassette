@@ -16,7 +16,7 @@ from hassette.core.scheduler_service import SchedulerService
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.web_api_service import WebApiService
 from hassette.core.web_ui_watcher import WebUiWatcherService
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.resources.service import Service
 
 REQUIRED_BY_SERVICE: list[tuple[type[Service], bool]] = [

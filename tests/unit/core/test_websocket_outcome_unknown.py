@@ -16,9 +16,9 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
-import hassette.core.websocket_io as websocket_io_module
-from hassette.core import websocket_responses as websocket_responses_module
-from hassette.core.websocket_service import WebsocketService
+import hassette.core.websocket.io as websocket_io_module
+from hassette.core.websocket import responses as websocket_responses_module
+from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import (
     CommandRejectedError,
     OutcomeUnknownError,
@@ -94,7 +94,7 @@ class TestResponseTimeout:
         attempts = 2
 
         with (
-            patch("hassette.core.websocket_io.MAX_RETRY_ATTEMPTS", attempts),
+            patch("hassette.core.websocket.io.MAX_RETRY_ATTEMPTS", attempts),
             pytest.raises(ResponseTimeoutError),
         ):
             await websocket_service.send_and_wait(type="get_states")
@@ -336,7 +336,7 @@ class TestLateReplyToTimedOutWrite:
         single_attempt = 1  # the read goes through the retrying path, which still records nothing
 
         with (
-            patch("hassette.core.websocket_io.MAX_RETRY_ATTEMPTS", single_attempt),
+            patch("hassette.core.websocket.io.MAX_RETRY_ATTEMPTS", single_attempt),
             pytest.raises(ResponseTimeoutError),
         ):
             await websocket_service.send_and_wait(type="get_states")

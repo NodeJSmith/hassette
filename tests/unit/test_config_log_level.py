@@ -35,7 +35,7 @@ from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy import StateProxy
 from hassette.core.web_api_service import WebApiService
 from hassette.core.web_ui_watcher import WebUiWatcherService
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.resources.base import Resource
 from hassette.scheduler.job_queue import _ScheduledJobQueue
 from hassette.scheduler.scheduler import Scheduler

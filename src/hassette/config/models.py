@@ -194,9 +194,9 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
 class WebSocketConfig(ExcludeExtrasMixin, BaseModel):
     """WebSocket connection and timeout settings.
 
-    Reconnect pacing is fixed, not configurable: see ``hassette.core.websocket_reconnect``. The
+    Reconnect pacing is fixed, not configurable: see ``hassette.core.websocket.reconnect``. The
     authentication, response, total and cleanup timeouts are module constants in
-    ``hassette.core.websocket_service`` and ``hassette.core.websocket_io``.
+    ``hassette.core.websocket.service`` and ``hassette.core.websocket.io``.
     """
 
     connection_timeout_seconds: int = Field(default=5, gt=0)

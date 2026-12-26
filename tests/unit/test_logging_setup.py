@@ -178,7 +178,7 @@ class TestIdentityLabel:
     @pytest.mark.parametrize(
         ("logger_name", "expected"),
         [
-            ("hassette.core.websocket_service", "core.websocket_service"),
+            ("hassette.core.websocket.service", "core.websocket.service"),
             ("hassette.apps.garage_door", "apps.garage_door"),
             ("hassette", "hassette"),
             ("uvicorn.error", "uvicorn.error"),

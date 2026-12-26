@@ -66,7 +66,7 @@ from .sync_executor import SyncExecutor
 from .sync_executor_service import SyncExecutorService
 from .web_api_service import WebApiService
 from .web_ui_watcher import WebUiWatcherService
-from .websocket_service import WebsocketService
+from .websocket.service import WebsocketService
 
 if typing.TYPE_CHECKING:
     from collections.abc import Callable, Coroutine

@@ -19,7 +19,7 @@ import pytest
 
 from hassette import exceptions as exceptions_module
 from hassette.conversion.validation import RegistryValidationIssue
-from hassette.core.websocket_reconnect import CoreShuttingDownError
+from hassette.core.websocket.reconnect import CoreShuttingDownError
 from hassette.exceptions import (
     AppBlockedError,
     AppRemovedError,

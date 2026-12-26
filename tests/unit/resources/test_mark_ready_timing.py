@@ -40,7 +40,7 @@ from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.web_api_service import WebApiService
 from hassette.core.web_ui_watcher import WebUiWatcherService
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.integration.integration import Integration
 from hassette.integration.sync import IntegrationSyncFacade
 from hassette.resources.base import Resource

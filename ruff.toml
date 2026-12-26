@@ -165,7 +165,7 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 "tests/support/*.py" = ["S311"]
 "src/hassette/utils/net_utils.py" = ["S104"]
 "src/hassette/config/models.py" = ["S104"]
-"src/hassette/core/websocket_reconnect.py" = ["S311"]
+"src/hassette/core/websocket/reconnect.py" = ["S311"]
 "src/hassette/scheduler/classes.py" = ["S311"]
 # D102: hassette-codegen generates most of these files, and the methods it leaves undocumented are mechanical
 # (`supports_*`, `attributes`). Files not listed in `.generated-manifest` are hand-written: document their methods,

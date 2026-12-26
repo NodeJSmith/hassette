@@ -32,7 +32,7 @@ from hassette.core.integration_store import InstanceKey, StoredRow
 from hassette.core.state_proxy import StateProxy
 from hassette.core.web_api_service import WebApiService
 from hassette.core.web_ui_watcher import WebUiWatcherService
-from hassette.core.websocket_service import WebsocketService
+from hassette.core.websocket.service import WebsocketService
 from hassette.error_context import ErrorContext
 from hassette.exceptions import HassetteError
 from hassette.integration.declarations import CommittedEntity, Declaration, EntityState, IntegrationPlatform

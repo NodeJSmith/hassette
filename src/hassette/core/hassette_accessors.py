@@ -29,7 +29,7 @@ if typing.TYPE_CHECKING:
     from .scheduler_service import SchedulerService
     from .state_proxy import StateProxy
     from .sync_executor_service import SyncExecutorService
-    from .websocket_service import WebsocketService
+    from .websocket.service import WebsocketService
 
 
 class HassetteAccessorsMixin:

@@ -59,7 +59,7 @@ XREF_MAP = {
     "ResponseTimeoutError": "hassette.exceptions.ResponseTimeoutError",
     "ResponseLostError": "hassette.exceptions.ResponseLostError",
     # Internals (for internals/operating docs)
-    "WebsocketService": "hassette.core.websocket_service.WebsocketService",
+    "WebsocketService": "hassette.core.websocket.service.WebsocketService",
     "BusService": "hassette.core.bus_service.BusService",
     "DatabaseService": "hassette.core.database.service.DatabaseService",
     "SchedulerService": "hassette.core.scheduler_service.SchedulerService",

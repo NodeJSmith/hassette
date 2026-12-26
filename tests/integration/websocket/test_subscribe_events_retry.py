@@ -10,8 +10,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import hassette.core.websocket_io as websocket_io_module
-from hassette.core.websocket_service import WebsocketService
+import hassette.core.websocket.io as websocket_io_module
+from hassette.core.websocket.service import WebsocketService
 from tests.support.websocket_mocks import awaited_future
 
 

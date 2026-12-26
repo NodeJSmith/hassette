@@ -5,8 +5,8 @@ import subprocess
 
 import pytest
 
-import hassette.core.websocket_reconnect as reconnect_module
-from hassette.core.websocket_service import WebsocketService
+import hassette.core.websocket.reconnect as reconnect_module
+from hassette.core.websocket.service import WebsocketService
 from hassette.events import RawStateChangeEvent
 from hassette.testing import wait_for
 

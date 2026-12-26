@@ -23,7 +23,7 @@ from hassette.types.enums import ConnectionState
 LOGGER = getLogger(__name__)
 
 if TYPE_CHECKING:
-    from hassette.core.websocket_service import WebsocketService
+    from hassette.core.websocket.service import WebsocketService
 
 
 def build_fake_ws(*, is_closed: bool = False, close_code: int | None = None) -> ClientWebSocketResponse:
