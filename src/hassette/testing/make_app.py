@@ -171,7 +171,6 @@ class ResourceDouble(NonCallableMagicMock):
         """Spec the mock on ``real``'s class; ``real`` answers which attributes hold child resources."""
         super().__init__(spec=type(real))
         self._real = real
-        self._handle_sources: list[HandleSource] = []
 
     def __getattr__(self, name: str) -> Any:
         # Only names not built yet land here: attach_mock keeps each double as an instance attribute. Mock internals
@@ -200,14 +199,8 @@ class ResourceDouble(NonCallableMagicMock):
         double = build_attribute_double(self._real, name)
         handle_cls = returned_handle_class(type(self._real), name)
         if double is not None and handle_cls is not None:
-            self._handle_sources.append(HandleSource(double, handle_cls))
+            HandleSource(double, handle_cls)  # installs itself on the method
         return double
-
-    def reset_mock(self, *args: Any, **kwargs: Any) -> None:
-        """Reset this mock, its children and the handles they returned; registrations still return handles after it."""
-        super().reset_mock(*args, **kwargs)
-        for source in self._handle_sources:
-            source.restore(**kwargs)
 
 
 class HandleSource:
@@ -215,7 +208,7 @@ class HandleSource:
 
     The method's ``return_value`` is the handle its first call returns, so a test of an app that registers one job
     can check it through ``app.scheduler.run_in.return_value``. It stays that first handle after a plain
-    ``reset_mock()``; ``reset_mock(return_value=True)`` on the resource starts over with a new one. A
+    ``reset_mock()``; ``reset_mock(return_value=True)`` starts over with a new one. A
     ``return_value`` or ``side_effect`` the test sets replaces these handles.
     """
 
@@ -226,10 +219,18 @@ class HandleSource:
         self.first: NonCallableMagicMock | None = None
         """The handle set as ``return_value``."""
         self.first_returned = False
+        self.stock_reset = method.reset_mock
+        # On the method itself, so a reset of the method and one that reaches it from above both land here.
+        method.__dict__["reset_mock"] = self.reset
         self.restore(return_value=True, side_effect=True)
 
+    def reset(self, visited: list[int] | None = None, *, return_value: bool = False, side_effect: bool = False) -> None:
+        """The method's ``reset_mock``: the stock reset, then the defaults it cleared."""
+        self.stock_reset(visited, return_value=return_value, side_effect=side_effect)
+        self.restore(return_value=return_value, side_effect=side_effect)
+
     def restore(self, *, return_value: bool = False, side_effect: bool = False) -> None:
-        """Put back the defaults that ``reset_mock``, called with these flags, cleared from the method."""
+        """Install the defaults for each flag that is set."""
         if return_value:
             self.first = self.build()
             self.first_returned = False

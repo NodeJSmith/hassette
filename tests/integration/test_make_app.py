@@ -348,11 +348,13 @@ async def test_reset_mock_resets_every_handle(target: str, flags: dict[str, bool
             handle.set.assert_not_awaited()  # pyright: ignore[reportAttributeAccessIssue]
 
 
+@pytest.mark.parametrize("target", ["integration", "add_sensor"])
 @pytest.mark.parametrize("flags", [{}, {"return_value": True}, {"side_effect": True}])
-async def test_registrations_after_a_reset_get_new_handles(flags: dict[str, bool]) -> None:
+async def test_registrations_after_a_reset_get_new_handles(target: str, flags: dict[str, bool]) -> None:
     async with make_app(LightsApp, CONFIG) as app:
         handles = [app.integration.add_sensor(key, name=key) for key in ("a", "b")]
-        app.integration.reset_mock(**flags)  # pyright: ignore[reportAttributeAccessIssue]
+        mock: MagicMock = app.integration if target == "integration" else app.integration.add_sensor  # pyright: ignore[reportAssignmentType]
+        mock.reset_mock(**flags)
         assert isinstance(app.integration.add_sensor.return_value, IntegrationSensor)  # pyright: ignore[reportAttributeAccessIssue]
         handles += [app.integration.add_sensor(key, name=key) for key in ("c", "d")]
         assert len({id(handle) for handle in handles}) == 4
