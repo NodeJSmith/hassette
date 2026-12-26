@@ -13,7 +13,8 @@ import pytest
 
 from noxfile import STACK_DUMP_LEAD_SECONDS, xdist_hang_args
 
-HANG_TIMEOUT_SECONDS: int = STACK_DUMP_LEAD_SECONDS + 2
+# Leaves 2 seconds before the stack dump, enough for the passing tests.
+SHORT_HANG_TIMEOUT_SECONDS: int = STACK_DUMP_LEAD_SECONDS + 2
 # Far above a healthy run of the suite below, so hitting it means the run stalled after the worker died.
 SUBPROCESS_TIMEOUT_SECONDS: int = 45
 
@@ -40,6 +41,7 @@ def test_passes():
 @pytest.mark.integration
 def test_hung_test_is_named_and_ends_the_run(tmp_path: Path) -> None:
     (tmp_path / "test_hanging.py").write_text(HANGING_TESTS)
+    # More modules than the two workers, so xdist has work to hand out besides the hung module.
     for index in range(3):
         (tmp_path / f"test_passing_{index}.py").write_text(PASSING_TESTS)
 
@@ -49,7 +51,7 @@ def test_hung_test_is_named_and_ends_the_run(tmp_path: Path) -> None:
         [
             *(sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-p", "no:randomly"),
             *("-n", "2", "--dist", "loadscope", "--tb=line"),
-            *xdist_hang_args(HANG_TIMEOUT_SECONDS),
+            *xdist_hang_args(SHORT_HANG_TIMEOUT_SECONDS),
         ],
         cwd=tmp_path,
         env=env,

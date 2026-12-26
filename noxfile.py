@@ -269,9 +269,10 @@ def xdist_hang_args(timeout_seconds: int = HANG_TIMEOUT_SECONDS) -> list[str]:
     - ``--timeout-method thread`` kills the worker with ``os._exit()``, which ends lock hangs the signal method
       can't interrupt. It prints stacks first, but xdist discards a worker's stdout, so they never reach the log.
     - ``faulthandler_timeout`` dumps the stacks to the worker's real stderr, which does reach the log. It has to
-      fire before the kill, so a slow test that passes just under the limit prints a dump too.
-    - ``--max-worker-restart 0`` ends the run when a worker dies, and the summary then names the test it was
-      running. With restarts allowed, xdist's loadscope scheduler can wait forever after replacing a worker.
+      fire before the kill, so a slow test that finishes just under the limit prints a dump too.
+    - ``--max-worker-restart 0`` ends the run when a worker dies, once the others finish their queued tests,
+      and the summary then names the test it was running. With restarts allowed, xdist's loadscope
+      scheduler can wait forever after replacing a worker.
     """
     return [
         "--timeout",
