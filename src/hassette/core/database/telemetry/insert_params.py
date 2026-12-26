@@ -163,7 +163,8 @@ def listener_insert_params(registration: ListenerRegistration) -> dict[str, Any]
     }
 
 
-# Derived from a representative registration's keys, as EXECUTION_INSERT_SQL is.
+# Derived like EXECUTION_INSERT_SQL: only the keys matter, so the values are placeholders. The framework tier is
+# required, because stored_instance_name() rejects an app registration with no instance name.
 LISTENER_UPSERT_SQL = build_upsert_sql(
     "listeners",
     listener_insert_params(
@@ -223,7 +224,8 @@ def job_insert_params(registration: ScheduledJobRegistration) -> dict[str, Any]:
     }
 
 
-# Derived from a representative registration's keys, as EXECUTION_INSERT_SQL is.
+# Derived like EXECUTION_INSERT_SQL: only the keys matter, so the values are placeholders. The framework tier is
+# required, because stored_instance_name() rejects an app registration with no instance name.
 JOB_UPSERT_SQL = build_upsert_sql(
     "scheduled_jobs",
     job_insert_params(
@@ -303,7 +305,7 @@ def blocking_event_insert_params(event: BlockingEvent) -> dict[str, Any]:
 def api_write_insert_params(row: "ApiWriteRow") -> dict[str, Any]:
     """Build the named-parameter dict for an api_writes INSERT.
 
-    ``outcome`` is always ``"pending"``: the row is written at send, before the write has one.
+    ``outcome`` always starts as ``"pending"``; ``update_api_write_outcome`` stores the real one later.
 
     Args:
         row: The write being sent.

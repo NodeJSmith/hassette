@@ -18,8 +18,8 @@ from hassette_wire import ExecutionStatus, LogAuthor, LogLevel, SourceTier
 from whenever import Instant
 
 from hassette.core.database.service import LOG_RECORD_COLUMNS
-from hassette.core.database.telemetry import insert_params
 from hassette.core.database.telemetry.helpers import LISTENER_MISS_NO_FILTER
+from hassette.core.database.telemetry.insert_params import build_insert_sql as build_framework_insert_sql
 from hassette.core.database.telemetry.insert_params import (
     execution_insert_params,
     job_insert_params,
@@ -150,13 +150,13 @@ def make_instance_name(class_name: str, ordinal: int) -> str:
 
 
 def build_insert_sql(table: str, columns: Iterable[str], *, returning: bool = False) -> str:
-    """Build a plain INSERT statement with the framework's own builder, optionally returning the new row's id.
+    """Build a plain INSERT statement, optionally returning the new row's id.
 
     Column order matches the order of ``columns`` (dict key order, for callers that pass
     ``tuple(params)``). Deriving the column list from the same dict used for parameter
     binding keeps the seed script from drifting out of sync with param builder changes.
     """
-    sql = insert_params.build_insert_sql(table, tuple(columns))
+    sql = build_framework_insert_sql(table, tuple(columns))
     if returning:
         sql += " RETURNING id"
     return sql

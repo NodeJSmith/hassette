@@ -2,8 +2,8 @@
 
 ## Natural Key Consistency
 A job row's natural key `(app_key, instance_name, job_name)` is the SQL unique
-index in `src/hassette/migrations_sql/018.sql`, the `INSERT ... ON CONFLICT` upsert
-in `src/hassette/core/database/telemetry/repository.py`, and the id-map key built by
+index in `src/hassette/migrations_sql/018.sql`, the upsert `JOB_UPSERT_SQL`
+in `src/hassette/core/database/telemetry/insert_params.py`, and the id-map key built by
 `job_key()` in `src/hassette/core/registration_ids.py`. When any of these changes,
 do the others still match? A mismatch hands a registration an id that isn't its row's.
 

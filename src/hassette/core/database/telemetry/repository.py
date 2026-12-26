@@ -82,7 +82,7 @@ _LISTENER_MISS_UPSERT_SQL = f"""
 
 
 class TelemetryRepository:
-    """Holds the SQL that records telemetry rows.
+    """Runs the writes that record telemetry rows; ``insert_params`` derives most of the INSERT and upsert SQL.
 
     Covers listener and job registrations, executions, app manifests, blocking events, API writes, listener
     misses and lifecycle events. Log records, session bookkeeping (including its startup and shutdown cleanup)
@@ -160,6 +160,7 @@ class TelemetryRepository:
             The row ID of the inserted (or matched) row.
         """
         db = self._db_service.db
+        # Hand-written, unlike the other upserts: only this one sets updated_at and returns the id.
         cursor = await db.execute(
             """
             INSERT INTO app_manifests (
