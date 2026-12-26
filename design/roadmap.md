@@ -3,7 +3,7 @@
 The single place that says what's being worked on, what's next, and what order actually
 matters. Update it when an initiative changes column — not per issue.
 
-Last reviewed: 2026-12-25
+Last reviewed: 2026-12-26
 
 ## How the pieces fit
 
@@ -49,7 +49,7 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 | Initiative | Milestone | Note |
 |---|---|---|
-| **Module boundaries** | *Module Boundaries* (parent #633) | Enforce the layer map with no exceptions, and split `core/` into subpackages. Mostly mechanical, so it fits between bigger PRs. Promoted 2026-12-25 when the Testing API redesign closed (50/50 issues, shipped in 0.71.0) |
+| **Runtime correctness sweep** | *Runtime Correctness* | Bugs that hit running apps: once handlers cancelled part-way, `wait_for` starving event delivery, a handler killed by its own shutdown, and delays that move with the system clock. #1715 and #5008 need a design decision first. Promoted 2026-12-26 when Module Boundaries closed |
 
 ## Next
 
@@ -57,7 +57,6 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 
 | Initiative | Milestone / pool | Why here |
 |---|---|---|
-| **Runtime correctness sweep** | pool: `epic:correctness` | High-priority runtime bugs (open `epic:correctness` + `priority:high`) plus the remaining `wait_for` races (#2302, #2304). Any can be pulled forward as an interrupt |
 | **DB retention** | pool: `epic:db-retention` | Self-contained, no dependencies |
 
 ## Later
