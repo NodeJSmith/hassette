@@ -94,7 +94,7 @@ class CannotOverrideFinalError(TypeError, HassetteError):
         location: str | None = None,
     ) -> None:
         msg = (
-            f"App '{subclass_name}' attempted to override the final lifecycle method "
+            f"Class '{subclass_name}' attempted to override the final lifecycle method "
             f"'{method_name}' defined in {origin_name!r}."
         )
         if location:
