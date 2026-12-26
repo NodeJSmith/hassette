@@ -60,7 +60,7 @@ def report_and_exit(item: pytest.Item, settings: pytest_timeout.Settings) -> Non
         captured = ""
         if isinstance(capture, CaptureManager):
             capture.suspend(in_=False)
-            captured = "".join(capture.read_global_capture())
+            captured = "".join(capture.read_global_capture()) + read_capture_fixtures(item)
         sys.stderr.write(f"\n+++ Timeout: {item.nodeid} ran longer than {settings.timeout:g}s +++\n{captured}\n")
         faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
         # Last, because it runs the reprs of whatever the tasks hold, which can raise or block.
@@ -70,6 +70,15 @@ def report_and_exit(item: pytest.Item, settings: pytest_timeout.Settings) -> Non
     finally:
         sys.stderr.flush()
         os._exit(1)
+
+
+def read_capture_fixtures(item: pytest.Item) -> str:
+    """Return what a ``capsys``-style fixture the test uses is holding, which the global capture doesn't have."""
+    fixtures = getattr(item, "funcargs", {}).values()
+    parts = [
+        part for fixture in fixtures if isinstance(fixture, pytest.CaptureFixture) for part in fixture.readouterr()
+    ]
+    return "".join(part.decode(errors="replace") if isinstance(part, bytes) else part for part in parts)
 
 
 def write_task_awaits() -> None:

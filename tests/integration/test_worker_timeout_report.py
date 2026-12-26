@@ -37,7 +37,8 @@ import threading
 def blocks_forever():
     threading.Event().wait()
 
-def test_waits_forever():
+def test_waits_forever(capfdbinary):
+    print("printed under a capture fixture")
     blocks_forever()
 """
 
@@ -95,6 +96,7 @@ def test_a_hung_sync_test_is_named_with_the_function_it_is_stuck_in(tmp_path: Pa
     assert result.returncode == 1, result.stdout + result.stderr
     assert "Timeout: test_hung.py::test_waits_forever ran longer than 2s" in result.stderr
     assert "in blocks_forever" in result.stderr
+    assert "printed under a capture fixture" in result.stderr
 
 
 @pytest.mark.integration
