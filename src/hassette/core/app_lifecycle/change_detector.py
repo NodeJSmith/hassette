@@ -134,7 +134,7 @@ class AppChangeDetector:
         # at all -- include_paths can't express "only descend into this specific nested field."
         # Instead, run the diff unrestricted and filter the resulting change tree ourselves.
         # ignore_order keeps a reorder of an app's `config` blocks out of all_changed_keys; it also
-        # hides order-only edits to list settings, which config_changed_keys catches.
+        # hides order-only and repeat-only edits to list settings, which config_changed_keys catches.
         config_diff = DeepDiff(
             original_config,
             current_config,
@@ -159,7 +159,8 @@ class AppChangeDetector:
 
         # Every app whose manifest differs in *any* way, regardless of which attribute --
         # a superset of config_changed_keys/reimport_field_changed_keys used below to compute
-        # metadata_apps (any diff not already claimed by a lifecycle-actionable category).
+        # metadata_apps (any diff not already claimed by a lifecycle-actionable category). The
+        # union adds the list order and repeat edits that config_diff ignores.
         all_changed_keys = config_changed_keys | {
             item.get_root_key() for entries in config_diff.tree.values() for item in entries
         }
