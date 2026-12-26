@@ -42,8 +42,8 @@ Triggers are passed to `schedule()` when the convenience methods do not fit. See
 
 A computer's clock is sometimes corrected while Hassette runs. A Raspberry Pi without a clock battery, for example, can start with the wrong time and jump once it reaches a time server.
 
-- **Delays and intervals are unaffected.** `After`, and `Every` without `start=`, count elapsed time. A 5-minute delay still takes 5 minutes, and the job's `next_run` moves to the new clock time. `run_in`, `run_every`, `run_minutely`, and `run_hourly` all use these.
-- **Everything else follows the clock.** `Once`, `Daily`, `Cron`, `EntityTime`, `Every` with `start=`, and custom triggers name clock times. When the clock jumps past a job's time, the job runs once, within about 30 seconds. When the clock goes back, the job waits for the clock to reach its next run again, so a `Cron` job that runs every minute pauses for an hour after a one-hour correction. Daylight saving changes don't change the system clock, so none of this applies to them.
+- **Delays and intervals are unaffected.** `After`, and `Every` without `start=`, count elapsed time. A 5-minute delay still takes 5 minutes, and the job's `next_run` moves to the new clock time. `run_in`, `run_every`, `run_minutely`, and `run_hourly` all use these. A subclass of `After` or `Every` is treated like its parent, even if it overrides how run times are calculated.
+- **Everything else follows the clock.** `Once`, `Daily`, `Cron`, `EntityTime`, `Every` with `start=`, and [custom triggers](#custom-triggers) that don't subclass `After` or `Every` name clock times. When the clock jumps past a job's time, the job runs once, within about 30 seconds. When the clock goes back, the job waits for the clock to reach its next run again, so a `Cron` job that runs every minute pauses for an hour after a one-hour correction. Daylight saving changes don't change the system clock, so none of this applies to them.
 
 Elapsed time may not include time the machine spends asleep. After a laptop wakes, a pending delay can take the rest of its time before it fires.
 

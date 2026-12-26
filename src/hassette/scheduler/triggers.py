@@ -415,9 +415,9 @@ class Every:
 def counts_elapsed_time(trigger: "TriggerProtocol | None") -> bool:
     """Whether ``trigger`` names an amount of time to wait, which a system clock change must not lengthen or shorten.
 
-    True for ``After``, and for ``Every`` without ``start=``. Every other trigger names times of day, and its jobs
-    follow the clock: ``start=`` asks for particular clock times, and a custom trigger returns a time without saying
-    what it meant by it.
+    True for ``After``, and for ``Every`` without ``start=``. A subclass is treated like its parent, even if it
+    overrides the run-time methods. Every other trigger names times of day, and its jobs follow the clock: ``start=``
+    asks for particular clock times, and any other custom trigger returns a time without saying what it meant by it.
     """
     return isinstance(trigger, After) or (isinstance(trigger, Every) and trigger._start is None)
 

@@ -24,6 +24,16 @@ BACKWARD = TimeDelta(hours=-24)
 BOTH_WAYS = pytest.mark.parametrize("step", [FORWARD, BACKWARD], ids=["forward", "backward"])
 
 
+class FiveMinuteDelay(After):
+    def __init__(self) -> None:
+        super().__init__(minutes=5)
+
+
+class FiveMinuteInterval(Every):
+    def __init__(self) -> None:
+        super().__init__(minutes=5)
+
+
 class Rig:
     """A running harness on a ``SteppingClock``, with a job callable that counts its runs."""
 
@@ -104,6 +114,34 @@ async def test_next_run_is_corrected_and_stored(rig: Rig, step: TimeDelta) -> No
     mark_job_status.assert_awaited_once()
     assert mark_job_status.await_args.kwargs["next_run"] == job.next_run.timestamp()
     assert mark_job_status.await_args.kwargs["fire_at"] == job.fire_at.timestamp()
+
+
+@pytest.mark.parametrize("trigger", [FiveMinuteDelay(), FiveMinuteInterval()], ids=["After", "Every"])
+async def test_a_subclass_of_a_delay_or_interval_moves_like_its_parent(rig: Rig, trigger: After | Every) -> None:
+    job = rig.scheduler.schedule(rig.count_run, trigger, name="subclassed")
+
+    await rig.step(FORWARD)
+
+    assert rig.runs == 0, "the step itself must not run the job"
+    assert job.next_run == START.add(FORWARD).add(minutes=5)
+
+
+async def test_a_job_removed_while_moves_are_being_stored_is_not_stored(rig: Rig) -> None:
+    """Moves are stored one at a time. Whichever goes first removes the other, which must then be skipped."""
+    jobs = [rig.scheduler.run_in(rig.count_run, 300, name=name) for name in ("first", "second")]
+    mark_job_status = rig.harness.mock_executor.mark_job_status
+    mark_job_status.reset_mock()
+
+    async def remove_the_other_job(db_id: int, *_args: object, **_kwargs: object) -> None:
+        for job in jobs:
+            if job.db_id != db_id:
+                job.remove()
+
+    mark_job_status.side_effect = remove_the_other_job
+
+    await rig.step(FORWARD)
+
+    mark_job_status.assert_awaited_once()
 
 
 async def test_a_job_added_before_the_scheduler_notices_a_step_is_not_moved(rig: Rig) -> None:
