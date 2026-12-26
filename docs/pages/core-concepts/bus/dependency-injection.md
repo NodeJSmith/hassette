@@ -42,7 +42,7 @@ Identity extractors resolve entity IDs and domains from events.
 --8<-- "pages/core-concepts/bus/snippets/dependency-injection/identity_extractors.py"
 ```
 
-[`MISSING_VALUE`][hassette.const.MISSING_VALUE] is a falsy sentinel from `hassette.const` indicating a field does not exist on the event. It is not `None` — `None` means the field exists with a null value. Testing with `if entity_id:` covers both the present and absent cases. `D.MaybeEntityId` is useful in generic handlers registered via `on()` where the event may not have an `entity_id` field.
+[`MISSING_VALUE`][hassette.const.MISSING_VALUE] is a falsy sentinel from `hassette.const` indicating the event has no value for a field. It is not `None`: when an event's own `entity_id` or `domain` field is `None`, the identity extractors treat it as missing. Testing with `if entity_id:` covers both the present and absent cases. `D.MaybeEntityId` is useful in generic handlers registered via `on()` where the event may not have an `entity_id` field.
 
 ### Other Extractors
 

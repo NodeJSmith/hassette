@@ -217,15 +217,12 @@ def get_all_attrs_old_new(
 def get_domain(event: "HassEvent") -> str | FalseySentinel:
     """Get the domain from the event payload.
 
-    Tries `payload.data.domain` first, then `payload.domain` for a `RawStateChangeEvent` (derived from its entity_id),
-    then the prefix of `get_entity_id(event)`, which covers a `CallServiceEvent` whose service_data names an entity.
+    Tries `payload.data.domain` first, then the prefix of `get_entity_id(event)`. A field that is `None` counts as
+    missing.
     """
     domain = DOMAIN_GETTER(event)
-    if domain is not MISSING_VALUE:
+    if domain is not None and domain is not MISSING_VALUE:
         return domain
-
-    if isinstance(event, RawStateChangeEvent):
-        return event.payload.domain or MISSING_VALUE
 
     entity_id = get_entity_id(event)
     if isinstance(entity_id, str):
@@ -237,10 +234,11 @@ def get_domain(event: "HassEvent") -> str | FalseySentinel:
 def get_entity_id(event: "HassEvent") -> str | FalseySentinel:
     """Get the entity_id from the event payload.
 
-    Tries `payload.data.entity_id` first, then `service_data["entity_id"]` for a `CallServiceEvent`.
+    Tries `payload.data.entity_id` first, then `service_data["entity_id"]` for a `CallServiceEvent`. A
+    `payload.data.entity_id` that is `None` counts as missing.
     """
     entity_id = ENTITY_ID_GETTER(event)
-    if entity_id is not MISSING_VALUE:
+    if entity_id is not None and entity_id is not MISSING_VALUE:
         return entity_id
 
     if isinstance(event, CallServiceEvent):

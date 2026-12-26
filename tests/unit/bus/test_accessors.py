@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 from hassette.const import MISSING_VALUE
 from hassette.event_handling import accessors as A
+from hassette.event_handling import predicates as P
 from hassette.testing import create_call_service_event, create_state_change_event
 from hassette.testing._factories import create_hass_event
 from tests.support.helpers import create_attr_change_event, create_component_loaded_event
@@ -193,12 +194,28 @@ def test_get_domain_returns_missing_value_when_no_domain_or_entity_id() -> None:
 def test_get_domain_falls_back_to_entity_id_split_when_no_domain_field() -> None:
     """get_domain derives the domain from entity_id for event types with no explicit domain field.
 
-    automation_triggered events carry entity_id but no domain key, and aren't a RawStateChangeEvent
-    (whose payload has its own domain property), so get_domain must fall back to splitting entity_id.
+    automation_triggered events carry entity_id but no domain key, so get_domain must fall back to
+    splitting entity_id.
     """
     event = create_hass_event("automation_triggered", {"name": "Morning routine", "entity_id": "automation.morning"})
 
     assert A.get_domain(event) == "automation"
+
+
+def test_get_domain_uses_entity_id_when_logbook_domain_is_none() -> None:
+    """get_domain derives the domain from entity_id when a logbook entry's optional domain field is unset."""
+    event = create_hass_event("logbook_entry", {"name": "Lamp", "message": "turned on", "entity_id": "light.x"})
+
+    assert A.get_domain(event) == "light"
+    assert P.DomainMatches("light")(event) is True
+
+
+def test_get_domain_and_entity_id_missing_when_logbook_fields_are_none() -> None:
+    """Both accessors return MISSING_VALUE, not None, when a logbook entry sets neither optional field."""
+    event = create_hass_event("logbook_entry", {"name": "Lamp", "message": "turned on"})
+
+    assert A.get_domain(event) is MISSING_VALUE
+    assert A.get_entity_id(event) is MISSING_VALUE
 
 
 def test_get_entity_id_from_call_service_event_service_data() -> None:
