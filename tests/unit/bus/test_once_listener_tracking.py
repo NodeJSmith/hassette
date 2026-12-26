@@ -213,7 +213,7 @@ async def register_and_replace(bus: "Bus", cancelled_db_ids: list[int]) -> "tupl
 async def test_late_removal_of_replaced_listener_keeps_replacement(bus: "Bus", late_removal: str) -> None:
     """A once-listener's handler re-arms itself with if_exists='replace'; the old listener's late removal is a no-op.
 
-    once_fire: BusService._dispatch's finally removes the old listener after the handler returned, firing the
+    once_fire: Delivery.dispatch's finally removes the old listener after the handler returned, firing the
     removal callback. stale_cancel: a leftover Subscription for the old listener calls Bus.remove_listener.
     Either way the key must still map to the replacement, so if_exists='error' keeps raising, and the
     shared row (the upsert returns the replaced listener's id to its replacement) is never marked cancelled.

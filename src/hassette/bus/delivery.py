@@ -67,8 +67,8 @@ class Delivery:
 
         Only the delivery that starts the ``once`` run removes the listener, and only when that run ends, even if the
         handler raised. Removal cancels a run in progress, so a later delivery, which the once-guard drops, must not
-        remove it. There is no ``await`` between reading ``fired`` and the once-guard setting it, so exactly one
-        delivery sees it unset.
+        remove the listener. There is no ``await`` between reading ``fired`` and the once-guard setting it, so at
+        most one delivery sees it unset.
         """
         listener = self.listener
         uses_up_once = listener.options.once and not listener.invoker.fired

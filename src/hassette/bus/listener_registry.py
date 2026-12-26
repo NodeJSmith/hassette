@@ -46,7 +46,7 @@ class BusListenerRegistryMixin:
         That includes this bus's own shutdown and calls after it, so it must stay safe then: the shutdown and walk-away
         paths clear _registered_listeners first, so the natural-key check below fails and no removed_at is written.
 
-        Closes the once-fire gap: the dispatch finally block calls BusService.remove_listener
+        Closes the once-fire gap: Delivery.dispatch calls BusService.remove_listener
         directly without going through Bus.remove_listener, leaving the natural key stale and
         removed_at unwritten. This callback pops the key and queues mark_listener_cancelled.
 

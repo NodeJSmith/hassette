@@ -220,7 +220,7 @@ ends, even if the handler raised an exception. With `duration`, a hold that ends
 without running the handler doesn't use up the listener: it stays registered for
 the next hold.
 
-`mode` affects the single run in two other ways. In every mode except
+`mode` affects the single run in two ways. In every mode except
 `parallel`, a stalled run logs the [stall WARNING](#stall-detection). Cancelling
 the subscription also cancels the run in those modes.
 
@@ -238,8 +238,9 @@ the hold elapses and the handler is called — not when the trigger first arrive
 --8<-- "pages/core-concepts/bus/snippets/execution_modes.py:duration_single"
 ```
 
-A second motion event arriving while the first hold timer is running resets
-the timer. A listener runs one hold timer at a time. If the handler from an
+The hold ends if the sensor leaves `on`, and the next change to `on` starts a
+new 30-second hold. A repeated `on` update during the hold doesn't restart it.
+A listener runs one hold timer at a time. If the handler from an
 earlier hold is still running when a later hold completes, `single` drops the
 later dispatch.
 

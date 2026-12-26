@@ -181,8 +181,8 @@ class DurationHoldManager:
 
         A failed recheck is a ``hold_recheck_failed`` near-miss that records the event built from the state at fire
         time, as synthetic. An entity missing from the cache is a ``hold_entity_missing`` near-miss that records
-        ``delivery`` itself, since there is no state to build one from. Neither uses up a ``once`` listener, which
-        stays registered for the next hold.
+        ``delivery`` itself, since there is no state to build one from. A hold that ends without running the handler
+        never uses up a ``once`` listener, which stays registered for the next hold.
         """
         listener = delivery.listener
         entity_watch = listener.entity_watch
