@@ -183,6 +183,9 @@ async def test_start_cancels_previous_task() -> None:
     await wait_for(lambda: first_task.cancelled(), desc="first timer task cancelled")
     assert first_task.cancelled()
 
+    # Cleanup: an armed timer would stay on the session loop
+    timer.cancel()
+
 
 async def test_start_recreates_cancel_subscription() -> None:
     """After cancel() clears the sub, start() creates a fresh cancellation subscription."""
@@ -203,6 +206,9 @@ async def test_start_recreates_cancel_subscription() -> None:
     assert timer._cancel_sub is cancel_sub_2
 
     assert create_cancel_sub.call_count == 2
+
+    # Cleanup: an armed timer would stay on the session loop
+    timer.cancel()
 
 
 async def test_is_active_reflects_pending_task() -> None:

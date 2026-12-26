@@ -403,7 +403,7 @@ class TestErrorHandlerExecutionIdInheritance:
         cmd = make_invoke_handler_cmd(listener=listener)
 
         await executor.execute_handler(cmd)
-        await drain_spawned_tasks()
+        await drain_spawned_tasks(executor)
 
         assert len(main_id) == 1
         assert len(handler_id) == 1

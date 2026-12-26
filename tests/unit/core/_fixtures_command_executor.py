@@ -1,6 +1,7 @@
 """CommandExecutor factories for tests/unit/core/."""
 
 import asyncio
+import contextlib
 import time
 from collections.abc import Callable
 from typing import Any
@@ -93,15 +94,24 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     task_bucket.spawn = spawn
     executor.task_bucket = task_bucket
     executor._spawned_tasks = spawned_tasks  # pyright: ignore[reportAttributeAccessIssue]  # test-only handle on spawned tasks
+    preexisting_tasks: set[asyncio.Task] | None = None
+    with contextlib.suppress(RuntimeError):  # no running loop; drain_spawned_tasks() rejects such an executor
+        preexisting_tasks = asyncio.all_tasks()
+    executor._preexisting_tasks = preexisting_tasks  # pyright: ignore[reportAttributeAccessIssue]  # for drain_spawned_tasks()
     return executor
 
 
-async def drain_spawned_tasks() -> None:
-    """Let every other task on the loop finish, such as error handlers spawned in an owner's bucket."""
-    current = asyncio.current_task()
-    tasks = [t for t in asyncio.all_tasks() if t is not current]
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
+async def drain_spawned_tasks(executor: CommandExecutor) -> None:
+    """Wait for the tasks now on the loop that started after ``make_executor()`` built ``executor``.
+
+    That covers every bucket, such as error handlers spawned in an owner's, not just ``executor``'s own.
+    Older tasks are left alone: the whole session shares one loop, so waiting for another test's leftover
+    could block forever.
+    """
+    preexisting = executor._preexisting_tasks  # pyright: ignore[reportAttributeAccessIssue]  # set by make_executor()
+    assert preexisting is not None, "call make_executor() inside the running loop to drain its tasks"
+    tasks = asyncio.all_tasks() - preexisting - {asyncio.current_task()}
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def init_executor(queue_max: int = 10) -> CommandExecutor:
