@@ -91,7 +91,9 @@ def _find_alternative_hook(cls: type, method_name: str, finals: dict[str, type])
     # AppSync makes the async on_* hooks final; its overridable versions end in _sync.
     if candidate in finals:
         candidate = f"{candidate}_sync"
-    return candidate if hasattr(cls, candidate) else None
+    if candidate in finals or not hasattr(cls, candidate):
+        return None
+    return candidate
 
 
 class Resource(LifecycleMixin, metaclass=FinalMeta):

@@ -3,6 +3,7 @@
 import importlib
 import sys
 from pathlib import Path
+from typing import final
 
 import pytest
 
@@ -26,6 +27,14 @@ class ReloadedResource(Resource):
     async def initialize(self) -> None:
         pass
 """
+
+
+class AppSyncWithFinalInitHook(AppSync):
+    """An AppSync base class that closes its own sync initialize hook to subclasses."""
+
+    @final
+    def on_initialize_sync(self) -> None:
+        pass
 
 
 def test_reloaded_module_with_final_override_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,6 +87,7 @@ def test_suggestion_points_to_on_hook() -> None:
         (AppSync, "initialize", "Use 'on_initialize_sync' instead."),
         (AppSync, "shutdown", "Use 'on_shutdown_sync' instead."),
         (AppSync, "cleanup", "Use 'on_shutdown_sync' instead."),
+        (AppSyncWithFinalInitHook, "initialize", None),
         (App, "_shutdown_children", None),
     ],
 )
