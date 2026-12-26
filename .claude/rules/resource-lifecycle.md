@@ -72,7 +72,7 @@ Both tasks are created directly via `asyncio.Task(...)` (bypassing the loop's Ta
 
 `_shutdown_body_task` is a third, non-admission field — it never gates whether a lifecycle operation may start, but keeps a cancellation-resistant shutdown body reachable and exception-observed until it actually completes, even after the coordinator has already returned an outcome to its callers.
 
-Every public lifecycle front door (`initialize()`, `start()`, `shutdown()`) rejects a call made from its own active `_init_task`, `_shutdown_task`, or `_shutdown_body_task` with `LifecycleReentryError` before joining, cancelling, or creating anything — a hook cannot recursively drive its own owner's lifecycle.
+Every public lifecycle front door (`initialize()`, `start()`, `shutdown()`) rejects a call made from the resource's own work with `LifecycleReentryError` before joining, cancelling, or creating anything (`reject_lifecycle_reentry()`). That work is its active `_init_task`, `_shutdown_task` or `_shutdown_body_task`, or any task its shutdown would cancel: one tracked by its bucket or a descendant's (`owns_task()`), such as an app's handler, job or spawned task. Ownership is read from the buckets, never from `CURRENT_BUCKET`, which a lifecycle task inherits from whatever created it.
 
 ## Shutdown deadlines
 

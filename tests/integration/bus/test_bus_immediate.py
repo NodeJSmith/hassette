@@ -11,7 +11,7 @@ import pytest
 from hassette_wire import ExecutionStatus
 from whenever import ZonedDateTime
 
-from hassette.core.execution_record import SYNTHETIC_ORIGIN
+from hassette.core.execution_record import SYNTHETIC_ORIGIN, ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
 from hassette.events import RawStateChangeEvent
 from hassette.testing import HassetteHarness, make_state_dict, wait_for
@@ -138,7 +138,6 @@ async def test_immediate_raising_where_records_synthetic_error_row(
     """
     harness, hassette, bus = bus_harness
     executor = mock_bus_executor(harness)
-    executor.enqueue_record.reset_mock()
 
     await seed(harness, "sensor.raising_where", "7")
 
@@ -155,10 +154,14 @@ async def test_immediate_raising_where_records_synthetic_error_row(
         name="immediate_raising_where",
     )
 
-    await wait_for(lambda: executor.enqueue_record.call_count > 0, desc="predicate-failure record enqueued")
+    # The harness's own listeners also record their runs, so pick out the failure rather than the latest record.
+    def error_records() -> list[ExecutionRecord]:
+        records = [call.args[0] for call in executor.enqueue_record.call_args_list]
+        return [record for record in records if record.status is ExecutionStatus.ERROR]
 
-    record = executor.enqueue_record.call_args[0][0]
-    assert record.status is ExecutionStatus.ERROR
+    await wait_for(lambda: bool(error_records()), desc="predicate-failure record enqueued")
+
+    [record] = error_records()
     assert record.error_type == "ValueError"
     assert record.trigger_origin == SYNTHETIC_ORIGIN
     assert record.trigger_old_value is None

@@ -64,6 +64,12 @@ Each release's notes are curated by hand and grouped by topic, so they don't sho
 
 A release with no Breaking Changes section needs no changes to your app code.
 
+## An App Can't Shut Itself Down
+
+This applies when upgrading from 0.71 or earlier, to apps that call `self.shutdown()` or `self.initialize()` from their own handler, job, or task. The call now raises [`LifecycleReentryError`][hassette.exceptions.LifecycleReentryError] and the app keeps running. Before, `self.shutdown()` stopped the app but cancelled the code that called it partway through, and `self.initialize()` did nothing on a running app. The same applies to a custom `Service` or other `Resource` that calls these on itself, such as from `serve()`.
+
+Remove the call. To stop reacting to events, call `cancel()` on the app's subscriptions and `remove()` on its jobs. To stop the app itself, use the web UI or [`hassette app stop`](../cli/commands.md#hassette-app-stop-key).
+
 ## Jobs No Longer Start While Their App Is Stopping
 
 This applies when upgrading from 0.70 or earlier. Once an app starts stopping, its scheduled jobs start no new runs, and `job.submit()` raises [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError].

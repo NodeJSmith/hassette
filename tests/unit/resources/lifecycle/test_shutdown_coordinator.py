@@ -6,11 +6,13 @@ import contextlib
 import pytest
 from hassette_wire import ResourceStatus
 
+from hassette import context as ctx
 from hassette.exceptions import LifecycleReentryError, ResourceFailedError, RestartRefusedError
 from hassette.resources import lifecycle
 from hassette.resources.base import Resource
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
+from hassette.task_bucket import install_loop_hooks
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, SHORT_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -20,6 +22,12 @@ from .conftest import (
     SimpleParent,
     make_initialized_shutdown_counter,
 )
+
+FRONT_DOORS = {
+    "initialize": lambda resource: resource.initialize(),
+    "start": lambda resource: lifecycle.start(resource),
+    "shutdown": lambda resource: resource.shutdown(),
+}
 
 
 async def test_hanging_child_hook_times_out_and_parent_completes():
@@ -196,6 +204,63 @@ async def test_shutdown_rejects_reentrant_call_from_shutdown_hook():
     assert calls == ["called"], "the re-entrant call must not have re-run shutdown"
     assert resource.shutdown_count == 1
     assert outcome is resource._shutdown_outcome
+
+
+async def call_front_door(resource: Resource, name: str) -> None:
+    result = FRONT_DOORS[name](resource)
+    if result is not None:
+        await result
+
+
+@pytest.mark.parametrize("front_door", FRONT_DOORS)
+@pytest.mark.parametrize("task_owner", ["itself", "its child"])
+async def test_front_doors_reject_a_task_the_resource_owns(front_door: str, task_owner: str) -> None:
+    """A task in the resource's own bucket, or a descendant's, is one its shutdown would cancel."""
+    install_loop_hooks(asyncio.get_running_loop())
+    parent = SimpleParent(make_mock_hassette(sealed=False))
+    child = parent.add_child(ShutdownCounter)
+    await parent.initialize()
+    owner = parent if task_owner == "itself" else child
+
+    with pytest.raises(LifecycleReentryError, match=rf"{front_door}\(\)"):
+        await owner.task_bucket.spawn(call_front_door(parent, front_door))
+
+    assert parent.status is ResourceStatus.RUNNING
+    assert parent._shutdown_task is None
+    await parent.shutdown()
+
+
+async def test_a_parents_task_may_shut_down_a_child() -> None:
+    """Stopping the child doesn't cancel its parent's tasks, so the call is legitimate."""
+    install_loop_hooks(asyncio.get_running_loop())
+    parent = SimpleParent(make_mock_hassette(sealed=False))
+    child = parent.add_child(ShutdownCounter)
+    await parent.initialize()
+
+    await parent.task_bucket.spawn(child.shutdown())
+
+    assert child.shutdown_count == 1
+    assert parent.status is ResourceStatus.RUNNING
+    await parent.shutdown()
+
+
+async def test_a_lifecycle_task_made_in_the_resources_context_may_shut_it_down() -> None:
+    """A lifecycle task inherits ``CURRENT_BUCKET`` from the work that created it, but no bucket tracks it, so
+    shutdown wouldn't cancel it. ``AppLifecycleService`` stops apps from such tasks.
+    """
+    install_loop_hooks(asyncio.get_running_loop())
+    resource = await make_initialized_shutdown_counter()
+    stops: list[asyncio.Task[ShutdownOutcome]] = []
+
+    async def make_stop_task() -> None:
+        assert ctx.CURRENT_BUCKET.get() is resource.task_bucket
+        stops.append(lifecycle.create_lifecycle_task(resource.shutdown(), name="stop"))
+
+    await resource.task_bucket.spawn(make_stop_task())
+    outcome = await stops[0]
+
+    assert outcome.is_restart_safe
+    assert resource.shutdown_count == 1
 
 
 class TrulyResistantChild(Resource):

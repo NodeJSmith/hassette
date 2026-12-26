@@ -428,6 +428,10 @@ class TaskBucket(Resource):
         """
         return [t for t in list(self._tasks) if not t.done()]
 
+    def tracks(self, task: asyncio.Task[Any]) -> bool:
+        """Whether ``task`` is unfinished and in this bucket, so cancelling the bucket's tasks would cancel it."""
+        return task in self._tasks
+
     def cancellable_tasks(self) -> list[asyncio.Task[Any]]:
         """Return a snapshot of pending tasks, excluding the task calling this method.
 
