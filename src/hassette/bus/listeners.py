@@ -113,7 +113,7 @@ class ListenerOptions:
     """
 
     backpressure: BackpressurePolicy = BackpressurePolicy.BLOCK
-    """Saturation policy for this listener when the dispatch concurrency semaphore is at capacity.
+    """Saturation policy for this listener when every dispatch slot is in use.
 
     ``block`` (default) waits for a dispatch slot before invoking the handler.
     ``drop_newest`` skips the event immediately when the bus is saturated — the handler is not

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from hassette.types.types import BusErrorHandlerType
 
 ENTITY = "sensor.overlap"
-"""Shared entity id for execution-mode overlap tests (test_execution_modes*.py)."""
+"""Shared entity id for tests about overlapping or waiting handler runs."""
 
 # Yielding to the event loop this many times lets a chain of already-scheduled callbacks
 # (stream → serve → dispatch → guard → child-task spawn) all run without waiting on wall-clock
@@ -359,13 +359,13 @@ async def pump_event_loop() -> None:
         await asyncio.sleep(0)
 
 
-async def fire(harness: HassetteHarness, old: str, new: str) -> None:
-    """Send one state-change event on ENTITY without waiting for dispatch to drain.
+async def fire(harness: HassetteHarness, old: str, new: str, *, entity_id: str = ENTITY) -> None:
+    """Send one state-change event without waiting for dispatch to drain.
 
     A blocking handler keeps dispatch non-idle, so ``await_dispatch_idle`` cannot be used here.
     The event travels the stream → serve → dispatch → guard → child-task path, so callers wait on
     an explicit started-signal (``wait_for``) rather than this function before asserting.
     """
-    event = create_state_change_event(entity_id=ENTITY, old_value=old, new_value=new)
+    event = create_state_change_event(entity_id=entity_id, old_value=old, new_value=new)
     await harness.send_event(event)
     await pump_event_loop()

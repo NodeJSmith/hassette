@@ -97,7 +97,7 @@ from typing import Any, Unpack
 from hassette_wire import BackpressurePolicy, ExecutionMode, LogLevel
 
 from hassette.const import FalseySentinel
-from hassette.dispatch_slots import pause_dispatch_slot
+from hassette.dispatch_slots import without_dispatch_slot
 from hassette.event_handling import predicates as P
 from hassette.events.base import AnyEvent, Event, HassettePayload
 from hassette.execution_mode import resolve_execution_mode
@@ -524,7 +524,7 @@ class Bus(BusEventShortcutsMixin, BusListenerRegistryMixin, Resource):
             )
 
         try:
-            with pause_dispatch_slot():
+            with without_dispatch_slot():
                 event = await asyncio.wait_for(fut, timeout=timeout)
         except TimeoutError:
             self.logger.debug("wait_for on topic '%s' timed out after %s seconds", topic, timeout)

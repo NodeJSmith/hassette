@@ -1405,9 +1405,9 @@ export interface components {
         };
         /**
          * BackpressurePolicy
-         * @description What a listener does when the *global* dispatch semaphore is saturated.
+         * @description What a listener does when the bus is saturated: every dispatch slot is in use.
          *
-         *     The semaphore is shared by all listeners across all apps — saturation means
+         *     The slots are shared by all listeners across all apps — saturation means
          *     the whole bus is at capacity, not that this listener alone is busy. This is
          *     distinct from per-listener rate controls (``debounce``, ``throttle``, ``mode``),
          *     which operate inside the handler invoker after a dispatch slot is acquired.

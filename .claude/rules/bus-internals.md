@@ -26,9 +26,11 @@ A `Delivery` (`src/hassette/bus/delivery.py`) is one event reaching one listener
 
 `DispatchSlots` (`src/hassette/dispatch_slots.py`) limits how many handlers run at once (`max_concurrent_dispatches`). Acquiring a slot blocks the dispatch loop, so anything that keeps a slot while it waits for an event can block that event.
 
-- A delivery that only waits gives its slot up: `Bus.wait_for` does it through `pause_dispatch_slot()`, and `run_through_guard` does it for a trigger in a `queued` listener's line. A new way for a handler to wait on another event must do the same.
-- A slot is taken back without waiting, so the count can briefly exceed the limit. Making it wait could hold a handler past its own timeout, or for good.
-- The slot travels in the `CURRENT_DISPATCH_SLOT` context variable. `HandlerInvoker.run_with_mode` sets it again inside each run, because a queued run starts in the previous run's context.
+- A waiting delivery gives its slot up: `Bus.wait_for` does it through `without_dispatch_slot()`, and `run_through_guard` does it until a trigger's run starts, since `queued` and `restart` triggers can wait behind a running one. A new way for a handler to wait on another event must do the same.
+- A `wait_for` in a task the handler started gives the slot up even while the handler keeps working. Counting that handler would block the event again as soon as it awaits the task.
+- A slot is taken back without waiting, so the count can exceed the limit. Making it wait could hold a handler past its own timeout, or for good.
+- A sync handler in `wait_for` gives its slot up but keeps its worker thread, so enough of them can still stall dispatch.
+- The slot travels in the `CURRENT_DISPATCH_SLOT` context variable. `HandlerInvoker.run_with_mode` sets it again inside each run, because a queued run starts in the previous run's context. A framework spawn that can run in a handler's context but starts someone else's run clears it (the immediate fire, a manually submitted job).
 
 ## Debounces and holds
 

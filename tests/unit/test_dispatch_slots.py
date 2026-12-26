@@ -1,34 +1,34 @@
-"""Tests for the bus's slot counting: pausing, taking a slot back over the limit, and closing."""
+"""Tests for the bus's slot counting: giving a slot up, taking a slot back over the limit, and closing."""
 
 import asyncio
 
 from hassette.context import use
-from hassette.dispatch_slots import CURRENT_DISPATCH_SLOT, DispatchSlots, pause_dispatch_slot
+from hassette.dispatch_slots import CURRENT_DISPATCH_SLOT, DispatchSlots, without_dispatch_slot
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
-async def test_paused_slot_lets_another_delivery_in() -> None:
-    """Pausing the only slot wakes a waiting acquire."""
+async def test_given_up_slot_lets_another_delivery_in() -> None:
+    """Giving up the only slot wakes a waiting acquire."""
     slots = DispatchSlots(1)
     slot = await slots.acquire()
     waiting = asyncio.create_task(slots.acquire())
     await asyncio.sleep(0)
     assert not waiting.done()
 
-    slot.pause()
+    slot.give_up()
 
     await asyncio.wait_for(waiting, timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert slots.in_use == 1
 
 
-async def test_resume_goes_over_the_limit_and_new_deliveries_wait_until_below_it() -> None:
-    """A resumed slot never waits; acquire waits until enough slots close."""
+async def test_take_back_goes_over_the_limit_and_new_deliveries_wait_until_below_it() -> None:
+    """Taking a slot back never waits; acquire waits until enough slots close."""
     slots = DispatchSlots(1)
     first = await slots.acquire()
-    first.pause()
+    first.give_up()
     second = await slots.acquire()
 
-    first.resume()
+    first.take_back()
     assert slots.in_use == 2
 
     waiting = asyncio.create_task(slots.acquire())
@@ -40,34 +40,34 @@ async def test_resume_goes_over_the_limit_and_new_deliveries_wait_until_below_it
     await asyncio.wait_for(waiting, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
-async def test_overlapping_pauses_take_the_slot_back_once() -> None:
+async def test_overlapping_waits_take_the_slot_back_once() -> None:
     """Two waits in one handler give up one slot, and it comes back when both have ended."""
     slots = DispatchSlots(2)
     slot = await slots.acquire()
 
-    slot.pause()
-    slot.pause()
+    slot.give_up()
+    slot.give_up()
     assert slots.in_use == 0
 
-    slot.resume()
+    slot.take_back()
     assert slots.in_use == 0
 
-    slot.resume()
+    slot.take_back()
     assert slots.in_use == 1
 
 
-async def test_close_while_paused_frees_the_slot_once() -> None:
-    """A slot closed mid-pause stays free, whatever the task that paused it does later."""
+async def test_close_while_given_up_frees_the_slot_once() -> None:
+    """A slot closed during a wait stays free, whatever the task that was waiting does later."""
     slots = DispatchSlots(1)
     slot = await slots.acquire()
-    slot.pause()
+    slot.give_up()
 
     slot.close()
     slot.close()
-    slot.resume()
+    slot.take_back()
     assert slots.in_use == 0
 
-    slot.pause()
+    slot.give_up()
     assert slots.in_use == 0
 
 
@@ -89,15 +89,15 @@ async def test_two_waiting_acquires_share_one_freed_slot() -> None:
     await asyncio.wait_for(asyncio.gather(*waiting), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
-async def test_pause_dispatch_slot_takes_the_slot_back_after_an_error() -> None:
+async def test_without_dispatch_slot_takes_the_slot_back_after_an_error() -> None:
     """The block's slot comes back even when the wait raises, and outside a dispatch it does nothing."""
-    with pause_dispatch_slot():
+    with without_dispatch_slot():
         pass
 
     slots = DispatchSlots(1)
     with use(CURRENT_DISPATCH_SLOT, await slots.acquire()):
         try:
-            with pause_dispatch_slot():
+            with without_dispatch_slot():
                 assert slots.in_use == 0
                 raise TimeoutError
         except TimeoutError:

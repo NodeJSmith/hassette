@@ -4243,7 +4243,7 @@
           "drop_newest"
         ],
         "title": "BackpressurePolicy",
-        "description": "What a listener does when the *global* dispatch semaphore is saturated.\n\nThe semaphore is shared by all listeners across all apps \u2014 saturation means\nthe whole bus is at capacity, not that this listener alone is busy. This is\ndistinct from per-listener rate controls (``debounce``, ``throttle``, ``mode``),\nwhich operate inside the handler invoker after a dispatch slot is acquired."
+        "description": "What a listener does when the bus is saturated: every dispatch slot is in use.\n\nThe slots are shared by all listeners across all apps \u2014 saturation means\nthe whole bus is at capacity, not that this listener alone is busy. This is\ndistinct from per-listener rate controls (``debounce``, ``throttle``, ``mode``),\nwhich operate inside the handler invoker after a dispatch slot is acquired."
       },
       "BlockingFinding": {
         "properties": {

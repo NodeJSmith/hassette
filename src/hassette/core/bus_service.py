@@ -54,6 +54,9 @@ if typing.TYPE_CHECKING:
 # per window, not once per blocked dispatch. Mirrors sync_executor_service saturation warns.
 _DISPATCH_SATURATION_WARN_RATE_LIMIT_SECS = 30.0
 
+TOTAL_WAIT_FOR_PENDING_WARNING_THRESHOLD = 40
+"""Pending ``wait_for`` calls across all apps that suggest a leak. ``Bus`` warns separately about one bus's count."""
+
 
 class BusService(Service):
     """EventBus service that handles event dispatching and listener management."""
@@ -88,7 +91,6 @@ class BusService(Service):
 
         # Pending `Bus.wait_for` calls across every Bus. Waiting takes no dispatch slot, so nothing else bounds them.
         self.pending_wait_for_count: int = 0
-        self._wait_for_warning_threshold = max(1, hassette.config.lifecycle.max_concurrent_dispatches * 4 // 5)
 
         self._event_filter = EventFilter(
             excluded_domains=hassette.config.bus_excluded_domains,
@@ -126,7 +128,7 @@ class BusService(Service):
         if not self.saturation_warn_pacer.allow(_DISPATCH_SATURATION_WARN_RATE_LIMIT_SECS):
             return
         self.logger.warning(
-            "Event dispatch saturated: %d concurrent handlers in flight (max_concurrent_dispatches). "
+            "Event dispatch saturated: all %d dispatch slots are in use (max_concurrent_dispatches). "
             "Listeners may wait for a slot or drop events per their backpressure policy; "
             "sustained saturation backpressures HA event intake. "
             "Raise lifecycle.max_concurrent_dispatches or speed up slow handlers.",
@@ -136,7 +138,7 @@ class BusService(Service):
     def wait_for_started(self) -> None:
         """Count a pending `Bus.wait_for`, warning once the process-wide total looks like a leak."""
         self.pending_wait_for_count += 1
-        if self.pending_wait_for_count == self._wait_for_warning_threshold:
+        if self.pending_wait_for_count == TOTAL_WAIT_FOR_PENDING_WARNING_THRESHOLD:
             self.logger.warning(
                 "%d wait_for calls pending across all apps — this may indicate a leak, such as handlers that keep "
                 "starting waits with no timeout",
@@ -178,10 +180,12 @@ class BusService(Service):
 
         if listener.entity_watch is not None and listener.entity_watch.immediate:
             self.dispatch_tracker.task_started()
-            immediate_task = listener.invoker.task_bucket.spawn(
-                self._duration_hold.immediate_fire_task(listener, listener.entity_watch),
-                name="bus:immediate_fire",
-            )
+            # A handler may be registering this listener; the immediate fire must not give up that handler's slot.
+            with use(CURRENT_DISPATCH_SLOT, None):
+                immediate_task = listener.invoker.task_bucket.spawn(
+                    self._duration_hold.immediate_fire_task(listener, listener.entity_watch),
+                    name="bus:immediate_fire",
+                )
             immediate_task.add_done_callback(self.dispatch_tracker.on_task_done)
 
     def build_registration(self, listener: Listener) -> ListenerRegistration:

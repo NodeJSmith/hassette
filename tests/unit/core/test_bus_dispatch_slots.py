@@ -1,7 +1,7 @@
 """Tests for the BusService dispatch concurrency limit (#678, backpressure epic #72).
 
 The bus fans an event out to one task per matching listener. These tests pin the bound:
-no more than ``max_concurrent_dispatches`` handlers run at once, slots are released on every
+a new handler waits while ``max_concurrent_dispatches`` are running, slots are released on every
 completion path, and behavior under the limit is unchanged. Also covers DROP_NEWEST backpressure
 enforcement added in #1076 (Layer 2).
 """
@@ -31,7 +31,7 @@ def register_listeners(svc: BusService, topic: str, count: int) -> None:
 
 
 async def assert_all_slots_reacquirable(svc: BusService, count: int) -> None:
-    """Acquire every dispatch slot without blocking — proves no permit leaked on completion."""
+    """Acquire every dispatch slot without blocking — proves no slot leaked on completion."""
     for _ in range(count):
         await asyncio.wait_for(svc.dispatch_slots.acquire(), timeout=TEST_TIMEOUT)
     assert svc.dispatch_slots.full
@@ -64,7 +64,7 @@ async def test_dispatch_bounds_concurrent_handlers() -> None:
 
     dispatch_task = asyncio.create_task(svc.dispatch("test.topic", make_mock_event()))
 
-    # Two handlers reach their gate. Because acquire is synchronous when a permit is free,
+    # Two handlers reach their gate. Because acquire is synchronous when a slot is free,
     # the dispatch loop has already reached and blocked on the third acquire by the time both
     # handlers are running — no wall-clock sleep needed.
     await asyncio.wait_for(two_running.wait(), timeout=TEST_TIMEOUT)
@@ -104,7 +104,7 @@ async def test_dispatch_under_limit_runs_all_without_blocking() -> None:
 
 
 async def test_slot_released_when_handler_raises() -> None:
-    """A handler that raises still releases its slot — no permit leak."""
+    """A handler that raises still releases its slot — no slot leak."""
     svc = make_bus_service(max_concurrent_dispatches=2)
     register_listeners(svc, "test.topic", 2)
 
@@ -276,7 +276,7 @@ async def test_block_listener_blocks_then_runs_under_saturation() -> None:
 
     svc.warn_dispatch_saturated = signaling_warn
 
-    # Start dispatch — it will block waiting for the semaphore slot.
+    # Start dispatch — it will block waiting for a slot.
     dispatch_task = asyncio.create_task(svc.dispatch("test.topic", make_mock_event()))
 
     # Deterministic: proceed only once dispatch has reached the saturated-acquire point.

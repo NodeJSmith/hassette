@@ -384,7 +384,8 @@ async def run_through_guard(
     first saw ``QUEUED_ACCEPTED``) returns ``OWNER_STOPPED`` once the skip happens. A queued invocation that
     runs keeps ``QUEUED_ACCEPTED``.
 
-    ``slot`` is the bus dispatch slot this trigger holds, given up while it waits in a ``queued`` listener's line.
+    ``slot`` is the bus dispatch slot this trigger holds. It is given up until the invocation starts, because the
+    trigger may wait behind a running one first. A trigger that never starts leaves it given up for its owner to close.
 
     Completion bridge: every call adds one future to ``pending_done``, and the outer task parks
     on that future until something resolves it. Three paths do:
@@ -406,7 +407,6 @@ async def run_through_guard(
     done: asyncio.Future[None] = loop.create_future()
     pending_done.add(done)
     skipped = False
-    in_line = False
 
     def resolve_done() -> None:
         pending_done.discard(done)
@@ -414,26 +414,27 @@ async def run_through_guard(
             done.set_result(None)
 
     def run_and_track() -> asyncio.Task[None]:
-        nonlocal skipped, in_line
+        nonlocal skipped
         if not owner_running():
             skipped = True
             resolve_done()
             raise InvocationSkipped
-        if in_line and slot is not None:
-            in_line = False
-            slot.resume()
+        if slot is not None:
+            slot.take_back()
         try:
             task = spawn(run_with_stall_watch(invoke, warn, resolve_timeout), name=spawn_name)
         except BaseException:
             # No task, so nothing below will ever fire the done-callback — see the completion
             # bridge notes in the docstring for why this must resolve here. Same shape as the
-            # by-hand unwind in ``BusService._spawn_dispatch_task``, which releases its
-            # semaphore permit under the same circumstances.
+            # by-hand unwind in ``BusService._spawn_dispatch_task``, which closes its dispatch
+            # slot under the same circumstances.
             resolve_done()
             raise
         task.add_done_callback(lambda _t: resolve_done())
         return task
 
+    if slot is not None:
+        slot.give_up()
     try:
         outcome = await guard.run(run_and_track)
     except InvocationSkipped:
@@ -443,9 +444,6 @@ async def run_through_guard(
     if outcome in (GuardOutcome.SUPPRESSED, GuardOutcome.DROPPED):
         resolve_done()
         return outcome
-    if outcome is GuardOutcome.QUEUED_ACCEPTED and slot is not None:
-        in_line = True
-        slot.pause()
     await done
     return GuardOutcome.OWNER_STOPPED if skipped else outcome
 
