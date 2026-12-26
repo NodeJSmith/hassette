@@ -10,7 +10,8 @@ exceptions are converted by the handlers here; the two middleware responses call
 The two probes, ``/api/health/ready`` and ``/api/telemetry/status``, answer 503 with their own
 status models rather than problem bodies, and nothing here touches them.
 
-This module must not import ``hassette.core`` (the ``web-no-core`` boundary).
+This module must not import ``hassette.core`` (``web`` sits below ``core`` in ``LAYERS``,
+``tools/check_module_boundaries.py``).
 """
 
 from collections.abc import Callable, Mapping, Sequence

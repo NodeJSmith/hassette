@@ -20,9 +20,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 #: Fallback scan roots, relative to the repo root, for checkers that don't set their own
 #: ``SCAN_DIRS``. Most house-style checks (lazy imports, spec tokens, LLM cruft) moved to the
 #: house-lint package and no longer call this; remaining callers set their own narrower
-#: ``SCAN_DIRS`` instead (``check_test_factories.py`` scans ``tests`` only,
-#: ``check_module_boundaries.py`` scans ``src/hassette`` only), so this constant currently has
-#: no live full-repo-scan caller.
+#: ``SCAN_DIRS`` instead (``check_test_factories.py`` scans ``tests`` only), so this constant
+#: currently has no live full-repo-scan caller.
 DEFAULT_SCAN_DIRS: list[str] = ["src", "tests", "scripts", "tools", "codegen", "docs", "examples"]
 
 #: Directory components that are never first-party source: virtualenvs, caches, and build output.
@@ -134,7 +133,7 @@ def iter_python_files(argv: list[str], scan_dirs: list[str] | None = None) -> li
 
     Thin wrapper over ``resolve_paths`` for the common case: every checker anchors at this
     file's parent directory (``REPO_ROOT``) and scans ``DEFAULT_SCAN_DIRS`` unless it needs
-    a narrower scope (``check_module_boundaries`` passes its own ``src/hassette``-only list).
+    a narrower scope (``check_test_factories`` passes its own ``tests``-only list).
     ``argv`` is normally ``sys.argv[1:]`` for a ``main()`` call, or ``[]`` for a full scan.
     """
     return resolve_paths(argv, REPO_ROOT, scan_dirs if scan_dirs is not None else DEFAULT_SCAN_DIRS)

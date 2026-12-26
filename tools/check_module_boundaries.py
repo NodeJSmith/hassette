@@ -1,47 +1,28 @@
 #!/usr/bin/env python3
-"""CI guard: enforce architectural import boundaries between hassette subpackages.
+"""CI guard: enforce the import layer map between hassette packages, and keep imports acyclic.
 
-Hassette has layered subpackages (``types``, ``models``, ``config``, ``api``,
-``bus``, ``core``, ``app``, ``web``, ``testing``, …). Nothing in the type
-checker or test suite stops a lower layer from importing a higher one, so
-boundary erosion compiles and passes silently. This guard fails such imports.
+Nothing in the type checker or test suite stops a lower layer from importing a higher one, so
+boundary erosion compiles and passes silently. This guard fails such imports. Detection is
+AST-based and covers runtime imports only, including those inside functions. Anything in an
+``if TYPE_CHECKING:`` block is exempt, since a type-only import creates no runtime dependency.
 
-Detection is AST-based and considers runtime imports only — anything inside an
-``if TYPE_CHECKING:`` block is exempt, since type-only imports do not create a
-runtime dependency.
+**Layer map** (``LAYERS``): the layers of ``hassette``, bottom layer first, each naming its packages
+and root modules. A package may import only from layers below its own; packages on the same layer
+are independent of each other. Every package and root module must be placed,
+so a new one fails the check until someone decides where it belongs. A second entry keyed by a
+package (``"hassette.core"``) orders that package's own children the same way.
 
-Import boundaries enforced today (``RULES``):
-- ``testing`` isolation — production code must not import test helpers.
-- ``api → core`` — api is a service layer and must not import core at runtime.
-- ``utils → events`` — utils sits below events; ``is_event_type`` has moved to events/.
-- ``web → core`` — web-facing data types live in hassette.schemas, not core.
-- ``bus → core`` — bus is a service layer and must not import core at runtime (#1089).
-- ``bus → events.hass`` — bus is a generic pub/sub kernel; HA event types are injected from core (#1136).
-- ``resources → task_bucket`` — task_bucket injects its constructor via register_task_bucket_factory (#1079).
-- ``scheduler → core`` — scheduler consumes SchedulerService via SchedulerServiceProtocol in types (#1079).
-- ``state_manager → core`` — state_manager consumes StateProxy via StateReader in types (#1079).
-- ``models → conversion`` — models/states is a leaf below the codec; the conversion ↔ models cycle is resolved (#892).
-- ``testing → tests.support`` — hassette.testing ships in the wheel and tests.support does not;
-  the dependency is one-way (tests/support/ may import hassette.testing, never the reverse) (#1333).
-- every layer except ``cli`` → ``hassette_client`` — only the CLI builds a client; the framework
-  and server never depend on it (#2387, #3302).
+**Import cycles**: no file may import itself through other files. The layer map already rules out
+cycles between packages; this catches them between the files of one package. Importing
+``hassette.app.loader`` also runs ``hassette/app/__init__.py``, but that isn't counted as an import
+of ``hassette.app``: every package whose ``__init__`` re-exports its own modules would be a cycle.
 
-The full layer DAG is NOT enforced here yet. The two service-layer core cycles
-(``scheduler``↔``core`` and ``state_manager``↔``core``) are resolved via protocol
-inversion (``SchedulerServiceProtocol`` and ``StateReader`` in the ``types`` leaf
-layer; #1079). The ``conversion``↔``models`` cycle (#892) is resolved by moving
-conversion behavior into the codec and making models/states a leaf below conversion.
-``RULES`` is a list so each boundary is added as it becomes clean.
+**Named rules** (``RULES``) cover the imports the map can't express: a package outside ``hassette``,
+or one subpackage of a package that is otherwise allowed (``bus`` and ``events.hass``).
 
-A layer is not limited to a top-level package: ``layer_of()`` resolves the full nested
-path under ``src/hassette`` (``core/telemetry``, not just ``core``), so a rule can target
-one nested module independently of its siblings. ``applies_prefix()`` matches a layer and
-everything nested under it — pass a top-level name for the old, package-wide scope, or a
-nested path (``"core/telemetry"``) to govern only that module (#2381).
-
-Import rules are structural violations, not style — there is no escape hatch. A
-production module that needs a test helper signals a misplaced helper, not a
-boundary to annotate.
+None of the import checks has an escape hatch or a baseline. A module that needs something from a
+higher layer signals misplaced code; ``FIX_FOOTER`` lists the ways out. ``scheduler`` depending on
+``SchedulerServiceProtocol`` is an example of the ``Protocol`` one.
 
 This guard also forbids **private-attribute reach-through** into the Hassette core
 object — ``hassette._foo`` / ``self.hassette._foo`` — anywhere outside ``core/``
@@ -53,40 +34,80 @@ the import rules, the private-attr rule has an escape hatch — ``PRIVATE_ATTR_A
 is a conscious, auditable exception with a reason.
 
 This guard also forbids **``.model_copy(update=...)`` on a served wire model** within
-``MODEL_COPY_UPDATE_SCAN_PATHS`` — the layers that build ``hassette_wire`` response models
+``MODEL_COPY_UPDATE_SCAN_PATHS`` — the code that builds ``hassette_wire`` response models
 by hand (#2385). ``model_copy`` bypasses the model's validators, so overlaying fields onto
 an existing instance can ship a response that was never actually validated. This rule is
-path-scoped rather than layer-scoped (unlike the import ``Rule``s above) because it targets
-one specific file (``core/runtime_query_service.py``) alongside a whole layer (``web/``), and
+scoped by file path rather than by package (unlike the import ``Rule``s above) because it targets
+one specific file (``core/runtime_query_service.py``) alongside a whole package (``web/``), and
 deliberately excludes ``testing/``, which builds no served model.
 
 Usage:
-    python tools/check_module_boundaries.py [FILE ...]
+    python tools/check_module_boundaries.py
 
-With no arguments, scans every file under src/hassette. Given file paths (as
-pre-commit passes the staged files), scans only those — paths outside
-src/hassette or non-Python paths are ignored.
+Always scans every file under src/hassette: a cycle can run through files a commit didn't touch.
 """
 
 import ast
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import cache
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
+from typing import NamedTuple
 
-from lint_helpers import REPO_ROOT, iter_python_files, run_check
+from lint_helpers import REPO_ROOT, iter_py_files, run_check
 
 SRC = REPO_ROOT / "src" / "hassette"
 
-# Directory scanned for boundary violations, derived from SRC so the two can't drift.
-SCAN_DIRS: list[str] = [SRC.relative_to(REPO_ROOT).as_posix()]
+#: The layer map, bottom layer first, keyed by the package whose direct children it orders.
+#: ``__init__`` is that package's own ``__init__.py``. See the module docstring for the rules.
+LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "hassette": (
+        ("const", "types", "exceptions", "clock", "error_context", "startup_clock"),
+        ("schemas", "context", "commands", "execution_mode"),
+        ("utils",),
+        ("di", "events", "models", "store", "logging_processors"),
+        ("conversion", "logging_"),
+        ("config", "event_handling", "resources", "logging_setup"),
+        ("api", "integration", "scheduler", "state_manager", "task_bucket"),
+        ("bus",),
+        ("app",),
+        ("web",),
+        ("core",),
+        ("__init__",),
+        ("server",),
+        ("cli",),
+        ("testing", "__main__"),
+    ),
+}
 
+#: Violation message for an import that breaks the layer map.
+LAYER_MSG_TEMPLATE = (
+    "layer-map: imports {module} — {target} is {relation} {importer} in LAYERS, "
+    "and a package may import only from layers below it"
+)
+#: Violation message for a package or root module that ``LAYERS`` doesn't place.
+UNPLACED_MSG_TEMPLATE = (
+    "layer-map: {child} has no place in LAYERS[{container!r}] — add it in tools/check_module_boundaries.py, "
+    "on a layer above everything it imports and below everything that imports it"
+)
 
-#: Layers that own or legitimately wire Hassette internals, so reading ``hassette._foo``
+#: Printed after any violation list.
+FIX_FOOTER = """\
+Fixing a layer-map violation:
+  - only needed for annotations: import it under `if TYPE_CHECKING:`
+  - shared code in the wrong place: move it down to a layer both sides can import
+  - a call into a higher layer: depend on a Protocol in hassette.types that the higher layer satisfies
+  - `__init__` in the message means a package's __init__.py: import the name from the module that defines it
+Fixing an import-cycle: remove any one import in the chain, in the same ways. A package name in the chain means
+its __init__.py; import from the defining module instead. One cycle is reported per run, so rerun after a fix."""
+
+#: Packages that own or legitimately wire Hassette internals, so reading ``hassette._foo``
 #: there is not a reach-through. ``core`` is where ``Hassette`` lives; ``testing`` is the test
 #: harness location, whose whole job is assembling real components from their private slots.
-#: Matched via ``is_exempt_layer()`` as a nested-prefix, so ``core/telemetry`` is exempt too.
-PRIVATE_ATTR_EXEMPT_LAYERS = frozenset({"core", "testing"})
+#: Matched via ``is_exempt_subpackage()`` as a nested-prefix, so ``core/telemetry`` is exempt too.
+PRIVATE_ATTR_EXEMPT_PACKAGES = frozenset({"core", "testing"})
 #: Reason shown for a private-attr reach-through violation.
 PRIVATE_ATTR_REASON = (
     "subsystem code must not read private attributes of the Hassette core object; "
@@ -99,11 +120,11 @@ PRIVATE_ATTR_MSG_TEMPLATE = f"private-attr-reach-through: accesses hassette.{{at
 #: Each is a conscious exception for a genuine framework internal with no guarded public
 #: property to route through.
 PRIVATE_ATTR_ALLOWLIST: frozenset[tuple[str, str]] = frozenset()
-#: Top-level packages any ``Rule`` below might forbid. ``runtime_imports`` only collects
-#: imports rooted in one of these — everything else is noise no rule cares about.
+#: Top-level packages the layer map or a ``Rule`` below covers. ``runtime_imports`` only collects
+#: imports rooted in one of these.
 WATCHED_ROOTS: frozenset[str] = frozenset({"hassette", "tests", "hassette_client"})
 #: src-relative POSIX paths scanned for ``.model_copy(update=...)`` on a served wire model.
-#: A bare name with no ``/`` matches a whole top-level layer (``"web"`` matches every file
+#: A bare name with no ``/`` matches a whole top-level package (``"web"`` matches every file
 #: under ``web/``); a full path matches exactly that file. ``testing/`` is deliberately not
 #: included: it builds no served wire model (#2385).
 MODEL_COPY_UPDATE_SCAN_PATHS: frozenset[str] = frozenset({"web", "core/runtime_query_service.py"})
@@ -118,8 +139,8 @@ MODEL_COPY_UPDATE_REASON = (
 class Rule:
     """A forbidden-import boundary.
 
-    ``applies`` decides whether the rule governs a source file's layer; ``forbids``
-    decides whether an imported ``hassette.*`` module name violates it.
+    ``applies`` decides whether the rule governs a source file's subpackage; ``forbids``
+    decides whether an imported module name violates it.
     """
 
     name: str
@@ -128,114 +149,63 @@ class Rule:
     reason: str
 
 
+def is_within(module: str, package: str) -> bool:
+    """Return whether dotted ``module`` is ``package`` or anything inside it."""
+    return module == package or module.startswith(f"{package}.")
+
+
 def forbids_prefix(prefix: str) -> Callable[[str], bool]:
     """Return a ``Rule.forbids`` predicate matching ``prefix`` or any submodule of it.
 
-    The general form ``forbids_package`` builds on — most rules forbid a ``hassette.*``
-    subpackage, but ``testing-isolation`` forbids ``tests.support``, which isn't one.
+    The general form ``forbids_package`` builds on, for rules that forbid a package outside
+    ``hassette`` (``tests.support``, ``hassette_client``).
     """
-    return lambda module: module == prefix or module.startswith(f"{prefix}.")
+    return lambda module: is_within(module, prefix)
 
 
 def forbids_package(pkg: str) -> Callable[[str], bool]:
     """Return a ``Rule.forbids`` predicate matching ``hassette.<pkg>`` or any submodule of it.
 
-    Factored out because every ``hassette``-internal rule below forbids exactly one
-    ``hassette.*`` package — either the bare package name or anything nested under it
-    (``hassette.core.foo``).
+    ``pkg`` can be nested (``events.hass``).
     """
     return forbids_prefix(f"hassette.{pkg}")
 
 
 def applies_prefix(prefix: str) -> Callable[[str], bool]:
-    """Return a ``Rule.applies`` predicate matching layer ``prefix`` or any nested layer under it.
+    """Return a ``Rule.applies`` predicate matching subpackage ``prefix`` or any nested under it.
 
-    ``layer_of()`` resolves a file to its full nested path (``core/telemetry``, not just
-    ``core``), so a rule governing the top-level layer ``"bus"`` needs this to keep matching
-    files nested under ``bus/`` (``bus/predicates/foo.py`` → layer ``"bus/predicates"``) — an
+    ``subpackage_of()`` resolves a file to its full nested path (``core/telemetry``, not just
+    ``core``), so a rule governing the top-level package ``"bus"`` needs this to keep matching
+    files nested under ``bus/`` (``bus/predicates/foo.py`` → ``"bus/predicates"``) — an
     exact-equality ``applies`` would silently stop covering nested files the moment a top-level
     package grows subdirectories. A rule that wants a narrower, nested-only scope passes a
     nested prefix directly (``applies_prefix("core/telemetry")``), which does not match sibling
     files directly under ``core/``.
     """
-    return lambda layer: layer == prefix or layer.startswith(f"{prefix}/")
+    return lambda subpackage: subpackage == prefix or subpackage.startswith(f"{prefix}/")
 
 
 def applies_outside(prefix: str) -> Callable[[str], bool]:
-    """Return a ``Rule.applies`` predicate matching any layer NOT ``prefix`` or nested under it.
+    """Return a ``Rule.applies`` predicate matching any subpackage NOT ``prefix`` or nested under it.
 
-    The negation of ``applies_prefix``, for isolation rules (like ``test-helpers-isolation``)
-    that govern every layer except one.
+    The negation of ``applies_prefix``, for isolation rules (like ``no-hassette-client``)
+    that govern every package except one.
     """
     inside = applies_prefix(prefix)
-    return lambda layer: not inside(layer)
+    return lambda subpackage: not inside(subpackage)
 
 
-def is_exempt_layer(layer: str) -> bool:
-    """Return whether ``layer`` (or an ancestor of it) is in ``PRIVATE_ATTR_EXEMPT_LAYERS``."""
-    return any(applies_prefix(exempt)(layer) for exempt in PRIVATE_ATTR_EXEMPT_LAYERS)
+def is_exempt_subpackage(subpackage: str) -> bool:
+    """Return whether ``subpackage`` (or an ancestor of it) is in ``PRIVATE_ATTR_EXEMPT_PACKAGES``."""
+    return any(applies_prefix(exempt)(subpackage) for exempt in PRIVATE_ATTR_EXEMPT_PACKAGES)
 
 
 RULES: list[Rule] = [
-    Rule(
-        name="test-helpers-isolation",
-        applies=applies_outside("testing"),
-        forbids=forbids_package("testing"),
-        reason="production code must not import test helpers from hassette.testing",
-    ),
-    Rule(
-        name="api-no-core",
-        applies=applies_prefix("api"),
-        forbids=forbids_package("core"),
-        reason="api must not import core at runtime; core sits above the service layer (#1079)",
-    ),
-    Rule(
-        name="utils-no-events",
-        applies=applies_prefix("utils"),
-        forbids=forbids_package("events"),
-        reason="utils sits below events; the only upward dependency (is_event_type) has moved to events/",
-    ),
-    Rule(
-        name="web-no-core",
-        applies=applies_prefix("web"),
-        forbids=forbids_package("core"),
-        reason="web must not runtime-import core; web-facing data types live in hassette.schemas",
-    ),
-    Rule(
-        name="bus-no-core",
-        applies=applies_prefix("bus"),
-        forbids=forbids_package("core"),
-        reason="bus must not import core at runtime; core sits above the service layer (#1089)",
-    ),
     Rule(
         name="bus-no-ha-events",
         applies=applies_prefix("bus"),
         forbids=forbids_package("events.hass"),
         reason="bus is a generic pub/sub kernel; HA event types are injected from core (#1136)",
-    ),
-    Rule(
-        name="resources-no-task_bucket",
-        applies=applies_prefix("resources"),
-        forbids=forbids_package("task_bucket"),
-        reason="resources sits below task_bucket; TaskBucket is injected via register_task_bucket_factory (#1079)",
-    ),
-    Rule(
-        name="scheduler-no-core",
-        applies=applies_prefix("scheduler"),
-        forbids=forbids_package("core"),
-        reason="scheduler must not runtime-import core; SchedulerService consumed via SchedulerServiceProtocol (#1079)",
-    ),
-    Rule(
-        name="state_manager-no-core",
-        applies=applies_prefix("state_manager"),
-        forbids=forbids_package("core"),
-        reason="state_manager must not import core at runtime; StateProxy is consumed via StateReader (#1079)",
-    ),
-    Rule(
-        name="models-no-conversion",
-        applies=applies_prefix("models"),
-        forbids=forbids_package("conversion"),
-        reason="models/states is a leaf below the codec; conversion ↔ models cycle resolved (#892)",
     ),
     Rule(
         name="testing-isolation",
@@ -254,13 +224,13 @@ RULES: list[Rule] = [
 ]
 
 
-def layer_of(path: Path) -> str:
-    """Return the nested subpackage path a source file belongs to, as a '/'-joined layer.
+def subpackage_of(path: Path) -> str:
+    """Return the nested subpackage path a source file belongs to, '/'-joined.
 
     Resolves the full path under ``SRC`` (``core/telemetry`` for a file under
     ``src/hassette/core/telemetry/``, not just ``core``), so a ``Rule.applies`` predicate can
     target a nested module independently of its siblings. Pair with ``applies_prefix()`` to
-    match a layer and everything nested under it — the old top-level-only behavior. A file
+    match a subpackage and everything nested under it. A file
     directly under ``SRC`` (no subpackage) resolves to ``"<root>"``.
     """
     rel = path.relative_to(SRC)
@@ -275,6 +245,57 @@ def package_of(path: Path) -> str:
     """
     rel = path.relative_to(SRC.parent).with_suffix("")  # e.g. hassette/app/loader
     return ".".join(rel.parts[:-1])
+
+
+def module_of(path: Path) -> str:
+    """Return a file's dotted module name; a package's ``__init__.py`` is the package itself."""
+    package = package_of(path)
+    return package if path.stem == "__init__" else f"{package}.{path.stem}"
+
+
+@cache
+def modules_under(src: Path) -> frozenset[str]:
+    """Return the dotted name of every module and package in the ``src`` package."""
+    return frozenset(module_of(path) for path in iter_py_files(src.parent, [src.name]))
+
+
+def layer_position(container: str, module: str) -> tuple[str, int | None]:
+    """Return which child of ``container`` holds ``module``, and that child's index in ``LAYERS``.
+
+    The index is None when the child isn't placed. ``module`` must be ``container`` or inside it;
+    ``container`` itself is its ``__init__`` child.
+    """
+    child = module.removeprefix(container).lstrip(".").split(".", 1)[0] or "__init__"
+    index = next((i for i, layer in enumerate(LAYERS[container]) if child in layer), None)
+    return child, index
+
+
+def layer_violations(importer: str, imports: Iterable[tuple[int, str]]) -> list[tuple[int, str]]:
+    """Return (lineno, message) for each import that breaks a layer map governing ``importer``.
+
+    An unplaced importer is one violation on line 1. An unplaced target isn't reported here,
+    since its own files are.
+    """
+    out: list[tuple[int, str]] = []
+    for container in LAYERS:
+        if not is_within(importer, container):
+            continue
+        importer_child, importer_index = layer_position(container, importer)
+        if importer_index is None:
+            out.append((1, UNPLACED_MSG_TEMPLATE.format(child=importer_child, container=container)))
+            continue
+        for lineno, module in imports:
+            if not is_within(module, container):
+                continue
+            target_child, target_index = layer_position(container, module)
+            if target_child == importer_child or target_index is None or target_index < importer_index:
+                continue
+            relation = "on the same layer as" if target_index == importer_index else "above"
+            message = LAYER_MSG_TEMPLATE.format(
+                module=module, target=target_child, relation=relation, importer=importer_child
+            )
+            out.append((lineno, message))
+    return out
 
 
 def type_checking_ranges(tree: ast.AST) -> list[tuple[int, int]]:
@@ -297,18 +318,15 @@ def type_checking_ranges(tree: ast.AST) -> list[tuple[int, int]]:
     return ranges
 
 
-def resolved_from_module(node: ast.ImportFrom, package: str | None) -> str | None:
+def resolved_from_module(node: ast.ImportFrom, package: str) -> str | None:
     """Resolve the ``from`` target of an ``ImportFrom`` to an absolute dotted module.
 
     Absolute imports return ``node.module`` unchanged. Relative imports are resolved
     against ``package`` (``from ..testing import x`` inside ``hassette.core`` →
-    ``hassette.testing``). Returns None when there is no package to anchor a
-    relative import or the level climbs above the root.
+    ``hassette.testing``). Returns None when the level climbs above the root.
     """
     if node.level == 0:
         return node.module
-    if package is None:
-        return None
     base = package.split(".")
     drop = node.level - 1
     if drop >= len(base):
@@ -356,16 +374,38 @@ def dynamic_import_target(node: ast.Call, bound_names: frozenset[str]) -> str | 
     return arg.value if isinstance(arg, ast.Constant) and isinstance(arg.value, str) else None
 
 
-def runtime_imports(tree: ast.AST, package: str | None = None) -> list[tuple[int, str]]:
+def imported_modules(module: str, names: list[str], known: frozenset[str]) -> list[str]:
+    """Return the modules ``from <module> import <names>`` depends on.
+
+    A name that is itself a hassette module is the real target (``from hassette import testing``
+    depends on ``hassette.testing``); any other name comes from ``module``. The files on disk say which
+    it is for ``hassette``. For the other watched roots, whose files aren't scanned, a name imported from
+    the bare root is taken to be a submodule (``from tests import support``).
+    """
+    if module.split(".", 1)[0] != SRC.name:
+        if module not in WATCHED_ROOTS:
+            return [module]
+        return [f"{module}.{name}" for name in names if name != "*"] or [module]
+    submodules = [f"{module}.{name}" for name in names if f"{module}.{name}" in known]
+    names_from_module = len(submodules) < len(names)
+    return [module, *submodules] if names_from_module else submodules
+
+
+@cache
+def runtime_imports(source: str, package: str, known: frozenset[str]) -> tuple[tuple[int, str], ...]:
     """Return (lineno, imported module) for every runtime import rooted in a watched package.
 
-    Watched roots are ``WATCHED_ROOTS`` (``hassette``, ``tests``, ``hassette_client``) — the
-    namespaces any ``Rule`` might forbid. ``package`` is the importing module's dotted package, used to
-    resolve relative imports; when omitted, relative imports are skipped. Covers static
-    ``import``/``from`` forms and the dynamic ``importlib.import_module()``/``__import__()``
-    forms (with a string-literal argument) — a rule with no escape hatch needs both, since a
-    dynamic import a static walker doesn't see is still a real runtime dependency.
+    Watched roots are ``WATCHED_ROOTS`` (``hassette``, ``tests``, ``hassette_client``).
+    ``package`` is the importing module's dotted package, used to resolve relative imports,
+    and ``known`` is every module in the tree (``modules_under``).
+
+    Covers static ``import``/``from`` statements and dynamic ``importlib.import_module``/``__import__``
+    calls with an absolute string-literal argument — a rule with no escape hatch needs both, since a
+    dynamic import is still a real runtime dependency.
+
+    Cached because the per-file checks and the import graph both need it.
     """
+    tree = ast.parse(source)
     tc_ranges = type_checking_ranges(tree)
     bound_dynamic_names = dynamic_import_aliases(tree)
 
@@ -379,20 +419,16 @@ def runtime_imports(tree: ast.AST, package: str | None = None) -> list[tuple[int
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and not in_type_checking(node.lineno):
             module = resolved_from_module(node, package)
-            if module in WATCHED_ROOTS:
-                # Bare root target (``from hassette import testing`` / ``from tests import
-                # support``, or their relative equivalents): the alias names are the
-                # submodules, so reassemble ``<root>.<name>`` per alias.
-                out.extend((node.lineno, f"{module}.{alias.name}") for alias in node.names if alias.name != "*")
-            elif module and is_watched(module):
-                out.append((node.lineno, module))
+            if module and is_watched(module):
+                names = [alias.name for alias in node.names]
+                out.extend((node.lineno, target) for target in imported_modules(module, names, known))
         elif isinstance(node, ast.Import) and not in_type_checking(node.lineno):
             out.extend((node.lineno, alias.name) for alias in node.names if is_watched(alias.name))
         elif isinstance(node, ast.Call) and not in_type_checking(node.lineno):
             target = dynamic_import_target(node, bound_dynamic_names)
             if target and is_watched(target):
                 out.append((node.lineno, target))
-    return out
+    return tuple(out)
 
 
 def is_private_attr(name: str) -> bool:
@@ -425,20 +461,10 @@ def private_hassette_accesses(tree: ast.AST) -> list[tuple[int, str]]:
     ]
 
 
-def is_allowlisted(rel_path: str | None, attr: str) -> bool:
-    """True when reaching ``hassette.{attr}`` from ``rel_path`` is an explicit allowlist entry.
-
-    A missing ``rel_path`` is never allowlisted, so detection-only callers (which pass no path)
-    see every access flagged — flagging is the safe default, and ``check_file`` always supplies
-    the path in real runs.
-    """
-    return rel_path is not None and (rel_path, attr) in PRIVATE_ATTR_ALLOWLIST
-
-
 def in_model_copy_scope(rel_path: str) -> bool:
     """True when ``rel_path`` falls under ``MODEL_COPY_UPDATE_SCAN_PATHS``.
 
-    A bare entry (no ``/``) matches the whole top-level layer (``"web"`` matches
+    A bare entry (no ``/``) matches the whole top-level package (``"web"`` matches
     ``web/anything.py``); a full path matches only that exact file.
     """
     return any(
@@ -463,64 +489,107 @@ def model_copy_update_calls(tree: ast.AST) -> list[int]:
     ]
 
 
-def check_source(
-    source: str, layer: str, package: str | None = None, rel_path: str | None = None
-) -> list[tuple[int, str]]:
-    """Return sorted (1-based line number, message) for boundary violations in a source string.
+def check_source(source: str, rel_path: str) -> list[tuple[int, str]]:
+    """Return sorted (1-based line number, message) for every violation in one file's source.
 
-    ``package`` anchors relative imports; pass it to check the relative-import forms.
-    ``rel_path`` is the src-relative POSIX path used to consult ``PRIVATE_ATTR_ALLOWLIST``;
-    when omitted, no allowlist entry applies (every private-attr access in scope is flagged).
+    ``rel_path`` is the file's POSIX path under ``src/hassette`` (``core/telemetry/foo.py``). It
+    decides the file's place in the layer map, how its relative imports resolve, and which path-scoped rules apply.
     """
+    path = SRC / rel_path
+    subpackage = subpackage_of(path)
     tree = ast.parse(source)
+    imports = runtime_imports(source, package_of(path), modules_under(SRC))
     import_violations = [
         (lineno, f"{rule.name}: imports {module} — {rule.reason}")
-        for lineno, module in runtime_imports(tree, package)
+        for lineno, module in imports
         for rule in RULES
-        if rule.applies(layer) and rule.forbids(module)
+        if rule.applies(subpackage) and rule.forbids(module)
     ]
     private_attr_violations = [
         (lineno, PRIVATE_ATTR_MSG_TEMPLATE.format(attr=attr))
         for lineno, attr in private_hassette_accesses(tree)
-        if not is_allowlisted(rel_path, attr)
+        if (rel_path, attr) not in PRIVATE_ATTR_ALLOWLIST
     ]
-    private_violations = [] if is_exempt_layer(layer) else private_attr_violations
+    private_violations = [] if is_exempt_subpackage(subpackage) else private_attr_violations
     model_copy_violations = (
         [(lineno, f"model-copy-update: {MODEL_COPY_UPDATE_REASON}") for lineno in model_copy_update_calls(tree)]
-        if rel_path is not None and in_model_copy_scope(rel_path)
+        if in_model_copy_scope(rel_path)
         else []
     )
-    return sorted(import_violations + private_violations + model_copy_violations)
+    return sorted(
+        layer_violations(module_of(path), imports) + import_violations + private_violations + model_copy_violations
+    )
 
 
 def check_file(path: Path) -> list[tuple[int, str]]:
-    """Return sorted (1-based line number, message) for every boundary violation in the file.
+    """Return sorted (1-based line number, message) for every single-file violation in ``path``."""
+    return check_source(path.read_text(), path.relative_to(SRC).as_posix())
 
-    Always passes the file's src-relative path, so ``PRIVATE_ATTR_ALLOWLIST`` is consulted.
-    """
-    return check_source(path.read_text(), layer_of(path), package_of(path), rel_path=path.relative_to(SRC).as_posix())
+
+class CycleViolation(NamedTuple):
+    """An import cycle, reported at the first import in its chain."""
+
+    importer: str
+    lineno: int
+    message: str
+
+
+def import_graph(paths: Iterable[Path]) -> dict[str, dict[str, int]]:
+    """Map each file's module to the hassette modules it imports, with the line of the first import."""
+    known = modules_under(SRC)
+    graph: dict[str, dict[str, int]] = {}
+    for path in paths:
+        module = module_of(path)
+        edges = graph.setdefault(module, {})
+        for lineno, target in runtime_imports(path.read_text(), package_of(path), known):
+            if target in known and target != module:
+                edges[target] = min(lineno, edges.get(target, lineno))
+    return graph
+
+
+def find_cycle(graph: dict[str, dict[str, int]]) -> list[str] | None:
+    """Return one import cycle as modules in import order, ending with the first one, or None."""
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as exc:
+        # graphlib lists each module before the one that imports it; reversed, each imports the next.
+        return list(reversed(exc.args[1]))
+    return None
+
+
+def cycle_violation(paths: Iterable[Path]) -> CycleViolation | None:
+    """Return one import cycle among ``paths``, or None. ``graphlib`` finds one at a time."""
+    graph = import_graph(paths)
+    cycle = find_cycle(graph)
+    if cycle is None:
+        return None
+    importer, imported = cycle[:2]
+    return CycleViolation(importer, graph[importer][imported], f"import-cycle: {' -> '.join(cycle)}")
 
 
 def iter_paths() -> list[Path]:
-    """Return every .py file under src/hassette, sorted for stable output.
-
-    The full-scan entry point the characterization tests parametrize over; ``main`` calls
-    ``iter_python_files`` directly so a pre-commit run can scan just the staged files. Both go
-    through ``iter_python_files``, so the full-scan path can't drift from the per-file path.
-    """
-    return iter_python_files([], SCAN_DIRS)
+    """Return every .py file under src/hassette, sorted for stable output."""
+    return iter_py_files(SRC.parent, [SRC.name])
 
 
 def main() -> int:
+    paths = iter_paths()
+    cycle = cycle_violation(paths)
+
+    def check(path: Path) -> list[tuple[int, str]]:
+        in_cycle = [(cycle.lineno, cycle.message)] if cycle is not None and module_of(path) == cycle.importer else []
+        return sorted(check_file(path) + in_cycle)
+
     return run_check(
-        iter_python_files(sys.argv[1:], SCAN_DIRS),
+        paths,
         REPO_ROOT,
-        check_file,
+        check,
         summary="module-boundary violation(s)",
         ok=(
-            f"no module-boundary violations across {len(RULES)} import rule(s) + "
-            "the private-attr rule + the model-copy-update rule."
+            f"the layer map holds and no imports are circular across {len(paths)} files; "
+            f"no violations of {len(RULES)} named import rule(s), the private-attr rule or the model-copy-update rule."
         ),
+        footer=FIX_FOOTER,
     )
 
 

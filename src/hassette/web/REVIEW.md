@@ -35,8 +35,8 @@ never `.model_copy(update=...)`? `model_copy` bypasses validation, so an
 overlay can ship a response that was never actually validated. Enforced by
 `tools/check_module_boundaries.py`'s `model-copy-update` rule for `web/` and
 `core/runtime_query_service.py` — if a new site under those paths needs the
-pattern for a real reason, add it to `MODEL_COPY_UPDATE_SCAN_PATHS`'s
-exclusions there rather than silently reintroducing the bypass.
+pattern for a real reason, add a per-file exclusion there with a comment
+saying why, rather than silently reintroducing the bypass.
 
 ## Error Codes
 Does a new error site raise `WebApiError` with a code that means exactly what

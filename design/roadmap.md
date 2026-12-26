@@ -83,7 +83,6 @@ all breaking changes ──> v1.0 tag
 #2992, #1446, #2991 job timing, #2555 apps cleanup ──> #2993 apps from DB ──> #2996 snapshot mode
 #1446 projector ──> #2890 mixed-instance scenario ──> #2996 snapshot mode
 #2989 seed anchor ──> #2996 snapshot mode
-#3231 layer map ──> #3965 core subpackages
 #1697 import semantics ──> #4527 reconcile rework ──> #4498 reload-all ──> #4141 dependency reload (parked)
 ```
 

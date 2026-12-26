@@ -339,7 +339,7 @@ class RuntimeQueryService(Resource):
 
         Thin wrapper around ``overlay_runtime_state()`` (owned by ``AppRegistry``) that lets
         web routes reach it through ``RuntimeQueryService`` instead of importing ``core``
-        directly — the web layer must not runtime-import ``core`` (see ``web-no-core`` in
+        directly — the web layer must not runtime-import ``core`` (see ``LAYERS`` in
         ``tools/check_module_boundaries.py``).
         """
         return overlay_runtime_state(db_rows, self.hassette.app_handler.registry)
