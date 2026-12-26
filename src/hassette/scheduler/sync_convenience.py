@@ -55,7 +55,7 @@ class SchedulerSyncConvenience(Resource):
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
     ) -> "Job":
-        """Schedule a job to run after a fixed delay (one-shot).
+        """Schedule a job to run after a fixed delay (one-shot). A system clock change doesn't affect the delay.
 
         The job is registered, and ``job.db_id`` set, when the call returns.
 
@@ -188,7 +188,7 @@ class SchedulerSyncConvenience(Resource):
         kwargs: Mapping[str, Any] | None = None,
         where: "SchedulerPredicate | Sequence[SchedulerPredicate] | None" = None,
     ) -> "Job":
-        """Schedule a job to run at a fixed interval.
+        """Schedule a job to run at a fixed interval. A system clock change doesn't affect the interval.
 
         The job is registered, and ``job.db_id`` set, when the call returns.
 

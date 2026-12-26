@@ -15,15 +15,15 @@ START = ZonedDateTime(2026, 3, 1, 12, 0, tz="America/Chicago")
 
 
 class TestClockSleepUntil:
-    async def test_far_deadline_sleeps_in_capped_chunks_and_rechecks_wall_time(self) -> None:
-        """Each loop sleep is capped at MAX_SLEEP_SECONDS and the wall clock is re-read after it."""
+    @pytest.mark.parametrize(("until_due", "slept"), [(5, 5), (3600, MAX_SLEEP_SECONDS)])
+    async def test_sleeps_once_then_returns_so_the_caller_can_recheck(self, until_due: float, slept: float) -> None:
+        """It returns after one capped sleep even when ``deadline`` is still ahead, as after a backward clock change."""
         clock = Clock("UTC")
-        now_values = iter([START, START.add(seconds=30), START.add(seconds=60)])
         sleep = AsyncMock()
-        with patch.object(clock, "now", side_effect=lambda: next(now_values)), patch("asyncio.sleep", sleep):
-            await clock.sleep_until(START.add(seconds=45))
+        with patch.object(clock, "now", return_value=START), patch("asyncio.sleep", sleep):
+            await clock.sleep_until(START.add(seconds=until_due))
 
-        assert [call.args[0] for call in sleep.await_args_list] == [MAX_SLEEP_SECONDS, pytest.approx(15.0)]
+        assert [call.args[0] for call in sleep.await_args_list] == [pytest.approx(slept)]
 
     async def test_past_deadline_returns_without_sleeping(self) -> None:
         clock = Clock("UTC")

@@ -81,13 +81,13 @@ A handler registered with `debounce=` or `duration=` runs only once the clock ha
 
 ## `set_time(instant)`
 
-`set_time` jumps the clock to an absolute time and fires each job, debounce and hold that is due there once. A repeating job fires once however many periods the jump crosses, which is what happens in production after the machine sleeps or the clock jumps. It waits for what fires as `advance_time` does. The `instant` parameter accepts an `Instant` or `ZonedDateTime`; a `ZonedDateTime` is converted to the harness timezone. Moving backwards raises `ValueError`.
+`set_time` jumps the clock to an absolute time and fires each job, debounce and hold that is due there once. A repeating job fires once however many periods the jump crosses, which is what happens in production after something blocks the event loop for that long. It waits for what fires as `advance_time` does. The `instant` parameter accepts an `Instant` or `ZonedDateTime`; a `ZonedDateTime` is converted to the harness timezone. Moving backwards raises `ValueError`.
 
 ```python
 --8<-- "pages/testing/snippets/testing_set_time.py"
 ```
 
-In a test, a `set_time` jump counts as elapsed time for `debounce=`, `duration=` and `throttle=`. In production, a system clock change doesn't affect those three.
+In a test, a `set_time` jump counts as elapsed time for delays, intervals, `debounce=`, `duration=` and `throttle=`. In production, a system clock change doesn't affect any of them, except an interval with `start=`, which follows the clock. [When the system clock changes](../core-concepts/scheduler/triggers.md#when-the-system-clock-changes) covers what it does to scheduled jobs.
 
 To test what a job does after an hour of normal running, use `advance_time`. To test how the app recovers from missed runs, use `set_time`.
 

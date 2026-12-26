@@ -7,7 +7,7 @@ from typing import Any
 
 from croniter import croniter
 from hassette_wire import ExecutionMode, ScheduleStatus, ScheduleStatusReason, SourceTier
-from whenever import Instant, ZonedDateTime
+from whenever import Instant, TimeDelta, ZonedDateTime
 
 from hassette.execution_mode import ExecutionModeGuard
 
@@ -152,7 +152,7 @@ class Job:
     """A live scheduler registration — automatically triggered, entity-waiting, completed, or manual-only."""
 
     sort_index: tuple[int, int] = field(init=False, repr=False)
-    """Tuple of (next_run timestamp with nanoseconds, object id) for ordering in a priority queue.
+    """Tuple of (``fire_at`` timestamp in nanoseconds, object id) for ordering in a priority queue.
 
     Assigned the real ordering key when the job transitions to ``SCHEDULED`` with a concrete
     ``next_run`` (see ``set_next_run``/``transition_to``). A job constructed as ``WAITING``,
@@ -174,11 +174,18 @@ class Job:
 
     Equals ``next_run`` when no jitter is configured. Set by ``set_next_run()``, which rolls
     the jitter offset at the same moment it sets ``next_run``, so the value is final before
-    the job is enqueued or persisted.
+    the job is enqueued or persisted. The one later change is ``_move_by()``, which moves a queued
+    job that counts elapsed time when the system clock changes.
     The pop loop in ``_ScheduledJobQueue.pop_due_and_peek_next`` compares against
     ``fire_at`` (not ``next_run``) to decide when to dispatch. ``None`` for every status
     other than ``SCHEDULED``.
     """
+
+    _elapsed_due: TimeDelta | None = field(default=None, init=False, compare=False, repr=False)
+    """When this occurrence is due on the clock's elapsed-time reading (``Clock.monotonic``), jitter included.
+
+    Set by ``_ScheduledJobQueue.add()`` for a job whose trigger counts elapsed time; ``None`` for any other. After a
+    system clock change this stays right, and ``next_run`` and ``fire_at`` are moved to match it."""
 
     job: "JobCallable" = field(compare=False)
     """The callable to execute when the job runs."""
@@ -502,6 +509,17 @@ class Job:
         rounded = next_run.round("second")
         self.next_run = rounded
         self.fire_at = apply_jitter(rounded, self.jitter)
+        self.sort_index = (self.fire_at.timestamp(unit="nanosecond"), id(self))
+
+    def _move_by(self, seconds: int) -> None:
+        """Move ``next_run`` and ``fire_at`` by ``seconds``, keeping the jitter between them.
+
+        For the heap to correct a queued job after a system clock change. The caller must restore the heap order.
+        """
+        if self.next_run is None or self.fire_at is None:
+            raise ValueError(f"Cannot move job {self.name!r}: it has no scheduled occurrence")
+        self.next_run = self.next_run.add(seconds=seconds)
+        self.fire_at = self.fire_at.add(seconds=seconds)
         self.sort_index = (self.fire_at.timestamp(unit="nanosecond"), id(self))
 
     def transition_to(
