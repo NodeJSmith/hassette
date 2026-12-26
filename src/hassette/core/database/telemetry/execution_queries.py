@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from hassette_wire import ActivityFeedEntry, ApiWrite, CausingWrite, Execution, ExecutionTrigger, QuerySourceTier
 
-from hassette.core.telemetry.helpers import (
+from hassette.core.database.telemetry.helpers import (
     SQL_FAILED_STATUSES,
     SQL_HANDLER_ROW_ID_PREFIX,
     SQL_JOB_ROW_ID_PREFIX,

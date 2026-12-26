@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import WriteFifo, detach_write_queue
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.write_queue import WriteFifo, detach_write_queue
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.utils.aiosqlite_utils import connect_daemon
@@ -367,7 +367,7 @@ async def test_serve_raises_when_write_worker_is_wedged(initialized_service: Dat
     initialized_service.hassette.config.database.heartbeat_interval_seconds = 0.01  # pyright: ignore[reportAttributeAccessIssue]  # sub-second interval keeps the loop fast
     try:
         with (
-            patch("hassette.core.database_service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05),
+            patch("hassette.core.database.service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05),
             pytest.raises(RuntimeError, match="Heartbeat failed 3 consecutive times"),
         ):
             await asyncio.wait_for(initialized_service.serve(), timeout=5.0)
@@ -388,7 +388,7 @@ async def test_shutdown_drain_is_bounded_when_worker_is_dead(service: DatabaseSe
     await asyncio.gather(service.write_queue.worker, return_exceptions=True)
     assert service.enqueue(async_noop()) is True
 
-    with patch("hassette.core.database_service.SHUTDOWN_DRAIN_TIMEOUT_SECONDS", 0.05):
+    with patch("hassette.core.database.service.SHUTDOWN_DRAIN_TIMEOUT_SECONDS", 0.05):
         await asyncio.wait_for(service.on_shutdown(), timeout=5.0)
 
     assert service._db is None, "Database connection should be closed after a bounded drain"

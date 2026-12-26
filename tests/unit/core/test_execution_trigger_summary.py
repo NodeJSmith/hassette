@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 import pytest
 from hassette_wire import ExecutionStatus, ExecutionTrigger
 
+from hassette.core.database.telemetry.execution_queries import TRIGGER_COLUMNS
+from hassette.core.database.telemetry.insert_params import execution_insert_params
 from hassette.core.duration_hold_adapters import make_synthetic_state_event
 from hassette.core.execution_record import SYNTHETIC_ORIGIN, ExecutionRecord
 from hassette.core.execution_record_builder import (
@@ -17,8 +19,6 @@ from hassette.core.execution_record_builder import (
     format_trigger_value,
     summarize_trigger,
 )
-from hassette.core.telemetry.execution_queries import TRIGGER_COLUMNS
-from hassette.core.telemetry.insert_params import execution_insert_params
 from hassette.testing import create_call_service_event, create_state_change_event, make_state_dict
 from hassette.types.enums import Topic
 from hassette.utils.execution import ExecutionResult

@@ -23,9 +23,9 @@ import uuid_utils
 from hassette_wire import ApiWriteKind, ApiWriteOutcome
 
 from hassette.context import CURRENT_EXECUTION_ID
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.execution_record_builder import format_display_value
 from hassette.core.pipeline_counters import PipelineCounter
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.exceptions import (
     CommandNotSentError,
     EntityNotFoundError,

@@ -61,7 +61,7 @@ XREF_MAP = {
     # Internals (for internals/operating docs)
     "WebsocketService": "hassette.core.websocket_service.WebsocketService",
     "BusService": "hassette.core.bus_service.BusService",
-    "DatabaseService": "hassette.core.database_service.DatabaseService",
+    "DatabaseService": "hassette.core.database.service.DatabaseService",
     "SchedulerService": "hassette.core.scheduler_service.SchedulerService",
     "StateProxy": "hassette.core.state_proxy.StateProxy",
     "WebApiService": "hassette.core.web_api_service.WebApiService",

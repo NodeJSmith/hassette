@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.database_service import DatabaseService
-from hassette.core.session_manager import SessionManager
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.session_manager import SessionManager
 from tests.support.sql import insert_execution_row
 
 

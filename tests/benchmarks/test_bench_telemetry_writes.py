@@ -21,7 +21,7 @@ from pytest_benchmark.fixture import BenchmarkFixture
 from hassette.config.models import DatabaseConfig
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.execution_record import ExecutionRecord
 from tests.integration.telemetry.helpers import open_db_with_session
 from tests.support.factories import make_execution_record, make_listener_registration

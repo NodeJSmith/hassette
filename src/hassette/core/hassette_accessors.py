@@ -19,16 +19,16 @@ if typing.TYPE_CHECKING:
     from .app_handler import AppHandler
     from .bus_service import BusService
     from .command_executor import CommandExecutor
-    from .database_service import DatabaseService
+    from .database.service import DatabaseService
+    from .database.session_manager import SessionManager
+    from .database.telemetry.query_service import TelemetryQueryService
     from .event_stream_service import EventStreamService
     from .integration_service import IntegrationService
     from .logging_service import LoggingService
     from .runtime_query_service import RuntimeQueryService
     from .scheduler_service import SchedulerService
-    from .session_manager import SessionManager
     from .state_proxy import StateProxy
     from .sync_executor_service import SyncExecutorService
-    from .telemetry.query_service import TelemetryQueryService
     from .websocket_service import WebsocketService
 
 

@@ -47,7 +47,7 @@ The inverse trap is the plausible-but-wrong finding: flagging a claim as WRONG b
 | `core-concepts/configuration/*` | `src/hassette/config/` |
 | `core-concepts/store/*` | `src/hassette/store/` (`AsyncStore`/`SyncStore` over SQLite, values as JSON; `App` builds and opens it in `src/hassette/app/app.py`) |
 | `internals/*` | `src/hassette/core/`, `src/hassette/resources/` |
-| `core-concepts/database-telemetry` | `src/hassette/core/database_service.py`, `src/hassette/migrations_sql/` |
+| `core-concepts/database-telemetry` | `src/hassette/core/database/service.py`, `src/hassette/migrations_sql/` |
 | `cli/*` | `src/hassette/cli/` |
 | `web-ui/*` | `src/hassette/web/` |
 | `testing/*` | `src/hassette/testing/` |

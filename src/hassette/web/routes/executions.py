@@ -14,7 +14,7 @@ from hassette.web.dependencies import AuthorQuery, HassetteDep, TelemetryDep
 from hassette.web.errors import WebApiError, problem_responses
 
 if TYPE_CHECKING:
-    from hassette.core.telemetry.query_service import TelemetryQueryService
+    from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
 router = APIRouter(prefix="/executions", tags=["executions"])
 

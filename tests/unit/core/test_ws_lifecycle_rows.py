@@ -12,7 +12,7 @@ import pytest
 
 import hassette.core.websocket_reconnect as reconnect_module
 import hassette.core.websocket_service as service_module
-from hassette.core.telemetry.lifecycle_rows import ConnectionDetails
+from hassette.core.database.telemetry.lifecycle_rows import ConnectionDetails
 from hassette.core.websocket_service import WebsocketService
 from hassette.exceptions import WebsocketClosedError
 from hassette.types.enums import ConnectionState

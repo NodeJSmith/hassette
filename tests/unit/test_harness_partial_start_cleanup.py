@@ -17,7 +17,7 @@ from hassette_wire import ResourceStatus
 
 from hassette import context
 from hassette.app import App
-from hassette.core.session_manager import SessionManager
+from hassette.core.database.session_manager import SessionManager
 from hassette.core.state_proxy import StateProxy
 from hassette.exceptions import FatalError
 from hassette.testing import AppTestHarness, HarnessNotStartedError, HassetteHarness, make_test_config

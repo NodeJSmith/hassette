@@ -8,15 +8,15 @@ from typing import Any
 import aiosqlite
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.core.database_sql import CLEANUP_PROGRESS_LOG_INTERVAL, SQL_BEGIN, reclaim_free_pages, safe_rollback
-from hassette.core.retention_targets import (
+from hassette.core.database.retention_targets import (
     _RETENTION_TABLES,
     RetentionTarget,
     build_age_where,
     session_unreferenced_sql,
 )
-from hassette.core.telemetry.helpers import STORAGE_ERRORS
-from hassette.core.telemetry.reconcile_sql import (
+from hassette.core.database.sql import CLEANUP_PROGRESS_LOG_INTERVAL, SQL_BEGIN, reclaim_free_pages, safe_rollback
+from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.telemetry.reconcile_sql import (
     build_prune_removed_app_manifests_query,
     build_retire_unconfigured_instances_query,
 )
@@ -28,7 +28,7 @@ if typing.TYPE_CHECKING:
 
     from hassette import Hassette
     from hassette.config.config import HassetteConfig
-    from hassette.core.database_write_queue import WriteQueue
+    from hassette.core.database.write_queue import WriteQueue
 
 REMOVED_APP_MANIFESTS_LABEL = "removed app manifests"
 """Label for pruned ``app_manifests`` rows in the "Retention cleanup summary" line."""

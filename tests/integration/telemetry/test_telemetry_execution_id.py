@@ -8,10 +8,10 @@ import time
 import pytest
 from hassette_wire import ExecutionStatus, ExecutionTrigger
 
+from hassette.core.database.telemetry.insert_params import execution_insert_params
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.execution_record import ExecutionRecord
-from hassette.core.telemetry.insert_params import execution_insert_params
-from hassette.core.telemetry.query_service import TelemetryQueryService
-from hassette.core.telemetry.repository import TelemetryRepository
 from tests.support.factories import make_execution_record
 from tests.support.registration_rows import registration_ids_for
 

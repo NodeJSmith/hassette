@@ -12,11 +12,11 @@ from hassette_wire import QueryAuthor
 
 from hassette.config.config import HassetteConfig
 from hassette.config.models import LoggingConfig
-from hassette.core.database_service import DatabaseService
-from hassette.core.migration_runner import run_migrations
-from hassette.core.telemetry.helpers import log_record_filter_clauses
-from hassette.core.telemetry.query_service import TelemetryQueryService
-from hassette.core.telemetry.summary_queries import LOG_RECORD_SELECT
+from hassette.core.database.migration_runner import run_migrations
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.helpers import log_record_filter_clauses
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.summary_queries import LOG_RECORD_SELECT
 from hassette.exceptions import ConfigError
 from hassette.testing.config import LATEST_MIGRATION_VERSION
 from hassette.utils.aiosqlite_utils import connect_daemon

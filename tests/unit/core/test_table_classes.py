@@ -10,15 +10,15 @@ from typing import Any
 import aiosqlite
 import pytest
 
-from hassette.core.database_service import DatabaseService
-from hassette.core.migration_runner import run_migrations
-from hassette.core.retention_targets import (
+from hassette.core.database.migration_runner import run_migrations
+from hassette.core.database.retention_targets import (
     _FAILSAFE_TABLES,
     _RETENTION_TABLES,
     TABLE_CLASSES,
     TELEMETRY_REFERENCES,
     TableClass,
 )
+from hassette.core.database.service import DatabaseService
 
 from ._fixtures_retention import db, mock_hassette_for_db, retention_service
 

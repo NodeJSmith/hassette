@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.telemetry.repository import TelemetryRepository
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from tests.support.sql import insert_execution_row
 
 #: Listener name used by the once=True reconciliation tests.

@@ -22,7 +22,7 @@ from hassette.core.app_lifecycle_common import (
     ActionOutcomes,
     failure_reason,
 )
-from hassette.core.telemetry.lifecycle_rows import record_app_change
+from hassette.core.database.telemetry.lifecycle_rows import record_app_change
 from hassette.events.hassette import HassetteAppStateEvent
 from hassette.resources.lifecycle import create_lifecycle_task, mark_ready, skip_own_shutdown_hooks
 from hassette.resources.shutdown_deadline import deadline_in, tighten_shutdown_deadline

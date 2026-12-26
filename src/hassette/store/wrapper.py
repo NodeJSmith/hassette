@@ -66,7 +66,7 @@ class AsyncStore:
         await store.close()
 
     Uses two ``aiosqlite`` connections (a read/write pair) in WAL mode, matching the pattern in
-    ``database_service.py``.
+    ``core/database/service.py``.
     """
 
     CONN_ATTRS = ("_write", "_read")

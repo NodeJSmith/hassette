@@ -7,10 +7,10 @@ import aiosqlite
 import pytest
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
 
-from hassette.core.registration import ScheduledJobRegistration
-from hassette.core.telemetry.repository import (
+from hassette.core.database.telemetry.repository import (
     TelemetryRepository,
 )
+from hassette.core.registration import ScheduledJobRegistration
 from tests.support.factories import DEFAULT_TEST_APP_KEY, make_job_registration, make_listener_registration
 from tests.support.registration_rows import register_job_row, register_listener_row
 

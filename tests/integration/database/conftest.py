@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import WriteFifo
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.write_queue import WriteFifo
 from tests.support.helpers import (
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
     DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,

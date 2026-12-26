@@ -20,8 +20,8 @@ from hassette_wire import (
 )
 from httpx2 import ASGITransport, AsyncClient
 
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.runtime_query_service import RuntimeQueryService
-from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.scheduler.triggers import Every
 from hassette.web.app import create_fastapi_app
 from tests.support.web_job_helpers import make_job_summary, make_real_job

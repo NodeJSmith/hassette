@@ -27,7 +27,7 @@ from hassette import context
 from hassette.api.api import Api
 from hassette.clock import Clock
 from hassette.config import HassetteConfig
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
 from hassette.core.state_proxy import StateProxy
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.core.sync_executor import SyncExecutor

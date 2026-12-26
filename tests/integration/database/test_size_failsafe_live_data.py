@@ -7,10 +7,10 @@ import aiosqlite
 import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.core import database_failsafe
-from hassette.core.database_failsafe import WalCheckpointBlockedError, truncate_wal
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_sql import get_freelist_count, get_live_data_mb, run_incremental_vacuum
+from hassette.core.database import failsafe as database_failsafe
+from hassette.core.database.failsafe import WalCheckpointBlockedError, truncate_wal
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.sql import get_freelist_count, get_live_data_mb, run_incremental_vacuum
 from tests.integration.database.conftest import seed_app_executions
 from tests.support.helpers import SIZE_FAILSAFE_TRIGGER_MB, seed_listener_for_fk
 from tests.support.sql import count_rows, sqlite_disk_bytes

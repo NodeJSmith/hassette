@@ -11,9 +11,9 @@ from fastapi import FastAPI
 from hassette_wire import LogLevel
 
 from hassette.config.helpers import is_addon_runtime
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.core.scheduler_service import SchedulerService
-from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import FatalError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready

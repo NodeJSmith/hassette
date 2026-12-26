@@ -15,12 +15,12 @@ import pytest
 from hassette.bus.listeners import Listener
 from hassette.core import listener_miss_recorder as recorder_module
 from hassette.core.bus_service import BusService
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.helpers import LISTENER_MISS_NO_FILTER
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.listener_miss_recorder import ListenerMissRecorder, ListenerMissRow
 from hassette.core.sync_executor import SyncExecutor
-from hassette.core.telemetry.helpers import LISTENER_MISS_NO_FILTER
-from hassette.core.telemetry.query_service import TelemetryQueryService
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.event_handling import predicates as P
 from hassette.testing import create_state_change_event, wait_for
 from tests.support.factories import (

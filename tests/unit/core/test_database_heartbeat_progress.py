@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.unit.core._fixtures_database_service import initialized_service_with_worker, service
 
@@ -81,7 +81,7 @@ async def test_batched_retention_pass_outlasting_three_heartbeat_timeouts_does_n
 
     pass_task = asyncio.create_task(service.submit(batched_retention_pass()))
     with patch(
-        "hassette.core.database_service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", PROGRESSING_PASS_HEARTBEAT_TIMEOUT_SECONDS
+        "hassette.core.database.service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", PROGRESSING_PASS_HEARTBEAT_TIMEOUT_SECONDS
     ):
         serve_task = asyncio.create_task(service.serve())
         try:
@@ -126,7 +126,7 @@ async def test_stuck_worker_reaches_strike_limit(initialized_service_with_worker
 
     try:
         with (
-            patch("hassette.core.database_service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", TEST_HEARTBEAT_TIMEOUT_SECONDS),
+            patch("hassette.core.database.service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", TEST_HEARTBEAT_TIMEOUT_SECONDS),
             pytest.raises(RuntimeError, match="Heartbeat failed 3 consecutive times"),
         ):
             await asyncio.wait_for(service.serve(), timeout=5.0)

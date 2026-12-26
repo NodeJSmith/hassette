@@ -111,7 +111,7 @@ def instance_outcome_from(outcome: CoreInstanceOutcome) -> InstanceOutcome:
 def app_summary_from(manifest: AppManifestInfo) -> AppSummary:
     """Convert an ``AppManifestInfo`` snapshot to ``AppSummary``."""
     # API-response layer. The fields overlap manifest_insert_params() in
-    # hassette.core.telemetry.insert_params (DB-params layer), but the two serve different consumers
+    # hassette.core.database.telemetry.insert_params (DB-params layer), but the two serve different consumers
     # and field subsets, so they stay separate.
     return AppSummary(
         app_key=manifest.app_key,

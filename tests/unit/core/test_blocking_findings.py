@@ -8,7 +8,7 @@ from hassette_wire import StackFrame
 from pydantic import ValidationError
 
 from hassette.config import BlockingIODetectionConfig
-from hassette.core.telemetry.blocking_findings import (
+from hassette.core.database.telemetry.blocking_findings import (
     all_apps_classifier,
     classifier_for_apps,
     decode_stacks,

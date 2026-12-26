@@ -13,12 +13,12 @@ from hassette_wire import ExecutionStatus, SourceTier
 from hassette.commands import ExecuteJob
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.execution_pipeline import RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
 from hassette.core.registration import ListenerRegistration
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.exceptions import DependencyError, HassetteError
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX
 from hassette.utils.execution import ExecutionResult

@@ -4,7 +4,7 @@ import time
 
 import aiosqlite
 
-from hassette.core.telemetry.repository import (
+from hassette.core.database.telemetry.repository import (
     TelemetryRepository,
 )
 from tests.support.factories import DEFAULT_TEST_APP_KEY, make_job_registration, make_listener_registration

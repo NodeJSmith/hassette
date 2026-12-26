@@ -16,9 +16,13 @@ once and the rest of its dropped executions are only counted.
 import typing
 from logging import Logger
 
+from hassette.core.database.telemetry.insert_params import (
+    job_insert_params,
+    listener_insert_params,
+    stored_instance_name,
+)
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
-from hassette.core.telemetry.insert_params import job_insert_params, listener_insert_params, stored_instance_name
 
 if typing.TYPE_CHECKING:
     import aiosqlite

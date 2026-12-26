@@ -12,7 +12,7 @@ import aiosqlite
 import pytest
 from hassette_wire import QuerySourceTier
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.utils.aiosqlite_utils import connect_daemon
 

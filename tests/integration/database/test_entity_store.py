@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.integration_store import SCHEMA_DDL, SUPPORTED_STATE_VERSION
 from hassette.exceptions import StoreRefusedError
 from hassette.integration.declarations import Declaration, EntityState, IntegrationPlatform

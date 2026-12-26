@@ -14,8 +14,8 @@ from hassette.web.mappers import listener_summary_from
 
 if TYPE_CHECKING:
     from hassette import Hassette
+    from hassette.core.database.telemetry.query_service import TelemetryQueryService
     from hassette.core.scheduler_service import SchedulerService
-    from hassette.core.telemetry.query_service import TelemetryQueryService
     from hassette.scheduler.classes import Job
     from hassette.web.dependencies import TelemetryFilters
 

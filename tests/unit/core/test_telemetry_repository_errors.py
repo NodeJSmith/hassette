@@ -11,10 +11,10 @@ import aiosqlite
 import pytest
 from hassette_wire import ExecutionStatus
 
-import hassette.core.telemetry.repository as telemetry_repository_module
+import hassette.core.database.telemetry.repository as telemetry_repository_module
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.pipeline_counters import PipelineCounter
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.schemas.log_models import BlockingEvent
 from tests.support.factories import (
     DEFAULT_TEST_APP_KEY,

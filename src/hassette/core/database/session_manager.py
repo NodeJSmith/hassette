@@ -7,10 +7,10 @@ from typing import ClassVar
 
 from hassette_wire import LogLevel
 
-from hassette.core.database_sql import safe_rollback
+from hassette.core.database.sql import safe_rollback
+from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange, serialize_details
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.pipeline_counters import PipelineCounter
-from hassette.core.telemetry.lifecycle_rows import LifecycleChange, serialize_details
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
@@ -24,7 +24,7 @@ SESSION_STATUS_UNKNOWN = "unknown"
 if typing.TYPE_CHECKING:
     from hassette import Hassette
 
-    from .database_service import DatabaseService
+    from .service import DatabaseService
 
 
 class SessionManager(Resource):

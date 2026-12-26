@@ -16,10 +16,10 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.database_failsafe import _execute_failsafe_delete
-from hassette.core.database_retention import PARENT_GUARD_SKIP_ESCALATION_CYCLES, _execute_target_delete
-from hassette.core.database_service import DatabaseService
-from hassette.core.retention_targets import _FAILSAFE_TABLES, _RETENTION_TABLES, RetentionTarget
+from hassette.core.database.failsafe import _execute_failsafe_delete
+from hassette.core.database.retention import PARENT_GUARD_SKIP_ESCALATION_CYCLES, _execute_target_delete
+from hassette.core.database.retention_targets import _FAILSAFE_TABLES, _RETENTION_TABLES, RetentionTarget
+from hassette.core.database.service import DatabaseService
 from tests.unit.core._fixtures_database_service import mock_hassette, service
 
 __all__ = ["mock_hassette", "service"]  # re-exposed as fixtures
@@ -183,7 +183,7 @@ async def memory_db() -> AsyncIterator[aiosqlite.Connection]:
     """In-memory SQLite connection with a table shaped like a RetentionTarget's target table.
 
     Uses isolation_level=None (autocommit) to match the real connections DatabaseService opens
-    in _initialize() — see database_service.py's connect_daemon() calls. Without this, a
+    in _initialize() — see core/database/service.py's connect_daemon() calls. Without this, a
     commit()/rollback() failure in a test behaves differently here than it does in production.
     """
     async with aiosqlite.connect(":memory:", isolation_level=None) as db:

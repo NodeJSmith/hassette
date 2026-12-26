@@ -2,13 +2,13 @@
 
 Covers ``get_app_recent_activity``, ``get_per_app_activity_buckets``, and
 ``get_per_app_last_errors`` — all three build their SQL via the shared
-``handler_job_union_arms`` helper (see ``core/telemetry/helpers.py``).
+``handler_job_union_arms`` helper (see ``core/database/telemetry/helpers.py``).
 """
 
 import pytest
 from hassette_wire import ActivityFeedEntry
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
 from .helpers import (
     BASE_TS,

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 
 from ._fixtures_retention import (
     SOURCE_TIER_FRAMEWORK,

@@ -48,7 +48,9 @@ from .block_io_guard import install as install_block_io_guard
 from .block_io_guard import uninstall as uninstall_block_io_guard
 from .bus_service import BusService
 from .command_executor import CommandExecutor
-from .database_service import DatabaseService
+from .database.service import DatabaseService
+from .database.session_manager import SessionManager
+from .database.telemetry.query_service import TelemetryQueryService
 from .event_stream_service import ChannelState, EventStreamService
 from .file_watcher import FileWatcherService
 from .hassette_accessors import HassetteAccessorsMixin
@@ -59,11 +61,9 @@ from .pipeline_counters import PipelineCounters
 from .runtime_query_service import RuntimeQueryService
 from .scheduler_service import SchedulerService
 from .service_failure import route_service_failure
-from .session_manager import SessionManager
 from .state_proxy import StateProxy
 from .sync_executor import SyncExecutor
 from .sync_executor_service import SyncExecutorService
-from .telemetry.query_service import TelemetryQueryService
 from .web_api_service import WebApiService
 from .web_ui_watcher import WebUiWatcherService
 from .websocket_service import WebsocketService

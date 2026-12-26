@@ -2,7 +2,7 @@
 
 import time
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from tests.integration.telemetry.helpers import (
     BASE_TS,
     DbFixture,

@@ -17,8 +17,8 @@ from hassette import HassetteConfig
 from hassette.commands import InvokeHandler
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.testing import HassetteHarness
 from hassette.testing.config import TEST_TOKEN
 from tests.integration.conftest import invoke_cmd, pop_execution_record

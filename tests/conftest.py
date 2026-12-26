@@ -27,7 +27,7 @@ from hassette.config.models import (
     WebSocketConfig,
 )
 from hassette.const import HASSETTE_LOGGER_NAME
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
 from hassette.models.states.catalog import restore_catalog, snapshot_catalog
 from hassette.task_bucket import TaskBucket
 from tests.support.app_manifests import TEST_APPS_PATH

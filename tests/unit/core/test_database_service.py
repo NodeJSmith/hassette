@@ -12,8 +12,8 @@ import pytest
 from hassette_wire import ResourceStatus
 
 # Underscore-prefixed names below are intentional test-only reaches into module internals.
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import WriteFifo, report_worker_exit, run_write_queue_worker
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.write_queue import WriteFifo, report_worker_exit, run_write_queue_worker
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.testing import wait_for
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, async_noop
@@ -246,7 +246,7 @@ async def test_update_heartbeat_times_out_when_write_queue_is_stalled(
     service.write_queue.queue = stalled_queue
 
     try:
-        with patch("hassette.core.database_service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05):
+        with patch("hassette.core.database.service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05):
             await asyncio.wait_for(service.update_heartbeat(), timeout=5.0)
 
         assert service._consecutive_heartbeat_failures == 1
@@ -274,7 +274,7 @@ async def test_timed_out_heartbeat_is_counted_once_even_if_the_write_later_fails
     assert service.write_queue.queue is not None
     service._db.execute = AsyncMock(side_effect=slow_then_failing_execute)
 
-    with patch("hassette.core.database_service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05):
+    with patch("hassette.core.database.service._HEARTBEAT_WRITE_TIMEOUT_SECONDS", 0.05):
         await asyncio.wait_for(service.update_heartbeat(), timeout=5.0)
 
     assert service._consecutive_heartbeat_failures == 1

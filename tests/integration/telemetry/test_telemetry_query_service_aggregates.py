@@ -10,7 +10,7 @@ import time
 import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY, SECONDS_PER_HOUR
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.schemas.summary_models import AppHealthSummary
 from hassette.web.telemetry_helpers import build_app_health
 

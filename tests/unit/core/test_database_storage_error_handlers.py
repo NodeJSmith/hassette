@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hassette.core import database_service as database_service_module
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_sql import safe_rollback
+from hassette.core.database import service as database_service_module
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.sql import safe_rollback
 from tests.unit.core._fixtures_database_service import initialized_service_with_worker, service
 
 __all__ = ["initialized_service_with_worker", "service"]  # re-exposed as fixtures

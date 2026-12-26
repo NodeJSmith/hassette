@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from tests.support.factories import make_query_service
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,

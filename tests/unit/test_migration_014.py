@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
 from tests.support.sql import sqlite_conn
 
 

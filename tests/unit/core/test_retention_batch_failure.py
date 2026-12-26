@@ -8,8 +8,8 @@ import aiosqlite
 import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.core.database_service import DatabaseService
-from hassette.core.retention_targets import _RETENTION_TABLES  # pyright: ignore[reportPrivateUsage]
+from hassette.core.database.retention_targets import _RETENTION_TABLES  # pyright: ignore[reportPrivateUsage]
+from hassette.core.database.service import DatabaseService
 
 from ._fixtures_retention import (
     SOURCE_TIER_APP,

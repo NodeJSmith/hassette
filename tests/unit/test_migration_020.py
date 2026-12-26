@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
 from tests.support.sql import sqlite_conn, table_columns
 
 TABLES = ("log_records", "blocking_events", "listeners", "scheduled_jobs")

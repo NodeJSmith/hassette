@@ -15,7 +15,7 @@ from hassette.bus.error_context import BusErrorContext
 from hassette.bus.listeners import MATCHED, Listener, Subscription
 from hassette.bus.router import Router
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.dispatch_tracker import DISPATCH_IDLE_DEFAULT_TIMEOUT, DispatchTracker
 from hassette.core.duration_hold_adapters import (
     HASS_STATE_CHANGED_EVENT_TYPE,

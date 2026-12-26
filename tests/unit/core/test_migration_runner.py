@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-from hassette.core.migration_runner import (
+from hassette.core.database.migration_runner import (
     _apply_migration,
     _set_auto_vacuum,
     collect_migrations,
@@ -60,7 +60,7 @@ def test_collect_migrations_finds_sql_files(tmp_path: Path) -> None:
     (tmp_path / "002.sql").write_text("SELECT 2;")
     (tmp_path / "not_numeric.sql").write_text("SELECT 3;")
 
-    with patch("hassette.core.migration_runner._MIGRATIONS_DIR", tmp_path):
+    with patch("hassette.core.database.migration_runner._MIGRATIONS_DIR", tmp_path):
         result = collect_migrations(None)
 
     assert 1 in result
@@ -75,7 +75,7 @@ def test_collect_migrations_respects_target(tmp_path: Path) -> None:
     (tmp_path / "001.sql").write_text("SELECT 1;")
     (tmp_path / "002.sql").write_text("SELECT 2;")
 
-    with patch("hassette.core.migration_runner._MIGRATIONS_DIR", tmp_path):
+    with patch("hassette.core.database.migration_runner._MIGRATIONS_DIR", tmp_path):
         result = collect_migrations(1)
 
     assert set(result.keys()) == {1}
@@ -83,7 +83,7 @@ def test_collect_migrations_respects_target(tmp_path: Path) -> None:
 
 def test_collect_migrations_empty_dir(tmp_path: Path) -> None:
     """collect_migrations returns empty dict for a directory with no .sql files."""
-    with patch("hassette.core.migration_runner._MIGRATIONS_DIR", tmp_path):
+    with patch("hassette.core.database.migration_runner._MIGRATIONS_DIR", tmp_path):
         result = collect_migrations(None)
 
     assert result == {}
@@ -175,7 +175,7 @@ def test_overlapping_runs_apply_each_migration_once(tmp_path: Path) -> None:
         except Exception as exc:
             errors.append(exc)
 
-    with patch("hassette.core.migration_runner._apply_migration", side_effect=slow_apply):
+    with patch("hassette.core.database.migration_runner._apply_migration", side_effect=slow_apply):
         abandoned = threading.Thread(target=run)
         abandoned.start()
         assert first_started.wait(timeout=THREAD_SYNC_TIMEOUT_SECONDS)
@@ -260,7 +260,7 @@ def test_run_migrations_skips_already_applied(tmp_path: Path) -> None:
     (migrations_dir / "001.sql").write_bytes(real_001.read_bytes())
     db_path = tmp_path / "test.db"
 
-    with patch("hassette.core.migration_runner._MIGRATIONS_DIR", migrations_dir):
+    with patch("hassette.core.database.migration_runner._MIGRATIONS_DIR", migrations_dir):
         run_migrations(db_path)
         version_after_first = _user_version(db_path)
 

@@ -11,7 +11,7 @@ several kinds can only get ids in time order once all of them are known.
 
 from dataclasses import dataclass
 
-from hassette.core.telemetry.lifecycle_rows import (
+from hassette.core.database.telemetry.lifecycle_rows import (
     AppDetails,
     BlockDetails,
     BlockStatus,

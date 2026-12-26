@@ -14,7 +14,7 @@ import typing
 from unittest.mock import AsyncMock, Mock, patch
 
 from hassette import Hassette
-from hassette.core.session_manager import SESSION_STATUS_FAILURE, SESSION_STATUS_SUCCESS
+from hassette.core.database.session_manager import SESSION_STATUS_FAILURE, SESSION_STATUS_SUCCESS
 from hassette.utils.service_utils import WaveOutcome, WaveResult
 from tests.support.run_forever import WAVE_OK, run_forever_expecting_fatal, stub_run_forever_collaborators
 

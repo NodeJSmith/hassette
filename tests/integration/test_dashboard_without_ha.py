@@ -32,7 +32,7 @@ from httpx2 import ASGITransport, AsyncClient, Response
 from hassette import Hassette
 from hassette import context as hassette_context
 from hassette.config.models import AppsConfig, WebApiConfig
-from hassette.core.session_manager import SESSION_STATUS_FAILURE
+from hassette.core.database.session_manager import SESSION_STATUS_FAILURE
 from hassette.exceptions import FatalError
 from hassette.testing import make_light_state_dict, wait_for
 from hassette.types.enums import ConnectionState

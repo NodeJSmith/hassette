@@ -6,13 +6,13 @@ from typing import Any
 
 import aiosqlite
 
-from hassette.core.database_sql import (
+from hassette.core.database.retention_targets import _FAILSAFE_TABLES, RetentionTarget, build_filter_where
+from hassette.core.database.sql import (
     CLEANUP_PROGRESS_LOG_INTERVAL,
     get_live_data_mb,
     reclaim_free_pages,
 )
-from hassette.core.retention_targets import _FAILSAFE_TABLES, RetentionTarget, build_filter_where
-from hassette.core.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
 from hassette.utils.aiosqlite_utils import CHECKPOINT_TRUNCATE_SQL, checkpoint_blocked
 
 if typing.TYPE_CHECKING:
@@ -20,7 +20,7 @@ if typing.TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
     from hassette import Hassette
-    from hassette.core.database_write_queue import WriteQueue
+    from hassette.core.database.write_queue import WriteQueue
 
 
 async def _execute_failsafe_delete(

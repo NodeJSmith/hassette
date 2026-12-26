@@ -16,7 +16,7 @@ import hassette.bus.invoker as bus_invoker_module
 import hassette.execution_mode as execution_mode_module
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.events import RawStateChangeEvent
 from hassette.schemas.live_counts import LiveCounts
 from hassette.testing import wait_for

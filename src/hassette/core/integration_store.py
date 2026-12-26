@@ -24,7 +24,7 @@ from typing import Any
 
 import aiosqlite
 
-from hassette.core.database_write_queue import WriteQueue
+from hassette.core.database.write_queue import WriteQueue
 from hassette.exceptions import StoreRefusedError
 from hassette.exceptions.storage import StoreKind
 from hassette.integration.declarations import Declaration, EntityState, IntegrationPlatform, encode_value

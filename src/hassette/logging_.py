@@ -29,7 +29,7 @@ from hassette.logging_processors import (
 from hassette.utils.stack_frames import HASSETTE_PACKAGE_DIR
 
 if TYPE_CHECKING:
-    from hassette.core.database_service import DatabaseService
+    from hassette.core.database.service import DatabaseService
 
 DEQUEUE_TIMEOUT_SECONDS = 0.2
 

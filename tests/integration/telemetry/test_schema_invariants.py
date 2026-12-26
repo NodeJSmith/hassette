@@ -5,7 +5,7 @@ import inspect
 import aiosqlite
 import pytest
 
-from hassette.core.telemetry.repository import TelemetryRepository
+from hassette.core.database.telemetry.repository import TelemetryRepository
 
 from .helpers import DbFixture
 

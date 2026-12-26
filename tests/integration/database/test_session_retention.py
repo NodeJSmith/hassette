@@ -9,7 +9,7 @@ import aiosqlite
 import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from tests.support.helpers import seed_listener_for_fk
 from tests.support.sql import count_rows, insert_execution_row
 

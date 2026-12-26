@@ -106,7 +106,7 @@ its __init__.py; import from the defining module instead. One cycle is reported 
 #: Packages that own or legitimately wire Hassette internals, so reading ``hassette._foo``
 #: there is not a reach-through. ``core`` is where ``Hassette`` lives; ``testing`` is the test
 #: harness location, whose whole job is assembling real components from their private slots.
-#: Matched via ``is_exempt_subpackage()`` as a nested-prefix, so ``core/telemetry`` is exempt too.
+#: Matched via ``is_exempt_subpackage()`` as a nested-prefix, so ``core/database/telemetry`` is exempt too.
 PRIVATE_ATTR_EXEMPT_PACKAGES = frozenset({"core", "testing"})
 #: Reason shown for a private-attr reach-through violation.
 PRIVATE_ATTR_REASON = (
@@ -174,12 +174,12 @@ def forbids_package(pkg: str) -> Callable[[str], bool]:
 def applies_prefix(prefix: str) -> Callable[[str], bool]:
     """Return a ``Rule.applies`` predicate matching subpackage ``prefix`` or any nested under it.
 
-    ``subpackage_of()`` resolves a file to its full nested path (``core/telemetry``, not just
+    ``subpackage_of()`` resolves a file to its full nested path (``core/database/telemetry``, not just
     ``core``), so a rule governing the top-level package ``"bus"`` needs this to keep matching
     files nested under ``bus/`` (``bus/predicates/foo.py`` → ``"bus/predicates"``) — an
     exact-equality ``applies`` would silently stop covering nested files the moment a top-level
     package grows subdirectories. A rule that wants a narrower, nested-only scope passes a
-    nested prefix directly (``applies_prefix("core/telemetry")``), which does not match sibling
+    nested prefix directly (``applies_prefix("core/database/telemetry")``), which does not match sibling
     files directly under ``core/``.
     """
     return lambda subpackage: subpackage == prefix or subpackage.startswith(f"{prefix}/")
@@ -227,8 +227,8 @@ RULES: list[Rule] = [
 def subpackage_of(path: Path) -> str:
     """Return the nested subpackage path a source file belongs to, '/'-joined.
 
-    Resolves the full path under ``SRC`` (``core/telemetry`` for a file under
-    ``src/hassette/core/telemetry/``, not just ``core``), so a ``Rule.applies`` predicate can
+    Resolves the full path under ``SRC`` (``core/database/telemetry`` for a file under
+    ``src/hassette/core/database/telemetry/``, not just ``core``), so a ``Rule.applies`` predicate can
     target a nested module independently of its siblings. Pair with ``applies_prefix()`` to
     match a subpackage and everything nested under it. A file
     directly under ``SRC`` (no subpackage) resolves to ``"<root>"``.
@@ -492,7 +492,7 @@ def model_copy_update_calls(tree: ast.AST) -> list[int]:
 def check_source(source: str, rel_path: str) -> list[tuple[int, str]]:
     """Return sorted (1-based line number, message) for every violation in one file's source.
 
-    ``rel_path`` is the file's POSIX path under ``src/hassette`` (``core/telemetry/foo.py``). It
+    ``rel_path`` is the file's POSIX path under ``src/hassette`` (``core/database/telemetry/foo.py``). It
     decides the file's place in the layer map, how its relative imports resolve, and which path-scoped rules apply.
     """
     path = SRC / rel_path

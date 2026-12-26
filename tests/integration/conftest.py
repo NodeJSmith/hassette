@@ -15,7 +15,7 @@ from hassette import context as hassette_context
 from hassette.commands import ExecuteJob, InvokeHandler
 from hassette.config.config import HassetteConfig
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor import SyncExecutor

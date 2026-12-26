@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
 from hassette.types.types import FRAMEWORK_APP_KEY
 from tests.support.factories import TEST_SOURCE_LOCATION
 from tests.support.sql import insert_execution_row, sqlite_conn
