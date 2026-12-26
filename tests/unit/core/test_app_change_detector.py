@@ -142,7 +142,7 @@ class TestAppChangeDetector:
         def _make(
             app_key: str,
             full_path: Path | None = None,
-            app_config: dict | None = None,
+            app_config: dict | list[dict] | None = None,
             display_name: str | None = None,
             autostart: bool = True,
             filename: str | None = None,
@@ -157,7 +157,9 @@ class TestAppChangeDetector:
                 class_name=class_name or app_key.capitalize(),
                 display_name=display_name or app_key,
                 app_dir=app_dir or Path("/apps"),
-                app_config={"instance_name": app_key, **(app_config or {})},
+                app_config=(
+                    app_config if isinstance(app_config, list) else {"instance_name": app_key, **(app_config or {})}
+                ),
                 full_path=full_path or Path(f"/apps/{app_key}.py"),
                 autostart=autostart,
                 store_key=store_key or "",
@@ -269,6 +271,49 @@ class TestAppChangeDetector:
         assert not changes.new_apps
         assert not changes.reimport_apps
         assert "app1" not in changes.metadata_apps
+
+    @pytest.mark.parametrize(
+        ("original_lights", "current_lights"),
+        [(["a", "b"], ["b", "a"]), (["a", "a", "b"], ["a", "b"])],
+        ids=["reordered", "repeat_removed"],
+    )
+    @pytest.mark.parametrize(
+        ("enabled", "bucket"),
+        [(True, "reload_apps"), (False, "metadata_apps")],
+        ids=["enabled", "disabled"],
+    )
+    def test_list_setting_order_and_repeats_are_changes(
+        self,
+        detector: AppChangeDetector,
+        make_manifest: Callable,
+        original_lights: list[str],
+        current_lights: list[str],
+        enabled: bool,
+        bucket: str,
+    ) -> None:
+        """The order of a list setting, and how often a value repeats in it, are part of its value.
+
+        An enabled app reloads; a disabled one has nothing to reload but still tells a dashboard to refetch.
+        """
+        original = {"app1": make_manifest("app1", app_config={"lights": original_lights}, enabled=enabled)}
+        current = {"app1": make_manifest("app1", app_config={"lights": current_lights}, enabled=enabled)}
+
+        changes = detector.detect_changes(original, current)
+
+        assert changes == make_change_set(**{bucket: {"app1"}})
+
+    def test_reordered_config_blocks_are_not_a_change(
+        self, detector: AppChangeDetector, make_manifest: Callable
+    ) -> None:
+        """Instances are matched by name, so moving a `config` block restarts nothing and sends no refresh."""
+        upstairs = {"instance_name": "upstairs", "lights": ["a", "b"]}
+        downstairs = {"instance_name": "downstairs", "lights": ["c", "d"]}
+        original = {"app1": make_manifest("app1", app_config=[upstairs, downstairs])}
+        current = {"app1": make_manifest("app1", app_config=[downstairs, upstairs])}
+
+        changes = detector.detect_changes(original, current)
+
+        assert changes == make_change_set()
 
     @pytest.mark.parametrize(
         ("original_kwargs", "current_kwargs", "detect_kwargs"),
