@@ -174,7 +174,7 @@ class Differences:
 
     @property
     def count(self) -> int:
-        """Number of arguments that differ in any way. All the target ids together count as one."""
+        """Number of arguments listed as missing, mismatched or extra. All the target ids together count as one."""
         return len(self.missing) + len(self.mismatched) + len(self.extra)
 
     @property

@@ -52,7 +52,7 @@ class OutcomeRule:
     """Whether the one outcome applies to every matching call. If not, each matching call uses up the next."""
 
     def covers(self, call: ApiCall) -> bool:
-        """Return whether ``call`` is to ``method`` and has every expected argument, ignoring any others."""
+        """Return whether ``call`` is to ``method`` and matches the expected arguments, ignoring any others."""
         return bool(filter_calls([call], self.method)) and compare_call(call, self.expected, "all").is_match
 
 
