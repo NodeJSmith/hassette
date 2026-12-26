@@ -67,7 +67,7 @@ export HASSETTE__LOGGING__LOG_FORMAT=compact
 # empties the add-on's /data and config folders first, so each owned file missing beside its snapshot is restored
 # from it; one that fails halts the start, and the next start restores whatever is still missing (spec 165). The
 # data directory is the add-on image's HASSETTE__DATA_DIR, as in backup_pre.sh (tests/unit/test_addon_image.py).
-"${VENV_PYTHON}" -m hassette.core.database_snapshot_cli restore "${HASSETTE__DATA_DIR}" \
+"${VENV_PYTHON}" -m hassette.core.owned_state_snapshot_cli restore "${HASSETTE__DATA_DIR}" \
     || addon_halt "couldn't restore hassette's stored state from the backup's snapshots" \
         "Restart the add-on from its page; if that doesn't help, report it at ${ISSUES_URL}"
 # The telemetry snapshot earlier versions wrote in the private /data (not data_dir); nothing writes or restores it

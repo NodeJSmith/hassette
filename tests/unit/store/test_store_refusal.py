@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from hassette.core.database_snapshot import snapshot_path_for
 from hassette.core.integration_store import STATE_DB_FILENAME
+from hassette.core.owned_state_snapshot import snapshot_path_for
 from hassette.exceptions import StoreRefusedError
 from hassette.exceptions.storage import REFUSAL_SUGGESTIONS, StoreKind, StoreRefusalReason
 from hassette.store._helpers import SUPPORTED_SCHEMA_VERSION

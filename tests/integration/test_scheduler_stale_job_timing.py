@@ -5,7 +5,7 @@ from dataclasses import replace
 from unittest.mock import AsyncMock
 
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.scheduler_service import SchedulerService
 from hassette.events.hassette import HassetteSimpleEvent
 from hassette.scheduler.triggers import Every

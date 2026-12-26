@@ -17,7 +17,7 @@ from hassette_wire import ExecutionMode
 from hassette.bus.bus import Bus
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.core.scheduler_service import SchedulerService
 from hassette.scheduler.triggers import Every

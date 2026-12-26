@@ -13,8 +13,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import WriteQueue
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.write_queue import WriteQueue
 from hassette.exceptions import FatalError, SchemaVersionError
 
 

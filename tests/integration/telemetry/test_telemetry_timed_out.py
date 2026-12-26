@@ -4,7 +4,7 @@ Verifies that 'timed_out' is counted as a separate bucket in summaries
 and treated as a failure subtype in error-rate calculations.
 """
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
 from .helpers import (
     DbFixture,

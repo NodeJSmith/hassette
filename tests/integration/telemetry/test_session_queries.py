@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.factories import make_query_service

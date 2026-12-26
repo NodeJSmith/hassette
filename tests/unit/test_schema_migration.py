@@ -12,9 +12,9 @@ import pytest
 from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.config.config import HassetteConfig
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import WriteQueue
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.write_queue import WriteQueue
 from hassette.testing.config import LATEST_MIGRATION_VERSION, TEST_TOKEN
 from tests.support.sql import (
     insert_execution_row,

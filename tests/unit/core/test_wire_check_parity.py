@@ -26,7 +26,7 @@ from hassette_wire.literals import (
     ListenerMissReason,
 )
 
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
 from tests.support.sql import sqlite_conn
 
 # Matches every ``<column> IN ('a', 'b')`` in a table's SQL, wherever it sits inside its CHECK clause.

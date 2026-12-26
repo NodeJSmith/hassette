@@ -11,12 +11,10 @@ import aiosqlite
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
 
 from hassette.config.classes import AppManifest
-from hassette.core.database_sql import SQL_BEGIN, LoggerOwner, safe_rollback
-from hassette.core.execution_record import ExecutionRecord
-from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
-from hassette.core.telemetry.execution_queries import TRIGGER_COLUMNS
-from hassette.core.telemetry.helpers import STORAGE_ERRORS
-from hassette.core.telemetry.insert_params import (
+from hassette.core.database.sql import SQL_BEGIN, LoggerOwner, safe_rollback
+from hassette.core.database.telemetry.execution_queries import TRIGGER_COLUMNS
+from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.telemetry.insert_params import (
     EXECUTION_INSERT_SQL,
     api_write_insert_params,
     blocking_event_insert_params,
@@ -26,11 +24,13 @@ from hassette.core.telemetry.insert_params import (
     listener_insert_params,
     manifest_insert_params,
 )
-from hassette.core.telemetry.reconcile_sql import (
+from hassette.core.database.telemetry.reconcile_sql import (
     build_clear_stale_job_timing_query,
     build_delete_stale_jobs_query,
     build_retire_query,
 )
+from hassette.core.execution_record import ExecutionRecord
+from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.schemas.log_models import BlockingEvent
 from hassette.types.types import is_framework_key
 
@@ -38,10 +38,10 @@ if TYPE_CHECKING:
     from hassette_wire import ApiWriteOutcome
 
     from hassette.core.api_write_recorder import ApiWriteRow
-    from hassette.core.database_service import DatabaseService
+    from hassette.core.database.service import DatabaseService
+    from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange
     from hassette.core.listener_miss_recorder import ListenerMissRow
     from hassette.core.registration_ids import RegistrationIds
-    from hassette.core.telemetry.lifecycle_rows import LifecycleChange
 
 LOGGER = getLogger(__name__)
 

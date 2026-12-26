@@ -3,7 +3,7 @@
 import pytest
 from hassette_wire import JobSummary
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
 from .helpers import (
     BASE_TS,

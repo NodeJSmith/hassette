@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import aiosqlite
 import pytest
 
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from tests.support.helpers import SIZE_FAILSAFE_TRIGGER_MB, seed_listener_for_fk
 from tests.support.sql import count_rows
 

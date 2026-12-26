@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
 from tests.support.sql import sqlite_conn
 
 ROW_COLUMNS = "app_key, instance_name, key, platform, name, value, attributes, entity_category, icon"

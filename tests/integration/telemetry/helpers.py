@@ -10,8 +10,8 @@ import pytest
 from hassette_wire import ActivityFeedEntry, QuerySourceTier
 
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.testing.config import DEFAULT_TEST_INSTANCE_NAME
 from tests.support.factories import TEST_SOURCE_LOCATION
 

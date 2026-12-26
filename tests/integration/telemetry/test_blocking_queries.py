@@ -8,10 +8,10 @@ from hassette_wire import BlockingFindingsResponse, StackFrame
 
 from hassette.config import BlockingIODetectionConfig
 from hassette.config.classes import AppManifest
-from hassette.core.database_service import DatabaseService
-from hassette.core.telemetry import blocking_queries
-from hassette.core.telemetry.query_service import TelemetryQueryService
-from hassette.core.telemetry.repository import TelemetryRepository
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry import blocking_queries
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.schemas.log_models import BlockingEvent
 
 from .helpers import DbFixture, insert_execution, insert_invocation, insert_job, insert_listener

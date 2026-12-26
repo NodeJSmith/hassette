@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import TelemetryUnavailableError
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 

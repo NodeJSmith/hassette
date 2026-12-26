@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock, MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.helpers import (
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,

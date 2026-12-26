@@ -13,9 +13,9 @@ import pytest
 
 from hassette.context import CURRENT_EXECUTION_ID
 from hassette.core.api_write_recorder import ApiWriteHandle, ApiWriteRecorder
-from hassette.core.database_service import DatabaseService
-from hassette.core.session_manager import SessionManager
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.session_manager import SessionManager
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from tests.support.registration_rows import drain_db_writes
 
 from .helpers import DbFixture, commit_returning_id, insert_listener

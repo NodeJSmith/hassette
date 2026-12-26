@@ -13,14 +13,14 @@ import aiosqlite
 import pytest
 from hassette_wire import ExecutionStatus
 
-from hassette.core.execution_record import ExecutionRecord
-from hassette.core.telemetry.reconcile_sql import (
+from hassette.core.database.telemetry.reconcile_sql import (
     build_delete_stale_jobs_query,
     build_retire_query,
     build_retire_unconfigured_instances_query,
     history_exists_sql,
 )
-from hassette.core.telemetry.repository import TelemetryRepository
+from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.execution_record import ExecutionRecord
 from tests.support.factories import (
     DEFAULT_TEST_APP_KEY,
     make_execution_record,

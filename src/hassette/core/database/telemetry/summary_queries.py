@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from hassette_wire import QueryAuthor, QuerySourceTier
 
-from hassette.core.telemetry.helpers import (
+from hassette.core.database.telemetry.helpers import (
     DEFAULT_EXECUTION_LOG_LIMIT,
     DEFAULT_LOG_RECORDS_LIMIT,
     SQL_KIND_HANDLER,

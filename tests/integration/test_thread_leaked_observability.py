@@ -19,7 +19,7 @@ from hassette_wire import ExecutionStatus
 
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.sync_executor import SyncExecutor
 from hassette.task_bucket.task_bucket import TaskBucket

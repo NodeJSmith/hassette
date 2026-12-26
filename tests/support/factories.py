@@ -19,12 +19,12 @@ from hassette.commands import InvokeHandler
 from hassette.conversion import STATE_REGISTRY
 from hassette.core.app_change_detector import ChangeSet
 from hassette.core.bus_service import BusService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor import SyncExecutor
-from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.events.base import AnyEvent, Event, HassContext, HassettePayload, HassPayload
 from hassette.logging_ import (
     LogIdentity,  # pyright: ignore[reportPrivateUsage]

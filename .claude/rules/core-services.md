@@ -3,14 +3,12 @@ paths:
   - "src/hassette/core/scheduler_*.py"
   - "src/hassette/core/state_proxy*.py"
   - "src/hassette/state_manager/**"
-  - "src/hassette/core/database_*.py"
-  - "src/hassette/core/migration_runner.py"
+  - "src/hassette/core/database/*.py"
   - "src/hassette/core/integration_store.py"
   - "src/hassette/core/runtime_query_service.py"
   - "src/hassette/core/web_api_service.py"
   - "src/hassette/clock.py"
   - "src/hassette/scheduler/**"
-  - "src/hassette/core/retention_targets.py"
   - "src/hassette/core/integration_service.py"
   - "src/hassette/core/app_lifecycle_instances.py"
   - "src/hassette/web/routes/ws.py"
@@ -38,10 +36,10 @@ Invariants of the shared services behind the per-app handles. Startup order and 
 
 ## Database
 
-- Each SQLite file has exactly one writer: a `WriteQueue` drained by one worker. `hassette.db` belongs to `DatabaseService`; `hassette-state.db` has its own queue in `IntegrationService`'s store, so a stall on one never blocks the other. `WriteQueue` (`database_write_queue.py`) is a FIFO (`WriteFifo`) with three admission paths: `submit()` (awaited write) and `enqueue_never_drop()` (fire-and-forget, used by listener and job registration rows) join the FIFO at the call even past its capacity, so no write overtakes an earlier one; `enqueue()` is the only path that drops, and only when the FIFO is full. Don't reintroduce waiting for space in `submit()`: it lets later writes overtake earlier ones. `hassette.db`'s reads go through a separate `query_only` connection.
-- `hassette.db` is telemetry and may be recreated. Its migrations (`migration_runner.py`) run one numbered `.sql` file per `BEGIN IMMEDIATE` transaction, with `PRAGMA user_version = N` as its last statement, so a crash resumes at the failed file. A fresh database sets `auto_vacuum` on its own connection first, because the pragma can't change inside a transaction. `DatabaseService.handle_schema_version()` decides what an older, unversioned or newer on-disk version does; a newer one raises `SchemaVersionError`, which fails startup.
+- Each SQLite file has exactly one writer: a `WriteQueue` drained by one worker. `hassette.db` belongs to `DatabaseService`; `hassette-state.db` has its own queue in `IntegrationService`'s store, so a stall on one never blocks the other. `WriteQueue` (`database/write_queue.py`) is a FIFO (`WriteFifo`) with three admission paths: `submit()` (awaited write) and `enqueue_never_drop()` (fire-and-forget, used by listener and job registration rows) join the FIFO at the call even past its capacity, so no write overtakes an earlier one; `enqueue()` is the only path that drops, and only when the FIFO is full. Don't reintroduce waiting for space in `submit()`: it lets later writes overtake earlier ones. `hassette.db`'s reads go through a separate `query_only` connection.
+- `hassette.db` is telemetry and may be recreated. Its migrations (`database/migration_runner.py`) run one numbered `.sql` file per `BEGIN IMMEDIATE` transaction, with `PRAGMA user_version = N` as its last statement, so a crash resumes at the failed file. A fresh database sets `auto_vacuum` on its own connection first, because the pragma can't change inside a transaction. `DatabaseService.handle_schema_version()` decides what an older, unversioned or newer on-disk version does; a newer one raises `SchemaVersionError`, which fails startup.
 - `hassette-state.db` is owned state and is never deleted, moved or recreated. It keeps its own schema; a newer or unreadable file raises `StoreRefusedError` and fails only the affected instances (`integration_store.py` module docstring). Don't carry `hassette.db`'s recreate behavior over to it.
-- Retention and the size failsafe are table-driven by `_RETENTION_TABLES` (`retention_targets.py`). The startup catch-up is time-bounded and commits per batch, so a cut-off pass resumes in `serve()`.
+- Retention and the size failsafe are table-driven by `_RETENTION_TABLES` (`database/retention_targets.py`). The startup catch-up is time-bounded and commits per batch, so a cut-off pass resumes in `serve()`.
 
 ## Web layer
 

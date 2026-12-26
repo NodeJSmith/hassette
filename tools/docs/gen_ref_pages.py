@@ -63,7 +63,7 @@ PUBLIC_MODULES: frozenset[str] = frozenset(
         "hassette.core.websocket_service",  # WebsocketService referenced in internals/operating docs
         "hassette.core.bus_service",  # BusService referenced in internals docs
         "hassette.core.scheduler_service",  # SchedulerService referenced in internals docs
-        "hassette.core.database_service",  # DatabaseService referenced in internals docs
+        "hassette.core.database.service",  # DatabaseService referenced in internals docs
         "hassette.core.state_proxy",  # StateProxy referenced in internals/operating docs
         "hassette.core.web_api_service",  # WebApiService referenced in internals docs
         "hassette.core.event_stream_service",  # EventStreamService referenced in internals docs

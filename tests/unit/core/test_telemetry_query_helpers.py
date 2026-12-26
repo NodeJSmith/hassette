@@ -1,6 +1,6 @@
 """Unit tests for TelemetryQueryService module-level SQL helper functions."""
 
-from hassette.core.telemetry.helpers import handler_job_union_arms, instance_clause, since_clause
+from hassette.core.database.telemetry.helpers import handler_job_union_arms, instance_clause, since_clause
 from tests.support.web_job_helpers import TEST_EPOCH_B
 
 

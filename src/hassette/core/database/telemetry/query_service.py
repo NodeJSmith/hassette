@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import aiosqlite
 from hassette_wire import LogLevel
 
-from hassette.core.database_service import DatabaseService
-from hassette.core.telemetry.blocking_queries import BlockingQueriesMixin
-from hassette.core.telemetry.execution_queries import ExecutionQueriesMixin
-from hassette.core.telemetry.helpers import STORAGE_ERRORS, fetch_all_as_dicts, row_to_dict, run_read_cleanup
-from hassette.core.telemetry.registration_queries import RegistrationQueriesMixin
-from hassette.core.telemetry.summary_queries import SummaryQueriesMixin
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.blocking_queries import BlockingQueriesMixin
+from hassette.core.database.telemetry.execution_queries import ExecutionQueriesMixin
+from hassette.core.database.telemetry.helpers import STORAGE_ERRORS, fetch_all_as_dicts, row_to_dict, run_read_cleanup
+from hassette.core.database.telemetry.registration_queries import RegistrationQueriesMixin
+from hassette.core.database.telemetry.summary_queries import SummaryQueriesMixin
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready

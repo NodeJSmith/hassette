@@ -1,6 +1,6 @@
 """Telemetry query constants shared between core and web.
 
-Extracted from ``hassette.core.telemetry.helpers`` so that ``hassette.web``
+Extracted from ``hassette.core.database.telemetry.helpers`` so that ``hassette.web``
 can import them without a ``web → core`` dependency.
 """
 

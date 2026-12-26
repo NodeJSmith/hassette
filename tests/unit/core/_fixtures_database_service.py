@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from tests.support.helpers import DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS, DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -67,7 +67,7 @@ async def initialized_service_with_worker(service: DatabaseService) -> AsyncIter
 
     with (
         patch.object(service, "run_migrations"),
-        patch("hassette.core.database_service.connect_daemon", side_effect=fake_connect),
+        patch("hassette.core.database.service.connect_daemon", side_effect=fake_connect),
     ):
         await service.on_initialize()
     try:

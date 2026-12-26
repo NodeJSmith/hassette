@@ -3,8 +3,8 @@
 import json
 from typing import Any
 
-from hassette.core.retention_targets import app_manifest_unreferenced_sql
-from hassette.core.telemetry.helpers import SQL_SOURCE_TIER_APP, instance_clause
+from hassette.core.database.retention_targets import app_manifest_unreferenced_sql
+from hassette.core.database.telemetry.helpers import SQL_SOURCE_TIER_APP, instance_clause
 
 # The reconciliation query builders interpolate the table and its executions FK column directly into
 # f-string SQL. Today every caller passes string literals, but this allowlist keeps that interpolation

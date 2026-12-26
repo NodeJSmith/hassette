@@ -18,8 +18,8 @@ from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
-from hassette.core.telemetry.repository import TelemetryRepository
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from tests.support.factories import make_mock_listener
 from tests.support.helpers import create_listener
 from tests.support.registration_rows import drain_db_writes

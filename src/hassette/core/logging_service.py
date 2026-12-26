@@ -6,7 +6,7 @@ import queue
 import typing
 from typing import ClassVar
 
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.logging_ import (
     LOGGER_NAMES,
     CorrelationFilter,

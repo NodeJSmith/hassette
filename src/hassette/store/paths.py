@@ -1,6 +1,6 @@
 """Where an app's store file lives under ``data_dir``: ``data_dir / store_key / STORE_DIR_NAME / STORE_DB_FILENAME``.
 
-``App`` builds the path from these, and the add-on's backup snapshots (``hassette.core.database_snapshot``) find
+``App`` builds the path from these, and the add-on's backup snapshots (``hassette.core.owned_state_snapshot``) find
 every store file by them.
 """
 

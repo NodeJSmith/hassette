@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from seed_scenarios import SCENARIOS, SeedContext, SeedIntegrityError, anchored_at
 from whenever import Instant
 
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
 
 _SUMMARY_TABLES = (
     "sessions",

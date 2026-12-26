@@ -56,7 +56,7 @@ and its ERROR names it? (`hassette run`'s exit check in `src/hassette/server.py`
 alive at exit; nothing records walked-away work for it.)
 
 ## Tier Processing Parity
-When a maintenance loop in `src/hassette/core/database_service.py` processes
+When a maintenance loop in `src/hassette/core/database/service.py` processes
 multiple tiers or tables in sequence, does each tier get the same commit isolation,
 error handling, and budget accounting? A failure in one tier that corrupts state for
 the next, or an empty tier that silently consumes the deletion budget, has been a

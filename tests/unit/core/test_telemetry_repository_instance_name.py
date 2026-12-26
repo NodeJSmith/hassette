@@ -3,8 +3,8 @@
 import aiosqlite
 import pytest
 
-from hassette.core.telemetry.insert_params import stored_instance_name
-from hassette.core.telemetry.repository import TelemetryRepository
+from hassette.core.database.telemetry.insert_params import stored_instance_name
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.types.types import FRAMEWORK_APP_KEY
 from tests.support.factories import DEFAULT_TEST_APP_KEY, make_job_registration, make_listener_registration
 from tests.support.registration_rows import register_job_row, register_listener_row

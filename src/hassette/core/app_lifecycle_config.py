@@ -9,7 +9,7 @@ import anyio
 
 from hassette.core.app_change_detector import ChangeSet
 from hassette.core.app_lifecycle_common import MANIFEST_UPSERT_TIMEOUT_SECONDS
-from hassette.core.telemetry.lifecycle_rows import BlockStatus, record_block_change
+from hassette.core.database.telemetry.lifecycle_rows import BlockStatus, record_block_change
 from hassette.types.enums import BlockReason
 
 if typing.TYPE_CHECKING:

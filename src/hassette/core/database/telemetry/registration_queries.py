@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Any
 
 from hassette_wire import JobSummary, ListenerMiss, QuerySourceTier
 
-from hassette.core.telemetry.execution_queries import CAUSED_BY_SUBQUERY, TRIGGER_COLUMNS, trigger_from_row
-from hassette.core.telemetry.helpers import (
+from hassette.core.database.telemetry.execution_queries import CAUSED_BY_SUBQUERY, TRIGGER_COLUMNS, trigger_from_row
+from hassette.core.database.telemetry.helpers import (
     LISTENER_MISS_NO_FILTER,
     SQL_FAILED_STATUSES,
     SQL_KIND_HANDLER,

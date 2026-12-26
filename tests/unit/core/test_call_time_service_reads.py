@@ -16,8 +16,8 @@ from hassette.config.config import HassetteConfig
 from hassette.core.api_write_recorder import ApiWriteRecorder
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.core import Hassette
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.event_stream_service import ChannelState, EventStreamService
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.exceptions import RootNotCurrentError
 from hassette.scheduler.scheduler import Scheduler
 from tests.support.factories import make_hassette_event

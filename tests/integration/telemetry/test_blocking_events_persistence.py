@@ -19,7 +19,7 @@ from hassette_wire import StackFrame
 
 from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.loop_watchdog import WatchdogEvent
 from hassette.utils.stack_frames import decode_frames
 from tests.support.registration_rows import drain_db_writes

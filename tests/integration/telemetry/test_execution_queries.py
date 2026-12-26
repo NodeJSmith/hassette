@@ -8,7 +8,7 @@ import time
 import pytest
 from hassette_wire import Execution
 
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
 from .helpers import DbFixture, insert_execution, insert_invocation, insert_job, insert_listener
 

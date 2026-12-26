@@ -22,14 +22,14 @@ from hassette.config import HassetteConfig
 from hassette.core.api_resource import ApiResource
 from hassette.core.command_executor import CommandExecutor, job_owner_bucket
 from hassette.core.core import Hassette
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.session_manager import SessionManager
+from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import CommitCounts, IntegrationService
 from hassette.core.integration_store import InstanceKey, StoredRow
-from hassette.core.session_manager import SessionManager
 from hassette.core.state_proxy import StateProxy
-from hassette.core.telemetry.lifecycle_rows import LifecycleChange
-from hassette.core.telemetry.query_service import TelemetryQueryService
 from hassette.core.web_api_service import WebApiService
 from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket_service import WebsocketService

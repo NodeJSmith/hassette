@@ -81,7 +81,7 @@ from packaging.version import Version  # noqa: E402
 from seed_db import generate_scenario  # noqa: E402
 from seed_scenarios import SCENARIOS  # noqa: E402
 
-from hassette.core.telemetry.query_service import TelemetryQueryService  # noqa: E402
+from hassette.core.database.telemetry.query_service import TelemetryQueryService  # noqa: E402
 from hassette.web.app import create_fastapi_app  # noqa: E402
 from hassette.web.errors import CODE_STATUS, PROBLEM_MEDIA_TYPE  # noqa: E402
 from hassette.web.middleware import API_PREFIX  # noqa: E402

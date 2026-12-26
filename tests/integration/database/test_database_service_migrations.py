@@ -8,8 +8,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from hassette.core.database_service import DatabaseService
-from hassette.core.migration_runner import run_migrations
+from hassette.core.database.migration_runner import run_migrations
+from hassette.core.database.service import DatabaseService
 from hassette.testing.config import LATEST_MIGRATION_VERSION
 
 EXPECTED_TABLES = {

@@ -6,7 +6,7 @@ import pytest
 from httpx2 import ASGITransport, AsyncClient
 
 from hassette.core.app_registry import AppRegistry
-from hassette.core.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.types.types import FRAMEWORK_APP_KEY
 from hassette.web.app import create_fastapi_app
 from tests.support.web_mocks import create_hassette_stub, create_mock_runtime_query_service

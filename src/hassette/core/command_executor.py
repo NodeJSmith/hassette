@@ -19,8 +19,9 @@ from hassette.commands import ExecuteJob, InvokeHandler
 from hassette.context import CURRENT_EXECUTION_ID
 from hassette.core import execution_pipeline, execution_record_builder
 from hassette.core.block_io_guard import MonkeypatchEvent
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_write_queue import build_queue_unavailable_error
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.write_queue import build_queue_unavailable_error
 from hassette.core.execution_context import ExecutionContext, ExecutionMarker
 from hassette.core.execution_pipeline import RetryableBatch, count_flush_timeout_drops
 from hassette.core.execution_record import ExecutionRecord
@@ -28,7 +29,6 @@ from hassette.core.loop_watchdog import WatchdogEvent
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.core.registration_ids import RegistrationIds
 from hassette.core.sync_executor import SYNC_WORKER_HANDLE
-from hassette.core.telemetry.repository import TelemetryRepository
 from hassette.error_context import ErrorContext
 from hassette.exceptions import DependencyError, HassetteError, WriteQueueUnavailableError
 from hassette.resources.base import Resource

@@ -8,9 +8,9 @@ from unittest.mock import MagicMock, patch
 import aiosqlite
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.core import database_service as database_service_module
-from hassette.core.database_service import DatabaseService
-from hassette.core.database_sql import CLEANUP_PROGRESS_LOG_INTERVAL
+from hassette.core.database import service as database_service_module
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.sql import CLEANUP_PROGRESS_LOG_INTERVAL
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.helpers import SIZE_FAILSAFE_TRIGGER_MB, seed_listener_for_fk
 from tests.support.sql import count_rows

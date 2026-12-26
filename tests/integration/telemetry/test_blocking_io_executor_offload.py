@@ -43,7 +43,7 @@ import pytest
 import hassette.core.block_io_guard as guard_mod
 from hassette.core.block_io_guard import install, resolve_blocking_io_behavior, uninstall
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.database_service import DatabaseService
+from hassette.core.database.service import DatabaseService
 from hassette.core.execution_context import ExecutionContext, ExecutionMarker
 from hassette.core.loop_watchdog import LoopWatchdog
 from hassette.exceptions import HassetteBlockingIOWarning

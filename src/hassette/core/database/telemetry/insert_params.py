@@ -14,7 +14,7 @@ from hassette.utils.stack_frames import encode_frames
 
 if TYPE_CHECKING:
     from hassette.core.api_write_recorder import ApiWriteRow
-    from hassette.core.telemetry.lifecycle_rows import LifecycleChange
+    from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange
 
 
 def execution_insert_params(record: ExecutionRecord) -> dict[str, Any]:

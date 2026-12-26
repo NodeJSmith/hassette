@@ -13,7 +13,7 @@ from pathlib import Path
 
 # Plain SQL files, not a Python package — located via __file__ path so they
 # resolve in both editable and wheel installs. Intentionally no __init__.py.
-_MIGRATIONS_DIR = Path(__file__).parent.parent / "migrations_sql"
+_MIGRATIONS_DIR = Path(__file__).parent.parent.parent / "migrations_sql"
 
 # SQLite PRAGMA auto_vacuum mode value for INCREMENTAL.
 _AUTO_VACUUM_INCREMENTAL = 2

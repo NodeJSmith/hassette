@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 import uuid_utils
 
-from hassette.core.migration_runner import run_migrations
-from hassette.core.telemetry.summary_queries import LOG_RECORD_SELECT
+from hassette.core.database.migration_runner import run_migrations
+from hassette.core.database.telemetry.summary_queries import LOG_RECORD_SELECT
 from hassette.logging_ import LogPersistenceHandler
 from tests.support.log_factories import make_log_record as make_stdlib_log_record
 from tests.support.sql import sqlite_conn

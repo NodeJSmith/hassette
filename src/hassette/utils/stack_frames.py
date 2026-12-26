@@ -81,7 +81,7 @@ def encode_frames(frames: Sequence[StackFrame] | None) -> str | None:
 def decode_frames(raw: str | None) -> list[StackFrame] | None:
     """Parse a ``blocking_events.frames`` value: NULL yields no frames, an unreadable value ``None``.
 
-    ``decode_stacks`` in ``hassette.core.telemetry.blocking_findings`` is the reader that turns
+    ``decode_stacks`` in ``hassette.core.database.telemetry.blocking_findings`` is the reader that turns
     ``None`` into no frames and reports it.
     """
     if raw is None:

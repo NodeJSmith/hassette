@@ -1,6 +1,6 @@
 """Unit tests for the telemetry param builder functions.
 
-Verifies that the builders in ``hassette.core.telemetry.insert_params`` produce dicts whose
+Verifies that the builders in ``hassette.core.database.telemetry.insert_params`` produce dicts whose
 keys line up with the real, migrated table schema -- catching schema drift between the
 param builders and the migrations at test time rather than when a row is written.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 from seed_scenarios.base import _BLOCKING_EVENT_COLUMNS, _SESSION_COLUMNS
 
 from hassette.core.api_write_recorder import ApiWriteRow
-from hassette.core.telemetry.insert_params import (
+from hassette.core.database.telemetry.insert_params import (
     api_write_insert_params,
     blocking_event_insert_params,
     execution_insert_params,
@@ -21,7 +21,7 @@ from hassette.core.telemetry.insert_params import (
     lifecycle_event_insert_params,
     listener_insert_params,
 )
-from hassette.core.telemetry.lifecycle_rows import AppDetails, LifecycleChange
+from hassette.core.database.telemetry.lifecycle_rows import AppDetails, LifecycleChange
 from hassette.schemas.log_models import BlockingEvent
 from hassette.utils.stack_frames import encode_frames
 from tests.support.factories import make_execution_record, make_job_registration, make_listener_registration

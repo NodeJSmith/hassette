@@ -7,7 +7,7 @@ from typing import Protocol
 
 import aiosqlite
 
-from hassette.core.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
 
 SQL_BEGIN = "BEGIN"
 

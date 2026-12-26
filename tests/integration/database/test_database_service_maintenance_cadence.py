@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from hassette.core.database_service import CleanupAttempt, DatabaseService
+from hassette.core.database.service import CleanupAttempt, DatabaseService
 from tests.integration.database.conftest import write_queue
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
