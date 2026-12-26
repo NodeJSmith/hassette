@@ -92,7 +92,7 @@ class AppHandler(Service):
                 handler=self.lifecycle.handle_change_event,
                 name="hassette.app_handler.handle_change_event",
                 # One event stops and restarts every affected app, so a timeout here would strand the apps it
-                # hadn't restarted yet. Each instance's start and stop already has its own limit.
+                # hadn't restarted yet. Each instance's initialize() and teardown already have their own limits.
                 timeout_disabled=True,
             )
         else:
