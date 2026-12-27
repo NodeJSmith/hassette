@@ -4,7 +4,7 @@ import logging
 import os
 import py_compile
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import patch
@@ -295,6 +295,33 @@ class TestCodeGeneration:
         root.mkdir(parents=True)
 
         assert is_app_code(root / "app.py", [root])
+
+    def test_an_apps_directory_inside_the_python_environment_still_counts(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``python -m venv .`` makes the project directory the environment, with the apps directory below it."""
+        monkeypatch.setattr(loader, "INSTALLED_DIRS", (tmp_path,))
+        root = tmp_path / "apps"
+
+        assert is_app_code(root / "app.py", [root])
+        assert not is_app_code(root / "lib" / "site-packages" / "package.py", [root])
+        assert not is_app_code(tmp_path / "lib" / "module.py", [tmp_path]), (
+            "the environment itself is no apps directory"
+        )
+
+    def test_a_file_imported_and_edited_during_the_scan_still_reads_as_changed(self, sandbox: AppSandbox) -> None:
+        module_path = sandbox.write("late.py", TWO_APPS_SOURCE, value=1)
+        code = sandbox.track()
+
+        def import_and_edit_first(roots: Iterable[Path]) -> loader.FileHashes:
+            sandbox.load(module_path, "FirstApp")
+            sandbox.write("late.py", TWO_APPS_SOURCE, value=2)
+            return hash_app_files(roots)
+
+        with patch.object(loader, "hash_app_files", import_and_edit_first):
+            code.record_hashes(*code.read_disk())
+
+        assert code.needs_swap(*code.read_disk())
 
     def test_installed_code_inside_an_app_root_is_not_app_code(self) -> None:
         """An apps directory can hold the environment Hassette runs from, and evicting that would break it."""

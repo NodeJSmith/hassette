@@ -96,10 +96,7 @@ def import_enabled_apps(config: "HassetteConfig") -> None:
         try:
             load_app_class_from_manifest(app_manifest=app_manifest, config=config)
 
-        except CannotOverrideFinalError as exc:
-            LOGGER.error("App %s: %s", app_manifest.display_name, exc)
-
-        except (UndefinedUserConfigError, InvalidInheritanceError) as exc:
+        except (CannotOverrideFinalError, UndefinedUserConfigError, InvalidInheritanceError) as exc:
             LOGGER.error("Failed to load app '%s' due to bad configuration: %s", app_manifest.display_name, exc)
 
         except Exception as exc:

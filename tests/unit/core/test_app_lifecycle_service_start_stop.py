@@ -13,20 +13,17 @@ import pytest
 import structlog
 from hassette_wire import ResourceStatus
 
-from hassette.clock import Clock
 from hassette.core.app_lifecycle.change_reconciler import PassWork
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
     CLEARED_FAILURE_REASON,
     NOT_IN_CONFIG_REASON,
-    STOP_FAILED_PREFIX,
 )
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
-from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.testing import EventCapture, wait_for
 from hassette.types import Topic
 from hassette.types.enums import BlockReason
@@ -233,17 +230,6 @@ class TestReload:
         assert registry.tracked_names("test_app") == set()
         assert [(o.instance_name, o.result) for o in excinfo.value.outcomes] == [("a", OutcomeResult.SUCCEEDED)]
 
-    async def test_a_stop_error_stays_in_the_reason_of_the_instance_that_started(
-        self, configured_service: AppLifecycleService
-    ) -> None:
-        register_mock_instance(configured_service.registry, "test_app", "a")
-        configured_service.shutdown_instances = AsyncMock(side_effect=RuntimeError("stop blew up"))
-
-        (outcome,) = await configured_service.reload_instance("test_app", "a")
-
-        assert outcome.result is OutcomeResult.SUCCEEDED
-        assert outcome.reason == f"{STOP_FAILED_PREFIX}stop blew up"
-
 
 class TestNeedsRestart:
     @pytest.mark.parametrize("action", ["start_instance", "reload_instance", "stop_instance"])
@@ -297,13 +283,7 @@ class TestNeedsRestart:
         """No response carries it, so it is logged: once per change, not on every pass after it."""
         registry = configured_service.registry
         await configured_service.start_instance("test_app", "a")
-        registry.set_status(
-            "test_app",
-            "a",
-            ResourceStatus.FAILED,
-            error=RuntimeError("hung"),
-            needs_restart=NeedsRestartInfo(reason="work still running", pending_tasks=(), flagged_at=Clock().now()),
-        )
+        seed_failed(registry, "test_app", "a", RuntimeError("hung"), needs_restart="work still running")
 
         def refusals() -> int:
             return len([r for r in caplog.records if r.levelname == "ERROR" and "Not starting a" in r.message])

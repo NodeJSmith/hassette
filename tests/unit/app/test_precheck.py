@@ -43,7 +43,10 @@ def test_disabled_apps_are_not_loaded(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("failure", "expected"),
     [
-        (CannotOverrideFinalError("cleanup", "Resource", "apps.bad"), "App bad: Class 'apps.bad' attempted"),
+        (
+            CannotOverrideFinalError("cleanup", "Resource", "apps.bad"),
+            "Failed to load app 'bad' due to bad configuration: Class 'apps.bad' attempted",
+        ),
         (UndefinedUserConfigError("no config"), "Failed to load app 'bad' due to bad configuration: no config"),
         (ValueError("boom"), "Failed to load app 'bad':\n\tValueError: boom"),
     ],

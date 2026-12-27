@@ -124,7 +124,7 @@ A part is `null` when the server couldn't compute it. The table shows that as a 
 
 The CLI routes `start`/`stop`/`reload` with `--instance` to a different endpoint: `POST /api/apps/{key}/instances/{instance_name}/{start,stop,reload}` instead of the app-level path shown above.
 
-Each action finishes before the command returns. It waits for any earlier start, stop or reload first, even one on another app. When the command times out, the action can still run, so check `hassette app` before sending it again. If any instance fails or is refused, the command prints an error and exits 1. The error names each such instance and why.
+Each action finishes before the command returns. It first waits for any start, stop or reload already running, even one on another app, and for earlier ones on the same app. Actions queued together, on any app, finish together. When the command times out, the action can still run, so check `hassette app` before sending it again. If any instance fails or is refused, the command prints an error and exits 1. The error names each such instance and why.
 
 With `--json`, the success object adds an `outcomes` list saying what the action did to each instance. Error documents carry `outcomes` too, unless the error came before any instance was touched. See [App action outcomes](../web-ui/api-errors.md#app-action-outcomes).
 

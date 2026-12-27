@@ -32,7 +32,9 @@ LOGGER = getLogger(__name__)
 APP_MODULES: "dict[Path, AppModuleRecord]" = {}
 """One record per app module file, keyed by the manifest's module path. Only ``clear_app_module`` removes one."""
 INSTALLED_DIRS = tuple(dict.fromkeys(Path(p).resolve() for p in installed_dirs()))
-"""Locations whose modules are installed code, never app code: the interpreter prefixes and hassette itself."""
+"""Locations whose modules are installed code: the interpreter prefixes and hassette itself.
+
+``is_app_code`` still counts an app root below one."""
 
 FileHashes: typing.TypeAlias = "Mapping[Path, str]"
 """SHA-256 content hashes by resolved file path. Replaced, never mutated, so a failed import can keep the one it saw."""
@@ -137,14 +139,15 @@ def is_app_code(resolved: Path, roots: Iterable[Path]) -> bool:
     """Whether an already resolved path is app code.
 
     App code lies inside an app root, under no directory the app scan skips, and outside installed locations. The
-    skipped names are matched below the root only, so an apps directory that itself sits under one still counts.
+    skipped names are matched below the root only, so an apps directory that itself sits under one still counts. So
+    does one below an installed location, such as ``apps/`` in a project directory that is also the virtual environment.
     """
-    if any(resolved.is_relative_to(installed) for installed in INSTALLED_DIRS):
-        return False
-    return any(
-        resolved.is_relative_to(root) and APP_SCAN_EXCLUDE_DIRS.isdisjoint(resolved.relative_to(root).parts)
-        for root in roots
-    )
+    for root in roots:
+        if not resolved.is_relative_to(root) or not APP_SCAN_EXCLUDE_DIRS.isdisjoint(resolved.relative_to(root).parts):
+            continue
+        if not any(resolved.is_relative_to(installed) for installed in INSTALLED_DIRS if installed not in root.parents):
+            return True
+    return False
 
 
 def hash_app_files(roots: Iterable[Path]) -> FileHashes:
@@ -234,8 +237,10 @@ class CodeGeneration:
 
     def read_disk(self) -> tuple[FileHashes, set[Path]]:
         """What every app-code file holds now, and which are loaded. Reads disk, so call it off the event loop."""
-        loaded = self.loaded_files()
-        return hash_app_files(self.roots), loaded
+        disk = hash_app_files(self.roots)
+        # Looked up second: a file running code imported during the scan then keeps its earlier hash, so an edit made
+        # since still shows.
+        return disk, self.loaded_files()
 
     def loaded_files_changed(self, disk: FileHashes, loaded: set[Path]) -> bool:
         """Whether a loaded file's content on disk differs from what was imported. A deleted file differs."""

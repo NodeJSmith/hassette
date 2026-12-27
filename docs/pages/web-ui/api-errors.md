@@ -49,7 +49,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 
 The three `409` codes on the app action endpoints (`POST /api/apps/{app_key}/start` and the others) mean different things. `bootstrap_not_released` clears on its own once Hassette finishes connecting, so a retry succeeds. `app_blocked` does not clear until the `--app` filter changes. `needs_restart` does not clear until Hassette restarts.
 
-An action is never rejected because another one is running. It waits for the earlier work, on any app, and then runs. A client that times out first doesn't cancel the action, so check the app's status before sending it again.
+An action is never rejected because another one is running. It waits for the work already running, on any app, and for earlier actions on the same app. Actions queued together, on any app, finish together. A client that times out first doesn't cancel the action, so it can still run. The app's status shows whether a start or stop ran, and Hassette's log shows whether a reload did.
 
 The two `409` codes on the entity command endpoints (`POST /api/apps/{app_key}/instances/{instance_name}/buttons/{key}/press` and `.../switches/{key}/turn_on` or `/turn_off`) differ in whether a retry can help. `instance_not_running` clears once the instance starts again, for example after a reload finishes. It doesn't clear for a disabled app or one the `--app` filter excludes, since those don't start until their config or the filter changes, so check the app's `status` before retrying. `entity_not_declared` does not clear until the instance's declarations change. An app or instance that doesn't exist at all answers `app_not_found` or `instance_not_found` instead.
 
@@ -88,7 +88,7 @@ So a whole-app action that worked on two instances and failed on a third answers
 }
 ```
 
-An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries them only when a config change picked up together with the request stopped the app. An `internal_error` has no `outcomes` either, but the action may have stopped or started some instances before it failed, so check the app's status. The remaining errors from these endpoints are answered before any instance is touched, and have no `outcomes`.
+An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries them only when a config change picked up together with the request stopped the app. An `internal_error` has no `outcomes` either, but the action may have stopped or started some instances before it failed. The app's status shows what it is now. The remaining errors from these endpoints are answered before any instance is touched, and have no `outcomes`.
 
 ## Codes any endpoint can return
 

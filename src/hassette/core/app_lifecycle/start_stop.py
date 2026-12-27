@@ -154,13 +154,13 @@ class AppStartStopMixin:
         self, action: Action, app_key: str, instance_name: str | None = None
     ) -> "tuple[InstanceOutcome, ...]":
         """Queue one action and wait for its outcome, after the checks that need no pass."""
-        self.queue.require_open()
         if (hook_of := active_hook()) is not None:
             # The pass that would serve this waits for the hook, which would be waiting for the pass.
             raise AppActionFromHookError(
                 f"Can't {action} app {app_key!r} from a lifecycle hook of app instance {hook_of!r}: Hassette is "
                 "waiting for that hook to finish first. Do it from an event handler or a scheduled job instead."
             )
+        self.queue.require_open()
         if action is not Action.STOP:
             if self.registry.get_manifest(app_key) is None:
                 raise AppRemovedError(f"App {app_key!r} is not configured")
