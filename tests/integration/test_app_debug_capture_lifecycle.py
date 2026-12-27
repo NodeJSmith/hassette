@@ -130,6 +130,34 @@ async def test_removing_an_instance_block_ends_its_capture(handler: AppHandler) 
     assert handler.registry.debug_captured_names(MULTI_KEY) == {"alpha"}
 
 
+async def test_removing_a_stopped_instance_ends_its_capture_and_retires_its_rows(
+    handler: AppHandler, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pass has nothing to stop or start for it, so the clean-up can't depend on either."""
+    both = multi_manifest([{"instance_name": "alpha"}, {"instance_name": "beta"}])
+    handler.lifecycle.set_apps_configs({MULTI_KEY: both})
+    await handler.lifecycle.start_app(MULTI_KEY)
+    await handler.lifecycle.stop_instance(MULTI_KEY, "beta")
+    handler.set_debug_capture(MULTI_KEY, None, enabled=True)
+    retired: list[str] = []
+
+    def retire() -> bool:
+        retired.append("queued")
+        return True
+
+    async def drop_beta() -> ConfigRefresh:
+        handler.lifecycle.set_apps_configs({MULTI_KEY: multi_manifest([{"instance_name": "alpha"}])})
+        return ConfigRefresh(differs=True, departed=frozenset())
+
+    monkeypatch.setattr(handler.hassette.database_service, "enqueue_retire_unconfigured_instances", retire)
+    monkeypatch.setattr(handler.lifecycle, "refresh_config", drop_beta)
+    await handler.lifecycle.run_pass(PassWork(refresh=asyncio.get_running_loop().create_future()))
+
+    assert handler.registry.get(MULTI_KEY, "alpha") is not None, "Precondition: its sibling kept running"
+    assert handler.registry.debug_captured_names(MULTI_KEY) == {"alpha"}
+    assert retired == ["queued"]
+
+
 async def stop_left_running(*_args: object, **_kwargs: object) -> None:
     """A stop that returns but fails to remove the instance."""
 

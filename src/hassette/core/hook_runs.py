@@ -6,7 +6,10 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 
 HOOK_RUN: "ContextVar[HookRun | None]" = ContextVar("HOOK_RUN", default=None)
-"""The hook run the current code belongs to. Tasks and sync-hook threads a hook starts inherit it with its context."""
+"""The hook run the current code belongs to. Tasks and sync-hook threads a hook starts inherit it with its context.
+
+``CommandExecutor.execute`` clears it, because a pass doesn't wait for an event handler or a job. A hook that itself
+waits for one that asks for an action is held until the startup or shutdown timeout."""
 
 
 @dataclass

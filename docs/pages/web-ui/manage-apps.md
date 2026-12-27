@@ -74,7 +74,7 @@ Action buttons appear in the **ACTIONS** column and in the App Detail header. Wh
 
 An action finishes before it answers. When it fails on one instance, the error message names that instance with its failure, after a count of the instances it acted on.
 
-Hassette works on one set of changes at a time: a start, a stop, a reload, or everything one saved edit touched. An action that arrives meanwhile waits and then runs, even when the earlier work is on another app. Nothing is rejected for being busy. An app that is slow to start or stop can therefore hold up the next action by its [startup or shutdown timeout](../operating/index.md#startup-and-shutdown-timeouts).
+Hassette works on one set of changes at a time: a start, a stop, a reload, or everything one saved edit touched. An action that arrives meanwhile waits and then runs, even when the earlier work is on another app. Nothing is rejected for being busy. An app that is slow to start or stop can therefore hold up the next action by its [startup or shutdown timeout](../operating/index.md#startup-and-shutdown-timeouts). The log says when an action is waiting, and names any apps that are starting or stopping.
 
 **Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. An edit to `hassette.toml` needs automatic reloads or a Hassette restart.
 
@@ -109,7 +109,8 @@ Saving `hassette.toml` restarts only the instances whose settings changed, on th
 
 ??? note "What to expect from automatic reloads"
     - **Module-level code runs again.** Each time Hassette replaces the code, it runs the top level of every module again and discards values kept in module variables. Threads or registrations a module made at import time aren't cleaned up, so create them in `on_initialize`.
-    - **A broken file fails only the apps that import it.** They show `FAILED`, and the other apps start on the new code. While an import is failing, the next change to any app file restarts every app and tries the failed ones again.
+    - **A broken file fails only the apps that import it.** They show `FAILED`, and the other apps start on the new code. While an import is failing, the next change to any app file restarts every app and tries the failed ones again. An import inside `on_initialize` or another startup hook is the exception: if it fails, the app shows `FAILED` and saving the fix doesn't restart it, so press **Start**. An import inside a handler or job is tried again on its next run.
+    - **An app that leaves work running stays down.** Replacing the code stops every app first. One with work still running after its stop is flagged as [needing a restart](../operating/index.md#instances-that-need-a-restart), and stays failed until you restart Hassette, even when the edit was to another app's file.
     - **An invalid `hassette.toml` pauses everything.** Hassette logs the error and keeps every app as it was, Python edits included. The save that fixes the file applies them all.
     - **A large change can restart apps twice.** When a `git pull` takes longer than the [file watcher](../core-concepts/configuration/index.md#file-watcher) groups changes for, apps restart once partway through and once on the finished files.
     - **Working on one app:** `hassette run --app <key>` runs only that app, so a save doesn't restart the others.

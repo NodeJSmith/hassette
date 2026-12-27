@@ -478,7 +478,7 @@ The same call from a handler or job is accepted, because no pass waits on those.
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
-- D15's check is a context variable set around each hook a pass runs (`hook_runs.py`), not a record of which apps the pass is acting on: tasks and `AppSync` threads inherit it, and it switches off when the hook returns.
+- D15's check is a context variable set around each hook a pass runs (`src/hassette/core/hook_runs.py`), not a record of which apps the pass is acting on: tasks and `AppSync` threads inherit it, and it switches off when the hook returns.
 - The records behind D1 and D2 live in `desired_state.py`, held by `AppRegistry` as `intents`: `registry.py` passed the 800-line limit.
 - An instance no pass created (the app under test in `AppTestHarness`) is left alone unless a request names it, because the registry holds no manifest or inputs for it to be compared with.
 - The harness waits for the first pass before a test starts. That pass now reads the config and app files, so it ends later than bootstrap did.
@@ -489,6 +489,10 @@ The same call from a handler or job is accepted, because no pass waits on those.
 - A `CancelledError` an app's own startup raises, when nothing cancelled the pass, counts as that app failing. Passed on, it would end the serve task and with it the process.
 - The "newer code on disk" note is added to failed starts and reloads too, not only successes: D7's import error against older helpers is where it matters most.
 - A web action caught by shutdown answers 500 `internal_error` with a message saying so.
+- D6's third rule covers imports of an app's own file, and what that file imports as it loads. A helper imported inside a hook isn't covered: saving its fix restarts nothing, and Start recovers the app. The docs say so (ship-time challenge).
+- An action that has to wait for a running pass logs one INFO line, naming any apps that are starting or stopping, on top of the Posture's one line per pass (ship-time challenge).
+- `CommandExecutor.execute` clears D15's marker, because a handler or job that a hook sets off inherits it but no pass waits for it.
+- Every config change queues the row retire, not only one that stopped something, so an instance that wasn't running is cleaned up too (D13).
 - Two exceptions are new: `AppActionFromHookError` (D15) and `AppActionsClosedError` (D8, a request at or after shutdown).
 
 ## Addendum

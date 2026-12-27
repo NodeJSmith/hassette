@@ -88,7 +88,7 @@ So a whole-app action that worked on two instances and failed on a third answers
 }
 ```
 
-An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries them only when a config change picked up together with the request stopped the app. Every other error from these endpoints is answered before any instance is touched, and has no `outcomes`.
+An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries them only when a config change picked up together with the request stopped the app. An `internal_error` has no `outcomes` either, but the action may have stopped or started some instances before it failed, so check the app's status. The remaining errors from these endpoints are answered before any instance is touched, and have no `outcomes`.
 
 ## Codes any endpoint can return
 
@@ -106,7 +106,7 @@ These codes come from routing, authentication, request validation, or an unexpec
 
 A `validation_failed` body summarizes each failure as `location: message`, joined by `; `. For example, `Validation failed: query.limit: Input should be greater than or equal to 1`. The summary never repeats the rejected value, so a pasted token can't come back in an error message.
 
-An `internal_error` body always carries the same `detail`, `Internal Server Error`. The traceback goes to Hassette's log with the request's method and path, and never into the response.
+For an unexpected error, an `internal_error` body always carries the same `detail`, `Internal Server Error`. The traceback goes to Hassette's log with the request's method and path, and never into the response. The one exception is an app action sent, waiting or running while Hassette shuts down: its `detail` says that Hassette is shutting down.
 
 The `detail` text of `not_found` and `method_not_allowed` comes from the router and is not stable. Clients match on `code` instead.
 

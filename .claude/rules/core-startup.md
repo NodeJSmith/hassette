@@ -51,7 +51,7 @@ A **pass** (`app_lifecycle/change_reconciler.py`) is the only thing that starts,
 - **Hand starts and stops are stored** in `AppRegistry.intents` (`desired_state.py`), and `should_run()` is the one place that weighs the `--app` filter, those records and config.
 - **App code is one generation** (`CodeGeneration` in `src/hassette/app/loader.py`). Only `swap()` evicts app modules, and every app file is hashed before anything imports it.
 - **Before release** passes run but start nothing: a refresh installs the config, a stop is recorded, and start and reload raise `AppBootstrapNotReleasedError` (HTTP 409).
-- **A lifecycle hook can't request an action** (`hook_runs.py`): the pass that would serve it is waiting for the hook, so the request raises `AppActionFromHookError`. Any new path that awaits a pass needs the same check.
+- **A lifecycle hook can't request an action** (`core/hook_runs.py`): the pass that would serve it is waiting for the hook, so the request raises `AppActionFromHookError`. The marker is inherited by tasks, and `CommandExecutor.execute` clears it so a handler or job that a hook set off may ask. A new path that runs, outside the executor, callbacks a hook set off and no pass waits for must clear it too. Any new path that awaits a pass needs the same check.
 
 ## StateProxy initial-state capability
 

@@ -1,6 +1,7 @@
 """One pass at a time: what waits, what shares a run, and who may not ask."""
 
 import asyncio
+import logging
 
 import pytest
 from hassette_wire import ResourceStatus
@@ -8,6 +9,7 @@ from hassette_wire import ResourceStatus
 from hassette.config.classes import AppManifest
 from hassette.exceptions import AppActionFromHookError, AppActionsClosedError
 from hassette.schemas.app_outcomes import OutcomeResult
+from hassette.testing import make_state_dict
 from tests.support import app_pass_probe as probe
 from tests.support.app_pass import AppPassTestBase
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_app_manifest
@@ -71,6 +73,26 @@ class {class_name}(AppSync):
             ERRORS.append(exc)
 """
 
+RUN_DURING_HOOK_APP = """
+from hassette import App
+from tests.support.app_pass_probe import ERRORS, GATES
+
+
+class {class_name}(App):
+    async def on_initialize(self) -> None:
+        START_THE_RUN
+        await GATES["asking"].wait()
+
+    async def ask(self) -> None:
+        # Nothing else runs between the set and the call's own check, so the hook is still waiting then.
+        GATES["asking"].set()
+        try:
+            await self.hassette.app_handler.stop_app("someone_else")
+        except Exception as exc:
+            ERRORS.append(exc)
+        GATES["answered"].set()
+"""
+
 
 class TestOnePassAtATime(AppPassTestBase):
     async def deploy_gated(self, *suffixes: str) -> tuple[list[AppManifest], asyncio.Task[None]]:
@@ -105,6 +127,27 @@ class TestOnePassAtATime(AppPassTestBase):
         assert outcome.result is OutcomeResult.SUCCEEDED
         assert self.status(first) is None
         assert self.status(second) is ResourceStatus.RUNNING
+
+    async def test_an_action_that_waits_says_what_it_waits_for(self, caplog: pytest.LogCaptureFixture) -> None:
+        (slow,), deploying = await self.deploy_gated("pslow")
+
+        with caplog.at_level(logging.INFO):
+            waiting = asyncio.create_task(self.handler.stop_app(slow.app_key))
+            await asyncio.sleep(0)
+            self.let_start(slow)
+            await waiting
+            await deploying
+
+        waits = [record.getMessage() for record in caplog.records if "is waiting for" in record.getMessage()]
+        assert waits == [
+            f"The stop of app '{slow.app_key}' is waiting for the app changes in progress "
+            f"(starting or stopping: '{slow.app_key}')"
+        ]
+
+        caplog.clear()
+        with caplog.at_level(logging.INFO):
+            await self.handler.stop_app(slow.app_key)
+        assert "is waiting for" not in caplog.text, "nothing else was running"
 
     async def test_repeated_requests_share_one_run_and_different_ones_run_in_order(self) -> None:
         (manifest,), deploying = await self.deploy_gated("pqueue")
@@ -213,6 +256,24 @@ class TestActionsFromAppCode(AppPassTestBase):
         await self.deploy("psync", source=SYNC_HOOK_APP)
 
         assert [type(exc) for exc in probe.ERRORS] == [AppActionFromHookError]
+
+    @pytest.mark.parametrize(
+        "start_the_run",
+        [
+            pytest.param(
+                'self.bus.on_state_change("light.on_now", handler=self.ask, name="ask", immediate=True)',
+                id="immediate_handler",
+            ),
+            pytest.param('self.scheduler.run_in(self.ask, 3600, name="ask").submit()', id="submitted_job"),
+        ],
+    )
+    async def test_a_handler_or_job_may_ask_while_the_hook_that_started_it_still_runs(self, start_the_run: str) -> None:
+        await self.harness.seed_state("light.on_now", make_state_dict("light.on_now", "on"))
+
+        await self.deploy("pduring", source=RUN_DURING_HOOK_APP.replace("START_THE_RUN", start_the_run))
+
+        await asyncio.wait_for(probe.GATES["answered"].wait(), HANG_GUARD_TIMEOUT_SECONDS)
+        assert probe.ERRORS == []
 
     async def test_a_handler_can_stop_its_own_app(self) -> None:
         (manifest,) = await self.deploy("pself", source=HOOK_APP)

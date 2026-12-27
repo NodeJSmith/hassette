@@ -35,6 +35,9 @@ LIVE_STATUSES = frozenset(
 )
 """Statuses whose entry holds a live ``App``."""
 
+TRANSITIONING_STATUSES = LIVE_STATUSES - {ResourceStatus.RUNNING}
+"""Live statuses of an instance that is on its way up or down."""
+
 MISSING_ENTRY_STATUSES = frozenset({ResourceStatus.NOT_STARTED, ResourceStatus.FAILED})
 """Statuses ``set_status`` accepts for a name with no entry: registration, and a failure before any ``App`` existed.
 
@@ -437,6 +440,14 @@ class AppRegistry:
     def tracked_app_keys(self) -> list[str]:
         """Get all app keys with at least one entry, running or failed."""
         return list(self._instances)
+
+    def transitioning_app_keys(self) -> list[str]:
+        """Get all app keys with at least one instance starting or stopping."""
+        return [
+            app_key
+            for app_key, entries in self._instances.items()
+            if any(entry.status in TRANSITIONING_STATUSES for entry in entries.values())
+        ]
 
     def flagged_app_keys(self) -> list[str]:
         """Get all app keys with at least one instance flagged needs-restart.

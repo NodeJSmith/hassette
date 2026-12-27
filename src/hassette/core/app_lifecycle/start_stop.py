@@ -14,7 +14,7 @@ from hassette.core.app_lifecycle.common import (
     ActionOutcomes,
     failure_reason,
 )
-from hassette.core.app_lifecycle.hook_runs import active_hook
+from hassette.core.hook_runs import active_hook
 from hassette.exceptions import AppActionFromHookError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.utils.exception_utils import get_short_traceback
 
@@ -174,8 +174,25 @@ class AppStartStopMixin:
                 raise AppRemovedError(f"App {app_key!r} is not configured")
             if not self.bootstrap_coordinator.is_released():
                 raise AppBootstrapNotReleasedError(f"App {app_key!r} cannot start before bootstrap release")
+        result = self.queue.add_action(action, app_key, instance_name)
+        if self.queue.pass_running:
+            self._log_wait(action, app_key, instance_name)
         # Shielded: the result can be shared with other callers, and the action runs whoever is left waiting.
-        return await asyncio.shield(self.queue.add_action(action, app_key, instance_name))
+        return await asyncio.shield(result)
+
+    def _log_wait(self, action: Action, app_key: str, instance_name: str | None) -> None:
+        """Log that an action has to wait, naming any apps starting or stopping now, to explain a caller that timed out.
+
+        No app is named while the pass is only reading files or swapping code.
+        """
+        busy = [f"'{key}'" for key in self.registry.transitioning_app_keys()]
+        self.logger.info(
+            "The %s of app '%s'%s is waiting for the app changes in progress%s",
+            action,
+            app_key,
+            f" (instance '{instance_name}')" if instance_name is not None else "",
+            f" (starting or stopping: {', '.join(busy)})" if busy else "",
+        )
 
     async def _stop_names(self, app_key: str, names: Collection[str], *, outcomes: ActionOutcomes) -> None:
         """Stop the tracked instances ``names``, recording each one's outcome. Only a pass calls this.

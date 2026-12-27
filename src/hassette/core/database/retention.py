@@ -134,9 +134,9 @@ class DatabaseRetentionMixin:
     def enqueue_retire_unconfigured_instances(self) -> bool:
         """Enqueue the sweep's retire step on its own; False if dropped, which leaves it to the next sweep.
 
-        For a live reload that stopped a name the config no longer has, whose rows would otherwise stay active
-        for up to one retention cycle. Reads the live set when the write runs, so it never retires an instance
-        that started in the meantime.
+        For an app pass that saw the config change or stopped a name outside it: the rows of an instance the config
+        no longer has would otherwise stay active for up to one retention cycle. Reads the live set when the write
+        runs, so it never retires an instance that started in the meantime.
         """
         return self.enqueue_if_ready(self._do_retire_unconfigured_instances)
 

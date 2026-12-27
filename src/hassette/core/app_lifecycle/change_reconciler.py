@@ -93,6 +93,8 @@ class PassQueue:
     def __init__(self) -> None:
         self.wake = asyncio.Event()
         """Set when there may be work: a request arrived, or bootstrap was released."""
+        self.pass_running = False
+        """Whether a pass is running, so an action queued now has to wait for it."""
         self._requests: dict[str, list[ActionRequest]] = {}
         self._refresh: asyncio.Future[None] | None = None
         self._rebootstrap: asyncio.Future[None] | None = None
@@ -243,6 +245,7 @@ class AppChangeReconcilerMixin:
 
     async def _run_and_report(self, work: PassWork, *, bootstrap: bool) -> None:
         """Run one pass, making sure every caller it serves gets an answer."""
+        self.queue.pass_running = True
         try:
             await self.run_pass(work, bootstrap=bootstrap)
         except Exception as exc:
@@ -251,6 +254,7 @@ class AppChangeReconcilerMixin:
                 raise
             self.logger.exception("An app pass failed partway; the next one picks up what it left")
         finally:
+            self.queue.pass_running = False
             # Only a cancelled pass gets here with callers still waiting.
             work.fail(AppActionsClosedError("Hassette shut down while this action was running"))
 
@@ -320,7 +324,7 @@ class AppChangeReconcilerMixin:
             for app_key in app_keys
         }
 
-        await self._stop_planned(plans.values(), departed=refresh.departed if refresh is not None else frozenset())
+        await self._stop_planned(plans.values(), refresh)
         if swap:
             await self._swap_code()
         elif not looked_at_disk and any(plan.create for plan in plans.values()):
@@ -498,9 +502,14 @@ class AppChangeReconcilerMixin:
             and name in self.registry.configured_names(app_key)
         )
 
-    async def _stop_planned(self, plans: Iterable[AppPlan], *, departed: frozenset[str]) -> None:
-        """Run every stop in the pass concurrently, then clean up after what left the config."""
+    async def _stop_planned(self, plans: Iterable[AppPlan], refresh: ConfigRefresh | None) -> None:
+        """Run every stop in the pass concurrently, then clean up after what left the config.
+
+        What left may not have been running, so the clean-up doesn't depend on the pass having stopped it.
+        """
         plans = list(plans)
+        departed = refresh.departed if refresh is not None else frozenset()
+        config_changed = refresh is not None and refresh.differs
         try:
             await gather_all(
                 (self._stop_names(plan.app_key, plan.stop, outcomes=plan.outcomes) for plan in plans if plan.stop),
@@ -514,9 +523,10 @@ class AppChangeReconcilerMixin:
                     survivor.set_debug_capture(False)
                 self.registry.clear_debug_capture(app_key)
         for plan in plans:
-            if plan.changes_anything or plan.request is not None:
-                self.registry.prune_stale_debug_capture(plan.app_key, plan.inputs)
-        if departed or any(name not in plan.inputs for plan in plans for name in plan.stop):
+            self.registry.prune_stale_debug_capture(plan.app_key, plan.inputs)
+        # A config change may have removed names, running or not. An instance whose removal an earlier pass saw may have
+        # stopped only now.
+        if config_changed or any(name not in plan.inputs for plan in plans for name in plan.stop):
             # A removed instance's listener rows stay active until something retires them. This runs on the
             # database's write queue, which the pass doesn't wait on.
             if not self.hassette.database_service.enqueue_retire_unconfigured_instances():

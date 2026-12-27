@@ -11,8 +11,10 @@ from hassette_wire import ResourceStatus
 from hassette.app.loader import APP_CODE
 from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.common import ALREADY_RUNNING_REASON, NEWER_CODE_NOTE
+from hassette.events import AnyEvent
 from hassette.exceptions import AppBlockedError, AppRemovedError
 from hassette.schemas.app_outcomes import OutcomeResult
+from hassette.types import Topic
 from tests.support import app_pass_probe as probe
 from tests.support.app_pass import PLAIN_APP, AppPassTestBase, edited
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_app_manifest, write_app
@@ -353,6 +355,68 @@ class TestConfigChanges(AppPassTestBase):
         assert self.status(removed) is None
         assert removed.app_key not in self.handler.registry.manifests
         assert self.status(added) is ResourceStatus.RUNNING
+
+    @pytest.mark.parametrize("gone", ["removed_app", "disabled_app", "removed_instance"])
+    async def test_what_leaves_the_config_has_its_rows_retired_once_it_stopped(
+        self, gone: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.write_helper("VALUE = 1\n")
+        kept, leaving = await self.deploy("pretkeep", "pretgone", app_config=[{"x": 1}, {"x": 2}])
+        second = f"{leaving.app_key}_1"  # an unnamed config block gets its position as a suffix
+        assert self.running(leaving, second)
+        still_running: list[bool] = []
+
+        def retire() -> bool:
+            still_running.append(self.handler.get(leaving.app_key, instance_name=second) is not None)
+            return True
+
+        monkeypatch.setattr(self.harness.hassette.database_service, "enqueue_retire_unconfigured_instances", retire)
+        after = {
+            "removed_app": [kept],
+            "disabled_app": [kept, edited(leaving, enabled=False)],
+            "removed_instance": [kept, create_app_manifest("pretgone", self.app_dir, app_config=[{"x": 1}])],
+        }
+        self.write_toml(*after[gone])
+        await self.refresh()
+
+        assert still_running == [False], "queued once, after the stop"
+
+    async def test_a_reload_and_a_hand_stop_retire_no_rows(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pretstay")
+        retired: list[str] = []
+
+        def retire() -> bool:
+            retired.append("queued")
+            return True
+
+        monkeypatch.setattr(self.harness.hassette.database_service, "enqueue_retire_unconfigured_instances", retire)
+        await self.handler.reload_app(manifest.app_key)
+        await self.handler.stop_app(manifest.app_key)
+
+        assert retired == []
+
+    async def test_a_code_change_tells_the_dashboard_to_refetch_and_a_reload_does_not(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("prefetch")
+        hassette = self.harness.hassette
+        send_event = hassette.send_event
+        topics: list[str] = []
+
+        async def recording_send(event: AnyEvent) -> None:
+            topics.append(event.topic)
+            await send_event(event)
+
+        monkeypatch.setattr(hassette, "send_event", recording_send)
+        await self.handler.reload_app(manifest.app_key)
+        assert Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED not in topics
+
+        self.write_helper("VALUE = 2\n")
+        await self.refresh()
+
+        assert topics.count(Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED) == 1
 
     async def test_adding_an_instance_starts_only_it(self) -> None:
         self.write_helper("VALUE = 1\n")

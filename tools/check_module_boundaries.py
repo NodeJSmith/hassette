@@ -93,6 +93,7 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
             "execution_context",
             "execution_record",
             "ha_core_config",
+            "hook_runs",
             "observer_list",
             "pipeline_counters",
             "registration",
