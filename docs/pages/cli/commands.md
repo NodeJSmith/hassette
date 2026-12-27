@@ -120,7 +120,7 @@ A part is `null` when the server couldn't compute it. The table shows that as a 
 | `hassette app start <key>`    | Starts an app or instance.  | `POST /api/apps/{key}/start`                    |
 | `hassette app stop <key>`     | Stops an app or instance.   | `POST /api/apps/{key}/stop`                     |
 | `hassette app reload <key>`   | Reloads an app or instance. | `POST /api/apps/{key}/reload`                   |
-| `hassette app reload --all`   | Loads edits and restarts every app. | `POST /api/apps/reload`                 |
+| `hassette app reload --all`   | Loads edits and restarts running and failed apps. | `POST /api/apps/reload`                 |
 | `hassette app debug <key> on\|off` | Turns debug capture on or off. | `PUT /api/apps/{key}/debug`             |
 
 The CLI routes `start`/`stop`/`reload` with `--instance` to a different endpoint: `POST /api/apps/{key}/instances/{instance_name}/{start,stop,reload}` instead of the app-level path shown above.
@@ -164,7 +164,7 @@ hassette app reload my-app --instance office --yes
 
 ### `hassette app reload --all` { #hassette-app-reload-all }
 
-Loads edited code and app config from disk, then restarts every running or failed app. Hassette itself keeps running and stays connected to Home Assistant, so this deploys a change, such as after a `git pull`, without a restart. Prompts for confirmation unless `--yes` is passed.
+Loads edited code and app config from disk, then restarts every running or failed app. The command deploys a change, such as after a `git pull`, without restarting Hassette. Hassette stays connected to Home Assistant. Prompts for confirmation unless `--yes` is passed.
 
 ```bash
 hassette app reload --all --yes
@@ -174,7 +174,7 @@ The command prints how many apps were reloaded, started or stopped, then a line 
 
 It waits until every restart has finished, however long that takes. Pressing Ctrl-C stops the command, not the reload.
 
-With `--json`, it prints `apps`, with what happened to each app and its instances, and `counts`. See [Reload all](../web-ui/manage-apps.md#reload-all) for what it loads and which apps it leaves alone.
+With `--json`, it prints `apps` and `counts`. `apps` lists what happened to each app and its instances. See [Reload all](../web-ui/manage-apps.md#reload-all) for what it loads and which apps it leaves alone.
 
 ### `hassette app instances <key>`
 

@@ -104,8 +104,9 @@ apps directory is `/apps/automations` and your wheel contains `mylib` from
 
 Either way, `docker compose restart hassette` picks up an edit on the host:
 the startup reinstalls the project copy on every start. Reload all and
-automatic reloads cover less: they load edits to files under the apps directory, `mypkg.helpers`
-included, but not to a package outside it such as `mylib`.
+automatic reloads cover less. They load edits to files under the apps
+directory, `mypkg.helpers` included. They don't load edits to a package
+outside it, such as `mylib`.
 See [When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect).
 
 The installed copy matters for those other packages, and for any code that

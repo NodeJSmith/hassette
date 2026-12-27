@@ -92,7 +92,7 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 
 `app_key` is the app's key from `hassette.toml`. `action` is `"start"`, `"stop"` or `"reload"`. An app configured with several instances acts on all of them unless you pass `instance=` with one instance's name.
 
-`reload_all()` loads edited code and config and restarts every app, as [Reload all](manage-apps.md#reload-all) does. It returns normally even when some apps failed, so check `counts.failed` and `counts.refused` on the result. It answers once every restart has finished, so give the client a `request_timeout` long enough for all of them.
+`reload_all()` loads edited code and config and restarts every running or failed app, as [Reload all](manage-apps.md#reload-all) does. It returns normally even when some apps failed, so check `counts.failed` and `counts.refused` on the result. It answers once every restart has finished, so give the client a `request_timeout` long enough for all of them.
 
 `press_button()` and `set_switch()` send a command to a button or switch an app instance declares through `self.integration`, and return as soon as Hassette has published the command, not once the handler has run. Commands are accepted while the instance is running, and may be accepted briefly around its start and stop.
 
@@ -270,7 +270,7 @@ pages/web-ui/snippets/python_client_skew.py:check
 Against a server that's too old, it prints a message like:
 
 ```text
-hassette server 0.40.0 reports no API schema, older than 7, the oldest this hassette-client supports: upgrade the hassette server, or install an older hassette-client
+hassette server 0.40.0 reports no API schema, older than 8, the oldest this hassette-client supports: upgrade the hassette server, or install an older hassette-client
 ```
 
 The message names the two fixes: upgrade Hassette, or pin `hassette-client` to the release matching the server.
