@@ -67,6 +67,7 @@ CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
     "get_ready": [lambda c: c.get_ready()],
     "get_apps": [lambda c: c.get_apps()],
     "get_app": [lambda c: c.get_app("my_app")],
+    "reload_all": [lambda c: c.reload_all()],
     "action": [
         lambda c: c.action("my_app", "start"),
         lambda c: c.action("my_app", "stop"),

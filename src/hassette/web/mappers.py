@@ -16,10 +16,14 @@ Enum coercion note
 directly — pass the enum value as-is.
 """
 
+from collections import Counter
+from collections.abc import Sequence
+
 from hassette_wire import (
     AppActivityStats,
     AppInstance,
     AppListResponse,
+    AppReloadResult,
     AppSummary,
     ConnectedData,
     DeclaredEntity,
@@ -29,11 +33,14 @@ from hassette_wire import (
     ListenerKind,
     ListenerSummary,
     ReadinessResponse,
+    ReloadAllCounts,
+    ReloadAllResponse,
     SystemStatusResponse,
 )
 from whenever import Date, Instant
 
 from hassette.integration.declarations import CommittedEntity
+from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_snapshots import AppFullSnapshot, AppInstanceInfo, AppManifestInfo
 from hassette.schemas.execution_models import AppLastError
@@ -105,6 +112,27 @@ def instance_outcome_from(outcome: CoreInstanceOutcome) -> InstanceOutcome:
         result=outcome.result.value,
         needs_restart=outcome.needs_restart,
         reason=outcome.reason,
+    )
+
+
+def reload_all_response_from(reloads: Sequence[AppReload]) -> ReloadAllResponse:
+    """Map a reload-all's per-app results to its wire response."""
+    counts = Counter(reload.result for reload in reloads)
+    return ReloadAllResponse(
+        apps=[
+            AppReloadResult(
+                app_key=reload.app_key,
+                action=reload.action,
+                result=reload.result.value,
+                outcomes=[instance_outcome_from(outcome) for outcome in reload.outcomes],
+            )
+            for reload in reloads
+        ],
+        counts=ReloadAllCounts(
+            succeeded=counts[OutcomeResult.SUCCEEDED],
+            failed=counts[OutcomeResult.FAILED],
+            refused=counts[OutcomeResult.REFUSED],
+        ),
     )
 
 

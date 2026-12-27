@@ -1,7 +1,8 @@
 """App management endpoints."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
 from http import HTTPStatus
 from logging import getLogger
 from typing import Any, assert_never
@@ -22,11 +23,18 @@ from hassette_wire import (
     InstanceDebugCapture,
     InstanceOutcome,
     ProblemCode,
+    ReloadAllResponse,
 )
 
 from hassette.app.app_config import AppConfig
 from hassette.config.classes import AppManifest
-from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
+from hassette.exceptions import (
+    AppActionsClosedError,
+    AppBlockedError,
+    AppBootstrapNotReleasedError,
+    AppRemovedError,
+    ReloadConfigInvalidError,
+)
 from hassette.integration.declarations import CommandDispatchResult, IntegrationPlatform
 from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
@@ -41,7 +49,12 @@ from hassette.web.errors import (
     problem_responses,
     source_not_found,
 )
-from hassette.web.mappers import app_list_response_from, app_summary_from, instance_outcome_from
+from hassette.web.mappers import (
+    app_list_response_from,
+    app_summary_from,
+    instance_outcome_from,
+    reload_all_response_from,
+)
 from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = getLogger(__name__)
@@ -105,6 +118,10 @@ ACTION_CODES = (*STOP_ACTION_CODES, ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemC
 
 Instance routes also declare ``INSTANCE_ROUTE_CODES``.
 """
+
+
+RELOAD_ALL_CODES = (ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemCode.RELOAD_CONFIG_INVALID)
+"""The operation-specific codes ``reload_all_apps`` raises. Each means no app was reloaded."""
 
 
 router = APIRouter(prefix="/apps", tags=["apps"])
@@ -224,6 +241,19 @@ async def _run_app_action(
     return ActionResponse(app_key=app_key, action=action, instance_name=instance_name, outcomes=wire_outcomes)
 
 
+@contextmanager
+def _actions_unavailable_as_problems() -> Iterator[None]:
+    """Map the errors that mean no app action can run right now, whichever app it is for."""
+    try:
+        yield
+    except AppBootstrapNotReleasedError as exc:
+        raise WebApiError(
+            ProblemCode.BOOTSTRAP_NOT_RELEASED, "App bootstrap prerequisites are not ready yet; retry later"
+        ) from exc
+    except AppActionsClosedError as exc:
+        raise WebApiError(ProblemCode.INTERNAL_ERROR, str(exc)) from exc
+
+
 async def _await_operation(
     app_key: str, operation: Callable[[], Awaitable[Sequence[CoreInstanceOutcome]]]
 ) -> Sequence[CoreInstanceOutcome]:
@@ -232,11 +262,8 @@ async def _await_operation(
     See ``_run_app_action`` for why each mapping exists.
     """
     try:
-        return await operation()
-    except AppBootstrapNotReleasedError as exc:
-        raise WebApiError(
-            ProblemCode.BOOTSTRAP_NOT_RELEASED, "App bootstrap prerequisites are not ready yet; retry later"
-        ) from exc
+        with _actions_unavailable_as_problems():
+            return await operation()
     except AppBlockedError as exc:
         raise WebApiError(
             ProblemCode.APP_BLOCKED,
@@ -245,8 +272,6 @@ async def _await_operation(
         ) from exc
     except AppRemovedError as exc:
         raise app_not_found(app_key, outcomes=_wire_outcomes_or_none(exc.outcomes)) from exc
-    except AppActionsClosedError as exc:
-        raise WebApiError(ProblemCode.INTERNAL_ERROR, str(exc)) from exc
 
 
 def _wire_outcomes_or_none(outcomes: Sequence[CoreInstanceOutcome]) -> list[InstanceOutcome] | None:
@@ -380,6 +405,29 @@ async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) ->
         raise app_not_found(app_key)
 
     return app_summary_from(runtime.overlay_manifest_rows([db_row])[0])
+
+
+@router.post("/reload", response_model=ReloadAllResponse, responses=problem_responses(*RELOAD_ALL_CODES))
+async def reload_all_apps(hassette: HassetteDep, request: Request) -> ReloadAllResponse:
+    """Re-read the config, import all app code again and restart every running or failed app.
+
+    An app stopped by hand stays stopped. Answers 200 once every restart has finished or failed: see ``counts``.
+    When the config is invalid, answers 409 and reloads nothing.
+    """
+    try:
+        with _actions_unavailable_as_problems():
+            reloads = await hassette.app_handler.reload_all()
+    except ReloadConfigInvalidError as exc:
+        raise WebApiError(ProblemCode.RELOAD_CONFIG_INVALID, str(exc)) from exc
+    response = reload_all_response_from(reloads)
+    LOGGER.info(
+        "Reloaded all apps: %d succeeded, %d failed, %d refused (source=%s)",
+        response.counts.succeeded,
+        response.counts.failed,
+        response.counts.refused,
+        peer_address_or_unknown(request),
+    )
+    return response
 
 
 @action_route("/{app_key}/start", *ACTION_CODES)

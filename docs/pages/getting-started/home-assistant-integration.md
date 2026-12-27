@@ -104,7 +104,7 @@ The switch and sensor work in dashboards and automations like any other entity:
 This automation turns `switch.motion_lights` off at 23:00. Paste it into **Settings → Automations & scenes → Create automation → Edit in YAML**, with your own entity in place of `switch.motion_lights`. Call `switch.turn_on` to start the app, or `button.press` on `button.motion_lights_reload` to reload it.
 
 !!! warning "A stop lasts until Hassette restarts"
-    When Hassette restarts, it starts every enabled app that has `autostart` on, including one you stopped here. Editing the app's code or config doesn't start it, but changing its `enabled` setting can, with automatic reloads on (`dev_mode` or `allow_reload_in_prod`). To keep an app off until you switch it on, set `autostart = false` in its `[hassette.apps.<key>]` block. The switch still starts it on demand. See [App Configuration](../core-concepts/apps/configuration.md).
+    When Hassette restarts, it starts every enabled app that has `autostart` on, including one you stopped here. Editing the app's code or config doesn't start it, but changing its `enabled` setting can, once Hassette loads the edit. To keep an app off until you switch it on, set `autostart = false` in its `[hassette.apps.<key>]` block. The switch still starts it on demand. See [App Configuration](../core-concepts/apps/configuration.md).
 
 `sensor.motion_lights_status` reports one of these states:
 

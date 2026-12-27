@@ -48,6 +48,7 @@ A **pass** (`app_lifecycle/change_reconciler.py`) is the only thing that starts,
 - **One pass at a time, run only by `AppHandler`'s serve task.** A pass ends when every app it started has finished starting or failed, so nothing acts on a half-started app and no per-app lock exists. Public `start_app`/`stop_app`/`reload_app` and the per-instance forms queue a request and wait; nothing is refused for being busy.
 - **Order inside a pass:** every stop finishes, then the code swap, then the first start. An old instance must not import new code while it shuts down.
 - **A pass is repeatable.** Each tracked instance keeps the inputs it was built from (`InstanceInputs`), so a missed or refused change is found by the next pass. Don't add a queue of changes or a config diff.
+- **Reload all is a pass too** (`reload_all()` → `PassWork.reload_all`): it refreshes like a file change, then swaps the code even when no file changed, which puts every tracked instance out of date. An invalid config fails the request and leaves the apps alone.
 - **Hand starts and stops are stored** in `AppRegistry.intents` (`desired_state.py`), and `should_run()` is the one place that weighs the `--app` filter, those records and config.
 - **App code is one generation** (`CodeGeneration` in `src/hassette/app/loader.py`). Only `swap()` evicts app modules, and every app file is hashed before anything imports it.
 - **Before release** passes run but start nothing: a refresh installs the config, a stop is recorded, and start and reload raise `AppBootstrapNotReleasedError` (HTTP 409).

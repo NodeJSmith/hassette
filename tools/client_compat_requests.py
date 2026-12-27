@@ -218,6 +218,11 @@ BOOTSTRAP_NOT_RELEASED_REQUEST = FixtureRequest(
 """Starting an app before app bootstrap is released. Sent to the ``hold_bootstrap`` stub variant
 (``STUB_VARIANTS`` in the generator)."""
 
+RELOAD_CONFIG_INVALID_REQUEST = FixtureRequest(
+    "problem-reload-config-invalid", "POST", "/api/apps/reload", problem_code=ProblemCode.RELOAD_CONFIG_INVALID
+)
+"""Reloading every app while the config on disk is invalid. Sent to the ``break_config`` stub variant."""
+
 HEALTH_READY_UNAVAILABLE_REQUEST = FixtureRequest("health-ready-unavailable", "GET", "/api/health/ready", probe=True)
 """Readiness while app bootstrap is unreleased, so the system status isn't ``ok`` and the probe answers 503.
 Sent to the ``hold_bootstrap`` stub variant."""
@@ -277,6 +282,7 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
             "/api/apps/{app_key}/instances/{instance_name}/stop",
             {**multi_app, "instance_name": make_instance_name("MultiApp", 1)},
         ),
+        FixtureRequest("app-reload-all", "POST", "/api/apps/reload"),
         FixtureRequest("app-debug", "PUT", "/api/apps/{app_key}/debug", my_app, body={"enabled": True}),
         FixtureRequest(
             "app-instance-debug",

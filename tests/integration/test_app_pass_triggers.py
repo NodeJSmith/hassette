@@ -143,6 +143,10 @@ class TestBeforeRelease(AppPassTestBase):
         with pytest.raises(AppBootstrapNotReleasedError):
             await getattr(self.handler, action)(manifest.app_key)
 
+    async def test_reload_all_is_refused(self) -> None:
+        with pytest.raises(AppBootstrapNotReleasedError):
+            await self.handler.reload_all()
+
     async def test_the_release_reads_the_config_and_files_again(self) -> None:
         """No event is sent for the edits, so only the release pass can pick them up."""
         self.write_helper("VALUE = 1\n")

@@ -1,0 +1,69 @@
+"""POST /api/apps/reload: the status, body and error codes of a reload of every app."""
+
+from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from hassette.exceptions import AppActionsClosedError, AppBootstrapNotReleasedError, ReloadConfigInvalidError
+from hassette.schemas.app_outcomes import AppReload, InstanceOutcome, OutcomeResult
+
+if TYPE_CHECKING:
+    from httpx2 import AsyncClient
+
+RELOAD_ALL_PATH = "/api/apps/reload"
+
+OK = InstanceOutcome("one", OutcomeResult.SUCCEEDED)
+FAILED = InstanceOutcome("two", OutcomeResult.FAILED, reason="boom")
+REFUSED = InstanceOutcome("three", OutcomeResult.REFUSED, needs_restart=True, reason="needs a restart")
+
+
+async def test_it_answers_200_with_each_apps_worst_result_when_some_failed(
+    client: "AsyncClient", mock_hassette: MagicMock
+) -> None:
+    mock_hassette.app_handler.reload_all = AsyncMock(
+        return_value=(
+            AppReload("bad", "reload", (OK, REFUSED, FAILED)),
+            AppReload("gone", "stop", (OK,)),
+            AppReload("stuck", "reload", (REFUSED, OK)),
+        )
+    )
+
+    response = await client.post(RELOAD_ALL_PATH)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["counts"] == {"succeeded": 1, "failed": 1, "refused": 1}
+    assert [(app["app_key"], app["action"], app["result"]) for app in body["apps"]] == [
+        ("bad", "reload", "failed"),
+        ("gone", "stop", "succeeded"),
+        ("stuck", "reload", "refused"),
+    ]
+    assert [outcome["reason"] for outcome in body["apps"][0]["outcomes"]] == [None, "needs a restart", "boom"]
+
+
+async def test_no_apps_is_an_empty_result(client: "AsyncClient", mock_hassette: MagicMock) -> None:
+    mock_hassette.app_handler.reload_all = AsyncMock(return_value=())
+
+    response = await client.post(RELOAD_ALL_PATH)
+
+    assert response.json() == {"apps": [], "counts": {"succeeded": 0, "failed": 0, "refused": 0}}
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "code"),
+    [
+        (AppBootstrapNotReleasedError("not released"), 409, "bootstrap_not_released"),
+        (ReloadConfigInvalidError("The configuration is invalid: token: bad"), 409, "reload_config_invalid"),
+        (AppActionsClosedError("Hassette is shutting down"), 500, "internal_error"),
+    ],
+)
+async def test_a_reload_that_did_not_run_is_a_problem(
+    client: "AsyncClient", mock_hassette: MagicMock, error: Exception, status: int, code: str
+) -> None:
+    mock_hassette.app_handler.reload_all = AsyncMock(side_effect=error)
+
+    response = await client.post(RELOAD_ALL_PATH)
+
+    assert response.status_code == status
+    assert response.json()["code"] == code

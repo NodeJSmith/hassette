@@ -89,7 +89,7 @@ This applies when upgrading from 0.72 or earlier. App code and apps now change t
 - An app you stopped by hand stays stopped when you edit it. Before, the edit started it again. Start it yourself once you're done.
 - An app with `enabled = false` that you started by hand restarts on code and config edits like any other. Before, edits didn't reach it.
 
-**With automatic reloads off:** the Reload button, `hassette app reload` and Home Assistant's reload button no longer load an edited file. They restart the app on the code already loaded. The web UI and the CLI say so when newer code is on disk. Restart Hassette to load edits. A file whose import failed is the exception: starting or reloading the app reads that file again.
+**With automatic reloads off:** the Reload button, `hassette app reload` and Home Assistant's reload button no longer load an edited file. They restart the app on the code already loaded. The web UI and the CLI say so when newer code is on disk. Use the new [Reload all](../web-ui/manage-apps.md#reload-all) button or `hassette app reload --all` to load edits. A file whose import failed is the exception: starting or reloading the app reads that file again.
 
 **Clients of the web API:** an action on a busy app now waits its turn instead of answering `409` `action_in_progress`. That code is gone, and so is `ActionInProgressError` in `hassette-client`. Remove any handling for it, and allow a longer timeout for actions that may wait.
 

@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import pytest
 
 from hassette.core.app_lifecycle.service import AppLifecycleService
+from hassette.exceptions import ReloadConfigInvalidError
 from hassette.types.enums import BlockReason
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
@@ -119,7 +120,10 @@ class TestRefreshConfig:
         registry.set_manifests({"app_a": mock_manifest})
         object.__setattr__(mock_hassette.config, "reload", Mock(side_effect=RuntimeError("disk error")))
 
-        assert await real_registry_service.refresh_config() is None
+        with pytest.raises(ReloadConfigInvalidError, match="see the Hassette log") as raised:
+            await real_registry_service.refresh_config()
+
+        assert "disk error" not in str(raised.value)
 
         assert list(registry.manifests) == ["app_a"]
         (record,) = [r for r in caplog.records if "Config reload rejected" in r.message]

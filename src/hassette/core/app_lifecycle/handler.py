@@ -25,7 +25,7 @@ from hassette.types import Topic
 if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
     from hassette.app.app import App
-    from hassette.schemas.app_outcomes import InstanceOutcome
+    from hassette.schemas.app_outcomes import AppReload, InstanceOutcome
 
 
 class AppHandler(Service):
@@ -214,6 +214,10 @@ class AppHandler(Service):
     async def reload_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Reload an app by key — delegates to lifecycle service."""
         return await self.lifecycle.reload_app(app_key)
+
+    async def reload_all(self) -> "tuple[AppReload, ...]":
+        """Reload every app on newly imported code — delegates to lifecycle service."""
+        return await self.lifecycle.reload_all()
 
     async def reload_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
         """Reload a single instance by key and name — delegates to lifecycle service."""

@@ -35,6 +35,7 @@ from hassette_wire import (
     QueryAuthor,
     QuerySourceTier,
     ReadinessResponse,
+    ReloadAllResponse,
     SystemStatusResponse,
     TelemetryStatusResponse,
     UnattributedBlockingResponse,
@@ -213,6 +214,26 @@ class HassetteClient:
         """
         path = app_target_path(app_key, instance)
         return await self._transport.request("POST", f"{path}/{path_segment(action)}", ActionResponse)
+
+    async def reload_all(self) -> ReloadAllResponse:
+        """Load edited app code and config, and restart every running or failed app.
+
+        The server reads its config again, imports all app code again, helpers included, and restarts the apps even
+        when no file changed. An app stopped by hand stays stopped. It answers once every app has restarted, which can
+        take longer than the client's ``request_timeout``: use a second client with a longer ``request_timeout`` on
+        the same session for it.
+
+        It answers normally even when some apps failed, so check ``counts.failed`` and ``counts.refused``.
+
+        After a timeout or connection error the outcome is unknown, and the reload may still be waiting or running.
+        Sending it again can restart every app a second time, so check ``get_apps()`` first.
+
+        Raises:
+            BootstrapNotReleasedError: Apps can't be started yet; retry later.
+            ReloadConfigInvalidError: The server's config on disk is invalid. No app was reloaded.
+            HassetteTimeoutError: No answer in time. The reload may still be waiting, still be running, or have run.
+        """
+        return await self._transport.request("POST", "/api/apps/reload", ReloadAllResponse)
 
     async def set_debug_capture(
         self, app_key: str, enabled: bool, *, instance: str | None = None

@@ -127,20 +127,19 @@ describe("buildAppItems", () => {
 });
 
 describe("buildActionItems", () => {
-  it("includes degraded apps in reload-all, alongside running apps", () => {
-    vi.spyOn(endpoints, "reloadApp").mockResolvedValue(undefined as never);
-    const manifests = [
-      createAppSummary({ app_key: "running_app", status: "running", in_current_config: true }),
-      createAppSummary({ app_key: "degraded_app", status: "degraded", in_current_config: true }),
-      createAppSummary({ app_key: "stopped_app", status: "stopped", in_current_config: true }),
-    ];
-    const items = buildActionItems(manifests, NO_LIVE_STATUSES, vi.fn());
+  it("reloads every app in one request, not one app at a time", () => {
+    const reloadAll = vi.spyOn(endpoints, "reloadAllApps").mockResolvedValue({
+      apps: [],
+      counts: { succeeded: 0, failed: 0, refused: 0 },
+    });
+    const onClose = vi.fn();
 
-    items.find((i) => i.id === "action-reload-all")?.action();
+    buildActionItems([], NO_LIVE_STATUSES, onClose)
+      .find((i) => i.id === "action-reload-all")
+      ?.action();
 
-    expect(endpoints.reloadApp).toHaveBeenCalledWith("running_app");
-    expect(endpoints.reloadApp).toHaveBeenCalledWith("degraded_app");
-    expect(endpoints.reloadApp).not.toHaveBeenCalledWith("stopped_app");
+    expect(reloadAll).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("includes degraded apps in stop-failing, alongside failed apps", () => {

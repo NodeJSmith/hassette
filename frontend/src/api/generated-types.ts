@@ -114,6 +114,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/apps/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reload All Apps
+         * @description Re-read the config, import all app code again and restart every running or failed app.
+         *
+         *     An app stopped by hand stays stopped. Answers 200 once every restart has finished or failed: see ``counts``.
+         *     When the config is invalid, answers 409 and reloads nothing.
+         */
+        post: operations["reload_all_apps_api_apps_reload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/apps/{app_key}/start": {
         parameters: {
             query?: never;
@@ -1304,6 +1327,34 @@ export interface components {
              *     order availability: that is ``AppSummary.status_revision``.
              */
             entity_revision: number;
+        };
+        /**
+         * AppReloadResult
+         * @description One app's part of a reload of every app.
+         */
+        AppReloadResult: {
+            /** App Key */
+            app_key: string;
+            /**
+             * Action
+             * @description What was done to the app: ``start`` (it wasn't running and now should be, such as an app the config added),
+             *     ``stop`` (it should no longer run, such as an app the config removed), or ``reload`` for anything else, including a
+             *     restart that was refused.
+             * @enum {string}
+             */
+            action: "start" | "stop" | "reload";
+            /**
+             * Result
+             * @description The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else
+             *     ``succeeded``. ``ReloadAllResponse.counts`` tallies apps by this.
+             * @enum {string}
+             */
+            result: "succeeded" | "failed" | "refused";
+            /**
+             * Outcomes
+             * @description One entry per instance that was acted on, as in ``ActionResponse.outcomes``.
+             */
+            outcomes: components["schemas"]["InstanceOutcome"][];
         };
         /**
          * AppSource
@@ -2558,7 +2609,7 @@ export interface components {
          *     status, is a breaking change and is flagged as one; adding a code is not.
          * @enum {string}
          */
-        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "needs_restart" | "action_failed" | "telemetry_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_token" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
+        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "reload_config_invalid" | "needs_restart" | "action_failed" | "telemetry_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_token" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
         /**
          * ProblemDetail
          * @description RFC 9457 problem details body returned, as ``application/problem+json``, for every web API error.
@@ -2606,6 +2657,34 @@ export interface components {
             status: "ok" | "degraded" | "starting";
             /** Ready */
             ready: boolean;
+        };
+        /**
+         * ReloadAllCounts
+         * @description How many apps a reload of every app left in each result.
+         */
+        ReloadAllCounts: {
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Refused */
+            refused: number;
+        };
+        /**
+         * ReloadAllResponse
+         * @description Response for a reload of every app that ran: sent with 200 even when some apps failed.
+         *
+         *     Read ``counts.failed`` and ``counts.refused``, not the status, to see whether every app came back. A reload that
+         *     didn't run (the config is invalid, or apps can't start yet) answers with a problem instead.
+         */
+        ReloadAllResponse: {
+            /**
+             * Apps
+             * @description One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left
+             *     alone, such as one stopped by hand, isn't listed.
+             */
+            apps: components["schemas"]["AppReloadResult"][];
+            counts: components["schemas"]["ReloadAllCounts"];
         };
         /**
          * ResourceStatus
@@ -3003,6 +3082,35 @@ export interface operations {
             };
             /** @description `telemetry_unavailable`: the telemetry store could not be read */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    reload_all_apps_api_apps_reload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReloadAllResponse"];
+                };
+            };
+            /** @description `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `reload_config_invalid`: the configuration on disk is invalid, so no app was reloaded */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

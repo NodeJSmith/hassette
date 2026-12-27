@@ -62,6 +62,7 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 | `get_apps()` | `GET /api/apps` |
 | `get_app(app_key)` | `GET /api/apps/{app_key}` |
 | `action(app_key, action, *, instance=None)` | `POST /api/apps/{app_key}/{action}` or `POST /api/apps/{app_key}/instances/{instance}/{action}` |
+| `reload_all()` | `POST /api/apps/reload` |
 | `set_debug_capture(app_key, enabled, *, instance=None)` | `PUT /api/apps/{app_key}/debug` or `PUT /api/apps/{app_key}/instances/{instance}/debug` |
 | `press_button(app_key, instance, key)` | `POST /api/apps/{app_key}/instances/{instance}/buttons/{key}/press` |
 | `set_switch(app_key, instance, key, on)` | `POST /api/apps/{app_key}/instances/{instance}/switches/{key}/turn_on` or `.../turn_off` |
@@ -90,6 +91,8 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 | `get_config()` | `GET /api/config` |
 
 `app_key` is the app's key from `hassette.toml`. `action` is `"start"`, `"stop"` or `"reload"`. An app configured with several instances acts on all of them unless you pass `instance=` with one instance's name.
+
+`reload_all()` loads edited code and config and restarts every app, as [Reload all](manage-apps.md#reload-all) does. It returns normally even when some apps failed, so check `counts.failed` and `counts.refused` on the result. It answers once every restart has finished, so give the client a `request_timeout` long enough for all of them.
 
 `press_button()` and `set_switch()` send a command to a button or switch an app instance declares through `self.integration`, and return as soon as Hassette has published the command, not once the handler has run. Commands are accepted while the instance is running, and may be accepted briefly around its start and stop.
 
@@ -141,7 +144,7 @@ Each error response from Hassette carries a [problem `code`](api-errors.md), a m
 | `AuthenticationError` | 401: a missing or wrong token |
 | `ForbiddenError` → `PathTraversalError` | 403 |
 | `NotFoundError` → `AppNotFoundError`, `InstanceNotFoundError`, `SourceNotFoundError` | 404 |
-| `ConflictError` → `BootstrapNotReleasedError`, `AppBlockedError`, `NeedsRestartError`, `JobNotRegisteredError`, `InstanceNotRunningError`, `EntityNotDeclaredError` | 409 |
+| `ConflictError` → `BootstrapNotReleasedError`, `AppBlockedError`, `ReloadConfigInvalidError`, `NeedsRestartError`, `JobNotRegisteredError`, `InstanceNotRunningError`, `EntityNotDeclaredError` | 409 |
 | `RequestValidationError` | 422: the server rejected a parameter |
 | `ServerError` → `ActionFailedError`, `SourceUnavailableError` | 5xx |
 | `GatewayError` | 502 or 504 from a proxy in front of Hassette |
@@ -166,9 +169,9 @@ A `base_url` that points somewhere outside the API, such as the web UI's root pa
 The client never retries. The exception class tells you whether a retry can help:
 
 - **Worth retrying with backoff:** `BootstrapNotReleasedError`, raised when apps can't start yet because Hassette hasn't connected to Home Assistant and loaded its initial state, and `ServiceUnavailableError` on a read. Any failure on a read (a `get_*` method) is also safe to retry.
-- **Outcome unknown on a write:** `HassetteTimeoutError`, `HassetteConnectionError`, `GatewayError`, `UnexpectedResponseError`, `ServiceUnavailableError` (Hassette never answers a write with 503, so it came from a proxy), and any `ServerError` other than `ActionFailedError` (an unexpected server error can happen partway through). The server may or may not have received an `action()`, `trigger_job()`, `press_button()` or `set_switch()`, or may still be working on it. An action also waits for work already running on any app, so a timed-out `action()` can still be queued and run later. A proxy can give up with a 502 or 504 while Hassette is still reloading the app. A connection error can also be permanent, such as a TLS certificate problem or a bad URL.
+- **Outcome unknown on a write:** `HassetteTimeoutError`, `HassetteConnectionError`, `GatewayError`, `UnexpectedResponseError`, `ServiceUnavailableError` (Hassette never answers a write with 503, so it came from a proxy), and any `ServerError` other than `ActionFailedError` (an unexpected server error can happen partway through). The server may or may not have received an `action()`, `reload_all()`, `trigger_job()`, `press_button()` or `set_switch()`, or may still be working on it. An action also waits for work already running on any app, so a timed-out `action()` can still be queued and run later. A proxy can give up with a 502 or 504 while Hassette is still reloading the app. A connection error can also be permanent, such as a TLS certificate problem or a bad URL.
 
-`ActionFailedError` is different: the action ran and failed on at least one instance, and its `problem` says why. `problem.detail` names each instance that didn't succeed, and `problem.outcomes` lists what the action did to every instance. Before sending a write again after one of those, check whether it already happened. `start` and `stop` are safe to send again, since starting a running app or stopping a stopped one does nothing, unless an instance needs a restart. `reload`, `trigger_job()` and `press_button()` aren't: each one sent again reloads the app, runs the job, or presses the button a second time, so check the app's status or the handler's executions first.
+`ActionFailedError` is different: the action ran and failed on at least one instance, and its `problem` says why. `problem.detail` names each instance that didn't succeed, and `problem.outcomes` lists what the action did to every instance. Before sending a write again after one of those, check whether it already happened. `start` and `stop` are safe to send again, since starting a running app or stopping a stopped one does nothing, unless an instance needs a restart. `reload`, `reload_all()`, `trigger_job()` and `press_button()` aren't: each one sent again reloads the app or apps, runs the job, or presses the button a second time, so check the app's status or the handler's executions first.
 
 `NeedsRestartError` from `action()` means an instance the action targeted needs a Hassette restart, so nothing was done to it. The app's other instances were still acted on, as `problem.outcomes` shows. Retrying won't help until Hassette restarts. It subclasses `ConflictError`, so code that retries every `ConflictError` should catch `NeedsRestartError` first. See [Instances that need a restart](../operating/index.md#instances-that-need-a-restart).
 

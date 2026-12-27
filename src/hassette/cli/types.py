@@ -130,4 +130,11 @@ InstanceActionArg = Annotated[
     ),
 ]
 
+AllAppsArg = Annotated[
+    bool,
+    Parameter(
+        name=["--all"], help="Load edited code and config, and restart every running or failed app.", negative=[]
+    ),
+]
+
 YesArg = Annotated[bool, Parameter(name=["--yes"], help="Skip the confirmation prompt.", negative=[])]

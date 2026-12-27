@@ -36,7 +36,7 @@ NO_OUTCOME_REASON = "no outcome was recorded"
 NOT_IN_CONFIG_REASON = "the instance is no longer in the app's config"
 """A target's failure reason when its instance was removed from the app's config."""
 
-NEWER_CODE_NOTE = "newer app code is on disk but not loaded; restart Hassette to load it"
+NEWER_CODE_NOTE = "newer app code is on disk but not loaded; reload all apps to load it"
 """Added to a start's or reload's outcome when a loaded app file has changed on disk since it was imported."""
 
 STOPPED_BEFORE_INIT_REASON = "stopped before it was initialized"

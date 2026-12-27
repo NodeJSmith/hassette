@@ -142,6 +142,12 @@ class TestFlagCombinations:
         assert bound.arguments["instance"] == "1"
         assert bound.arguments["yes"] is True
 
+    def test_app_reload_all(self) -> None:
+        cmd, bound, _ = app.parse_args(["app", "reload", "--all", "--yes"])
+
+        assert cmd.__name__ == "cmd_app_reload"
+        assert bound.arguments == {"all_apps": True, "yes": True}
+
     def test_app_debug_state_and_instance(self) -> None:
         cmd, bound, _ = app.parse_args(["app", "debug", "test-app", "on", "--instance", "1"])
 

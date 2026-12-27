@@ -216,6 +216,46 @@ class ActionResponse(BaseModel):
     """
 
 
+class AppReloadResult(BaseModel):
+    """One app's part of a reload of every app."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    app_key: str
+    action: OpenAppAction
+    """What was done to the app: ``start`` (it wasn't running and now should be, such as an app the config added),
+    ``stop`` (it should no longer run, such as an app the config removed), or ``reload`` for anything else, including a
+    restart that was refused."""
+    result: OpenInstanceResult
+    """The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else
+    ``succeeded``. ``ReloadAllResponse.counts`` tallies apps by this."""
+    outcomes: list[InstanceOutcome]
+    """One entry per instance that was acted on, as in ``ActionResponse.outcomes``."""
+
+
+class ReloadAllCounts(BaseModel):
+    """How many apps a reload of every app left in each result."""
+
+    succeeded: int
+    failed: int
+    refused: int
+
+
+class ReloadAllResponse(BaseModel):
+    """Response for a reload of every app that ran: sent with 200 even when some apps failed.
+
+    Read ``counts.failed`` and ``counts.refused``, not the status, to see whether every app came back. A reload that
+    didn't run (the config is invalid, or apps can't start yet) answers with a problem instead.
+    """
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    apps: list[AppReloadResult]
+    """One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left
+    alone, such as one stopped by hand, isn't listed."""
+    counts: ReloadAllCounts
+
+
 class AppConfigResponse(BaseModel):
     """An app's configuration, served by ``GET /api/apps/{app_key}/config``.
 

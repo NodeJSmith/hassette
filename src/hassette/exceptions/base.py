@@ -82,6 +82,14 @@ class ConfigError(ValueError, HassetteError):
     """
 
 
+class InvalidAppConfigError(ConfigError):
+    """One app's ``[hassette.apps.<key>]`` entry fails validation."""
+
+    def __init__(self, app_key: str, problem: object) -> None:
+        super().__init__(f"Invalid app {app_key!r}: {problem}")
+        self.app_key = app_key
+
+
 class CannotOverrideFinalError(TypeError, HassetteError):
     """Raised when a class is defined that overrides a lifecycle method its base marks as final."""
 

@@ -53,6 +53,7 @@ import httpx2  # noqa: E402
 from check_wire_compat import extract_tagged_openapi, list_release_tags  # noqa: E402
 from client_compat_coverage import EXCLUDED, Answered, coverage_report  # noqa: E402
 from client_compat_live_state import (  # noqa: E402
+    break_config,
     break_runtime_overlay,
     fail_activity_buckets,
     hold_bootstrap,
@@ -69,6 +70,7 @@ from client_compat_requests import (  # noqa: E402
     HEALTH_READY_UNAVAILABLE_REQUEST,
     INTERNAL_ERROR_REQUEST,
     PROBLEM_REQUESTS,
+    RELOAD_CONFIG_INVALID_REQUEST,
     TELEMETRY_STATUS_UNAVAILABLE_REQUEST,
     TELEMETRY_UNAVAILABLE_REQUEST,
     FixtureRequest,
@@ -174,6 +176,7 @@ class StubVariant:
 
 
 STUB_VARIANTS = (
+    StubVariant(break_config, (RELOAD_CONFIG_INVALID_REQUEST,)),
     StubVariant(hold_bootstrap, (HEALTH_READY_UNAVAILABLE_REQUEST, BOOTSTRAP_NOT_RELEASED_REQUEST)),
     StubVariant(fail_activity_buckets, (APP_GRID_DEGRADED_REQUEST,)),
     StubVariant(break_runtime_overlay, (INTERNAL_ERROR_REQUEST,), raise_app_exceptions=False),

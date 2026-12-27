@@ -56,6 +56,16 @@ class AppActionFromHookError(HassetteError):
     """
 
 
+class ReloadConfigInvalidError(HassetteError):
+    """Raised when the configuration can't be read again because it is invalid on disk. No app was reloaded.
+
+    ``reload_all()`` passes it to its caller. After a file change it is only logged.
+
+    The message leaves out pydantic's copy of the rejected input, which can be a secret, since callers show it to users.
+    A validator on a secret setting must not repeat the value in its own message.
+    """
+
+
 class AppActionsClosedError(HassetteError):
     """Raised when an app start, stop or reload can't run because Hassette is shutting down."""
 
