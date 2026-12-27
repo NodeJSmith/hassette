@@ -20,6 +20,9 @@ class CallableInvoker:
     def invoke(self, available: dict[type, Any]) -> dict[str, Any]:
         """Build kwargs for the target callable from `available` source objects.
 
+        Values are returned as extracted, with no conversion: each param's `converter` and
+        `target_type` are ignored. Consumers that need conversion iterate `params` instead.
+
         Args:
             available: Maps a source type to the live object of that type, e.g.
                 `{Event: event}`. Lookup is exact-match - no `isinstance` fallback.

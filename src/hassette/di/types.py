@@ -34,9 +34,9 @@ class AnnotationDetails(Generic[T]):
     """The source type this extractor operates on, e.g. `Event` or `Job`.
 
     When `None`, the consuming matcher (e.g. `AnnotatedMatcher`) falls back to its own
-    constructor-provided `source_type`. Set this to override the matcher's default on a
-    per-annotation basis - for example, an extractor that reads from `StateManager`
-    alongside other `Event`-sourced extractors on the same handler.
+    constructor-provided `source_type`. Set this to override the matcher's default for this
+    annotation. The consumer must supply an object under this exact type at dispatch. Bus handlers
+    supply only the event, under `Event` and the event's exact class.
     """
 
 
@@ -44,8 +44,9 @@ class AnnotationDetails(Generic[T]):
 class InjectionParam:
     """One parameter's resolved injection plan.
 
-    Produced by a `ParameterMatcher` during plan building (`build_injection_plan`) and
-    consumed by `CallableInvoker.invoke` at dispatch time.
+    Produced by a `ParameterMatcher` during plan building (`build_injection_plan`) and held in
+    `CallableInvoker.params` for dispatch. `CallableInvoker.invoke` extracts values without
+    converting them; consumers that need conversion iterate `CallableInvoker.params` instead.
     """
 
     name: str
@@ -59,8 +60,11 @@ class InjectionParam:
     """
 
     target_type: Any
-    """The annotation's type, e.g. `LightState` - used by consumers that convert the
-    extracted value (the shared layer itself does not convert)."""
+    """The annotation with outer type aliases and `Annotated` layers removed, e.g. `LightState`.
+
+    May still be a union or a parameterized generic, e.g. `LightState | None` or `list[int]`. Used by
+    consumers that convert the extracted value (the shared layer itself does not convert).
+    """
 
     extractor: Callable[[Any], Any]
     """Function that pulls the value out of the source object."""
