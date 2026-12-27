@@ -54,7 +54,7 @@ An action is never rejected because another one is running. It waits for the wor
 
 The two `409` codes on the entity command endpoints (`POST /api/apps/{app_key}/instances/{instance_name}/buttons/{key}/press` and `.../switches/{key}/turn_on` or `/turn_off`) differ in whether a retry can help. `instance_not_running` clears once the instance starts again, for example after a reload finishes. It doesn't clear for a disabled app or one the `--app` filter excludes, since those don't start until their config or the filter changes, so check the app's `status` before retrying. `entity_not_declared` does not clear until the instance's declarations change. An app or instance that doesn't exist at all answers `app_not_found` or `instance_not_found` instead.
 
-`POST /api/apps/reload`, which reloads every running or failed app, returns `bootstrap_not_released` or `reload_config_invalid` when it reloaded nothing. Otherwise it answers `200`, even when some apps failed. See [Reload all outcomes](#reload-all-outcomes).
+`POST /api/apps/reload`, which reloads every running or failed app, or only the changed ones, returns `bootstrap_not_released` or `reload_config_invalid` when it reloaded nothing. Otherwise it answers `200`, even when some apps failed. See [Reload outcomes](#reload-outcomes).
 
 ## App action outcomes
 
@@ -93,9 +93,11 @@ So a whole-app action that worked on two instances and failed on a third answers
 
 An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries them only when a config change picked up together with the request stopped the app. An `internal_error` has no `outcomes` either, but the action may have stopped or started some instances before it failed. The app's status shows what it is now. The remaining errors from these endpoints are answered before any instance is touched, and have no `outcomes`.
 
-## Reload all outcomes
+## Reload outcomes
 
-`POST /api/apps/reload` answers `200` once every restart has finished or failed. The status is `200` even when apps failed or were refused, and the body reports them:
+`POST /api/apps/reload` takes an optional body. `{"changed_only": true}` restarts only the apps an edit affects ([Reload changed](manage-apps.md#reload-changed)). Without it, every running or failed app restarts ([Reload all](manage-apps.md#reload-all)).
+
+Either way it answers `200` once every restart has finished or failed. The status is `200` even when apps failed or were refused, and the body reports them:
 
 ```json
 {
@@ -118,7 +120,7 @@ An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries
 }
 ```
 
-Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand, isn't listed. An app that [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart) is still listed after it leaves the config, unless you stopped it by hand. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that was stopped because it should no longer run. It is `reload` otherwise, including for an app that was only refused. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
+Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand or one no edit affects, isn't listed. With `changed_only`, `apps` is empty when nothing changed. A reload of every app still lists an app that [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart) after it leaves the config, unless you stopped it by hand. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that was stopped because it should no longer run. It is `reload` otherwise, including for an app that was only refused. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
 
 ## Codes any endpoint can return
 

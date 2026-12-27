@@ -15,7 +15,7 @@ from hassette_wire import (
     AppSummary,
     DebugCaptureRequest,
     DebugCaptureResponse,
-    ReloadAllResponse,
+    ReloadResponse,
 )
 
 import hassette.cli.formatters as cli_formatters
@@ -30,7 +30,16 @@ from hassette.cli.client import (
     telemetry_app_path,
 )
 from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContext, CLIContextParam
-from hassette.cli.types import AllAppsArg, InstanceActionArg, InstanceArg, LimitArg, SinceArg, SourceTierArg, YesArg
+from hassette.cli.types import (
+    AllAppsArg,
+    ChangedAppsArg,
+    InstanceActionArg,
+    InstanceArg,
+    LimitArg,
+    SinceArg,
+    SourceTierArg,
+    YesArg,
+)
 from hassette.const.misc import SECONDS_PER_HOUR
 
 #: Past-tense verb used in success messages, keyed by action. Lowercase for CLI message
@@ -275,48 +284,60 @@ def cmd_app_reload(
     key: str | None = None,
     instance: InstanceActionArg = None,
     all_apps: AllAppsArg = False,
+    changed: ChangedAppsArg = False,
     yes: YesArg = False,
     *,
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
-    """Reload an app or app instance (POST /api/apps/{key}/reload), or every app with --all (POST /api/apps/reload).
+    """Reload an app or app instance (POST /api/apps/{key}/reload), or several apps (POST /api/apps/reload).
 
-    Naming an app restarts it on the code already loaded. ``--all`` reads the config and all app code from disk again,
-    then restarts every running or failed app. It exits 1 when any app failed, or was refused because
-    it needs a hassette restart.
+    Naming an app restarts it on the code already loaded. ``--changed`` loads edited code and config from disk, and
+    restarts only the apps an edit affects, without asking first. ``--all`` reads the config and all app code again,
+    then restarts every running or failed app. Both exit 1 when any app failed, or was refused because it needs a
+    hassette restart.
     """
-    if all_apps:
+    if all_apps and changed:
+        make_client(ctx).error_usage("Pass --changed or --all, not both")
+    if all_apps or changed:
         if key is not None or instance is not None:
-            make_client(ctx).error_usage("--all reloads every app, so it takes no app key or --instance")
-        run_reload_all(yes=yes, ctx=ctx)
+            flag = "--all" if all_apps else "--changed"
+            make_client(ctx).error_usage(f"{flag} picks the apps itself, so it takes no app key or --instance")
+        run_reload(changed_only=changed, yes=yes or changed, ctx=ctx)
         return
     if key is None:
-        make_client(ctx).error_usage("Name an app to reload, or pass --all to reload every app")
+        make_client(ctx).error_usage(
+            "Name an app to reload, or pass --changed to reload the apps an edit affects, or --all to reload every app"
+        )
     run_app_action(key, "reload", instance, yes=yes, ctx=ctx)
 
 
-def run_reload_all(*, yes: bool, ctx: CLIContext) -> None:
-    """Confirm, reload every app and render the result; exit 1 unless every app succeeded."""
+def run_reload(*, changed_only: bool, yes: bool, ctx: CLIContext) -> None:
+    """Reload every app or the changed ones, confirming unless ``yes``, and render the result.
+
+    Exits 1 unless every app in the result succeeded.
+    """
     client = make_client(ctx)
     if not yes:
         confirm_or_exit(client, "reload", "Reload every app?", ctx)
-    result = client.post_reload_all()
-    detail = result.model_dump(mode="json") if ctx.json_mode else {"message": reload_all_message(result)}
-    cli_output.render_detail_dict(detail, "Reload All", json_mode=ctx.json_mode)
+    result = client.post_reload(changed_only=changed_only)
+    nothing = "No app is affected by a change" if changed_only else "No apps to reload"
+    detail = result.model_dump(mode="json") if ctx.json_mode else {"message": reload_message(result, nothing)}
+    title = "Reload Changed" if changed_only else "Reload All"
+    cli_output.render_detail_dict(detail, title, json_mode=ctx.json_mode)
     # A newer server's unknown result counts as a problem too, though it raises neither failure count.
     if any(app.result != "succeeded" for app in result.apps):
         sys.exit(1)
 
 
-def reload_all_message(result: ReloadAllResponse) -> str:
-    """What the reload did to how many apps, then a line for each app that didn't succeed."""
+def reload_message(result: ReloadResponse, nothing: str) -> str:
+    """What the reload did to how many apps (``nothing`` if none), then a line for each app that didn't succeed."""
     # An action or result this CLI doesn't know prints as sent.
     tally = Counter(
         ACTION_PAST_TENSE.get(app.action, app.action) if app.result == "succeeded" else app.result
         for app in result.apps
     )
     parts = [f"{count} {word}" for word, count in tally.items()]
-    lines = [f"Apps: {', '.join(parts)}" if parts else "No apps to reload"]
+    lines = [f"Apps: {', '.join(parts)}" if parts else nothing]
     for app in result.apps:
         if app.result != "succeeded":
             reasons = "; ".join(

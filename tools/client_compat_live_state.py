@@ -217,11 +217,14 @@ def hold_bootstrap(hassette: MagicMock) -> None:
     hassette._app_handler.start_app.side_effect = not_released
     hassette._app_handler.reload_app.side_effect = not_released
     hassette._app_handler.reload_all.side_effect = not_released
+    hassette._app_handler.reload_changed.side_effect = not_released
 
 
 def break_config(hassette: MagicMock) -> None:
-    """The config on disk is invalid, so a reload of every app answers ``reload_config_invalid``."""
-    hassette._app_handler.reload_all.side_effect = ReloadConfigInvalidError("The configuration is invalid")
+    """The config on disk is invalid, so a reload of all or changed apps answers ``reload_config_invalid``."""
+    invalid = ReloadConfigInvalidError("The configuration is invalid")
+    hassette._app_handler.reload_all.side_effect = invalid
+    hassette._app_handler.reload_changed.side_effect = invalid
 
 
 def fail_activity_buckets(hassette: MagicMock) -> None:

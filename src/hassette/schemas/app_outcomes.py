@@ -47,7 +47,7 @@ class InstanceOutcome:
 
 @dataclass(frozen=True)
 class AppReload:
-    """One app's part of a reload-all: what the pass did to it, and to each instance it acted on."""
+    """One app's part of a reload of all or changed apps: what the pass did to it, and to each instance it acted on."""
 
     app_key: str
     action: AppAction

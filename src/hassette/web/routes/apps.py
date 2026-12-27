@@ -23,7 +23,8 @@ from hassette_wire import (
     InstanceDebugCapture,
     InstanceOutcome,
     ProblemCode,
-    ReloadAllResponse,
+    ReloadRequest,
+    ReloadResponse,
 )
 
 from hassette.app.app_config import AppConfig
@@ -53,7 +54,7 @@ from hassette.web.mappers import (
     app_list_response_from,
     app_summary_from,
     instance_outcome_from,
-    reload_all_response_from,
+    reload_response_from,
 )
 from hassette.web.utils import peer_address_or_unknown
 
@@ -120,8 +121,8 @@ Instance routes also declare ``INSTANCE_ROUTE_CODES``.
 """
 
 
-RELOAD_ALL_CODES = (ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemCode.RELOAD_CONFIG_INVALID)
-"""The operation-specific codes ``reload_all_apps`` raises. Each means no app was reloaded."""
+RELOAD_CODES = (ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemCode.RELOAD_CONFIG_INVALID)
+"""The operation-specific codes ``reload_apps`` raises. Each means no app was reloaded."""
 
 
 router = APIRouter(prefix="/apps", tags=["apps"])
@@ -407,21 +408,26 @@ async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) ->
     return app_summary_from(runtime.overlay_manifest_rows([db_row])[0])
 
 
-@router.post("/reload", response_model=ReloadAllResponse, responses=problem_responses(*RELOAD_ALL_CODES))
-async def reload_all_apps(hassette: HassetteDep, request: Request) -> ReloadAllResponse:
-    """Re-read the config, import all app code again and restart every running or failed app.
+@router.post("/reload", response_model=ReloadResponse, responses=problem_responses(*RELOAD_CODES))
+async def reload_apps(hassette: HassetteDep, request: Request, body: ReloadRequest | None = None) -> ReloadResponse:
+    """Load edited app code and config, and restart every running or failed app, or only the affected ones.
 
-    An app stopped by hand stays stopped. Answers 200 once every restart has finished or failed: see ``counts``.
-    When the config is invalid, answers 409 and reloads nothing.
+    Without a body, or with ``changed_only`` false, all app code is imported again and the apps restart even when
+    nothing changed. With ``changed_only`` true, only the edited files and the files that import them are, and only the
+    apps an edit affects restart. An app stopped by hand stays stopped. Answers 200 once every restart has finished or
+    failed: see ``counts``. When the config is invalid, answers 409 and reloads nothing.
     """
+    changed_only = body is not None and body.changed_only
+    handler = hassette.app_handler
     try:
         with _actions_unavailable_as_problems():
-            reloads = await hassette.app_handler.reload_all()
+            reloads = await (handler.reload_changed() if changed_only else handler.reload_all())
     except ReloadConfigInvalidError as exc:
         raise WebApiError(ProblemCode.RELOAD_CONFIG_INVALID, str(exc)) from exc
-    response = reload_all_response_from(reloads)
+    response = reload_response_from(reloads)
     LOGGER.info(
-        "Reloaded all apps: %d succeeded, %d failed, %d refused (source=%s)",
+        "Reloaded %s apps: %d succeeded, %d failed, %d refused (source=%s)",
+        "changed" if changed_only else "all",
         response.counts.succeeded,
         response.counts.failed,
         response.counts.refused,

@@ -5,7 +5,6 @@ import typing
 from collections.abc import Awaitable, Callable, Collection
 from logging import Logger
 
-from hassette.core.app_lifecycle.change_reconciler import Action, PassQueue
 from hassette.core.app_lifecycle.common import (
     CLEARED_FAILURE_REASON,
     FAILED,
@@ -14,6 +13,7 @@ from hassette.core.app_lifecycle.common import (
     ActionOutcomes,
     failure_reason,
 )
+from hassette.core.app_lifecycle.pass_queue import Action, PassQueue
 from hassette.core.hook_runs import active_hook
 from hassette.exceptions import AppActionFromHookError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.utils.exception_utils import get_short_traceback
@@ -84,8 +84,8 @@ class AppStartStopMixin:
     async def reload_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Stop an app's instances and start every configured one, on the code already loaded.
 
-        Only an import that failed is read from disk again. When a loaded file has changed on disk since, each
-        outcome that isn't refused says so in its ``reason``.
+        Only an import that failed is read from disk again. When a loaded file that the app uses has changed on disk
+        since, each outcome that isn't refused says so in its ``reason``.
 
         Args:
             app_key: The app to reload. One that was stopped by hand starts.
@@ -120,7 +120,8 @@ class AppStartStopMixin:
     async def stop_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Stop an app, and keep it stopped until it is started or reloaded by name or its ``enabled`` setting changes.
 
-        ``reload_all`` leaves it stopped. Works before bootstrap release too, when it keeps the app from starting.
+        ``reload_all`` and ``reload_changed`` leave it stopped. Works before bootstrap release too, when it keeps the
+        app from starting.
 
         Args:
             app_key: The app to stop.
@@ -166,11 +167,31 @@ class AppStartStopMixin:
             AppActionFromHookError: Called from an app's lifecycle hook.
             AppActionsClosedError: Hassette is shutting down.
         """
-        self._require_accepted("reload every app")
+        return await self._request_reload("every app", self.queue.add_reload_all)
+
+    async def reload_changed(self) -> "tuple[AppReload, ...]":
+        """Re-read the config and the app files, and restart only the apps an edit affects.
+
+        This is what a file save does while automatic reloads are on. An app is affected when its file, a file it
+        imports, or its config changed. A failed app is tried again only then. If a ``reload_all`` is waiting too, one
+        pass serves both, and this returns its result.
+
+        Returns:
+            As ``reload_all`` does. Empty when nothing had changed.
+
+        Raises what ``reload_all`` raises.
+        """
+        return await self._request_reload("the changed apps", self.queue.add_reload_changed)
+
+    async def _request_reload(
+        self, what: str, enqueue: "Callable[[], asyncio.Future[tuple[AppReload, ...]]]"
+    ) -> "tuple[AppReload, ...]":
+        """Queue a reload that isn't of one named app, and wait for what it did."""
+        self._require_accepted(f"reload {what}")
         if not self.bootstrap_coordinator.is_released():
             raise AppBootstrapNotReleasedError("Apps cannot be reloaded before bootstrap release")
-        result = self.queue.add_reload_all()
-        self._log_wait("reload of every app")
+        result = enqueue()
+        self._log_wait(f"reload of {what}")
         return await asyncio.shield(result)
 
     def _require_accepted(self, what: str) -> None:

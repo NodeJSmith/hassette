@@ -5,8 +5,8 @@ import typing
 import pytest
 
 from hassette.config.classes import AppManifest
-from hassette.core.app_lifecycle.change_reconciler import PassWork
 from hassette.core.app_lifecycle.common import NO_OUTCOME_REASON, ActionOutcomes
+from hassette.core.app_lifecycle.pass_queue import PassWork
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppBlockedError, AppRemovedError

@@ -124,13 +124,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reload All Apps
-         * @description Re-read the config, import all app code again and restart every running or failed app.
+         * Reload Apps
+         * @description Load edited app code and config, and restart every running or failed app, or only the affected ones.
          *
-         *     An app stopped by hand stays stopped. Answers 200 once every restart has finished or failed: see ``counts``.
-         *     When the config is invalid, answers 409 and reloads nothing.
+         *     Without a body, or with ``changed_only`` false, all app code is imported again and the apps restart even when
+         *     nothing changed. With ``changed_only`` true, only the edited files and the files that import them are, and only the
+         *     apps an edit affects restart. An app stopped by hand stays stopped. Answers 200 once every restart has finished or
+         *     failed: see ``counts``. When the config is invalid, answers 409 and reloads nothing.
          */
-        post: operations["reload_all_apps_api_apps_reload_post"];
+        post: operations["reload_apps_api_apps_reload_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1330,7 +1332,7 @@ export interface components {
         };
         /**
          * AppReloadResult
-         * @description One app's part of a reload of every app.
+         * @description One app's part of a reload of all or changed apps.
          */
         AppReloadResult: {
             /** App Key */
@@ -1346,7 +1348,7 @@ export interface components {
             /**
              * Result
              * @description The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else
-             *     ``succeeded``. ``ReloadAllResponse.counts`` tallies apps by this.
+             *     ``succeeded``. ``ReloadResponse.counts`` tallies apps by this.
              * @enum {string}
              */
             result: "succeeded" | "failed" | "refused";
@@ -2659,10 +2661,10 @@ export interface components {
             ready: boolean;
         };
         /**
-         * ReloadAllCounts
-         * @description How many apps a reload of every app left in each result.
+         * ReloadCounts
+         * @description How many apps a reload of all or changed apps left in each result.
          */
-        ReloadAllCounts: {
+        ReloadCounts: {
             /** Succeeded */
             succeeded: number;
             /** Failed */
@@ -2671,20 +2673,32 @@ export interface components {
             refused: number;
         };
         /**
-         * ReloadAllResponse
-         * @description Response for a reload of every app that ran: sent with 200 even when some apps failed.
+         * ReloadRequest
+         * @description Optional request body for ``POST /api/apps/reload``. Without one, every app is reloaded.
+         */
+        ReloadRequest: {
+            /**
+             * Changed Only
+             * @description Restart only the apps affected by an edit: to their file, to a file they import, or to their config.
+             * @default false
+             */
+            changed_only: boolean;
+        };
+        /**
+         * ReloadResponse
+         * @description Response for a reload of all or changed apps that ran: sent with 200 even when some apps failed.
          *
          *     Every app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the
          *     config is invalid, or apps can't start yet) answers with a problem instead.
          */
-        ReloadAllResponse: {
+        ReloadResponse: {
             /**
              * Apps
              * @description One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left
-             *     alone, such as one stopped by hand, isn't listed.
+             *     alone, such as one stopped by hand or one no change affected, isn't listed.
              */
             apps: components["schemas"]["AppReloadResult"][];
-            counts: components["schemas"]["ReloadAllCounts"];
+            counts: components["schemas"]["ReloadCounts"];
         };
         /**
          * ResourceStatus
@@ -3091,14 +3105,18 @@ export interface operations {
             };
         };
     };
-    reload_all_apps_api_apps_reload_post: {
+    reload_apps_api_apps_reload_post: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReloadRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3106,11 +3124,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReloadAllResponse"];
+                    "application/json": components["schemas"]["ReloadResponse"];
                 };
             };
             /** @description `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `reload_config_invalid`: the configuration on disk is invalid, so no app was reloaded */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

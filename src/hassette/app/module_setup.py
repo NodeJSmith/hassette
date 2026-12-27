@@ -1,9 +1,8 @@
-"""Preparing an app module file for import: its canonical name, ``sys.path``, content hash and stale bytecode.
+"""Preparing an app module file for import: its canonical name, ``sys.path`` and stale bytecode.
 
 The import itself happens in ``hassette.app.loader``.
 """
 
-import hashlib
 import importlib.machinery
 import importlib.util
 import sys
@@ -11,12 +10,6 @@ from logging import getLogger
 from pathlib import Path
 
 LOGGER = getLogger(__name__)
-
-
-def file_content_hash(path: Path) -> str:
-    """Return the SHA-256 hex digest of a file's bytes."""
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def remove_cached_bytecode(module_path: Path) -> None:

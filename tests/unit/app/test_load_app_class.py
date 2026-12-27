@@ -1,5 +1,6 @@
 """How ``load_app_class`` imports and caches app modules, and how a ``CodeGeneration`` replaces them (spec 161, 190)."""
 
+import importlib
 import logging
 import os
 import py_compile
@@ -12,14 +13,15 @@ from unittest.mock import patch
 import pytest
 
 from hassette.app import loader, module_setup
+from hassette.app.import_graph import SourceFiles
 from hassette.app.loader import (
     CodeGeneration,
     cached_class,
     cached_load_error,
     forget_failed_import,
-    hash_app_files,
     is_app_code,
     load_app_class,
+    read_app_files,
 )
 from hassette.testing import make_test_config
 from tests.support.app_staging_helpers import clear_app_modules, new_unique_app_dir
@@ -90,10 +92,10 @@ class AppSandbox:
         )
 
     def track(self) -> CodeGeneration:
-        """A generation following this sandbox, with its files hashed."""
+        """A generation following this sandbox, with its files read."""
         code = CodeGeneration()
-        code.track(frozenset({self.app_dir.resolve()}))
-        code.record_hashes(*code.read_disk())
+        code.track(self.config)  # pyright: ignore[reportArgumentType]
+        code.prepare_for_import(*code.read_disk())
         return code
 
     def runs(self) -> int:
@@ -218,14 +220,14 @@ def test_record_is_stale_once_sys_modules_holds_another_module(sandbox: AppSandb
 
 class TestCodeGeneration:
     def test_a_save_racing_the_import_reads_as_a_change(self, sandbox: AppSandbox) -> None:
-        """Files are hashed before the import, so a save landing in between is never taken for the loaded content."""
+        """Files are read before the import, so a save landing in between is never taken for the loaded content."""
         module_path = sandbox.write("racy.py", TWO_APPS_SOURCE, value=1)
         code = sandbox.track()
         sandbox.write("racy.py", TWO_APPS_SOURCE, value=66)
 
         sandbox.load(module_path, "FirstApp")
 
-        assert code.needs_swap(*code.read_disk())
+        assert module_path.resolve() in code.changes_since_refresh(code.read_disk()[0]).affected
 
     def test_a_swap_ignores_bytecode_for_a_same_size_edit_in_the_same_second(self, sandbox: AppSandbox) -> None:
         """The source loader trusts a .pyc whose recorded mtime and size match, so a swap deletes it first."""
@@ -235,18 +237,18 @@ class TestCodeGeneration:
         sandbox.load(module_path, "FirstApp")
 
         plant_stale_bytecode(sandbox, module_path, stat)
-        code.swap()
+        code.swap(code.all_files(*code.read_disk()))
 
         assert sys.modules[sandbox.load(module_path, "FirstApp").__module__].VALUE == 3
 
-    def test_an_unloaded_file_edited_since_it_was_hashed_ignores_its_bytecode(self, sandbox: AppSandbox) -> None:
+    def test_an_unloaded_file_edited_since_it_was_read_ignores_its_bytecode(self, sandbox: AppSandbox) -> None:
         """No swap evicts a file that isn't loaded, so noting its new content is what drops the .pyc."""
         module_path = sandbox.write("same_size.py", TWO_APPS_SOURCE, value=1)
         stat = module_path.stat()
         code = sandbox.track()
 
         plant_stale_bytecode(sandbox, module_path, stat)
-        code.record_hashes(*code.read_disk())
+        code.prepare_for_import(*code.read_disk())
 
         assert sys.modules[sandbox.load(module_path, "FirstApp").__module__].VALUE == 3
 
@@ -262,7 +264,7 @@ class TestCodeGeneration:
             patch.object(Path, "unlink", side_effect=PermissionError("read-only")),
             caplog.at_level(logging.WARNING, logger=module_setup.LOGGER.name),
         ):
-            code.swap()
+            code.swap(code.all_files(*code.read_disk()))
 
         assert sys.modules[sandbox.load(module_path, "FirstApp").__module__].VALUE == 22
         assert "Could not remove cached bytecode" in caplog.text
@@ -278,7 +280,7 @@ class TestCodeGeneration:
         sandbox.load(main, "MainApp")
 
         sandbox.write("shared/values.py", "VALUE = 2\n")
-        code.swap()
+        code.swap(code.all_files(*code.read_disk()))
 
         assert sandbox.load(main, "MainApp").VALUE == 2  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -288,7 +290,7 @@ class TestCodeGeneration:
         (sandbox.app_dir / excluded).mkdir()
         sandbox.write(f"{excluded}/skipped.py", "")
 
-        assert set(hash_app_files([sandbox.app_dir.resolve()])) == {kept.resolve()}
+        assert set(read_app_files([sandbox.app_dir.resolve()], {})) == {kept.resolve()}
 
     def test_an_apps_directory_below_a_skipped_name_still_counts(self, tmp_path: Path) -> None:
         root = tmp_path / ".venv" / "apps"
@@ -313,15 +315,85 @@ class TestCodeGeneration:
         module_path = sandbox.write("late.py", TWO_APPS_SOURCE, value=1)
         code = sandbox.track()
 
-        def import_and_edit_first(roots: Iterable[Path]) -> loader.FileHashes:
+        def import_and_edit_first(roots: Iterable[Path], known: SourceFiles) -> SourceFiles:
             sandbox.load(module_path, "FirstApp")
             sandbox.write("late.py", TWO_APPS_SOURCE, value=2)
-            return hash_app_files(roots)
+            return read_app_files(roots, known)
 
-        with patch.object(loader, "hash_app_files", import_and_edit_first):
-            code.record_hashes(*code.read_disk())
+        with patch.object(loader, "read_app_files", import_and_edit_first):
+            code.prepare_for_import(*code.read_disk())
 
-        assert code.needs_swap(*code.read_disk())
+        assert module_path.resolve() in code.changes_since_refresh(code.read_disk()[0]).affected
+
+    def test_a_swap_evicts_a_file_under_every_name_and_leaves_the_rest_loaded(self, sandbox: AppSandbox) -> None:
+        helper = sandbox.write("twice.py", TWO_APPS_SOURCE, value=1)
+        kept = sandbox.write("kept.py", TWO_APPS_SOURCE, value=1)
+        code = sandbox.track()
+        packaged = sandbox.load(helper, "FirstApp")
+        kept_class = sandbox.load(kept, "FirstApp")
+        importlib.import_module("twice")
+        assert {"twice", packaged.__module__} <= sys.modules.keys()
+
+        code.swap({helper.resolve()})
+
+        assert sys.modules.keys().isdisjoint({"twice", packaged.__module__})
+        assert sandbox.load(kept, "FirstApp") is kept_class
+
+    def test_a_swap_raises_the_version_of_its_files_only(self, sandbox: AppSandbox) -> None:
+        swapped, other = sandbox.app_dir / "swapped.py", sandbox.app_dir / "other.py"
+        code = sandbox.track()
+        planned = code.version_for(swapped, {swapped})
+
+        code.swap({swapped})
+
+        assert code.version_for(swapped) == planned == 1
+        assert code.version_for(other) == 0
+
+    def test_an_app_file_pointed_at_a_new_target_each_time_never_repeats_a_version(self, sandbox: AppSandbox) -> None:
+        """A deploy can link the app file to each release in turn, and a repeated version would restart nothing."""
+        code = sandbox.track()
+        versions: list[int] = []
+        link = sandbox.app_dir / "linked_app.py"
+        for release in range(3):
+            target = sandbox.write(f"release_{release}.py", TWO_APPS_SOURCE, value=release)
+            link.unlink(missing_ok=True)
+            link.symlink_to(target)
+            disk, _ = code.read_disk()
+            code.swap(code.changes_since_refresh(disk).affected)
+            code.prepare_for_import(*code.read_disk())
+            code.mark_applied(disk)
+            versions.append(code.version_for(link.resolve()))
+
+        assert len(set(versions)) == 3
+
+    def test_an_init_added_to_a_namespace_package_runs(self, sandbox: AppSandbox) -> None:
+        (sandbox.app_dir / "bare").mkdir()
+        sandbox.write("bare/values.py", "VALUE = 1\n")
+        main = sandbox.write("main.py", IMPORTS_FROM_PACKAGE.replace("PKG.shared", f"{sandbox.pkg_name}.bare"))
+        code = sandbox.track()
+        sandbox.load(main, "MainApp")
+
+        init = sandbox.write("bare/__init__.py", "ADDED = True\n")
+        change = code.changes_since_refresh(code.read_disk()[0])
+        code.swap(change.affected)
+        sandbox.load(main, "MainApp")
+
+        assert init.resolve() in change.affected
+        assert sys.modules[f"{sandbox.pkg_name}.bare"].ADDED
+
+    def test_a_file_in_a_linked_directory_is_tied_to_what_imports_it_through_the_link(
+        self, sandbox: AppSandbox
+    ) -> None:
+        (sandbox.app_dir / "real").mkdir()
+        helper = sandbox.write("real/values.py", "VALUE = 1\n")
+        (sandbox.app_dir / "linked").symlink_to(sandbox.app_dir / "real", target_is_directory=True)
+        importer = sandbox.write("main.py", "from linked.values import VALUE\n")
+        code = sandbox.track()
+
+        sandbox.write("real/values.py", "VALUE = 2\n")
+
+        change = code.changes_since_refresh(code.read_disk()[0])
+        assert change.affected == {helper.resolve(), importer.resolve()}
 
     def test_installed_code_inside_an_app_root_is_not_app_code(self) -> None:
         """An apps directory can hold the environment Hassette runs from, and evicting that would break it."""

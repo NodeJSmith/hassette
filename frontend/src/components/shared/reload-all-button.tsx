@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useAsyncAction } from "@/hooks/use-async-action";
-import { reloadAllWithToast } from "@/utils/reload-all";
+import { reloadAllWithToast } from "@/utils/reload";
 
 import { IconRefresh } from "./icons";
 
@@ -26,7 +26,6 @@ export function ReloadAllButton() {
       <Button
         variant="outline"
         size="sm"
-        className="ml-auto self-center"
         disabled={loading}
         onClick={() => setConfirming(true)}
         data-testid="btn-reload-all"

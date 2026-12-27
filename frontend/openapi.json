@@ -203,16 +203,33 @@
         "tags": [
           "apps"
         ],
-        "summary": "Reload All Apps",
-        "description": "Re-read the config, import all app code again and restart every running or failed app.\n\nAn app stopped by hand stays stopped. Answers 200 once every restart has finished or failed: see ``counts``.\nWhen the config is invalid, answers 409 and reloads nothing.",
-        "operationId": "reload_all_apps_api_apps_reload_post",
+        "summary": "Reload Apps",
+        "description": "Load edited app code and config, and restart every running or failed app, or only the affected ones.\n\nWithout a body, or with ``changed_only`` false, all app code is imported again and the apps restart even when\nnothing changed. With ``changed_only`` true, only the edited files and the files that import them are, and only the\napps an edit affects restart. An app stopped by hand stays stopped. Answers 200 once every restart has finished or\nfailed: see ``counts``. When the config is invalid, answers 409 and reloads nothing.",
+        "operationId": "reload_apps_api_apps_reload_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReloadRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReloadAllResponse"
+                  "$ref": "#/components/schemas/ReloadResponse"
                 }
               }
             }
@@ -230,6 +247,16 @@
               "bootstrap_not_released",
               "reload_config_invalid"
             ]
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -4127,7 +4154,7 @@
               "refused"
             ],
             "title": "Result",
-            "description": "The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else\n``succeeded``. ``ReloadAllResponse.counts`` tallies apps by this."
+            "description": "The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else\n``succeeded``. ``ReloadResponse.counts`` tallies apps by this."
           },
           "outcomes": {
             "items": {
@@ -4146,7 +4173,7 @@
           "outcomes"
         ],
         "title": "AppReloadResult",
-        "description": "One app's part of a reload of every app."
+        "description": "One app's part of a reload of all or changed apps."
       },
       "AppSource": {
         "properties": {
@@ -6518,7 +6545,7 @@
         "title": "ReadinessResponse",
         "description": "Response model for GET /api/health/ready."
       },
-      "ReloadAllCounts": {
+      "ReloadCounts": {
         "properties": {
           "succeeded": {
             "type": "integer",
@@ -6539,10 +6566,23 @@
           "failed",
           "refused"
         ],
-        "title": "ReloadAllCounts",
-        "description": "How many apps a reload of every app left in each result."
+        "title": "ReloadCounts",
+        "description": "How many apps a reload of all or changed apps left in each result."
       },
-      "ReloadAllResponse": {
+      "ReloadRequest": {
+        "properties": {
+          "changed_only": {
+            "type": "boolean",
+            "title": "Changed Only",
+            "description": "Restart only the apps affected by an edit: to their file, to a file they import, or to their config.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ReloadRequest",
+        "description": "Optional request body for ``POST /api/apps/reload``. Without one, every app is reloaded."
+      },
+      "ReloadResponse": {
         "properties": {
           "apps": {
             "items": {
@@ -6550,10 +6590,10 @@
             },
             "type": "array",
             "title": "Apps",
-            "description": "One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left\nalone, such as one stopped by hand, isn't listed."
+            "description": "One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left\nalone, such as one stopped by hand or one no change affected, isn't listed."
           },
           "counts": {
-            "$ref": "#/components/schemas/ReloadAllCounts"
+            "$ref": "#/components/schemas/ReloadCounts"
           }
         },
         "type": "object",
@@ -6561,8 +6601,8 @@
           "apps",
           "counts"
         ],
-        "title": "ReloadAllResponse",
-        "description": "Response for a reload of every app that ran: sent with 200 even when some apps failed.\n\nEvery app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the\nconfig is invalid, or apps can't start yet) answers with a problem instead."
+        "title": "ReloadResponse",
+        "description": "Response for a reload of all or changed apps that ran: sent with 200 even when some apps failed.\n\nEvery app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the\nconfig is invalid, or apps can't start yet) answers with a problem instead."
       },
       "ResourceStatus": {
         "type": "string",

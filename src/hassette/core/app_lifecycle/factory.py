@@ -128,7 +128,7 @@ class AppFactory:
             return exc
 
     def load_class(self, app_key: str, manifest: "AppManifest") -> "type[App[AppConfig]] | None":
-        """Return the app's class from the current code generation, or None if it can't be loaded."""
+        """Return the app's class from the code currently loaded, or None if it can't be loaded."""
         # The loader would re-raise this cached failure; checking here keeps it from being logged at ERROR again.
         if cached_load_error(manifest.full_path, manifest.class_name) is not None:
             self.logger.debug("Not creating '%s': its class already failed to load from this code", app_key)

@@ -33,8 +33,8 @@ from hassette_wire import (
     ListenerKind,
     ListenerSummary,
     ReadinessResponse,
-    ReloadAllCounts,
-    ReloadAllResponse,
+    ReloadCounts,
+    ReloadResponse,
     SystemStatusResponse,
 )
 from whenever import Date, Instant
@@ -115,10 +115,10 @@ def instance_outcome_from(outcome: CoreInstanceOutcome) -> InstanceOutcome:
     )
 
 
-def reload_all_response_from(reloads: Sequence[AppReload]) -> ReloadAllResponse:
-    """Map a reload-all's per-app results to its wire response."""
+def reload_response_from(reloads: Sequence[AppReload]) -> ReloadResponse:
+    """Map the per-app results of a reload of all or changed apps to its wire response."""
     counts = Counter(reload.result for reload in reloads)
-    return ReloadAllResponse(
+    return ReloadResponse(
         apps=[
             AppReloadResult(
                 app_key=reload.app_key,
@@ -128,7 +128,7 @@ def reload_all_response_from(reloads: Sequence[AppReload]) -> ReloadAllResponse:
             )
             for reload in reloads
         ],
-        counts=ReloadAllCounts(
+        counts=ReloadCounts(
             succeeded=counts[OutcomeResult.SUCCEEDED],
             failed=counts[OutcomeResult.FAILED],
             refused=counts[OutcomeResult.REFUSED],

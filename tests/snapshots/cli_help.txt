@@ -46,8 +46,8 @@ List and inspect apps.
 │ instances  List an app's instances with status and restart flag (GET /api/apps/{key}).           │
 │ list       List all apps with their invocations over the last hour (GET                          │
 │            /api/telemetry/app-grid).                                                             │
-│ reload     Reload an app or app instance (POST /api/apps/{key}/reload), or every app with --all  │
-│            (POST /api/apps/reload).                                                              │
+│ reload     Reload an app or app instance (POST /api/apps/{key}/reload), or several apps (POST    │
+│            /api/apps/reload).                                                                    │
 │ source     Show app source code (GET /api/apps/{key}/source).                                    │
 │ start      Start an app or app instance (POST /api/apps/{key}/start).                            │
 │ stop       Stop an app or app instance (POST /api/apps/{key}/stop).                              │
@@ -217,17 +217,20 @@ is the one apps-with-activity view, the same the Apps page shows.
 $ hassette app reload --help
 Usage: hassette app reload [OPTIONS] [ARGS]
 
-Reload an app or app instance (POST /api/apps/{key}/reload), or every app with --all (POST
+Reload an app or app instance (POST /api/apps/{key}/reload), or several apps (POST
 /api/apps/reload).
 
-Naming an app restarts it on the code already loaded. --all reads the config and all app code from
-disk again, then restarts every running or failed app. It exits 1 when any app failed, or was
-refused because it needs a hassette restart.
+Naming an app restarts it on the code already loaded. --changed loads edited code and config from
+disk, and restarts only the apps an edit affects, without asking first. --all reads the config and
+all app code again, then restarts every running or failed app. Both exit 1 when any app failed, or
+was refused because it needs a hassette restart.
 
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
 │ KEY --key                                                                                        │
 │ INSTANCE --instance  Targets a specific app instance by name.                                    │
 │ ALL --all            Load edited code and config, and restart every running or failed app.       │
+│                      [default: False]                                                            │
+│ CHANGED --changed    Load edited code and config, and restart only the apps an edit affects.     │
 │                      [default: False]                                                            │
 │ YES --yes            Skip the confirmation prompt. [default: False]                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

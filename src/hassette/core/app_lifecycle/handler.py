@@ -219,6 +219,10 @@ class AppHandler(Service):
         """Reload every app on newly imported code — delegates to lifecycle service."""
         return await self.lifecycle.reload_all()
 
+    async def reload_changed(self) -> "tuple[AppReload, ...]":
+        """Reload the apps that edited files or config affect — delegates to lifecycle service."""
+        return await self.lifecycle.reload_changed()
+
     async def reload_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
         """Reload a single instance by key and name — delegates to lifecycle service."""
         return await self.lifecycle.reload_instance(app_key, instance_name)

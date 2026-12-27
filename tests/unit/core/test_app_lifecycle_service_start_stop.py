@@ -13,12 +13,12 @@ import pytest
 import structlog
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_lifecycle.change_reconciler import PassWork
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
     CLEARED_FAILURE_REASON,
     NOT_IN_CONFIG_REASON,
 )
+from hassette.core.app_lifecycle.pass_queue import PassWork
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError

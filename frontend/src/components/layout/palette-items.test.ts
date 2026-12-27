@@ -127,18 +127,21 @@ describe("buildAppItems", () => {
 });
 
 describe("buildActionItems", () => {
-  it("reloads every app through the reload-all endpoint", () => {
-    const reloadAll = vi.spyOn(endpoints, "reloadAllApps").mockResolvedValue({
+  it.each([
+    ["action-reload-all", "reloadAllApps"],
+    ["action-reload-changed", "reloadChangedApps"],
+  ] as const)("%s calls %s", (id, endpoint) => {
+    const reload = vi.spyOn(endpoints, endpoint).mockResolvedValue({
       apps: [],
       counts: { succeeded: 0, failed: 0, refused: 0 },
     });
     const onClose = vi.fn();
 
     buildActionItems([], NO_LIVE_STATUSES, onClose)
-      .find((i) => i.id === "action-reload-all")
+      .find((i) => i.id === id)
       ?.action();
 
-    expect(reloadAll).toHaveBeenCalledOnce();
+    expect(reload).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
   });
 

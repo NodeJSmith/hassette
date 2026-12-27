@@ -6,10 +6,11 @@ import typing
 from hassette_wire import LogLevel
 
 from hassette.config.models import FOUNDATION_SHUTDOWN_BUDGET_SECONDS
-from hassette.core.app_lifecycle.change_reconciler import AppChangeReconcilerMixin, PassQueue
+from hassette.core.app_lifecycle.change_reconciler import AppChangeReconcilerMixin
 from hassette.core.app_lifecycle.config_state import AppConfigStateMixin
 from hassette.core.app_lifecycle.factory import AppFactory
 from hassette.core.app_lifecycle.instances import AppInstanceLifecycleMixin
+from hassette.core.app_lifecycle.pass_queue import PassQueue
 from hassette.core.app_lifecycle.registration_reconciler import AppRegistrationReconcilerMixin
 from hassette.core.app_lifecycle.start_stop import AppStartStopMixin
 from hassette.resources.base import Resource

@@ -207,10 +207,16 @@ Many changed files are cut to the first few and a count.
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+- The request queue moved from `change_reconciler.py` to a new `pass_queue.py`: adding Reload changed pushed the file toward the line limit, and the queue was the self-contained part.
+- A file's number is the number of the last swap it was part of, not a count of its swaps: an app file that is a link and is pointed at a new target each deploy would otherwise repeat a version and not restart.
+- A file's record includes every path that leads to it, through links to files and directories, so an import by a link's name counts and pointing a link elsewhere is a change.
+- An `__init__.py` added to a namespace package makes the swap evict the namespace too: the graph already ties the package's files to it, and it would never run otherwise, even after Reload all.
+- `ReloadAllResponse` and `ReloadAllCounts` became `ReloadResponse` and `ReloadCounts`: both reload actions return them, and they haven't been released.
+- With both Reload changed and Reload all waiting, the log says "reload all"; Reload changed alone logs "reload changed" beside the changed files.
 
 ## Addendum

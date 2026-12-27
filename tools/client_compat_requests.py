@@ -283,6 +283,7 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
             {**multi_app, "instance_name": make_instance_name("MultiApp", 1)},
         ),
         FixtureRequest("app-reload-all", "POST", "/api/apps/reload"),
+        FixtureRequest("app-reload-changed", "POST", "/api/apps/reload", body={"changed_only": True}),
         FixtureRequest("app-debug", "PUT", "/api/apps/{app_key}/debug", my_app, body={"enabled": True}),
         FixtureRequest(
             "app-instance-debug",

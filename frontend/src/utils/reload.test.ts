@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
-import type { ReloadAllResponse } from "@/api/endpoints";
+import type { ReloadResponse } from "@/api/endpoints";
 
-import { reloadAllSummary, reloadAllWithToast } from "./reload-all";
+import { reloadAllWithToast, reloadChangedWithToast, reloadSummary } from "./reload";
 
-vi.mock(import("@/api/endpoints"), async (importOriginal) => ({ ...(await importOriginal()), reloadAllApps: vi.fn() }));
+vi.mock(import("@/api/endpoints"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  reloadAllApps: vi.fn(),
+  reloadChangedApps: vi.fn(),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const { reloadAllApps } = vi.mocked(await import("@/api/endpoints"));
+const { reloadAllApps, reloadChangedApps } = vi.mocked(await import("@/api/endpoints"));
 const { toast } = await import("sonner");
 
-type AppResult = ReloadAllResponse["apps"][number];
+type AppResult = ReloadResponse["apps"][number];
 
 const LIGHTS: AppResult = { app_key: "lights", action: "reload", result: "succeeded", outcomes: [] };
 const DOOR: AppResult = {
@@ -26,7 +30,7 @@ const DOOR: AppResult = {
 const OLD: AppResult = { app_key: "old", action: "stop", result: "succeeded", outcomes: [] };
 const NEW: AppResult = { app_key: "new", action: "start", result: "succeeded", outcomes: [] };
 
-function response(...apps: AppResult[]): ReloadAllResponse {
+function response(...apps: AppResult[]): ReloadResponse {
   const count = (result: string) => apps.filter((app) => app.result === result).length;
   return { apps, counts: { succeeded: count("succeeded"), failed: count("failed"), refused: count("refused") } };
 }
@@ -35,15 +39,15 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("reloadAllSummary", () => {
+describe("reloadSummary", () => {
   it("counts apps by what happened to them", () => {
-    expect(reloadAllSummary(response(DOOR, LIGHTS, NEW, OLD))).toBe(
+    expect(reloadSummary(response(DOOR, LIGHTS, NEW, OLD), "Nothing")).toBe(
       "1 app failed, 1 app reloaded, 1 app started, 1 app stopped",
     );
   });
 
   it("says when there was nothing to reload", () => {
-    expect(reloadAllSummary(response())).toBe("No apps to reload");
+    expect(reloadSummary(response(), "Nothing")).toBe("Nothing");
   });
 });
 
@@ -84,4 +88,19 @@ describe("reloadAllWithToast", () => {
       expect(toast.error).toHaveBeenCalledWith(`Reload all may still be running: ${error.message}`);
     },
   );
+});
+
+describe("reloadChangedWithToast", () => {
+  it("says when no app was affected", async () => {
+    reloadChangedApps.mockResolvedValue(response());
+    await reloadChangedWithToast();
+    expect(reloadAllApps).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith("No app is affected by a change");
+  });
+
+  it("names itself when the connection drops", async () => {
+    reloadChangedApps.mockRejectedValue(new TypeError("Failed to fetch"));
+    await reloadChangedWithToast();
+    expect(toast.error).toHaveBeenCalledWith("Reload changed may still be running: Failed to fetch");
+  });
 });

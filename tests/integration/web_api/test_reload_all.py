@@ -1,4 +1,4 @@
-"""POST /api/apps/reload: the status, body and error codes of a reload of every app."""
+"""POST /api/apps/reload: the status, body and error codes of a reload of all or changed apps."""
 
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
@@ -67,3 +67,22 @@ async def test_a_reload_that_did_not_run_is_a_problem(
 
     assert response.status_code == status
     assert response.json()["code"] == code
+
+
+@pytest.mark.parametrize(
+    ("body", "called", "not_called"),
+    [
+        (None, "reload_all", "reload_changed"),
+        ({}, "reload_all", "reload_changed"),
+        ({"changed_only": False}, "reload_all", "reload_changed"),
+        ({"changed_only": True}, "reload_changed", "reload_all"),
+    ],
+)
+async def test_the_body_picks_all_or_changed_apps(
+    client: "AsyncClient", mock_hassette: MagicMock, body: dict[str, bool] | None, called: str, not_called: str
+) -> None:
+    response = await client.post(RELOAD_ALL_PATH, json=body)
+
+    assert response.status_code == 200
+    getattr(mock_hassette.app_handler, called).assert_awaited_once_with()
+    getattr(mock_hassette.app_handler, not_called).assert_not_awaited()
