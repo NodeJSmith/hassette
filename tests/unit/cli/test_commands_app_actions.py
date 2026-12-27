@@ -249,6 +249,18 @@ class TestCmdAppStart:
         with patch("builtins.input", side_effect=AssertionError("start must not prompt")):
             runner.stdout(client, cmd_app_start, "my_app")
 
+    def test_human_output_shows_a_note_on_a_success_once(self, cli_client_factory: CLIClientFactory) -> None:
+        """Every instance of an app carries the same note, so the line doesn't repeat it."""
+        outcomes = [
+            InstanceOutcome(instance_name=name, result="succeeded", reason="a note") for name in ("kitchen", "den")
+        ]
+        response = ActionResponse(app_key="my_app", action="start", instance_name=None, outcomes=outcomes)
+        client = cli_client_factory.build_with_routes(
+            [("POST", "/api/apps/my_app/start", 200, response.model_dump(mode="json"))]
+        )
+
+        assert "App 'my_app' started (a note)" in runner.stdout(client, cmd_app_start, "my_app")
+
     def test_json_output_lists_each_instance_outcome(self, cli_client_factory: CLIClientFactory) -> None:
         outcome = InstanceOutcome(instance_name="kitchen", result="succeeded", reason="already running")
         response = ActionResponse(app_key="my_app", action="start", instance_name=None, outcomes=[outcome])

@@ -229,12 +229,13 @@ class TestConfigChanges(AppPassTestBase):
         assert self.running(manifest, first) is before[0]
         assert self.running(manifest, second) is not before[1]
 
-    async def test_the_order_of_a_list_setting_is_a_change(self) -> None:
+    @pytest.mark.parametrize("lights", [["b", "a"], ["a", "b", "b"]], ids=["order", "repeat"])
+    async def test_the_order_and_repeats_of_a_list_setting_are_changes(self, lights: list[str]) -> None:
         self.write_helper("VALUE = 1\n")
         (manifest,) = await self.deploy("plist", app_config={"lights": ["a", "b"]})
         before = self.running(manifest)
 
-        self.write_toml(create_app_manifest("plist", self.app_dir, app_config={"lights": ["b", "a"]}))
+        self.write_toml(create_app_manifest("plist", self.app_dir, app_config={"lights": lights}))
         await self.refresh()
 
         assert self.running(manifest) is not before
@@ -307,6 +308,21 @@ class TestConfigChanges(AppPassTestBase):
 
         assert self.running(running) is not before
         assert self.status(idle) is None
+
+    async def test_a_removed_app_stops_and_an_added_one_starts(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        kept, removed = await self.deploy("pstay", "pgone")
+        before = self.running(kept)
+
+        added = create_app_manifest("pnew", self.app_dir)
+        self.write_source(added)
+        self.write_toml(kept, added)
+        await self.refresh()
+
+        assert self.running(kept) is before
+        assert self.status(removed) is None
+        assert removed.app_key not in self.handler.registry.manifests
+        assert self.status(added) is ResourceStatus.RUNNING
 
     async def test_adding_an_instance_starts_only_it(self) -> None:
         self.write_helper("VALUE = 1\n")

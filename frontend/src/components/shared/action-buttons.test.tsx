@@ -143,6 +143,27 @@ describe("ActionButtons", () => {
     expect(toast.success).toHaveBeenCalledWith("App 'my_app' reloaded");
   });
 
+  it("shows a note that several instances' successes carry once", async () => {
+    const user = userEvent.setup();
+    const outcome = { result: "succeeded", needs_restart: false, reason: "newer code on disk" } as const;
+    reloadApp.mockResolvedValue({
+      app_key: "my_app",
+      action: "reload",
+      instance_name: null,
+      outcomes: [
+        { ...outcome, instance_name: "kitchen" },
+        { ...outcome, instance_name: "den" },
+      ],
+    });
+
+    const { getByTestId } = render(<ActionButtons appKey="my_app" status="running" />);
+    await user.click(getByTestId("btn-reload-my_app"));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("App 'my_app' reloaded", { description: "newer code on disk" });
+    });
+  });
+
   // -- Error handling --
 
   it("toasts error and re-enables button when action fails", async () => {

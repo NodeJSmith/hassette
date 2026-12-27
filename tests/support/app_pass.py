@@ -43,9 +43,14 @@ class AppPassTestBase:
     toml_file: Path
     helper: str
 
+    @pytest.fixture
+    def pass_harness(self, hassette_with_app_handler_custom_config: HassetteHarness) -> HassetteHarness:
+        """The harness the tests run on. A test class that needs another one overrides this."""
+        return hassette_with_app_handler_custom_config
+
     @pytest.fixture(autouse=True)
-    async def setup(self, hassette_with_app_handler_custom_config: HassetteHarness) -> AsyncIterator[None]:
-        self.harness = hassette_with_app_handler_custom_config
+    async def setup(self, pass_harness: HassetteHarness) -> AsyncIterator[None]:
+        self.harness = pass_harness
         self.handler = self.harness.app_handler
         self.app_dir = self.harness.config.apps.directory
         self.toml_file = next(iter(self.harness.config.toml_files))
