@@ -9,7 +9,6 @@ import pytest
 from hassette import App, AppConfig
 from hassette.core.app_lifecycle.factory import AppFactory
 from hassette.core.app_lifecycle.registry import AppRegistry
-from hassette.schemas.app_config_shape import normalize_app_config
 
 
 def make_app_class(config_cls: type[AppConfig] = AppConfig, **kwargs) -> Mock:
@@ -22,11 +21,6 @@ def make_app_class(config_cls: type[AppConfig] = AppConfig, **kwargs) -> Mock:
         return Mock(instance_name=app_config.instance_name)
 
     return Mock(app_config_cls=config_cls, side_effect=build, **kwargs)
-
-
-def configured(manifest: Mock) -> list[str]:
-    """Every instance name ``manifest`` configures."""
-    return [config["instance_name"] for config in normalize_app_config(manifest.app_config)]
 
 
 def created_names(results: Mapping[str, object]) -> list[str]:

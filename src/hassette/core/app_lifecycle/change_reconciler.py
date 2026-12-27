@@ -56,15 +56,16 @@ class ActionRequest:
         """Whether the request targets the instance ``name``."""
         return self.instance_name is None or self.instance_name == name
 
-    def reject(self, exc: Exception) -> None:
-        """Give the caller ``exc`` instead of outcomes."""
-        fail_future(self.result, exc)
-
 
 def fail_future(future: "asyncio.Future[typing.Any]", exc: Exception) -> None:
     """Set ``exc`` on ``future`` and mark it retrieved, so asyncio doesn't warn when the caller is gone."""
     future.set_exception(exc)
     future.exception()
+
+
+def eligible_apps(registry: "AppRegistry") -> set[str]:
+    """The apps the config enables and the ``--app`` filter lets through."""
+    return {app_key for app_key in registry.enabled_manifests if not registry.is_blocked(app_key)}
 
 
 @dataclass
@@ -359,8 +360,8 @@ class AppChangeReconcilerMixin:
         the old config. The save that fixes the file refreshes again.
         """
         registry = self.registry
-        before = {app_key: manifest.model_copy(deep=True) for app_key, manifest in registry.manifests.items()}
-        eligible = {app_key for app_key in registry.enabled_manifests if not registry.is_blocked(app_key)}
+        before = dict(registry.manifests)
+        eligible = eligible_apps(registry)
         try:  # reload() swaps in only a valid config: on failure, config and registry stay as they are
             self.hassette.config.reload()
         except Exception as exc:  # an invalid config on disk (ConfigError) needs no traceback; a bug does
@@ -372,10 +373,9 @@ class AppChangeReconcilerMixin:
         # Restores the --app filter before the persist await, so status reads never see it cleared.
         await self._apply_manifests()
         registry.intents.drop_stale(registry.manifests)
-        still_eligible = {app_key for app_key in registry.enabled_manifests if not registry.is_blocked(app_key)}
         removed = before.keys() - registry.manifests.keys()
         return ConfigRefresh(
-            differs=before != registry.manifests, departed=frozenset((eligible - still_eligible) | removed)
+            differs=before != registry.manifests, departed=frozenset((eligible - eligible_apps(registry)) | removed)
         )
 
     async def _apply_manifests(self) -> None:
@@ -574,11 +574,15 @@ class AppChangeReconcilerMixin:
             return
 
         if self.registry.get_manifest(app_key) is None:
-            request.reject(AppRemovedError(f"App {app_key!r} is not configured", outcomes=outcomes.snapshot(names)))
+            fail_future(
+                request.result,
+                AppRemovedError(f"App {app_key!r} is not configured", outcomes=outcomes.snapshot(names)),
+            )
             return
         if self.registry.is_blocked(app_key):
-            request.reject(
-                AppBlockedError(f"App {app_key!r} is blocked by the --app filter", outcomes=outcomes.snapshot(names))
+            fail_future(
+                request.result,
+                AppBlockedError(f"App {app_key!r} is blocked by the --app filter", outcomes=outcomes.snapshot(names)),
             )
             return
 

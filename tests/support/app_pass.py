@@ -34,6 +34,11 @@ class {class_name}(App):
 """
 
 
+def new_helper_name() -> str:
+    """A helper module name no other test uses, so a module left in ``sys.modules`` can't stand in for it."""
+    return f"helper_{os.urandom(4).hex()}"
+
+
 class AppPassTestBase:
     """A running harness with no apps, a helper module name no other test uses, and ways to deploy and refresh."""
 
@@ -54,7 +59,7 @@ class AppPassTestBase:
         self.handler = self.harness.app_handler
         self.app_dir = self.harness.config.apps.directory
         self.toml_file = next(iter(self.harness.config.toml_files))
-        self.helper = f"helper_{os.urandom(4).hex()}"
+        self.helper = new_helper_name()
         probe.reset()
         with preserve_config(self.harness.config):
             yield

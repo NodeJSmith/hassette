@@ -147,7 +147,7 @@ def test_missing_class_name_raises_attribute_error_and_caches_the_failure(sandbo
     assert cached_class(module_path, "NoSuchApp") is None
 
 
-def test_plain_load_runs_a_module_once_for_every_class_in_it(sandbox: AppSandbox) -> None:
+def test_a_load_runs_a_module_once_for_every_class_in_it(sandbox: AppSandbox) -> None:
     module_path = sandbox.write("two.py", TWO_APPS_SOURCE, value=1)
 
     first = sandbox.load(module_path, "FirstApp")

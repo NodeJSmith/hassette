@@ -22,7 +22,7 @@ NOT_STARTED = ResourceStatus.NOT_STARTED
 MANIFEST_UPSERT_TIMEOUT_SECONDS = 5.0
 
 ALREADY_RUNNING_REASON = "already running"
-"""A start's or reload's success reason for an instance that was already live."""
+"""A start's success reason for an instance that was already live."""
 
 ALREADY_STOPPED_REASON = "already stopped"
 """A stop's success reason for a target with nothing tracked to stop."""

@@ -115,8 +115,8 @@ async def test_starting_an_app_prunes_a_captured_name_outside_its_config(handler
 
 
 async def test_removing_an_instance_block_ends_its_capture(handler: AppHandler) -> None:
-    """D8: a config change that drops one instance's block restarts only the changed names, and that path must still
-    drop the removed name's pair, or a later instance under that name would start captured with no warning.
+    """D8: a config change that drops one instance's block stops that instance alone, and the pass must still drop
+    its pair, or a later instance under that name would start captured with no warning.
     """
     original = multi_manifest([{"instance_name": "alpha"}, {"instance_name": "beta"}])
     handler.lifecycle.set_apps_configs({MULTI_KEY: original})

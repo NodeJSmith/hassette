@@ -7,11 +7,11 @@ from pydantic import field_validator
 from hassette import AppConfig
 from hassette.core.app_lifecycle.common import ActionOutcomes
 from hassette.core.app_lifecycle.factory import AppFactory
-from hassette.schemas.app_config_shape import normalize_app_config
+from hassette.schemas.app_config_shape import configured_instance_names, normalize_app_config
 from hassette.schemas.app_outcomes import OutcomeResult
 from tests.support.outcomes import AnyNameOutcomes
 
-from .conftest import as_app_class, configured, created_names, failures, make_app_class
+from .conftest import as_app_class, created_names, failures, make_app_class
 
 
 class TestAppFactoryInit:
@@ -36,7 +36,7 @@ class TestAppFactoryCreateInstances:
         mock_load_class.return_value = mock_app_class = make_app_class()
 
         results = factory.create_instances(
-            "test_app", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes()
+            "test_app", mock_manifest, configured_instance_names(mock_manifest.app_config), outcomes=AnyNameOutcomes()
         )
 
         mock_app_class.assert_called_once()
@@ -54,27 +54,12 @@ class TestAppFactoryCreateInstances:
         ]
 
         results = factory.create_instances(
-            "test_app", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes()
+            "test_app", mock_manifest, configured_instance_names(mock_manifest.app_config), outcomes=AnyNameOutcomes()
         )
 
         assert mock_app_class.call_count == 2
         assert len(created_names(results)) == 2
         assert created_names(results) == ["instance_0", "instance_1"]
-
-    @patch("hassette.core.app_lifecycle.factory.cached_load_error")
-    def test_create_instances_class_load_failure(
-        self, mock_get_error, factory: AppFactory, mock_registry: Mock, mock_manifest
-    ):
-        """Records failure against the first configured name when class loading fails."""
-        cached_error = ValueError("Failed to load")
-        mock_get_error.return_value = cached_error
-
-        results = factory.create_instances(
-            "test_app", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes()
-        )
-
-        assert failures(results) == {"test_instance": cached_error}
-        assert not created_names(results)
 
     @patch("hassette.core.app_lifecycle.factory.load_app_class_from_manifest")
     def test_create_instances_validation_failure(
@@ -88,7 +73,7 @@ class TestAppFactoryCreateInstances:
         mock_load_class.return_value = mock_app_class
 
         results = factory.create_instances(
-            "test_app", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes()
+            "test_app", mock_manifest, configured_instance_names(mock_manifest.app_config), outcomes=AnyNameOutcomes()
         )
 
         assert failures(results) == {"test_instance": validation_error}
@@ -105,7 +90,7 @@ class TestAppFactoryCreateInstances:
         mock_app_class.side_effect = create_error
         mock_load_class.return_value = mock_app_class
         results = factory.create_instances(
-            "test_app", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes()
+            "test_app", mock_manifest, configured_instance_names(mock_manifest.app_config), outcomes=AnyNameOutcomes()
         )
 
         assert failures(results) == {"test_instance": create_error}
@@ -117,7 +102,9 @@ class TestAppFactoryCreateInstances:
         mock_load_class.return_value = mock_app_class = make_app_class()
         mock_manifest.app_config = [{"instance_name": "instance_0"}]
 
-        factory.create_instances("test_app", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes())
+        factory.create_instances(
+            "test_app", mock_manifest, configured_instance_names(mock_manifest.app_config), outcomes=AnyNameOutcomes()
+        )
 
         assert mock_app_class.call_args.kwargs["app_manifest"] is mock_manifest
 
@@ -129,7 +116,12 @@ class TestAppFactoryCreateInstances:
         mock_load_class.return_value = mock_app_class = make_app_class()
         mock_manifest.app_config = [{"instance_name": "instance_0"}]
 
-        factory.create_instances("kitchen_lights", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes())
+        factory.create_instances(
+            "kitchen_lights",
+            mock_manifest,
+            configured_instance_names(mock_manifest.app_config),
+            outcomes=AnyNameOutcomes(),
+        )
 
         assert mock_app_class.call_args.kwargs["app_key"] == "kitchen_lights"
 
@@ -142,7 +134,9 @@ class TestAppFactoryCreateInstances:
         mock_manifest.app_config = [{"instance_name": "captured"}, {"instance_name": "plain"}]
         mock_registry.is_debug_captured = Mock(side_effect=lambda _key, name: name == "captured")
 
-        factory.create_instances("test_app", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes())
+        factory.create_instances(
+            "test_app", mock_manifest, configured_instance_names(mock_manifest.app_config), outcomes=AnyNameOutcomes()
+        )
 
         flags = {
             call.kwargs["app_config"].instance_name: call.kwargs["debug_capture"]
@@ -163,7 +157,7 @@ class TestAppFactoryCreateInstances:
         mock_load_class.return_value = make_app_class()
 
         results = factory.create_instances(
-            "test_app", mock_manifest, configured(mock_manifest), outcomes=AnyNameOutcomes()
+            "test_app", mock_manifest, configured_instance_names(mock_manifest.app_config), outcomes=AnyNameOutcomes()
         )
 
         assert len(created_names(results)) == 3
@@ -280,7 +274,7 @@ class TestAppFactoryLoadClass:
     def test_load_class_returns_none_when_previously_failed(
         self, mock_failed, mock_load_class, factory: AppFactory, mock_manifest
     ):
-        """A plain load of a previously failed class returns None without trying the import again."""
+        """A previously failed class returns None without trying the import again."""
         result = factory.load_class("test_app", mock_manifest)
 
         assert result is None

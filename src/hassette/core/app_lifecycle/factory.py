@@ -87,7 +87,7 @@ class AppFactory:
             manifest: The app manifest with config
             instance_name: The name to create; ``manifest`` must configure it
             app_class: The already-loaded app class to instantiate
-            outcomes: The request's outcomes
+            outcomes: The app's outcomes
 
         Returns:
             The new instance, or the exception that stopped it.

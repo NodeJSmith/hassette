@@ -108,10 +108,6 @@ class AppHandler(Service):
         """Run app passes until shutdown cancels this. A failed bootstrap pass raises, which ends the process."""
         await self.lifecycle.run_passes()
 
-    async def bootstrap_apps(self) -> None:
-        """Repeat bootstrap on the registry's current manifests, for test resets — delegates to lifecycle service."""
-        await self.lifecycle.bootstrap_apps()
-
     def has_bootstrapped(self) -> bool:
         """Return whether the bootstrap pass has completed."""
         return self.lifecycle.has_bootstrapped()

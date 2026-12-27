@@ -175,8 +175,7 @@ class TestNeedsRestartGate:
     ) -> None:
         """A whole-app reload refuses a flagged instance in its outcomes and recreates its siblings.
 
-        The refusal reaches the caller
-        through the outcome, so nothing logs it.
+        The refusal reaches the caller through the outcome, so nothing logs it.
         """
         app_key = MULTI_INSTANCE_APP_KEY
         lifecycle.set_apps_configs({app_key: multi_instance_manifest()})
@@ -389,7 +388,7 @@ class TestRefusalsWithNoResponseChannel:
             [{"value": "a2", "instance_name": "alpha"}, {"value": "b", "instance_name": "beta"}],
             [{"value": "a2", "instance_name": "alpha"}, {"value": "b2", "instance_name": "beta"}],
         ],
-        ids=["changed-instance-restart", "whole-app-restart"],
+        ids=["only-the-refused-changes", "sibling-changes-too"],
     )
     async def test_config_change(
         self, flagged: AppLifecycleService, caplog: pytest.LogCaptureFixture, new_config: list[dict]

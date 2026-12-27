@@ -80,7 +80,7 @@ async def reset_app_handler(app_handler: "AppHandler", original_manifests: dict[
 
     app_handler.registry.clear_all()
     app_handler.registry.set_manifests({k: v.model_copy(deep=True) for k, v in original_manifests.items()})
-    await app_handler.bootstrap_apps()
+    await app_handler.lifecycle.bootstrap_apps()
 
 
 def reset_error_handlers(bus: "Bus", scheduler: "Scheduler") -> None:

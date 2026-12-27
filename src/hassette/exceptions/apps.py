@@ -26,9 +26,8 @@ class AppBootstrapNotReleasedError(HassetteError):
 class AppBlockedError(HassetteError):
     """Raised when a manual start/reload is requested for an app the exclusive-app filter has blocked.
 
-    The filter is set by ``--app``. Without this, the caller would get a success for a request the
-    registry silently no-ops — see AppLifecycleService's blocked-app guards. ``outcomes`` holds what a
-    reload's stop half did before the start was refused; empty when nothing ran.
+    The filter is set by ``--app``, and beats every start or reload made by hand. ``outcomes`` holds what was
+    stopped before the request was rejected; empty when nothing ran.
     """
 
     def __init__(self, msg: str, *, outcomes: "tuple[InstanceOutcome, ...]" = ()) -> None:

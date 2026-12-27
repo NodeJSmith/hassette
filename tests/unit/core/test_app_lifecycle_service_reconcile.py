@@ -184,12 +184,7 @@ class TestReconcileAppRegistrations:
 async def reconcile_one_instance(
     lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, instance: AsyncMock
 ) -> Any:
-    """Reconcile registrations for a single app instance and return the recorded executor call.
-
-    Every test below asserts on one positional or keyword argument of the resulting
-    `command_executor.reconcile_registrations` call, so returning `call_args` directly keeps each
-    test to its own arrangement plus its own assertion.
-    """
+    """Reconcile one app instance and return the executor's ``reconcile_registrations`` call."""
     await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": instance})
     return mock_hassette.command_executor.reconcile_registrations.call_args
 
@@ -280,7 +275,6 @@ class TestPersistManifests:
         manifest_a = MagicMock()
         manifest_b = MagicMock()
         mock_registry.manifests = {"app_a": manifest_a, "app_b": manifest_b}
-        mock_hassette.command_executor.upsert_app_manifest = AsyncMock()
 
         await lifecycle_service.persist_manifests()
 

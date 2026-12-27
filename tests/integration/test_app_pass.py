@@ -16,7 +16,7 @@ from hassette.exceptions import AppBlockedError, AppRemovedError
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.types import Topic
 from tests.support import app_pass_probe as probe
-from tests.support.app_pass import PLAIN_APP, AppPassTestBase, edited
+from tests.support.app_pass import PLAIN_APP, AppPassTestBase, edited, new_helper_name
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_app_manifest, write_app
 
 STATEFUL_APP = """
@@ -118,7 +118,7 @@ class TestCodeChanges(AppPassTestBase):
         assert self.running(manifest) is before
 
     async def test_a_broken_helper_fails_only_the_apps_that_import_it(self) -> None:
-        sound_helper = f"helper_{os.urandom(4).hex()}"
+        sound_helper = new_helper_name()
         self.write_helper("VALUE = 1\n")
         write_app(self.app_dir, f"{sound_helper}.py", "VALUE = 1\n")
         broken, sound = await self.deploy("pbroken", "psound", helpers={"psound": sound_helper})
@@ -141,7 +141,7 @@ class TestCodeChanges(AppPassTestBase):
 
     async def test_a_fix_seen_while_reloading_another_app_still_recovers_the_failed_one(self) -> None:
         """A reload looks at the disk too, and must not make the next refresh think the fix is old news."""
-        sound_helper = f"helper_{os.urandom(4).hex()}"
+        sound_helper = new_helper_name()
         write_app(self.app_dir, f"{sound_helper}.py", "VALUE = 1\n")
         failed, sound = await self.deploy("pfix", "pfixsound", helpers={"pfixsound": sound_helper})
         assert self.status(failed) is ResourceStatus.FAILED
@@ -183,7 +183,7 @@ class TestCodeChanges(AppPassTestBase):
         self.write_helper("VALUE = 1\n")
         (kept,) = await self.deploy("pkept")
         other_dir = self.app_dir.parent / f"other_apps_{os.urandom(4).hex()}"
-        other_helper = f"helper_{os.urandom(4).hex()}"
+        other_helper = new_helper_name()
         write_app(other_dir, f"{other_helper}.py", "VALUE = 1\n")
         away = create_app_manifest("paway", other_dir)
         self.write_source(away, helper=other_helper)

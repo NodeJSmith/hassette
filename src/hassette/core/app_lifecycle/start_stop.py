@@ -267,8 +267,8 @@ class AppStartStopMixin:
     ) -> set[str]:
         """Write each factory result's status and inputs: NOT_STARTED registers a new ``App``, FAILED an exception.
 
-        A name flagged needs-restart since the factory checked is refused, and its ``App`` is never registered
-        or initialized: the registry would drop the write, leaving the ``App`` to run unregistered. Process
+        A name flagged needs-restart since ``_start_names`` checked is refused, and its ``App`` is never
+        registered or initialized: the registry would drop the write, leaving the ``App`` to run unregistered. Process
         exit flags names without waiting for the pass, and each write here awaits its event send, so a later name
         can be flagged while an earlier one's event goes out. The check sits right before the write, with no
         ``await`` between it and ``registry.set_status``.

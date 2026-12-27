@@ -80,7 +80,7 @@ class AppInstanceLifecycleMixin:
             only_names: When provided, only instances with these names are initialized. Others are
                 skipped but still included in reconciliation. Unrelated to ``instance_name``, which
                 scopes the stored rows reconciliation may touch.
-            outcomes: The request's outcomes; must target every initialized name.
+            outcomes: The app's outcomes; must target every initialized name.
         """
         class_name = manifest.class_name
 
@@ -539,7 +539,7 @@ class AppInstanceLifecycleMixin:
         Args:
             instances: The apps to shut down.
             deadline: An outer deadline each instance's stop is shortened to (process exit's stop stage).
-            outcomes: The request's outcomes; each instance records its own before returning, so one
+            outcomes: The app's outcomes; each instance records its own before returning, so one
                 that raises can't erase a sibling's.
 
         Returns:

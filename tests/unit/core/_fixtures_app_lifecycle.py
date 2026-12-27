@@ -67,9 +67,7 @@ def app_handler_mock_hassette() -> AsyncMock:
 
 @pytest.fixture
 def app_handler(app_handler_mock_hassette: MagicMock) -> AppHandler:
-    with (
-        patch("hassette.core.app_lifecycle.service.AppFactory"),
-    ):
+    with patch("hassette.core.app_lifecycle.service.AppFactory"):
         handler = AppHandler(app_handler_mock_hassette)
     return handler
 
@@ -249,9 +247,7 @@ def lifecycle_service(
     mock_hassette: MagicMock, mock_registry: MagicMock, mock_factory: MagicMock
 ) -> AppLifecycleService:
     """Create an AppLifecycleService with mocked dependencies."""
-    with (
-        patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory),
-    ):
+    with patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory):
         service = AppLifecycleService(mock_hassette, parent=None, registry=mock_registry)
     service.factory = mock_factory
     return service
@@ -260,9 +256,7 @@ def lifecycle_service(
 @pytest.fixture
 def real_registry_service(mock_hassette: MagicMock, mock_factory: MagicMock) -> AppLifecycleService:
     """An AppLifecycleService over a real ``AppRegistry`` (``service.registry``), for tests of registry state."""
-    with (
-        patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory),
-    ):
+    with patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory):
         service = AppLifecycleService(mock_hassette, parent=None, registry=AppRegistry())
     service.factory = mock_factory
     return service
