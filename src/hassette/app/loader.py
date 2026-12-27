@@ -168,13 +168,13 @@ def read_app_files(roots: Iterable[Path], known: SourceFiles) -> SourceFiles:
     """
     roots = tuple(roots)
     locations: defaultdict[Path, set[Path]] = defaultdict(set)
-    linked_dirs: list[tuple[Path, Path]] = []
+    linked_dirs: set[tuple[Path, Path]] = set()
     for root in roots:
         # os.walk skips a missing or unreadable directory instead of raising
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = [name for name in dirnames if name not in APP_SCAN_EXCLUDE_DIRS]
             directories = [Path(dirpath, name) for name in dirnames]
-            linked_dirs += [(link, Path(os.path.realpath(link))) for link in directories if link.is_symlink()]
+            linked_dirs |= {(link, Path(os.path.realpath(link))) for link in directories if link.is_symlink()}
             for filename in filenames:
                 if not filename.endswith(".py"):
                     continue
@@ -189,15 +189,34 @@ def read_app_files(roots: Iterable[Path], known: SourceFiles) -> SourceFiles:
 
     files: dict[Path, SourceFile] = {}
     for path, found_at in locations.items():
-        # os.walk doesn't enter a linked directory, but its files can be imported through it.
-        through_links = {link / path.relative_to(target) for link, target in linked_dirs if path.is_relative_to(target)}
         try:
             content = path.read_bytes()
         except OSError as exc:
             LOGGER.debug("Skipping %s while reading app files: %s", path, exc)
             continue
-        files[path] = read_source(content, path=path, locations=found_at | through_links, previous=known.get(path))
+        files[path] = read_source(
+            content, path=path, locations=with_linked_paths({path, *found_at}, linked_dirs), previous=known.get(path)
+        )
     return files
+
+
+def with_linked_paths(places: Iterable[Path], linked_dirs: Collection[tuple[Path, Path]]) -> set[Path]:
+    """``places``, and the other paths to them through ``linked_dirs``, pairs of a link and its resolved target.
+
+    ``os.walk`` doesn't enter a linked directory, but its files can be imported through it, and through one link below
+    another. No path enters the same directory through a link twice, so links that form a loop end.
+    """
+    found: set[Path] = set()
+    waiting: list[tuple[Path, frozenset[Path]]] = [(place, frozenset()) for place in places]
+    while waiting:
+        place, entered = waiting.pop()
+        found.add(place)
+        waiting += [
+            (link / place.relative_to(target), entered | {target})
+            for link, target in linked_dirs
+            if target not in entered and place.is_relative_to(target)
+        ]
+    return found
 
 
 def app_code_modules(

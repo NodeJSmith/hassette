@@ -454,6 +454,30 @@ class TestCodeGeneration:
         change = code.changes_since_refresh(code.read_disk()[0])
         assert change.affected == {helper.resolve(), importer.resolve()}
 
+    @pytest.mark.parametrize(
+        ("links", "module"),
+        [
+            pytest.param({"alias": "real", "real/sub": "target"}, "alias.sub.values", id="link-below-a-link"),
+            pytest.param({"alias": "real", "real/linked.py": "target/values.py"}, "alias.linked", id="file-link"),
+            pytest.param({"alias": "real", "real/sub": "target", "target/up": "."}, "alias.sub.values", id="cycle"),
+        ],
+    )
+    def test_an_import_through_one_link_below_another_is_tied_to_the_file(
+        self, sandbox: AppSandbox, links: dict[str, str], module: str
+    ) -> None:
+        for name in ("real", "target"):
+            (sandbox.app_dir / name).mkdir()
+        sandbox.write("target/values.py", "VALUE = 1\n")
+        for link, target in links.items():
+            (sandbox.app_dir / link).symlink_to(sandbox.app_dir / target)
+        importer = sandbox.write("main.py", f"from {module} import VALUE\n")
+        code = sandbox.track()
+
+        helper = sandbox.write("target/values.py", "VALUE = 2\n")
+
+        change = code.changes_since_refresh(code.read_disk()[0])
+        assert change.affected == {helper.resolve(), importer.resolve()}
+
     def test_an_import_through_a_deleted_link_fails(self, sandbox: AppSandbox) -> None:
         helper = sandbox.write("values.py", "VALUE = 1\n")
         link = sandbox.app_dir / "linked_values.py"

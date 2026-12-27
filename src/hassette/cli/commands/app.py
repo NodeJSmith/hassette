@@ -294,7 +294,8 @@ def cmd_app_reload(
     Naming an app restarts it on the code already loaded. ``--changed`` loads edited code and config from disk, and
     restarts only the apps an edit affects, without asking first. ``--all`` reads the config and all app code again,
     then restarts every running or failed app. Both exit 1 when an app they acted on failed, or was refused because it
-    needs a hassette restart. ``--changed`` doesn't retry or report an app that had already failed.
+    needs a hassette restart. ``--changed`` leaves an app that had already failed alone, unless an edit
+    affects it.
     """
     if all_apps and changed:
         make_client(ctx).error_usage("Pass --changed or --all, not both")
