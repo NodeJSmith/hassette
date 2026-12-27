@@ -227,6 +227,11 @@ class Transport:
         if isinstance(exc, aiohttp.InvalidURL):
             # Before ClientError, its base class. InvalidURL's own message is the URL, which can carry userinfo.
             return HassetteConnectionError(f"{endpoint} to {self.display_url} failed: the URL is invalid")
+        if isinstance(exc, aiohttp.NonHttpUrlClientError):
+            # Its message is the URL too, but it isn't an InvalidURL.
+            return HassetteConnectionError(
+                f"{endpoint} to {self.display_url} failed: the URL's scheme isn't http or https ({type(exc).__name__})"
+            )
         if isinstance(exc, aiohttp.ClientResponseError):
             # Its message includes the request URL, userinfo and all, so only the type and status are kept.
             return HassetteConnectionError(
@@ -399,6 +404,9 @@ def redact_userinfo(url: str) -> str:
         parts = urlsplit(url)
     except ValueError:
         return "<invalid URL>"
+    if not parts.netloc:
+        # A missing or mistyped scheme, such as "user:password@host", leaves any userinfo in the scheme and path.
+        return url.rpartition("@")[2]
     return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
 
 
