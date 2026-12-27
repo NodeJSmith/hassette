@@ -1,0 +1,2 @@
+[hassette.logging]
+web_api = "DEBUG"

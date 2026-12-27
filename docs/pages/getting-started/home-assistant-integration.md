@@ -164,7 +164,26 @@ The simplest fix is to point the URL straight at Hassette's LAN address, skippin
 --8<-- "pages/getting-started/snippets/hassette_trusted_proxies.toml"
 ```
 
-In `web_api.trusted_proxies`, list the address Home Assistant's requests arrive from. That may be a Docker gateway like `172.17.0.1` rather than Home Assistant's LAN IP. Add this to `hassette.toml`, restart Hassette, then submit the form with **API token** left blank. Hassette then admits requests from that address that send no `Authorization` header. A request that sends a token is still checked against `auth_token`. See [Web UI](../web-ui/index.md#enabling-and-accessing) for how `trusted_proxies` matches addresses.
+In `web_api.trusted_proxies`, list the address Home Assistant's requests arrive from. That may be a Docker gateway like `172.17.0.1` rather than Home Assistant's LAN IP. If both run in one Docker Compose project, list Home Assistant's service name, such as `homeassistant`, since container addresses can change.
+
+Otherwise, find the address in Hassette's log:
+
+1. Turn on request logging in `hassette.toml`, then restart Hassette. If the file already has a `[hassette.logging]` table, add the line there:
+
+    ```toml
+    --8<-- "pages/getting-started/snippets/hassette_web_api_debug.toml"
+    ```
+
+2. Submit the form from [step 3](#step-3-add-the-integration) with **API token** left blank. It fails with "hassette needs a token from Home Assistant's address", which is expected here.
+3. Look in Hassette's log (`docker compose logs hassette` in Docker) for the request that got a `401` at that moment:
+
+    ```text
+    INFO:     172.17.0.1:40024 - "GET /api/health HTTP/1.1" 401 Unauthorized
+    ```
+
+The address to list is the part before the port, `172.17.0.1` here. Remove the `web_api = "DEBUG"` line once you have it.
+
+Add `trusted_proxies` to `hassette.toml`, restart Hassette, then submit the form with **API token** left blank. Hassette then admits requests from that address that send no `Authorization` header. A request that sends a token is still checked against `auth_token`. See [Web UI](../web-ui/index.md#enabling-and-accessing) for how `trusted_proxies` matches addresses.
 
 !!! warning "Trusting an address trusts everything behind it"
     Every process that reaches Hassette from that address gets full access to its API. On Home Assistant OS, add-ons usually reach other machines from Home Assistant's address too. Use a token unless you control everything on that address.

@@ -14,9 +14,13 @@ To check the version installed in your project:
 uv pip show hassette
 ```
 
+In Docker, run `docker compose exec hassette hassette --version`. In the Home Assistant add-on, the add-on's **Info** tab shows the version, which matches Hassette's own.
+
 ## Upgrade
 
-How you upgrade depends on how you installed Hassette.
+Before you upgrade, read the sections below for the versions you're crossing. They start at [Reloads Restart Every App and Load Helper Edits](#reloads-restart-every-app-and-load-helper-edits), and each one names the versions it applies to. Read every section that covers your current version. Some changes stop Hassette at startup until you edit `hassette.toml`. [Reading the Changelog](#reading-the-changelog) covers the release notes.
+
+Then follow the steps for how you installed Hassette.
 
 **pip**
 
@@ -52,6 +56,15 @@ docker compose exec hassette hassette --version
 ```
 
 An old version here means the pull failed or the `image:` tag still points at it.
+
+**Home Assistant add-on**
+
+1. Take a [backup](../getting-started/addon/operating.md#backups) while the add-on is running.
+2. Go to **Settings → Apps** and open **Hassette**.
+3. On the **Info** tab, choose **Update**. If no update is offered, open the **App store**, choose **Check for updates** from the ⋮ menu, then look again.
+4. Start the add-on if it isn't running, then open the **Log** tab and wait for `Hassette is running.`
+
+The **Info** tab now shows the new version. If the log ends in a `HASSETTE CAN'T START` banner instead, fix the setting it names and restart the add-on. Leave **Auto update** off on the **Info** tab, so you can read the version sections before each upgrade.
 
 ## Reading the Changelog
 
