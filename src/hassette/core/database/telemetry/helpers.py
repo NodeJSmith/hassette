@@ -17,12 +17,6 @@ from hassette.types.types import APP_SOURCE_TIER, ERROR_AND_ABOVE_LEVEL_NAMES
 # (which runs a manual BEGIN DEFERRED transaction) catch the identical set.
 STORAGE_ERRORS = (sqlite3.Error, OSError, ValueError, TimeoutError)
 
-DEFAULT_LOG_RECORDS_LIMIT = 100
-"""Default row cap for get_log_records."""
-
-DEFAULT_EXECUTION_LOG_LIMIT = 500
-"""Default row cap for log records of a single execution (get_log_records_by_execution)."""
-
 # SQL literals for the ``executions`` columns the query mixins filter and label on. Each value
 # is pre-quoted (``SQL_KIND_JOB == "'job'"``) so it interpolates straight into f-string SQL.
 SQL_STATUS_SUCCESS = "'success'"

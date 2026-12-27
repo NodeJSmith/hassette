@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from hassette_wire import LogEntry, LogLevelRequest, LogLevelResponse, ProblemCode
 
+from hassette.schemas.query_constants import RECENT_LOGS_DEFAULT_LIMIT
 from hassette.web.dependencies import (
     VALID_LOG_LEVEL_NAMES,
     AuthorQuery,
@@ -19,9 +20,6 @@ from hassette.web.errors import WebApiError, problem_responses
 from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = logging.getLogger(__name__)
-
-RECENT_LOGS_DEFAULT_LIMIT = 100
-"""Default number of log records `/logs/recent` returns when the client omits `limit`."""
 
 RECENT_LOGS_LIMIT_CAP = 2000
 """Upper bound a client may request via `/logs/recent`'s `limit` query parameter."""

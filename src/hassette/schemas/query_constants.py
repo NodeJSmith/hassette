@@ -13,4 +13,16 @@ MAX_QUERY_LIMIT = 500
 DEFAULT_SPARKLINE_BUCKETS = 12
 """Default number of time buckets for per-app activity sparklines."""
 
-__all__ = ["DEFAULT_QUERY_LIMIT", "DEFAULT_SPARKLINE_BUCKETS", "MAX_QUERY_LIMIT"]
+RECENT_LOGS_DEFAULT_LIMIT = 100
+"""Default number of log records `/logs/recent` returns when the client omits `limit`."""
+
+EXECUTION_DETAIL_DEFAULT_LIMIT = 500
+"""Default number of log records, and separately of API writes, `/executions/{execution_id}` returns without `limit`."""
+
+__all__ = [
+    "DEFAULT_QUERY_LIMIT",
+    "DEFAULT_SPARKLINE_BUCKETS",
+    "EXECUTION_DETAIL_DEFAULT_LIMIT",
+    "MAX_QUERY_LIMIT",
+    "RECENT_LOGS_DEFAULT_LIMIT",
+]
