@@ -61,7 +61,7 @@ def make_listener_registration(
     human_description: str | None = None,
     source_location: str = TEST_SOURCE_LOCATION,
     registration_source: str | None = None,
-    name: str | None = "test_app.on_event",
+    name: str = "test_app.on_event",
     source_tier: SourceTier = "app",
     mode: ExecutionMode = DEFAULT_OVERLAP_MODE,
 ) -> ListenerRegistration:
