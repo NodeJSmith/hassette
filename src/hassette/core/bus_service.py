@@ -197,6 +197,7 @@ class BusService(Service):
 
         Raises:
             ListenerNameRequiredError: If the listener has no name.
+            ValueError: If an app-tier listener has no instance name.
         """
         name = listener.identity.name
         if not name:
