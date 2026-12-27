@@ -11,7 +11,7 @@ from hassette.schemas.app_outcomes import AppReload, InstanceOutcome, OutcomeRes
 if TYPE_CHECKING:
     from httpx2 import AsyncClient
 
-RELOAD_ALL_PATH = "/api/apps/reload"
+RELOAD_PATH = "/api/apps/reload"
 
 OK = InstanceOutcome("one", OutcomeResult.SUCCEEDED)
 FAILED = InstanceOutcome("two", OutcomeResult.FAILED, reason="boom")
@@ -29,7 +29,7 @@ async def test_it_answers_200_with_each_apps_worst_result_when_some_failed(
         )
     )
 
-    response = await client.post(RELOAD_ALL_PATH)
+    response = await client.post(RELOAD_PATH)
 
     assert response.status_code == 200
     body = response.json()
@@ -45,7 +45,7 @@ async def test_it_answers_200_with_each_apps_worst_result_when_some_failed(
 async def test_no_apps_is_an_empty_result(client: "AsyncClient", mock_hassette: MagicMock) -> None:
     mock_hassette.app_handler.reload_all = AsyncMock(return_value=())
 
-    response = await client.post(RELOAD_ALL_PATH)
+    response = await client.post(RELOAD_PATH)
 
     assert response.json() == {"apps": [], "counts": {"succeeded": 0, "failed": 0, "refused": 0}}
 
@@ -63,7 +63,7 @@ async def test_a_reload_that_did_not_run_is_a_problem(
 ) -> None:
     mock_hassette.app_handler.reload_all = AsyncMock(side_effect=error)
 
-    response = await client.post(RELOAD_ALL_PATH)
+    response = await client.post(RELOAD_PATH)
 
     assert response.status_code == status
     assert response.json()["code"] == code
@@ -81,7 +81,7 @@ async def test_a_reload_that_did_not_run_is_a_problem(
 async def test_the_body_picks_all_or_changed_apps(
     client: "AsyncClient", mock_hassette: MagicMock, body: dict[str, bool] | None, called: str, not_called: str
 ) -> None:
-    response = await client.post(RELOAD_ALL_PATH, json=body)
+    response = await client.post(RELOAD_PATH, json=body)
 
     assert response.status_code == 200
     getattr(mock_hassette.app_handler, called).assert_awaited_once_with()
@@ -91,7 +91,7 @@ async def test_the_body_picks_all_or_changed_apps(
 async def test_a_misspelled_field_is_refused_instead_of_reloading_every_app(
     client: "AsyncClient", mock_hassette: MagicMock
 ) -> None:
-    response = await client.post(RELOAD_ALL_PATH, json={"changed": True})
+    response = await client.post(RELOAD_PATH, json={"changed": True})
 
     assert response.status_code == 422
     mock_hassette.app_handler.reload_all.assert_not_awaited()

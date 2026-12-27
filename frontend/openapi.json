@@ -5380,7 +5380,7 @@
           "result"
         ],
         "title": "InstanceOutcome",
-        "description": "What one start, stop or reload did to one instance it targeted.\n\nListed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of every app, and in\n``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with\n``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a\nhassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so\nnothing was done to it). A client that meets an unknown ``result`` must not assume success."
+        "description": "What one start, stop or reload did to one instance it targeted.\n\nListed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of all or changed\napps, and in ``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with\n``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a\nhassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so\nnothing was done to it). A client that meets an unknown ``result`` must not assume success."
       },
       "JobSummary": {
         "properties": {

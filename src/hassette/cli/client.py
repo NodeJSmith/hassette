@@ -265,8 +265,8 @@ class HassetteCLIClient:
     def post(self, path: str, model: type[M], *, timeout_hint: str = "") -> M:
         """Perform a POST request to a mutation endpoint, deserialize, and handle errors.
 
-        Mutation routes (app start/stop/reload, job trigger) take no request body or query
-        params and respond with a single wire model on success.
+        For routes that take no request body or query params (one app's start/stop/reload,
+        job trigger) and respond with a single wire model on success.
 
         Args:
             path: API path of the mutation endpoint, relative to the resolved server URL.

@@ -140,6 +140,11 @@ def app_roots(config: "HassetteConfig") -> frozenset[Path]:
     )
 
 
+def import_dirs(app_dir: Path) -> tuple[Path, Path]:
+    """The directories that loading an app adds to ``sys.path``, in the order they're added."""
+    return app_dir, app_dir.parent
+
+
 def is_app_code(resolved: Path, roots: Iterable[Path]) -> bool:
     """Whether an already resolved path is app code.
 
@@ -321,7 +326,7 @@ class CodeGeneration:
     def importers(self, disk: SourceFiles) -> dict[Path, set[Path]]:
         """Which files on disk import each file directly."""
         # Loading an app adds its app_dir and the directory above to sys.path. One that hasn't loaded yet counts too.
-        added = {directory for root in self.roots for directory in (root, root.parent)}
+        added = {directory for root in self.roots for directory in import_dirs(root)}
         search_path = frozenset({Path(entry).resolve() for entry in sys.path} | added)
         return find_importers(
             disk, [self.files or {}, self.applied or {}], ImportRoots(search_path, self.roots, self.packages)
@@ -396,7 +401,7 @@ class CodeGeneration:
         A root is no longer current once the config stops naming it or a link to it moves. Left in place, its files
         would be found before those of the root that replaced it.
         """
-        drop_from_sys_path(unless_in={directory for root in self.current_roots for directory in (root, root.parent)})
+        drop_from_sys_path(unless_in={directory for root in self.current_roots for directory in import_dirs(root)})
         old_roots = {str(root) for root in self.roots - self.current_roots}
         for name in self.packages:
             # Until an app loads, another module can have the name, and it may be no package.
@@ -524,8 +529,8 @@ def load_module_record(app_dir: Path, module_path: Path, pkg_name: str) -> AppMo
 
     mod_name: str | None = None
     try:
-        ensure_on_sys_path(app_dir)
-        ensure_on_sys_path(app_dir.parent)
+        for directory in import_dirs(app_dir):
+            ensure_on_sys_path(directory)
         ensure_namespace_package(app_dir, pkg_name)
         mod_name = module_name_for(app_dir, module_path, pkg_name)
         module = importlib.import_module(mod_name)

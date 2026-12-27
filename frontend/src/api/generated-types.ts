@@ -2045,8 +2045,8 @@ export interface components {
          * InstanceOutcome
          * @description What one start, stop or reload did to one instance it targeted.
          *
-         *     Listed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of every app, and in
-         *     ``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with
+         *     Listed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of all or changed
+         *     apps, and in ``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with
          *     ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a
          *     hassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so
          *     nothing was done to it). A client that meets an unknown ``result`` must not assume success.
