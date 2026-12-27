@@ -40,7 +40,7 @@ async def run_instance(
     manifest = make_test_app_manifest(APP_KEY, "integration_commit_app.py", "IntegrationCommitApp")
     registry.set_manifests({APP_KEY: manifest})
     results = AppFactory(harness.hassette, registry).create_instances(
-        APP_KEY, manifest, force_reload=True, outcomes=AnyNameOutcomes()
+        APP_KEY, manifest, [INSTANCE_NAME], outcomes=AnyNameOutcomes()
     )
     [app] = results.values()
     assert not isinstance(app, Exception)

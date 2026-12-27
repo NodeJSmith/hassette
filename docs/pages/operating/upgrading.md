@@ -64,6 +64,28 @@ Each release's notes are curated by hand and grouped by topic, so they don't sho
 
 A release with no Breaking Changes section needs no changes to your app code.
 
+## Reloads Restart Every App and Load Helper Edits
+
+This applies when upgrading from 0.72 or earlier. App code and apps now change together, so every app runs the same version of your code.
+
+**Settings to remove.** `allow_startup_if_app_precheck_fails` is gone, and leaving it in `hassette.toml` stops startup with the [unknown-key error](#unknown-keys). Delete it, along with any `HASSETTE__ALLOW_STARTUP_IF_APP_PRECHECK_FAILS` variable. A broken app no longer stops Hassette from starting: it shows as `FAILED` and the others run. A deployment that relied on exit code 78 to catch a broken app needs another check. Look for `Failed to load app` in the startup log, which also covers apps with `autostart = false`. Those show as `stopped` in `hassette app` until you start them.
+
+**With automatic reloads on** (`dev_mode` or `allow_reload_in_prod`):
+
+- Saving any Python file your apps have loaded restarts every running app. Before, only the app whose own file changed restarted, and an edit to a helper needed a Hassette restart. `hassette run --app <key>` limits a development run to the apps you're working on.
+- An app you stopped by hand stays stopped when you edit it. Before, the edit started it again. Start it yourself once you're done.
+- An app with `enabled = false` that you started by hand restarts on code and config edits like any other. Before, edits didn't reach it.
+
+**With automatic reloads off:** the Reload button, `hassette app reload` and Home Assistant's reload button no longer load an edited file. They restart the app on the code already loaded. The web UI and the CLI say so when newer code is on disk. Restart Hassette to load edits. A file whose import failed is the exception: starting or reloading the app reads that file again.
+
+**Clients of the web API:** an action on a busy app now waits its turn instead of answering `409` `action_in_progress`. That code is gone, and so is `ActionInProgressError` in `hassette-client`. Remove any handling for it, and allow a longer timeout for actions that may wait.
+
+**Programs and tests that build the config themselves:** Hassette re-reads the config when Home Assistant first connects, before any app starts. That replays the arguments `HassetteConfig()` was built with and drops anything assigned to the object afterwards. Pass every setting as an argument, or put it in `hassette.toml`.
+
+**Code that catches `AppPrecheckFailedError`:** the exception is gone, because an app that can't load no longer stops startup.
+
+[Manage Apps](../web-ui/manage-apps.md#when-code-edits-take-effect) describes the new behavior in full.
+
 ## An App Can't Shut Itself Down
 
 This applies when upgrading from 0.71 or earlier, to apps that call `self.shutdown()` or `self.initialize()` from their own handler, job, or task. The call now raises [`LifecycleReentryError`][hassette.exceptions.LifecycleReentryError] and the app keeps running. Before, `self.shutdown()` stopped the app but cancelled the code that called it partway through, and `self.initialize()` did nothing on a running app. The same applies to a custom `Service` or other `Resource` that calls these on itself, such as from `serve()`.
@@ -237,7 +259,7 @@ Docker users don't need to set `data_dir`. The image sets `HASSETTE__DATA_DIR=/d
 
 This applies when upgrading from 0.70 or earlier. Each item below starts with who it affects: `hassette run` deployments, embedders (programs that run Hassette from their own Python code instead of `hassette run`), or test-harness users (anyone testing with `hassette.testing`).
 
-**Import-time reads in apps.** Affects `hassette run` deployments and embedders. Hassette now imports your app modules during the startup precheck, before any root is current. A module that calls `HassetteConfig.get_config()`, `Hassette.get_instance()` or `date_utils.now()` at import time raises `HassetteNotInitializedError`, which fails the precheck, and Hassette won't start unless `allow_startup_if_app_precheck_fails` is set. Import-time timezone conversions, such as parsing a state model at module level, use the system timezone instead of your configured one. Move these reads into `on_initialize`.
+**Import-time reads in apps.** Affects `hassette run` deployments and embedders. Hassette now imports your app modules while it starts, before any root is current. A module that calls `HassetteConfig.get_config()`, `Hassette.get_instance()` or `date_utils.now()` at import time raises `HassetteNotInitializedError`, and the app fails to load. Import-time timezone conversions, such as parsing a state model at module level, use the system timezone instead of your configured one. Move these reads into `on_initialize`.
 
 **Embedding.** Affects embedders. `Hassette(config)` now builds the whole service tree, and `wire_services()` is gone. Build and run the root through `create_core()`, which is now a context manager that makes the root current for the block:
 
@@ -255,7 +277,7 @@ These globals are gone:
 - `set_global_hassette()`
 - `get_hassette_config()`
 
-Read the root with `context.get_hassette()` and its config with `context.get_hassette().config`. Build a root to run only through `create_core()`. `context.use_hassette(build)` also makes a root current, but it is for tests and custom harnesses. It skips the startup tasks (`.env` loading, app manifest validation, the app precheck and console logging), so a root built that way starts with no apps.
+Read the root with `context.get_hassette()` and its config with `context.get_hassette().config`. Build a root to run only through `create_core()`. `context.use_hassette(build)` also makes a root current, but it is for tests and custom harnesses. It skips the startup tasks (`.env` loading, app manifest validation, the early app import and console logging), so a root built that way starts with no apps.
 
 **Tasks created outside an app.** Affects `hassette run` deployments and embedders. A task created with no task bucket in context, such as one a library starts from its own callback, is no longer tracked by Hassette. It isn't cancelled at shutdown. If it fails without anyone retrieving the exception, the failure goes to asyncio's log rather than Hassette's failure telemetry. Spawn work that needs shutdown cancellation and failure reporting through the owning task bucket. In an app, call `self.task_bucket.spawn(...)`. Framework and embedder code calls `task_bucket.spawn(...)` on the owning resource. See [Task Bucket](../core-concepts/apps/task-bucket.md).
 
@@ -472,7 +494,7 @@ If the container isn't running, `docker compose run --rm --entrypoint hassette h
 | `[hassette.file_watcher] debounce_milliseconds` | Removed; the value is fixed at 3000ms, including in `dev_mode` |
 | `[hassette.file_watcher] step_milliseconds` | Removed; the value is fixed at 500ms, including in `dev_mode` |
 | `[hassette.blocking_io] watchdog_interval_seconds` | Removed; the interval is fixed at 250ms |
-| `run_app_precheck` | Removed; the precheck always runs. Set `allow_startup_if_app_precheck_fails = true` to start despite a failure |
+| `run_app_precheck` | Removed; Hassette always imports the apps before it connects, and a broken app no longer stops startup |
 | `disable_state_proxy_polling` | Removed; the state cache poll always runs. Tune it with `state_proxy_poll_interval_seconds` |
 | `config_file` / `env_file` settings | the `--config-file` / `--env-file` CLI flags |
 | `config_dir` in `hassette.toml` or `.env` | `--config-dir`, or `HASSETTE__CONFIG_DIR` in the process environment |

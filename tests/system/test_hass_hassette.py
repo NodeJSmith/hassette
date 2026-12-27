@@ -24,7 +24,6 @@ import pytest
 from websockets import connect as ws_connect
 
 from hassette import D, Hassette
-from hassette.config.config import HassetteConfig
 from hassette.events import HassetteMessageEvent
 from hassette.testing import wait_for
 
@@ -281,17 +280,6 @@ async def test_send_action_delivers_a_typed_message(ha_container: str, tmp_path:
     assert data == SystemMessage(room="kitchen", count=2)
 
 
-def with_declare_switch(config: HassetteConfig, declare_switch: bool) -> HassetteConfig:
-    """Return a deep copy of ``config`` whose declaring app does or doesn't declare its switch."""
-    config = config.model_copy(deep=True)
-    [entry] = config.apps.apps.values()
-    # app_entries (conftest) gives each app one instance, so its config is one mapping, not a list of instances.
-    instance = entry.get("config")
-    assert isinstance(instance, dict)
-    entry["config"] = {**instance, "declare_switch": declare_switch}
-    return config
-
-
 @dataclass(frozen=True)
 class DeclaredEntityIds:
     """The entity_ids HA gave the declaring app's entities, one field per key in DECLARED_KEYS."""
@@ -413,7 +401,7 @@ async def test_declared_entities_survive_a_hassette_restart_and_follow_declarati
 
         async def drop_the_switch(declared: DeclaredInstance) -> None:
             [entry_id] = created_entries
-            async with startup_context(with_declare_switch(config, declare_switch=False)):
+            async with startup_context(with_app_entries(config, DECLARING_APP_DIR, declare_switch=False)):
                 await wait_for_web_server(base_url)
 
                 async def switch_removed_sensor_kept() -> bool:

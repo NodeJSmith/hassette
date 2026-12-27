@@ -103,11 +103,10 @@ apps directory is `/apps/automations` and your wheel contains `mylib` from
 `/apps/src/mylib`, an app's `import mylib` reads `site-packages`.
 
 Either way, `docker compose restart hassette` picks up an edit on the host:
-the startup reinstalls the project copy on every start. A reload alone is not
-enough for anything but the app's own module. It re-imports only that module,
-and Python keeps already-imported modules like `mypkg.helpers` cached.
-See [What Reload Re-imports](../../web-ui/manage-apps.md#what-reload-re-imports)
-for the failures this causes.
+the startup reinstalls the project copy on every start. Automatic reloads
+cover less: they load edits to files under the apps directory, `mypkg.helpers`
+included, but not to a package outside it such as `mylib`.
+See [When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect).
 
 The installed copy matters for those other packages, and for any code that
 imports your project as an installed package. Your build backend, the tool

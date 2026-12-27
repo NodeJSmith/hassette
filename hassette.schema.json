@@ -121,12 +121,6 @@
           "title": "Import Dot Env Files",
           "type": "boolean"
         },
-        "allow_startup_if_app_precheck_fails": {
-          "default": false,
-          "description": "Whether to allow Hassette to start even if the app precheck fails. The precheck always runs and logs its\nerrors; this only decides whether a failure aborts startup. This is generally not recommended.",
-          "title": "Allow Startup If App Precheck Fails",
-          "type": "boolean"
-        },
         "hassette_event_buffer_size": {
           "default": 1000,
           "description": "Buffer capacity of the internal anyio memory channel used to route events to the bus.",

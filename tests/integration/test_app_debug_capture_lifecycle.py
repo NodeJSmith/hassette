@@ -11,6 +11,7 @@ import pytest
 
 from hassette.app.loader import load_app_class_from_manifest
 from hassette.config.classes import AppManifest
+from hassette.core.app_lifecycle.change_reconciler import ConfigRefresh, PassWork
 from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.core.app_lifecycle.registry import listed_apps, overlay_runtime_state
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult
@@ -18,7 +19,7 @@ from hassette.schemas.app_snapshots import AppFullSnapshot
 from hassette.testing import HassetteHarness
 from hassette.web.mappers import app_list_response_from
 from tests.support.app_manifests import make_test_app_manifest
-from tests.support.factories import make_change_set
+from tests.support.app_pass_runner import serving_passes
 from tests.support.web_manifest_helpers import STUB_BOOT_ID, make_manifest_db_row
 
 GATED_KEY = "gated_init"
@@ -50,13 +51,14 @@ async def handler(hassette_with_app_handler: HassetteHarness) -> typing.AsyncIte
     """
     app_handler = AppHandler(hassette_with_app_handler.hassette, parent=None)
     try:
-        yield app_handler
+        async with serving_passes(app_handler.lifecycle):
+            yield app_handler
     finally:
         await app_handler.lifecycle.shutdown_all()
 
 
 async def test_toggle_reaches_an_app_mid_startup_and_survives_its_reload(handler: AppHandler) -> None:
-    """The toggle takes no lock, so it applies to an instance still in on_initialize, and a reload keeps it."""
+    """The toggle waits for no pass, so it applies to an instance still in on_initialize, and a reload keeps it."""
     manifest = make_test_app_manifest(GATED_KEY, "gated_init_app.py", "GatedInitApp", [{"instance_name": "alpha"}])
     gated = load_gated_module(handler, manifest)
     handler.lifecycle.set_apps_configs({GATED_KEY: manifest})
@@ -113,29 +115,54 @@ async def test_starting_an_app_prunes_a_captured_name_outside_its_config(handler
 
 
 async def test_removing_an_instance_block_ends_its_capture(handler: AppHandler) -> None:
-    """D8: a config change that drops one instance's block restarts only the changed names, and that path must still
-    drop the removed name's pair, or a later instance under that name would start captured with no warning.
+    """D8: a config change that drops one instance's block stops that instance alone, and the pass must still drop
+    its pair, or a later instance under that name would start captured with no warning.
     """
     original = multi_manifest([{"instance_name": "alpha"}, {"instance_name": "beta"}])
     handler.lifecycle.set_apps_configs({MULTI_KEY: original})
     await handler.lifecycle.start_app(MULTI_KEY)
     handler.set_debug_capture(MULTI_KEY, None, enabled=True)
-    current = multi_manifest([{"instance_name": "alpha"}])
-    handler.lifecycle.set_apps_configs({MULTI_KEY: current})
+    handler.lifecycle.set_apps_configs({MULTI_KEY: multi_manifest([{"instance_name": "alpha"}])})
 
-    await handler.lifecycle.apply_changes(
-        make_change_set(reload_apps={MULTI_KEY}), {MULTI_KEY: original}, {MULTI_KEY: current}
-    )
+    await handler.lifecycle.run_pass(PassWork())
 
     assert handler.registry.get(MULTI_KEY, "beta") is None
     assert handler.registry.debug_captured_names(MULTI_KEY) == {"alpha"}
 
 
-async def stop_left_running(_app_key: str) -> None:
+async def test_removing_a_stopped_instance_ends_its_capture_and_retires_its_rows(
+    handler: AppHandler, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pass has nothing to stop or start for it, so the clean-up can't depend on either."""
+    both = multi_manifest([{"instance_name": "alpha"}, {"instance_name": "beta"}])
+    handler.lifecycle.set_apps_configs({MULTI_KEY: both})
+    await handler.lifecycle.start_app(MULTI_KEY)
+    await handler.lifecycle.stop_instance(MULTI_KEY, "beta")
+    handler.set_debug_capture(MULTI_KEY, None, enabled=True)
+    retired: list[str] = []
+
+    def retire() -> bool:
+        retired.append("queued")
+        return True
+
+    async def drop_beta() -> ConfigRefresh:
+        handler.lifecycle.set_apps_configs({MULTI_KEY: multi_manifest([{"instance_name": "alpha"}])})
+        return ConfigRefresh(differs=True, departed=frozenset())
+
+    monkeypatch.setattr(handler.hassette.database_service, "enqueue_retire_unconfigured_instances", retire)
+    monkeypatch.setattr(handler.lifecycle, "refresh_config", drop_beta)
+    await handler.lifecycle.run_pass(PassWork(refresh=asyncio.get_running_loop().create_future()))
+
+    assert handler.registry.get(MULTI_KEY, "alpha") is not None, "Precondition: its sibling kept running"
+    assert handler.registry.debug_captured_names(MULTI_KEY) == {"alpha"}
+    assert retired == ["queued"]
+
+
+async def stop_left_running(*_args: object, **_kwargs: object) -> None:
     """A stop that returns but fails to remove the instance."""
 
 
-async def stop_cancelled(_app_key: str) -> typing.NoReturn:
+async def stop_cancelled(*_args: object, **_kwargs: object) -> typing.NoReturn:
     """A stop cancelled partway."""
     raise asyncio.CancelledError
 
@@ -144,7 +171,7 @@ async def stop_cancelled(_app_key: str) -> typing.NoReturn:
 async def test_removed_app_capture_ends_even_when_its_stop_does_not_finish(
     handler: AppHandler,
     monkeypatch: pytest.MonkeyPatch,
-    stop: typing.Callable[[str], typing.Awaitable[None]],
+    stop: typing.Callable[..., typing.Awaitable[None]],
 ) -> None:
     """D8: a removed app's routes answer 404, so neither a stop that leaves an instance running nor a cancelled stop
     may strand its capture.
@@ -154,11 +181,16 @@ async def test_removed_app_capture_ends_even_when_its_stop_does_not_finish(
     handler.set_debug_capture(MULTI_KEY, None, enabled=True)
     survivor = handler.registry.get(MULTI_KEY, "alpha")
     assert survivor is not None
-    monkeypatch.setattr(handler.lifecycle, "stop_app", stop)
 
-    # The orphan loop runs first and reads neither config, so empty ones are enough.
+    async def app_left_the_config() -> ConfigRefresh:
+        handler.lifecycle.set_apps_configs({})
+        return ConfigRefresh(differs=True, departed=frozenset({MULTI_KEY}))
+
+    monkeypatch.setattr(handler.lifecycle, "refresh_config", app_left_the_config)
+    monkeypatch.setattr(handler.lifecycle, "_stop_names", stop)
+
     with contextlib.suppress(asyncio.CancelledError):
-        await handler.lifecycle.apply_changes(make_change_set(orphans={MULTI_KEY}), {}, {})
+        await handler.lifecycle.run_pass(PassWork(refresh=asyncio.get_running_loop().create_future()))
 
     assert handler.registry.debug_captured_names(MULTI_KEY) == set()
     assert survivor.debug_capture is False

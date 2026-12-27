@@ -744,7 +744,7 @@ async def start_app_instance(harness: HassetteHarness, app: App) -> None:
         return
     label = f"{app.class_name} (app_key={app.app_key!r}, instance={name!r})"
     if info is None or info.error is None:
-        reasons = [outcome.reason for outcome in outcomes.finish()]
+        reasons = [outcome.reason for outcome in outcomes.finish([name])]
         raise RuntimeError(f"AppTestHarness: {label} didn't start: {reasons}")
     failure = unwrap_failure(info.error)
     add_note(failure, f"AppTestHarness: {label} failed during startup")

@@ -39,11 +39,19 @@ Because `WebsocketService`'s lifecycle readiness never implies HA connectivity, 
 
 Once that dependency wait completes it marks its own Resource readiness — so the finite startup wave finishes even without Home Assistant — then waits in background work for `StateProxy.wait_initial_state_capability()`. Only when that capability resolves does it open a separate, process-latched release (`wait_released()` / `is_released()`). That latch, not Resource readiness, means "apps may initialize code": it opens once, never re-closes on a later disconnect, and framework shutdown cancels any outstanding wait so teardown is never delayed by a Home Assistant that never connects.
 
-`AppHandler.depends_on` is `[AppBootstrapCoordinator]` only. `AppHandler` is a required `Service` that marks ready in `after_initialize()`; its `serve()` runs `bootstrap_apps()` (which waits on the latch) and then parks on shutdown, so no startup wave waits on Home Assistant and a failed bootstrap is an ordinary serve failure that ends the process. Every app-creation path funnels through `AppLifecycleService.start_app()`'s admission check:
+`AppHandler.depends_on` is `[AppBootstrapCoordinator]` only. `AppHandler` is a required `Service` that marks ready in `after_initialize()`, so no startup wave waits on Home Assistant. Its `serve()` runs app passes (below) from the start. The first pass after the latch opens is the bootstrap pass, and if it raises, the serve task fails and ends the process.
 
-- The initial bulk bootstrap uses `AppAdmissionMode.WAIT_FOR_RELEASE` (the one path allowed to await the latch).
-- Manual HTTP start/reload use `AppAdmissionMode.REJECT_IF_UNRELEASED`, which raises `AppBootstrapNotReleasedError` (mapped to HTTP 409) instead of waiting.
-- Config-change and file-watcher reconciliation that arrives before release does not retain a waiting task — `AppLifecycleService` coalesces repeated pre-release changes into one latest desired-state record and replays it once after release opens.
+## App passes
+
+A **pass** (`app_lifecycle/change_reconciler.py`) is the only thing that starts, stops or reloads an app outside process exit. It works out which instances should run and on what inputs, compares that with what the registry tracks, then stops, swaps code and starts whatever differs. Design: `design/specs/190-app-desired-state-reconcile/design.md`.
+
+- **One pass at a time, run only by `AppHandler`'s serve task.** A pass ends when every app it started has finished starting or failed, so nothing acts on a half-started app and no per-app lock exists. Public `start_app`/`stop_app`/`reload_app` and the per-instance forms queue a request and wait; nothing is refused for being busy.
+- **Order inside a pass:** every stop finishes, then the code swap, then the first start. An old instance must not import new code while it shuts down.
+- **A pass is repeatable.** Each tracked instance keeps the inputs it was built from (`InstanceInputs`), so a missed or refused change is found by the next pass. Don't add a queue of changes or a config diff.
+- **Hand starts and stops are stored** in `AppRegistry.intents` (`desired_state.py`), and `should_run()` is the one place that weighs the `--app` filter, those records and config.
+- **App code is one generation** (`CodeGeneration` in `src/hassette/app/loader.py`). Only `swap()` evicts app modules, and every app file is hashed before anything imports it.
+- **Before release** passes run but start nothing: a refresh installs the config, a stop is recorded, and start and reload raise `AppBootstrapNotReleasedError` (HTTP 409).
+- **A lifecycle hook can't request an action** (`core/hook_runs.py`): the pass that would serve it is waiting for the hook, so the request raises `AppActionFromHookError`. The marker is inherited by tasks, and `CommandExecutor.execute` clears it so a handler or job that a hook set off may ask. A new path that runs, outside the executor, callbacks a hook set off and no pass waits for must clear it too. Any new path that awaits a pass needs the same check.
 
 ## StateProxy initial-state capability
 

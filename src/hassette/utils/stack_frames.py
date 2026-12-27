@@ -33,6 +33,11 @@ _FRAMES_ADAPTER = TypeAdapter(list[StackFrame])
 _LOOP_DISPATCH_CODE = asyncio.events.Handle._run.__code__
 
 
+def installed_dirs() -> tuple[PurePath, ...]:
+    """Where installed code lives, never a user's: this interpreter's install prefixes and hassette itself."""
+    return tuple(PurePath(p) for p in (sys.prefix, sys.base_prefix, sys.exec_prefix, HASSETTE_PACKAGE_DIR))
+
+
 def frame_from_raw(frame: Any) -> StackFrame:
     """Build a ``StackFrame`` from a live Python frame object."""
     code = frame.f_code
@@ -118,8 +123,7 @@ class FrameClassifier:
     @classmethod
     def for_current_interpreter(cls, app_dirs: Iterable[PurePath]) -> "FrameClassifier":
         """Build a classifier for ``app_dirs`` that excludes this interpreter's install prefixes and hassette itself."""
-        excluded = {PurePath(p) for p in (sys.prefix, sys.base_prefix, sys.exec_prefix, HASSETTE_PACKAGE_DIR)}
-        return cls(app_dirs=tuple(app_dirs), excluded_dirs=tuple(excluded))
+        return cls(app_dirs=tuple(app_dirs), excluded_dirs=tuple(set(installed_dirs())))
 
     def app_dir_for(self, filename: str) -> PurePath | None:
         """Return the app directory containing ``filename``, or ``None``."""

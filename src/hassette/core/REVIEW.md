@@ -92,8 +92,7 @@ the FAILED entry and is set by the FAILED write itself (`needs_restart=`); its `
 the registry, which may already hold a later write? Does every new FAILED outcome in
 `src/hassette/core/app_lifecycle/instances.py` whose `ShutdownOutcome` is not restart-safe pass the flag on that
 write (`fail_needs_restart()`)? Does a new path that creates an instance go through
-`AppFactory.create_instances` or `_create_instance_unlocked` in `src/hassette/core/app_lifecycle/start_stop.py`,
-whose `AppRegistry.refusal_reason` check keeps a replacement off a flagged name? Does `initialize_instance` keep
+`_start_names` in `src/hassette/core/app_lifecycle/start_stop.py`, whose `AppRegistry.refusal_reason` check keeps a replacement off a flagged name? Does `initialize_instance` keep
 all three `admits_init` checks, one before the STARTING write, one before `initialize()`, and one before
 `inst.integration._commit_declarations()` (between `initialize()` and the RUNNING write), with no `await` between a
 check and the step it gates? That gate covers `(app_key, name)` only: a renamed instance

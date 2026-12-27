@@ -7,7 +7,6 @@ from logging import Logger
 
 import anyio
 
-from hassette.core.app_lifecycle.change_detector import ChangeSet
 from hassette.core.app_lifecycle.common import MANIFEST_UPSERT_TIMEOUT_SECONDS
 from hassette.core.database.telemetry.lifecycle_rows import BlockStatus, record_block_change
 from hassette.types.enums import BlockReason
@@ -26,16 +25,16 @@ class AppConfigStateMixin:
     hassette: "Hassette"
     logger: Logger
     registry: "AppRegistry"
+    _announced_only_apps: tuple[set[str], set[str]] | None
 
     async def persist_manifests(self) -> None:
         """Upsert all current manifests into the ``app_manifests`` DB table concurrently.
 
-        Called from ``bootstrap_apps()`` (initial load, after ``set_apps_configs()`` and before
-        ``start_apps()``) and ``refresh_config()`` (hot reload, after ``set_apps_configs()`` and
-        before ``apply_changes()`` in the caller). Manifests are upserted concurrently via
-        ``asyncio.gather(return_exceptions=True)``, matching ``start_apps()`` — a sequential loop
-        here would serialize up to ``N * MANIFEST_UPSERT_TIMEOUT_SECONDS`` onto every boot and
-        hot-reload if the DB is merely slow rather than down. Each upsert still has its own
+        Called before the first pass (``run_passes()``) and by each refresh (``refresh_config()``), before any
+        app starts. Manifests are upserted concurrently via
+        ``asyncio.gather(return_exceptions=True)`` — a sequential loop here would serialize up to
+        ``N * MANIFEST_UPSERT_TIMEOUT_SECONDS`` onto every boot and hot-reload if the DB is merely slow
+        rather than down. Each upsert still has its own
         ``anyio.fail_after()`` timeout and try/except (see ``persist_manifest()``), so one app's
         failure never affects another's, and a failed write is self-correcting on the next
         successful write. This must never block app startup or a config reload.
@@ -90,13 +89,21 @@ class AppConfigStateMixin:
             "Found %d apps in configuration: %s", len(self.registry.manifests), list(self.registry.manifests.keys())
         )
 
-    async def resolve_only_apps(self) -> None:
+    def resolve_only_apps(self) -> None:
         """Apply the ``--app`` exclusive-app filter, if given."""
         requested = set(self.hassette.config.only_apps)
         if not requested:
             return
 
+        # Deliberately `requested`, not `known` — narrowing to `known` would turn an all-typo
+        # request into an empty filter, which means "no filter" and starts every app.
+        self.registry.set_only_apps(requested)
+
         known = requested & set(self.registry.enabled_manifests)
+        # Every refresh re-applies the filter, so it is announced only when it reads differently.
+        if self._announced_only_apps == (requested, known):
+            return
+        self._announced_only_apps = (requested, known)
         unknown = requested - known
         if unknown:
             self.logger.error(
@@ -107,47 +114,12 @@ class AppConfigStateMixin:
         if known:
             self.logger.warning("Running only %s, skipping all other apps", ", ".join(sorted(known)))
 
-        # Deliberately `requested`, not `known` — narrowing to `known` would turn an all-typo
-        # request into an empty filter, which means "no filter" and starts every app.
-        self.registry.set_only_apps(requested)
-
-    def _fold_unblocked_apps_into_changes(self, changes: ChangeSet) -> ChangeSet:
-        """Reconcile blocked-app state and fold any newly-unblocked apps into ``changes`` as starts.
-
-        Shared by ``handle_change_event()`` and ``_replay_pre_release_reconciliation_if_needed()``,
-        both of which reconcile the ``--app`` filter's blocked-app state against the current
-        registry before applying detected changes.
-        """
-        unblocked = self.reconcile_blocked_apps()
-        # An app disabled in config since it was blocked comes back unblocked too; only start
-        # keys still enabled, and never one this ChangeSet is stopping as an orphan.
-        to_start = (
-            (unblocked & self.registry.enabled_manifests.keys())
-            - set(self.registry.app_keys())
-            - changes.new_apps
-            - changes.reimport_apps
-            - changes.orphans
-        )
-        if not to_start:
-            return changes
-        self.logger.debug("Starting previously-blocked apps: %s", to_start)
-        return ChangeSet(
-            orphans=changes.orphans,
-            new_apps=changes.new_apps | frozenset(to_start),
-            reimport_apps=changes.reimport_apps,
-            reload_apps=changes.reload_apps - to_start,
-            metadata_apps=changes.metadata_apps,
-        )
-
-    def reconcile_blocked_apps(self) -> set[str]:
+    def reconcile_blocked_apps(self) -> None:
         """Synchronize blocked state with the current exclusive-app filter, recording each change.
 
         Writes a ``lifecycle_events`` row per change: ``blocked`` for a newly blocked app, ``unblocked`` for an app
         that left the blocked set and is still enabled, and ``removed`` for one that left it because it left the
         enabled config. The prior set is empty at bootstrap, so each blocked app gets a ``blocked`` row per session.
-
-        Returns:
-            App keys that were unblocked (previously blocked but no longer), removed ones included.
         """
         previously_blocked = self.registry.unblock_apps(BlockReason.ONLY_APP)
         enabled_manifests = self.registry.enabled_manifests
@@ -165,4 +137,3 @@ class AppConfigStateMixin:
         for app_key in sorted(no_longer_blocked):
             status: BlockStatus = "unblocked" if app_key in enabled_manifests else "removed"
             record_block_change(self.hassette, app_key, status, BlockReason.ONLY_APP)
-        return no_longer_blocked

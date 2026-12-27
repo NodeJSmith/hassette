@@ -30,9 +30,8 @@ from tests.support.mock_hassette import make_mock_hassette
 @pytest.fixture
 def harness_config(tmp_path: Path) -> HassetteConfig:
     """Create a test config pointing to a temporary database."""
-    config = HassetteConfig(data_dir=tmp_path, token=TEST_TOKEN)
-    config.database.telemetry_write_queue_max = 10  # Small queue for testing overflow
-    return config
+    # A small queue, for testing overflow
+    return HassetteConfig(data_dir=tmp_path, token=TEST_TOKEN, database={"telemetry_write_queue_max": 10})
 
 
 @pytest.fixture

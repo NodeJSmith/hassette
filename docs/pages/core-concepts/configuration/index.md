@@ -125,7 +125,7 @@ Hassette runs only the apps named by a `[hassette.apps.<key>]` section. At start
 
 `apps.warn_unconfigured = false` turns the scan and its warnings off, for a directory that holds app classes on purpose that shouldn't run.
 
-Before starting, Hassette always runs the app precheck: it imports and validates every app module and logs each failure. A failed precheck stops startup. `allow_startup_if_app_precheck_fails` in `[hassette]` lets startup continue instead, so healthy apps still run. Development environments may enable it; production environments benefit from leaving it disabled.
+Before connecting to Home Assistant, Hassette imports every enabled app module and logs each failure. An app that Hassette tries to start and can't load shows as `FAILED`, and the other apps start as usual.
 
 ### Event Filtering
 
@@ -155,7 +155,7 @@ A running handler holds its slot until it returns or reaches `lifecycle.event_ha
 
 ### File Watcher
 
-The file watcher reloads apps when their source files change (in `dev_mode`, or with `allow_reload_in_prod`). A reload re-imports only the app's own module file, and only when that file changed. Edits to modules it imports need a Hassette restart ([What Reload Re-imports](../../web-ui/manage-apps.md#what-reload-re-imports)). The watcher groups a burst of changes into one reload. It checks for changes every 500ms and reloads when a check finds no newly changed files, or about 3 seconds into a burst that keeps touching new files. `watch_files = false` in `[hassette.file_watcher]` disables watching entirely.
+The file watcher reloads apps when their source files or `hassette.toml` change (in `dev_mode`, or with `allow_reload_in_prod`). A change to loaded app code, shared helpers included, restarts every running or failed app. A config change restarts only the instances it affects ([When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect)). The watcher groups a burst of changes into one reload. It checks for changes every 500ms and reloads when a check finds no newly changed files, or about 3 seconds into a burst that keeps touching new files. `watch_files = false` in `[hassette.file_watcher]` disables watching entirely.
 
 ### State Proxy Polling
 

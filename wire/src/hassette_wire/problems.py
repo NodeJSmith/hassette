@@ -30,9 +30,6 @@ class ProblemCode(StrEnum):
     APP_BLOCKED = "app_blocked"
     """409: the app is excluded by the ``--app`` filter. Retrying won't help."""
 
-    ACTION_IN_PROGRESS = "action_in_progress"
-    """409: another start, stop, or reload on this app is still running. Nothing was done."""
-
     NEEDS_RESTART = "needs_restart"
     """409: an instance the start, stop, or reload targeted needs a hassette restart, so nothing was done to it.
     Retrying won't help until hassette restarts."""

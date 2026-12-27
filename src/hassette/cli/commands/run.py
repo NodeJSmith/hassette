@@ -14,7 +14,7 @@ from hassette.cli.client_errors import emit_usage_error
 from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
 from hassette.config.config import HassetteConfig
 from hassette.config.helpers import get_log_level
-from hassette.exceptions import AppPrecheckFailedError, ConfigError, FatalError
+from hassette.exceptions import ConfigError, FatalError
 from hassette.logging_setup import enable_basic_logging
 from hassette.server import EX_CONFIG, exit_code_for
 from hassette.server import run as run_server
@@ -101,10 +101,6 @@ def cmd_run(
         LOGGER.info("Keyboard interrupt received, shutting down")
     except ConfigError as exc:
         LOGGER.error("Invalid configuration: %s", exc)
-        raise SystemExit(exit_code_for(exc)) from None
-    except AppPrecheckFailedError as exc:
-        LOGGER.error("App precheck failed: %s", exc)
-        LOGGER.error("Hassette is shutting down due to app precheck failure")
         raise SystemExit(exit_code_for(exc)) from None
     except FatalError as exc:
         LOGGER.error("Fatal error occurred: %s", exc)

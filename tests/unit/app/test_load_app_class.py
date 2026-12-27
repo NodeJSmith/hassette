@@ -1,10 +1,10 @@
-"""How ``load_app_class`` imports, caches, and re-imports app modules (spec 161)."""
+"""How ``load_app_class`` imports and caches app modules, and how a ``CodeGeneration`` replaces them (spec 161, 190)."""
 
 import logging
 import os
 import py_compile
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +12,15 @@ from unittest.mock import patch
 import pytest
 
 from hassette.app import loader, module_setup
-from hassette.app.loader import cached_class, cached_load_error, load_app_class
+from hassette.app.loader import (
+    CodeGeneration,
+    cached_class,
+    cached_load_error,
+    forget_failed_import,
+    hash_app_files,
+    is_app_code,
+    load_app_class,
+)
 from hassette.testing import make_test_config
 from tests.support.app_staging_helpers import clear_app_modules, new_unique_app_dir
 from tests.support.helpers import write_app
@@ -51,6 +59,16 @@ def not_an_app():
 """
 
 
+IMPORTS_FROM_PACKAGE = """
+from hassette import App
+from PKG.shared import values
+
+
+class MainApp(App):
+    VALUE = values.VALUE
+"""
+
+
 @dataclass
 class AppSandbox:
     """A unique apps package in a temp dir, with a file each test module's top-level code appends to."""
@@ -63,14 +81,20 @@ class AppSandbox:
     def write(self, filename: str, source: str, **fields: object) -> Path:
         return write_app(self.app_dir, filename, source.format(runs=str(self.runs_file), **fields))
 
-    def load(self, module_path: Path, class_name: str, *, force_reload: bool = False):
+    def load(self, module_path: Path, class_name: str):
         return load_app_class(
             self.app_dir,
             module_path,
             class_name,
             config=self.config,  # pyright: ignore[reportArgumentType]
-            force_reload=force_reload,
         )
+
+    def track(self) -> CodeGeneration:
+        """A generation following this sandbox, with its files hashed."""
+        code = CodeGeneration()
+        code.track(frozenset({self.app_dir.resolve()}))
+        code.record_hashes(*code.read_disk())
+        return code
 
     def runs(self) -> int:
         """How many times a module's top-level code ran: each run appends one ``x`` to the runs file."""
@@ -84,6 +108,18 @@ def sandbox(tmp_path: Path) -> Iterator[AppSandbox]:
     yield AppSandbox(app_dir=app_dir, pkg_name=pkg_name, runs_file=tmp_path / "runs.txt", config=config)
     clear_app_modules(under=app_dir)
     sys.modules.pop(pkg_name, None)
+
+
+def plant_stale_bytecode(sandbox: AppSandbox, module_path: Path, stat: os.stat_result) -> None:
+    """Leave a .pyc of ``VALUE = 2`` whose recorded mtime and size match a source that now says ``VALUE = 3``.
+
+    That is what a same-size edit within the same second leaves behind.
+    """
+    sandbox.write(module_path.name, TWO_APPS_SOURCE, value=2)
+    os.utime(module_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    py_compile.compile(str(module_path), doraise=True)
+    sandbox.write(module_path.name, TWO_APPS_SOURCE, value=3)
+    os.utime(module_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
 
 def test_class_name_naming_a_function_raises_not_a_subclass_and_caches_the_failure(sandbox: AppSandbox) -> None:
@@ -111,7 +147,7 @@ def test_missing_class_name_raises_attribute_error_and_caches_the_failure(sandbo
     assert cached_class(module_path, "NoSuchApp") is None
 
 
-def test_plain_load_runs_a_module_once_for_every_class_in_it(sandbox: AppSandbox) -> None:
+def test_a_load_runs_a_module_once_for_every_class_in_it(sandbox: AppSandbox) -> None:
     module_path = sandbox.write("two.py", TWO_APPS_SOURCE, value=1)
 
     first = sandbox.load(module_path, "FirstApp")
@@ -131,10 +167,6 @@ def test_module_imported_by_another_app_module_is_not_run_again(sandbox: AppSand
 
     assert sandbox.runs() == 1
     assert sandbox.load(main_path, "MainApp") is helper_class
-    # The loader adopted a module it didn't import, so it has no hash and a forced load re-imports it.
-    assert loader.APP_MODULES[helper_path].content_hash is None
-    sandbox.load(helper_path, "FirstApp", force_reload=True)
-    assert sandbox.runs() == 2
 
 
 def test_module_level_failure_is_raised_for_every_class_without_importing_again(sandbox: AppSandbox) -> None:
@@ -150,112 +182,26 @@ def test_module_level_failure_is_raised_for_every_class_without_importing_again(
     assert loader.APP_MODULES[module_path].name not in sys.modules
 
 
-def test_forced_load_of_an_unchanged_file_reuses_the_module(
-    sandbox: AppSandbox, caplog: pytest.LogCaptureFixture
-) -> None:
-    module_path = sandbox.write("two.py", TWO_APPS_SOURCE, value=1)
-    original = sandbox.load(module_path, "FirstApp")
-
-    with caplog.at_level(logging.INFO, logger=loader.LOGGER.name):
-        reloaded = sandbox.load(module_path, "FirstApp", force_reload=True)
-
-    assert reloaded is original
-    assert sandbox.runs() == 1
-    assert "file unchanged" in caplog.text
-
-
-def test_forced_load_of_a_changed_file_runs_it_once_for_sibling_classes(
-    sandbox: AppSandbox, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Two app keys from one file in one reload batch both land on the one new import (D2)."""
-    module_path = sandbox.write("two.py", TWO_APPS_SOURCE, value=1)
-    old_first = sandbox.load(module_path, "FirstApp")
-    sandbox.load(module_path, "SecondApp")
-    sandbox.write("two.py", TWO_APPS_SOURCE, value=22)
-
-    with caplog.at_level(logging.INFO, logger=loader.LOGGER.name):
-        new_first = sandbox.load(module_path, "FirstApp", force_reload=True)
-        new_second = sandbox.load(module_path, "SecondApp", force_reload=True)
-
-    assert new_first is not old_first
-    assert sandbox.runs() == 2
-    module = sys.modules[new_first.__module__]
-    assert module.VALUE == 22
-    assert new_second is module.SecondApp
-    assert "re-importing" in caplog.text
-
-
-def test_a_save_racing_a_forced_import_is_picked_up_by_the_next_reload(sandbox: AppSandbox) -> None:
-    """The hash is read before the import, so a save landing in between is never recorded as already loaded."""
-    module_path = sandbox.write("racy.py", TWO_APPS_SOURCE, value=1)
-    sandbox.load(module_path, "FirstApp")
-    sandbox.write("racy.py", TWO_APPS_SOURCE, value=5)
-    real_hash = loader.file_content_hash
-
-    def hash_then_save(path: Path) -> str:
-        digest = real_hash(path)
-        sandbox.write("racy.py", TWO_APPS_SOURCE, value=66)  # the save lands between the hash read and the import
-        return digest
-
-    with patch.object(loader, "file_content_hash", side_effect=hash_then_save):
-        sandbox.load(module_path, "FirstApp", force_reload=True)
-    assert sandbox.runs() == 2
-
-    reloaded = sandbox.load(module_path, "FirstApp", force_reload=True)
-
-    assert sandbox.runs() == 3
-    assert sys.modules[reloaded.__module__].VALUE == 66
-
-
-def test_forced_load_retries_a_failed_import_after_the_file_is_fixed(sandbox: AppSandbox) -> None:
-    module_path = sandbox.write("fixable.py", FAILING_SOURCE)
-    with pytest.raises(RuntimeError):
+def test_a_failed_import_stays_cached_until_it_is_forgotten(sandbox: AppSandbox) -> None:
+    module_path = sandbox.app_dir / "missing.py"
+    with pytest.raises(FileNotFoundError) as first:
         sandbox.load(module_path, "FirstApp")
-    sandbox.write("fixable.py", TWO_APPS_SOURCE, value=1)
+    sandbox.write("missing.py", TWO_APPS_SOURCE, value=1)
+    assert cached_load_error(module_path, "FirstApp") is first.value
 
-    with pytest.raises(RuntimeError):
-        sandbox.load(module_path, "FirstApp")  # a plain load keeps the cached failure
+    forget_failed_import(module_path)
 
-    app_class = sandbox.load(module_path, "FirstApp", force_reload=True)
-
-    assert app_class.__name__ == "FirstApp"
+    assert sandbox.load(module_path, "FirstApp").__name__ == "FirstApp"
     assert cached_load_error(module_path, "FirstApp") is None
 
 
-def test_forced_load_ignores_bytecode_for_a_same_size_edit_in_the_same_second(sandbox: AppSandbox) -> None:
-    """The source loader trusts a .pyc whose recorded mtime and size match; a forced load deletes it first (D4)."""
-    module_path = sandbox.write("same_size.py", TWO_APPS_SOURCE, value=1)
-    stat = module_path.stat()
-    sandbox.load(module_path, "FirstApp")
+def test_forgetting_a_failed_import_keeps_a_module_that_loaded(sandbox: AppSandbox) -> None:
+    module_path = sandbox.write("two.py", TWO_APPS_SOURCE, value=1)
+    app_class = sandbox.load(module_path, "FirstApp")
 
-    # Plant a .pyc compiled from VALUE = 2 whose recorded mtime and size match the VALUE = 3 source saved
-    # next: the state a same-size edit within the same second leaves behind.
-    sandbox.write("same_size.py", TWO_APPS_SOURCE, value=2)
-    os.utime(module_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-    py_compile.compile(str(module_path), doraise=True)
-    sandbox.write("same_size.py", TWO_APPS_SOURCE, value=3)
-    os.utime(module_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    forget_failed_import(module_path)
 
-    app_class = sandbox.load(module_path, "FirstApp", force_reload=True)
-
-    assert sys.modules[app_class.__module__].VALUE == 3
-
-
-def test_unremovable_bytecode_logs_a_warning_and_still_imports(
-    sandbox: AppSandbox, caplog: pytest.LogCaptureFixture
-) -> None:
-    module_path = sandbox.write("readonly.py", TWO_APPS_SOURCE, value=1)
-    sandbox.load(module_path, "FirstApp")
-    sandbox.write("readonly.py", TWO_APPS_SOURCE, value=22)  # a different size, so the stale .pyc is detected
-
-    with (
-        patch.object(Path, "unlink", side_effect=PermissionError("read-only")),
-        caplog.at_level(logging.WARNING, logger=module_setup.LOGGER.name),
-    ):
-        app_class = sandbox.load(module_path, "FirstApp", force_reload=True)
-
-    assert sys.modules[app_class.__module__].VALUE == 22
-    assert "Could not remove cached bytecode" in caplog.text
+    assert cached_class(module_path, "FirstApp") is app_class
 
 
 def test_record_is_stale_once_sys_modules_holds_another_module(sandbox: AppSandbox) -> None:
@@ -270,41 +216,118 @@ def test_record_is_stale_once_sys_modules_holds_another_module(sandbox: AppSandb
     assert sandbox.runs() == 2
 
 
-def test_forced_load_that_cannot_read_the_file_drops_the_old_module(sandbox: AppSandbox) -> None:
-    """A forced load that fails before re-importing records its error instead of leaving the old module."""
-    module_path = sandbox.write("unreadable.py", TWO_APPS_SOURCE, value=1)
-    original = sandbox.load(module_path, "FirstApp")
+class TestCodeGeneration:
+    def test_a_save_racing_the_import_reads_as_a_change(self, sandbox: AppSandbox) -> None:
+        """Files are hashed before the import, so a save landing in between is never taken for the loaded content."""
+        module_path = sandbox.write("racy.py", TWO_APPS_SOURCE, value=1)
+        code = sandbox.track()
+        sandbox.write("racy.py", TWO_APPS_SOURCE, value=66)
 
-    with (
-        patch.object(loader, "file_content_hash", side_effect=PermissionError("denied")),
-        pytest.raises(PermissionError),
-    ):
-        sandbox.load(module_path, "FirstApp", force_reload=True)
-
-    assert original.__module__ not in sys.modules
-    assert isinstance(cached_load_error(module_path, "FirstApp"), PermissionError)
-
-
-def test_forced_load_of_a_deleted_file_drops_the_old_module(sandbox: AppSandbox) -> None:
-    module_path = sandbox.write("deleted.py", TWO_APPS_SOURCE, value=1)
-    original = sandbox.load(module_path, "FirstApp")
-    module_path.unlink()
-
-    with pytest.raises(FileNotFoundError):
-        sandbox.load(module_path, "FirstApp", force_reload=True)
-
-    assert original.__module__ not in sys.modules
-
-
-def test_failure_before_the_module_name_resolves_stays_cached_until_a_forced_load(sandbox: AppSandbox) -> None:
-    module_path = sandbox.app_dir / "missing.py"
-
-    with pytest.raises(FileNotFoundError) as first:
         sandbox.load(module_path, "FirstApp")
-    sandbox.write("missing.py", TWO_APPS_SOURCE, value=1)
 
-    assert cached_load_error(module_path, "FirstApp") is first.value
-    assert sandbox.load(module_path, "FirstApp", force_reload=True).__name__ == "FirstApp"
+        assert code.needs_swap(*code.read_disk())
+
+    def test_a_swap_ignores_bytecode_for_a_same_size_edit_in_the_same_second(self, sandbox: AppSandbox) -> None:
+        """The source loader trusts a .pyc whose recorded mtime and size match, so a swap deletes it first."""
+        module_path = sandbox.write("same_size.py", TWO_APPS_SOURCE, value=1)
+        stat = module_path.stat()
+        code = sandbox.track()
+        sandbox.load(module_path, "FirstApp")
+
+        plant_stale_bytecode(sandbox, module_path, stat)
+        code.swap()
+
+        assert sys.modules[sandbox.load(module_path, "FirstApp").__module__].VALUE == 3
+
+    def test_an_unloaded_file_edited_since_it_was_hashed_ignores_its_bytecode(self, sandbox: AppSandbox) -> None:
+        """No swap evicts a file that isn't loaded, so noting its new content is what drops the .pyc."""
+        module_path = sandbox.write("same_size.py", TWO_APPS_SOURCE, value=1)
+        stat = module_path.stat()
+        code = sandbox.track()
+
+        plant_stale_bytecode(sandbox, module_path, stat)
+        code.record_hashes(*code.read_disk())
+
+        assert sys.modules[sandbox.load(module_path, "FirstApp").__module__].VALUE == 3
+
+    def test_unremovable_bytecode_logs_a_warning_and_still_imports(
+        self, sandbox: AppSandbox, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        module_path = sandbox.write("readonly.py", TWO_APPS_SOURCE, value=1)
+        code = sandbox.track()
+        sandbox.load(module_path, "FirstApp")
+        sandbox.write("readonly.py", TWO_APPS_SOURCE, value=22)  # a different size, so the stale .pyc is detected
+
+        with (
+            patch.object(Path, "unlink", side_effect=PermissionError("read-only")),
+            caplog.at_level(logging.WARNING, logger=module_setup.LOGGER.name),
+        ):
+            code.swap()
+
+        assert sys.modules[sandbox.load(module_path, "FirstApp").__module__].VALUE == 22
+        assert "Could not remove cached bytecode" in caplog.text
+
+    def test_a_swap_clears_the_attribute_on_the_parent_package(self, sandbox: AppSandbox) -> None:
+        """``from package import module`` reads that attribute before importing, so it would return the old module."""
+        package = sandbox.app_dir / "shared"
+        package.mkdir()
+        sandbox.write("shared/__init__.py", "")
+        sandbox.write("shared/values.py", "VALUE = 1\n")
+        main = sandbox.write("main.py", IMPORTS_FROM_PACKAGE.replace("PKG", sandbox.pkg_name))
+        code = sandbox.track()
+        sandbox.load(main, "MainApp")
+
+        sandbox.write("shared/values.py", "VALUE = 2\n")
+        code.swap()
+
+        assert sandbox.load(main, "MainApp").VALUE == 2  # pyright: ignore[reportAttributeAccessIssue]
+
+    @pytest.mark.parametrize("excluded", [".venv", "__pycache__", "node_modules"])
+    def test_files_the_app_scan_skips_are_not_app_code(self, sandbox: AppSandbox, excluded: str) -> None:
+        kept = sandbox.write("kept.py", "")
+        (sandbox.app_dir / excluded).mkdir()
+        sandbox.write(f"{excluded}/skipped.py", "")
+
+        assert set(hash_app_files([sandbox.app_dir.resolve()])) == {kept.resolve()}
+
+    def test_an_apps_directory_below_a_skipped_name_still_counts(self, tmp_path: Path) -> None:
+        root = tmp_path / ".venv" / "apps"
+        root.mkdir(parents=True)
+
+        assert is_app_code(root / "app.py", [root])
+
+    def test_an_apps_directory_inside_the_python_environment_still_counts(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``python -m venv .`` makes the project directory the environment, with the apps directory below it."""
+        monkeypatch.setattr(loader, "INSTALLED_DIRS", (tmp_path,))
+        root = tmp_path / "apps"
+
+        assert is_app_code(root / "app.py", [root])
+        assert not is_app_code(root / "lib" / "site-packages" / "package.py", [root])
+        assert not is_app_code(tmp_path / "lib" / "module.py", [tmp_path]), (
+            "the environment itself is no apps directory"
+        )
+
+    def test_a_file_imported_and_edited_during_the_scan_still_reads_as_changed(self, sandbox: AppSandbox) -> None:
+        module_path = sandbox.write("late.py", TWO_APPS_SOURCE, value=1)
+        code = sandbox.track()
+
+        def import_and_edit_first(roots: Iterable[Path]) -> loader.FileHashes:
+            sandbox.load(module_path, "FirstApp")
+            sandbox.write("late.py", TWO_APPS_SOURCE, value=2)
+            return hash_app_files(roots)
+
+        with patch.object(loader, "hash_app_files", import_and_edit_first):
+            code.record_hashes(*code.read_disk())
+
+        assert code.needs_swap(*code.read_disk())
+
+    def test_installed_code_inside_an_app_root_is_not_app_code(self) -> None:
+        """An apps directory can hold the environment Hassette runs from, and evicting that would break it."""
+        installed = Path(module_setup.__file__).resolve()
+
+        assert not is_app_code(installed, [Path(installed.anchor)])
 
 
 def test_clear_app_module_removes_the_module_and_its_record_together(sandbox: AppSandbox) -> None:

@@ -26,7 +26,7 @@ from hassette_wire import (
 
 from hassette.app.app_config import AppConfig
 from hassette.config.classes import AppManifest
-from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
+from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.integration.declarations import CommandDispatchResult, IntegrationPlatform
 from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
@@ -70,7 +70,7 @@ KNOWN_APP_CODES = (ProblemCode.APP_NOT_FOUND,)
 """Codes ``_require_known_app`` raises."""
 
 DEBUG_CAPTURE_CODES = (*APP_KEY_CODES, *KNOWN_APP_CODES)
-"""Codes the app-wide debug-capture route raises: no ``action_in_progress``, since it takes no lifecycle lock."""
+"""Codes the app-wide debug-capture route raises."""
 
 INSTANCE_DEBUG_CAPTURE_CODES = (*DEBUG_CAPTURE_CODES, ProblemCode.INSTANCE_NOT_FOUND)
 """Codes the instance debug-capture route raises."""
@@ -78,7 +78,6 @@ INSTANCE_DEBUG_CAPTURE_CODES = (*DEBUG_CAPTURE_CODES, ProblemCode.INSTANCE_NOT_F
 INSTANCE_ROUTE_CODES = (
     *APP_KEY_CODES,
     *KNOWN_APP_CODES,
-    ProblemCode.ACTION_IN_PROGRESS,
     ProblemCode.INSTANCE_NOT_FOUND,
 )
 """Codes ``require_valid_app_key`` and ``_require_addressable_instance`` raise."""
@@ -86,7 +85,6 @@ INSTANCE_ROUTE_CODES = (
 STOP_ACTION_CODES = (
     *APP_KEY_CODES,
     *KNOWN_APP_CODES,
-    ProblemCode.ACTION_IN_PROGRESS,
     ProblemCode.NEEDS_RESTART,
     ProblemCode.ACTION_FAILED,
 )
@@ -122,23 +120,11 @@ def action_route(path: str, *codes: ProblemCode) -> Callable[[DecoratedCallable]
     )
 
 
-def _require_no_action_in_progress(app_key: str, hassette: HassetteDep) -> None:
-    """Raise ``ACTION_IN_PROGRESS`` when another action holds or is queued for ``app_key``'s lock.
-
-    Runs before any existence or instance-range check: an in-flight action can mutate the
-    registry those checks read (a stop in flight removes each instance's entry as its teardown ends),
-    so checking existence first could turn a concurrent request into a spurious 404 instead of
-    the 409 it should get.
-    """
-    if hassette.app_handler.is_action_in_progress(app_key):
-        raise WebApiError(ProblemCode.ACTION_IN_PROGRESS, f"Another action on app {app_key!r} is still running")
-
-
 def _orphan_app_permitted(app_key: str, hassette: HassetteDep, action: AppAction) -> bool:
     """Return whether an app with no manifest may proceed with ``action``.
 
     An app with no manifest is only ever treated as "known" via its still-running instances
-    for ``stop`` — ``AppLifecycleService.stop_instance()``/``_stop_app_unlocked()`` are
+    for ``stop`` — ``AppLifecycleService.stop_instance()``/``stop_app()`` are
     deliberately permissive for an orphaned app (manifest gone from config, but the registry
     still has running instances), so the route lets the request through to match. ``start`` and
     ``reload`` are NOT extended the same permissiveness: there is nothing to start without a
@@ -151,8 +137,7 @@ def _orphan_app_permitted(app_key: str, hassette: HassetteDep, action: AppAction
 def _orphan_instance_permitted(app_key: str, instance_name: str, hassette: HassetteDep, action: AppAction) -> bool:
     """Whether ``instance_name`` is a still-tracked instance outside the app's current config.
 
-    When an instance leaves the config while it is still running, it is orphaned —
-    ``AppRegistry.stale_failed_names`` covers stale *failed* entries only, never running ones, and
+    When an instance leaves the config while it is still running, it is orphaned until the pass stops it, and
     ``build_manifest_info`` keeps reporting it in ``instances``, after the configured ones. Only
     ``stop`` is permitted through, for the same reason as ``_orphan_app_permitted``:
     ``AppLifecycleService.stop_instance()`` matches this permissiveness, while
@@ -182,19 +167,13 @@ def _require_manifest(app_key: str, hassette: HassetteDep) -> AppManifest:
 def _require_addressable_instance(app_key: str, instance_name: str, hassette: HassetteDep, action: AppAction) -> None:
     """Validate that ``app_key`` is known and ``instance_name`` is addressable for ``action``.
 
-    ``_run_app_action`` runs this before the action so an unknown name returns a fast 404 without waiting for lock
-    acquisition. ``AppLifecycleService`` re-validates the name itself after acquiring the per-app-key
-    lock (see ``_instance_in_config``) — this route-level check is a fast path, not a substitute for
-    that authoritative re-check under concurrent config changes.
-
-    Rejects with ``action_in_progress`` before any of that, for the reason
-    ``_require_no_action_in_progress`` gives.
+    ``_run_app_action`` runs this before the action so an unknown name returns a fast 404 without waiting for a
+    pass. The pass checks the name again, since the config can change while the action waits.
 
     A name outside the config is admitted only for ``stop``, on an orphaned app that ``action`` still
     permits (see ``_orphan_app_permitted``'s docstring for the rationale) or a still-tracked instance
     whose config block was removed (see ``_orphan_instance_permitted``).
     """
-    _require_no_action_in_progress(app_key, hassette)
     manifest = hassette.app_handler.registry.get_manifest(app_key)
     if manifest is None and not _orphan_app_permitted(app_key, hassette, action):
         raise app_not_found(app_key)
@@ -214,8 +193,9 @@ async def _run_app_action(
     """Run one app lifecycle action behind the shared validation, error mapping, and logging.
 
     Every start/stop/reload endpoint goes through this. The action finishes before the response is
-    sent, and ``operation()`` returns what it did to each instance it targeted, decided under the
-    app's lifecycle lock. The worst outcome sets the status (spec 140): any ``failed`` instance gives
+    sent, and ``operation()`` returns what it did to each instance it targeted. It may wait first, behind
+    whatever apps Hassette is already starting or stopping, and it runs even if the client stops waiting.
+    The worst outcome sets the status (spec 140): any ``failed`` instance gives
     500 ``action_failed``, otherwise any ``refused`` one gives 409 ``needs_restart``, otherwise 200.
     Both error bodies list every instance's outcome, as the 200 body does.
 
@@ -223,19 +203,9 @@ async def _run_app_action(
     start/reload — ``stop_app`` never awaits bootstrap release.
 
     ``AppBlockedError`` also maps to a non-retryable 409: the app is excluded by the ``--app``
-    filter, so start/reload was rejected outright (see ``AppLifecycleService``'s blocked-app
-    guards). A reload's stop half has already run by then, so its outcomes ride along in the body.
-    ``AppRemovedError`` (the manifest vanished while the action waited for the lock, or during a
-    reload's stop half) maps to ``app_not_found`` the same way.
-
-    ``action_in_progress`` (409) answers at once when another action holds or is queued for this
-    app's lifecycle lock (``AppKeyLock.busy``, which stays true across a release-to-waiter
-    handoff). Waiting for the lock would run the action late, after a client with a request
-    timeout has already given up on it. It runs before any existence check for the reason
-    ``_require_no_action_in_progress`` gives. The check is race-free because ``operation()`` reaches
-    the lock without suspending: under the default ``REJECT_IF_UNRELEASED`` admission,
-    ``_admit_start()`` is awaited but only does a synchronous release check, and an uncontended
-    lock is acquired without yielding. ``AppLifecycleService``'s tests pin this.
+    filter, so start/reload was rejected outright. An instance the pass stopped on the way rides
+    along in the body.
+    ``AppRemovedError`` (the manifest vanished while the action waited) maps to ``app_not_found`` the same way.
 
     ``instance_name`` is set by the instance routes. It selects ``_require_addressable_instance`` over
     ``_require_known_app``, and is echoed back on the response as-is so a caller can confirm the server
@@ -245,7 +215,6 @@ async def _run_app_action(
     if instance_name is not None:
         _require_addressable_instance(app_key, instance_name, hassette, action)
     else:
-        _require_no_action_in_progress(app_key, hassette)
         _require_known_app(app_key, hassette, action)
     outcomes = await _await_operation(app_key, operation)
     wire_outcomes = [instance_outcome_from(outcome) for outcome in outcomes]
@@ -276,6 +245,8 @@ async def _await_operation(
         ) from exc
     except AppRemovedError as exc:
         raise app_not_found(app_key, outcomes=_wire_outcomes_or_none(exc.outcomes)) from exc
+    except AppActionsClosedError as exc:
+        raise WebApiError(ProblemCode.INTERNAL_ERROR, str(exc)) from exc
 
 
 def _wire_outcomes_or_none(outcomes: Sequence[CoreInstanceOutcome]) -> list[InstanceOutcome] | None:
@@ -425,12 +396,8 @@ async def stop_app(app_key: str, hassette: HassetteDep, request: Request) -> Act
 
 @action_route("/{app_key}/reload", *ACTION_CODES)
 async def reload_app(app_key: str, hassette: HassetteDep, request: Request) -> ActionResponse:
-    """Restart the app's instances, re-importing its module if the file changed, and report the result for each."""
-    # force_reload re-imports a module whose file changed or whose last import failed, so a previously-failed
-    # app recovers once its source is fixed; without it the cached failure is reused (#1005).
-    return await _run_app_action(
-        "reload", app_key, hassette, request, lambda: hassette.app_handler.reload_app(app_key, force_reload=True)
-    )
+    """Restart the app's instances on the code already loaded, and report the result for each."""
+    return await _run_app_action("reload", app_key, hassette, request, lambda: hassette.app_handler.reload_app(app_key))
 
 
 @action_route("/{app_key}/instances/{instance_name}/start", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
@@ -461,15 +428,13 @@ async def stop_instance(app_key: str, instance_name: str, hassette: HassetteDep,
 
 @action_route("/{app_key}/instances/{instance_name}/reload", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
 async def reload_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
-    """Restart one instance, re-importing a changed app file if no sibling instance is live, and report it."""
-    # force_reload as on the app-key route (#1005). While a sibling instance runs, the instance restarts on the
-    # siblings' class instead, so one app key never runs two versions of its class (AppFactory.load_class).
+    """Restart one instance on the code already loaded, and report what the reload did to it."""
     return await _run_app_action(
         "reload",
         app_key,
         hassette,
         request,
-        lambda: hassette.app_handler.reload_instance(app_key, instance_name, force_reload=True),
+        lambda: hassette.app_handler.reload_instance(app_key, instance_name),
         instance_name=instance_name,
     )
 
@@ -481,7 +446,7 @@ async def set_app_debug_capture(
     """Turn debug capture on or off for every instance of the app, and report each instance's capture state.
 
     ``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the
-    app. Answers while a start, stop or reload is running, since it takes no lifecycle lock.
+    app. Answers while a start, stop or reload is running, without waiting for it.
     """
     require_valid_app_key(app_key)
     _require_manifest(app_key, hassette)

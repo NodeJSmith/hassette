@@ -26,9 +26,8 @@ class AppBootstrapNotReleasedError(HassetteError):
 class AppBlockedError(HassetteError):
     """Raised when a manual start/reload is requested for an app the exclusive-app filter has blocked.
 
-    The filter is set by ``--app``. Without this, the caller would get a success for a request the
-    registry silently no-ops — see AppLifecycleService's blocked-app guards. ``outcomes`` holds what a
-    reload's stop half did before the start was refused; empty when nothing ran.
+    The filter is set by ``--app``, and beats every start or reload made by hand. ``outcomes`` holds what was
+    stopped before the request was rejected; empty when nothing ran.
     """
 
     def __init__(self, msg: str, *, outcomes: "tuple[InstanceOutcome, ...]" = ()) -> None:
@@ -47,8 +46,18 @@ class AppRemovedError(HassetteError):
         self.outcomes = outcomes
 
 
-class AppPrecheckFailedError(HassetteError):
-    """Raised at startup when at least one app failed to load; the earlier log lines name each app and its error."""
+class AppActionFromHookError(HassetteError):
+    """Raised when an app's lifecycle hook asks Hassette to start, stop or reload an app.
+
+    Hassette runs one round of starts and stops at a time, and each round waits for the hooks it runs. A hook that
+    waits for another round would wait for itself, so the call is rejected at once. It covers ``on_initialize``,
+    ``on_shutdown``, and any task the hook started, until Hassette stops waiting for the hook. Make the call from
+    an event handler or a scheduled job instead.
+    """
+
+
+class AppActionsClosedError(HassetteError):
+    """Raised when an app start, stop or reload can't run because Hassette is shutting down."""
 
 
 class ResourceFailedError(HassetteError):

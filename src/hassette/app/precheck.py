@@ -1,13 +1,12 @@
-"""Loading every enabled app once before startup, and logging why one failed to load."""
+"""Importing every enabled app once before startup, and logging why one failed to load."""
 
 import traceback
 import typing
 from logging import getLogger
 from pathlib import Path
 
-from hassette.app.loader import load_app_class_from_manifest
+from hassette.app.loader import APP_CODE, app_roots, load_app_class_from_manifest
 from hassette.exceptions import (
-    AppPrecheckFailedError,
     CannotOverrideFinalError,
     InvalidInheritanceError,
     UndefinedUserConfigError,
@@ -76,19 +75,19 @@ def log_compact_load_error(app_manifest: "AppManifest", exc: BaseException) -> N
     LOGGER.error("Failed to load app '%s':\n%s", app_manifest.display_name, detail, stacklevel=2)
 
 
-def run_apps_pre_check(config: "HassetteConfig") -> None:
-    """Pre-check all apps to ensure they can be loaded correctly.
+def import_enabled_apps(config: "HassetteConfig") -> None:
+    """Import every enabled app before startup, logging one line for each that fails.
 
-    Runs before system startup to surface import errors and misconfiguration
-    early, without spinning up the full WebSocket/scheduler stack.
+    Nothing is connected yet, so a slow import stalls nothing, and a broken app is reported while Home Assistant
+    may still be unreachable. A failure never stops startup: bootstrap reuses these imports, failures included,
+    and marks the app FAILED.
 
     Args:
         config: The Hassette configuration containing app manifests.
-
-    Raises:
-        AppPrecheckFailedError: If any app fails to load correctly.
     """
-    had_errors = False
+    APP_CODE.track(app_roots(config))
+    # Read before the first import: an import runs helper files too, so they can't be hashed one by one.
+    APP_CODE.record_hashes(*APP_CODE.read_disk())
 
     for app_manifest in config.apps.manifests.values():
         if not app_manifest.enabled:
@@ -97,17 +96,8 @@ def run_apps_pre_check(config: "HassetteConfig") -> None:
         try:
             load_app_class_from_manifest(app_manifest=app_manifest, config=config)
 
-        except CannotOverrideFinalError as exc:
-            LOGGER.error("App %s: %s", app_manifest.display_name, exc)
-            had_errors = True
-
-        except (UndefinedUserConfigError, InvalidInheritanceError) as exc:
+        except (CannotOverrideFinalError, UndefinedUserConfigError, InvalidInheritanceError) as exc:
             LOGGER.error("Failed to load app '%s' due to bad configuration: %s", app_manifest.display_name, exc)
-            had_errors = True
 
         except Exception as exc:
             log_compact_load_error(app_manifest, exc)
-            had_errors = True
-
-    if had_errors:
-        raise AppPrecheckFailedError("At least one app failed to load - see previous logs for details")

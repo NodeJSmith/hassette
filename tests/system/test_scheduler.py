@@ -9,7 +9,7 @@ from hassette.clock import Clock
 from hassette.scheduler import EntityTime
 from hassette.testing import wait_for
 
-from .conftest import get_scheduler, make_fired_recorder, make_system_config, startup_context
+from .conftest import get_scheduler, make_fired_recorder, make_system_config, rebuild_config, startup_context
 
 pytestmark = [pytest.mark.system]
 
@@ -86,7 +86,7 @@ async def test_group_removal(ha_container: str, tmp_path) -> None:
 async def test_job_execution_persisted(ha_container: str, tmp_path) -> None:
     """A completed job execution is persisted to the unified executions table (kind='job')."""
     config = make_system_config(ha_container, tmp_path)
-    config.database.framework_record_sample_rate = 1.0
+    config = rebuild_config(config, database={"framework_record_sample_rate": 1.0})
     async with startup_context(config) as hassette:
         scheduler = get_scheduler(hassette)
         session_id = hassette.session_id

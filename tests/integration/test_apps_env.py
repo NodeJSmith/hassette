@@ -27,7 +27,7 @@ from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 async def test_import_dot_env_files_makes_values_visible_during_app_import(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    """With import_dot_env_files=True, Hassette loads env_files before app precheck imports."""
+    """With import_dot_env_files=True, Hassette loads env_files before the early app import."""
     staged = stage_app(
         tmp_path,
         writer=write_env_reader_app,
@@ -49,7 +49,7 @@ async def test_import_dot_env_files_makes_values_visible_during_app_import(
     run_hassette_startup_tasks(config)
 
     mod = sys.modules.get(f"{staged.pkg_name}.env_reader_app")
-    assert mod is not None, "Expected app module to be imported during precheck"
+    assert mod is not None, "Expected app module to be imported at startup"
     assert mod.READ_AT_IMPORT == "from_dotenv"  # pyright: ignore[reportAttributeAccessIssue]
     cleanup_env(ENV_IMPORT_KEY)
 
@@ -79,7 +79,7 @@ async def test_import_dot_env_files_disabled_not_visible_during_app_import(
     run_hassette_startup_tasks(config)
 
     mod = sys.modules.get(f"{staged.pkg_name}.env_reader_app")
-    assert mod is not None, "Expected app module to be imported during precheck"
+    assert mod is not None, "Expected app module to be imported at startup"
     assert mod.READ_AT_IMPORT == "NOT_FOUND"
     cleanup_env(ENV_IMPORT_KEY)
 

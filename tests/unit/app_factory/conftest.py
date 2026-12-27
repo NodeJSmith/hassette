@@ -23,21 +23,6 @@ def make_app_class(config_cls: type[AppConfig] = AppConfig, **kwargs) -> Mock:
     return Mock(app_config_cls=config_cls, side_effect=build, **kwargs)
 
 
-class RunningApp:
-    """A real class standing in for a live instance's App class, so the factory can build from ``type(instance)``."""
-
-    app_config_cls = AppConfig
-
-    def __init__(self, *, app_config: AppConfig, app_manifest: object = None, **_: object) -> None:
-        self.instance_name = app_config.instance_name
-        self.app_manifest = app_manifest
-
-
-def running_app(instance_name: str, manifest: object) -> RunningApp:
-    """A live instance built from ``manifest``; new instances of its app key get ``RunningApp``."""
-    return RunningApp(app_config=AppConfig(instance_name=instance_name), app_manifest=manifest)
-
-
 def created_names(results: Mapping[str, object]) -> list[str]:
     """The names the factory built an ``App`` for, in creation order."""
     return [name for name, result in results.items() if not isinstance(result, Exception)]
@@ -64,9 +49,6 @@ def mock_registry() -> Mock:
     """Create a mock AppRegistry instance. The factory only reads it: a status write fails the test."""
     registry = Mock(spec=AppRegistry)
     registry.set_status = Mock(side_effect=AssertionError("AppFactory must not write app status"))
-    registry.get = Mock(return_value=None)
-    registry.get_live_apps = Mock(return_value={})
-    registry.refusal_reason = Mock(return_value=None)
     registry.is_debug_captured = Mock(return_value=False)
     return registry
 
@@ -80,11 +62,6 @@ def mock_manifest():
     manifest.display_name = "test_app"
     manifest.app_config = {"instance_name": "test_instance"}
     return manifest
-
-
-def flag_names(mock_registry: Mock, *flagged: str) -> None:
-    """Make ``mock_registry`` refuse each name in ``flagged``, with the refusal text ``refused <name>``."""
-    mock_registry.refusal_reason = Mock(side_effect=lambda _key, name: f"refused {name}" if name in flagged else None)
 
 
 @pytest.fixture

@@ -1,6 +1,5 @@
 [hassette]
 dev_mode = true
-allow_startup_if_app_precheck_fails = true
 state_proxy_poll_interval_seconds = 15
 
 [hassette.lifecycle]

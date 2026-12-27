@@ -3,14 +3,17 @@
 import asyncio
 import contextlib
 import typing
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from typing import TYPE_CHECKING, Any
 
+from hassette.schemas.app_config_shape import normalize_app_config
 from hassette.testing.config import WAIT_FOR_READY_TIMEOUT_SECONDS
 from hassette.utils.func_utils import is_async_callable
 
 if TYPE_CHECKING:
     from hassette.app.app import App
+    from hassette.config import HassetteConfig
+    from hassette.config.classes import AppManifest
     from hassette.testing._harness import HassetteHarness
 
 
@@ -35,6 +38,12 @@ class Timeouts:
     # Under test conditions neither takes long; 5 s is a generous upper bound that catches genuine deadlocks
     # without false-positive failures on slow machines.
     STATE_SEED: float = 5.0
+
+
+def first_pass_timeout(config: "HassetteConfig", manifests: "Iterable[AppManifest]") -> float:
+    """How long the pass that starts the apps may take: apps start at once, and one app's instances in turn."""
+    most_instances = max((len(normalize_app_config(manifest.app_config)) for manifest in manifests), default=0)
+    return Timeouts.WAIT_FOR_READY + most_instances * config.lifecycle.app_startup_timeout_seconds
 
 
 async def wait_for(

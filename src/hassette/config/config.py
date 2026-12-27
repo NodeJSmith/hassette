@@ -231,10 +231,6 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     """Whether to import .env files specified in env_files. With this disabled, the .env file provided will only
     be used for loading settings. With this enabled, the .env files will also be loaded into os.environ."""
 
-    allow_startup_if_app_precheck_fails: bool = Field(default=False)
-    """Whether to allow Hassette to start even if the app precheck fails. The precheck always runs and logs its
-    errors; this only decides whether a failure aborts startup. This is generally not recommended."""
-
     hassette_event_buffer_size: int = Field(default=1000)
     """Buffer capacity of the internal anyio memory channel used to route events to the bus."""
 
@@ -494,8 +490,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         default_str = "default (dev)" if self.dev_mode else "default (prod)"
         defaults = get_defaults_dict(dev=self.dev_mode)
 
-        # Apply root-level flat defaults (e.g. dev_mode, allow_startup_if_app_precheck_fails,
-        # state_proxy_poll_interval_seconds)
+        # Apply root-level flat defaults (e.g. dev_mode, state_proxy_poll_interval_seconds)
         for fname in type(self).model_fields:
             if fname in self.model_fields_set or fname not in defaults:
                 continue

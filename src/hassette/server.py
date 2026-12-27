@@ -13,7 +13,7 @@ from logging import getLogger
 from hassette import Hassette, HassetteConfig, context, startup_clock
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.startup_tasks import run_startup_tasks
-from hassette.exceptions import AppPrecheckFailedError, ConfigError
+from hassette.exceptions import ConfigError
 from hassette.logging_setup import enable_basic_logging
 from hassette.resources.lifecycle import request_shutdown
 from hassette.task_bucket.interruptible_executor import log_thread_running_at_shutdown
@@ -24,8 +24,8 @@ LOGGER = getLogger(__name__)
 EX_CONFIG = 78
 """sysexits.h ``EX_CONFIG``: the configuration must be edited before a restart can succeed.
 
-Raised for a `ConfigError` and for a failed app precheck (an app file must be edited). Supervisors
-key on it (systemd ``RestartPreventExitStatus=78``, the add-on's s6 ``finish`` script).
+Raised for a `ConfigError`. Supervisors key on it (systemd ``RestartPreventExitStatus=78``, the
+add-on's s6 ``finish`` script).
 """
 
 EX_FAILURE = 1
@@ -53,12 +53,12 @@ EXIT_WATCHDOG_MARGIN_SECONDS = 1.0
 def exit_code_for(exc: BaseException | None) -> int:
     """The exit code ``hassette run`` maps a server run's outcome to.
 
-    A clean stop or a keyboard interrupt is 0, a config error or failed app precheck ``EX_CONFIG``, and a
+    A clean stop or a keyboard interrupt is 0, a config error ``EX_CONFIG``, and a
     fatal error or anything else unexpected 1. A hard exit replaces the 0 with ``EX_SOFTWARE`` (``exit_after_run``).
     """
     if exc is None or isinstance(exc, KeyboardInterrupt):
         return 0
-    if isinstance(exc, ConfigError | AppPrecheckFailedError):
+    if isinstance(exc, ConfigError):
         return EX_CONFIG
     return EX_FAILURE
 
@@ -204,14 +204,13 @@ def create_core(config: HassetteConfig) -> Iterator[Hassette]:
 
     On enter, in order: check the config (token, directories), refuse a second live root (before logging is
     touched, so a refused call leaves the live root's handlers alone), set up console logging, log the startup
-    banner, run the one-time startup tasks (``.env`` loading, manifest validation, the app precheck) with no root
-    current, build the root, and make it current. On exit the previous root is restored, including when a step
-    above raised.
+    banner, run the one-time startup tasks (``.env`` loading, manifest validation, the first import
+    of each app) with no root current, build the root, and make it current. On exit the previous root is
+    restored, including when a step above raised.
 
     Raises:
         ConfigError: If the config has no token.
         RuntimeError: If another root is already current (one live ``Hassette`` per process).
-        AppPrecheckFailedError: If the app precheck fails and startup isn't allowed past it.
     """
     config.require_token()
     config.ensure_directories()

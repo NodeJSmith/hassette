@@ -255,9 +255,8 @@
             }
           },
           "409": {
-            "description": "`action_in_progress`: another action on this app is still running; nothing was done; `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
             "x-problem-codes": [
-              "action_in_progress",
               "needs_restart",
               "bootstrap_not_released",
               "app_blocked"
@@ -353,9 +352,8 @@
             }
           },
           "409": {
-            "description": "`action_in_progress`: another action on this app is still running; nothing was done; `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
             "x-problem-codes": [
-              "action_in_progress",
               "needs_restart"
             ],
             "content": {
@@ -398,7 +396,7 @@
           "apps"
         ],
         "summary": "Reload App",
-        "description": "Restart the app's instances, re-importing its module if the file changed, and report the result for each.",
+        "description": "Restart the app's instances on the code already loaded, and report the result for each.",
         "operationId": "reload_app_api_apps__app_key__reload_post",
         "parameters": [
           {
@@ -449,9 +447,8 @@
             }
           },
           "409": {
-            "description": "`action_in_progress`: another action on this app is still running; nothing was done; `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
             "x-problem-codes": [
-              "action_in_progress",
               "needs_restart",
               "bootstrap_not_released",
               "app_blocked"
@@ -557,9 +554,8 @@
             }
           },
           "409": {
-            "description": "`action_in_progress`: another action on this app is still running; nothing was done; `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
             "x-problem-codes": [
-              "action_in_progress",
               "needs_restart",
               "bootstrap_not_released",
               "app_blocked"
@@ -665,9 +661,8 @@
             }
           },
           "409": {
-            "description": "`action_in_progress`: another action on this app is still running; nothing was done; `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
             "x-problem-codes": [
-              "action_in_progress",
               "needs_restart"
             ],
             "content": {
@@ -710,7 +705,7 @@
           "apps"
         ],
         "summary": "Reload Instance",
-        "description": "Restart one instance, re-importing a changed app file if no sibling instance is live, and report it.",
+        "description": "Restart one instance on the code already loaded, and report what the reload did to it.",
         "operationId": "reload_instance_api_apps__app_key__instances__instance_name__reload_post",
         "parameters": [
           {
@@ -771,9 +766,8 @@
             }
           },
           "409": {
-            "description": "`action_in_progress`: another action on this app is still running; nothing was done; `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
             "x-problem-codes": [
-              "action_in_progress",
               "needs_restart",
               "bootstrap_not_released",
               "app_blocked"
@@ -818,7 +812,7 @@
           "apps"
         ],
         "summary": "Set App Debug Capture",
-        "description": "Turn debug capture on or off for every instance of the app, and report each instance's capture state.\n\n``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the\napp. Answers while a start, stop or reload is running, since it takes no lifecycle lock.",
+        "description": "Turn debug capture on or off for every instance of the app, and report each instance's capture state.\n\n``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the\napp. Answers while a start, stop or reload is running, without waiting for it.",
         "operationId": "set_app_debug_capture_api_apps__app_key__debug_put",
         "parameters": [
           {
@@ -6344,7 +6338,6 @@
           "instance_not_found",
           "bootstrap_not_released",
           "app_blocked",
-          "action_in_progress",
           "needs_restart",
           "action_failed",
           "telemetry_unavailable",

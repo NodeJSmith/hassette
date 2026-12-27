@@ -71,16 +71,3 @@ async def test_bad_body_is_422(client: AsyncClient, toggle: MagicMock) -> None:
 
     assert response.status_code == 422, response.text
     toggle.assert_not_called()
-
-
-@pytest.mark.parametrize("suffix", ["debug", "instances/alpha/debug"])
-async def test_answers_while_another_action_holds_the_lock(
-    client: AsyncClient, mock_hassette: MagicMock, toggle: MagicMock, suffix: str
-) -> None:
-    """The toggle takes no lifecycle lock, so it works during a hung startup or reload (spec 148 D6)."""
-    mock_hassette.app_handler.is_action_in_progress = MagicMock(return_value=True)
-
-    response = await client.put(f"{APPS_PATH}/my_app/{suffix}", json={"enabled": True})
-
-    assert response.status_code == 200, response.text
-    toggle.assert_called_once()

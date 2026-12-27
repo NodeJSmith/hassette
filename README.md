@@ -119,7 +119,7 @@ See the [CLI docs](https://hassette.readthedocs.io/en/stable/pages/cli/).
 The optional [Hassette integration](https://github.com/NodeJSmith/hass-hassette), installed through HACS (the Home Assistant Community Store), creates a Home Assistant device for each app with:
 
 - a **switch** that starts and stops the app
-- a **reload button** that re-imports the app's code and restarts it
+- a **reload button** that restarts it
 - a **status sensor**
 
 Use them on dashboards or in Home Assistant automations, for example to stop an app while you're away. It needs Hassette 0.56.0 or newer and Home Assistant 2026.9 or newer. Setup takes a few minutes: [Control Apps from Home Assistant](https://hassette.readthedocs.io/en/stable/pages/getting-started/home-assistant-integration/).

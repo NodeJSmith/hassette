@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from hassette_wire import AppStatus, ResourceStatus
 
+from hassette.core.app_lifecycle.desired_state import HandIntents, InstanceInputs
 from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_snapshots import (
     AppFullSnapshot,
@@ -34,6 +35,9 @@ LIVE_STATUSES = frozenset(
 )
 """Statuses whose entry holds a live ``App``."""
 
+TRANSITIONING_STATUSES = LIVE_STATUSES - {ResourceStatus.RUNNING}
+"""Live statuses of an instance that is on its way up or down."""
+
 MISSING_ENTRY_STATUSES = frozenset({ResourceStatus.NOT_STARTED, ResourceStatus.FAILED})
 """Statuses ``set_status`` accepts for a name with no entry: registration, and a failure before any ``App`` existed.
 
@@ -58,6 +62,9 @@ class InstanceEntry:
     error_message: str | None = None
     error_traceback: str | None = None
     needs_restart: NeedsRestartInfo | None = None
+    inputs: InstanceInputs | None = None
+    """What it was built from, or what the failed attempt used. On an instance flagged needs-restart, the inputs its
+    refusal was last logged for. ``None`` when no pass created it, as for the app under test in ``AppTestHarness``."""
 
     @property
     def holds_app(self) -> bool:
@@ -111,6 +118,7 @@ class AppRegistry:
         self._manifests: dict[str, AppManifest] = {}
         self._only_apps: frozenset[str] = frozenset()
         self._debug_capture: set[tuple[str, str]] = set()
+        self.intents = HandIntents()
         self.logger = getLogger(f"{__name__}.AppRegistry")
 
     def set_status(
@@ -173,6 +181,7 @@ class AppRegistry:
         new_failure = to is ResourceStatus.FAILED and (error is not previous_error or flag is not current_flag)
         is_change = previous is not to or new_failure
         live_app = app if to is ResourceStatus.NOT_STARTED else previous_app
+        inputs = current.inputs if current is not None else None
 
         # The write happens even when it isn't a change: a re-registration replaces the App, and a repeat
         # FAILED write can add the needs-restart flag.
@@ -188,9 +197,10 @@ class AppRegistry:
                 error_message=exception_message(error),
                 error_traceback=get_traceback_string(root) if root.__traceback__ else None,
                 needs_restart=flag,
+                inputs=inputs,
             )
         else:
-            self._instances[app_key][instance_name] = InstanceEntry(app=live_app, status=to)
+            self._instances[app_key][instance_name] = InstanceEntry(app=live_app, status=to, inputs=inputs)
 
         if not is_change:
             if current is None:
@@ -217,6 +227,12 @@ class AppRegistry:
             error=error if to is ResourceStatus.FAILED else None,
             needs_restart=flag if to is ResourceStatus.FAILED else None,
         )
+
+    def set_inputs(self, app_key: str, instance_name: str, inputs: InstanceInputs) -> None:
+        """Record what a tracked instance was built from; every later status write keeps it. A no-op when untracked."""
+        entry = self._instances.get(app_key, {}).get(instance_name)
+        if entry is not None:
+            self._instances[app_key][instance_name] = replace(entry, inputs=inputs)
 
     @property
     def status_revision(self) -> int:
@@ -364,26 +380,6 @@ class AppRegistry:
             if (info := self.resolve_instance_info(app_key, name, manifest)) is not None
         }
 
-    def stale_failed_names(self, app_key: str, configured_names: Iterable[str]) -> list[str]:
-        """Names of ``app_key``'s unflagged failure entries that are no longer in the current config.
-
-        Config can drop an instance without the app going through a full reload — e.g. an
-        ``autostart=false`` app that isn't auto-reconciled on a config change (see
-        ``AppLifecycleService.should_auto_reconcile``) and is later started manually.
-        ``AppFactory.create_instances()`` only ever touches configured names, so without pruning, a
-        failed entry under a since-removed name lingers in the registry forever, misreporting the
-        app as degraded/failed even after it starts cleanly. The caller writes STOPPED for each name, so each
-        removal sends its own event. Running entries are left out: an orphaned *running* instance needs an
-        actual shutdown, not just a registry removal. Flagged entries are left out too: only ``clear_all``
-        removes one.
-        """
-        configured = set(configured_names)
-        return [
-            name
-            for name, entry in self._instances.get(app_key, {}).items()
-            if not entry.holds_app and entry.needs_restart is None and name not in configured
-        ]
-
     def block_app(self, app_key: str, reason: BlockReason) -> None:
         """Record that an app was intentionally not started."""
         if self._blocked_apps.get(app_key) != reason:
@@ -403,25 +399,23 @@ class AppRegistry:
     def is_blocked(self, app_key: str) -> bool:
         """Whether ``app_key`` is currently blocked (e.g. excluded by the ``--app`` filter).
 
-        The authoritative check for the manual start/reload actions in
-        ``AppLifecycleService`` — a blocked app's manifest still exists (and still configures
-        its instances), so it stays addressable by configured-name and
-        already-running checks alone; only this check stops a manual start/reload from
-        bypassing the exclusive-app filter.
+        The filter beats every hand-made start. A disabled app outside it counts too, although its status stays
+        DISABLED, so starting one by hand can't get around the filter.
         """
-        return app_key in self._blocked_apps
+        return app_key in self._blocked_apps or bool(self._only_apps and app_key not in self._only_apps)
 
     def clear_all(self) -> None:
-        """Clear all instance entries (flagged ones included), blocked apps and debug capture.
+        """Clear all instance entries (flagged ones included), blocked apps, debug capture and hand-made intents.
 
         A raw reset outside ``set_status`` that sends no events. It runs only at process exit (``shutdown_all``)
         and on test reset, after every instance registered when ``shutdown_all`` began has sent its own STOPPED or
-        FAILED, so nothing is left that anyone could act on. An instance a runtime start registers after
-        ``shutdown_all`` took its list is cleared without an event, since ``shutdown_all`` holds no app-key lock.
+        FAILED, so nothing is left that anyone could act on. An instance a start registers after ``shutdown_all``
+        took its list is cleared without an event, since ``shutdown_all`` doesn't wait for a running pass.
         """
         self._instances.clear()
         self._blocked_apps.clear()
         self._debug_capture.clear()
+        self.intents.clear()
 
     def set_manifests(self, manifests: dict[str, "AppManifest"]) -> None:
         """Replace the app manifests; any replacement can change a snapshot's status, so it bumps the revision."""
@@ -441,6 +435,18 @@ class AppRegistry:
             app_key
             for app_key, entries in self._instances.items()
             if any(entry.holds_app for entry in entries.values())
+        ]
+
+    def tracked_app_keys(self) -> list[str]:
+        """Get all app keys with at least one entry, running or failed."""
+        return list(self._instances)
+
+    def transitioning_app_keys(self) -> list[str]:
+        """Get all app keys with at least one instance starting or stopping."""
+        return [
+            app_key
+            for app_key, entries in self._instances.items()
+            if any(entry.status in TRANSITIONING_STATUSES for entry in entries.values())
         ]
 
     def flagged_app_keys(self) -> list[str]:
@@ -548,9 +554,9 @@ class AppRegistry:
         ``AppLifecycleService.stop_instance()``) gets a synthetic ``ResourceStatus.STOPPED``
         placeholder so it stays addressable by the CLI and visible in the web UI instead of
         silently disappearing from ``instances`` once its instance is no longer tracked. A
-        tracked name outside the current config (an orphaned running instance after a removal — see
-        ``stale_failed_names``) is still included too: this is a union of tracked and configured
-        names (``display_names``), so a live orphan is never dropped from view.
+        tracked name outside the current config (an orphaned running instance after a removal) is still
+        included too: this is a union of tracked and configured names (``display_names``), so a live orphan
+        is never dropped from view.
 
         ``status`` is ``app_status``, derived from tracked names only (instance entries) — a
         configured-but-not-yet-started app is correctly STOPPED, not DEGRADED, even though
@@ -639,19 +645,6 @@ class AppRegistry:
     def enabled_manifests(self) -> dict[str, "AppManifest"]:
         """All enabled app manifests, regardless of the exclusive-app filter."""
         return {k: v for k, v in self.manifests.items() if v.enabled}
-
-    @property
-    def active_manifests(self) -> dict[str, "AppManifest"]:
-        """All active app manifests, considering the exclusive-app filter."""
-        enabled_apps = self.enabled_manifests
-        if self._only_apps:
-            enabled_apps = {k: v for k, v in enabled_apps.items() if k in self._only_apps}
-        return enabled_apps
-
-    @property
-    def autostart_manifests(self) -> dict[str, "AppManifest"]:
-        """Active manifests that should start automatically at boot."""
-        return {k: v for k, v in self.active_manifests.items() if v.autostart}
 
 
 def overlay_runtime_state(db_rows: list[dict[str, Any]], registry: AppRegistry) -> list[AppManifestInfo]:

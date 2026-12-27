@@ -27,7 +27,7 @@ def registry(tmp_path: Path) -> AppRegistry:
 
 
 def hassette_with(registry: AppRegistry) -> Hassette:
-    handler = SimpleNamespace(registry=registry, is_action_in_progress=lambda _app_key: False)
+    handler = SimpleNamespace(registry=registry)
     return cast("Hassette", SimpleNamespace(app_handler=handler))
 
 

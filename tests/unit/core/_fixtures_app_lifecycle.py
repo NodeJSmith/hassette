@@ -1,7 +1,7 @@
 """AppLifecycleService fixtures and mock factories for tests/unit/core/."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
@@ -9,14 +9,13 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import pytest
 from hassette_wire import AppStatus, ResourceStatus
 
-from hassette.core.app_lifecycle.change_detector import ChangeSet
 from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.core.app_lifecycle.registry import AppRegistry, StatusChange
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.testing import EventCapture
 from hassette.types import Topic
-from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
+from tests.support.app_pass_runner import serving_passes
 from tests.support.mock_hassette import make_mock_hassette
 
 # Shared fixture/factory config values — named so re-tuning is a single-site edit.
@@ -35,6 +34,7 @@ def mock_hassette() -> AsyncMock:
     hassette.send_event = AsyncMock()
     hassette.command_executor = MagicMock()
     hassette.command_executor.reconcile_registrations = AsyncMock()
+    hassette.command_executor.upsert_app_manifest = AsyncMock()
     hassette.bus_service = MagicMock()
     hassette.bus_service.router = MagicMock()
     hassette.bus_service.router.get_listeners_by_owner = Mock(return_value=[])
@@ -67,10 +67,7 @@ def app_handler_mock_hassette() -> AsyncMock:
 
 @pytest.fixture
 def app_handler(app_handler_mock_hassette: MagicMock) -> AppHandler:
-    with (
-        patch("hassette.core.app_lifecycle.service.AppFactory"),
-        patch("hassette.core.app_lifecycle.service.AppChangeDetector"),
-    ):
+    with patch("hassette.core.app_lifecycle.service.AppFactory"):
         handler = AppHandler(app_handler_mock_hassette)
     return handler
 
@@ -93,43 +90,6 @@ def app_state_payloads(event_capture: EventCapture, status: ResourceStatus) -> l
         for payload in event_capture.payloads(Topic.HASSETTE_EVENT_APP_STATE_CHANGED)
         if payload.status == status
     ]
-
-
-async def assert_acquires_app_key_lock_once(
-    lifecycle_service: AppLifecycleService,
-    app_key: str,
-    operation: Callable[[], Awaitable[Any]],
-) -> None:
-    """Run `operation` and assert it acquired `app_key`'s lock exactly once, then released it.
-
-    Every public lifecycle entry point that touches one app_key must take that key's lock once
-    for its whole sequence rather than delegating to another public, lock-acquiring method
-    partway through. Doing the latter would hang forever on the non-reentrant `asyncio.Lock`,
-    so the `wait_for` here is load-bearing: it turns that deadlock into a test failure instead
-    of a stuck test run.
-
-    Per-operation mock setup stays in the calling test -- only the lock assertion is shared.
-    """
-    lock = lifecycle_service._get_app_key_lock(app_key)
-    lock.acquire = AsyncMock(wraps=lock.acquire)  # pyright: ignore[reportAttributeAccessIssue]
-
-    await asyncio.wait_for(operation(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-
-    assert lock.acquire.call_count == 1
-    assert not lock.locked()
-
-
-def stub_detected_changes(lifecycle_service: AppLifecycleService, changes: ChangeSet) -> AsyncMock:
-    """Make `detect_changes` report `changes`, and stub `apply_changes` so nothing is really applied.
-
-    Tests of `handle_change_event`'s own decisions -- whether it applies, defers, or broadcasts --
-    drive the detector's verdict directly rather than building configs for it to diff, and assert
-    against the `apply_changes` stub this leaves behind, which is returned.
-    """
-    apply_changes = AsyncMock()
-    lifecycle_service.change_detector.detect_changes = Mock(return_value=changes)  # pyright: ignore[reportAttributeAccessIssue]
-    lifecycle_service.apply_changes = apply_changes  # pyright: ignore[reportAttributeAccessIssue]
-    return apply_changes
 
 
 def set_registry_apps(registry: MagicMock, apps: dict[str, dict[str, Any]]) -> None:
@@ -211,11 +171,8 @@ def mock_registry() -> MagicMock:
     set_registry_apps(registry, {})
     registry.manifests = {}
     registry.enabled_manifests = {}
-    registry.active_manifests = {}
-    registry.autostart_manifests = {}
     registry.only_apps = frozenset()
     registry.get_snapshot = Mock()
-    registry.stale_failed_names = Mock(return_value=[])
     registry.display_names = Mock(return_value=["test_instance"])
     registry.tracked_names = Mock(return_value=set())
     registry.block_app = Mock()
@@ -228,12 +185,14 @@ def mock_registry() -> MagicMock:
 def mock_factory() -> MagicMock:
     """Create a mock AppFactory.
 
-    ``create_instances`` returns a new App under the default instance name, so it is treated as newly
-    created — the "fresh start" default.  Tests verifying the pre-existing guard override this with a
-    specific return value (e.g. ``Mock(return_value={"other": app})``).
+    ``create_instances`` returns a new App for each name it is asked for.
     """
     factory = MagicMock()
-    factory.create_instances = Mock(return_value={"test_instance": make_mock_app_instance()})
+    factory.create_instances = Mock(
+        side_effect=lambda _app_key, _manifest, names, **_: {
+            name: make_mock_app_instance(instance_name=name) for name in names
+        }
+    )
     return factory
 
 
@@ -288,10 +247,7 @@ def lifecycle_service(
     mock_hassette: MagicMock, mock_registry: MagicMock, mock_factory: MagicMock
 ) -> AppLifecycleService:
     """Create an AppLifecycleService with mocked dependencies."""
-    with (
-        patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory),
-        patch("hassette.core.app_lifecycle.service.AppChangeDetector"),
-    ):
+    with patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory):
         service = AppLifecycleService(mock_hassette, parent=None, registry=mock_registry)
     service.factory = mock_factory
     return service
@@ -300,10 +256,14 @@ def lifecycle_service(
 @pytest.fixture
 def real_registry_service(mock_hassette: MagicMock, mock_factory: MagicMock) -> AppLifecycleService:
     """An AppLifecycleService over a real ``AppRegistry`` (``service.registry``), for tests of registry state."""
-    with (
-        patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory),
-        patch("hassette.core.app_lifecycle.service.AppChangeDetector"),
-    ):
+    with patch("hassette.core.app_lifecycle.service.AppFactory", return_value=mock_factory):
         service = AppLifecycleService(mock_hassette, parent=None, registry=AppRegistry())
     service.factory = mock_factory
     return service
+
+
+@pytest.fixture
+async def serving_service(real_registry_service: AppLifecycleService) -> AsyncIterator[AppLifecycleService]:
+    """``real_registry_service`` past bootstrap, with a task running its passes, so its public actions are served."""
+    async with serving_passes(real_registry_service) as service:
+        yield service

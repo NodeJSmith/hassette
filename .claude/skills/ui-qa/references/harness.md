@@ -31,9 +31,8 @@ values.
 
 - **Stale telemetry**: `.demo-data/` persists between runs. If the dashboard shows
   hours-old errors or inflated counts, stop the stack, `rm -rf .demo-data`, restart.
-- **Editing a helper module requires a stack restart.** `POST /api/apps/{key}/reload`
-  re-imports the app's own file when it changed, but never the modules it imports, so an
-  edited helper keeps running its old code. Restart the whole demo script.
+- **Editing any app file requires a stack restart.** `POST /api/apps/{key}/reload`
+  restarts the app on the code already loaded. Restart the whole demo script.
 - **Failure data takes ~2 minutes.** `demo_stimulator`'s failing job needs a few cycles
   before error spotlights, sparklines, and log volume look representative. Don't
   screenshot or dispatch personas immediately at "Demo ready."

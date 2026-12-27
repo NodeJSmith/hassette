@@ -1,14 +1,17 @@
-"""Loading app classes from their files, and the one record kept per loaded app module."""
+"""Loading app classes from their files, the record kept per app module, and swapping all app code at once."""
 
 import importlib
+import os
 import sys
 import typing
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from logging import getLogger
 from pathlib import Path
 
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
+from hassette.app.discovery import APP_SCAN_EXCLUDE_DIRS
 from hassette.app.module_setup import (
     ensure_namespace_package,
     ensure_on_sys_path,
@@ -17,6 +20,7 @@ from hassette.app.module_setup import (
     remove_cached_bytecode,
 )
 from hassette.exceptions import InvalidInheritanceError
+from hassette.utils.stack_frames import installed_dirs
 
 if typing.TYPE_CHECKING:
     from types import ModuleType
@@ -27,8 +31,13 @@ if typing.TYPE_CHECKING:
 LOGGER = getLogger(__name__)
 APP_MODULES: "dict[Path, AppModuleRecord]" = {}
 """One record per app module file, keyed by the manifest's module path. Only ``clear_app_module`` removes one."""
-LOGGED_HASH_LENGTH = 12
-"""How many hex digits of a module's content hash the forced-reload log lines show."""
+INSTALLED_DIRS = tuple(dict.fromkeys(Path(p).resolve() for p in installed_dirs()))
+"""Locations whose modules are installed code: the interpreter prefixes and hassette itself.
+
+``is_app_code`` still counts an app root below one."""
+
+FileHashes: typing.TypeAlias = "Mapping[Path, str]"
+"""SHA-256 content hashes by resolved file path. Replaced, never mutated, so a failed import can keep the one it saw."""
 
 
 @dataclass
@@ -37,8 +46,8 @@ class AppModuleRecord:
 
     A record is current only while ``sys.modules`` maps ``name`` to ``module`` (for a failed import, while
     ``name`` is absent); a load that finds it stale imports again instead of trusting it. A failure recorded
-    before the name was resolved (a missing file, say) has no name to check, so it stays current until a
-    forced load retries it.
+    before the name was resolved (a missing file, say) has no name to check, so it stays current until
+    ``forget_failed_import`` or a swap drops it.
     """
 
     name: str | None
@@ -46,10 +55,6 @@ class AppModuleRecord:
 
     module: "ModuleType | None"
     """The module object, or None after an import failure."""
-
-    content_hash: str | None = None
-    """SHA-256 of the file's bytes, read before the import that produced ``module``. None when this record
-    adopted a module someone else imported, or after a failure, so a forced load always re-imports it."""
 
     classes: dict[str, type[App[AppConfig]]] = field(default_factory=dict)
     """The app classes read from ``module`` so far, by class name."""
@@ -59,6 +64,9 @@ class AppModuleRecord:
 
     import_failure: Exception | None = None
     """The exception the import (or the read before it) raised; every class in the module fails with it."""
+
+    files_seen: "FileHashes | None" = None
+    """After an import failure, what every app-code file held at the time; a later difference may be the fix."""
 
     def is_current(self) -> bool:
         """Whether ``sys.modules`` still holds the module this record describes."""
@@ -109,7 +117,7 @@ def cached_load_error(module_path: Path, class_name: str) -> Exception | None:
 def clear_app_module(module_path: Path, mod_name: str | None) -> None:
     """Remove an app module from ``sys.modules`` and drop its record, together.
 
-    The only code that removes app modules, so the class cache never outlives (or loses) its module.
+    Dropping both keeps the class cache from outliving (or losing) its module.
 
     Args:
         module_path: The full path to the app module file.
@@ -120,15 +128,195 @@ def clear_app_module(module_path: Path, mod_name: str | None) -> None:
     APP_MODULES.pop(module_path, None)
 
 
-def load_app_class_from_manifest(
-    app_manifest: "AppManifest", *, config: "HassetteConfig", force_reload: bool = False
-) -> type[App[AppConfig]]:
+def app_roots(config: "HassetteConfig") -> frozenset[Path]:
+    """The resolved app roots: ``apps.directory`` plus every manifest's ``app_dir``, enabled or not."""
+    return frozenset(
+        {config.apps.directory.resolve(), *(manifest.app_dir.resolve() for manifest in config.apps.manifests.values())}
+    )
+
+
+def is_app_code(resolved: Path, roots: Iterable[Path]) -> bool:
+    """Whether an already resolved path is app code.
+
+    App code lies inside an app root, under no directory the app scan skips, and outside installed locations. The
+    skipped names are matched below the root only, so an apps directory that itself sits under one still counts. So
+    does one below an installed location, such as ``apps/`` in a project directory that is also the virtual environment.
+    """
+    for root in roots:
+        if not resolved.is_relative_to(root) or not APP_SCAN_EXCLUDE_DIRS.isdisjoint(resolved.relative_to(root).parts):
+            continue
+        if not any(resolved.is_relative_to(installed) for installed in INSTALLED_DIRS if installed not in root.parents):
+            return True
+    return False
+
+
+def hash_app_files(roots: Iterable[Path]) -> FileHashes:
+    """The content hash of every app-code ``.py`` file under ``roots``. Reads disk, so call it off the event loop.
+
+    A file that can't be read is left out, the same as one that doesn't exist.
+    """
+    roots = tuple(roots)
+    hashes: dict[Path, str] = {}
+    for root in roots:
+        # os.walk skips a missing or unreadable directory instead of raising
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [name for name in dirnames if name not in APP_SCAN_EXCLUDE_DIRS]
+            for filename in filenames:
+                if not filename.endswith(".py"):
+                    continue
+                try:
+                    path = Path(dirpath, filename).resolve()
+                    if path not in hashes and is_app_code(path, roots):
+                        hashes[path] = file_content_hash(path)
+                except OSError as exc:
+                    LOGGER.debug("Skipping %s while hashing app files: %s", Path(dirpath, filename), exc)
+    return hashes
+
+
+def app_code_modules(
+    roots: Iterable[Path], modules: "Mapping[str, ModuleType]"
+) -> "dict[str, tuple[ModuleType, Path]]":
+    """Every module in ``modules`` whose file is app code, with that resolved file, by module name.
+
+    A module counts whatever name it was imported under. Each directory is classified once, and only files in an
+    app-code directory are resolved: resolving every loaded module's file costs hundreds of milliseconds.
+    """
+    roots = tuple(roots)
+    app_dirs: dict[Path, bool] = {}
+    found: dict[str, tuple[ModuleType, Path]] = {}
+    for name, module in modules.items():
+        raw = getattr(module, "__file__", None)
+        # A user's own launch script can sit in the apps directory; it is running, not importable app code.
+        if not isinstance(raw, str) or name == "__main__":
+            continue
+        directory = Path(raw).parent
+        if directory not in app_dirs:
+            app_dirs[directory] = is_app_code(directory.resolve(), roots)
+        if app_dirs[directory] and is_app_code(file := Path(raw).resolve(), roots):
+            found[name] = (module, file)
+    return found
+
+
+class CodeGeneration:
+    """The app code this process has imported, and the file contents it was imported from.
+
+    One generation is one import of all the app code: ``swap`` evicts every app-code module, so the next import of
+    each reads its file again. Every file is hashed before anything imports it, so a save that races an import
+    costs one extra swap and is never missed.
+    """
+
+    def __init__(self) -> None:
+        self.number = 0
+        """Rises by one with each swap."""
+        self.roots: frozenset[Path] = frozenset()
+        """Every app root seen since ``track``. A root that left the config stays: its modules are still loaded."""
+        self.hashes: FileHashes | None = None
+        """What each app-code file held before its import, or at the last look for one not loaded. None until read."""
+
+    def track(self, roots: frozenset[Path]) -> None:
+        """Follow the app code under ``roots``, forgetting the files of an earlier Hassette with other roots."""
+        if roots != self.roots:
+            self.roots = roots
+            self.hashes = None
+
+    def add_roots(self, roots: frozenset[Path]) -> None:
+        """Follow ``roots`` too, such as an ``app_dir`` a config edit added."""
+        self.roots |= roots
+
+    def version_for(self, _app_key: str) -> int:
+        """The version of the code ``app_key`` runs on, one of the inputs an instance is compared by.
+
+        The same for every app, because a swap replaces all of the code. Restarting only the apps that import a
+        changed file (#4141) means answering per app here and evicting only their modules in ``swap``.
+        """
+        return self.number
+
+    def loaded_files(self) -> set[Path]:
+        """The app-code ``.py`` files behind the modules in ``sys.modules``."""
+        return {file for _, file in app_code_modules(self.roots, sys.modules.copy()).values() if file.suffix == ".py"}
+
+    def read_disk(self) -> tuple[FileHashes, set[Path]]:
+        """What every app-code file holds now, and which are loaded. Reads disk, so call it off the event loop."""
+        disk = hash_app_files(self.roots)
+        # Looked up second: a file running code imported during the scan then keeps its earlier hash, so an edit made
+        # since still shows.
+        return disk, self.loaded_files()
+
+    def loaded_files_changed(self, disk: FileHashes, loaded: set[Path]) -> bool:
+        """Whether a loaded file's content on disk differs from what was imported. A deleted file differs."""
+        known = self.hashes or {}
+        return any(path in known and disk.get(path) != known[path] for path in loaded)
+
+    def needs_swap(self, disk: FileHashes, loaded: set[Path]) -> bool:
+        """Whether a refresh that read ``disk`` has to swap the generation.
+
+        A file nothing loaded doesn't count, unless an import is failing: then the fix may be in any file,
+        including one that was just added, so any difference from what the failed import saw counts.
+        """
+        return self.loaded_files_changed(disk, loaded) or any(
+            record.files_seen is not None and record.files_seen != disk
+            for record in APP_MODULES.values()
+            if record.import_failure is not None
+        )
+
+    def record_hashes(self, disk: FileHashes, loaded: set[Path]) -> None:
+        """Record what the files nothing has loaded hold now, so importing one later doesn't read as a change.
+
+        A loaded file keeps the hash it was imported from. This also clears what Python cached about the unloaded files,
+        so call it before importing anything.
+        """
+        known = self.hashes or {}
+        for path, content_hash in disk.items():
+            if path not in loaded and known.get(path, content_hash) != content_hash:
+                remove_cached_bytecode(path)
+        self.hashes = {**disk, **{path: known[path] for path in loaded if path in known}}
+        # A finder caches its directory listing, so a file added within the mtime's resolution would not be found.
+        importlib.invalidate_caches()
+
+    def swap(self) -> None:
+        """Evict every app-code module, so the next import of each reads its file again.
+
+        For each one this removes its ``sys.modules`` entry and record, the attribute its parent package holds, and
+        its cached bytecode. Records with no module (failed imports) go too. A namespace package has no file and
+        stays, so later imports still resolve under it.
+
+        The caller has stopped every app first, and hashes the files again (``record_hashes``) before the first import.
+        """
+        # First, so it happens even if the eviction raises: the pass has already recorded this number on the instances
+        # it is about to start.
+        self.number += 1
+        for name, (module, file) in app_code_modules(self.roots, sys.modules.copy()).items():
+            sys.modules.pop(name, None)
+            parent_name, _, child = name.rpartition(".")
+            parent = sys.modules.get(parent_name)
+            if parent is not None and getattr(parent, child, None) is module:
+                delattr(parent, child)
+            if file.suffix == ".py":
+                remove_cached_bytecode(file)
+        for path, record in list(APP_MODULES.items()):
+            # A failed one always goes, even for a file that links outside the roots: its files_seen would otherwise go
+            # stale and make every refresh swap again.
+            if record.import_failure is not None or is_app_code(path.resolve(), self.roots):
+                clear_app_module(path, record.name)
+
+
+APP_CODE = CodeGeneration()
+"""The process's app code. Module-level like ``sys.modules`` and ``APP_MODULES``, which it describes."""
+
+
+def forget_failed_import(module_path: Path) -> None:
+    """Drop the record of an import that failed, so the next load tries it again from disk."""
+    record = APP_MODULES.get(module_path)
+    if record is not None and record.import_failure is not None:
+        clear_app_module(module_path, record.name)
+
+
+def load_app_class_from_manifest(app_manifest: "AppManifest", *, config: "HassetteConfig") -> type[App[AppConfig]]:
     """Load the app class specified by the given manifest.
 
     Args:
         app_manifest: The app manifest.
         config: The Hassette configuration, which names the apps package.
-        force_reload: Whether to force reloading the module if already loaded.
 
     Returns:
         The app class.
@@ -139,7 +327,6 @@ def load_app_class_from_manifest(
         class_name=app_manifest.class_name,
         config=config,
         display_name=app_manifest.display_name,
-        force_reload=force_reload,
     )
 
 
@@ -150,13 +337,11 @@ def load_app_class(
     *,
     config: "HassetteConfig",
     display_name: str | None = None,
-    force_reload: bool = False,
 ) -> type[App[AppConfig]]:
     """Import the app's class with a canonical package/module identity so isinstance works.
 
-    A plain load imports the module at most once and reuses its record after that, failures included. A
-    forced load re-imports the module only if its file changed since the last successful import, or that
-    import failed (see ``load_module_record``).
+    The module is imported at most once per generation, and its record is reused after that, failures included.
+    ``CodeGeneration.swap`` is what loads an edit, and ``forget_failed_import`` what retries a failure.
 
     Args:
         app_dir: The root directory containing apps.
@@ -164,9 +349,8 @@ def load_app_class(
         class_name: The name of the app class to load.
         config: The Hassette configuration, which names the apps package. Passed in rather than
             read from context because callers reach the loader from tasks that may not carry the
-            Hassette contextvars, such as a web request or the startup pre-check.
+            Hassette contextvars, such as the import before startup.
         display_name: Optional display name for logging.
-        force_reload: Whether to re-import the module if its file changed since it was imported.
 
     Returns:
         The app class.
@@ -175,31 +359,26 @@ def load_app_class(
     if not module_path or not class_name:
         raise ValueError(f"App {display_name} is missing filename or class_name")
 
-    record = load_module_record(app_dir, module_path, config.apps.directory.name, force_reload=force_reload)
+    record = load_module_record(app_dir, module_path, config.apps.directory.name)
     return read_app_class(record, module_path, class_name)
 
 
-def load_module_record(app_dir: Path, module_path: Path, pkg_name: str, *, force_reload: bool) -> AppModuleRecord:
+def load_module_record(app_dir: Path, module_path: Path, pkg_name: str) -> AppModuleRecord:
     """Return the record for an app module, importing it under the apps namespace package when needed.
 
-    A plain load reuses a current record as it is. Otherwise it calls ``importlib.import_module``, which
-    imports the module or returns the one already in ``sys.modules``; only a module this call imported gets a
-    content hash. A forced load reuses the record only when its last import succeeded and the file's hash
-    still matches; otherwise it removes the module, deletes its cached bytecode, and imports it fresh.
-
-    A failure is recorded and re-raised; the module is not restored to ``sys.modules``.
+    A current record is reused as it is. Otherwise this calls ``importlib.import_module``, which imports the module
+    or returns the one already in ``sys.modules``. A failure is recorded and re-raised.
 
     Args:
         app_dir: The root directory containing apps.
         module_path: The full path to the app module file.
         pkg_name: The package name to use (e.g. 'apps')
-        force_reload: Whether to re-import the module if its file changed or its last import failed.
 
     Returns:
         The module's current record.
     """
     previous = APP_MODULES.get(module_path)
-    if not force_reload and previous is not None and previous.is_current():
+    if previous is not None and previous.is_current():
         return previous
 
     mod_name: str | None = None
@@ -208,49 +387,16 @@ def load_module_record(app_dir: Path, module_path: Path, pkg_name: str, *, force
         ensure_on_sys_path(app_dir.parent)
         ensure_namespace_package(app_dir, pkg_name)
         mod_name = module_name_for(app_dir, module_path, pkg_name)
-        # read before importing, so a save racing the import costs one extra re-import, never a stale hash
-        content_hash = file_content_hash(module_path)
-
-        if force_reload:
-            if previous is not None and unchanged_since_import(previous, content_hash):
-                LOGGER.info(
-                    "Forced reload of %s: file unchanged (sha256 %s), reusing the loaded module",
-                    mod_name,
-                    content_hash[:LOGGED_HASH_LENGTH],
-                )
-                return previous
-            LOGGER.info(
-                "Forced reload of %s: re-importing %s (sha256 %s)",
-                mod_name,
-                module_path,
-                content_hash[:LOGGED_HASH_LENGTH],
-            )
-            clear_app_module(module_path, mod_name)
-            remove_cached_bytecode(module_path)
-
-        # A module already in sys.modules was imported by someone else (another app module's import), so its
-        # bytes may predate this hash. Only possible on a plain load: a forced load just removed it.
-        imported_here = mod_name not in sys.modules
         module = importlib.import_module(mod_name)
     except Exception as exc:
-        if force_reload:
-            # a failure before the eviction (an unreadable or deleted file) must not leave the old module to be
-            # adopted; a deleted file fails before its name resolves, so fall back to the previous record's name
-            known_name = mod_name
-            if known_name is None and previous is not None:
-                known_name = previous.name
-            clear_app_module(module_path, known_name)
-        APP_MODULES[module_path] = AppModuleRecord(name=mod_name, module=None, import_failure=exc)
+        APP_MODULES[module_path] = AppModuleRecord(
+            name=mod_name, module=None, import_failure=exc, files_seen=APP_CODE.hashes
+        )
         raise
 
-    record = AppModuleRecord(name=mod_name, module=module, content_hash=content_hash if imported_here else None)
+    record = AppModuleRecord(name=mod_name, module=module)
     APP_MODULES[module_path] = record
     return record
-
-
-def unchanged_since_import(record: AppModuleRecord, content_hash: str) -> bool:
-    """Whether a record's module was imported here from bytes hashing to ``content_hash`` and is still loaded."""
-    return record.import_failure is None and record.content_hash == content_hash and record.is_current()
 
 
 def read_app_class(record: AppModuleRecord, module_path: Path, class_name: str) -> type[App[AppConfig]]:

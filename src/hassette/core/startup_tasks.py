@@ -5,19 +5,14 @@ import logging
 from dotenv import load_dotenv
 
 from hassette.app.discovery import app_startup_warnings
-from hassette.app.precheck import run_apps_pre_check
+from hassette.app.precheck import import_enabled_apps
 from hassette.config import HassetteConfig
-from hassette.exceptions import AppPrecheckFailedError
 
 
 def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:
-    """Load ``.env`` files, validate app manifests, log the startup summary, and run the app precheck.
+    """Load ``.env`` files, validate app manifests, log the startup summary, and import the enabled apps.
 
     ``stacklevel=2`` on the summary lines attributes them to this function's caller (``create_core``'s build step).
-
-    Raises:
-        AppPrecheckFailedError: If the app precheck fails and
-            ``allow_startup_if_app_precheck_fails`` is false.
     """
     if config.import_dot_env_files:
         for env_file in config.env_files:
@@ -41,10 +36,4 @@ def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:
     if inactive_apps:
         logger.info("Found %d inactive apps", len(inactive_apps), stacklevel=2)
 
-    try:
-        run_apps_pre_check(config)
-    except AppPrecheckFailedError:
-        if not config.allow_startup_if_app_precheck_fails:
-            logger.error("App precheck failed and startup is not allowed to continue. Raising exception.")
-            raise
-        logger.warning("App precheck failed, but startup will continue due to configuration setting.")
+    import_enabled_apps(config)

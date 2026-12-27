@@ -217,6 +217,8 @@ def run_app_action(key: str, action: AppAction, instance: str | None, yes: bool,
     warn_on_instance_mismatch(key, instance, result.instance_name)
 
     message = action_message(action, key, instance)
+    if reasons := list(dict.fromkeys(outcome.reason for outcome in result.outcomes if outcome.reason)):
+        message = f"{message} ({'; '.join(reasons)})"
     detail = {
         "app_key": result.app_key,
         "action": result.action,
@@ -224,7 +226,7 @@ def run_app_action(key: str, action: AppAction, instance: str | None, yes: bool,
         "message": message,
     }
     if ctx.json_mode:
-        # The human panel stays a one-line success; scripts get what the action did to each instance.
+        # The human panel gets one line, with any notes; scripts get what the action did to each instance.
         detail["outcomes"] = [outcome.model_dump(mode="json") for outcome in result.outcomes]
     cli_output.render_detail_dict(detail, "App Action", json_mode=ctx.json_mode)
 

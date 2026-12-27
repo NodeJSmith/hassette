@@ -1,7 +1,7 @@
 """Coverage-focused unit tests for Hassette (core.py).
 
 Targets branches not already exercised by test_hassette_lifecycle.py (unit) and
-tests/integration/test_core.py (integration): run_startup_tasks() precheck/env-file
+tests/integration/test_core.py (integration): run_startup_tasks() app import/env-file
 branches, on_initialize() timeout warnings, send_event() after the streams close,
 _shutdown_children()'s exception branches and exit stages, _on_children_stopped(), and the session
 finalize.
@@ -27,7 +27,7 @@ from hassette.config.models import AppsConfig
 from hassette.core.core import Hassette
 from hassette.core.event_stream_service import ChannelState
 from hassette.core.startup_tasks import run_startup_tasks
-from hassette.exceptions import AppPrecheckFailedError, FatalError
+from hassette.exceptions import FatalError
 from hassette.logging_ import HassetteQueueHandler, LogPersistenceHandler
 from hassette.resources.base import Resource
 from hassette.resources.shutdown_deadline import deadline_in
@@ -178,7 +178,7 @@ class TestStartupTasksAppWarnings:
         The log line is the warning's only delivery surface, so the logger is the boundary under test;
         the warning text itself is pinned in tests/unit/app/test_unconfigured_apps.py.
         """
-        monkeypatch.setattr(startup_tasks_module, "run_apps_pre_check", Mock())
+        monkeypatch.setattr(startup_tasks_module, "import_enabled_apps", Mock())
         write_app(tmp_path, "lights.py", "from hassette import App\n\nclass LightsApp(App): ...\n")
 
         with preserve_config(test_config):
@@ -190,40 +190,17 @@ class TestStartupTasksAppWarnings:
         assert "[hassette.apps.lights_app]" in warning
 
 
-class TestStartupTasksAppPrecheck:
-    def test_precheck_always_runs(self, test_config: HassetteConfig, monkeypatch: pytest.MonkeyPatch) -> None:
-        """run_startup_tasks() always calls run_apps_pre_check with the active config."""
-        precheck_mock = Mock()
-        monkeypatch.setattr(startup_tasks_module, "run_apps_pre_check", precheck_mock)
+class TestStartupTasksAppImport:
+    def test_enabled_apps_are_always_imported(
+        self, test_config: HassetteConfig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """run_startup_tasks() always calls import_enabled_apps with the active config."""
+        import_mock = Mock()
+        monkeypatch.setattr(startup_tasks_module, "import_enabled_apps", import_mock)
 
         run_startup_tasks(test_config, Mock())
 
-        precheck_mock.assert_called_once_with(test_config)
-
-    def test_precheck_failure_reraises_when_not_allowed_to_continue(
-        self, test_config: HassetteConfig, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """run_startup_tasks() re-raises AppPrecheckFailedError when allow_startup_if_app_precheck_fails is False."""
-        monkeypatch.setattr(
-            startup_tasks_module, "run_apps_pre_check", Mock(side_effect=AppPrecheckFailedError("bad app"))
-        )
-
-        with preserve_config(test_config):
-            test_config.allow_startup_if_app_precheck_fails = False
-            with pytest.raises(AppPrecheckFailedError):
-                run_startup_tasks(test_config, Mock())
-
-    def test_precheck_failure_continues_when_allowed(
-        self, test_config: HassetteConfig, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """run_startup_tasks() swallows AppPrecheckFailedError when allow_startup_if_app_precheck_fails is True."""
-        monkeypatch.setattr(
-            startup_tasks_module, "run_apps_pre_check", Mock(side_effect=AppPrecheckFailedError("bad app"))
-        )
-
-        with preserve_config(test_config):
-            test_config.allow_startup_if_app_precheck_fails = True
-            run_startup_tasks(test_config, Mock())  # must not raise
+        import_mock.assert_called_once_with(test_config)
 
 
 class TestRunForeverEdgeCases:

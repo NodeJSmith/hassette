@@ -16,7 +16,7 @@ from hassette_wire import ExecutionStatus, LogLevel, ScheduleStatus, ScheduleSta
 
 from hassette.bus.error_context import BusErrorContext
 from hassette.commands import ExecuteJob, InvokeHandler
-from hassette.context import CURRENT_EXECUTION_ID
+from hassette.context import CURRENT_EXECUTION_ID, use
 from hassette.core import execution_pipeline, execution_record_builder
 from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.database.service import DatabaseService
@@ -25,6 +25,7 @@ from hassette.core.database.write_queue import build_queue_unavailable_error
 from hassette.core.execution_context import ExecutionContext, ExecutionMarker
 from hassette.core.execution_pipeline import RetryableBatch, count_flush_timeout_drops
 from hassette.core.execution_record import ExecutionRecord
+from hassette.core.hook_runs import HOOK_RUN
 from hassette.core.loop_watchdog import WatchdogEvent
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.core.registration_ids import RegistrationIds
@@ -265,16 +266,14 @@ class CommandExecutor(Service):
         return self._error_handler_failures
 
     async def execute(self, cmd: InvokeHandler | ExecuteJob) -> None:
-        """Execute a command (handler invocation or scheduled job).
-
-        Args:
-            cmd: The command to execute.
-        """
-        match cmd:
-            case InvokeHandler():
-                await self.execute_handler(cmd)
-            case ExecuteJob():
-                await self.execute_job(cmd)
+        """Execute a command (handler invocation or scheduled job)."""
+        # A handler or job is never a lifecycle hook, but one that a hook set off inherits the hook's context.
+        with use(HOOK_RUN, None):
+            match cmd:
+                case InvokeHandler():
+                    await self.execute_handler(cmd)
+                case ExecuteJob():
+                    await self.execute_job(cmd)
 
     async def _execute(
         self,

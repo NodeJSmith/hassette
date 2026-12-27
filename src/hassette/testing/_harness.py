@@ -15,7 +15,14 @@ from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.resources.failure_report import FailureSinkT, describe_exception
 from hassette.testing._factories import clock_stamp
 from hassette.testing._harness_resources import HarnessCommandExecutor, HarnessHassette, HarnessIntegrationService
-from hassette.testing._harness_support import Timeouts, add_note, collect_shutdown_errors, wait_for, wait_tasks
+from hassette.testing._harness_support import (
+    Timeouts,
+    add_note,
+    collect_shutdown_errors,
+    first_pass_timeout,
+    wait_for,
+    wait_tasks,
+)
 from hassette.testing._reset import reset_app_handler, reset_error_handlers, reset_integration, reset_state_proxy
 from hassette.testing._server import SimpleTestServer
 from hassette.testing._simulation import DEFAULT_SIMULATE_TIMEOUT
@@ -469,7 +476,7 @@ class HassetteHarness:
             RuntimeError: If the harness was already started (running or stopped), or the root shut down while
                 starting.
             FatalError: If a startup wave failed (the root has torn down).
-            TimeoutError: If ``StateProxy``'s initial state capability didn't arrive in time.
+            TimeoutError: If ``StateProxy``'s initial state capability or the first app pass didn't finish in time.
         """
         if self._started:
             state = "running" if self._exit_stack is not None else "stopped or failed to start"
@@ -491,6 +498,11 @@ class HassetteHarness:
                 raise RuntimeError("HassetteHarness: the root was shut down while it was starting")
             if not await root.state_proxy.wait_initial_state_capability(timeout=Timeouts.WAIT_FOR_READY):
                 raise TimeoutError("Timed out waiting for StateProxy initial state capability")
+            # The first pass sends an event and may start apps, so a test must not begin in the middle of it.
+            await asyncio.wait_for(
+                root.app_handler.lifecycle.wait_bootstrapped(),
+                timeout=first_pass_timeout(self.config, root.app_handler.registry.manifests.values()),
+            )
             self._original_app_manifests = {
                 key: manifest.model_copy(deep=True) for key, manifest in root.app_handler.registry.manifests.items()
             }

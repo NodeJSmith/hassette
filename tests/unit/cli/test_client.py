@@ -552,6 +552,13 @@ class TestNetworkErrors:
             client.get(HEALTH_ENDPOINT, SimpleModel)
         assert exc_info.value.code == 2
 
+    def test_a_timed_out_app_action_says_it_may_still_run(self, capsys: pytest.CaptureFixture[str]) -> None:
+        transport = make_transport(raise_exc=httpx.TimeoutException)
+        client = HassetteCLIClient(make_host_port_config(), json_mode=True, transport=transport)
+        with pytest.raises(SystemExit):
+            client.post_with_instance_routing("my_app", "reload")
+        assert "may still run" in "".join(capsys.readouterr())
+
     def test_timeout_json_mode_null_status(self, capsys: pytest.CaptureFixture[str]) -> None:
         config = make_host_port_config()
         transport = make_transport(raise_exc=httpx.TimeoutException)

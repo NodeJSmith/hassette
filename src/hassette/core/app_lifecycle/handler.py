@@ -4,7 +4,6 @@ Owns the AppRegistry and delegates all lifecycle operations to
 AppLifecycleService (a Resource child).
 """
 
-import asyncio
 import typing
 from typing import ClassVar
 
@@ -14,7 +13,6 @@ from hassette_wire import LogLevel
 from hassette.app.app import DEBUG_CAPTURE_ENDS
 from hassette.bus import Bus
 from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
-from hassette.core.app_lifecycle.common import AppAdmissionMode
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.resources.base import Resource
@@ -35,9 +33,9 @@ class AppHandler(Service):
 
     Acts as a thin facade coordinating:
     - AppRegistry: State tracking and queries
-    - AppLifecycleService: Lifecycle orchestration, change detection, factory
+    - AppLifecycleService: The app passes, which do every start, stop and reload
 
-    A required service whose ``serve()`` runs app bootstrap, so a failed bootstrap is reported and
+    A required service whose ``serve()`` runs every app pass, bootstrap first, so a failed bootstrap is reported and
     ends the process like any other required service's failure (spec 134 D14, D17).
     """
 
@@ -48,7 +46,7 @@ class AppHandler(Service):
     """Registry for tracking app state."""
 
     lifecycle: AppLifecycleService
-    """Service owning lifecycle orchestration, change detection, and factory."""
+    """Service owning the app passes and the factory."""
 
     bus: Bus
 
@@ -59,7 +57,6 @@ class AppHandler(Service):
         self.registry = AppRegistry()
         self.lifecycle = self.add_child(AppLifecycleService, registry=self.registry)
         self.lifecycle.set_apps_configs(hassette.config.apps.manifests)
-        self._bootstrap_completed = asyncio.Event()
 
     def get_status_snapshot(self) -> AppStatusSnapshot:
         """Get immutable snapshot of all app states for web UI."""
@@ -91,8 +88,8 @@ class AppHandler(Service):
                 topic=str(Topic.HASSETTE_EVENT_FILE_WATCHER),
                 handler=self.lifecycle.handle_change_event,
                 name="hassette.app_handler.handle_change_event",
-                # One event stops and restarts every affected app, so a timeout here would strand the apps it
-                # hadn't restarted yet. Each instance's initialize() and teardown already have their own limits.
+                # This waits for the pass that serves the event, which can stop and start every app. Each start and
+                # stop in it has its own limit.
                 timeout_disabled=True,
             )
         else:
@@ -108,27 +105,15 @@ class AppHandler(Service):
         mark_ready(self, reason="app handler wired")
 
     async def serve(self) -> None:
-        """Bootstrap apps, then wait for shutdown. A failed bootstrap raises, which ends the process."""
-        await self.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
-        await self.shutdown_event.wait()
-
-    async def bootstrap_apps(self, *, admission_mode: AppAdmissionMode = AppAdmissionMode.WAIT_FOR_RELEASE) -> None:
-        """Bootstrap apps and record completion — delegates to the lifecycle service.
-
-        This is the one entrypoint that both the normal startup path (``serve()``) and test-reset
-        helpers must use to re-bootstrap apps.
-        Calling ``lifecycle.bootstrap_apps()`` directly would bypass ``_bootstrap_completed``
-        bookkeeping, creating a second bootstrap path that can drift from this one.
-        """
-        await self.lifecycle.bootstrap_apps(admission_mode=admission_mode)
-        self._bootstrap_completed.set()
+        """Run app passes until shutdown cancels this. A failed bootstrap pass raises, which ends the process."""
+        await self.lifecycle.run_passes()
 
     def has_bootstrapped(self) -> bool:
-        """Return whether a :meth:`bootstrap_apps` run has completed."""
-        return self._bootstrap_completed.is_set()
+        """Return whether the bootstrap pass has completed."""
+        return self.lifecycle.has_bootstrapped()
 
     async def on_shutdown(self) -> None:
-        """Mark not ready; bootstrap stopped with the serve task, and the registry apps stop in the child stage."""
+        """Mark not ready; passes stopped with the serve task, and the registry apps stop in the child stage."""
         self.logger.debug("Stopping '%s' %s", self.class_name, self.role)
         mark_not_ready(self, reason="shutting-down")
 
@@ -173,7 +158,7 @@ class AppHandler(Service):
         since ``AppFactory`` passes the flag in at construction and each new instance takes the registry's flag
         again right before it is registered. Each instance whose state changed gets a WARNING attributed to it.
 
-        Takes no lifecycle lock and must never await (spec 148 D6): on one event loop, construction and each
+        Doesn't go through a pass and must never await (spec 148 D6): on one event loop, construction and each
         registration see the registry either before or after this whole change, never partway. A change that
         lands between an instance's construction and its registration reaches it through that re-read.
 
@@ -218,27 +203,21 @@ class AppHandler(Service):
 
         return {name: registry.is_debug_captured(app_key, name) for name in targets}
 
-    def is_action_in_progress(self, app_key: str) -> bool:
-        """Whether an action on ``app_key`` is running — delegates to lifecycle service."""
-        return self.lifecycle.is_action_in_progress(app_key)
-
-    async def start_app(self, app_key: str, force_reload: bool = False) -> "tuple[InstanceOutcome, ...]":
+    async def start_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Start an app by key — delegates to lifecycle service."""
-        return await self.lifecycle.start_app(app_key, force_reload=force_reload)
+        return await self.lifecycle.start_app(app_key)
 
     async def stop_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Stop an app by key — delegates to lifecycle service."""
         return await self.lifecycle.stop_app(app_key)
 
-    async def reload_app(self, app_key: str, force_reload: bool = False) -> "tuple[InstanceOutcome, ...]":
+    async def reload_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Reload an app by key — delegates to lifecycle service."""
-        return await self.lifecycle.reload_app(app_key, force_reload=force_reload)
+        return await self.lifecycle.reload_app(app_key)
 
-    async def reload_instance(
-        self, app_key: str, instance_name: str, force_reload: bool = False
-    ) -> "tuple[InstanceOutcome, ...]":
+    async def reload_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
         """Reload a single instance by key and name — delegates to lifecycle service."""
-        return await self.lifecycle.reload_instance(app_key, instance_name, force_reload=force_reload)
+        return await self.lifecycle.reload_instance(app_key, instance_name)
 
     async def stop_instance(self, app_key: str, instance_name: str) -> "tuple[InstanceOutcome, ...]":
         """Stop a single instance by key and name — delegates to lifecycle service."""

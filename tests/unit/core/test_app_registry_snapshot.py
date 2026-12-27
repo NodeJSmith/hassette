@@ -4,15 +4,12 @@ Covers `get_full_snapshot()` and the manifest-backed views around it. The core r
 tests and the lighter `get_snapshot()` counts live in `test_app_registry.py`.
 """
 
-from types import SimpleNamespace
-from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
 from hassette_wire import AppStatus, ResourceStatus
 from whenever import ZonedDateTime
 
-from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.schemas.app_snapshots import (
     AppFullSnapshot,
@@ -312,69 +309,6 @@ class TestAppRegistryGetFullSnapshot:
         assert snap.manifests[0].autostart is False
         assert snap.status_counts[AppStatus.STOPPED] == 1
         assert snap.status_counts[AppStatus.DISABLED] == 0
-
-
-class TestAppRegistryAutostart:
-    """Tests for autostart_manifests property."""
-
-    @pytest.fixture
-    def registry(self) -> AppRegistry:
-        return AppRegistry()
-
-    def make_manifest(  # factory-local: returns SimpleNamespace for registry tests
-        self, enabled: bool = True, autostart: bool = True
-    ) -> AppManifest:
-        return cast("AppManifest", SimpleNamespace(enabled=enabled, autostart=autostart))
-
-    def test_autostart_manifests_includes_autostart_true(self, registry: AppRegistry) -> None:
-        """autostart_manifests includes enabled+autostart=true manifests."""
-        registry.set_manifests(
-            {
-                "auto_app": self.make_manifest(enabled=True, autostart=True),
-            }
-        )
-        result = registry.autostart_manifests
-        assert "auto_app" in result
-
-    def test_autostart_manifests_excludes_autostart_false(self, registry: AppRegistry) -> None:
-        """autostart_manifests excludes manifests where autostart=false."""
-        registry.set_manifests(
-            {
-                "auto_app": self.make_manifest(enabled=True, autostart=True),
-                "manual_app": self.make_manifest(enabled=True, autostart=False),
-            }
-        )
-        result = registry.autostart_manifests
-        assert "auto_app" in result
-        assert "manual_app" not in result
-
-    def test_autostart_manifests_excludes_disabled(self, registry: AppRegistry) -> None:
-        """autostart_manifests also excludes disabled apps (via active_manifests)."""
-        registry.set_manifests(
-            {
-                "disabled_app": self.make_manifest(enabled=False, autostart=True),
-            }
-        )
-        result = registry.autostart_manifests
-        assert "disabled_app" not in result
-
-    def test_active_manifests_still_includes_autostart_false(self, registry: AppRegistry) -> None:
-        """active_manifests is unchanged — it still includes autostart=false enabled apps."""
-        registry.set_manifests(
-            {
-                "manual_app": self.make_manifest(enabled=True, autostart=False),
-            }
-        )
-        assert "manual_app" in registry.active_manifests
-
-    def test_enabled_manifests_still_includes_autostart_false(self, registry: AppRegistry) -> None:
-        """enabled_manifests is unchanged — it still includes autostart=false enabled apps."""
-        registry.set_manifests(
-            {
-                "manual_app": self.make_manifest(enabled=True, autostart=False),
-            }
-        )
-        assert "manual_app" in registry.enabled_manifests
 
 
 class TestBuildManifestInfoStatusDerivation:

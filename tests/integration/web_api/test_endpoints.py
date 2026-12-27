@@ -8,7 +8,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.core.app_lifecycle.registry import AppRegistry
-from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
+from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
 from hassette.web.config_view import MASK_SENTINEL
 from tests.integration.conftest import make_manifest_mock
@@ -177,6 +177,14 @@ class TestAppEndpoints:
 
         assert response.status_code == 409
 
+    async def test_an_action_caught_by_shutdown_says_so(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
+        mock_hassette.app_handler.stop_app = AsyncMock(side_effect=AppActionsClosedError("Hassette is shutting down"))
+
+        response = await client.post(APP_STOP_PATH)
+
+        assert response.status_code == 500
+        assert response.json()["detail"] == "Hassette is shutting down"
+
     async def test_stop_app(self, client: "AsyncClient") -> None:
         response = await client.post(APP_STOP_PATH)
         assert response.status_code == 200
@@ -184,16 +192,11 @@ class TestAppEndpoints:
         assert data["action"] == "stop"
 
     async def test_reload_app(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
-        """Reload returns 200 and forces a fresh re-import from disk.
-
-        The force_reload=True assertion guards #1005: without it the endpoint reused the
-        cached (failed) class, so a fix on disk never took effect.
-        """
         response = await client.post(APP_RELOAD_PATH)
         assert response.status_code == 200
         data = response.json()
         assert data["action"] == "reload"
-        mock_hassette.app_handler.reload_app.assert_awaited_once_with("my_app", force_reload=True)
+        mock_hassette.app_handler.reload_app.assert_awaited_once_with("my_app")
 
     async def test_reload_app_returns_retryable_conflict_before_release(
         self, client: "AsyncClient", mock_hassette: MagicMock
@@ -373,7 +376,7 @@ class TestAppInstanceEndpoints:
         data = response.json()
         assert data["action"] == "reload"
         assert data["instance_name"] == "instance_0"
-        mock_hassette.app_handler.reload_instance.assert_awaited_once_with("my_app", "instance_0", force_reload=True)
+        mock_hassette.app_handler.reload_instance.assert_awaited_once_with("my_app", "instance_0")
 
     async def test_failed_instance_detail_names_only_that_instance(
         self, client: "AsyncClient", mock_hassette: MagicMock

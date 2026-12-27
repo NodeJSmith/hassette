@@ -47,10 +47,9 @@ class TestFlag:
         assert info.needs_restart.flagged_at is not None
         assert registry.get("my_app", "my_app") is None
 
-    def test_survives_the_stale_failed_prune_and_config_changes(self, registry: AppRegistry) -> None:
+    def test_survives_config_changes(self, registry: AppRegistry) -> None:
         flag(registry, name="removed")
 
-        assert registry.stale_failed_names("my_app", ["my_app"]) == []
         registry.set_manifests({})
 
         assert registry.resolve_instance_info("my_app", "removed") is not None
