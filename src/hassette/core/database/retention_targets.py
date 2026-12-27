@@ -240,9 +240,10 @@ def build_filter_where(target: RetentionTarget) -> tuple[str, list[Any]]:
 
 
 def build_age_where(target: RetentionTarget, cutoff: float) -> tuple[str, list[Any]]:
-    """Build the ``WHERE ... < cutoff`` clause (plus the target's row filters) for ``target``.
+    """Build the age-cutoff condition (plus the target's row filters) for ``target``.
 
-    Shared by the age-based retention delete and its stale-row probe.
+    Returns the conditions without the ``WHERE`` keyword, which the caller writes. Shared by the
+    age-based retention delete and its stale-row probe.
     """
     terms, params = row_filter_terms(target)
     terms.append(f"{target.timestamp_col} < ?")
