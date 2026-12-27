@@ -516,7 +516,7 @@ class BusSyncEventShortcuts(Resource):
         """Subscribe to app instances entering STOPPING status.
 
         An app's handler for its own stop isn't guaranteed to run, because the app shuts down without waiting for
-        it; put the app's own cleanup in ``on_shutdown``.
+        the handler; put the app's own cleanup in ``on_shutdown``.
 
         Args:
             handler: The function to call when the event matches.
