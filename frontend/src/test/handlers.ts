@@ -31,6 +31,7 @@ type AppGridResponse = components["schemas"]["AppGridResponse"];
 type TelemetryStatusResponse = components["schemas"]["TelemetryStatusResponse"];
 type LogEntry = components["schemas"]["LogEntry"];
 type ActionResponse = components["schemas"]["ActionResponse"];
+type ReloadAllResponse = components["schemas"]["ReloadAllResponse"];
 type ActivityFeedEntry = components["schemas"]["ActivityFeedEntry"];
 type AppHealth = components["schemas"]["AppHealth"];
 type JobTriggerResponse = components["schemas"]["JobTriggerResponse"];
@@ -89,6 +90,11 @@ export const handlers = [
       instance_name: null,
       outcomes: [],
     });
+  }),
+
+  // POST /api/apps/reload
+  http.post("/api/apps/reload", () => {
+    return HttpResponse.json<ReloadAllResponse>({ apps: [], counts: { succeeded: 0, failed: 0, refused: 0 } });
   }),
 
   // POST /api/apps/:app_key/reload

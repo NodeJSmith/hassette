@@ -9,7 +9,7 @@ from hassette_wire import AppReloadResult, InstanceOutcome, ReloadAllCounts, Rel
 
 from hassette.cli.client import HassetteCLIClient
 from hassette.cli.commands.app import cmd_app_reload
-from tests.unit.cli.conftest import CLIClientFactory, CommandRunner
+from tests.unit.cli.conftest import CLIClientFactory, CommandRunner, MockTransportBuilder, capture_stdout
 
 RELOAD_ALL_PATH = "/api/apps/reload"
 
@@ -67,13 +67,25 @@ def test_a_failed_or_refused_app_is_named_and_exits_1(
 
     with (
         patch("hassette.cli.commands.app.make_client", return_value=client),
-        patch("hassette.cli.commands.app.cli_output.render_detail_dict") as render,
+        capture_stdout() as output,
         pytest.raises(SystemExit) as raised,
     ):
         cmd_app_reload(all_apps=True, yes=True)
 
     assert raised.value.code == 1
-    assert expected in render.call_args.args[0]["message"]
+    assert expected in " ".join(output.getvalue().split())
+
+
+def test_a_result_this_cli_does_not_know_exits_1(cli_client_factory: CLIClientFactory) -> None:
+    body = ReloadAllResponse(apps=[LIGHTS], counts=ReloadAllCounts(succeeded=0, failed=0, refused=0)).model_dump(
+        mode="json"
+    )
+    body["apps"][0]["result"] = "cancelled"
+    client = cli_client_factory.build_with_routes([("POST", RELOAD_ALL_PATH, 200, body)])
+
+    document = runner.json_error(client, cmd_app_reload, all_apps=True, yes=True)
+
+    assert document["apps"][0]["result"] == "cancelled"
 
 
 def test_json_prints_the_whole_response_and_still_exits_1(cli_client_factory: CLIClientFactory) -> None:
@@ -86,14 +98,15 @@ def test_json_prints_the_whole_response_and_still_exits_1(cli_client_factory: CL
 
 
 def test_declining_the_prompt_sends_nothing(cli_client_factory: CLIClientFactory) -> None:
-    client = reload_client(cli_client_factory, LIGHTS)
+    transport = MockTransportBuilder()
+    client = cli_client_factory.build(transport.build())
 
-    with patch("builtins.input", return_value="n") as prompt, patch.object(client, "post_reload_all") as post:
+    with patch("builtins.input", return_value="n") as prompt:
         code, _ = runner.usage_error(client, cmd_app_reload, all_apps=True)
 
     assert code == 0
     prompt.assert_called_once_with("Reload every app? [y/N] ")
-    post.assert_not_called()
+    assert transport.captured_paths == []
 
 
 @pytest.mark.parametrize(

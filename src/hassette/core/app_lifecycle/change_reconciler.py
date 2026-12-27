@@ -366,8 +366,11 @@ class AppChangeReconcilerMixin:
         for request in work.requests.values():
             self._record_intent(request, swap=swap)
         app_keys = sorted({*self.registry.manifests, *self.registry.tracked_app_keys(), *work.requests})
+        reload_all = work.reload_all is not None and refresh is not None
         plans = {
-            app_key: self._plan_app(app_key, work.requests.get(app_key), swap=swap, may_start=may_start)
+            app_key: self._plan_app(
+                app_key, work.requests.get(app_key), swap=swap, may_start=may_start, reload_all=reload_all
+            )
             for app_key in app_keys
         }
 
@@ -481,7 +484,9 @@ class AppChangeReconcilerMixin:
             return intent is Intent.RUN
         return manifest.enabled and (manifest.autostart or instance_name in self.registry.tracked_names(app_key))
 
-    def _plan_app(self, app_key: str, request: ActionRequest | None, *, swap: bool, may_start: bool) -> AppPlan:
+    def _plan_app(
+        self, app_key: str, request: ActionRequest | None, *, swap: bool, may_start: bool, reload_all: bool
+    ) -> AppPlan:
         """Compare one app's tracked instances with what should run, and plan the difference.
 
         A failed instance is retried only when its inputs changed or a request asks for it. A change that a hand stop or
@@ -493,7 +498,7 @@ class AppChangeReconcilerMixin:
         inputs = self._current_inputs(app_key, swap=swap)
         plan = AppPlan(app_key, ActionOutcomes(names), inputs, request)
         for name in names:
-            self._plan_instance(plan, name, may_start=may_start)
+            self._plan_instance(plan, name, may_start=may_start, reload_all=reload_all)
         if held_back := self.registry.intents.take_unreported_changes(app_key, inputs):
             self.logger.info(
                 "App '%s' changed, but %s was stopped by hand and stays stopped until you start it",
@@ -502,7 +507,7 @@ class AppChangeReconcilerMixin:
             )
         return plan
 
-    def _plan_instance(self, plan: AppPlan, name: str, *, may_start: bool) -> None:
+    def _plan_instance(self, plan: AppPlan, name: str, *, may_start: bool, reload_all: bool) -> None:
         """Add one instance to its app's plan, or record its outcome when there is nothing to do."""
         entry = self.registry.get_instances(plan.app_key).get(name)
         action = plan.request.action if plan.request is not None and plan.is_requested(name) else None
@@ -513,7 +518,9 @@ class AppChangeReconcilerMixin:
         if (refusal := self.registry.refusal_reason(plan.app_key, name)) is not None:
             # Its old instance may still be running work, so nothing replaces it until Hassette restarts.
             out_of_date = wanted and entry is not None and entry.inputs != plan.inputs[name]
-            if action is not None or out_of_date:
+            # A reload of every app also reports one that left the config, whose old work may still be running.
+            left_config = reload_all and not wanted and not self._stopped_by_hand(plan.app_key, name)
+            if action is not None or out_of_date or left_config:
                 plan.outcomes.refused(name, refusal)
             if out_of_date:  # recorded so the refusal is logged once per change, not on every pass
                 self.registry.set_inputs(plan.app_key, name, plan.inputs[name])

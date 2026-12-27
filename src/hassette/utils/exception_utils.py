@@ -73,7 +73,10 @@ def get_short_traceback(limit: int = 1, indent_output: bool = True) -> str:
 
 
 def validation_summary(errors: Sequence[Any]) -> str:
-    """Summarize pydantic validation errors from their ``loc`` and ``msg`` only, never the rejected input."""
+    """Summarize pydantic validation errors from their ``loc`` and ``msg``, without pydantic's copy of the input.
+
+    A custom validator's ``msg`` can still quote the value, so a validator on a secret must not.
+    """
     parts: list[str] = []
     for error in errors:
         location = ".".join(str(part) for part in error["loc"])  # empty when the whole model was rejected

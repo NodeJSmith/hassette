@@ -67,7 +67,7 @@ If your compose file still mounts `./apps:/apps` from an earlier version, Hasset
 --8<-- "pages/getting-started/docker/snippets/ts-grep-errors.sh"
 ```
 
-Look for a `SyntaxError` or `ImportError` with a file path. Fix the error in that file, press **Reload all** on the apps page, then check the logs again to confirm the error is gone.
+Look for a `SyntaxError` or `ImportError` with a file path. Fix the error in that file, press **Reload all** on the apps page, then check the logs again to confirm the error is gone. If the file belongs to a package installed from outside the apps directory, run `docker compose restart hassette` instead, which [reinstalls it](dependencies.md).
 
 ## Dependencies Won't Install
 

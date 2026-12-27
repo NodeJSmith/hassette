@@ -92,7 +92,7 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 
 `app_key` is the app's key from `hassette.toml`. `action` is `"start"`, `"stop"` or `"reload"`. An app configured with several instances acts on all of them unless you pass `instance=` with one instance's name.
 
-`reload_all()` loads edited code and config and restarts every running or failed app, as [Reload all](manage-apps.md#reload-all) does. It returns normally even when some apps failed, so check `counts.failed` and `counts.refused` on the result. It answers once every restart has finished, so give the client a `request_timeout` long enough for all of them.
+`reload_all()` loads edited code and config and restarts every running or failed app, as [Reload all](manage-apps.md#reload-all) does. It returns normally even when some apps failed: `counts.failed` and `counts.refused` on the result report those. The call answers once every restart has finished, so the client's `request_timeout` must cover all of them.
 
 `press_button()` and `set_switch()` send a command to a button or switch an app instance declares through `self.integration`, and return as soon as Hassette has published the command, not once the handler has run. Commands are accepted while the instance is running, and may be accepted briefly around its start and stop.
 

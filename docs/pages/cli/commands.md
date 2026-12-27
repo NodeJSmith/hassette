@@ -170,7 +170,9 @@ Loads edited code and app config from disk, then restarts every running or faile
 hassette app reload --all --yes
 ```
 
-The command prints how many apps were reloaded, started or stopped, then a line for each app that failed or was refused. It exits 1 if any app failed or [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart), and the other apps still run the new code. If `hassette.toml` is invalid, nothing is reloaded, and the error names the setting to fix.
+The command prints how many apps were reloaded, started or stopped. A line follows for each app that failed or was refused. The exit code is 1 if any app failed or [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart). The other apps still run the new code.
+
+If `hassette.toml` is invalid, nothing is reloaded. The error names the setting to fix.
 
 It waits until every restart has finished, however long that takes. Pressing Ctrl-C stops the command, not the reload.
 

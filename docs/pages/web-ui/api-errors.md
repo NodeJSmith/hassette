@@ -36,7 +36,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `instance_not_found` | 404 | The app's current config has no instance with this name. |
 | `bootstrap_not_released` | 409 | App bootstrap prerequisites aren't ready yet. Retry the start or reload later. |
 | `app_blocked` | 409 | The app is excluded by the [`--app` option of `hassette run`](../cli/commands.md#hassette-run), which runs only the named apps. Retrying won't help: restart Hassette with this app included in `--app`, or without the option. |
-| `reload_config_invalid` | 409 | `POST /api/apps/reload` found `hassette.toml` or another config source invalid, so no app was reloaded. `detail` names each setting to fix. It leaves out the rejected input values, so a mistyped token doesn't appear in it. |
+| `reload_config_invalid` | 409 | `POST /api/apps/reload` found `hassette.toml` or another config source invalid, so no app was reloaded. `detail` names each setting to fix. It never shows the value of a secret setting such as `token`, but it can quote another rejected value, such as an unknown time zone. |
 | `needs_restart` | 409 | A targeted instance needs a Hassette restart, so the start, stop, or reload did nothing to it. Retrying won't help until Hassette restarts. |
 | `action_failed` | 500 | A start, stop, or reload failed on at least one targeted instance. `detail` names each one with its failure. |
 | `telemetry_unavailable` | 503 | The telemetry database could not be read. |
@@ -95,7 +95,7 @@ An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries
 
 ## Reload all outcomes
 
-`POST /api/apps/reload` answers `200` once every restart has finished or failed. Check `counts` rather than the status:
+`POST /api/apps/reload` answers `200` once every restart has finished or failed. The `counts` field reports failed apps, since the status is `200` even then:
 
 ```json
 {
@@ -118,7 +118,7 @@ An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries
 }
 ```
 
-Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand, isn't listed. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that should no longer run, and `reload` otherwise. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
+Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand, isn't listed. An app that [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart) is listed as `refused`, even after it leaves the config. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that should no longer run, and `reload` otherwise. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
 
 ## Codes any endpoint can return
 

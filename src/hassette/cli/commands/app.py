@@ -295,14 +295,15 @@ def cmd_app_reload(
 
 
 def run_reload_all(*, yes: bool, ctx: CLIContext) -> None:
-    """Confirm, reload every app and render the result; exit 1 when any app failed or was refused."""
+    """Confirm, reload every app and render the result; exit 1 unless every app succeeded."""
     client = make_client(ctx)
     if not yes:
         confirm_or_exit(client, "reload", "Reload every app?", ctx)
     result = client.post_reload_all()
     detail = result.model_dump(mode="json") if ctx.json_mode else {"message": reload_all_message(result)}
     cli_output.render_detail_dict(detail, "Reload All", json_mode=ctx.json_mode)
-    if result.counts.failed or result.counts.refused:
+    # A newer server's unknown result counts as a problem too, though it raises neither failure count.
+    if any(app.result != "succeeded" for app in result.apps):
         sys.exit(1)
 
 

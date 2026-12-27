@@ -165,6 +165,26 @@ class TestReloadAll(AppPassTestBase):
             assert reloads[sound.app_key].result is OutcomeResult.SUCCEEDED
         assert "Not starting" not in caplog.text  # the result already says so
 
+    @pytest.mark.parametrize("disable", [True, False], ids=["disabled", "removed"])
+    async def test_an_instance_that_needs_a_restart_is_refused_after_leaving_the_config(self, disable: bool) -> None:
+        self.write_helper("VALUE = 1\n")
+        flagged, sound = await self.deploy("rgone", "rstays", helpers={"rgone": "helper_that_does_not_exist"})
+        seed_failed(self.handler.registry, flagged.app_key, flagged.app_key, needs_restart="left work running")
+        self.write_toml(sound, *([edited(flagged, enabled=False)] if disable else []))
+
+        for _ in range(2):
+            reloads = await self.reload_all()
+            assert reloads[flagged.app_key].result is OutcomeResult.REFUSED
+            assert reloads[sound.app_key].result is OutcomeResult.SUCCEEDED
+
+    async def test_an_instance_that_needs_a_restart_is_left_out_once_stopped_by_hand(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        flagged, sound = await self.deploy("rhand", "rrest", helpers={"rhand": "helper_that_does_not_exist"})
+        seed_failed(self.handler.registry, flagged.app_key, flagged.app_key, needs_restart="left work running")
+        await self.handler.stop_app(flagged.app_key)
+
+        assert set(await self.reload_all()) == {sound.app_key}
+
     async def test_requests_waiting_together_share_one_reload(self) -> None:
         self.write_helper("VALUE = 1\n")
         await self.deploy("rshared")

@@ -96,7 +96,7 @@ An app with `enabled = false` that you start by hand also keeps running through 
 
 ### Reload All
 
-**Reload all**, at the top of the apps page, loads edits to your apps' code, the helpers they import, and the apps in `hassette.toml`. Every running or failed app then restarts, even when nothing changed. Use it to deploy, such as after a `git pull`, without restarting Hassette. Hassette stays connected to Home Assistant, so the only gap is the time your apps take to stop and start.
+**Reload all** is at the top of the apps page. It loads edits to your apps' code and the helpers they import. It also loads edits to the apps in `hassette.toml`. Every running or failed app then restarts, even when nothing changed. Use it to deploy, such as after a `git pull`, without restarting Hassette. Hassette stays connected to Home Assistant, so the only gap is the time your apps take to stop and start.
 
 It asks first, then shows how it ended: how many apps were reloaded, started or stopped, and each app that failed with its reason. One broken app doesn't hold back the others.
 
@@ -115,9 +115,9 @@ Every app runs the same version of your code. Hassette replaces all of it at onc
 
 Saving `hassette.toml` restarts only the instances whose settings changed, on the code already loaded.
 
-**Automatic reloads off:** use [Reload all](#reload-all) to load an edit. **Start** and **Reload** use the code already loaded. When a loaded file on disk is newer, the action still succeeds, and its message says that newer code is on disk.
+**Automatic reloads off:** use [Reload all](#reload-all) to load an edit. **Start** and **Reload** use the code already loaded. When a loaded file on disk is newer, the action still succeeds. Its message says that newer code is on disk.
 
-**An import that failed is different.** Hassette never loaded that file, so **Start** and `hassette app reload` read it from disk again. Fixing a syntax error in that file and starting the app is enough. The files that did load keep their old code, so a fix in one of those needs **Reload all**. An app that imported but then failed, for example in `on_initialize`, is already loaded too.
+**An import that failed is different.** Hassette never loaded that file, so **Start** and `hassette app reload` read it from disk again. Fixing a syntax error in that file and starting the app is enough. The files that did load keep their old code. A fix in one of those needs **Reload all**. An app that imported but then failed, for example in `on_initialize`, is already loaded too.
 
 !!! warning "Starting one app can mix old and new code"
     A start or reload can import a file Hassette hasn't loaded yet, such as one whose import failed. That file is read as it is now, while the helpers it uses may be the versions loaded earlier. The app can then fail with an `ImportError` or run against older helpers. The message says that newer code is on disk. Use **Reload all** to bring every app to the same version.
