@@ -164,9 +164,7 @@ The simplest fix is to point the URL straight at Hassette's LAN address, skippin
 --8<-- "pages/getting-started/snippets/hassette_trusted_proxies.toml"
 ```
 
-In `web_api.trusted_proxies`, list the address Home Assistant's requests arrive from. That may be a Docker gateway like `172.17.0.1` rather than Home Assistant's LAN IP. If both run in one Docker Compose project, list Home Assistant's service name, such as `homeassistant`, since container addresses can change.
-
-Otherwise, find the address in Hassette's log:
+In `web_api.trusted_proxies`, list the address Home Assistant's requests arrive from. That may be a Docker gateway like `172.17.0.1` rather than Home Assistant's LAN IP. Find it in Hassette's log:
 
 1. Turn on request logging in `hassette.toml`, then restart Hassette. If the file already has a `[hassette.logging]` table, add the line there:
 
@@ -182,6 +180,8 @@ Otherwise, find the address in Hassette's log:
     ```
 
 The address to list is the part before the port, `172.17.0.1` here. Remove the `web_api = "DEBUG"` line once you have it.
+
+Container addresses can change. If both run in one Docker Compose project, list Home Assistant's service name instead, such as `homeassistant`. That name doesn't resolve when Home Assistant uses `network_mode: host`, so list the address from the log there.
 
 Add `trusted_proxies` to `hassette.toml`, restart Hassette, then submit the form with **API token** left blank. Hassette then admits requests from that address that send no `Authorization` header. A request that sends a token is still checked against `auth_token`. See [Web UI](../web-ui/index.md#enabling-and-accessing) for how `trusted_proxies` matches addresses.
 

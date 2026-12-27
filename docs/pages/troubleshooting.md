@@ -200,7 +200,7 @@ The log line names the file: `<path>` is `{data_dir}/{app_key}/{instance_name}/s
 
 Each deleted file prints a `removed` line. If none prints, the path is wrong and nothing was deleted.
 
-To restore them instead, put the backup's `store.db`, and its `-wal` and `-shm` files if it has them, in a `backup` folder beside `docker-compose.yml`. The container's user (UID 1000) must be able to read them. Then run:
+To restore them instead, put the backup's `store.db`, and its `-wal` and `-shm` files if it has them, in an empty `backup` folder beside `docker-compose.yml`. The container's user (UID 1000) must be able to read them. Then run:
 
 ```bash
 --8<-- "pages/snippets/troubleshooting/store_restore_docker.sh"
@@ -224,7 +224,7 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
 
 - Restore `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` from the same backup. If the backup has no `-wal` or `-shm` file, delete the current one first, or SQLite can replay a stale `-wal` onto the restored file.
 
-    In Docker, put the backup's files in a `backup` folder beside `docker-compose.yml`, readable by the container's user (UID 1000). These commands clear the old `-wal` and `-shm` files, then copy the backup into the `/data` volume:
+    In Docker, put the backup's files in an empty `backup` folder beside `docker-compose.yml`, readable by the container's user (UID 1000). These commands clear the old `-wal` and `-shm` files, then copy the backup into the `/data` volume:
 
     ```bash
     --8<-- "pages/snippets/troubleshooting/entity_state_restore_docker.sh"
