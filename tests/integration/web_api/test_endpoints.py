@@ -184,16 +184,11 @@ class TestAppEndpoints:
         assert data["action"] == "stop"
 
     async def test_reload_app(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
-        """Reload returns 200 and forces a fresh re-import from disk.
-
-        The force_reload=True assertion guards #1005: without it the endpoint reused the
-        cached (failed) class, so a fix on disk never took effect.
-        """
         response = await client.post(APP_RELOAD_PATH)
         assert response.status_code == 200
         data = response.json()
         assert data["action"] == "reload"
-        mock_hassette.app_handler.reload_app.assert_awaited_once_with("my_app", force_reload=True)
+        mock_hassette.app_handler.reload_app.assert_awaited_once_with("my_app")
 
     async def test_reload_app_returns_retryable_conflict_before_release(
         self, client: "AsyncClient", mock_hassette: MagicMock
@@ -373,7 +368,7 @@ class TestAppInstanceEndpoints:
         data = response.json()
         assert data["action"] == "reload"
         assert data["instance_name"] == "instance_0"
-        mock_hassette.app_handler.reload_instance.assert_awaited_once_with("my_app", "instance_0", force_reload=True)
+        mock_hassette.app_handler.reload_instance.assert_awaited_once_with("my_app", "instance_0")
 
     async def test_failed_instance_detail_names_only_that_instance(
         self, client: "AsyncClient", mock_hassette: MagicMock

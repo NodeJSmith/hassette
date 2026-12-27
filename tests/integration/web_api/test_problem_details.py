@@ -185,11 +185,6 @@ def raising(handler_method: str, exc: Exception) -> Arrange:
     return arrange
 
 
-def action_in_progress(mock_hassette: MagicMock, tmp_path: Path) -> None:
-    single_instance_app(mock_hassette, tmp_path)
-    mock_hassette.app_handler.is_action_in_progress = MagicMock(return_value=True)
-
-
 def returning(handler_method: str, result: OutcomeResult, reason: str, *, needs_restart: bool = False) -> Arrange:
     """Make ``handler_method`` report instance 0 of ``my_app`` with ``result``."""
 
@@ -325,15 +320,6 @@ ROUTE_CASES = {
         operation="/api/apps/{app_key}/reload",
         arrange=raising("reload_app", BLOCKED),
     ),
-    "app-action-in-progress": ProblemCase(
-        "POST",
-        "/api/apps/my_app/stop",
-        409,
-        "action_in_progress",
-        "Another action on app 'my_app' is still running",
-        operation="/api/apps/{app_key}/stop",
-        arrange=action_in_progress,
-    ),
     "app-action-needs-restart": ProblemCase(
         "POST",
         "/api/apps/my_app/stop",
@@ -400,15 +386,6 @@ ROUTE_CASES = {
         "App 'my_app' is blocked by the --app filter",
         operation="/api/apps/{app_key}/instances/{instance_name}/start",
         arrange=raising("start_instance", BLOCKED),
-    ),
-    "instance-action-in-progress": ProblemCase(
-        "POST",
-        "/api/apps/my_app/instances/instance_0/reload",
-        409,
-        "action_in_progress",
-        "Another action on app 'my_app' is still running",
-        operation="/api/apps/{app_key}/instances/{instance_name}/reload",
-        arrange=action_in_progress,
     ),
     "instance-action-failed": ProblemCase(
         "POST",

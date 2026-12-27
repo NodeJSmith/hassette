@@ -15,7 +15,7 @@ from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.testing import EventCapture
 from hassette.types import Topic
-from hassette.utils.service_utils import cancel_and_drain
+from tests.support.app_pass_runner import serving_passes
 from tests.support.mock_hassette import make_mock_hassette
 
 # Shared fixture/factory config values — named so re-tuning is a single-site edit.
@@ -271,7 +271,5 @@ def real_registry_service(mock_hassette: MagicMock, mock_factory: MagicMock) -> 
 @pytest.fixture
 async def serving_service(real_registry_service: AppLifecycleService) -> AsyncIterator[AppLifecycleService]:
     """``real_registry_service`` past bootstrap, with a task running its passes, so its public actions are served."""
-    real_registry_service._bootstrapped.set()
-    passes = asyncio.create_task(real_registry_service.run_passes())
-    yield real_registry_service
-    await cancel_and_drain(passes)
+    async with serving_passes(real_registry_service) as service:
+        yield service

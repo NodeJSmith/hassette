@@ -1,23 +1,18 @@
 import asyncio
 import contextlib
 import typing
-from copy import deepcopy
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
-from hassette.core.app_lifecycle.change_detector import ChangeSet
 from hassette_wire import AppStatus
 
 from hassette.app.loader import load_app_class_from_manifest
-from hassette.config.classes import AppManifest
-from hassette.testing import HassetteHarness, wait_for
+from hassette.testing import HassetteHarness
 from hassette.types import Topic
-from tests.support.factories import make_change_set
-from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener
+from tests.support.helpers import create_listener
 
 if typing.TYPE_CHECKING:
     from hassette.core.app_lifecycle.handler import AppHandler
-    from tests.data.apps.my_app import MyApp
 
 
 class TestApps:
@@ -28,50 +23,6 @@ class TestApps:
     def setup(self, hassette_with_app_handler: HassetteHarness):
         self.hassette = hassette_with_app_handler
         self.app_handler = hassette_with_app_handler.app_handler
-
-    async def on_load_completed(self) -> asyncio.Event:
-        """Subscribe to APP_LOAD_COMPLETED and return an Event set the next time it fires."""
-        event = asyncio.Event()
-
-        async def handler(**kwargs):  # noqa
-            self.hassette.task_bucket.post_to_loop(event.set)
-
-        listener = create_listener(
-            handler,
-            task_bucket=self.app_handler.task_bucket,
-            owner_id="test",
-            topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
-        )
-        self.hassette.bus_service.add_listener(listener, self.hassette.bus_service.build_registration(listener))
-        return event
-
-    async def run_change_event(
-        self,
-        changes: ChangeSet,
-        *,
-        new_manifests: dict[str, AppManifest] | None = None,
-        timeout: float = HANG_GUARD_TIMEOUT_SECONDS,
-    ) -> None:
-        """Force one reconciliation pass with `changes` and wait for APP_LOAD_COMPLETED.
-
-        When `new_manifests` is given, refresh_config is stubbed to return it — the shape the
-        file-watcher path produces — instead of re-reading hassette.toml.
-        """
-        event = await self.on_load_completed()
-
-        with contextlib.ExitStack() as stack:
-            mock_detect = stack.enter_context(
-                patch.object(self.app_handler.lifecycle.change_detector, "detect_changes")
-            )
-            mock_detect.return_value = changes
-
-            if new_manifests is not None:
-                mock_refresh_config = stack.enter_context(patch.object(self.app_handler.lifecycle, "refresh_config"))
-                self.app_handler.registry.set_manifests(new_manifests)
-                mock_refresh_config.return_value = (self.app_handler.registry.manifests, new_manifests)
-
-            await self.app_handler.lifecycle.handle_change_event(frozenset())
-            await asyncio.wait_for(event.wait(), timeout=timeout)
 
     async def test_apps_are_working(self) -> None:
         """Test actual WebSocket calls against running HA instance."""
@@ -137,67 +88,6 @@ class TestApps:
 
         new_apps = set(self.app_handler.registry.app_keys())
         assert orig_apps == new_apps, "No apps should be lost during handle_changes"
-
-    async def test_handle_changes_disables_app(self) -> None:
-        """Verify that editing hassette.toml to disable an app stops the running instance."""
-        assert "my_app" in self.app_handler.registry, "Precondition: my_app starts enabled"
-        assert self.app_handler.registry.manifests["my_app"].enabled is True, (
-            "Precondition: my_app config shows enabled"
-        )
-
-        await self.run_change_event(make_change_set(orphans={"my_app"}))
-
-        assert "my_app" not in self.app_handler.registry, "my_app should stop after being disabled"
-        assert "my_app_sync" in self.app_handler.registry, "Other enabled apps should continue running"
-
-    async def test_handle_changes_enables_app(self) -> None:
-        """Verify that editing hassette.toml to enable a disabled app starts the instance."""
-        assert "disabled_app" not in self.app_handler.registry, "Precondition: disabled_app starts disabled"
-        assert self.app_handler.registry.manifests["disabled_app"].enabled is False, (
-            "Precondition: disabled_app config shows disabled"
-        )
-
-        new_app_config = deepcopy(self.app_handler.registry.manifests)
-        new_app_config["disabled_app"].enabled = True
-
-        await self.run_change_event(make_change_set(new_apps={"disabled_app"}), new_manifests=new_app_config)
-
-        assert "disabled_app" in self.app_handler.registry, "disabled_app should start after being enabled"
-        assert "my_app" in self.app_handler.registry, "Other enabled apps should continue running"
-
-    async def test_config_changes_are_reflected_after_reload(self) -> None:
-        """Verify that editing hassette.toml to change an app's config reloads the instance."""
-        assert "my_app" in self.app_handler.registry, "Precondition: my_app starts enabled"
-
-        my_app_instance = typing.cast("MyApp", self.app_handler.get("my_app"))
-        assert my_app_instance is not None, "Precondition: my_app instance should exist"
-
-        assert my_app_instance.app_config.test_entity == "input_button.test", (
-            "Precondition: my_app config has initial value"
-        )
-
-        original_config = deepcopy(self.app_handler.registry.manifests)
-        self.app_handler.registry.manifests["my_app"].app_config = {
-            "test_entity": "light.office",
-            "instance_name": "unique_instance_name",
-        }
-
-        changes = make_change_set(reload_apps={"my_app"})
-
-        await self.app_handler.lifecycle.apply_changes(changes, original_config, self.app_handler.registry.manifests)
-        await wait_for(
-            lambda: (
-                "my_app" in self.app_handler.registry
-                and self.app_handler.get("my_app") is not None
-                and typing.cast("MyApp", self.app_handler.get("my_app")).app_config.test_entity == "light.office"
-            ),
-            desc="app reload completed with updated config",
-        )
-
-        assert "my_app" in self.app_handler.registry, "my_app should still be running after reload"
-        my_app_instance = typing.cast("MyApp", self.app_handler.get("my_app"))
-        assert my_app_instance is not None, "my_app instance should still exist after reload"
-        assert my_app_instance.app_config.test_entity == "light.office", "my_app config should be updated after reload"
 
     async def test_app_with_instance_name(self) -> None:
         """Test that an app with a specific instance_name in config starts correctly."""
@@ -281,7 +171,7 @@ class TestApps:
         """
         await self.hassette.state_proxy.on_disconnect()
 
-        await self.app_handler.reload_app("my_app_sync", force_reload=False)
+        await self.app_handler.reload_app("my_app_sync")
 
         assert "my_app_sync" in self.app_handler.registry
 
@@ -292,7 +182,7 @@ class TestApps:
         old_app.bus.on_error(AsyncMock())
         old_app.scheduler.on_error(AsyncMock())
 
-        await self.app_handler.reload_app("my_app", force_reload=False)
+        await self.app_handler.reload_app("my_app")
 
         new_app = self.app_handler.get("my_app")
         assert new_app is not None
@@ -301,76 +191,6 @@ class TestApps:
         assert new_app.scheduler._error_handler is None
         assert old_app.bus._error_handler is None
         assert old_app.scheduler._error_handler is None
-
-    async def test_new_app_changeset_does_not_start_autostart_false_app(self) -> None:
-        """A reload ChangeSet with new_apps containing an autostart=false app leaves it unstarted."""
-        assert "no_autostart_app" not in self.app_handler.registry, "Precondition: not running"
-
-        new_app_config = deepcopy(self.app_handler.registry.manifests)
-
-        await self.run_change_event(make_change_set(new_apps={"no_autostart_app"}), new_manifests=new_app_config)
-
-        assert "no_autostart_app" not in self.app_handler.registry, (
-            "no_autostart_app should remain unstarted after reload with new_apps (autostart=false)"
-        )
-
-    async def test_unrelated_reload_leaves_manually_started_autostart_false_app_running(self) -> None:
-        """A reload that changes an unrelated app leaves an already-running autostart=false app running."""
-        await self.app_handler.lifecycle.start_app("no_autostart_app")
-        assert "no_autostart_app" in self.app_handler.registry, "Precondition: no_autostart_app is manually running"
-
-        new_app_config = deepcopy(self.app_handler.registry.manifests)
-        new_app_config["my_app"].app_config = {
-            "test_entity": "light.some_other_light",
-            "instance_name": "unique_instance_name",
-        }
-
-        await self.run_change_event(make_change_set(reload_apps={"my_app"}), new_manifests=new_app_config)
-
-        assert "no_autostart_app" in self.app_handler.registry, (
-            "no_autostart_app should still be running after an unrelated reload"
-        )
-
-    async def test_reload_of_not_running_autostart_false_app_leaves_it_unstarted(self) -> None:
-        """A reload with reload_apps containing an autostart=false app that is not running leaves it unstarted."""
-        assert "no_autostart_app" not in self.app_handler.registry, "Precondition: not running"
-
-        new_app_config = deepcopy(self.app_handler.registry.manifests)
-        new_app_config["no_autostart_app"].app_config = {
-            "test_entity": "light.changed",
-            "instance_name": "no_autostart_instance",
-        }
-
-        await self.run_change_event(make_change_set(reload_apps={"no_autostart_app"}), new_manifests=new_app_config)
-
-        assert "no_autostart_app" not in self.app_handler.registry, (
-            "no_autostart_app should remain unstarted after config change reload (autostart=false, not running)"
-        )
-
-    async def test_reload_of_running_autostart_false_app_leaves_it_running(self) -> None:
-        """A reload of a running autostart=false app that had config changes reloads and keeps it running."""
-        await self.app_handler.lifecycle.start_app("no_autostart_app")
-        assert "no_autostart_app" in self.app_handler.registry, "Precondition: no_autostart_app is running"
-
-        original_app_config = deepcopy(self.app_handler.registry.manifests)
-        new_app_config = deepcopy(self.app_handler.registry.manifests)
-        new_app_config["no_autostart_app"].app_config = {
-            "test_entity": "light.changed",
-            "instance_name": "no_autostart_instance",
-        }
-        self.app_handler.registry.set_manifests(new_app_config)
-
-        changes = make_change_set(reload_apps={"no_autostart_app"})
-
-        await self.app_handler.lifecycle.apply_changes(changes, original_app_config, new_app_config)
-        await wait_for(
-            lambda: "no_autostart_app" in self.app_handler.registry,
-            desc="no_autostart_app still running after reload",
-        )
-
-        assert "no_autostart_app" in self.app_handler.registry, (
-            "no_autostart_app should still be running after reload of its config"
-        )
 
     async def test_autostart_true_apps_start_at_boot(self) -> None:
         """Apps without an autostart key (default True) still start at boot."""

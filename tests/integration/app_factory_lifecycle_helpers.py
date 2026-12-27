@@ -13,6 +13,7 @@ from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.factory import AppFactory
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.app_lifecycle.service import AppLifecycleService
+from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_snapshots import AppInstanceInfo
 from tests.support.app_manifests import make_test_app_manifest
 from tests.support.app_staging_helpers import clear_app_modules
@@ -68,16 +69,14 @@ def create_app(
     return app_registry.get_live_apps(manifest.app_key)
 
 
-def create_instances(
-    app_factory: AppFactory, app_registry: AppRegistry, manifest: AppManifest, *, force_reload: bool = False
-) -> None:
+def create_instances(app_factory: AppFactory, app_registry: AppRegistry, manifest: AppManifest) -> None:
     """Create ``manifest``'s instances and write each result to the registry, as the lifecycle does.
 
     A sync twin of ``AppStartStopMixin._record_created`` that writes straight to the registry and sends no
     events, so these factory tests need no running lifecycle. Keep the result-to-status mapping in step with it.
     """
     results = app_factory.create_instances(
-        manifest.app_key, manifest, force_reload=force_reload, outcomes=AnyNameOutcomes()
+        manifest.app_key, manifest, configured_instance_names(manifest.app_config), outcomes=AnyNameOutcomes()
     )
     for name, result in results.items():
         if isinstance(result, Exception):

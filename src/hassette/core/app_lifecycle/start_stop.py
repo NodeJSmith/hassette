@@ -233,12 +233,12 @@ class AppStartStopMixin:
             results = self.factory.create_instances(app_key, app_manifest, to_create, outcomes=outcomes)
             created = await self._record_created(app_key, results, inputs=inputs, outcomes=outcomes)
             live = self.registry.get_live_apps(app_key)
-            if inputs.keys() <= {*names, *live}:
-                # Every live instance is passed, so reconciling the app's stored rows doesn't retire a sibling's.
+            if inputs.keys() | live.keys() <= set(names):
+                # This pass starts the whole app, so its stored rows can be reconciled at once.
                 if created:
                     await self.initialize_instances(app_key, live, app_manifest, only_names=created, outcomes=outcomes)
                 return
-            # Another instance is stopped or failed, so its rows must be left alone: reconcile one name at a time.
+            # A sibling this pass didn't start keeps its rows as they are: reconcile one name at a time.
             for name in to_create:
                 if name in created and name in live:
                     await self.initialize_instances(

@@ -9,6 +9,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.app.loader import APP_CODE
+from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.common import ALREADY_RUNNING_REASON, NEWER_CODE_NOTE
 from hassette.exceptions import AppBlockedError, AppRemovedError
 from hassette.schemas.app_outcomes import OutcomeResult
@@ -291,6 +292,47 @@ class TestConfigChanges(AppPassTestBase):
 
         assert self.running(manifest, first) is before
         assert self.status(manifest, second) is None
+
+    async def test_an_edit_restarts_an_autostart_off_app_only_while_it_runs(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        running, idle = await self.deploy("pmanual", "pidle", autostart=False)
+        await self.handler.start_app(running.app_key)
+        before = self.running(running)
+
+        def with_setting(manifest: AppManifest) -> AppManifest:
+            return edited(manifest, app_config={"instance_name": manifest.app_key, "speed": 2})
+
+        self.write_toml(with_setting(running), with_setting(idle))
+        await self.refresh()
+
+        assert self.running(running) is not before
+        assert self.status(idle) is None
+
+    async def test_adding_an_instance_starts_only_it(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pgrow", app_config=[{"instance_name": "first"}])
+        first = self.running(manifest, "first")
+
+        self.write_toml(edited(manifest, app_config=[{"instance_name": "second"}, {"instance_name": "first"}]))
+        await self.refresh()
+
+        assert self.running(manifest, "first") is first
+        assert self.status(manifest, "second") is ResourceStatus.RUNNING
+
+    async def test_an_instance_name_moving_to_another_app_stops_before_it_starts(self) -> None:
+        """Listeners and jobs are owned by the name alone, so a late stop would remove the new instance's too."""
+        old, new = await self.deploy("pfrom", "pto", source=LOGGING_APP)
+        probe.LOG.clear()
+
+        moved = old.app_key
+        self.write_toml(
+            edited(old, app_config={"instance_name": "stays_behind"}),
+            edited(new, app_config=[{"instance_name": new.app_key}, {"instance_name": moved}]),
+        )
+        await self.refresh()
+
+        assert probe.LOG[0] == f"stop {moved}"
+        assert sorted(probe.LOG[1:]) == sorted([f"start {moved}", "start stays_behind"])
 
     async def test_an_invalid_config_changes_nothing_and_loses_nothing(self) -> None:
         self.write_helper("VALUE = 1\n")
