@@ -10,6 +10,7 @@ from hassette_wire import ExecutionDetailResponse, LogEntry, ProblemCode
 
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.exceptions import TelemetryUnavailableError
+from hassette.schemas.query_constants import EXECUTION_DETAIL_DEFAULT_LIMIT
 from hassette.web.dependencies import AuthorQuery, HassetteDep, TelemetryDep
 from hassette.web.errors import WebApiError, problem_responses
 
@@ -19,9 +20,6 @@ if TYPE_CHECKING:
 router = APIRouter(prefix="/executions", tags=["executions"])
 
 LOGGER = getLogger(__name__)
-
-EXECUTION_DETAIL_DEFAULT_LIMIT = 500
-"""Default number of log records, and separately of API writes, `/executions/{execution_id}` returns without `limit`."""
 
 EXECUTION_DETAIL_LIMIT_CAP = 5000
 """Upper bound a client may request via `/executions/{execution_id}`'s `limit` query parameter (each list)."""

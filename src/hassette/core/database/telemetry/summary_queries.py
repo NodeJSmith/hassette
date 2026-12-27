@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING, Any
 from hassette_wire import QueryAuthor, QuerySourceTier
 
 from hassette.core.database.telemetry.helpers import (
-    DEFAULT_EXECUTION_LOG_LIMIT,
-    DEFAULT_LOG_RECORDS_LIMIT,
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
     SQL_STATUS_ERROR,
@@ -25,6 +23,7 @@ from hassette.core.database.telemetry.helpers import (
     source_tier_clause,
 )
 from hassette.exceptions import TelemetryUnavailableError
+from hassette.schemas.query_constants import EXECUTION_DETAIL_DEFAULT_LIMIT, RECENT_LOGS_DEFAULT_LIMIT
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
 from hassette.types.types import APP_SOURCE_TIER, is_framework_key
 
@@ -199,7 +198,7 @@ class SummaryQueriesMixin:
     async def get_log_records(
         self,
         *,
-        limit: int = DEFAULT_LOG_RECORDS_LIMIT,
+        limit: int = RECENT_LOGS_DEFAULT_LIMIT,
         since: float | None = None,
         app_key: str | None = None,
         level: str | None = None,
@@ -236,7 +235,7 @@ class SummaryQueriesMixin:
         self,
         execution_id: str,
         *,
-        limit: int = DEFAULT_EXECUTION_LOG_LIMIT,
+        limit: int = EXECUTION_DETAIL_DEFAULT_LIMIT,
         author: QueryAuthor | None = None,
     ) -> tuple[list[dict[str, Any]], bool]:
         """Fetch a single execution's log records, ordered by seq ASC.
