@@ -3,7 +3,7 @@ import type { LiveAppStatus } from "@/state/store";
 import { appLiveStatus, instanceLiveStatus } from "@/utils/app-data";
 import { appDetailPath, handlerPath, NAV_PAGES } from "@/utils/app-routes";
 import { DOCS_URL } from "@/utils/constants";
-import { reloadAllWithToast } from "@/utils/reload-all";
+import { reloadAllWithToast, reloadChangedWithToast } from "@/utils/reload";
 import { isFailureStatus } from "@/utils/status";
 
 export type PaletteItemKind = "page" | "app" | "instance" | "handler" | "action";
@@ -51,6 +51,15 @@ export function buildActionItems(
 ): PaletteItem[] {
   const active = activeManifests(manifests);
   return [
+    {
+      id: "action-reload-changed",
+      kind: "action",
+      label: "Reload changed apps",
+      action: () => {
+        void reloadChangedWithToast();
+        onClose();
+      },
+    },
     {
       id: "action-reload-all",
       kind: "action",

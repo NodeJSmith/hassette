@@ -67,7 +67,7 @@ If your compose file still mounts `./apps:/apps` from an earlier version, Hasset
 --8<-- "pages/getting-started/docker/snippets/ts-grep-errors.sh"
 ```
 
-Look for a `SyntaxError` or `ImportError` with a file path. Fix the error in that file, press **Reload all** on the apps page, then check the logs again to confirm the error is gone. If the file belongs to a package installed from outside the apps directory, run `docker compose restart hassette` instead, which [reinstalls it](dependencies.md).
+Look for a `SyntaxError` or `ImportError` with a file path. Fix the error in that file, press **Reload changed** on the apps page, then check the logs again to confirm the error is gone. If the file belongs to a package installed from outside the apps directory, run `docker compose restart hassette` instead, which [reinstalls it](dependencies.md).
 
 ## Dependencies Won't Install
 
@@ -114,11 +114,11 @@ After updating `docker-compose.yml`, run `docker compose up -d` to apply the cha
 
 You edit an app file on disk, but Hassette continues running the old version.
 
-Automatic reloads are blocked in production mode by default. The **Reload** button restarts an app on the code already loaded, so it doesn't pick up edits either. Press [**Reload all**](../../web-ui/manage-apps.md#reload-all) on the apps page to load your changes, or run [`hassette app reload --all`](../../cli/commands.md#hassette-app-reload-all) from the CLI.
+Automatic reloads are blocked in production mode by default. The **Reload** button restarts an app on the code already loaded, so it doesn't pick up edits either. Press [**Reload changed**](../../web-ui/manage-apps.md#reload-changed) on the apps page to load your changes, or run [`hassette app reload --changed`](../../cli/commands.md#hassette-app-reload-changed) from the CLI.
 
 To apply every edit as you save it, set `allow_reload_in_prod = true` under `[hassette]` in your `hassette.toml` (in your `config/` directory). File watching itself is already on by default.
 
-Each saved change to app code then restarts every running app. An edit to a package outside the apps directory still needs `docker compose restart hassette`. See [When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect).
+Each saved change to app code then restarts the apps that use the file. An edit to a package outside the apps directory still needs `docker compose restart hassette`. See [When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect).
 
 ## Dashboard or API Returns 401 After Upgrading
 

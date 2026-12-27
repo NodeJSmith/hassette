@@ -4,8 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { ReloadAllButton } from "./reload-all-button";
 
-vi.mock("@/utils/reload-all", () => ({ reloadAllWithToast: vi.fn() }));
-const { reloadAllWithToast } = vi.mocked(await import("@/utils/reload-all"));
+vi.mock("@/utils/reload", () => ({ reloadAllWithToast: vi.fn() }));
+const { reloadAllWithToast } = vi.mocked(await import("@/utils/reload"));
 
 beforeEach(() => {
   vi.clearAllMocks();

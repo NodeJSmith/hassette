@@ -1,21 +1,32 @@
-"""Loading app classes from their files, the record kept per app module, and swapping all app code at once."""
+"""Loading app classes from their files, the record kept per app module, and swapping changed app code."""
 
 import importlib
 import os
 import sys
 import typing
-from collections.abc import Iterable, Mapping
+from collections import defaultdict
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
+from importlib.machinery import NamespaceLoader
 from logging import getLogger
 from pathlib import Path
 
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
 from hassette.app.discovery import APP_SCAN_EXCLUDE_DIRS
+from hassette.app.import_graph import (
+    ImportRoots,
+    SourceFile,
+    SourceFiles,
+    affected_by,
+    find_importers,
+    read_source,
+    with_parents,
+)
 from hassette.app.module_setup import (
+    drop_from_sys_path,
     ensure_namespace_package,
     ensure_on_sys_path,
-    file_content_hash,
     module_name_for,
     remove_cached_bytecode,
 )
@@ -35,9 +46,6 @@ INSTALLED_DIRS = tuple(dict.fromkeys(Path(p).resolve() for p in installed_dirs()
 """Locations whose modules are installed code: the interpreter prefixes and hassette itself.
 
 ``is_app_code`` still counts an app root below one."""
-
-FileHashes: typing.TypeAlias = "Mapping[Path, str]"
-"""SHA-256 content hashes by resolved file path. Replaced, never mutated, so a failed import can keep the one it saw."""
 
 
 @dataclass
@@ -64,9 +72,6 @@ class AppModuleRecord:
 
     import_failure: Exception | None = None
     """The exception the import (or the read before it) raised; every class in the module fails with it."""
-
-    files_seen: "FileHashes | None" = None
-    """After an import failure, what every app-code file held at the time; a later difference may be the fix."""
 
     def is_current(self) -> bool:
         """Whether ``sys.modules`` still holds the module this record describes."""
@@ -135,6 +140,11 @@ def app_roots(config: "HassetteConfig") -> frozenset[Path]:
     )
 
 
+def import_dirs(app_dir: Path) -> tuple[Path, Path]:
+    """The directories that loading an app adds to ``sys.path``, in the order they're added."""
+    return app_dir, app_dir.parent
+
+
 def is_app_code(resolved: Path, roots: Iterable[Path]) -> bool:
     """Whether an already resolved path is app code.
 
@@ -150,27 +160,63 @@ def is_app_code(resolved: Path, roots: Iterable[Path]) -> bool:
     return False
 
 
-def hash_app_files(roots: Iterable[Path]) -> FileHashes:
-    """The content hash of every app-code ``.py`` file under ``roots``. Reads disk, so call it off the event loop.
+def read_app_files(roots: Iterable[Path], known: SourceFiles) -> SourceFiles:
+    """Every app-code ``.py`` file under ``roots``. Reads disk, so call it off the event loop.
 
-    A file that can't be read is left out, the same as one that doesn't exist.
+    A file that can't be read is left out, the same as one that doesn't exist. One whose content matches ``known``
+    isn't parsed again.
     """
     roots = tuple(roots)
-    hashes: dict[Path, str] = {}
+    locations: defaultdict[Path, set[Path]] = defaultdict(set)
+    linked_dirs: set[tuple[Path, Path]] = set()
     for root in roots:
         # os.walk skips a missing or unreadable directory instead of raising
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = [name for name in dirnames if name not in APP_SCAN_EXCLUDE_DIRS]
+            directories = [Path(dirpath, name) for name in dirnames]
+            linked_dirs |= {(link, Path(os.path.realpath(link))) for link in directories if link.is_symlink()}
             for filename in filenames:
                 if not filename.endswith(".py"):
                     continue
+                location = Path(dirpath, filename)
                 try:
-                    path = Path(dirpath, filename).resolve()
-                    if path not in hashes and is_app_code(path, roots):
-                        hashes[path] = file_content_hash(path)
-                except OSError as exc:
-                    LOGGER.debug("Skipping %s while hashing app files: %s", Path(dirpath, filename), exc)
-    return hashes
+                    path = location.resolve()
+                except (OSError, RuntimeError) as exc:  # a link that leads back to itself
+                    LOGGER.debug("Skipping %s while reading app files: %s", location, exc)
+                    continue
+                if is_app_code(path, roots):
+                    locations[path].add(location)
+
+    files: dict[Path, SourceFile] = {}
+    for path, found_at in locations.items():
+        try:
+            content = path.read_bytes()
+        except OSError as exc:
+            LOGGER.debug("Skipping %s while reading app files: %s", path, exc)
+            continue
+        files[path] = read_source(
+            content, path=path, locations=with_linked_paths({path, *found_at}, linked_dirs), previous=known.get(path)
+        )
+    return files
+
+
+def with_linked_paths(places: Iterable[Path], linked_dirs: Collection[tuple[Path, Path]]) -> set[Path]:
+    """``places``, and the other paths to them through ``linked_dirs``, pairs of a link and its resolved target.
+
+    ``os.walk`` doesn't enter a linked directory, but its files can be imported through it, and through one link below
+    another. No path enters the same directory through a link twice, so links that form a loop end.
+    """
+    found: set[Path] = set()
+    waiting: list[tuple[Path, frozenset[Path]]] = [(place, frozenset()) for place in places]
+    while waiting:
+        place, entered = waiting.pop()
+        found.add(place)
+        waiting += [
+            (link / place.relative_to(target), entered | {target})
+            for link, target in linked_dirs
+            if target not in entered and place.is_relative_to(target)
+        ]
+    return found
 
 
 def app_code_modules(
@@ -197,107 +243,226 @@ def app_code_modules(
     return found
 
 
-class CodeGeneration:
-    """The app code this process has imported, and the file contents it was imported from.
+@dataclass(frozen=True)
+class CodeChange:
+    """What a refresh found changed in the app code."""
 
-    One generation is one import of all the app code: ``swap`` evicts every app-code module, so the next import of
-    each reads its file again. Every file is hashed before anything imports it, so a save that races an import
+    affected: frozenset[Path] = frozenset()
+    """The files to load again: the changed ones and all that import them, whether or not they are loaded."""
+    reach: Mapping[Path, frozenset[Path]] = field(default_factory=dict)
+    """By changed file, the part of ``affected`` it accounts for. Empty for a reload of everything."""
+
+
+class CodeGeneration:
+    """The app code this process has imported, what each file held when it was, and a version for each file.
+
+    ``swap`` evicts the files it is given, so the next import of each reads it again; the rest stay loaded, along with
+    their module-level state. Every file is read here before anything imports it, so a save that races an import
     costs one extra swap and is never missed.
     """
 
     def __init__(self) -> None:
-        self.number = 0
-        """Rises by one with each swap."""
+        self.swaps = 0
+        """How many swaps there have been."""
+        self.versions: dict[Path, int] = {}
+        """The number of the last swap each file was part of. No two swaps share one, so an app file that is a link and
+        is pointed at another file gets a version it never had."""
         self.roots: frozenset[Path] = frozenset()
-        """Every app root seen since ``track``. A root that left the config stays: its modules are still loaded."""
-        self.hashes: FileHashes | None = None
+        """Every resolved app root seen since ``track``, current or not: an old one's modules may still be loaded."""
+        self.current_roots: frozenset[Path] = frozenset()
+        """What the config's app directories resolve to now. A file under none of them reads as deleted."""
+        self.packages: frozenset[str] = frozenset()
+        """The names the app roots are importable under: ``apps.directory``'s, and any it had before a config edit."""
+        self.files: SourceFiles | None = None
         """What each app-code file held before its import, or at the last look for one not loaded. None until read."""
+        self.applied: SourceFiles | None = None
+        """What the last refresh acted on, or the first read before any has.
 
-    def track(self, roots: frozenset[Path]) -> None:
-        """Follow the app code under ``roots``, forgetting the files of an earlier Hassette with other roots."""
+        ``files`` moves on whenever the disk is looked at, so by itself it would forget a fix that a start of another
+        app saw first, or one saved while a refresh was stopping apps.
+        """
+
+    def track(self, config: "HassetteConfig") -> None:
+        """Follow the app code ``config`` names, forgetting the files of an earlier Hassette with other roots."""
+        roots = app_roots(config)
         if roots != self.roots:
             self.roots = roots
-            self.hashes = None
+            self.packages = frozenset()
+            self.files = self.applied = None
+        self.add_roots(config)
 
-    def add_roots(self, roots: frozenset[Path]) -> None:
-        """Follow ``roots`` too, such as an ``app_dir`` a config edit added."""
-        self.roots |= roots
+    def add_roots(self, config: "HassetteConfig") -> None:
+        """Follow the app roots ``config`` names now, such as an ``app_dir`` an edit added or a link that moved."""
+        self.current_roots = app_roots(config)
+        self.roots |= self.current_roots
+        self.packages |= {config.apps.directory.name}
 
-    def version_for(self, _app_key: str) -> int:
-        """The version of the code ``app_key`` runs on, one of the inputs an instance is compared by.
+    def version_for(self, app_file: Path, swapping: Collection[Path] = ()) -> int:
+        """The version of the code an app runs on, one of the inputs an instance is compared by.
 
-        The same for every app, because a swap replaces all of the code. Restarting only the apps that import a
-        changed file (#4141) means answering per app here and evicting only their modules in ``swap``.
+        Args:
+            app_file: The app's own resolved file. It is affected whenever anything it imports is, so its number
+                covers all of the app's code.
+            swapping: The files a coming ``swap`` will be given, to get the version the app has after it.
         """
-        return self.number
+        return self.swaps + 1 if app_file in swapping else self.versions.get(app_file, 0)
 
-    def loaded_files(self) -> set[Path]:
-        """The app-code ``.py`` files behind the modules in ``sys.modules``."""
-        return {file for _, file in app_code_modules(self.roots, sys.modules.copy()).values() if file.suffix == ".py"}
+    def loaded_files(self) -> frozenset[Path]:
+        """The app-code files behind the modules in ``sys.modules``."""
+        return frozenset(file for _, file in app_code_modules(self.roots, sys.modules.copy()).values())
 
-    def read_disk(self) -> tuple[FileHashes, set[Path]]:
+    def read_disk(self) -> tuple[SourceFiles, frozenset[Path]]:
         """What every app-code file holds now, and which are loaded. Reads disk, so call it off the event loop."""
-        disk = hash_app_files(self.roots)
-        # Looked up second: a file running code imported during the scan then keeps its earlier hash, so an edit made
+        disk = read_app_files(self.current_roots, self.files or {})
+        # Looked up second: a file running code imported during the scan then keeps its earlier content, so an edit made
         # since still shows.
         return disk, self.loaded_files()
 
-    def loaded_files_changed(self, disk: FileHashes, loaded: set[Path]) -> bool:
-        """Whether a loaded file's content on disk differs from what was imported. A deleted file differs."""
-        known = self.hashes or {}
-        return any(path in known and disk.get(path) != known[path] for path in loaded)
+    def changes_since_refresh(self, disk: SourceFiles) -> CodeChange:
+        """What a refresh that read ``disk`` has to load. Slow when something changed, so call it off the event loop.
 
-    def needs_swap(self, disk: FileHashes, loaded: set[Path]) -> bool:
-        """Whether a refresh that read ``disk`` has to swap the generation.
-
-        A file nothing loaded doesn't count, unless an import is failing: then the fix may be in any file,
-        including one that was just added, so any difference from what the failed import saw counts.
+        A file counts as changed when it differs from what it was imported from or from what the last refresh acted
+        on. It needn't be loaded: a failed app is waiting for exactly such a file, perhaps one that didn't exist.
         """
-        return self.loaded_files_changed(disk, loaded) or any(
-            record.files_seen is not None and record.files_seen != disk
-            for record in APP_MODULES.values()
-            if record.import_failure is not None
+        if self.files is None or self.applied is None:
+            return CodeChange()  # nothing has been read, so nothing was imported from an older version
+        changed = differing(disk, self.files) | differing(disk, self.applied)
+        if not changed:
+            return CodeChange()
+        importers = self.importers(disk)
+        reach = {path: affected_by([path], importers) for path in changed}
+        return CodeChange(frozenset().union(*reach.values()), reach)
+
+    def outdated_files(self, disk: SourceFiles, loaded: Collection[Path]) -> frozenset[Path]:
+        """The files that would run newer code if they were loaded again: they, or files they import, changed on disk.
+
+        Only loaded files count as changed here. An app whose import failed reads its file afresh when it starts.
+        """
+        known = self.files or {}
+        changed = {path for path in loaded if path in known and disk.get(path) != known[path]}
+        return affected_by(changed, self.importers(disk)) if changed else frozenset()
+
+    def importers(self, disk: SourceFiles) -> dict[Path, set[Path]]:
+        """Which files on disk import each file directly."""
+        # Loading an app adds its app_dir and the directory above to sys.path. One that hasn't loaded yet counts too.
+        added = {directory for root in self.roots for directory in import_dirs(root)}
+        search_path = frozenset({Path(entry).resolve() for entry in sys.path} | added)
+        return find_importers(
+            disk, [self.files or {}, self.applied or {}], ImportRoots(search_path, self.roots, self.packages)
         )
 
-    def record_hashes(self, disk: FileHashes, loaded: set[Path]) -> None:
+    def all_files(self, disk: SourceFiles, loaded: Collection[Path]) -> frozenset[Path]:
+        """Every app-code file known: on disk, loaded, or there at an earlier look."""
+        return frozenset({*disk, *loaded, *(self.files or {}), *(self.applied or {})})
+
+    def prepare_for_import(self, disk: SourceFiles, loaded: Collection[Path]) -> None:
         """Record what the files nothing has loaded hold now, so importing one later doesn't read as a change.
 
-        A loaded file keeps the hash it was imported from. This also clears what Python cached about the unloaded files,
-        so call it before importing anything.
+        A loaded file keeps the content it was imported from. This also clears what Python cached about the unloaded
+        files, so call it before importing anything.
         """
-        known = self.hashes or {}
-        for path, content_hash in disk.items():
-            if path not in loaded and known.get(path, content_hash) != content_hash:
+        known = self.files or {}
+        for path, source in disk.items():
+            if path not in loaded and known.get(path, source) != source:
                 remove_cached_bytecode(path)
-        self.hashes = {**disk, **{path: known[path] for path in loaded if path in known}}
+        self.files = {**disk, **{path: known[path] for path in loaded if path in known}}
+        if self.applied is None:
+            self.applied = disk
         # A finder caches its directory listing, so a file added within the mtime's resolution would not be found.
         importlib.invalidate_caches()
 
-    def swap(self) -> None:
-        """Evict every app-code module, so the next import of each reads its file again.
+    def swap(self, affected: Collection[Path]) -> None:
+        """Evict the ``affected`` files, so the next import of each reads it again. Their failed imports are forgotten.
 
-        For each one this removes its ``sys.modules`` entry and record, the attribute its parent package holds, and
-        its cached bytecode. Records with no module (failed imports) go too. A namespace package has no file and
-        stays, so later imports still resolve under it.
+        App roots that are no longer current come off the import paths too.
 
-        The caller has stopped every app first, and hashes the files again (``record_hashes``) before the first import.
+        For each module loaded from one, under whatever name, this removes its ``sys.modules`` entry and record, the
+        attribute its parent package holds, and its cached bytecode. A namespace package has no file and stays, so
+        later imports still resolve under it, unless it gained an ``__init__.py`` or a package above it was evicted.
+
+        ``affected`` must include every importer of each file in it, or an importer left loaded keeps the old module.
+        The caller has stopped every app that runs on them, and calls ``prepare_for_import`` with a new read of the disk
+        before the first import.
         """
-        # First, so it happens even if the eviction raises: the pass has already recorded this number on the instances
-        # it is about to start.
-        self.number += 1
+        # First, so it happens even if the eviction raises: the pass has already recorded these versions on the
+        # instances it is about to start.
+        self.swaps += 1
+        self.versions |= dict.fromkeys(affected, self.swaps)
+        evicted = set(self.namespaces_given_an_init(affected))
+        for name in evicted:
+            evict_module(name)
+        import_paths = self.paths_leading_to(affected)
         for name, (module, file) in app_code_modules(self.roots, sys.modules.copy()).items():
-            sys.modules.pop(name, None)
-            parent_name, _, child = name.rpartition(".")
-            parent = sys.modules.get(parent_name)
-            if parent is not None and getattr(parent, child, None) is module:
-                delattr(parent, child)
+            # A module imported through a link that has since moved or gone no longer resolves to the affected file.
+            if file not in affected and module.__file__ not in import_paths:
+                continue
+            evict_module(name)
+            evicted.add(name)
             if file.suffix == ".py":
                 remove_cached_bytecode(file)
+        # A nested namespace finds its files through its parent package, so it can't outlive it.
+        for name, module in sys.modules.copy().items():
+            if getattr(module, "__file__", None) is None and not evicted.isdisjoint(with_parents(name)):
+                evict_module(name)
         for path, record in list(APP_MODULES.items()):
-            # A failed one always goes, even for a file that links outside the roots: its files_seen would otherwise go
-            # stale and make every refresh swap again.
-            if record.import_failure is not None or is_app_code(path.resolve(), self.roots):
+            if path.resolve() in affected:
                 clear_app_module(path, record.name)
+        self.forget_old_import_paths()
+
+    def paths_leading_to(self, files: Collection[Path]) -> set[str]:
+        """Every path that led to one of ``files`` at an earlier read, links included."""
+        reads = (self.files or {}, self.applied or {})
+        return {str(place) for read in reads for path in files if path in read for place in read[path].locations}
+
+    def forget_old_import_paths(self) -> None:
+        """Take what only an earlier app root needed off ``sys.path`` and off the packages that hold every root.
+
+        A root is no longer current once the config stops naming it or a link to it moves. Left in place, its files
+        would be found before those of the root that replaced it.
+        """
+        drop_from_sys_path(unless_in={directory for root in self.current_roots for directory in import_dirs(root)})
+        old_roots = {str(root) for root in self.roots - self.current_roots}
+        for name in self.packages:
+            # Until an app loads, another module can have the name, and it may be no package.
+            paths = getattr(sys.modules.get(name), "__path__", [])
+            paths[:] = [entry for entry in paths if entry not in old_roots]
+
+    def namespaces_given_an_init(self, affected: Collection[Path]) -> list[str]:
+        """The loaded namespace packages whose directory now holds one of the ``affected`` files as its init.
+
+        Left loaded, the namespace would stand in for the package and its ``__init__.py`` would never run. The packages
+        Hassette makes for the app roots stay: they hold every root, and no init is run for them.
+        """
+        directories = {file.parent for file in affected if file.name == "__init__.py"}
+        if not directories:
+            return []
+        return [
+            name
+            for name, module in sys.modules.copy().items()
+            if name not in self.packages
+            and isinstance(getattr(getattr(module, "__spec__", None), "loader", None), NamespaceLoader)
+            # Reading the path of a nested namespace looks its parent up in sys.modules, and raises if it is gone.
+            and all(parent in sys.modules for parent in with_parents(name))
+            and any(Path(entry).resolve() in directories for entry in module.__path__)
+        ]
+
+    def mark_applied(self, disk: SourceFiles) -> None:
+        """Record that a refresh has acted on ``disk``, the read it planned from."""
+        self.applied = disk
+
+
+def evict_module(name: str) -> None:
+    """Remove a module from ``sys.modules``, and the attribute its parent package holds for it."""
+    module = sys.modules.pop(name, None)
+    parent_name, _, child = name.rpartition(".")
+    parent = sys.modules.get(parent_name)
+    if parent is not None and getattr(parent, child, None) is module:
+        delattr(parent, child)
+
+
+def differing(left: SourceFiles, right: SourceFiles) -> set[Path]:
+    """The files that differ between two reads, including those only one of them has."""
+    return {path for path in left.keys() | right.keys() if left.get(path) != right.get(path)}
 
 
 APP_CODE = CodeGeneration()
@@ -340,7 +505,7 @@ def load_app_class(
 ) -> type[App[AppConfig]]:
     """Import the app's class with a canonical package/module identity so isinstance works.
 
-    The module is imported at most once per generation, and its record is reused after that, failures included.
+    The module is imported once, and its record is reused after that, failures included.
     ``CodeGeneration.swap`` is what loads an edit, and ``forget_failed_import`` what retries a failure.
 
     Args:
@@ -383,15 +548,13 @@ def load_module_record(app_dir: Path, module_path: Path, pkg_name: str) -> AppMo
 
     mod_name: str | None = None
     try:
-        ensure_on_sys_path(app_dir)
-        ensure_on_sys_path(app_dir.parent)
+        for directory in import_dirs(app_dir):
+            ensure_on_sys_path(directory)
         ensure_namespace_package(app_dir, pkg_name)
         mod_name = module_name_for(app_dir, module_path, pkg_name)
         module = importlib.import_module(mod_name)
     except Exception as exc:
-        APP_MODULES[module_path] = AppModuleRecord(
-            name=mod_name, module=None, import_failure=exc, files_seen=APP_CODE.hashes
-        )
+        APP_MODULES[module_path] = AppModuleRecord(name=mod_name, module=None, import_failure=exc)
         raise
 
     record = AppModuleRecord(name=mod_name, module=module)

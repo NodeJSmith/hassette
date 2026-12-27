@@ -50,8 +50,9 @@ from hassette_wire.apps import (
     InstanceDebugCapture,
     InstanceOutcome,
     NeedsRestart,
-    ReloadAllCounts,
-    ReloadAllResponse,
+    ReloadCounts,
+    ReloadRequest,
+    ReloadResponse,
 )
 from hassette_wire.auth import MAX_SESSION_TOKEN_LENGTH, SessionRequest, SessionResponse
 from hassette_wire.blocking import (
@@ -232,8 +233,9 @@ __all__ = [
     "QueryAuthor",
     "QuerySourceTier",
     "ReadinessResponse",
-    "ReloadAllCounts",
-    "ReloadAllResponse",
+    "ReloadCounts",
+    "ReloadRequest",
+    "ReloadResponse",
     "ResourceStatus",
     "ScheduleStatus",
     "ScheduleStatusReason",

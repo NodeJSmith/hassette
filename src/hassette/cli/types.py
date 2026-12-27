@@ -130,6 +130,15 @@ InstanceActionArg = Annotated[
     ),
 ]
 
+ChangedAppsArg = Annotated[
+    bool,
+    Parameter(
+        name=["--changed"],
+        help="Load edited code and config, and restart only the apps an edit affects.",
+        negative=[],
+    ),
+]
+
 AllAppsArg = Annotated[
     bool,
     Parameter(

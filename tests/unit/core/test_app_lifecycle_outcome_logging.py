@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
-from hassette.core.app_lifecycle.change_reconciler import PassWork
+from hassette.core.app_lifecycle.pass_queue import PassWork
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from tests.support.outcomes import AnyNameOutcomes
 

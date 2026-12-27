@@ -1,17 +1,18 @@
-"""Unit tests for ``hassette app reload --all``."""
+"""Unit tests for ``hassette app reload --all`` and ``--changed``."""
 
+import json
 from typing import Any
 from unittest.mock import patch
 
 import httpx2 as httpx
 import pytest
-from hassette_wire import AppReloadResult, InstanceOutcome, ReloadAllCounts, ReloadAllResponse
+from hassette_wire import AppReloadResult, InstanceOutcome, ReloadCounts, ReloadResponse
 
 from hassette.cli.client import HassetteCLIClient
 from hassette.cli.commands.app import cmd_app_reload
 from tests.unit.cli.conftest import CLIClientFactory, CommandRunner, MockTransportBuilder, capture_stdout
 
-RELOAD_ALL_PATH = "/api/apps/reload"
+RELOAD_PATH = "/api/apps/reload"
 
 LIGHTS = AppReloadResult(app_key="lights", action="reload", result="succeeded", outcomes=[])
 OLD = AppReloadResult(app_key="old", action="stop", result="succeeded", outcomes=[])
@@ -37,11 +38,11 @@ runner = CommandRunner("hassette.cli.commands.app.make_client")
 def reload_client(factory: CLIClientFactory, *apps: AppReloadResult) -> HassetteCLIClient:
     """A client whose server answers the reload with ``apps``."""
     results = [app.result for app in apps]
-    counts = ReloadAllCounts(
+    counts = ReloadCounts(
         succeeded=results.count("succeeded"), failed=results.count("failed"), refused=results.count("refused")
     )
-    body = ReloadAllResponse(apps=list(apps), counts=counts).model_dump(mode="json")
-    return factory.build_with_routes([("POST", RELOAD_ALL_PATH, 200, body)])
+    body = ReloadResponse(apps=list(apps), counts=counts).model_dump(mode="json")
+    return factory.build_with_routes([("POST", RELOAD_PATH, 200, body)])
 
 
 def test_it_says_what_happened_to_how_many_apps(cli_client_factory: CLIClientFactory) -> None:
@@ -77,11 +78,9 @@ def test_a_failed_or_refused_app_is_named_and_exits_1(
 
 
 def test_a_result_this_cli_does_not_know_is_named_and_exits_1(cli_client_factory: CLIClientFactory) -> None:
-    body = ReloadAllResponse(apps=[LIGHTS], counts=ReloadAllCounts(succeeded=0, failed=0, refused=0)).model_dump(
-        mode="json"
-    )
+    body = ReloadResponse(apps=[LIGHTS], counts=ReloadCounts(succeeded=0, failed=0, refused=0)).model_dump(mode="json")
     body["apps"][0]["result"] = "cancelled"
-    client = cli_client_factory.build_with_routes([("POST", RELOAD_ALL_PATH, 200, body)])
+    client = cli_client_factory.build_with_routes([("POST", RELOAD_PATH, 200, body)])
 
     with (
         patch("hassette.cli.commands.app.make_client", return_value=client),
@@ -119,12 +118,14 @@ def test_declining_the_prompt_sends_nothing(cli_client_factory: CLIClientFactory
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({}, "pass --all to reload every app"),
+        ({}, "--all to reload every app"),
+        ({"all_apps": True, "changed": True}, "not both"),
+        ({"key": "lights", "changed": True}, "--changed picks the apps itself"),
         ({"key": "lights", "all_apps": True, "yes": True}, "takes no app key"),
         ({"instance": "front", "all_apps": True, "yes": True}, "takes no app key"),
     ],
 )
-def test_the_app_and_all_exclude_each_other(
+def test_an_app_key_all_and_changed_exclude_each_other(
     cli_client_factory: CLIClientFactory, kwargs: dict[str, Any], message: str
 ) -> None:
     code, stderr = runner.usage_error(reload_client(cli_client_factory), cmd_app_reload, **kwargs)
@@ -137,6 +138,26 @@ def test_it_waits_for_the_answer_but_not_for_a_connection(cli_client_factory: CL
     client = reload_client(cli_client_factory, LIGHTS)
 
     with patch.object(client._client, "post", wraps=client._client.post) as post:
-        client.post_reload_all()
+        client.post_reload(changed_only=False)
 
     assert post.call_args.kwargs["timeout"] == httpx.Timeout(client.timeout, read=None)
+
+
+def test_changed_asks_the_server_for_changed_apps_without_a_prompt(cli_client_factory: CLIClientFactory) -> None:
+    client = reload_client(cli_client_factory, LIGHTS)
+
+    with (
+        patch.object(client._client, "post", wraps=client._client.post) as post,
+        patch("builtins.input") as prompt,
+    ):
+        output = runner.stdout(client, cmd_app_reload, changed=True)
+
+    prompt.assert_not_called()
+    assert json.loads(post.call_args.kwargs["content"]) == {"changed_only": True}
+    assert "1 reloaded" in output
+
+
+def test_changed_says_when_no_app_was_affected(cli_client_factory: CLIClientFactory) -> None:
+    assert "No app is affected by a change" in runner.stdout(
+        reload_client(cli_client_factory), cmd_app_reload, changed=True
+    )

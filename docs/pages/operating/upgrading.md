@@ -18,7 +18,7 @@ In Docker, run `docker compose exec hassette hassette --version`. In the Home As
 
 ## Upgrade
 
-Before you upgrade, read the sections below for the versions you're crossing. They start at [Reloads Restart Every App and Load Helper Edits](#reloads-restart-every-app-and-load-helper-edits), and most open with the versions they apply to. Read every section that covers your current version. Some changes stop Hassette at startup until you edit `hassette.toml`. [Reading the Changelog](#reading-the-changelog) covers the release notes.
+Before you upgrade, read the sections below for the versions you're crossing. They start at [Reloads Load Helper Edits and Restart Every App That Uses Them](#reloads-load-helper-edits-and-restart-every-app-that-uses-them), and most open with the versions they apply to. Read every section that covers your current version. Some changes stop Hassette at startup until you edit `hassette.toml`. [Reading the Changelog](#reading-the-changelog) covers the release notes.
 
 Then follow the steps for how you installed Hassette.
 
@@ -77,19 +77,19 @@ Each release's notes are curated by hand and grouped by topic, so they don't sho
 
 A release with no Breaking Changes section needs no changes to your app code.
 
-## Reloads Restart Every App and Load Helper Edits
+## Reloads Load Helper Edits and Restart Every App That Uses Them
 
-This applies when upgrading from 0.72 or earlier. App code and apps now change together, so every app runs the same version of your code.
+This applies when upgrading from 0.72 or earlier. An edited file is now loaded again together with every file that imports it, so apps that share a helper run the same version of it.
 
 **Settings to remove.** `allow_startup_if_app_precheck_fails` is gone, and leaving it in `hassette.toml` stops startup with the [unknown-key error](#unknown-keys). Delete it, along with any `HASSETTE__ALLOW_STARTUP_IF_APP_PRECHECK_FAILS` variable. A broken app no longer stops Hassette from starting: it shows as `FAILED` and the others run. A deployment that relied on exit code 78 to catch a broken app needs another check. Look for `Failed to load app` in the startup log, which also covers apps with `autostart = false`. Those show as `stopped` in `hassette app` until you start them.
 
 **With automatic reloads on** (`dev_mode` or `allow_reload_in_prod`):
 
-- Saving any Python file your apps have loaded restarts every running app. Before, only the app whose own file changed restarted, and an edit to a helper needed a Hassette restart. `hassette run --app <key>` limits a development run to the apps you're working on.
+- Saving a helper restarts every app that imports it, directly or through other files. Before, only the app whose own file changed restarted, and an edit to a helper needed a Hassette restart.
 - An app you stopped by hand stays stopped when you edit it. Before, the edit started it again. Start it yourself once you're done.
 - An app with `enabled = false` that you started by hand restarts on code and config edits like any other. Before, edits didn't reach it.
 
-**With automatic reloads off:** the Reload button, `hassette app reload` and Home Assistant's reload button no longer load an edited file. They restart the app on the code already loaded. The web UI and the CLI say so when newer code is on disk. Use the new [Reload all](../web-ui/manage-apps.md#reload-all) button or `hassette app reload --all` to load edits. A file whose import failed is the exception: starting or reloading the app reads that file again.
+**With automatic reloads off:** the Reload button, `hassette app reload` and Home Assistant's reload button no longer load an edited file. They restart the app on the code already loaded. The web UI and the CLI say so when newer code is on disk. Use the new [Reload changed](../web-ui/manage-apps.md#reload-changed) button or `hassette app reload --changed` to load edits. [Reload all](../web-ui/manage-apps.md#reload-all) and `hassette app reload --all` also restart the apps no edit affects. A file whose import failed is the exception: starting or reloading the app reads that file again.
 
 **Clients of the web API:** an action on a busy app now waits its turn instead of answering `409` `action_in_progress`. That code is gone, and so is `ActionInProgressError` in `hassette-client`. Remove any handling for it, and allow a longer timeout for actions that may wait.
 

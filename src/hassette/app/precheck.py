@@ -5,7 +5,7 @@ import typing
 from logging import getLogger
 from pathlib import Path
 
-from hassette.app.loader import APP_CODE, app_roots, load_app_class_from_manifest
+from hassette.app.loader import APP_CODE, load_app_class_from_manifest
 from hassette.exceptions import (
     CannotOverrideFinalError,
     InvalidInheritanceError,
@@ -85,9 +85,9 @@ def import_enabled_apps(config: "HassetteConfig") -> None:
     Args:
         config: The Hassette configuration containing app manifests.
     """
-    APP_CODE.track(app_roots(config))
-    # Read before the first import: an import runs helper files too, so they can't be hashed one by one.
-    APP_CODE.record_hashes(*APP_CODE.read_disk())
+    APP_CODE.track(config)
+    # Read before the first import: an import runs helper files too, so they can't be read one by one.
+    APP_CODE.prepare_for_import(*APP_CODE.read_disk())
 
     for app_manifest in config.apps.manifests.values():
         if not app_manifest.enabled:

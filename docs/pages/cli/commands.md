@@ -120,6 +120,7 @@ A part is `null` when the server couldn't compute it. The table shows that as a 
 | `hassette app start <key>`    | Starts an app or instance.  | `POST /api/apps/{key}/start`                    |
 | `hassette app stop <key>`     | Stops an app or instance.   | `POST /api/apps/{key}/stop`                     |
 | `hassette app reload <key>`   | Reloads an app or instance. | `POST /api/apps/{key}/reload`                   |
+| `hassette app reload --changed` | Loads edits and restarts the apps they affect. | `POST /api/apps/reload`                 |
 | `hassette app reload --all`   | Loads edits and restarts running and failed apps. | `POST /api/apps/reload`                 |
 | `hassette app debug <key> on\|off` | Turns debug capture on or off. | `PUT /api/apps/{key}/debug`             |
 
@@ -149,7 +150,7 @@ hassette app stop my-app --yes
 
 ### `hassette app reload <key>`
 
-Stops an app and starts it again, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. Like `start`, it uses the code Hassette already loaded, and works on a stopped or failed app too. To load an edited file, use [`--all`](#hassette-app-reload-all). See [When Code Edits Take Effect](../web-ui/manage-apps.md#when-code-edits-take-effect).
+Stops an app and starts it again, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. Like `start`, it uses the code Hassette already loaded, and works on a stopped or failed app too. To load an edited file, use [`--changed`](#hassette-app-reload-changed). See [When Code Edits Take Effect](../web-ui/manage-apps.md#when-code-edits-take-effect).
 
 ```bash
 hassette app reload my-app --yes
@@ -157,26 +158,36 @@ hassette app reload my-app --instance office --yes
 ```
 
 !!! warning
-    `stop` and `reload` prompt for confirmation by default. In non-interactive
+    `stop` and `reload` prompt for confirmation by default, except `reload --changed`. In non-interactive
     contexts (scripts, cron, CI) pass `--yes`. Without it, the command exits 0
     without performing the action. With `--json`, it skips the prompt and exits 1
     with a usage error.
 
-### `hassette app reload --all` { #hassette-app-reload-all }
+### `hassette app reload --changed` { #hassette-app-reload-changed }
 
-Loads edited code and app config from disk, then restarts every running or failed app. The command deploys a change, such as after a `git pull`, without restarting Hassette. Hassette stays connected to Home Assistant. Prompts for confirmation unless `--yes` is passed.
+Loads edited code and app config from disk, then restarts only the apps those edits affect. The command deploys a change, such as after a `git pull`, without restarting Hassette. Hassette stays connected to Home Assistant. It doesn't prompt.
 
 ```bash
-hassette app reload --all --yes
+hassette app reload --changed
 ```
 
-The command prints how many apps were reloaded, started or stopped. A line follows for each app that failed or was refused. The exit code is 1 if any app failed, or was refused because it [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart). The other apps still run the new code. An app you stopped by hand isn't reported, even if it needs a restart.
+The command prints how many apps were reloaded, started or stopped. A line follows for each app that failed or was refused. The exit code is 1 if any of those apps failed, or was refused because it [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart). The other affected apps still run the new code. An app you stopped by hand isn't reported, even if it needs a restart.
+
+An app that had already failed isn't tried again or reported unless an edit affects it, so running the command again after a failed deploy exits 0. The first run can exit 0 too when [automatic reloads](../web-ui/manage-apps.md#when-code-edits-take-effect) are on and already loaded the edit. `hassette app` lists the apps that are failed, and `hassette app reload --all` tries them again.
 
 If `hassette.toml` is invalid, nothing is reloaded. The error names the setting to fix.
 
 It waits until every restart has finished, however long that takes. Pressing Ctrl-C stops the command, not the reload.
 
-With `--json`, it prints `apps` and `counts`. `apps` lists what happened to each app and its instances. See [Reload all](../web-ui/manage-apps.md#reload-all) for what it loads and which apps it leaves alone.
+With `--json`, it prints `apps` and `counts`. `apps` lists what happened to each app and its instances. See [Reload changed](../web-ui/manage-apps.md#reload-changed) for what it loads and which apps it leaves alone.
+
+### `hassette app reload --all` { #hassette-app-reload-all }
+
+Loads the same edits as `--changed`, then restarts every running or failed app, even when nothing changed. [Reload all](../web-ui/manage-apps.md#reload-all) says when that is needed. Prompts for confirmation unless `--yes` is passed. Its output and exit code are those of `--changed`.
+
+```bash
+hassette app reload --all --yes
+```
 
 ### `hassette app instances <key>`
 

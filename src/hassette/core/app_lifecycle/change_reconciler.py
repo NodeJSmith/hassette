@@ -1,17 +1,16 @@
-"""AppChangeReconcilerMixin — the pass that makes the running apps match what should be running, and its queue."""
+"""AppChangeReconcilerMixin — the pass that makes the running apps match what should be running."""
 
 import asyncio
 import typing
-from collections.abc import Awaitable, Callable, Coroutine, Iterable
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable
 from dataclasses import dataclass, field
-from enum import StrEnum
 from logging import Logger
 from pathlib import Path
 
 from pydantic import ValidationError
 
 import hassette.event_handling.accessors as A
-from hassette.app.loader import APP_CODE, app_roots, forget_failed_import
+from hassette.app.loader import APP_CODE, CodeChange, forget_failed_import
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
     ALREADY_STOPPED_REASON,
@@ -22,6 +21,7 @@ from hassette.core.app_lifecycle.common import (
 )
 from hassette.core.app_lifecycle.desired_state import InstanceInputs, Intent, IntentRecord
 from hassette.core.app_lifecycle.instances import gather_all
+from hassette.core.app_lifecycle.pass_queue import Action, ActionRequest, PassQueue, PassWork, fail_future
 from hassette.events.hassette import HassetteSimpleEvent
 from hassette.exceptions import (
     AppActionsClosedError,
@@ -32,45 +32,21 @@ from hassette.exceptions import (
     ReloadConfigInvalidError,
 )
 from hassette.schemas.app_config_shape import configs_by_name
-from hassette.schemas.app_outcomes import AppReload, InstanceOutcome, OutcomeResult
+from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.types import Topic
 from hassette.utils.exception_utils import validation_summary
 from hassette.utils.service_utils import cancel_and_drain
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
+    from hassette.app.import_graph import SourceFiles
     from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
     from hassette.core.app_lifecycle.registry import AppRegistry
     from hassette.task_bucket import TaskBucket
 
 
-class Action(StrEnum):
-    """What a caller can ask for on an app or one of its instances."""
-
-    START = "start"
-    STOP = "stop"
-    RELOAD = "reload"
-
-
-@dataclass(eq=False)
-class ActionRequest:
-    """A start, stop or reload made by hand, waiting for the pass that serves it."""
-
-    action: Action
-    app_key: str
-    instance_name: str | None
-    """One instance, or ``None`` for the whole app."""
-    result: "asyncio.Future[tuple[InstanceOutcome, ...]]"
-
-    def covers(self, name: str) -> bool:
-        """Whether the request targets the instance ``name``."""
-        return self.instance_name is None or self.instance_name == name
-
-
-def fail_future(future: "asyncio.Future[typing.Any]", exc: Exception) -> None:
-    """Set ``exc`` on ``future`` and mark it retrieved, so asyncio doesn't warn when the caller is gone."""
-    future.set_exception(exc)
-    future.exception()
+MAX_LOGGED_FILES = 5
+"""How many changed files a log line names before it only counts the rest."""
 
 
 def config_problem(exc: Exception) -> str:
@@ -87,110 +63,6 @@ def config_problem(exc: Exception) -> str:
 def eligible_apps(registry: "AppRegistry") -> set[str]:
     """The apps the config enables and the ``--app`` filter lets through."""
     return {app_key for app_key in registry.enabled_manifests if not registry.is_blocked(app_key)}
-
-
-@dataclass
-class PassWork:
-    """What one pass was asked to do, besides comparing every app."""
-
-    requests: dict[str, ActionRequest] = field(default_factory=dict)
-    """At most one per app key: a second request for an app waits for the next pass."""
-    refresh: "asyncio.Future[None] | None" = None
-    """Set when the pass re-reads the config and app files; resolved when it ends."""
-    reload_all: "asyncio.Future[tuple[AppReload, ...]] | None" = None
-    """Set when the pass refreshes and restarts every running or failed app, on new code even if no file changed."""
-    rebootstrap: "asyncio.Future[None] | None" = None
-    """Set when the pass repeats bootstrap on the manifests the registry already holds."""
-
-    def fail(self, exc: Exception) -> None:
-        """Give every caller still waiting ``exc``. A refresh's caller could do nothing with it, so that just ends."""
-        for future in [request.result for request in self.requests.values()] + [self.reload_all, self.rebootstrap]:
-            if future is not None and not future.done():
-                fail_future(future, exc)
-        if self.refresh is not None and not self.refresh.done():
-            self.refresh.set_result(None)
-
-
-class PassQueue:
-    """The work waiting for the next pass. Requests that arrive during a pass collect here."""
-
-    def __init__(self) -> None:
-        self.wake = asyncio.Event()
-        """Set when there may be work: a request arrived, or bootstrap was released."""
-        self.pass_running = False
-        """Whether a pass is running, so an action queued now has to wait for it."""
-        self._requests: dict[str, list[ActionRequest]] = {}
-        self._refresh: asyncio.Future[None] | None = None
-        self._reload_all: asyncio.Future[tuple[AppReload, ...]] | None = None
-        self._rebootstrap: asyncio.Future[None] | None = None
-        self._closed = False
-
-    def add_action(
-        self, action: Action, app_key: str, instance_name: str | None
-    ) -> "asyncio.Future[tuple[InstanceOutcome, ...]]":
-        """Queue an action and return its result.
-
-        A repeat of the app's last waiting request shares that request's result. Anything else for an app that
-        already has one waiting is served by a later pass, so requests for one app run in order.
-        """
-        self.require_open()
-        waiting = self._requests.setdefault(app_key, [])
-        if not waiting or (waiting[-1].action, waiting[-1].instance_name) != (action, instance_name):
-            waiting.append(ActionRequest(action, app_key, instance_name, asyncio.get_running_loop().create_future()))
-        self.wake.set()
-        return waiting[-1].result
-
-    def add_refresh(self) -> "asyncio.Future[None]":
-        """Ask the next pass to re-read the config and app files."""
-        self.require_open()
-        self._refresh = self._refresh or asyncio.get_running_loop().create_future()
-        self.wake.set()
-        return self._refresh
-
-    def add_reload_all(self) -> "asyncio.Future[tuple[AppReload, ...]]":
-        """Ask the next pass to reload every app. A repeat while one is waiting shares its result."""
-        self.require_open()
-        self._reload_all = self._reload_all or asyncio.get_running_loop().create_future()
-        self.wake.set()
-        return self._reload_all
-
-    def add_rebootstrap(self) -> "asyncio.Future[None]":
-        """Ask the next pass to repeat bootstrap without re-reading the config."""
-        self.require_open()
-        self._rebootstrap = self._rebootstrap or asyncio.get_running_loop().create_future()
-        self.wake.set()
-        return self._rebootstrap
-
-    def take(self) -> PassWork:
-        """Remove and return the next pass's work: each app's oldest request, and any refresh or reload-all."""
-        work = PassWork(
-            requests={app_key: waiting.pop(0) for app_key, waiting in self._requests.items()},
-            refresh=self._refresh,
-            reload_all=self._reload_all,
-            rebootstrap=self._rebootstrap,
-        )
-        self._requests = {app_key: waiting for app_key, waiting in self._requests.items() if waiting}
-        self._refresh = self._reload_all = self._rebootstrap = None
-        if self._requests:
-            self.wake.set()
-        else:
-            self.wake.clear()
-        return work
-
-    def require_open(self) -> None:
-        """Raise ``AppActionsClosedError`` once no pass will run any more."""
-        if self._closed:
-            raise AppActionsClosedError("Hassette is shutting down, so apps can't be started, stopped or reloaded")
-
-    def open(self) -> None:
-        """Accept work again, for a service that was stopped and started."""
-        self._closed = False
-
-    def close(self) -> None:
-        """Refuse new work and fail everything still waiting."""
-        self._closed = True
-        while self._requests or self._refresh or self._reload_all or self._rebootstrap:
-            self.take().fail(AppActionsClosedError("Hassette shut down before it got to this action"))
 
 
 @dataclass(frozen=True)
@@ -240,8 +112,8 @@ class AppChangeReconcilerMixin:
     """The app pass and the task that runs it, for ``AppLifecycleService``.
 
     A pass works out which instances should run and on what inputs, compares that with what is tracked, then stops,
-    swaps code and starts whatever differs. Repeating one is safe, and one that was missed is made up by the next.
-    Passes run one at a time, and each ends when every app it started has finished starting or failed, so nothing
+    swaps changed code and starts whatever differs. Repeating one is safe, and one that was missed is made up by the
+    next. Passes run one at a time, and each ends when every app it started has finished starting or failed, so nothing
     ever acts on a half-started app.
     """
 
@@ -268,7 +140,7 @@ class AppChangeReconcilerMixin:
         bootstrap pass, and it always refreshes. If it raises, so does this, which ends the process; a later
         pass that raises fails only the requests it was serving.
         """
-        APP_CODE.track(app_roots(self.hassette.config))
+        APP_CODE.track(self.hassette.config)
         self.queue.open()
         release_watch = self.task_bucket.spawn(self._wake_at_release(), name="app_lifecycle:wake_at_release")
         try:
@@ -337,56 +209,66 @@ class AppChangeReconcilerMixin:
         instance must not import new code while it shuts down, and an instance name can move between apps.
 
         Args:
-            work: The requests to serve, and whether to refresh or reload every app.
+            work: The requests to serve, and whether to refresh or to reload all or changed apps.
             bootstrap: Whether this is the first pass that may start apps.
         """
         may_start = bootstrap or self._bootstrapped.is_set()
         refresh: ConfigRefresh | None = None
-        if work.rebootstrap is not None and work.reload_all is None:
+        if work.rebootstrap is not None and work.reload is None:
             await self._apply_manifests()
-        elif bootstrap or work.refresh is not None or work.reload_all is not None:
+        elif bootstrap or work.refresh is not None or work.reload is not None:
             try:
                 refresh = await self.refresh_config()
             except ReloadConfigInvalidError as exc:  # already logged; the rest of the pass still runs
-                if work.reload_all is not None:
-                    fail_future(work.reload_all, exc)
+                if work.reload is not None:
+                    fail_future(work.reload, exc)
 
-        swap = False
-        newer_on_disk = False
+        reloading_all = work.reload_all and refresh is not None
+        code = CodeChange()
+        outdated: frozenset[Path] = frozenset()
+        disk: SourceFiles = {}
         looked_at_disk = may_start and (
             refresh is not None or any(request.action is not Action.STOP for request in work.requests.values())
         )
         if looked_at_disk:
             disk, loaded = await asyncio.to_thread(APP_CODE.read_disk)
-            swap = refresh is not None and (work.reload_all is not None or APP_CODE.needs_swap(disk, loaded))
-            if not swap:
-                newer_on_disk = APP_CODE.loaded_files_changed(disk, loaded)
-                APP_CODE.record_hashes(disk, loaded)
+            if reloading_all:
+                # An app's file may be missing, or link outside the app directories, and so be in no read of the disk.
+                app_files = {manifest.full_path.resolve() for manifest in self.registry.manifests.values()}
+                code = CodeChange(APP_CODE.all_files(disk, loaded) | app_files)
+            elif refresh is not None:
+                code = await asyncio.to_thread(APP_CODE.changes_since_refresh, disk)
+            if not code.affected:  # else _swap_code records the files, and swaps every outdated one
+                outdated = await asyncio.to_thread(APP_CODE.outdated_files, disk, loaded)
+                APP_CODE.prepare_for_import(disk, loaded)
 
         for request in work.requests.values():
-            self._record_intent(request, swap=swap)
+            self._record_intent(request, swapping=code.affected)
         app_keys = sorted({*self.registry.manifests, *self.registry.tracked_app_keys(), *work.requests})
-        reloading_all = work.reload_all is not None and refresh is not None
         plans = {
             app_key: self._plan_app(
-                app_key, work.requests.get(app_key), swap=swap, may_start=may_start, reloading_all=reloading_all
+                app_key,
+                work.requests.get(app_key),
+                swapping=code.affected,
+                may_start=may_start,
+                reloading_all=reloading_all,
             )
             for app_key in app_keys
         }
 
         await self._stop_planned(plans.values(), refresh)
-        if swap:
-            await self._swap_code()
+        if code.affected:
+            await self._swap_code(code.affected, disk)
         elif not looked_at_disk and any(plan.create for plan in plans.values()):
             # This pass had no reason to look at the disk (only stops, or an invalid config), but found an instance
-            # that should be running and isn't. Nothing may import a file that hasn't been hashed.
-            APP_CODE.record_hashes(*await asyncio.to_thread(APP_CODE.read_disk))
+            # that should be running and isn't. Nothing may import a file that hasn't been read here first.
+            APP_CODE.prepare_for_import(*await asyncio.to_thread(APP_CODE.read_disk))
         await self._start_planned(plans.values())
 
         starts_afresh = bootstrap or work.rebootstrap is not None
         if starts_afresh:
             self._log_bootstrap()
-        self._log_pass(plans.values(), work, refresh, swap=swap, bootstrap=bootstrap, reloading_all=reloading_all)
+        self._log_pass(plans.values(), work, refresh, code, bootstrap=bootstrap)
         changed = any(plan.changes_anything for plan in plans.values())
         dashboard_out_of_date = refresh is not None and (refresh.differs or changed)
         if starts_afresh or dashboard_out_of_date:
@@ -395,9 +277,9 @@ class AppChangeReconcilerMixin:
             )
 
         for app_key, request in work.requests.items():
-            self._answer(request, plans[app_key], newer_on_disk=newer_on_disk)
-        if work.reload_all is not None and not work.reload_all.done():
-            work.reload_all.set_result(self._reload_all_result(plans.values()))
+            self._answer(request, plans[app_key], outdated=outdated)
+        if work.reload is not None and not work.reload.done():
+            work.reload.set_result(self._reload_result(plans.values()))
         for future in (work.refresh, work.rebootstrap):
             if future is not None:
                 future.set_result(None)
@@ -423,7 +305,7 @@ class AppChangeReconcilerMixin:
             self.logger.error("Config reload rejected: %s", problem, exc_info=not isinstance(exc, ConfigError))
             raise ReloadConfigInvalidError(problem) from exc
 
-        APP_CODE.add_roots(app_roots(self.hassette.config))
+        APP_CODE.add_roots(self.hassette.config)
         self.set_apps_configs(self.hassette.config.apps.manifests)
         # Restores the --app filter before the persist await, so status reads never see it cleared.
         await self._apply_manifests()
@@ -439,13 +321,12 @@ class AppChangeReconcilerMixin:
         self.reconcile_blocked_apps()
         await self.persist_manifests()
 
-    def _current_inputs(self, app_key: str, *, swap: bool) -> dict[str, InstanceInputs]:
-        """What each configured instance of an app should be built from; ``swap`` when this pass swaps the code."""
+    def _current_inputs(self, app_key: str, *, swapping: Collection[Path]) -> dict[str, InstanceInputs]:
+        """What each configured instance of an app should be built from, once this pass has swapped ``swapping``."""
         manifest = self.registry.get_manifest(app_key)
         if manifest is None:
             return {}
-        # Plans are made before the swap, so this is the number swap() will set.
-        code_version = APP_CODE.version_for(app_key) + (1 if swap else 0)
+        code_version = APP_CODE.version_for(manifest.full_path.resolve(), swapping)
         return {
             name: InstanceInputs(
                 config=config,
@@ -458,13 +339,13 @@ class AppChangeReconcilerMixin:
             for name, config in configs_by_name(manifest.app_config).items()
         }
 
-    def _record_intent(self, request: ActionRequest, *, swap: bool) -> None:
+    def _record_intent(self, request: ActionRequest, *, swapping: Collection[Path]) -> None:
         """Store what a request says the user wants, unless it can't be served (``_answer`` says why)."""
         app_key = request.app_key
         manifest = self.registry.get_manifest(app_key)
         if manifest is None or (request.action is not Action.STOP and self.registry.is_blocked(app_key)):
             return
-        inputs = self._current_inputs(app_key, swap=swap)
+        inputs = self._current_inputs(app_key, swapping=swapping)
         if request.instance_name is not None and request.instance_name not in inputs:
             return
         intent = Intent.STOPPED if request.action is Action.STOP else Intent.RUN
@@ -485,7 +366,13 @@ class AppChangeReconcilerMixin:
         return manifest.enabled and (manifest.autostart or instance_name in self.registry.tracked_names(app_key))
 
     def _plan_app(
-        self, app_key: str, request: ActionRequest | None, *, swap: bool, may_start: bool, reloading_all: bool
+        self,
+        app_key: str,
+        request: ActionRequest | None,
+        *,
+        swapping: Collection[Path],
+        may_start: bool,
+        reloading_all: bool,
     ) -> AppPlan:
         """Compare one app's tracked instances with what should run, and plan the difference.
 
@@ -495,7 +382,7 @@ class AppChangeReconcilerMixin:
         names = self.registry.display_names(app_key)
         if request is not None and request.instance_name is not None and request.instance_name not in names:
             names.append(request.instance_name)
-        inputs = self._current_inputs(app_key, swap=swap)
+        inputs = self._current_inputs(app_key, swapping=swapping)
         plan = AppPlan(app_key, ActionOutcomes(names), inputs, request)
         for name in names:
             self._plan_instance(plan, name, may_start=may_start, reloading_all=reloading_all)
@@ -593,15 +480,17 @@ class AppChangeReconcilerMixin:
                     "Dropped the queued retire of removed instances' rows; the next retention cycle does it"
                 )
 
-    async def _swap_code(self) -> None:
-        """Start a new code generation, once every app has stopped.
+    async def _swap_code(self, affected: Collection[Path], disk: "SourceFiles") -> None:
+        """Evict the affected files, once every planned stop has finished.
 
-        The files are read again because they may have changed while the apps stopped. If anything here raises, the old
-        hashes stay, so the next refresh sees the change again, and the apps still start on what is loaded.
+        The files are read again because they may have changed while the apps stopped. Only ``disk``, which the plan was
+        made from, is marked as applied, so the next refresh acts on such a change. If anything here raises, nothing is
+        recorded: the next refresh sees the whole change again, and the apps still start on what is loaded.
         """
         try:
-            APP_CODE.swap()
-            APP_CODE.record_hashes(*await asyncio.to_thread(APP_CODE.read_disk))
+            APP_CODE.swap(affected)
+            APP_CODE.prepare_for_import(*await asyncio.to_thread(APP_CODE.read_disk))
+            APP_CODE.mark_applied(disk)
         except Exception:
             self.logger.exception("Could not swap the app code; apps start on whatever is loaded")
 
@@ -621,7 +510,7 @@ class AppChangeReconcilerMixin:
             name="app:start",
         )
 
-    def _answer(self, request: ActionRequest, plan: AppPlan, *, newer_on_disk: bool) -> None:
+    def _answer(self, request: ActionRequest, plan: AppPlan, *, outdated: Collection[Path]) -> None:
         """Resolve a request with what the pass did to its targets, or why it couldn't be served."""
         app_key = request.app_key
         outcomes = plan.outcomes
@@ -632,7 +521,8 @@ class AppChangeReconcilerMixin:
             request.result.set_result(outcomes.finish(names))
             return
 
-        if self.registry.get_manifest(app_key) is None:
+        manifest = self.registry.get_manifest(app_key)
+        if manifest is None:
             fail_future(
                 request.result,
                 AppRemovedError(f"App {app_key!r} is not configured", outcomes=outcomes.snapshot(names)),
@@ -650,12 +540,12 @@ class AppChangeReconcilerMixin:
         if request.action is Action.START and request.instance_name is None:
             # A name outside the config can't be started, and its entry is none of a start's business.
             names = [name for name in names if name in plan.inputs]
-        if newer_on_disk:
+        if manifest.full_path.resolve() in outdated:
             for name in names:
                 outcomes.add_note(name, NEWER_CODE_NOTE)
         request.result.set_result(outcomes.finish(names))
 
-    def _reload_all_result(self, plans: Iterable[AppPlan]) -> tuple[AppReload, ...]:
+    def _reload_result(self, plans: Iterable[AppPlan]) -> tuple[AppReload, ...]:
         """What the pass did to each app it stopped, started, restarted or refused, in ``plans`` order.
 
         An app it left alone, such as one stopped by hand, isn't listed.
@@ -681,24 +571,43 @@ class AppChangeReconcilerMixin:
             "Initialized %d apps successfully, %d failed to start", snapshot.running_count, snapshot.failed_count
         )
 
+    def _app_files(self, plans: Iterable[AppPlan]) -> set[Path]:
+        """The resolved app file of each planned app that is still configured."""
+        manifests = [self.registry.get_manifest(plan.app_key) for plan in plans]
+        return {manifest.full_path.resolve() for manifest in manifests if manifest is not None}
+
+    def _describe_files(self, files: Iterable[Path]) -> str:
+        """The first few of ``files``, below their app directories, and how many more there are."""
+        found: set[str] = set()  # a file in both the old and the new release of an app directory is named once
+        for path in files:
+            # The outermost root, so a file in a subdirectory with its own app entry keeps the longer path.
+            root = min((root for root in APP_CODE.roots if path.is_relative_to(root)), key=lambda r: len(r.parts))
+            found.add(str(path.relative_to(root)))
+        names = sorted(found)
+        more = [f"and {len(names) - MAX_LOGGED_FILES} more"] if len(names) > MAX_LOGGED_FILES else []
+        return ", ".join(names[:MAX_LOGGED_FILES] + more)
+
     def _log_pass(
         self,
-        plans: Iterable[AppPlan],
+        plans: Collection[AppPlan],
         work: PassWork,
         refresh: ConfigRefresh | None,
+        code: CodeChange,
         *,
-        swap: bool,
         bootstrap: bool,
-        reloading_all: bool,
     ) -> None:
-        """Log one line for a pass that changed something, and each refusal that no response carries."""
+        """Log one line for a pass that changed something, and what else no response carries.
+
+        That is each refusal, and the changed files that restarted no app: an edit that seems to do nothing is
+        otherwise a mystery.
+        """
         started: list[str] = []
         restarted: list[str] = []
         stopped: list[str] = []
         failed: list[str] = []
         for plan in plans:
             outcomes = plan.outcomes.snapshot()
-            if not reloading_all:  # else its response lists every refusal
+            if refresh is None or work.reload is None:  # else its response lists every refusal
                 log_refusals(
                     self.logger, plan.app_key, [item for item in outcomes if not plan.is_requested(item.instance_name)]
                 )
@@ -707,16 +616,24 @@ class AppChangeReconcilerMixin:
             {Action.RELOAD: restarted, Action.START: started, Action.STOP: stopped}[plan.action].append(plan.app_key)
             if any(item.result is OutcomeResult.FAILED for item in outcomes):
                 failed.append(plan.app_key)
+        created_files = self._app_files(plan for plan in plans if plan.create)
+        effective = {path for path, reached in code.reach.items() if not reached.isdisjoint(created_files)}
+        # A file under an old app root counts as changed only because the root was dropped, so it isn't worth a line.
+        current = {path for path in code.reach if any(path.is_relative_to(root) for root in APP_CODE.current_roots)}
+        if without_effect := current - effective:
+            self.logger.info(
+                "App files changed, but no app restarted for them: %s", self._describe_files(without_effect)
+            )
         if not (started or restarted or stopped):
             return
 
         why = ["startup"] if bootstrap else []
         if refresh is not None and refresh.differs:
             why.append("config changed")
-        if work.reload_all is not None and refresh is not None:
-            why.append("reload all")
-        elif swap:
-            why.append("app code changed")
+        if work.reload is not None and refresh is not None:
+            why.append("reload all" if work.reload_all else "reload changed")
+        if effective:
+            why.append(f"app code changed: {self._describe_files(effective)}")
         why += [f"{request.action} {app_key}" for app_key, request in work.requests.items()]
         what = [
             f"{verb} {', '.join(app_keys)}"

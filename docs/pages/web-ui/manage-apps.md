@@ -76,7 +76,7 @@ An action finishes before it answers. When it fails on one instance, the error m
 
 Hassette works on one set of changes at a time: a start, a stop, a reload, or everything one saved edit touched. An action that arrives meanwhile waits and then runs, even when the earlier work is on another app. Nothing is rejected for being busy. An app that is slow to start or stop can therefore hold up the next action by its [startup or shutdown timeout](../operating/index.md#startup-and-shutdown-timeouts). The log says when an action is waiting, and names any apps that are starting or stopping.
 
-**Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. To load an edit to `hassette.toml`, use [Reload all](#reload-all).
+**Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. To load an edit to `hassette.toml`, use [Reload changed](#reload-changed).
 
 These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/reload` for the whole app, or `POST /api/apps/{key}/instances/{instance_name}/start`, `/stop`, `/reload` for a single instance. The CLI exposes the same three actions as `hassette app start|stop|reload`, with `--instance` routing to the per-instance endpoint. See [CLI Commands](../cli/commands.md) for the full command reference.
 
@@ -88,47 +88,74 @@ An app or instance you stop stays stopped. Saving its code or config doesn't bri
 - you turn `enabled` on in its config, with `autostart = true`, and Hassette loads the edit
 - Hassette restarts, if the app has `autostart = true`
 
-**Reload all** leaves it stopped.
+**Reload changed** and **Reload all** leave it stopped.
 
 To keep an app off across restarts, set `enabled = false` or `autostart = false` in its [`[hassette.apps.<key>]` block](../core-concepts/apps/configuration.md#registering-an-app).
 
 An app with `enabled = false` that you start by hand also keeps running through saved edits, until you stop it or Hassette restarts.
 
-### Reload All
+### Reload Changed
 
-**Reload all** is at the top of the apps page. It loads edits to your apps' code and the helpers they import. It also loads edits to the apps in `hassette.toml`. Every running or failed app then restarts, even when nothing changed. Use it to deploy, such as after a `git pull`, without restarting Hassette. Hassette stays connected to Home Assistant, so the only gap is the time your apps take to stop and start.
+**Reload changed** is at the top of the apps page. It loads edits to your apps' code, the helpers they import, and the apps in `hassette.toml`. Only the apps those edits affect restart, and the rest keep running. Use it to deploy, such as after a `git pull`, without restarting Hassette. It starts right away, without asking.
 
-It asks first, then shows how it ended: how many apps were reloaded, started or stopped, and each app that failed with its reason. One broken app doesn't hold back the others.
+An app is affected when its own file changed, when a file it imports changed, directly or through other files, or when its config changed. See [When Code Edits Take Effect](#when-code-edits-take-effect).
+
+A message then shows how it ended: how many apps were reloaded, started or stopped, and each app that failed with its reason. One broken app doesn't hold back the others.
 
 - **Apps you stopped stay stopped.** They run the new code once you start them.
 - **Config edits apply too.** An app you added starts, and one you removed or disabled stops.
-- **An invalid `hassette.toml` stops nothing.** The message names the setting to fix, and every app keeps running as it was.
-- **Some edits still need a Hassette restart:** settings outside your apps, and packages installed outside the [apps directory](../core-concepts/configuration/index.md#apps-directory).
+- **An invalid `hassette.toml` stops nothing.** The message says what to fix, and every app keeps running as it was. An app entry with no `filename` or `class_name` is the exception: Hassette logs a warning, skips the entry, and stops the app as if you had removed it.
+- **You can deploy by switching a link.** Set `apps.directory` to an absolute path that goes through the link, such as `/srv/current/apps`. Point the link at the new release, then use **Reload changed**. The old release can stay on disk. A relative path stays with the release Hassette started in.
+- **Some edits still need a Hassette restart:** most settings outside your apps, and Python files or packages outside the [apps directory](../core-concepts/configuration/index.md#apps-directory).
+
+**Reload changed apps** in the command palette does the same. From a script, use [`hassette app reload --changed`](../cli/commands.md#hassette-app-reload-changed), or `POST /api/apps/reload` with the body `{"changed_only": true}`.
+
+### Reload All
+
+**Reload all**, next to it, loads the same edits, then restarts every running or failed app, even when nothing changed. It asks first. Use it for what **Reload changed** can't see:
+
+- an app that failed for a reason outside its code, such as a device that was offline
+- an edit to a file your app loads in a way [Hassette can't follow](#when-code-edits-take-effect)
+- values kept in module variables that you want to reset
+
+Apps you stopped stay stopped, and an invalid `hassette.toml` stops nothing, as above.
 
 **Reload all apps** in the command palette does the same without asking. From a script, use [`hassette app reload --all`](../cli/commands.md#hassette-app-reload-all) or `POST /api/apps/reload`.
 
 ### When Code Edits Take Effect
 
-Every app runs the same version of your code. Hassette replaces all of it at once: when you use [Reload all](#reload-all), after a save with automatic reloads on, or when Hassette restarts.
+When a file changes, Hassette loads it again along with every file that imports it, directly or through other files. The apps among those restart together, so apps that share a helper always run the same version of it.
 
-**Automatic reloads on** ([`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) in `hassette.toml`): saving any Python file your apps have loaded, a shared helper included, imports all the app code again and restarts every running or failed app. Saving a file without changing its contents restarts nothing, and so does saving one that no app imports.
+**Automatic reloads on** ([`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) in `hassette.toml`): each save restarts the apps it affects. Saving a file without changing its contents restarts nothing, and so does saving one that no app imports.
 
 Saving `hassette.toml` restarts only the instances whose settings changed, on the code already loaded.
 
-**Automatic reloads off:** use [Reload all](#reload-all) to load an edit. **Start** and **Reload** use the code already loaded. When a loaded file on disk is newer, the action still succeeds. Its message says that newer code is on disk.
+**Automatic reloads off:** use [Reload changed](#reload-changed) to load an edit. **Start** and **Reload** use the code already loaded. When the app's file, or one it imports, is newer on disk, the action still succeeds. Its message says that newer code is on disk.
 
-**An import that failed is different.** Hassette never loaded that file, so **Start** and `hassette app reload` read it from disk again. Fixing a syntax error in that file and starting the app is enough. The files that did load keep their old code. A fix in one of those needs **Reload all**. An app that imported but then failed, for example in `on_initialize`, is already loaded too.
+**To see what an edit restarted,** check the log. It names the changed files and the apps that restarted. A changed file that restarted no app gets its own line.
+
+**An import that failed is different.** Hassette never loaded that file, so **Start** and `hassette app reload` read it from disk again. Fixing a syntax error in that file and starting the app is enough. The files that did load keep their old code. A fix in one of those needs **Reload changed**. An app that imported but then failed, for example in `on_initialize`, is already loaded too.
 
 !!! warning "Starting one app can mix old and new code"
-    A start or reload can import a file Hassette hasn't loaded yet, such as one whose import failed. That file is read as it is now, while the helpers it uses may be the versions loaded earlier. The app can then fail with an `ImportError` or run against older helpers. The message says that newer code is on disk. Use **Reload all** to bring every app to the same version.
+    A start or reload can import a file Hassette hasn't loaded yet, such as one whose import failed. That file is read as it is now, while the helpers it uses may be the versions loaded earlier. The app can then fail with an `ImportError` or run against older helpers. The message says that newer code is on disk. Use **Reload changed** to bring the app and its helpers to the same version.
 
-??? note "What to expect when Hassette replaces the code"
-    - **Module-level code runs again.** Each time Hassette replaces the code, it runs the top level of every module again and discards values kept in module variables. Threads or registrations a module made at import time aren't cleaned up, so create them in `on_initialize`.
-    - **A broken file fails only the apps that import it.** They show `FAILED`, and the other apps start on the new code. While an import is failing, the next change to any app file restarts every app and tries the failed ones again. An import inside `on_initialize` or another startup hook is the exception: if it fails, the app shows `FAILED` and saving the fix doesn't restart it, so press **Start**. An import inside a handler or job is tried again on its next run.
-    - **An app that leaves work running stays down.** Replacing the code stops every app first. One with work still running after its stop is flagged as [needing a restart](../operating/index.md#instances-that-need-a-restart), and stays failed until you restart Hassette, even when the edit was to another app's file.
+??? warning "Imports Hassette can't follow"
+    Hassette reads the `import` statements in your files, including those inside functions. It can't tell that an app uses a file when the app loads it in one of these ways:
+
+    - by name, as in `importlib.import_module("helper")`
+    - through a package that some other file filled in, as in `import pkg` and then `pkg.helper.x`, when neither this file nor `pkg/__init__.py` imports `helper`
+    - through a module outside the apps directory that imports it
+    - through `from pkg import *`, when `pkg/__init__.py` lists `helper` in `__all__` without importing it
+
+    An edit to such a file doesn't restart the app. The app can keep the old code, pick up the new code while running, or raise `AttributeError`. Use an ordinary `import` statement so edits are noticed, or use **Reload all** after editing the file.
+
+??? note "What to expect when Hassette loads an edit"
+    - **Module-level code runs again only in the files that are loaded again.** Values kept in their module variables are discarded. An unchanged helper stays loaded and keeps its values. If it holds a list that apps add to when they are imported, an app that restarts adds itself a second time. Do that kind of registration in `on_initialize` and undo it in `on_shutdown`, or use **Reload all** to reset every module.
+    - **Threads a module starts at import time aren't cleaned up.** Create them in `on_initialize`.
+    - **A broken file fails only the apps that import it.** They show `FAILED`, and the other apps keep running. Hassette tries a failed app again when its file or one it imports changes, appears or is deleted. An import inside a handler or job is tried again on its next run.
+    - **An app that leaves work running stays down.** An app with work still running after its stop is flagged as [needing a restart](../operating/index.md#instances-that-need-a-restart), and stays failed until you restart Hassette.
     - **An invalid `hassette.toml` pauses everything.** Hassette logs the error and keeps every app as it was, Python edits included. The save that fixes the file applies them all.
-    - **A large change can restart apps twice.** When a `git pull` takes longer than the [file watcher](../core-concepts/configuration/index.md#file-watcher) groups changes for, apps restart once partway through and once on the finished files.
-    - **Working on one app:** `hassette run --app <key>` runs only that app, so a save doesn't restart the others.
+    - **A large change can restart an app twice.** When a `git pull` takes longer than the [file watcher](../core-concepts/configuration/index.md#file-watcher) groups changes for, an app can restart once partway through and once on the finished files.
 
 ## Understand App States
 

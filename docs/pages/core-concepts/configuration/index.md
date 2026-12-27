@@ -151,11 +151,11 @@ A running handler holds its slot until it returns or reaches `lifecycle.event_ha
 
 `web_api.ui_hot_reload` pushes live reloads to the browser when web UI static files change. It serves framework contributors working on the UI itself, not app authors.
 
-`allow_reload_in_prod` enables the file watcher's automatic app reloads outside `dev_mode`. Starting, stopping and reloading apps by hand works regardless of this setting, and [Reload all](../../web-ui/manage-apps.md#reload-all) loads edits without it.
+`allow_reload_in_prod` enables the file watcher's automatic app reloads outside `dev_mode`. Starting, stopping and reloading apps by hand works regardless of this setting, and [Reload changed](../../web-ui/manage-apps.md#reload-changed) loads edits without it.
 
 ### File Watcher
 
-The file watcher reloads apps when their source files or `hassette.toml` change (in `dev_mode`, or with `allow_reload_in_prod`). A change to loaded app code, shared helpers included, restarts every running or failed app. A config change restarts only the instances it affects ([When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect)). The watcher groups a burst of changes into one reload. It checks for changes every 500ms and reloads when a check finds no newly changed files, or about 3 seconds into a burst that keeps touching new files. `watch_files = false` in `[hassette.file_watcher]` disables watching entirely.
+The file watcher reloads apps when their source files or `hassette.toml` change (in `dev_mode`, or with `allow_reload_in_prod`). A change to app code restarts the apps whose file changed or that import a changed file. A config change restarts only the instances it affects ([When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect)). The watcher groups a burst of changes into one reload. It checks for changes every 500ms and reloads when a check finds no newly changed files, or about 3 seconds into a burst that keeps touching new files. `watch_files = false` in `[hassette.file_watcher]` disables watching entirely.
 
 ### State Proxy Polling
 

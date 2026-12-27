@@ -28,7 +28,7 @@ class InstanceInputs:
     store_key: str
     """An app opens its store once, so a new key only takes effect in a new instance."""
     code_version: int
-    """``CodeGeneration.version_for`` the app when the instance was created."""
+    """``CodeGeneration.version_for`` the app's file when the instance was created."""
 
 
 class Intent(StrEnum):
