@@ -27,7 +27,7 @@ from hassette.types.enums import ResourceRole
 
 TEST_TIMESTAMP = 1234567890.0
 
-MESSAGE_ADAPTER = TypeAdapter(WsServerMessage)
+MESSAGE_ADAPTER = TypeAdapter(WsServerMessage)  # pyright: ignore[reportArgumentType] — not a TypeForm to pyright
 
 WS_ORDERING_FIELDS = {"status_revision": 1, "boot_id": "b1", "app_status": "running"}
 """Ordering fields the WS delta carries and the user-facing bus payload doesn't (spec 160 D2), with sample values."""

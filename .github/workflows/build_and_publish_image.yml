@@ -76,7 +76,7 @@ jobs:
             fail-fast: false
             matrix:
                 # PRs and main-branch pushes build only 3.13 for speed; releases build all supported versions
-                python-version: ${{ (inputs.is_release == true || github.event_name == 'workflow_dispatch') && fromJSON('["3.12", "3.13", "3.14"]') || fromJSON('["3.13"]') }}
+                python-version: ${{ (inputs.is_release == true || github.event_name == 'workflow_dispatch') && fromJSON('["3.12", "3.13", "3.14", "3.15"]') || fromJSON('["3.13"]') }}
         outputs:
             # identical across the matrix, so whichever leg sets it last is fine
             version: ${{ steps.version.outputs.version }}
@@ -239,7 +239,7 @@ jobs:
                   REF_NAME: ${{ github.ref_name }}
               run: |
                   if [ "$IS_RELEASE" = "true" ]; then
-                      base_tag="${VERSION}-py3.14"
+                      base_tag="${VERSION}-py3.15"
                   elif [ "$EVENT_NAME" = "pull_request" ]; then
                       base_tag="pr-${PR_NUMBER}-py3.13"
                   else

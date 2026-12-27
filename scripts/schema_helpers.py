@@ -51,5 +51,5 @@ def build_openapi_schema(stub: MagicMock) -> dict:
 
 def build_ws_schema() -> dict:
     """Return the WsServerMessage Pydantic JSON Schema."""
-    adapter = TypeAdapter(WsServerMessage)
+    adapter = TypeAdapter(WsServerMessage)  # pyright: ignore[reportArgumentType] — not a TypeForm to pyright
     return adapter.json_schema()
