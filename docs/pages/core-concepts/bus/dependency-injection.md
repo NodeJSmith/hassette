@@ -115,7 +115,7 @@ Bus handlers do not support positional-only parameters (those before `/`) or `*a
 
 String annotations, including those from `from __future__ import annotations`, resolve at registration against the module that defines the handler. This holds for handlers wrapped by a decorator, built with `functools.partial`, or written as callable objects. Every annotation written as a string must resolve then, including the return annotation. In a string annotation, a name imported only under `TYPE_CHECKING` raises `TypeError` at registration, so import it at runtime instead.
 
-A quoted name inside an annotation, such as `D.StateNew["LightState"]`, is not checked at registration. If the name can't be resolved, the event data can't be converted and Hassette skips the handler. Leaving the inner name unquoted, as in `D.StateNew[LightState]`, avoids this.
+A quoted name inside an annotation, such as `D.StateNew["LightState"]`, raises no error at registration when the name is undefined. If the name can't be resolved, the event data can't be converted and Hassette skips the handler. Leaving the inner name unquoted, as in `D.StateNew[LightState]`, avoids this.
 
 Not all `D.*` annotations work with every subscription method. [Subscription Methods](methods.md) lists the compatible annotations for each method.
 
