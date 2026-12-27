@@ -227,15 +227,18 @@ Builds a `FakeApi` wired to an unsealed `make_mock_hassette()` (with the real `S
 
 Builds an `Event` carrying a `HassettePayload`.
 
-### `make_change_set(**buckets)` — `tests/support/factories.py`
+### `AppPassTestBase` — `tests/support/app_pass.py`
 
-Builds a `ChangeSet` from plain iterables, defaulting every unlisted bucket to empty. `ChangeSet`
-has no defaults of its own -- all four lifecycle buckets are required fields -- so building one to
-exercise a single bucket otherwise means spelling out three meaningless `frozenset()` arguments.
+Base class for tests of what an app pass changes. It runs a harness on a temp apps directory and TOML file, and gives
+helpers to write app files (`write_source`, `write_helper`), write the TOML (`write_toml`), do both and refresh
+(`deploy`), and read the result (`running`, `status`). `refresh()` returns when the pass has ended, so tests don't poll.
+App sources report back through `tests/support/app_pass_probe.py`, because a file imported from a temp directory can't
+close over the test's objects. A class that needs a different harness overrides the `pass_harness` fixture.
 
-```python
-changes = make_change_set(reload_apps={"app_a"})
-```
+### `serving_passes(service)` — `tests/support/app_pass_runner.py`
+
+Runs passes for an `AppLifecycleService` a unit test built itself. Without it, awaiting a start, stop or reload never
+returns, because no `AppHandler` is serving the queue.
 
 ### `make_log_record_entry(**kwargs)` — `tests/support/log_factories.py`
 

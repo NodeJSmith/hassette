@@ -20,7 +20,7 @@ The app key (`presence` here) also names the app's [store directory](../store/in
 
 Every configured app needs an `instance_name`, including blocks with `enabled = false` or `autostart = false`. A block without one fails at config load.
 
-`enabled` and `autostart` are orthogonal. An app with `enabled = true` and `autostart = false` is registered and appears in the apps list, but Hassette does not start it at boot or on live config reload. It remains idle until started on demand via the UI or `POST /api/apps/{app_key}/start`. A later config reload of an unrelated app leaves it running if it was already started.
+`enabled` and `autostart` are orthogonal. An app with `enabled = true` and `autostart = false` is registered and appears in the apps list, but Hassette does not start it at boot or on live config reload. It remains idle until started on demand via the UI or `POST /api/apps/{app_key}/start`. Once started, it stays running, and a live reload restarts it like any other app. Setting `autostart = false` on a running app doesn't stop it. An instance added to an `autostart = false` app waits to be started, even while its siblings run.
 
 ```toml
 [hassette.apps.heavy_processor]
@@ -30,7 +30,7 @@ autostart = false
 config = { instance_name = "heavy_processor" }
 ```
 
-`enabled = false` is the config-level off-switch. Hassette never loads or starts the app on its own, but the app stays registered and the apps dashboard lists it as **disabled**. A manual **Start** from the UI or API still runs it until Hassette restarts. `autostart = false` means "registered but not started automatically." The apps dashboard shows a **no autostart** marker on rows where `autostart = false`.
+`enabled = false` is the config-level off-switch. Hassette never loads or starts the app on its own, but the app stays registered and the apps dashboard lists it as **disabled**. A manual **Start** from the UI or API still runs it until it is stopped or Hassette restarts. An app stopped by hand stays stopped in the same way: live reloads leave it alone until it is started, its `enabled` setting changes, or Hassette restarts ([How Long a Stop Lasts](../../web-ui/manage-apps.md#how-long-a-stop-lasts)). `autostart = false` means "registered but not started automatically." The apps dashboard shows a **no autostart** marker on rows where `autostart = false`.
 
 ## Passing Configuration
 
@@ -77,7 +77,7 @@ Each block sets its own `instance_name`, which distinguishes the instance in log
 
 Single-instance apps are the default. Most apps never need `[[...]]` blocks. Multiple instances let the same logic run across different rooms, devices, or entity sets without duplicating app code.
 
-Live config reload runs when the `hassette.toml` setting [`dev_mode`](../configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../configuration/index.md#development-and-debugging) is on. With both off, a config edit takes effect only after Hassette restarts. A live config reload compares instances by name and touches only the ones that changed. If `upstairs`'s config changes but `downstairs`'s stays the same, `upstairs` restarts and `downstairs` keeps running with its existing state — its scheduled jobs and event subscriptions never drop. Adding a block starts only the new instance, removing one stops only that instance, and renaming one is a stop and a start. Reordering blocks restarts nothing. A restart stops every instance the change replaces, across all affected apps, before starting any replacement, so a name can move from one instance or app to another in a single edit. See [Start, Stop, and Reload](../../web-ui/manage-apps.md#start-stop-and-reload) for the per-instance controls in the web UI and the equivalent REST API endpoints.
+Live config reload runs when the `hassette.toml` setting [`dev_mode`](../configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../configuration/index.md#development-and-debugging) is on. With both off, a config edit takes effect only after Hassette restarts. A live config reload compares instances by name and touches only the ones that changed. If `upstairs`'s config changes but `downstairs`'s stays the same, `upstairs` restarts and `downstairs` keeps running with its existing state — its scheduled jobs and event subscriptions never drop. Adding a block starts only the new instance, removing one stops only that instance, and renaming one is a stop and a start. Reordering blocks restarts nothing. Inside a block, the order and repeats of a list value do count as a change. A restart stops every instance the change replaces, across all affected apps, before starting any replacement, so a name can move from one instance or app to another in a single edit. See [Start, Stop, and Reload](../../web-ui/manage-apps.md#start-stop-and-reload) for the per-instance controls in the web UI and the equivalent REST API endpoints.
 
 ## Instance Names {#instance-names}
 
@@ -109,7 +109,7 @@ Web routes, the Python client, the CLI's `--instance` flag and web UI links all 
 
 After an instance is renamed or removed, its old name stops resolving. A start, stop or reload on that name answers 404. A read filtered by that name returns only what is still stored under it. The web UI drops the stale `?instance=` and shows the app's page.
 
-An edit that only reorders `config` blocks restarts nothing and sends no refresh to an open dashboard. Rows keep the old order until the dashboard's next fetch.
+An edit that only reorders `config` blocks restarts nothing. With live config reload on, an open dashboard refreshes to the new order.
 
 ## Typed Configuration
 

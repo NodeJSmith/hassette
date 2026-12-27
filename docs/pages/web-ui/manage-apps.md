@@ -64,43 +64,55 @@ Action buttons appear in the **ACTIONS** column and in the App Detail header. Wh
 
 | Button | Available when | What it does |
 |--------|---------------|-------------|
-| **Start** | `STOPPED`, `FAILED`, or `DISABLED` | Initializes the app and begins processing events. Doesn't pick up code edits; see [What Reload Re-imports](#what-reload-re-imports). |
-| **Stop** | `RUNNING` or `DEGRADED` | Shuts the app down gracefully and cancels its scheduled jobs. The app stops receiving events until started again. |
-| **Reload** | `RUNNING` or `DEGRADED` | Stops the app and starts it again without restarting the Hassette process. Re-imports the app's own module file first if it changed or its last import failed. See [What Reload Re-imports](#what-reload-re-imports). |
+| **Start** | `STOPPED`, `FAILED`, or `DISABLED` | Starts the app's instances that aren't running, on the code Hassette already loaded. See [When Code Edits Take Effect](#when-code-edits-take-effect). |
+| **Stop** | `RUNNING` or `DEGRADED` | Shuts the app down gracefully and cancels its scheduled jobs. The app [stays stopped](#how-long-a-stop-lasts) until you start it. |
+| **Reload** | `RUNNING` or `DEGRADED` | Stops the app and starts it again, on the code Hassette already loaded. Hassette itself keeps running. See [When Code Edits Take Effect](#when-code-edits-take-effect). |
 
-**Stop** and **Reload** are both available for `DEGRADED` apps, not just `RUNNING` ones — a degraded app still has at least one instance running, so shutting it down or picking up new code is a meaningful recovery action. **Start** is not: nothing about `DEGRADED` implies a fully stopped app.
+**Stop** and **Reload** are both available for `DEGRADED` apps, not just `RUNNING` ones — a degraded app still has at least one instance running, so stopping or restarting it is a meaningful recovery action. **Start** is not: nothing about `DEGRADED` implies a fully stopped app.
 
 **Start**, **Stop** and **Reload** skip an instance flagged as [needing a restart](../operating/index.md#instances-that-need-a-restart). Its siblings still start, stop or reload. The action's error message names the flagged instance and says to restart Hassette.
 
 An action finishes before it answers. When it fails on one instance, the error message names that instance with its failure, after a count of the instances it acted on.
 
-**Reload** picks up changes to the app's own module file only. It keeps the app's config as Hassette last loaded it, so an edit to `hassette.toml` needs a Hassette restart. With automatic reloads on (set [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) in `hassette.toml`), Hassette reloads the config and the affected apps on its own when you save. Reloading one app does not affect other running apps.
+Hassette works on one set of changes at a time: a start, a stop, a reload, or everything one saved edit touched. An action that arrives meanwhile waits and then runs, even when the earlier work is on another app. Nothing is rejected for being busy. An app that is slow to start or stop can therefore hold up the next action by its [startup or shutdown timeout](../operating/index.md#startup-and-shutdown-timeouts).
+
+**Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. An edit to `hassette.toml` needs automatic reloads or a Hassette restart.
 
 These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/reload` for the whole app, or `POST /api/apps/{key}/instances/{instance_name}/start`, `/stop`, `/reload` for a single instance. The CLI exposes the same three actions as `hassette app start|stop|reload`, with `--instance` routing to the per-instance endpoint. See [CLI Commands](../cli/commands.md) for the full command reference.
 
-### What Reload Re-imports
+### How Long a Stop Lasts
 
-What a reload picks up depends on what triggered it:
+An app or instance you stop stays stopped. Saving its code or config doesn't bring it back, and Hassette logs one line saying it skipped the change. The app starts again when:
 
-- **The Reload button, `hassette app reload`, the Home Assistant reload button, or saving the app's own file** (with automatic reloads on): Hassette re-imports the app's own module file. Every module that file imports, such as a sibling module in a package-style app or a shared helper, keeps its previously imported code.
+- you press **Start**, or run `hassette app start` or `hassette app reload` on it
+- its `enabled` setting changes and automatic reloads are on
+- Hassette restarts, if the app has `autostart = true`
 
-    Hassette re-imports the file only when its contents changed since the last successful import, or when that import failed. Reloading an unchanged file restarts the app on the code already loaded, so the file's top-level code doesn't run again. Two apps defined in one file share one import, so reloading both after an edit runs the file once.
+To keep an app off across restarts, set `enabled = false` or `autostart = false` in its [`[hassette.apps.<key>]` block](../core-concepts/apps/configuration.md#registering-an-app).
 
-    **Start** never re-imports a file Hassette has already tried to load, so it doesn't pick up a fix. `hassette app reload <key>` re-imports the fixed file and starts a `FAILED` or `STOPPED` app. It works even though the UI shows no **Reload** button for those states. With automatic reloads on, saving the file does the same, unless the app has `autostart = false`.
+An app with `enabled = false` that you start by hand also keeps running through saved edits, until you stop it or Hassette restarts.
 
-    Reloading a single instance (the instance's Reload button, or `hassette app reload --instance`) while sibling instances run restarts it on the siblings' code. Every instance of an app runs the same code. Reload the whole app to pick up an edit.
+### When Code Edits Take Effect
 
-    A re-import replaces the module with a new copy. Another app module that imported it whole (`import apps.helpers as helpers`) keeps calling the old copy until that app reloads too. Names imported with `from apps.helpers import notify` keep the old code either way.
-- **Saving a change to the app's `app_config` in `hassette.toml`**: Hassette restarts the affected instances, usually only the ones whose config changed, with the code it already has loaded. Nothing is re-imported.
-- **Saving any other Python file**, such as a sibling module or a shared helper: no reload happens.
+Every app runs the same version of your code. Hassette replaces all of it at once, when automatic reloads are on or when Hassette restarts.
 
-!!! warning "Edits outside the app's own file need a Hassette restart"
-    Take an app at `garage_proximity/app.py` that imports `garage_proximity/models.py`. A reload never re-reads `models.py`, which causes two failures:
+**Automatic reloads on** ([`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) in `hassette.toml`): saving any Python file your apps have loaded, a shared helper included, imports all the app code again and restarts every running or failed app. Saving a file without changing its contents restarts nothing, and so does saving one that no app imports.
 
-    - **The reload fails.** Add `NewThing` to `models.py` and `from .models import NewThing` to `app.py`, then reload. The import raises `ImportError: cannot import name 'NewThing'`. Hassette stopped the app before re-importing, so the app stays stopped with status `FAILED`. The `ImportError` appears in the log and as the app's last error.
-    - **The reload succeeds with old code.** Change only how something in `models.py` behaves, then reload. The reload reports no error, and the app keeps running the old `models.py` code.
+Saving `hassette.toml` restarts only the instances whose settings changed, on the code already loaded.
 
-    Restart the Hassette process or container whenever anything other than the app's own file changed. With Docker Compose, run `docker compose restart hassette`.
+**Automatic reloads off:** restart Hassette to load an edit. **Start** and **Reload** use the code already loaded. When a loaded file on disk is newer, the action still succeeds, and its message says that newer code is on disk.
+
+**An import that failed is different.** Hassette never loaded that file, so **Start** and `hassette app reload` read it from disk again. Fixing a syntax error or a missing import and starting the app is enough. An app that imported but then failed, for example in `on_initialize`, is already loaded. Its fix needs automatic reloads or a Hassette restart.
+
+!!! warning "Starting one app can mix old and new code"
+    A start or reload can import a file Hassette hasn't loaded yet, such as one whose import failed. That file is read as it is now, while the helpers it uses may be the versions loaded earlier. The app can then fail with an `ImportError` or run against older helpers. The message says that newer code is on disk. Restart Hassette to bring every app to the same version.
+
+??? note "What to expect from automatic reloads"
+    - **Module-level code runs again.** Each time Hassette replaces the code, it runs the top level of every module again and discards values kept in module variables. Threads or registrations a module made at import time aren't cleaned up, so create them in `on_initialize`.
+    - **A broken file fails only the apps that import it.** They show `FAILED`, and the other apps start on the new code. While an import is failing, the next change to any app file restarts every app and tries the failed ones again.
+    - **An invalid `hassette.toml` pauses everything.** Hassette logs the error and keeps every app as it was, Python edits included. The save that fixes the file applies them all.
+    - **A large change can restart apps twice.** When a `git pull` takes longer than the [file watcher](../core-concepts/configuration/index.md#file-watcher) groups changes for, apps restart once partway through and once on the finished files.
+    - **Working on one app:** `hassette run --app <key>` runs only that app, so a save doesn't restart the others.
 
 ## Understand App States
 
@@ -108,14 +120,14 @@ The **STATUS** badge on each row reflects the app's current lifecycle state. Whe
 
 | State | Meaning |
 |-------|---------|
-| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances for this session, but the app's badge still reads `DISABLED`. Setting `enabled = true` in config makes the change permanent. |
+| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts, but the app's badge still reads `DISABLED`. Setting `enabled = true` in config makes the change permanent. |
 | `BLOCKED` | Hassette is restricted to a different set of apps via [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run), so this app is excluded. The block lasts for the life of the process. |
 | `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed in the [Multi-instance apps](#multi-instance-apps) view above. |
 | `FAILED` | The app encountered an unhandled error. Check the **LAST ERROR** column or the App Detail error banner for the traceback. |
 | `STARTING` | An instance is starting up (running its `on_initialize`). A multi-instance app shows this while any one instance restarts. |
 | `STOPPING` | An instance is shutting down. A multi-instance app shows this while any one instance stops. |
 | `RUNNING` | The app is processing events normally. |
-| `STOPPED` | The app was stopped via the UI or REST API, or it has `autostart = false` and has not been started yet. It will not process events until started. Apps with `autostart = false` show a **no autostart** chip in the APP column. |
+| `STOPPED` | The app was stopped from the UI, the CLI, the REST API or Home Assistant, or it has `autostart = false` and has not been started yet. It will not process events until started. Apps with `autostart = false` show a **no autostart** chip in the APP column. |
 
 An individual *instance* row (inside a [multi-instance app](#multi-instance-apps)) carries its own status. `STARTING` and `STOPPING` apps aren't counted in the stats strip above the table, and no filter chip selects them, so they show only under **all**.
 

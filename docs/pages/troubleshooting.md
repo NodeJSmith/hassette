@@ -22,7 +22,9 @@ To react to connection loss, subscribe to [`on_websocket_disconnected` / `on_web
 
 ## Apps Not Loading
 
-The app precheck runs before the WebSocket connection opens. It imports each app module, resolves the class, and checks the class's base-class order. Any failure blocks startup by default. A class without a config type parameter uses a bare `AppConfig`, which is not an error. Config *values* are not checked here: they are validated later, when each app instance is created.
+Before the WebSocket connection opens, Hassette imports each enabled app module, resolves the class, and checks the class's base-class order. It logs each failure. An app that can't load shows as `FAILED`, and the other apps start as usual. A class without a config type parameter uses a bare `AppConfig`, which is not an error. Config *values* are not checked here: they are validated later, when each app instance is created.
+
+After fixing the app's code, run `hassette app start <key>`. It reads an import that failed from disk again. A wrong class name or base-class order means the file did import, so that fix needs a Hassette restart, or a save with [automatic reloads](web-ui/manage-apps.md#when-code-edits-take-effect) on.
 
 **Syntax error or bad import.** Look for this pattern in the log:
 
@@ -48,7 +50,7 @@ ERROR hassette.app.precheck — Failed to load app 'MyApp' due to bad configurat
 
 Move `App` ahead of that base class in the class definition.
 
-**Invalid config.** A required [`AppConfig`][hassette.app.app_config.AppConfig] field has no value and no default, or a value fails validation. This is caught when the instance is created, after the precheck, and is followed by the pydantic `ValidationError`:
+**Invalid config.** A required [`AppConfig`][hassette.app.app_config.AppConfig] field has no value and no default, or a value fails validation. This is caught when the instance is created and is followed by the pydantic `ValidationError`:
 
 ```
 ERROR hassette.core.app_lifecycle.factory.AppFactory — Failed to validate/init config for my_app (MyApp):
@@ -64,8 +66,6 @@ UserWarning: MyAppConfig - My App (my_app, instance 'my_app') - Unrecognized con
 ```
 
 Fix the spelling in `hassette.toml`. A bare `AppConfig` with no fields of its own never warns, since every key is meant as an extra there.
-
-**Diagnosing without blocking startup.** Set `allow_startup_if_app_precheck_fails = true` in `hassette.toml`. This logs the same precheck errors (import and class errors, not config value errors) but lets healthy apps start. The broken app still won't run. Remove this setting once the problem is fixed.
 
 ## Forgotten `await` {#forgotten-await}
 
@@ -313,7 +313,7 @@ Api calls raise one of three classes, named for whether the command reached Home
 
 **`RegistryValidationError`** Raised only when your own code calls `hassette.conversion.validate_registries(strict=True)` and validation finds error-level issues. Hassette's startup never raises it. The exception's `issues` attribute lists every problem found.
 
-**`AppPrecheckFailedError`** One or more apps failed the precheck. Check the log for the specific app and error. Set `allow_startup_if_app_precheck_fails = true` to let other apps run while you diagnose.
+**[`AppActionFromHookError`][hassette.exceptions.AppActionFromHookError]** An app's lifecycle hook asked Hassette to start, stop or reload an app. Hassette waits for the hook before it acts on any app, so the request could never finish. Make the call from an event handler or a scheduled job ([Starting and Stopping Apps from a Hook](core-concepts/apps/lifecycle.md#app-actions-from-a-hook)).
 
 ### Configuration
 

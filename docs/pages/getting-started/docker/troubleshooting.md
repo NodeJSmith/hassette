@@ -114,7 +114,7 @@ After updating `docker-compose.yml`, run `docker compose up -d` to apply the cha
 
 You edit an app file on disk, but Hassette continues running the old version.
 
-Automatic reloads are blocked in production mode by default. Restart the container to pick up your changes:
+Automatic reloads are blocked in production mode by default. The **Reload** button restarts an app on the code already loaded, so it doesn't pick up edits either. Restart the container to load your changes:
 
 ```bash
 docker compose restart hassette
@@ -122,7 +122,7 @@ docker compose restart hassette
 
 To apply edits without restarting, set `allow_reload_in_prod = true` under `[hassette]` in your `hassette.toml` (in your `config/` directory). File watching itself is already on by default.
 
-Automatic reloads re-import only the app's own file. An edit to a sibling module or shared helper still needs `docker compose restart hassette`. See [What Reload Re-imports](../../web-ui/manage-apps.md#what-reload-re-imports).
+Each saved change to app code then restarts every running app. An edit to a package outside the apps directory still needs `docker compose restart hassette`. See [When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect).
 
 ## Dashboard or API Returns 401 After Upgrading
 

@@ -474,7 +474,7 @@ The same call from a handler or job is accepted, because no pass waits on those.
 ## Build
 
 - [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**

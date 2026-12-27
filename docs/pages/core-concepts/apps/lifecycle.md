@@ -48,6 +48,14 @@ Each hook gets [`shutdown_timeout_seconds`](../../operating/index.md#startup-and
 !!! warning "Shutdown hooks must let cancellation through"
     Hassette stops a timed-out hook by cancelling it. A shutdown hook must let `asyncio.CancelledError` propagate and clean up promptly once cancelled. A hook that swallows the cancellation keeps its app stopping until its stage's deadline. Hassette then stops waiting and marks the app failed. It also flags the app as [needing a restart](../../operating/index.md#instances-that-need-a-restart), since the hook may still be running. A hook that blocks the event loop stops every deadline from firing until it returns. A synchronous network call or `time.sleep()` blocks it. Use `await` for I/O in async hooks. Put blocking calls in an `AppSync` `_sync` hook, which runs in a worker thread.
 
+## Starting and Stopping Apps from a Hook {#app-actions-from-a-hook}
+
+`self.hassette.app_handler` starts, stops and reloads apps by key, with `start_app()`, `stop_app()` and `reload_app()`. Each call waits until Hassette has finished the action. Hassette acts on one set of changes at a time, and waits for the hooks of every app it is starting or stopping.
+
+A lifecycle hook that makes one of these calls would wait for itself, so the call raises [`AppActionFromHookError`][hassette.exceptions.AppActionFromHookError] at once. This covers every hook on this page, the `_sync` variants, and tasks a hook starts while it is still running. Event handlers and scheduled jobs can make the call.
+
+A handler or job that stops its own app is cancelled partway through the call, when the app's tasks are cancelled. The stop still completes.
+
 ## Automatic Cleanup
 
 After the shutdown hooks complete, Hassette cancels all bus subscriptions created via `self.bus`, all scheduled jobs created via `self.scheduler`, and all background tasks tracked by `self.task_bucket`. Manual unsubscription or job cancellation in `on_shutdown` is unnecessary.

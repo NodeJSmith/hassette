@@ -40,7 +40,7 @@ See [Restricting Which Apps Run](../core-concepts/apps/index.md#restricting-whic
 
 | Code | Meaning | Examples and what to do |
 |---|---|---|
-| 78 | The configuration must be edited before a restart can succeed. | Invalid values, unknown keys, invalid app keys, or `config_dir` set in a file (Hassette needs `config_dir` to find the files, so a value inside them is read too late). Also an app failing its precheck, the import-and-validate pass over every app module before startup (`AppPrecheckFailedError`). Fix the config or app code, then restart. |
+| 78 | The configuration must be edited before a restart can succeed. | Invalid values, unknown keys, invalid app keys, or `config_dir` set in a file (Hassette needs `config_dir` to find the files, so a value inside them is read too late). Fix the config, then restart. An app that can't load doesn't stop Hassette: it shows as `failed`. |
 | 1 | A runtime failure. | A fatal error such as a bad token or unreachable Home Assistant (see [Troubleshooting](../troubleshooting.md)), the web API port already taken (`Web API could not bind to 0.0.0.0:8126`), or an unexpected exception. |
 | 70 | Hassette stopped, but exited without waiting for work that was still running. | A task that ignored its cancellation for 5 seconds after shutdown, a thread that never returned, or an exit handler that hung. The log names each one in an ERROR. See [How shutdown is bounded](../operating/index.md#how-shutdown-is-bounded). |
 
@@ -124,13 +124,13 @@ A part is `null` when the server couldn't compute it. The table shows that as a 
 
 The CLI routes `start`/`stop`/`reload` with `--instance` to a different endpoint: `POST /api/apps/{key}/instances/{instance_name}/{start,stop,reload}` instead of the app-level path shown above.
 
-Each action finishes before the command returns. If any instance fails or is refused, the command prints an error and exits 1. The error names each such instance and why.
+Each action finishes before the command returns. It waits for any earlier start, stop or reload first, even one on another app. When the command times out, the action can still run, so check `hassette app` before sending it again. If any instance fails or is refused, the command prints an error and exits 1. The error names each such instance and why.
 
 With `--json`, the success object adds an `outcomes` list saying what the action did to each instance. Error documents carry `outcomes` too, unless the error came before any instance was touched. See [App action outcomes](../web-ui/api-errors.md#app-action-outcomes).
 
 ### `hassette app start <key>`
 
-Starts a stopped app, or a specific instance with `--instance`.
+Starts a stopped or failed app, or a specific instance with `--instance`. The app runs on the code Hassette already loaded, except that an import that failed is read from disk again. When newer code is on disk, the success message says so.
 
 ```bash
 hassette app start my-app
@@ -139,7 +139,7 @@ hassette app start my-app --instance office
 
 ### `hassette app stop <key>`
 
-Stops a running app, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed.
+Stops a running app, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. The app [stays stopped](../web-ui/manage-apps.md#how-long-a-stop-lasts) through later code and config edits, until it is started or Hassette restarts.
 
 ```bash
 hassette app stop my-app
@@ -148,7 +148,7 @@ hassette app stop my-app --yes
 
 ### `hassette app reload <key>`
 
-Reloads an app from disk, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. Hassette re-imports only the app's own module file, and only when the file changed or its last import failed. Modules it imports keep their old code, and another app that bound this module to a name (`import apps.helpers as helpers`) keeps the old copy until it reloads. With `--instance`, the instance restarts on the code its running siblings use. Reload the whole app to pick up an edit. See [What Reload Re-imports](../web-ui/manage-apps.md#what-reload-re-imports).
+Stops an app and starts it again, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. Like `start`, it uses the code Hassette already loaded, and works on a stopped or failed app too. To load an edited file, turn on automatic reloads or restart Hassette. See [When Code Edits Take Effect](../web-ui/manage-apps.md#when-code-edits-take-effect).
 
 ```bash
 hassette app reload my-app --yes

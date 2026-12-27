@@ -33,7 +33,7 @@ class AppHandler(Service):
 
     Acts as a thin facade coordinating:
     - AppRegistry: State tracking and queries
-    - AppLifecycleService: Lifecycle orchestration, change detection, factory
+    - AppLifecycleService: The app passes, which do every start, stop and reload
 
     A required service whose ``serve()`` runs every app pass, bootstrap first, so a failed bootstrap is reported and
     ends the process like any other required service's failure (spec 134 D14, D17).
@@ -46,7 +46,7 @@ class AppHandler(Service):
     """Registry for tracking app state."""
 
     lifecycle: AppLifecycleService
-    """Service owning lifecycle orchestration, change detection, and factory."""
+    """Service owning the app passes and the factory."""
 
     bus: Bus
 
@@ -162,7 +162,7 @@ class AppHandler(Service):
         since ``AppFactory`` passes the flag in at construction and each new instance takes the registry's flag
         again right before it is registered. Each instance whose state changed gets a WARNING attributed to it.
 
-        Takes no lifecycle lock and must never await (spec 148 D6): on one event loop, construction and each
+        Doesn't go through a pass and must never await (spec 148 D6): on one event loop, construction and each
         registration see the registry either before or after this whole change, never partway. A change that
         lands between an instance's construction and its registration reaches it through that re-read.
 

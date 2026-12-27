@@ -36,7 +36,6 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `instance_not_found` | 404 | The app's current config has no instance with this name. |
 | `bootstrap_not_released` | 409 | App bootstrap prerequisites aren't ready yet. Retry the start or reload later. |
 | `app_blocked` | 409 | The app is excluded by the [`--app` option of `hassette run`](../cli/commands.md#hassette-run), which runs only the named apps. Retrying won't help: restart Hassette with this app included in `--app`, or without the option. |
-| `action_in_progress` | 409 | Another start, stop, or reload on this app is still running, so this one was rejected without running. |
 | `needs_restart` | 409 | A targeted instance needs a Hassette restart, so the start, stop, or reload did nothing to it. Retrying won't help until Hassette restarts. |
 | `action_failed` | 500 | A start, stop, or reload failed on at least one targeted instance. `detail` names each one with its failure. |
 | `telemetry_unavailable` | 503 | The telemetry database could not be read. |
@@ -48,7 +47,9 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `instance_not_running` | 409 | A button press or switch command targets an app instance that exists but isn't running. |
 | `entity_not_declared` | 409 | A button press or switch command names a key the running instance doesn't declare on that platform. |
 
-The four `409` codes on the app action endpoints (`POST /api/apps/{app_key}/start` and the others) mean different things. `bootstrap_not_released` clears on its own once Hassette finishes connecting, so a retry succeeds. `app_blocked` does not clear until the `--app` filter changes. `needs_restart` does not clear until Hassette restarts. `action_in_progress` means Hassette is still working on an earlier action for the same app, such as a reload whose request timed out on the client side. Hassette rejects the new action instead of queuing it. Once the app's status shows the earlier action has finished, the same request succeeds.
+The three `409` codes on the app action endpoints (`POST /api/apps/{app_key}/start` and the others) mean different things. `bootstrap_not_released` clears on its own once Hassette finishes connecting, so a retry succeeds. `app_blocked` does not clear until the `--app` filter changes. `needs_restart` does not clear until Hassette restarts.
+
+An action is never rejected because another one is running. It waits for the earlier work, on any app, and then runs. A client that times out first doesn't cancel the action, so check the app's status before sending it again.
 
 The two `409` codes on the entity command endpoints (`POST /api/apps/{app_key}/instances/{instance_name}/buttons/{key}/press` and `.../switches/{key}/turn_on` or `/turn_off`) differ in whether a retry can help. `instance_not_running` clears once the instance starts again, for example after a reload finishes. It doesn't clear for a disabled app or one the `--app` filter excludes, since those don't start until their config or the filter changes, so check the app's `status` before retrying. `entity_not_declared` does not clear until the instance's declarations change. An app or instance that doesn't exist at all answers `app_not_found` or `instance_not_found` instead.
 
@@ -61,7 +62,7 @@ An app action (`POST /api/apps/{app_key}/start`, `/stop`, `/reload`, and the per
 | `instance_name` | The instance's name. |
 | `result` | `succeeded`, `failed`, or `refused`. |
 | `needs_restart` | Whether the instance needs a Hassette restart after this action. |
-| `reason` | The failure or refusal. On a success, a note on anything beyond a plain success, such as `already running`. Otherwise `null`. When a reload's stop failed, the reason also names that stop failure, whether the restart then succeeded or failed. |
+| `reason` | The failure or refusal. On a success, a note on anything beyond a plain success, such as `already running`, or that newer app code is on disk than the code the instance runs. Otherwise `null`. When a reload's stop failed, the reason also names that stop failure, whether the restart then succeeded or failed. |
 
 `refused` means the instance needs a Hassette restart from an earlier action: its last shutdown left work that may still be running, so Hassette doesn't start, stop, or reload it again. An instance this action left needing a restart is `failed` with `needs_restart` set.
 

@@ -7,7 +7,7 @@ The Hassette integration for Home Assistant turns each Hassette app into a Home 
 Each app gets a device named after its display name. The display name defaults to the app key, the `<key>` in its `[hassette.apps.<key>]` block. Set `display_name` to choose the name yourself. For an app keyed `motion_lights`, the integration creates:
 
 - **`switch.motion_lights`**: on while the app is `running` or `degraded`. Turn it off to stop the app, on to start it.
-- **`button.motion_lights_reload`**: stops the app and starts it again, re-importing its own module file first if the file changed or its last import failed. Modules that file imports keep their old code; see [What Reload Re-imports](../web-ui/manage-apps.md#what-reload-re-imports).
+- **`button.motion_lights_reload`**: stops the app and starts it again, on the code Hassette already loaded. To load an edited file, see [When Code Edits Take Effect](../web-ui/manage-apps.md#when-code-edits-take-effect).
 - **`sensor.motion_lights_status`**: the app's current status.
 
 The integration also adds a `hassette.send` action, which sends a message from Home Assistant to your apps. See [Send Messages to Your Apps](#send-messages-to-your-apps).
@@ -103,8 +103,8 @@ The switch and sensor work in dashboards and automations like any other entity:
 
 This automation turns `switch.motion_lights` off at 23:00. Paste it into **Settings → Automations & scenes → Create automation → Edit in YAML**, with your own entity in place of `switch.motion_lights`. Call `switch.turn_on` to start the app, or `button.press` on `button.motion_lights_reload` to reload it.
 
-!!! warning "A stop lasts until Hassette restarts or reloads the app"
-    When Hassette restarts, it starts every enabled app that has `autostart` on, including one you stopped here. With automatic reloads on (`dev_mode` or `allow_reload_in_prod`), editing the app's code or config starts it again too. To keep an app off until you switch it on, set `autostart = false` in its `[hassette.apps.<key>]` block. The switch still starts it on demand. See [App Configuration](../core-concepts/apps/configuration.md).
+!!! warning "A stop lasts until Hassette restarts"
+    When Hassette restarts, it starts every enabled app that has `autostart` on, including one you stopped here. Editing the app's code or config doesn't start it, but changing its `enabled` setting can, with automatic reloads on (`dev_mode` or `allow_reload_in_prod`). To keep an app off until you switch it on, set `autostart = false` in its `[hassette.apps.<key>]` block. The switch still starts it on demand. See [App Configuration](../core-concepts/apps/configuration.md).
 
 `sensor.motion_lights_status` reports one of these states:
 
@@ -183,7 +183,6 @@ When a switch flip or button press fails, Home Assistant shows one of these:
 | Message | What to do |
 |---|---|
 | "The app failed: ..." | The start, stop, or reload ran, but the app failed. Check its logs with `hassette log --app <key>`. |
-| "Another action on this app is still running. Try again when it finishes." | Wait for the earlier start, stop, or reload to finish. |
 | "hassette didn't confirm the action in time. It may still have run; ..." | Check the status sensor after the next refresh. |
 | "hassette hasn't finished starting up, so apps can't be started yet. Try again shortly." | Wait for Hassette to connect to Home Assistant and start its apps. If it doesn't, run `hassette status`. |
 

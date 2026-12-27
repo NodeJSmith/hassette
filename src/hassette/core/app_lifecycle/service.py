@@ -29,7 +29,7 @@ class AppLifecycleService(
     AppRegistrationReconcilerMixin,
     Resource,
 ):
-    """Manages app lifecycle orchestration, change detection, and event emission.
+    """Runs the app passes, and sends the events that report what they changed.
 
     Every start, stop and reload is a request to the pass (``AppChangeReconcilerMixin``), which
     ``AppHandler``'s serve task runs.
