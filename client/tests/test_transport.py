@@ -1,6 +1,7 @@
 """Request mechanics: session ownership, auth header, timeouts, redirects, query and path encoding."""
 
 import json
+import logging
 import math
 
 import aiohttp
@@ -96,6 +97,33 @@ async def test_malformed_base_url_raises_connection_error_without_echoing_it(
         await HassetteClient(session, url).get_health()
 
     assert "secret" not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("scheme", "shown_url"),
+    [
+        ("", "myhost:8126"),
+        ("htp://", "htp://myhost:8126"),
+        ("http:/", "myhost:8126"),
+        ("http://http://", "http://myhost:8126"),
+        # An unquoted "/" ends the netloc early, so the rest of the userinfo lands in the path.
+        ("htp://someuser:hunter2/", "htp://myhost:8126"),
+    ],
+    ids=["missing", "mistyped", "missing-slash", "doubled", "mistyped-with-slash-in-password"],
+)
+async def test_wrong_scheme_keeps_credentials_out_of_the_error_and_log(
+    session: aiohttp.ClientSession, caplog: pytest.LogCaptureFixture, scheme: str, shown_url: str
+) -> None:
+    client = HassetteClient(session, f"{scheme}someuser:hunter2@myhost:8126")
+
+    with caplog.at_level(logging.DEBUG, logger="hassette_client"), pytest.raises(HassetteConnectionError) as exc_info:
+        await client.get_liveness()
+
+    assert f"to {shown_url} failed" in str(exc_info.value)
+    assert "Raising HassetteConnectionError" in caplog.text
+    for text in (str(exc_info.value), caplog.text):
+        assert "someuser" not in text
+        assert "hunter2" not in text
 
 
 async def test_closed_session_raises_aiohttps_own_error(session: aiohttp.ClientSession, server: FakeServer) -> None:
