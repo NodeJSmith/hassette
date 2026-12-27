@@ -198,7 +198,7 @@ class DatabaseRetentionMixin:
         still present. The caller must treat it the same as a failure for parent-guard gating
         purposes: an exhausted target's cutoff window still has known-stale rows, the exact
         condition the parent-guard's own NOT EXISTS check assumes can't happen for any target it
-        isn't told about. The remainder is picked up on the next cleanup cycle either way.
+        isn't told about. The remainder is picked up on the next retention cycle either way.
         """
         target_start = time.monotonic()
         cutoff = now - (target.retention_days_getter(config) * SECONDS_PER_DAY)

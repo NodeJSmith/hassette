@@ -150,8 +150,8 @@ class DatabaseSizeFailsafeMixin:
         A DELETE failure on one priority tier is logged with the target's ``failsafe_label``,
         live data size, and limit, then skipped -- subsequent, lower-priority tiers still run. The
         failed tier retries on the next cleanup cycle. A stale-row probe failure is isolated the
-        same way. A failed live-size read inside the tier loop is logged and ends the run, and the
-        end-of-run WARNING names it as the cause.
+        same way. A failed live-size read inside the tier loop is logged and ends the run; if the
+        last successful reading was over the limit, the end-of-run WARNING names it as a cause.
 
         ``_consecutive_exhaustion_triggers`` is only incremented when every tier genuinely
         drained (no capped tier, no tier failure, no failed size read) and live data is still over
@@ -340,7 +340,7 @@ class DatabaseSizeFailsafeMixin:
             if capped_tier_label is not None or any_tier_incomplete or size_read_failed:
                 # Each of these causes breaks any exhaustion streak in progress — the next
                 # genuinely-exhausted cycle must not report a count that spans across this
-                # interruption. Two causes can occur in the same cycle (an earlier tier's
+                # interruption. More than one can occur in the same cycle (e.g. an earlier tier's
                 # DELETE failure, followed by the budget running out in a later tier) —
                 # report every cause that applied instead of only the one checked first, so a
                 # capped tier discovered after an earlier failure doesn't hide that failure from
