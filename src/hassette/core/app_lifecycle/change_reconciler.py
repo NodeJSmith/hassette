@@ -80,7 +80,7 @@ def config_problem(exc: Exception) -> str:
     if not isinstance(exc.__cause__, ValidationError):
         return f"The configuration is invalid: {exc}"
     app = f"app {exc.app_key!r}: " if isinstance(exc, InvalidAppConfigError) else ""
-    summary = validation_summary(exc.__cause__.errors(include_url=False, include_input=False))
+    summary = validation_summary(exc.__cause__.errors())
     return f"The configuration is invalid: {app}{summary}"
 
 
@@ -649,7 +649,7 @@ class AppChangeReconcilerMixin:
         request.result.set_result(outcomes.finish(names))
 
     def _reload_all_result(self, plans: Iterable[AppPlan]) -> tuple[AppReload, ...]:
-        """What the pass did to each app it stopped, started, restarted or refused, sorted by app key.
+        """What the pass did to each app it stopped, started, restarted or refused, in ``plans`` order.
 
         An app it left alone, such as one stopped by hand, isn't listed.
         """
@@ -661,7 +661,7 @@ class AppChangeReconcilerMixin:
             }
             if acted_on:
                 reloads.append(AppReload(plan.app_key, plan.action.value, plan.outcomes.finish(acted_on)))
-        return tuple(sorted(reloads, key=lambda reload: reload.app_key))
+        return tuple(reloads)
 
     def _log_bootstrap(self) -> None:
         if not self.registry.manifests:

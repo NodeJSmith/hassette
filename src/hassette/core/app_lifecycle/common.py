@@ -144,7 +144,7 @@ def log_refusals(logger: Logger, app_key: str, outcomes: Iterable[InstanceOutcom
     """Log one ERROR per refused instance, for a start or reload that has no response to carry the refusal.
 
     HTTP actions report refusals in their response and never log them. A pass logs the ones no request asked
-    for here.
+    for, unless it ran a reload of every app, whose result lists them.
     """
     for outcome in outcomes:
         if outcome.result is OutcomeResult.REFUSED:

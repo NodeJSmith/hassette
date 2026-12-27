@@ -127,7 +127,7 @@ describe("buildAppItems", () => {
 });
 
 describe("buildActionItems", () => {
-  it("reloads every app in one request, not one app at a time", () => {
+  it("reloads every app through the reload-all endpoint", () => {
     const reloadAll = vi.spyOn(endpoints, "reloadAllApps").mockResolvedValue({
       apps: [],
       counts: { succeeded: 0, failed: 0, refused: 0 },

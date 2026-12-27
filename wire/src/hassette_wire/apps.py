@@ -177,11 +177,11 @@ class AppListResponse(BaseModel):
 class InstanceOutcome(BaseModel):
     """What one start, stop or reload did to one instance it targeted.
 
-    Listed in ``ActionResponse.outcomes``, and in ``ProblemDetail.outcomes`` when the action answers with an
-    error. Valid pairs: ``succeeded`` with ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this
-    action left the instance needing a hassette restart) or false; ``refused`` with ``needs_restart`` true (the
-    instance was already flagged, so nothing was done to it). A client that meets an unknown ``result`` must not
-    assume success.
+    Listed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of every app, and in
+    ``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with
+    ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a
+    hassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so
+    nothing was done to it). A client that meets an unknown ``result`` must not assume success.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)

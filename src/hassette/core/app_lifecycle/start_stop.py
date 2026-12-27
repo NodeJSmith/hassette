@@ -118,9 +118,9 @@ class AppStartStopMixin:
         return await self._request(Action.RELOAD, app_key, instance_name)
 
     async def stop_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
-        """Stop an app, and keep it stopped until it is started or reloaded by hand or its ``enabled`` setting changes.
+        """Stop an app, and keep it stopped until it is started or reloaded by name or its ``enabled`` setting changes.
 
-        Works before bootstrap release too, when it keeps the app from starting.
+        ``reload_all`` leaves it stopped. Works before bootstrap release too, when it keeps the app from starting.
 
         Args:
             app_key: The app to stop.

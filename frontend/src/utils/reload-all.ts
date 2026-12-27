@@ -8,13 +8,13 @@ type AppReloadResult = ReloadAllResponse["apps"][number];
 
 const SERVER_ERROR = 500;
 
-const PAST_TENSE: Partial<Record<string, string>> = { reload: "reloaded", start: "started", stop: "stopped" };
+const PAST_TENSE: Record<AppReloadResult["action"], string> = { reload: "reloaded", start: "started", stop: "stopped" };
 
 /** What the reload did to how many apps, e.g. "5 apps reloaded, 1 app failed". */
 export function reloadAllSummary({ apps }: ReloadAllResponse): string {
   const counts = new Map<string, number>();
   for (const { action, result } of apps) {
-    const outcome = result === "succeeded" ? (PAST_TENSE[action] ?? action) : result;
+    const outcome = result === "succeeded" ? PAST_TENSE[action] : result;
     counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
   }
   const parts = [...counts].map(([outcome, count]) => `${pluralize(count, "app")} ${outcome}`);

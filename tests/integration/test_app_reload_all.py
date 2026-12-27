@@ -8,7 +8,7 @@ from hassette_wire import ResourceStatus
 from hassette.exceptions import AppActionFromHookError, ReloadConfigInvalidError
 from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.utils.exception_utils import unwrap_failure
-from tests.support.app_pass import PLAIN_APP, AppPassTestBase, edited, new_helper_name
+from tests.support.app_pass import AppPassTestBase, edited, new_helper_name
 from tests.support.app_registry_helpers import seed_failed
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_app_manifest, write_app
 
@@ -200,7 +200,7 @@ class TestReloadAll(AppPassTestBase):
 
     async def test_the_code_edit_is_not_applied_a_second_time_by_the_watcher(self) -> None:
         self.write_helper("VALUE = 1\n")
-        (manifest,) = await self.deploy("ronce", source=PLAIN_APP)
+        (manifest,) = await self.deploy("ronce")
         self.write_helper("VALUE = 2\n")
         await self.reload_all()
         after = self.running(manifest)

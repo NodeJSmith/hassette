@@ -167,7 +167,7 @@ class HassetteCLIClient:
     ) -> httpx.Response:
         """Perform an HTTP request, translating transport failures into a usage-error exit.
 
-        Shared by :meth:`get`, :meth:`post` and :meth:`put` — the only difference between the verbs
+        Shared by :meth:`get`, :meth:`post`, :meth:`put` and :meth:`post_reload_all` — the only difference between them
         is what happens to the response afterward (status/503 handling, deserialization
         target), not how connection failures become a ``SystemExit``. :meth:`try_fetch_app_list`
         is the one intentional exception: it needs failures to return ``None`` rather than exit,
