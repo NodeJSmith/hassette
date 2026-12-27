@@ -8,7 +8,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.core.app_lifecycle.registry import AppRegistry
-from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
+from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
 from hassette.web.config_view import MASK_SENTINEL
 from tests.integration.conftest import make_manifest_mock
@@ -176,6 +176,14 @@ class TestAppEndpoints:
         response = await client.post(APP_START_PATH)
 
         assert response.status_code == 409
+
+    async def test_an_action_caught_by_shutdown_says_so(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
+        mock_hassette.app_handler.stop_app = AsyncMock(side_effect=AppActionsClosedError("Hassette is shutting down"))
+
+        response = await client.post(APP_STOP_PATH)
+
+        assert response.status_code == 500
+        assert response.json()["detail"] == "Hassette is shutting down"
 
     async def test_stop_app(self, client: "AsyncClient") -> None:
         response = await client.post(APP_STOP_PATH)

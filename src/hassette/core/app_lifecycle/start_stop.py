@@ -89,7 +89,7 @@ class AppStartStopMixin:
         """Stop an app's instances and start every configured one, on the code already loaded.
 
         Only an import that failed is read from disk again. When a loaded file has changed on disk since, each
-        success says so in its ``reason``.
+        outcome that isn't refused says so in its ``reason``.
 
         Args:
             app_key: The app to reload. One that was stopped by hand starts.

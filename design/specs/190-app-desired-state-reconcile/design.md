@@ -473,7 +473,7 @@ The same call from a handler or job is accepted, because no pass waits on those.
 
 ## Build
 
-- [ ] Implementation and tests committed
+- [x] Implementation and tests committed
 - [x] Docs
 - [ ] Ship-time challenge
 
@@ -486,6 +486,9 @@ The same call from a handler or job is accepted, because no pass waits on those.
 - `AppRegistry.is_blocked` also covers a disabled app outside the `--app` filter, so a hand start can't get around it (D2, "beats every record").
 - If the code swap itself raises, the apps still start on what is loaded and the next refresh tries again.
 - `AppAdmissionMode` is gone: only bootstrap waited for the release, and the pass does that now.
+- A `CancelledError` an app's own startup raises, when nothing cancelled the pass, counts as that app failing. Passed on, it would end the serve task and with it the process.
+- The "newer code on disk" note is added to failed starts and reloads too, not only successes: D7's import error against older helpers is where it matters most.
+- A web action caught by shutdown answers 500 `internal_error` with a message saying so.
 - Two exceptions are new: `AppActionFromHookError` (D15) and `AppActionsClosedError` (D8, a request at or after shutdown).
 
 ## Addendum

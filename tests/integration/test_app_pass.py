@@ -312,6 +312,18 @@ class TestConfigChanges(AppPassTestBase):
         assert self.running(manifest, first) is before
         assert self.status(manifest, second) is None
 
+    async def test_an_instance_added_to_a_hand_started_app_starts_with_it(self) -> None:
+        """The hand start was for the whole app, so it covers an instance the config adds later."""
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pautorun", app_config=[{"x": 1}], autostart=False)
+        await self.handler.start_app(manifest.app_key)
+
+        grown = create_app_manifest("pautorun", self.app_dir, app_config=[{"x": 1}, {"x": 2}])
+        self.write_toml(edited(grown, autostart=False))
+        await self.refresh()
+
+        assert self.status(manifest, f"{manifest.app_key}_1") is ResourceStatus.RUNNING
+
     async def test_an_edit_restarts_an_autostart_off_app_only_while_it_runs(self) -> None:
         self.write_helper("VALUE = 1\n")
         running, idle = await self.deploy("pmanual", "pidle", autostart=False)
