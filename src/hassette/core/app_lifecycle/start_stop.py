@@ -77,11 +77,7 @@ class AppStartStopMixin:
         Returns:
             The instance's outcome, as a one-item tuple.
 
-        Raises:
-            AppRemovedError: The app has no manifest.
-            AppBlockedError: The app is blocked by the ``--app`` filter.
-            AppBootstrapNotReleasedError: Home Assistant hasn't connected yet, so no app may start.
-            AppActionFromHookError: Called from an app's lifecycle hook.
+        Raises what ``start_app`` raises.
         """
         return await self._request(Action.START, app_key, instance_name)
 
@@ -117,11 +113,7 @@ class AppStartStopMixin:
         Returns:
             The instance's outcome, as a one-item tuple.
 
-        Raises:
-            AppRemovedError: The app has no manifest.
-            AppBlockedError: The app is blocked by the ``--app`` filter.
-            AppBootstrapNotReleasedError: Home Assistant hasn't connected yet, so no app may start.
-            AppActionFromHookError: Called from an app's lifecycle hook.
+        Raises what ``reload_app`` raises.
         """
         return await self._request(Action.RELOAD, app_key, instance_name)
 
