@@ -35,8 +35,8 @@ class AnnotationDetails(Generic[T]):
 
     When `None`, the consuming matcher (e.g. `AnnotatedMatcher`) falls back to its own
     constructor-provided `source_type`. Set this to override the matcher's default for this
-    annotation. The consumer must supply an object under this exact type at dispatch. Bus handlers
-    supply only the event, under `Event` and the event's exact class.
+    annotation. The consumer must supply an object under this exact type at dispatch. The bus
+    supplies only the event, under `Event` and the event's exact class.
     """
 
 
