@@ -332,6 +332,8 @@ The first `wait_for` uses `~P.StateTo("idle")` — anything other than idle — 
 
 Both shorthands accept `on_error` and forward it to `on_app_state_changed`.
 
+An app's handler for its own `STOPPING` event isn't guaranteed to run. Hassette sends the event, then shuts the app down without waiting for handlers. That shutdown removes the app's listeners and cancels its running handlers. The handler may finish, be cancelled partway, or never start. An app's own cleanup belongs in [`on_shutdown`](../apps/lifecycle.md#shutdown), which Hassette waits for up to a time limit. Subscribing to `STOPPING` suits watching other apps.
+
 ### `on_websocket_connected` and `on_websocket_disconnected`
 
 Fire when the Hassette WebSocket connection to Home Assistant opens or closes. The two alternate, starting with connected: every `websocket_disconnected` follows its own `websocket_connected`. `websocket_connected` means a connection was established, not that it is still up. A connection that drops while Hassette is announcing it still produces both events, back to back. One that drops before the announcement starts produces neither.
