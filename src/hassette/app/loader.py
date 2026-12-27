@@ -24,6 +24,7 @@ from hassette.app.import_graph import (
     with_parents,
 )
 from hassette.app.module_setup import (
+    drop_from_sys_path,
     ensure_namespace_package,
     ensure_on_sys_path,
     module_name_for,
@@ -243,7 +244,9 @@ class CodeGeneration:
         """The number of the last swap each file was part of. No two swaps share one, so an app file that is a link and
         is pointed at another file gets a version it never had."""
         self.roots: frozenset[Path] = frozenset()
-        """Every app root seen since ``track``. A root that left the config stays: its modules are still loaded."""
+        """Every resolved app root seen since ``track``, current or not: an old one's modules may still be loaded."""
+        self.current_roots: frozenset[Path] = frozenset()
+        """What the config's app directories resolve to now. A file under none of them reads as deleted."""
         self.packages: frozenset[str] = frozenset()
         """The names the app roots are importable under: ``apps.directory``'s, and any it had before a config edit."""
         self.files: SourceFiles | None = None
@@ -265,8 +268,9 @@ class CodeGeneration:
         self.add_roots(config)
 
     def add_roots(self, config: "HassetteConfig") -> None:
-        """Follow the app roots of ``config`` too, such as an ``app_dir`` an edit added."""
-        self.roots |= app_roots(config)
+        """Follow the app roots ``config`` names now, such as an ``app_dir`` an edit added or a link that moved."""
+        self.current_roots = app_roots(config)
+        self.roots |= self.current_roots
         self.packages |= {config.apps.directory.name}
 
     def version_for(self, app_file: Path, swapping: Collection[Path] = ()) -> int:
@@ -285,7 +289,7 @@ class CodeGeneration:
 
     def read_disk(self) -> tuple[SourceFiles, frozenset[Path]]:
         """What every app-code file holds now, and which are loaded. Reads disk, so call it off the event loop."""
-        disk = read_app_files(self.roots, self.files or {})
+        disk = read_app_files(self.current_roots, self.files or {})
         # Looked up second: a file running code imported during the scan then keeps its earlier content, so an edit made
         # since still shows.
         return disk, self.loaded_files()
@@ -346,6 +350,8 @@ class CodeGeneration:
     def swap(self, affected: Collection[Path]) -> None:
         """Evict the ``affected`` files, so the next import of each reads it again. Their failed imports are forgotten.
 
+        App roots that are no longer current come off the import paths too.
+
         For each module loaded from one, under whatever name, this removes its ``sys.modules`` entry and record, the
         attribute its parent package holds, and its cached bytecode. A namespace package has no file and stays, so
         later imports still resolve under it, unless it gained an ``__init__.py`` or a package above it was evicted.
@@ -361,8 +367,10 @@ class CodeGeneration:
         evicted = set(self.namespaces_given_an_init(affected))
         for name in evicted:
             evict_module(name)
-        for name, (_, file) in app_code_modules(self.roots, sys.modules.copy()).items():
-            if file not in affected:
+        import_paths = self.paths_leading_to(affected)
+        for name, (module, file) in app_code_modules(self.roots, sys.modules.copy()).items():
+            # A module imported through a link that has since moved or gone no longer resolves to the affected file.
+            if file not in affected and module.__file__ not in import_paths:
                 continue
             evict_module(name)
             evicted.add(name)
@@ -375,6 +383,25 @@ class CodeGeneration:
         for path, record in list(APP_MODULES.items()):
             if path.resolve() in affected:
                 clear_app_module(path, record.name)
+        self.forget_old_import_paths()
+
+    def paths_leading_to(self, files: Collection[Path]) -> set[str]:
+        """Every path that led to one of ``files`` at an earlier read, links included."""
+        reads = (self.files or {}, self.applied or {})
+        return {str(place) for read in reads for path in files if path in read for place in read[path].locations}
+
+    def forget_old_import_paths(self) -> None:
+        """Take what only an earlier app root needed off ``sys.path`` and off the packages that hold every root.
+
+        A root is no longer current once the config stops naming it or a link to it moves. Left in place, its files
+        would be found before those of the root that replaced it.
+        """
+        drop_from_sys_path(unless_in={directory for root in self.current_roots for directory in (root, root.parent)})
+        old_roots = {str(root) for root in self.roots - self.current_roots}
+        for name in self.packages:
+            # Until an app loads, another module can have the name, and it may be no package.
+            paths = getattr(sys.modules.get(name), "__path__", [])
+            paths[:] = [entry for entry in paths if entry not in old_roots]
 
     def namespaces_given_an_init(self, affected: Collection[Path]) -> list[str]:
         """The loaded namespace packages whose directory now holds one of the ``affected`` files as its init.

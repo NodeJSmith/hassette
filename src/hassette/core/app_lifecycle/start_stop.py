@@ -167,7 +167,7 @@ class AppStartStopMixin:
             AppActionFromHookError: Called from an app's lifecycle hook.
             AppActionsClosedError: Hassette is shutting down.
         """
-        return await self._request_reload("every app", self.queue.add_reload_all)
+        return await self._request_reload("every app", every_app=True)
 
     async def reload_changed(self) -> "tuple[AppReload, ...]":
         """Re-read the config and the app files, and restart only the apps an edit affects.
@@ -181,16 +181,14 @@ class AppStartStopMixin:
 
         Raises what ``reload_all`` raises.
         """
-        return await self._request_reload("the changed apps", self.queue.add_reload_changed)
+        return await self._request_reload("the changed apps", every_app=False)
 
-    async def _request_reload(
-        self, what: str, enqueue: "Callable[[], asyncio.Future[tuple[AppReload, ...]]]"
-    ) -> "tuple[AppReload, ...]":
+    async def _request_reload(self, what: str, *, every_app: bool) -> "tuple[AppReload, ...]":
         """Queue a reload that isn't of one named app, and wait for what it did."""
         self._require_accepted(f"reload {what}")
         if not self.bootstrap_coordinator.is_released():
             raise AppBootstrapNotReleasedError("Apps cannot be reloaded before bootstrap release")
-        result = enqueue()
+        result = self.queue.add_reload(every_app=every_app)
         self._log_wait(f"reload of {what}")
         return await asyncio.shield(result)
 

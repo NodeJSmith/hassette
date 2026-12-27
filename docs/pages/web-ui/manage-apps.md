@@ -105,7 +105,8 @@ A message then shows how it ended: how many apps were reloaded, started or stopp
 - **Apps you stopped stay stopped.** They run the new code once you start them.
 - **Config edits apply too.** An app you added starts, and one you removed or disabled stops.
 - **An invalid `hassette.toml` stops nothing.** The message says what to fix, and every app keeps running as it was. An app entry with no `filename` or `class_name` is the exception: Hassette logs a warning, skips the entry, and stops the app as if you had removed it.
-- **Some edits still need a Hassette restart:** most settings outside your apps, and packages installed outside the [apps directory](../core-concepts/configuration/index.md#apps-directory).
+- **You can deploy by switching a link.** Set `apps.directory` to an absolute path that goes through the link, such as `/srv/current/apps`. Point the link at the new release, then use **Reload changed**. The old release can stay on disk. A relative path stays with the release Hassette started in.
+- **Some edits still need a Hassette restart:** most settings outside your apps, and Python files or packages outside the [apps directory](../core-concepts/configuration/index.md#apps-directory).
 
 **Reload changed apps** in the command palette does the same. From a script, use [`hassette app reload --changed`](../cli/commands.md#hassette-app-reload-changed), or `POST /api/apps/reload` with the body `{"changed_only": true}`.
 

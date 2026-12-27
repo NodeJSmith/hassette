@@ -6578,6 +6578,7 @@
             "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ReloadRequest",
         "description": "Optional request body for ``POST /api/apps/reload``. Without one, every app is reloaded."

@@ -249,6 +249,30 @@ class TestCodeChanges(AppPassTestBase):
 
         assert [self.running(manifest).value() for manifest in manifests] == [2, 2]
 
+    async def test_a_fix_another_app_saw_first_is_not_lost_when_the_swap_breaks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """After the reload, only the record of what the last refresh acted on still shows the fix as a change."""
+        sound_helper = new_helper_name()
+        write_app(self.app_dir, f"{sound_helper}.py", "VALUE = 1\n")
+        # The first app fails, because the helper it imports doesn't exist yet. The reload sees the fix first.
+        failed, sound = await self.deploy("pkeepfix", "pkeepsound", helpers={"pkeepsound": sound_helper})
+        self.write_helper("VALUE = 4\n")
+        await self.handler.reload_app(sound.app_key)
+
+        def fail(_path: Path) -> None:
+            raise RuntimeError("eviction broke")
+
+        write_app(self.app_dir, f"{sound_helper}.py", "VALUE = 2\n")
+        with monkeypatch.context() as patched:
+            patched.setattr(loader, "remove_cached_bytecode", fail)
+            await self.refresh()
+        assert self.status(failed) is ResourceStatus.FAILED, "Precondition: the broken swap didn't load the fix"
+
+        await self.refresh()
+
+        assert self.running(failed).value() == 4
+
 
 class TestConfigChanges(AppPassTestBase):
     async def test_only_the_instance_whose_config_changed_restarts(self) -> None:

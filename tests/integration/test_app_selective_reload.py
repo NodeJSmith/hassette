@@ -2,6 +2,9 @@
 
 import asyncio
 import logging
+import sys
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from hassette_wire import ResourceStatus
@@ -13,7 +16,8 @@ from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.utils.exception_utils import unwrap_failure
 from tests.support.app_pass import PLAIN_APP, AppPassTestBase, edited, new_helper_name
 from tests.support.app_registry_helpers import seed_failed
-from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, write_app
+from tests.support.app_staging_helpers import clear_app_modules
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_app_manifest, write_app, write_app_toml
 
 RELOADS_CHANGED_IN_HOOK = """
 from hassette import App
@@ -293,3 +297,53 @@ class TestReloadAllIgnoresTheGraph(SelectiveReloadBase):
 
         assert [reload.app_key for reload in reloads] == [manifest.app_key]
         assert APP_CODE.version_for(app_file) > before
+
+
+class TestAppsDirectoryBehindALink(AppPassTestBase):
+    """A deploy that keeps each release in its own directory and points a link at the current one."""
+
+    @pytest.fixture(autouse=True)
+    def restore_import_state(self, setup: None, tmp_path: Path) -> Iterator[None]:
+        self.link = tmp_path / "current"
+        self.releases_dir = tmp_path
+        search_path = sys.path.copy()
+        yield
+        sys.path[:] = search_path
+        clear_app_modules(under=tmp_path)
+        # The apps package lists every release directory, and the next test's app has the same file name.
+        sys.modules.pop(self.app_dir.name, None)
+
+    async def deploy_release(self, value: int) -> AppManifest:
+        """Write a release whose app and helper both hold ``value``, and point the link at it."""
+        directory = self.releases_dir / f"release_{value}" / self.app_dir.name
+        write_app(directory, f"{self.helper}.py", f"VALUE = {value}\n")
+        self.link.unlink(missing_ok=True)
+        self.link.symlink_to(directory.parent, target_is_directory=True)
+        manifest = create_app_manifest("linkedrelease", self.link / self.app_dir.name)
+        self.write_source(manifest, PLAIN_APP + f"\n    RELEASE = {value}\n")
+        write_app_toml(self.toml_file, app_dir=self.link / self.app_dir.name, apps=[manifest])
+        return manifest
+
+    @pytest.mark.parametrize("reload", ["reload_changed", "reload_all"])
+    async def test_a_reload_runs_the_new_release_while_the_old_one_is_kept(
+        self, reload: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        await self.deploy_release(1)
+        await self.refresh()
+
+        manifest = await self.deploy_release(2)
+        caplog.clear()
+        with caplog.at_level(logging.INFO):
+            await getattr(self.handler, reload)()
+
+        app = self.running(manifest)
+        assert (app.RELEASE, app.value()) == (2, 2)
+        assert "no app restarted" not in caplog.text
+
+    async def test_going_back_to_the_old_release_runs_it_again(self) -> None:
+        for value in (1, 2, 1):
+            manifest = await self.deploy_release(value)
+            await self.refresh()
+
+        app = self.running(manifest)
+        assert (app.RELEASE, app.value()) == (1, 1)

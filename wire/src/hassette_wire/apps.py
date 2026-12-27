@@ -219,7 +219,8 @@ class ActionResponse(BaseModel):
 class ReloadRequest(BaseModel):
     """Optional request body for ``POST /api/apps/reload``. Without one, every app is reloaded."""
 
-    model_config = ConfigDict(use_attribute_docstrings=True)
+    # A misspelled field would otherwise be ignored and reload every app.
+    model_config = ConfigDict(use_attribute_docstrings=True, extra="forbid")
 
     changed_only: bool = False
     """Restart only the apps affected by an edit: to their file, to a file they import, or to their config."""

@@ -48,22 +48,17 @@ class PassWork:
     """At most one per app key: a second request for an app waits for the next pass."""
     refresh: "asyncio.Future[None] | None" = None
     """Set when the pass re-reads the config and app files; resolved when it ends."""
-    reload_all: "asyncio.Future[tuple[AppReload, ...]] | None" = None
-    """Set when the pass refreshes and restarts every running or failed app, on new code even if no file changed."""
-    reload_changed: "asyncio.Future[tuple[AppReload, ...]] | None" = None
+    reload: "asyncio.Future[tuple[AppReload, ...]] | None" = None
     """Set when the pass refreshes for a caller that wants to know what it did."""
+    reload_all: bool = False
+    """Whether that reload restarts every running or failed app, on new code even if no file changed."""
     rebootstrap: "asyncio.Future[None] | None" = None
     """Set when the pass repeats bootstrap on the manifests the registry already holds."""
-
-    @property
-    def hand_reloads(self) -> "list[asyncio.Future[tuple[AppReload, ...]]]":
-        """The waiting reloads of every app and of the changed ones. One pass serves both with one result."""
-        return [future for future in (self.reload_all, self.reload_changed) if future is not None]
 
     def fail(self, exc: Exception) -> None:
         """Give every caller still waiting ``exc``. A refresh's caller could do nothing with it, so that just ends."""
         requested = [request.result for request in self.requests.values()]
-        for future in (*requested, *self.hand_reloads, self.rebootstrap):
+        for future in (*requested, self.reload, self.rebootstrap):
             if future is not None and not future.done():
                 fail_future(future, exc)
         if self.refresh is not None and not self.refresh.done():
@@ -80,8 +75,8 @@ class PassQueue:
         """Whether a pass is running, so an action queued now has to wait for it."""
         self._requests: dict[str, list[ActionRequest]] = {}
         self._refresh: asyncio.Future[None] | None = None
-        self._reload_all: asyncio.Future[tuple[AppReload, ...]] | None = None
-        self._reload_changed: asyncio.Future[tuple[AppReload, ...]] | None = None
+        self._reload: asyncio.Future[tuple[AppReload, ...]] | None = None
+        self._reload_all = False
         self._rebootstrap: asyncio.Future[None] | None = None
         self._closed = False
 
@@ -107,19 +102,16 @@ class PassQueue:
         self.wake.set()
         return self._refresh
 
-    def add_reload_all(self) -> "asyncio.Future[tuple[AppReload, ...]]":
-        """Ask the next pass to reload every app. A repeat while one is waiting shares its result."""
-        self.require_open()
-        self._reload_all = self._reload_all or asyncio.get_running_loop().create_future()
-        self.wake.set()
-        return self._reload_all
+    def add_reload(self, *, every_app: bool) -> "asyncio.Future[tuple[AppReload, ...]]":
+        """Ask the next pass to refresh and report what it did, restarting every app if any caller asked for that.
 
-    def add_reload_changed(self) -> "asyncio.Future[tuple[AppReload, ...]]":
-        """Ask the next pass to refresh and report what it did. A repeat while one is waiting shares its result."""
+        Callers waiting for the same pass share one result.
+        """
         self.require_open()
-        self._reload_changed = self._reload_changed or asyncio.get_running_loop().create_future()
+        self._reload = self._reload or asyncio.get_running_loop().create_future()
+        self._reload_all = self._reload_all or every_app
         self.wake.set()
-        return self._reload_changed
+        return self._reload
 
     def add_rebootstrap(self) -> "asyncio.Future[None]":
         """Ask the next pass to repeat bootstrap without re-reading the config."""
@@ -133,12 +125,13 @@ class PassQueue:
         work = PassWork(
             requests={app_key: waiting.pop(0) for app_key, waiting in self._requests.items()},
             refresh=self._refresh,
+            reload=self._reload,
             reload_all=self._reload_all,
-            reload_changed=self._reload_changed,
             rebootstrap=self._rebootstrap,
         )
         self._requests = {app_key: waiting for app_key, waiting in self._requests.items() if waiting}
-        self._refresh = self._reload_all = self._reload_changed = self._rebootstrap = None
+        self._refresh = self._reload = self._rebootstrap = None
+        self._reload_all = False
         if self._requests:
             self.wake.set()
         else:
@@ -158,5 +151,5 @@ class PassQueue:
         """Refuse new work and fail everything still waiting."""
         self._closed = True
         # A loop because each take hands out only one request per app.
-        while any((self._requests, self._refresh, self._reload_all, self._reload_changed, self._rebootstrap)):
+        while any((self._requests, self._refresh, self._reload, self._rebootstrap)):
             self.take().fail(AppActionsClosedError("Hassette shut down before it got to this action"))

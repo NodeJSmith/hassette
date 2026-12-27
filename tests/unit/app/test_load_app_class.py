@@ -9,6 +9,8 @@ import sys
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -72,6 +74,15 @@ class MainApp(App):
 """
 
 
+PLAIN_MAIN = """
+from hassette import App
+
+
+class MainApp(App):
+    pass
+"""
+
+
 @dataclass
 class AppSandbox:
     """A unique apps package in a temp dir, with a file each test module's top-level code appends to."""
@@ -109,7 +120,7 @@ def sandbox(tmp_path: Path) -> Iterator[AppSandbox]:
     pkg_name, app_dir = new_unique_app_dir(tmp_path)
     config = make_test_config(data_dir=tmp_path, apps={"directory": app_dir})
     yield AppSandbox(app_dir=app_dir, pkg_name=pkg_name, runs_file=tmp_path / "runs.txt", config=config)
-    clear_app_modules(under=app_dir)
+    clear_app_modules(under=tmp_path)
     sys.modules.pop(pkg_name, None)
 
 
@@ -442,6 +453,101 @@ class TestCodeGeneration:
 
         change = code.changes_since_refresh(code.read_disk()[0])
         assert change.affected == {helper.resolve(), importer.resolve()}
+
+    def test_an_import_through_a_deleted_link_fails(self, sandbox: AppSandbox) -> None:
+        helper = sandbox.write("values.py", "VALUE = 1\n")
+        link = sandbox.app_dir / "linked_values.py"
+        link.symlink_to(helper)
+        self.assert_import_fails_without_the_link(sandbox, link, module="linked_values")
+
+    def test_an_import_through_a_link_to_a_directory_without_the_file_fails(self, sandbox: AppSandbox) -> None:
+        for name in ("old", "new"):
+            (sandbox.app_dir / name).mkdir()
+        sandbox.write("old/values.py", "VALUE = 1\n")
+        link = sandbox.app_dir / "current"
+        link.symlink_to(sandbox.app_dir / "old", target_is_directory=True)
+        self.assert_import_fails_without_the_link(
+            sandbox, link, module="current.values", new_target=sandbox.app_dir / "new"
+        )
+
+    def assert_import_fails_without_the_link(
+        self, sandbox: AppSandbox, link: Path, *, module: str, new_target: Path | None = None
+    ) -> None:
+        source = f"import {sandbox.pkg_name}.{module} as values\n" + IMPORTS_FROM_PACKAGE.replace(
+            "from PKG.shared import values\n", ""
+        )
+        main = sandbox.write("main.py", source)
+        code = sandbox.track()
+        sandbox.load(main, "MainApp")
+
+        link.unlink()
+        if new_target is not None:
+            link.symlink_to(new_target, target_is_directory=True)
+        self.refresh(code)
+
+        with pytest.raises(ModuleNotFoundError):
+            sandbox.load(main, "MainApp")
+
+    def test_going_back_to_an_earlier_release_runs_its_helper(self, sandbox: AppSandbox, tmp_path: Path) -> None:
+        """An app that names a second app directory finds it through the directory above, which must move too."""
+        link = tmp_path / "current"
+        for release in (1, 2):
+            directory = tmp_path / f"release_{release}" / "other"
+            write_app(directory, "rollback_helper.py", f"VALUE = {release}\n")
+            write_app(directory, "main.py", "from other.rollback_helper import VALUE\n" + PLAIN_MAIN)
+        code = sandbox.track()
+
+        values: list[int] = []
+        try:
+            for release in (1, 2, 1):
+                link.unlink(missing_ok=True)
+                link.symlink_to(tmp_path / f"release_{release}", target_is_directory=True)
+                values.append(self.load_main_from(sandbox, code, link / "other").VALUE)
+        finally:
+            for name in ("other", "other.rollback_helper"):
+                sys.modules.pop(name, None)
+
+        assert values == [1, 2, 1]
+
+    def test_an_app_directory_moved_below_itself_loads_from_the_new_place(self, sandbox: AppSandbox) -> None:
+        parent = sandbox.app_dir.parent / "extra"
+        write_app(parent, "main.py", "VALUE = 1\n" + PLAIN_MAIN)
+        write_app(parent / "v2", "main.py", "VALUE = 2\n" + PLAIN_MAIN)
+        code = sandbox.track()
+
+        values = [self.load_main_from(sandbox, code, directory).VALUE for directory in (parent, parent / "v2")]
+
+        assert values == [1, 2]
+
+    def test_a_path_the_user_put_on_sys_path_stays(
+        self, sandbox: AppSandbox, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        own, extra = tmp_path / "own", tmp_path / "extra"
+        for directory in (own, extra):
+            write_app(directory, "main.py", "VALUE = 1\n" + PLAIN_MAIN)
+        monkeypatch.syspath_prepend(str(own))
+        code = sandbox.track()
+
+        for directory in (own, extra):
+            self.load_main_from(sandbox, code, directory)
+
+        assert str(own) in sys.path
+
+    def load_main_from(self, sandbox: AppSandbox, code: CodeGeneration, app_dir: Path) -> Any:
+        """What a refresh does once the config's second app directory is ``app_dir``, then load its ``main.py``."""
+        app_dir = app_dir.resolve()
+        manifest = SimpleNamespace(app_dir=app_dir)
+        config = SimpleNamespace(apps=SimpleNamespace(directory=sandbox.app_dir, manifests={"main": manifest}))
+        code.add_roots(config)  # pyright: ignore[reportArgumentType]
+        self.refresh(code)
+        return sys.modules[
+            load_app_class(
+                app_dir,
+                app_dir / "main.py",
+                "MainApp",
+                config=config,  # pyright: ignore[reportArgumentType]
+            ).__module__
+        ]
 
     def test_installed_code_inside_an_app_root_is_not_app_code(self) -> None:
         """An apps directory can hold the environment Hassette runs from, and evicting that would break it."""

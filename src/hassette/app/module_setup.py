@@ -6,10 +6,13 @@ The import itself happens in ``hassette.app.loader``.
 import importlib.machinery
 import importlib.util
 import sys
+from collections.abc import Collection
 from logging import getLogger
 from pathlib import Path
 
 LOGGER = getLogger(__name__)
+ADDED_TO_SYS_PATH: set[str] = set()
+"""The ``sys.path`` entries ``ensure_on_sys_path`` added. One that was already there belongs to the user."""
 
 
 def remove_cached_bytecode(module_path: Path) -> None:
@@ -105,3 +108,11 @@ def ensure_on_sys_path(dir_path: Path) -> None:
 
     if str(dir_path) not in sys.path:
         sys.path.insert(0, str(dir_path))
+        ADDED_TO_SYS_PATH.add(str(dir_path))
+
+
+def drop_from_sys_path(unless_in: Collection[Path]) -> None:
+    """Remove every directory ``ensure_on_sys_path`` added, except those in ``unless_in``."""
+    dropped = ADDED_TO_SYS_PATH - {str(directory) for directory in unless_in}
+    sys.path[:] = [entry for entry in sys.path if entry not in dropped]
+    ADDED_TO_SYS_PATH.difference_update(dropped)

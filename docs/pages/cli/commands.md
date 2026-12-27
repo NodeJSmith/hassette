@@ -171,7 +171,9 @@ Loads edited code and app config from disk, then restarts only the apps those ed
 hassette app reload --changed
 ```
 
-The command prints how many apps were reloaded, started or stopped. A line follows for each app that failed or was refused. The exit code is 1 if any app failed, or was refused because it [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart). The other affected apps still run the new code. An app you stopped by hand isn't reported, even if it needs a restart.
+The command prints how many apps were reloaded, started or stopped. A line follows for each app that failed or was refused. The exit code is 1 if any of those apps failed, or was refused because it [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart). The other affected apps still run the new code. An app you stopped by hand isn't reported, even if it needs a restart.
+
+An app that had already failed isn't tried again or reported unless an edit affects it, so running the command again after a failed deploy exits 0. The first run can exit 0 too when [automatic reloads](../web-ui/manage-apps.md#when-code-edits-take-effect) are on and already loaded the edit. `hassette app` lists the apps that are failed, and `hassette app reload --all` tries them again.
 
 If `hassette.toml` is invalid, nothing is reloaded. The error names the setting to fix.
 

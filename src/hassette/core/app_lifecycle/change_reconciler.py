@@ -214,16 +214,16 @@ class AppChangeReconcilerMixin:
         """
         may_start = bootstrap or self._bootstrapped.is_set()
         refresh: ConfigRefresh | None = None
-        if work.rebootstrap is not None and not work.hand_reloads:
+        if work.rebootstrap is not None and work.reload is None:
             await self._apply_manifests()
-        elif bootstrap or work.refresh is not None or work.hand_reloads:
+        elif bootstrap or work.refresh is not None or work.reload is not None:
             try:
                 refresh = await self.refresh_config()
             except ReloadConfigInvalidError as exc:  # already logged; the rest of the pass still runs
-                for future in work.hand_reloads:
-                    fail_future(future, exc)
+                if work.reload is not None:
+                    fail_future(work.reload, exc)
 
-        reloading_all = work.reload_all is not None and refresh is not None
+        reloading_all = work.reload_all and refresh is not None
         code = CodeChange()
         outdated: frozenset[Path] = frozenset()
         disk: SourceFiles = {}
@@ -278,9 +278,8 @@ class AppChangeReconcilerMixin:
 
         for app_key, request in work.requests.items():
             self._answer(request, plans[app_key], outdated=outdated)
-        for future in work.hand_reloads:
-            if not future.done():
-                future.set_result(self._reload_result(plans.values()))
+        if work.reload is not None and not work.reload.done():
+            work.reload.set_result(self._reload_result(plans.values()))
         for future in (work.refresh, work.rebootstrap):
             if future is not None:
                 future.set_result(None)
@@ -579,12 +578,12 @@ class AppChangeReconcilerMixin:
 
     def _describe_files(self, files: Iterable[Path]) -> str:
         """The first few of ``files``, below their app directories, and how many more there are."""
-        names: list[str] = []
+        found: set[str] = set()  # a file in both the old and the new release of an app directory is named once
         for path in files:
             # The outermost root, so a file in a subdirectory with its own app entry keeps the longer path.
             root = min((root for root in APP_CODE.roots if path.is_relative_to(root)), key=lambda r: len(r.parts))
-            names.append(str(path.relative_to(root)))
-        names.sort()
+            found.add(str(path.relative_to(root)))
+        names = sorted(found)
         more = [f"and {len(names) - MAX_LOGGED_FILES} more"] if len(names) > MAX_LOGGED_FILES else []
         return ", ".join(names[:MAX_LOGGED_FILES] + more)
 
@@ -608,7 +607,7 @@ class AppChangeReconcilerMixin:
         failed: list[str] = []
         for plan in plans:
             outcomes = plan.outcomes.snapshot()
-            if refresh is None or not work.hand_reloads:  # else its response lists every refusal
+            if refresh is None or work.reload is None:  # else its response lists every refusal
                 log_refusals(
                     self.logger, plan.app_key, [item for item in outcomes if not plan.is_requested(item.instance_name)]
                 )
@@ -619,7 +618,9 @@ class AppChangeReconcilerMixin:
                 failed.append(plan.app_key)
         created_files = self._app_files(plan for plan in plans if plan.create)
         effective = {path for path, reached in code.reach.items() if not reached.isdisjoint(created_files)}
-        if without_effect := code.reach.keys() - effective:
+        # A file under an old app root counts as changed only because the root was dropped, so it isn't worth a line.
+        current = {path for path in code.reach if any(path.is_relative_to(root) for root in APP_CODE.current_roots)}
+        if without_effect := current - effective:
             self.logger.info(
                 "App files changed, but no app restarted for them: %s", self._describe_files(without_effect)
             )
@@ -629,10 +630,8 @@ class AppChangeReconcilerMixin:
         why = ["startup"] if bootstrap else []
         if refresh is not None and refresh.differs:
             why.append("config changed")
-        if work.reload_all is not None and refresh is not None:
-            why.append("reload all")
-        elif work.reload_changed is not None and refresh is not None:
-            why.append("reload changed")
+        if work.reload is not None and refresh is not None:
+            why.append("reload all" if work.reload_all else "reload changed")
         if effective:
             why.append(f"app code changed: {self._describe_files(effective)}")
         why += [f"{request.action} {app_key}" for app_key, request in work.requests.items()]

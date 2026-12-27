@@ -1,7 +1,7 @@
 # Design: Restart Only the Apps That Import a Changed File
 
 **Date:** 2026-12-27
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4141
 **Prior art:** design/research/2026-12-27-selective-app-reload/prior-art.md, design/research/2026-11-27-helper-module-reload/research.md, design/research/2026-11-28-reload-all-guarantees/prior-art.md
@@ -209,7 +209,7 @@ Many changed files are cut to the first few and a count.
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - The request queue moved from `change_reconciler.py` to a new `pass_queue.py`: adding Reload changed pushed the file toward the line limit, and the queue was the self-contained part.
@@ -217,6 +217,9 @@ Many changed files are cut to the first few and a count.
 - A file's record includes every path that leads to it, through links to files and directories, so an import by a link's name counts and pointing a link elsewhere is a change.
 - An `__init__.py` added to a namespace package makes the swap evict the namespace too: the graph already ties the package's files to it, and it would never run otherwise, even after Reload all.
 - `ReloadAllResponse` and `ReloadAllCounts` became `ReloadResponse` and `ReloadCounts`: both reload actions return them, and they haven't been released.
+- An app directory that is no longer current, because the config dropped it or a link moved, counts as deleted, and what Hassette added to the import paths for it comes off. The user chose this at the ship-time challenge. A deploy that points `apps.directory` at a new release through a link otherwise kept running the old release while it stayed on disk.
+- A swap also evicts a module by the path it was imported from, not only by the file that path leads to now. The user chose this at the ship-time challenge: a deleted link otherwise left its module loaded.
+- `--changed` exits 1 only for the apps it acted on, and the docs say so. The user chose this at the ship-time challenge over also reporting apps that had already failed.
 - With both Reload changed and Reload all waiting, the log says "reload all"; Reload changed alone logs "reload changed" beside the changed files.
 
 ## Addendum

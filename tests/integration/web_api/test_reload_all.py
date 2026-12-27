@@ -86,3 +86,12 @@ async def test_the_body_picks_all_or_changed_apps(
     assert response.status_code == 200
     getattr(mock_hassette.app_handler, called).assert_awaited_once_with()
     getattr(mock_hassette.app_handler, not_called).assert_not_awaited()
+
+
+async def test_a_misspelled_field_is_refused_instead_of_reloading_every_app(
+    client: "AsyncClient", mock_hassette: MagicMock
+) -> None:
+    response = await client.post(RELOAD_ALL_PATH, json={"changed": True})
+
+    assert response.status_code == 422
+    mock_hassette.app_handler.reload_all.assert_not_awaited()
