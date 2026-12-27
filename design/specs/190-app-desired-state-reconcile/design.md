@@ -1,7 +1,7 @@
 # Design: Reconcile Apps Against Desired State
 
 **Date:** 2026-12-26
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4527, #4057
 **Prior art:** design/research/2026-12-26-app-desired-state-reconcile/prior-art.md, design/research/2026-11-28-reload-all-guarantees/prior-art.md
@@ -475,7 +475,7 @@ The same call from a handler or job is accepted, because no pass waits on those.
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - D15's check is a context variable set around each hook a pass runs (`src/hassette/core/hook_runs.py`), not a record of which apps the pass is acting on: tasks and `AppSync` threads inherit it, and it switches off when the hook returns.
