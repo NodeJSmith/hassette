@@ -99,9 +99,8 @@ class TestSizeFailsafeIterationCap:
         # Lower-priority tier (log_records) was never touched.
         assert await count_rows(db, "log_records") == 1
 
-        assert "capped at 2 iterations" in caplog.text
+        assert "shared budget of 2 iterations with rows left in framework executions" in caplog.text
         assert "stopped early" in caplog.text
-        assert "framework executions" in caplog.text
 
     async def test_size_failsafe_reports_both_causes_when_earlier_tier_fails_and_later_tier_caps(
         self,
@@ -157,7 +156,7 @@ class TestSizeFailsafeIterationCap:
 
         assert "Size failsafe stopped early" in caplog.text
         assert "one or more tiers failed and were skipped this cycle" in caplog.text
-        assert "app executions hit the 2-iteration cap" in caplog.text
+        assert "shared budget of 2 iterations was spent with rows left in app executions" in caplog.text
         assert retention_service._consecutive_exhaustion_triggers == 0  # pyright: ignore[reportPrivateUsage]
 
     async def test_size_failsafe_iteration_budget_is_shared_across_tiers(
@@ -210,9 +209,9 @@ class TestSizeFailsafeIterationCap:
         assert await count_rows(db, "executions", source_tier="app") == 5
         assert await count_rows(db, "log_records") == 5
 
-        assert "app executions capped at 2 iterations" in caplog.text
+        assert "shared budget of 2 iterations with rows left in app executions" in caplog.text
         assert "stopped early" in caplog.text
-        assert "app executions hit the 2-iteration cap" in caplog.text
+        assert "shared budget of 2 iterations was spent with rows left in app executions" in caplog.text
         assert retention_service._consecutive_exhaustion_triggers == 0  # pyright: ignore[reportPrivateUsage]
 
     async def test_size_failsafe_empty_tier_does_not_consume_shared_budget(
@@ -250,7 +249,7 @@ class TestSizeFailsafeIterationCap:
         # The single iteration was spent draining blocking events, not wasted confirming the
         # already-empty framework tier is still empty.
         assert await count_rows(db, "blocking_events") == 0
-        assert "capped" not in caplog.text
+        assert "shared budget" not in caplog.text
 
     async def test_size_failsafe_exact_boundary_drain_proceeds_to_next_tier(
         self,
@@ -291,12 +290,12 @@ class TestSizeFailsafeIterationCap:
         # Framework tier fully drained by the exact-boundary final batch — and the stale-row
         # probe correctly found no remaining framework rows, so it was never itself capped.
         assert await count_rows(db, "executions", source_tier="framework") == 0
-        assert "framework executions capped" not in caplog.text
+        assert "rows left in framework executions" not in caplog.text
 
         # Blocking events was left untouched — the shared budget was fully spent draining the
         # higher-priority framework tier, so it's correctly capped rather than drained via an
         # illegitimate fresh budget of its own.
         assert await count_rows(db, "blocking_events") == 1
 
-        assert "blocking events capped at 2 iterations" in caplog.text
+        assert "shared budget of 2 iterations with rows left in blocking events" in caplog.text
         assert "stopped early" in caplog.text

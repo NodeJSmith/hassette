@@ -46,7 +46,7 @@ _HEARTBEAT_WRITE_TIMEOUT_SECONDS = 20
 
 _STARTUP_CLEANUP_BUDGET_FRACTION = 0.5
 """Share of ``startup_timeout_seconds`` the startup cleanup catch-up may spend before it yields
-to the hourly cleanup loop, leaving the rest of the readiness budget for the remaining startup."""
+to the periodic cleanup loop, leaving the rest of the readiness budget for the remaining startup."""
 
 LOG_RECORD_COLUMNS = (
     "seq",
@@ -112,7 +112,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
     progress too (``WriteQueue.record_progress()``)."""
 
     _consecutive_size_triggers: int
-    """Counter for consecutive hourly size failsafe triggers; logged as a warning."""
+    """Counter for consecutive size failsafe triggers; logged as a warning."""
 
     _consecutive_exhaustion_triggers: int
     """Counter for consecutive size failsafe runs that drained every retention tier and left
@@ -462,7 +462,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
                 self.logger.exception("Interrupting the startup cleanup catch-up statement failed")
             await safe_rollback(self.db, self, "startup cleanup catch-up")
             self.logger.warning(
-                "Startup cleanup catch-up exceeded its %.1fs budget; the hourly cleanup loop will pick up the rest",
+                "Startup cleanup catch-up exceeded its %.1fs budget; the next cleanup cycle will pick up the rest",
                 budget,
             )
         except STORAGE_ERRORS:

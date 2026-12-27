@@ -400,7 +400,7 @@
         },
         "write_queue_max": {
           "default": 2000,
-          "description": "Maximum pending coroutines in the DatabaseService write queue. Bounds memory growth\nunder sustained I/O pressure. Fire-and-forget tasks are dropped on overflow; submit()\ncallers block until space is available.",
+          "description": "Capacity of each SQLite file's write queue, in pending writes. Fire-and-forget writes are\ndropped while a queue is at capacity; awaited and never-drop writes join past it.",
           "minimum": 1,
           "title": "Write Queue Max",
           "type": "integer"

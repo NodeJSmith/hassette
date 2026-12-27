@@ -74,9 +74,8 @@ class SessionManager(Resource):
 
         Never raises. Sync and enqueue-only, so sync callers (block reconciliation, the WebSocket receive task's
         done-callback) can call it at the moment of change. A row that never reaches the queue (no session, a
-        failed build, a full queue or one yielding to a waiting ``submit()``, the queue not live) is counted under
-        ``LIFECYCLE_ROWS_DROPPED`` with a paced WARNING. A queued row whose insert fails is logged by the insert,
-        not counted.
+        failed build, a full queue, the queue not live) is counted under ``LIFECYCLE_ROWS_DROPPED`` with a paced
+        WARNING. A queued row whose insert fails is logged by the insert, not counted.
         """
         try:
             if self._session_id is None:
@@ -95,7 +94,7 @@ class SessionManager(Resource):
                 self.count_lifecycle_drop("write queue not running")
                 return
             if not queued:
-                self.count_lifecycle_drop("write queue full or yielding to a waiting submit")
+                self.count_lifecycle_drop("write queue full")
         except Exception:
             self.count_lifecycle_drop("unexpected error", exc_info=True)
 

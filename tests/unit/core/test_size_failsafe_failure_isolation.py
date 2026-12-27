@@ -73,7 +73,7 @@ class TestSizeFailsafeFailureIsolation:
         # untouched (framework's own drain-then-confirm spent the entire shared budget) and
         # correctly reported as capped rather than silently skipped.
         assert await count_rows(db, "blocking_events") == 1
-        assert "Size failsafe blocking events capped at 2 iterations" in caplog.text
+        assert "shared budget of 2 iterations with rows left in blocking events" in caplog.text
         # The exempt table is never in the chain at all, capped or not.
         assert await count_rows(db, "log_records") == 1
 

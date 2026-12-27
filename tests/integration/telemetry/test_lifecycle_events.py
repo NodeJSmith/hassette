@@ -154,7 +154,12 @@ class TestDrops:
         assert manager.lifecycle_drop_warn_pacer.last_ts is not None
 
     async def test_full_queue_is_a_counted_drop_and_the_warning_is_paced(
-        self, db_hassette: MagicMock, manager: SessionManager, db: DbFixture, monkeypatch: pytest.MonkeyPatch
+        self,
+        db_hassette: MagicMock,
+        manager: SessionManager,
+        db: DbFixture,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         db_svc, _ = db
 
@@ -174,6 +179,7 @@ class TestDrops:
 
         assert db_hassette.pipeline_counters.get(DROPPED) == 2
         assert pacer.last_ts == first_ts
+        assert caplog.text.count("Could not queue lifecycle row (write queue full)") == 1
 
     async def test_queue_not_running_is_counted_not_raised(
         self, db_hassette: MagicMock, manager: SessionManager, db: DbFixture, monkeypatch: pytest.MonkeyPatch
