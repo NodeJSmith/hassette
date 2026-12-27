@@ -309,7 +309,7 @@ class TestRetentionCleanup:
         retention_service: DatabaseService,
     ) -> None:
         """A target with more matching rows than the batch cap allows stops early, logs a
-        WARNING naming the target and the cap, and leaves the remainder for the next hourly
+        WARNING naming the target and the cap, and leaves the remainder for the next cleanup
         cycle — so a chronically-behind target is visible rather than indistinguishable from
         one that's merely converging.
         """

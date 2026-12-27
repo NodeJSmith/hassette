@@ -88,15 +88,23 @@ class TestSizeFailsafePriority:
         assert await count_rows(db, "executions") < 5  # partially drained, then stopped
         assert await count_rows(db, "log_records") == 10  # exempt, so intact here and in every scenario
 
+    @pytest.mark.parametrize("delete_first", [False, True], ids=["after_empty_tier", "after_delete_batch"])
     async def test_size_failsafe_stops_without_raising_when_live_size_read_fails(
         self,
         db: aiosqlite.Connection,
         db_service_writer: DatabaseService,
         mock_hassette_for_db: MagicMock,
+        caplog: pytest.LogCaptureFixture,
         retention_service: DatabaseService,
+        delete_first: bool,
     ) -> None:
-        """A failing size read after the entry check ends the run cleanly and counts as incomplete."""
+        """A failing size read after the entry check ends the run cleanly, and the end-of-run WARNING
+        blames the read rather than a failed tier.
+        """
         await self.seed_both_tables(db, db_service_writer, log_count=2, exec_count=5)
+        if delete_first:
+            # The first tier now has a row, so the failing read is the one that follows its delete batch.
+            await db_service_writer.insert_log_records([make_log_record_row(100, time.time(), "log", level="DEBUG")])
         calls = 0
 
         async def failing_after_entry_check() -> float:
@@ -106,9 +114,11 @@ class TestSizeFailsafePriority:
                 raise sqlite3.OperationalError("simulated PRAGMA failure")
             return 10.0
 
-        await run_size_failsafe(retention_service, mock_hassette_for_db, live_size=failing_after_entry_check)
+        await run_size_failsafe(retention_service, mock_hassette_for_db, caplog, live_size=failing_after_entry_check)
 
-        assert await count_rows(db, "executions") == 5  # the framework tier ended the run before app executions
+        assert await count_rows(db, "executions") == 5  # the run ended before app executions
+        assert await count_rows(db, "log_records", level="DEBUG") == 0
+        assert "stopped early: reading the live data size failed, which ended the run;" in caplog.text
         assert retention_service._consecutive_exhaustion_triggers == 0  # pyright: ignore[reportPrivateUsage]
 
     async def test_size_failsafe_keeps_log_records_when_execution_deletion_insufficient(

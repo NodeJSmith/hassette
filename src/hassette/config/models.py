@@ -118,9 +118,8 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     phase waits this long on top of ``lifecycle.startup_timeout_seconds``."""
 
     write_queue_max: int = Field(default=2000, ge=1)
-    """Maximum pending coroutines in the DatabaseService write queue. Bounds memory growth
-    under sustained I/O pressure. Fire-and-forget tasks are dropped on overflow; submit()
-    callers block until space is available."""
+    """Capacity of each SQLite file's write queue, in pending writes. Fire-and-forget writes are
+    dropped while a queue is at capacity; awaited and never-drop writes join past it."""
 
     telemetry_write_queue_max: int = Field(default=1000, ge=1)
     """Maximum pending records in the CommandExecutor write queue before records are dropped."""

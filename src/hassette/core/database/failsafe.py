@@ -145,19 +145,19 @@ class DatabaseSizeFailsafeMixin:
         exact-boundary final batch can drain the tier while the database stays oversized purely
         because of lower-priority tiers). When the probe confirms rows remain, the run stops
         instead of advancing to a lower-priority tier, so app-tier data isn't deleted while a
-        higher-priority backlog remains. The next hourly cycle retries the capped tier first.
+        higher-priority backlog remains. The next cleanup cycle retries the capped tier first.
 
         A DELETE failure on one priority tier is logged with the target's ``failsafe_label``,
         live data size, and limit, then skipped -- subsequent, lower-priority tiers still run. The
-        failed tier retries on the next hourly cycle. A stale-row probe failure is isolated the
-        same way. A failed live-size read inside the tier loop is logged and ends the run, marked
-        incomplete.
+        failed tier retries on the next cleanup cycle. A stale-row probe failure is isolated the
+        same way. A failed live-size read inside the tier loop is logged and ends the run, and the
+        end-of-run WARNING names it as the cause.
 
         ``_consecutive_exhaustion_triggers`` is only incremented when every tier genuinely
-        drained (no capped tier, no DELETE failure) and live data is still over the limit. A
-        cycle that stopped early on a capped tier or skipped a tier after a failure resets it to
-        0, so a later genuinely-exhausted cycle reports a fresh streak. A WARNING is logged for
-        every over-limit cycle, naming every cause that applied.
+        drained (no capped tier, no tier failure, no failed size read) and live data is still over
+        the limit. A cycle that stopped early on a capped tier or a failed size read, or skipped a
+        tier after a failure, resets it to 0, so a later genuinely-exhausted cycle reports a fresh
+        streak. A WARNING is logged for every over-limit cycle, naming every cause that applied.
         """
         config = self.hassette.config.database
         max_size_mb = config.max_size_mb
@@ -188,7 +188,7 @@ class DatabaseSizeFailsafeMixin:
         capped_tier_label: str | None = None
         any_tier_incomplete = False
         iterations_used = 0
-        stop_run = False  # a size read failed: end the run, but still shrink and report below
+        size_read_failed = False  # ends the run, but still shrink and report below
         for priority in priorities:
             group = [t for t in _FAILSAFE_TABLES if t.priority == priority]
             group_label = ", ".join(t.failsafe_label for t in group)
@@ -239,7 +239,7 @@ class DatabaseSizeFailsafeMixin:
                 if group_failed:
                     # This priority tier had a DELETE failure — stop retrying it and
                     # move on to the next tier instead of aborting the whole failsafe run. The
-                    # next hourly cycle retries this tier from scratch.
+                    # next cleanup cycle retries this tier from scratch.
                     any_tier_incomplete = True
                     break
 
@@ -255,8 +255,7 @@ class DatabaseSizeFailsafeMixin:
 
                 measured = await self.read_live_data_mb_or_none()
                 if measured is None:
-                    any_tier_incomplete = True
-                    stop_run = True
+                    size_read_failed = True
                     break
                 live_mb = measured
                 if live_mb <= max_size_mb:
@@ -294,35 +293,36 @@ class DatabaseSizeFailsafeMixin:
                     if stale_row is not None:
                         capped_early = True
                         self.logger.warning(
-                            "Size failsafe %s capped at %d iterations; live data still %.1f MB (limit %.1f MB) — "
+                            "Size failsafe spent the run's shared budget of %d iterations with rows left in %s; "
+                            "live data still %.1f MB (limit %.1f MB) — "
                             "stopping this cycle without touching lower-priority tiers; raise "
                             "database.size_failsafe_max_iterations or database.size_failsafe_delete_batch "
                             "to delete faster",
-                            group_label,
                             max_iterations,
+                            group_label,
                             live_mb,
                             max_size_mb,
                         )
                         break
 
-            if stop_run:
+            if size_read_failed:
                 break
 
             measured = await self.read_live_data_mb_or_none()
             if measured is None:
-                any_tier_incomplete = True
+                size_read_failed = True
                 break
             live_mb = measured
             if live_mb <= max_size_mb:
                 break
 
             if capped_early:
-                # This tier is still over its per-cycle iteration cap with live data still
-                # over the limit — stop here rather than advancing to a lower-priority (more
+                # The run's shared iteration budget is spent with rows left in this tier and live
+                # data still over the limit — stop here rather than advancing to a lower-priority (more
                 # valuable) tier. Advancing would let app-tier data get deleted while this
                 # higher-priority tier still has a large backlog of its own, defeating the
                 # priority ordering for exactly the high-volume scenario it exists to handle.
-                # The next hourly cycle starts again from the lowest priority number, so this
+                # The next cleanup cycle starts again from the lowest priority number, so this
                 # tier is retried first.
                 capped_tier_label = group_label
                 break
@@ -337,11 +337,11 @@ class DatabaseSizeFailsafeMixin:
             self.logger.info("Size failsafe: deleted %s (live data %.1f MB remaining)", parts, live_mb)
 
         if live_mb > max_size_mb:
-            if capped_tier_label is not None or any_tier_incomplete:
-                # Either cause breaks any exhaustion streak in progress — the next
+            if capped_tier_label is not None or any_tier_incomplete or size_read_failed:
+                # Each of these causes breaks any exhaustion streak in progress — the next
                 # genuinely-exhausted cycle must not report a count that spans across this
-                # interruption. Both causes can occur in the same cycle (an earlier tier's
-                # DELETE failure, followed by a later tier hitting its iteration cap) —
+                # interruption. Two causes can occur in the same cycle (an earlier tier's
+                # DELETE failure, followed by the budget running out in a later tier) —
                 # report every cause that applied instead of only the one checked first, so a
                 # capped tier discovered after an earlier failure doesn't hide that failure from
                 # the aggregate warning.
@@ -349,10 +349,12 @@ class DatabaseSizeFailsafeMixin:
                 causes = []
                 if any_tier_incomplete:
                     causes.append("one or more tiers failed and were skipped this cycle")
+                if size_read_failed:
+                    causes.append("reading the live data size failed, which ended the run")
                 if capped_tier_label is not None:
                     causes.append(
-                        f"{capped_tier_label} hit the {max_iterations}-iteration cap "
-                        "(lower-priority tiers were not touched this cycle)"
+                        f"the run's shared budget of {max_iterations} iterations was spent with rows left in "
+                        f"{capped_tier_label} (lower-priority tiers were not touched this cycle)"
                     )
                 self.logger.warning(
                     "Size failsafe stopped early: %s; live data still %.1f MB (limit %.1f MB) — retrying next cycle",
