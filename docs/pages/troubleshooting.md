@@ -22,9 +22,9 @@ To react to connection loss, subscribe to [`on_websocket_disconnected` / `on_web
 
 ## Apps Not Loading
 
-Before the WebSocket connection opens, Hassette imports each enabled app module, resolves the class, and checks the class's base-class order. It logs each failure. An app that can't load shows as `FAILED`, and the other apps start as usual. A class without a config type parameter uses a bare `AppConfig`, which is not an error. Config *values* are not checked here: they are validated later, when each app instance is created.
+Before the WebSocket connection opens, Hassette imports each enabled app module, resolves the class, and checks the class's base-class order. It logs each failure. An app that can't load shows as `FAILED` once Hassette tries to start it, and the other apps start as usual. A class without a config type parameter uses a bare `AppConfig`, which is not an error. Config *values* are not checked here: they are validated later, when each app instance is created.
 
-After fixing the app's code, run `hassette app start <key>`. It reads an import that failed from disk again. A wrong class name or base-class order means the file did import, so that fix needs a Hassette restart, or a save with [automatic reloads](web-ui/manage-apps.md#when-code-edits-take-effect) on.
+After fixing the app's code, run `hassette app start <key>`. It reads an import that failed from disk again. A wrong class name or base-class order means the file did import, so that fix needs a Hassette restart, or a save with [automatic reloads](web-ui/manage-apps.md#when-code-edits-take-effect) on. So does a fix in a helper that had already loaded, such as adding the name an `ImportError` says is missing from it.
 
 **Syntax error or bad import.** Look for this pattern in the log:
 

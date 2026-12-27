@@ -150,6 +150,24 @@ class TestCodeChanges(AppPassTestBase):
 
         assert self.running(failed).value() == 4
 
+    async def test_an_app_file_linked_from_outside_fails_without_restarting_the_others(self) -> None:
+        """Such a file can't load, and its failure must not make every later refresh look like a code change."""
+        self.write_helper("VALUE = 1\n")
+        (healthy,) = await self.deploy("plinkok")
+        linked = create_app_manifest("plinked", self.app_dir)
+        outside = write_app(self.app_dir.parent / f"outside_{os.urandom(4).hex()}", linked.filename, "X = 1\n")
+        (self.app_dir / linked.filename).symlink_to(outside)
+        self.write_toml(healthy, linked)
+        await self.refresh()
+        assert self.status(linked) is ResourceStatus.FAILED
+        self.write_helper("VALUE = 2\n")
+        await self.refresh()
+        before = self.running(healthy)
+
+        await self.refresh()
+
+        assert self.running(healthy) is before
+
     async def test_a_deleted_helper_is_not_served_from_memory(self) -> None:
         self.write_helper("VALUE = 1\n")
         (manifest,) = await self.deploy("pdeleted")
@@ -535,11 +553,25 @@ class TestSingleAppReload(AppPassTestBase):
         (manifest,) = await self.deploy(f"pretry{action[:3]}")
         assert self.status(manifest) is ResourceStatus.FAILED
 
-        self.write_helper("VALUE = 5555\n"[:13])
+        self.write_helper("VALUE = 5555\n")  # as long as the broken source, so only the content tells them apart
         (outcome,) = await getattr(self.handler, action)(manifest.app_key)
 
         assert outcome.result is OutcomeResult.SUCCEEDED
         assert self.running(manifest).value() == 5555
+
+    async def test_a_failed_start_says_newer_code_is_on_disk(self) -> None:
+        """A start that imports an unloaded file against older helpers can fail, and the note is what explains it."""
+        self.write_helper("VALUE = 1\n")
+        loaded, failed = await self.deploy("pmixok", "pmixfail", helpers={"pmixfail": "no_such_helper"})
+        self.write_helper("VALUE = 2\nADDED = 3\n")
+        self.write_source(failed, f"from {self.helper} import ADDED\n" + PLAIN_APP)
+
+        (outcome,) = await self.handler.start_app(failed.app_key)
+
+        assert self.running(loaded).value() == 1
+        assert outcome.result is OutcomeResult.FAILED
+        assert outcome.reason is not None
+        assert outcome.reason.endswith(NEWER_CODE_NOTE)
 
     async def test_a_loaded_app_that_failed_to_start_needs_a_refresh(self) -> None:
         source = PLAIN_APP + "\n    async def on_initialize(self) -> None:\n        raise RuntimeError('nope')\n"

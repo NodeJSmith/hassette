@@ -26,7 +26,7 @@ from hassette_wire import (
 
 from hassette.app.app_config import AppConfig
 from hassette.config.classes import AppManifest
-from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
+from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.integration.declarations import CommandDispatchResult, IntegrationPlatform
 from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
@@ -245,6 +245,8 @@ async def _await_operation(
         ) from exc
     except AppRemovedError as exc:
         raise app_not_found(app_key, outcomes=_wire_outcomes_or_none(exc.outcomes)) from exc
+    except AppActionsClosedError as exc:
+        raise WebApiError(ProblemCode.INTERNAL_ERROR, str(exc)) from exc
 
 
 def _wire_outcomes_or_none(outcomes: Sequence[CoreInstanceOutcome]) -> list[InstanceOutcome] | None:
@@ -444,7 +446,7 @@ async def set_app_debug_capture(
     """Turn debug capture on or off for every instance of the app, and report each instance's capture state.
 
     ``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the
-    app. Answers while a start, stop or reload is running, since it takes no lifecycle lock.
+    app. Answers while a start, stop or reload is running, without waiting for it.
     """
     require_valid_app_key(app_key)
     _require_manifest(app_key, hassette)

@@ -93,7 +93,7 @@ class AppSandbox:
         """A generation following this sandbox, with its files hashed."""
         code = CodeGeneration()
         code.track(frozenset({self.app_dir.resolve()}))
-        code.note_unloaded(*code.read_disk())
+        code.record_hashes(*code.read_disk())
         return code
 
     def runs(self) -> int:
@@ -246,7 +246,7 @@ class TestCodeGeneration:
         code = sandbox.track()
 
         plant_stale_bytecode(sandbox, module_path, stat)
-        code.note_unloaded(*code.read_disk())
+        code.record_hashes(*code.read_disk())
 
         assert sys.modules[sandbox.load(module_path, "FirstApp").__module__].VALUE == 3
 

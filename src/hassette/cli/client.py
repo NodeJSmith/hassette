@@ -26,6 +26,9 @@ from hassette.cli.target import resolve_cli_auth_token, resolve_server_target
 from hassette.config.config import HassetteConfig
 from hassette.exceptions import ConfigError, FatalError
 
+ACTION_TIMEOUT_HINT = ". The action may still run: check with `hassette app` before sending it again"
+"""Added when a start, stop or reload times out: a client giving up doesn't end an action that waits on the server."""
+
 DEFAULT_TIMEOUT = 10.0
 
 APP_GRID_PATH = "/api/telemetry/app-grid"
@@ -159,6 +162,7 @@ class HassetteCLIClient:
         path: str,
         params: dict[str, Any] | None = None,
         body: BaseModel | None = None,
+        timeout_hint: str = "",
     ) -> httpx.Response:
         """Perform an HTTP request, translating transport failures into a usage-error exit.
 
@@ -180,10 +184,9 @@ class HassetteCLIClient:
         except httpx.ConnectError as exc:
             self.errors.handle_network_error(f"Connection refused: {self.display_url} ({exc})")
         except httpx.TimeoutException:
-            message = f"Request timed out after {self.timeout}s connecting to {self.display_url}"
-            if method == "POST":
-                message += ". The action may still run: check with `hassette app` before sending it again"
-            self.errors.handle_network_error(message)
+            self.errors.handle_network_error(
+                f"Request timed out after {self.timeout}s connecting to {self.display_url}{timeout_hint}"
+            )
         except httpx.RequestError as exc:
             self.errors.handle_network_error(f"Network error: {exc}")
         return response
@@ -250,7 +253,7 @@ class HassetteCLIClient:
             # the parse exception propagate as a raw traceback.
             self.errors.handle_malformed_response(response, exc)
 
-    def post(self, path: str, model: type[M]) -> M:
+    def post(self, path: str, model: type[M], *, timeout_hint: str = "") -> M:
         """Perform a POST request to a mutation endpoint, deserialize, and handle errors.
 
         Mutation routes (app start/stop/reload, job trigger) take no request body or query
@@ -259,13 +262,14 @@ class HassetteCLIClient:
         Args:
             path: API path of the mutation endpoint, relative to the resolved server URL.
             model: The wire model the endpoint returns on success.
+            timeout_hint: Added to the error when the request times out.
 
         Raises:
             SystemExit: On HTTP 4xx/5xx (code 1), network errors (code 2), or a
                 successful-looking response whose body is not valid JSON or doesn't match
                 ``model`` (code 1).
         """
-        return self._parse_mutation(self._send("POST", path), model)
+        return self._parse_mutation(self._send("POST", path, timeout_hint=timeout_hint), model)
 
     def put(self, path: str, model: type[M], body: BaseModel) -> M:
         """Perform a PUT request that sets a state, deserialize, and handle errors like :meth:`post`.
@@ -311,7 +315,11 @@ class HassetteCLIClient:
         Returns:
             The deserialized :class:`~hassette_wire.ActionResponse`.
         """
-        return self.post(f"{app_route_path(app_key, instance)}/{action}", ActionResponse)
+        return self.post(
+            f"{app_route_path(app_key, instance)}/{action}",
+            ActionResponse,
+            timeout_hint=ACTION_TIMEOUT_HINT,
+        )
 
     def get_with_app_routing(
         self,

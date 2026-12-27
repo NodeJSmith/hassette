@@ -247,7 +247,7 @@ export interface paths {
          * @description Turn debug capture on or off for every instance of the app, and report each instance's capture state.
          *
          *     ``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the
-         *     app. Answers while a start, stop or reload is running, since it takes no lifecycle lock.
+         *     app. Answers while a start, stop or reload is running, without waiting for it.
          */
         put: operations["set_app_debug_capture_api_apps__app_key__debug_put"];
         post?: never;

@@ -1,13 +1,6 @@
-"""Unit tests for AppLifecycleService instance-level lifecycle operations.
+"""Unit tests for AppLifecycleService's instance steps: registration removal, walk-away cleanup, and shutdown outcomes.
 
-Complements test_app_lifecycle_service.py (init/properties/bootstrap-admission/apply-changes
-gating), test_app_lifecycle_service_coverage.py (remaining branch coverage), and the
-operation-family files: test_app_lifecycle_service_start_stop.py (whole-app start/stop),
-test_app_lifecycle_service_per_instance_ops.py (per-instance start/stop/reload and locking),
-test_app_lifecycle_service_reload.py (change application and reload), and
-test_app_lifecycle_service_reconcile.py (resolve_only_apps/refresh_config/reconcile), and
-test_app_lifecycle_service_initialize.py (instance initialization). This file covers
-registration removal, walk-away cleanup, and instance/all-app shutdown outcomes.
+``test_app_lifecycle_service.py`` says what the rest of this family of files covers.
 """
 
 import asyncio

@@ -37,7 +37,7 @@ NOT_IN_CONFIG_REASON = "the instance is no longer in the app's config"
 """A target's failure reason when its instance was removed from the app's config."""
 
 NEWER_CODE_NOTE = "newer app code is on disk but not loaded; restart Hassette to load it"
-"""Added to a start's or reload's success when a loaded app file has changed on disk since it was imported."""
+"""Added to a start's or reload's outcome when a loaded app file has changed on disk since it was imported."""
 
 STOPPED_BEFORE_INIT_REASON = "stopped before it was initialized"
 """An instance process exit reached between its registration and its initialization."""
@@ -95,10 +95,10 @@ class ActionOutcomes:
             if name not in self._decided:
                 self.failed(name, reason)
 
-    def note_success(self, name: str, note: str) -> None:
-        """Add ``note`` to the reason of ``name``'s outcome, if it succeeded."""
+    def add_note(self, name: str, note: str) -> None:
+        """Add ``note`` to the reason of ``name``'s outcome, unless it was refused, when nothing was done."""
         outcome = self._slots.get(name)
-        if outcome is not None and outcome.result is OutcomeResult.SUCCEEDED:
+        if outcome is not None and outcome.result is not OutcomeResult.REFUSED:
             reason = f"{outcome.reason}; {note}" if outcome.reason else note
             self._slots[name] = replace(outcome, reason=reason)
 

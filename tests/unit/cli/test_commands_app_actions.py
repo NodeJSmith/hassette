@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 from hassette_wire import ActionResponse, AppAction, AppInstance, InstanceOutcome, ResourceStatus
 
+from hassette.cli.client import ACTION_TIMEOUT_HINT
 from hassette.cli.commands.app import (
     cmd_app_reload,
     cmd_app_start,
@@ -124,7 +125,7 @@ class TestCmdAppActionRouting:
         with patch.object(client, "post", spy):
             runner.stdout(client, cmd, "my_app", **extra)
 
-        spy.assert_called_once_with(f"/api/apps/my_app/{action}", ActionResponse)
+        spy.assert_called_once_with(f"/api/apps/my_app/{action}", ActionResponse, timeout_hint=ACTION_TIMEOUT_HINT)
 
     @pytest.mark.parametrize(("cmd", "action", "verb", "extra"), _ACTION_CASES)
     def test_with_instance_checks_and_hits_instance_route(
@@ -136,7 +137,9 @@ class TestCmdAppActionRouting:
         with patch.object(client, "post", spy):
             runner.stdout(client, cmd, "my_app", instance="inst1", **extra)
 
-        spy.assert_called_once_with(f"/api/apps/my_app/instances/inst1/{action}", ActionResponse)
+        spy.assert_called_once_with(
+            f"/api/apps/my_app/instances/inst1/{action}", ActionResponse, timeout_hint=ACTION_TIMEOUT_HINT
+        )
 
     def test_instance_is_quoted_into_the_route(self, cli_client_factory: CLIClientFactory) -> None:
         """A name that skipped the known-instance check (app list unreadable) still can't change the route."""
@@ -148,7 +151,7 @@ class TestCmdAppActionRouting:
         with patch.object(client, "post", spy):
             client.post_with_instance_routing("my_app", "stop", "a/../b")
 
-        spy.assert_called_once_with(path, ActionResponse)
+        spy.assert_called_once_with(path, ActionResponse, timeout_hint=ACTION_TIMEOUT_HINT)
 
     @pytest.mark.parametrize(("cmd", "action", "verb", "extra"), _ACTION_CASES)
     def test_success_message_app_level(

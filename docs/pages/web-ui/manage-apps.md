@@ -85,7 +85,7 @@ These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/rel
 An app or instance you stop stays stopped. Saving its code or config doesn't bring it back, and Hassette logs one line saying it skipped the change. The app starts again when:
 
 - you press **Start**, or run `hassette app start` or `hassette app reload` on it
-- its `enabled` setting changes and automatic reloads are on
+- you turn `enabled` on in its config, with `autostart = true` and automatic reloads on
 - Hassette restarts, if the app has `autostart = true`
 
 To keep an app off across restarts, set `enabled = false` or `autostart = false` in its [`[hassette.apps.<key>]` block](../core-concepts/apps/configuration.md#registering-an-app).
@@ -102,7 +102,7 @@ Saving `hassette.toml` restarts only the instances whose settings changed, on th
 
 **Automatic reloads off:** restart Hassette to load an edit. **Start** and **Reload** use the code already loaded. When a loaded file on disk is newer, the action still succeeds, and its message says that newer code is on disk.
 
-**An import that failed is different.** Hassette never loaded that file, so **Start** and `hassette app reload` read it from disk again. Fixing a syntax error or a missing import and starting the app is enough. An app that imported but then failed, for example in `on_initialize`, is already loaded. Its fix needs automatic reloads or a Hassette restart.
+**An import that failed is different.** Hassette never loaded that file, so **Start** and `hassette app reload` read it from disk again. Fixing a syntax error in that file and starting the app is enough. The files that did load keep their old code, so a fix in one of those needs automatic reloads or a Hassette restart. An app that imported but then failed, for example in `on_initialize`, is already loaded too.
 
 !!! warning "Starting one app can mix old and new code"
     A start or reload can import a file Hassette hasn't loaded yet, such as one whose import failed. That file is read as it is now, while the helpers it uses may be the versions loaded earlier. The app can then fail with an `ImportError` or run against older helpers. The message says that newer code is on disk. Restart Hassette to bring every app to the same version.
@@ -120,7 +120,7 @@ The **STATUS** badge on each row reflects the app's current lifecycle state. Whe
 
 | State | Meaning |
 |-------|---------|
-| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts, but the app's badge still reads `DISABLED`. Setting `enabled = true` in config makes the change permanent. |
+| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts, but the app's badge still reads `DISABLED` and its row keeps showing **Start**. `hassette app instances <key>` shows whether it is running, and `hassette app stop <key>` stops it. Setting `enabled = true` in config makes the change permanent. |
 | `BLOCKED` | Hassette is restricted to a different set of apps via [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run), so this app is excluded. The block lasts for the life of the process. |
 | `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed in the [Multi-instance apps](#multi-instance-apps) view above. |
 | `FAILED` | The app encountered an unhandled error. Check the **LAST ERROR** column or the App Detail error banner for the traceback. |

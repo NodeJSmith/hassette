@@ -156,7 +156,7 @@ async def test_removed_app_capture_ends_even_when_its_stop_does_not_finish(
 
     async def app_left_the_config() -> ConfigRefresh:
         handler.lifecycle.set_apps_configs({})
-        return ConfigRefresh(differs=True, left=frozenset({MULTI_KEY}))
+        return ConfigRefresh(differs=True, departed=frozenset({MULTI_KEY}))
 
     monkeypatch.setattr(handler.lifecycle, "refresh_config", app_left_the_config)
     monkeypatch.setattr(handler.lifecycle, "_stop_names", stop)

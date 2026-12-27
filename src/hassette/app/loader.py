@@ -20,7 +20,7 @@ from hassette.app.module_setup import (
     remove_cached_bytecode,
 )
 from hassette.exceptions import InvalidInheritanceError
-from hassette.utils.stack_frames import HASSETTE_PACKAGE_DIR
+from hassette.utils.stack_frames import installed_dirs
 
 if typing.TYPE_CHECKING:
     from types import ModuleType
@@ -31,9 +31,7 @@ if typing.TYPE_CHECKING:
 LOGGER = getLogger(__name__)
 APP_MODULES: "dict[Path, AppModuleRecord]" = {}
 """One record per app module file, keyed by the manifest's module path. Only ``clear_app_module`` removes one."""
-INSTALLED_DIRS = tuple(
-    dict.fromkeys(Path(p).resolve() for p in (sys.prefix, sys.base_prefix, sys.exec_prefix, HASSETTE_PACKAGE_DIR))
-)
+INSTALLED_DIRS = tuple(dict.fromkeys(Path(p).resolve() for p in installed_dirs()))
 """Locations whose modules are installed code, never app code: the interpreter prefixes and hassette itself."""
 
 FileHashes: typing.TypeAlias = "Mapping[Path, str]"
@@ -256,10 +254,11 @@ class CodeGeneration:
             if record.import_failure is not None
         )
 
-    def note_unloaded(self, disk: FileHashes, loaded: set[Path]) -> None:
+    def record_hashes(self, disk: FileHashes, loaded: set[Path]) -> None:
         """Record what the files nothing has loaded hold now, so importing one later doesn't read as a change.
 
-        A loaded file keeps the hash it was imported from.
+        A loaded file keeps the hash it was imported from. This also clears what Python cached about the unloaded files,
+        so call it before importing anything.
         """
         known = self.hashes or {}
         for path, content_hash in disk.items():
@@ -276,8 +275,10 @@ class CodeGeneration:
         its cached bytecode. Records with no module (failed imports) go too. A namespace package has no file and
         stays, so later imports still resolve under it.
 
-        The caller has stopped every app first, and hashes the files again (``note_unloaded``) before the first import.
+        The caller has stopped every app first, and hashes the files again (``record_hashes``) before the first import.
         """
+        # First, so it happens even if the eviction raises: the pass has already recorded this number on the instances
+        # it is about to start.
         self.number += 1
         for name, (module, file) in app_code_modules(self.roots, sys.modules.copy()).items():
             sys.modules.pop(name, None)
@@ -288,7 +289,9 @@ class CodeGeneration:
             if file.suffix == ".py":
                 remove_cached_bytecode(file)
         for path, record in list(APP_MODULES.items()):
-            if is_app_code(path.resolve(), self.roots):
+            # A failed one always goes, even for a file that links outside the roots: its files_seen would otherwise go
+            # stale and make every refresh swap again.
+            if record.import_failure is not None or is_app_code(path.resolve(), self.roots):
                 clear_app_module(path, record.name)
 
 
@@ -341,7 +344,7 @@ def load_app_class(
         class_name: The name of the app class to load.
         config: The Hassette configuration, which names the apps package. Passed in rather than
             read from context because callers reach the loader from tasks that may not carry the
-            Hassette contextvars, such as the startup pre-check.
+            Hassette contextvars, such as the import before startup.
         display_name: Optional display name for logging.
 
     Returns:

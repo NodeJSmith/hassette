@@ -446,7 +446,7 @@ class RuntimeQueryService(Resource):
 
         Returns a list of ``BootIssue`` objects derived from:
         - App bootstrap not yet released while at least one autostart app is configured — severity ``warn``
-        - Apps that are blocked (e.g. import error, pre-check failure) — severity ``warn``
+        - Apps the ``--app`` filter blocks — severity ``warn``
         - Apps that failed to start — severity ``err``
         """
         issues: list[BootIssue] = []

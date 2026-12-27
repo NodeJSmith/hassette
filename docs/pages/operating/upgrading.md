@@ -68,15 +68,15 @@ A release with no Breaking Changes section needs no changes to your app code.
 
 This applies when upgrading from 0.72 or earlier. App code and apps now change together, so every app runs the same version of your code.
 
-**Settings to remove.** `allow_startup_if_app_precheck_fails` is gone, and leaving it in `hassette.toml` stops startup with the [unknown-key error](#unknown-keys). Delete it, along with any `HASSETTE__ALLOW_STARTUP_IF_APP_PRECHECK_FAILS` variable. Hassette now always starts. An app that can't load shows as `FAILED` and the others run. A deployment that relied on exit code 78 to catch a broken app needs another check, such as looking for `failed` in `hassette app`.
+**Settings to remove.** `allow_startup_if_app_precheck_fails` is gone, and leaving it in `hassette.toml` stops startup with the [unknown-key error](#unknown-keys). Delete it, along with any `HASSETTE__ALLOW_STARTUP_IF_APP_PRECHECK_FAILS` variable. A broken app no longer stops Hassette from starting: it shows as `FAILED` and the others run. A deployment that relied on exit code 78 to catch a broken app needs another check. Look for `Failed to load app` in the startup log, which also covers apps with `autostart = false`. Those show as `stopped` in `hassette app` until you start them.
 
 **With automatic reloads on** (`dev_mode` or `allow_reload_in_prod`):
 
 - Saving any Python file your apps have loaded restarts every running app. Before, only the app whose own file changed restarted, and an edit to a helper needed a Hassette restart. `hassette run --app <key>` limits a development run to the apps you're working on.
 - An app you stopped by hand stays stopped when you edit it. Before, the edit started it again. Start it yourself once you're done.
-- An app with `enabled = false` that you started by hand keeps running through other edits.
+- An app with `enabled = false` that you started by hand restarts on code and config edits like any other. Before, edits didn't reach it.
 
-**With automatic reloads off:** the Reload button, `hassette app reload` and Home Assistant's reload button no longer load an edited file. They restart the app on the code already loaded, and say so when newer code is on disk. Restart Hassette to load edits. An app whose import failed is the exception: starting or reloading it reads the fixed file.
+**With automatic reloads off:** the Reload button, `hassette app reload` and Home Assistant's reload button no longer load an edited file. They restart the app on the code already loaded. The web UI and the CLI say so when newer code is on disk. Restart Hassette to load edits. A file whose import failed is the exception: starting or reloading the app reads that file again.
 
 **Clients of the web API:** an action on a busy app now waits its turn instead of answering `409` `action_in_progress`. That code is gone, and so is `ActionInProgressError` in `hassette-client`. Remove any handling for it, and allow a longer timeout for actions that may wait.
 
@@ -257,7 +257,7 @@ Docker users don't need to set `data_dir`. The image sets `HASSETTE__DATA_DIR=/d
 
 This applies when upgrading from 0.70 or earlier. Each item below starts with who it affects: `hassette run` deployments, embedders (programs that run Hassette from their own Python code instead of `hassette run`), or test-harness users (anyone testing with `hassette.testing`).
 
-**Import-time reads in apps.** Affects `hassette run` deployments and embedders. Hassette now imports your app modules during the startup precheck, before any root is current. A module that calls `HassetteConfig.get_config()`, `Hassette.get_instance()` or `date_utils.now()` at import time raises `HassetteNotInitializedError`, and the app fails to load. Import-time timezone conversions, such as parsing a state model at module level, use the system timezone instead of your configured one. Move these reads into `on_initialize`.
+**Import-time reads in apps.** Affects `hassette run` deployments and embedders. Hassette now imports your app modules while it starts, before any root is current. A module that calls `HassetteConfig.get_config()`, `Hassette.get_instance()` or `date_utils.now()` at import time raises `HassetteNotInitializedError`, and the app fails to load. Import-time timezone conversions, such as parsing a state model at module level, use the system timezone instead of your configured one. Move these reads into `on_initialize`.
 
 **Embedding.** Affects embedders. `Hassette(config)` now builds the whole service tree, and `wire_services()` is gone. Build and run the root through `create_core()`, which is now a context manager that makes the root current for the block:
 
@@ -492,7 +492,7 @@ If the container isn't running, `docker compose run --rm --entrypoint hassette h
 | `[hassette.file_watcher] debounce_milliseconds` | Removed; the value is fixed at 3000ms, including in `dev_mode` |
 | `[hassette.file_watcher] step_milliseconds` | Removed; the value is fixed at 500ms, including in `dev_mode` |
 | `[hassette.blocking_io] watchdog_interval_seconds` | Removed; the interval is fixed at 250ms |
-| `run_app_precheck` | Removed; Hassette always imports the apps before it connects, and an app that can't load shows as `FAILED` |
+| `run_app_precheck` | Removed; Hassette always imports the apps before it connects, and a broken app no longer stops startup |
 | `disable_state_proxy_polling` | Removed; the state cache poll always runs. Tune it with `state_proxy_poll_interval_seconds` |
 | `config_file` / `env_file` settings | the `--config-file` / `--env-file` CLI flags |
 | `config_dir` in `hassette.toml` or `.env` | `--config-dir`, or `HASSETTE__CONFIG_DIR` in the process environment |

@@ -88,15 +88,15 @@ class HandIntents:
             else:
                 del self._records[app_key]
 
-    def take_held_back(self, app_key: str, inputs: dict[str, InstanceInputs]) -> list[str]:
-        """Names a hand stop holds back whose inputs changed since that was last reported, then marked as reported.
+    def take_unreported_changes(self, app_key: str, inputs: dict[str, InstanceInputs]) -> list[str]:
+        """Return the hand-stopped instances whose inputs changed since last reported, and mark them reported.
 
         Args:
             app_key: The app to check.
             inputs: The app's current inputs by instance name.
         """
         records = self._records.get(app_key, {})
-        held_back: list[str] = []
+        unreported: list[str] = []
         for scope, record in list(records.items()):
             if record.intent is not Intent.STOPPED:
                 continue
@@ -104,9 +104,9 @@ class HandIntents:
             covered = [name for name in inputs if (name not in records if scope is None else name == scope)]
             changed = [name for name in covered if record.inputs.get(name) != inputs[name]]
             if changed:
-                held_back += changed
+                unreported += changed
                 records[scope] = replace(record, inputs=inputs)
-        return held_back
+        return unreported
 
     def clear(self) -> None:
         """Forget every record."""

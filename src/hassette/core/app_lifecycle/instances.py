@@ -122,7 +122,7 @@ class AppInstanceLifecycleMixin:
             return
         try:
             with running_hooks(inst.instance_name), anyio.fail_after(self.startup_timeout) as startup_scope:
-                await inst.initialize()
+                await run_startup(inst)
         except Exception as exc:
             # This site absorbs the failure, so it hands it to the channel. A failure initialize() raised is a
             # ResourceFailedError the attempt already reported, which the channel logs as one WARNING. The scope
@@ -608,6 +608,21 @@ class AppInstanceLifecycleMixin:
         # A raw reset that sends no events; ``AppRegistry.clear_all`` says why.
         self.registry.clear_all()
         return merge_outcomes(*results)
+
+
+async def run_startup(inst: "App[AppConfig]") -> None:
+    """Initialize ``inst``, turning a cancellation nobody asked for into an ordinary failure.
+
+    App code can raise ``CancelledError`` by awaiting something that was cancelled. Passed on, it would end the one task
+    that runs every pass. A startup timeout or process exit cancels this task itself, and that goes through.
+    """
+    try:
+        await inst.initialize()
+    except asyncio.CancelledError as exc:
+        task = asyncio.current_task()
+        if task is None or task.cancelling():
+            raise
+        raise RuntimeError("startup was cancelled by something the app awaited") from exc  # noqa: ASYNC104
 
 
 def describe_left_running(outcome: ShutdownOutcome) -> str:

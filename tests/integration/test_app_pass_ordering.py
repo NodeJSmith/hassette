@@ -156,6 +156,28 @@ class TestOnePassAtATime(AppPassTestBase):
 
         assert self.status(manifest) is ResourceStatus.RUNNING
 
+    async def test_an_app_cancelled_by_its_own_code_fails_alone(self) -> None:
+        """A cancellation the pass didn't ask for is that app's failure, and must not end the task that runs passes."""
+        source = """
+import asyncio
+from hassette import App
+
+
+class {class_name}(App):
+    async def on_initialize(self) -> None:
+        cancelled = asyncio.get_running_loop().create_future()
+        cancelled.cancel()
+        await cancelled
+"""
+        (cancelled,) = await self.deploy("pselfcancel", source=source)
+        assert self.status(cancelled) is ResourceStatus.FAILED
+
+        (outcome,) = await self.handler.reload_app(cancelled.app_key)
+
+        assert outcome.result is OutcomeResult.FAILED
+        assert outcome.reason is not None
+        assert "cancelled" in outcome.reason
+
     async def test_shutdown_fails_the_running_and_the_waiting_action(self) -> None:
         (manifest, other), deploying = await self.deploy_gated("pexit", "pexitb")
         waiting = asyncio.create_task(self.handler.stop_app(other.app_key))

@@ -40,7 +40,7 @@ See [Restricting Which Apps Run](../core-concepts/apps/index.md#restricting-whic
 
 | Code | Meaning | Examples and what to do |
 |---|---|---|
-| 78 | The configuration must be edited before a restart can succeed. | Invalid values, unknown keys, invalid app keys, or `config_dir` set in a file (Hassette needs `config_dir` to find the files, so a value inside them is read too late). Fix the config, then restart. An app that can't load doesn't stop Hassette: it shows as `failed`. |
+| 78 | The configuration must be edited before a restart can succeed. | Invalid values, unknown keys, invalid app keys, or `config_dir` set in a file (Hassette needs `config_dir` to find the files, so a value inside them is read too late). Fix the config, then restart. An app that can't load doesn't stop Hassette: it shows as `failed` once Hassette tries to start it. |
 | 1 | A runtime failure. | A fatal error such as a bad token or unreachable Home Assistant (see [Troubleshooting](../troubleshooting.md)), the web API port already taken (`Web API could not bind to 0.0.0.0:8126`), or an unexpected exception. |
 | 70 | Hassette stopped, but exited without waiting for work that was still running. | A task that ignored its cancellation for 5 seconds after shutdown, a thread that never returned, or an exit handler that hung. The log names each one in an ERROR. See [How shutdown is bounded](../operating/index.md#how-shutdown-is-bounded). |
 
@@ -139,7 +139,7 @@ hassette app start my-app --instance office
 
 ### `hassette app stop <key>`
 
-Stops a running app, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. The app [stays stopped](../web-ui/manage-apps.md#how-long-a-stop-lasts) through later code and config edits, until it is started or Hassette restarts.
+Stops a running app, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. The app [stays stopped](../web-ui/manage-apps.md#how-long-a-stop-lasts) through later code and config edits, until it is started, its `enabled` setting changes, or Hassette restarts.
 
 ```bash
 hassette app stop my-app

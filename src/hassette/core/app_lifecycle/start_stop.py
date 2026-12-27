@@ -19,7 +19,7 @@ from hassette.exceptions import AppActionFromHookError, AppBootstrapNotReleasedE
 from hassette.utils.exception_utils import get_short_traceback
 
 if typing.TYPE_CHECKING:
-    from hassette import AppConfig, Hassette
+    from hassette import AppConfig
     from hassette.app import App
     from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
     from hassette.core.app_lifecycle.desired_state import InstanceInputs
@@ -38,7 +38,6 @@ class AppStartStopMixin:
 
     # Provided by the AppLifecycleService host (its own body, Resource, or a sibling mixin);
     # declared here for type narrowing within the mixin.
-    hassette: "Hassette"
     logger: Logger
     registry: "AppRegistry"
     factory: "AppFactory"
@@ -233,8 +232,9 @@ class AppStartStopMixin:
             results = self.factory.create_instances(app_key, app_manifest, to_create, outcomes=outcomes)
             created = await self._record_created(app_key, results, inputs=inputs, outcomes=outcomes)
             live = self.registry.get_live_apps(app_key)
-            if inputs.keys() | live.keys() <= set(names):
-                # This pass starts the whole app, so its stored rows can be reconciled at once.
+            starts_whole_app = (inputs.keys() | live.keys()) <= set(names)
+            if starts_whole_app:
+                # Its stored rows can be reconciled at once.
                 if created:
                     await self.initialize_instances(app_key, live, app_manifest, only_names=created, outcomes=outcomes)
                 return

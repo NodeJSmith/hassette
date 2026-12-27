@@ -125,7 +125,7 @@ Hassette runs only the apps named by a `[hassette.apps.<key>]` section. At start
 
 `apps.warn_unconfigured = false` turns the scan and its warnings off, for a directory that holds app classes on purpose that shouldn't run.
 
-Before connecting to Home Assistant, Hassette imports every enabled app module and logs each failure. An app that can't load shows as `FAILED`, and the other apps start as usual.
+Before connecting to Home Assistant, Hassette imports every enabled app module and logs each failure. An app that Hassette tries to start and can't load shows as `FAILED`, and the other apps start as usual.
 
 ### Event Filtering
 

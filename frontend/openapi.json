@@ -812,7 +812,7 @@
           "apps"
         ],
         "summary": "Set App Debug Capture",
-        "description": "Turn debug capture on or off for every instance of the app, and report each instance's capture state.\n\n``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the\napp. Answers while a start, stop or reload is running, since it takes no lifecycle lock.",
+        "description": "Turn debug capture on or off for every instance of the app, and report each instance's capture state.\n\n``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the\napp. Answers while a start, stop or reload is running, without waiting for it.",
         "operationId": "set_app_debug_capture_api_apps__app_key__debug_put",
         "parameters": [
           {

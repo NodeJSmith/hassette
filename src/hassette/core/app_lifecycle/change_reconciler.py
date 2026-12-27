@@ -56,6 +56,16 @@ class ActionRequest:
         """Whether the request targets the instance ``name``."""
         return self.instance_name is None or self.instance_name == name
 
+    def reject(self, exc: Exception) -> None:
+        """Give the caller ``exc`` instead of outcomes."""
+        fail_future(self.result, exc)
+
+
+def fail_future(future: "asyncio.Future[typing.Any]", exc: Exception) -> None:
+    """Set ``exc`` on ``future`` and mark it retrieved, so asyncio doesn't warn when the caller is gone."""
+    future.set_exception(exc)
+    future.exception()
+
 
 @dataclass
 class PassWork:
@@ -69,11 +79,10 @@ class PassWork:
     """Set when the pass repeats bootstrap on the manifests the registry already holds."""
 
     def fail(self, exc: Exception) -> None:
-        """Give every caller still waiting ``exc``. A refresh has no caller to tell, so it just ends."""
+        """Give every caller still waiting ``exc``. A refresh's caller could do nothing with it, so that just ends."""
         for future in [request.result for request in self.requests.values()] + [self.rebootstrap]:
             if future is not None and not future.done():
-                future.set_exception(exc)
-                future.exception()  # marks it retrieved: the caller may be gone, and the failure is logged already
+                fail_future(future, exc)
         if self.refresh is not None and not self.refresh.done():
             self.refresh.set_result(None)
 
@@ -155,7 +164,7 @@ class ConfigRefresh:
 
     differs: bool
     """Whether any manifest differs from before, so a dashboard showing them is out of date."""
-    left: frozenset[str]
+    departed: frozenset[str]
     """Apps the edit removed, disabled, or put outside the ``--app`` filter."""
 
 
@@ -301,7 +310,7 @@ class AppChangeReconcilerMixin:
             swap = refresh is not None and APP_CODE.needs_swap(disk, loaded)
             if not swap:
                 newer_on_disk = APP_CODE.loaded_files_changed(disk, loaded)
-                APP_CODE.note_unloaded(disk, loaded)
+                APP_CODE.record_hashes(disk, loaded)
 
         for request in work.requests.values():
             self._record_intent(request, swap=swap)
@@ -311,19 +320,22 @@ class AppChangeReconcilerMixin:
             for app_key in app_keys
         }
 
-        await self._stop_planned(plans.values(), left=refresh.left if refresh is not None else frozenset())
+        await self._stop_planned(plans.values(), departed=refresh.departed if refresh is not None else frozenset())
         if swap:
             await self._swap_code()
         elif not looked_at_disk and any(plan.create for plan in plans.values()):
-            # Nothing may import a file that hasn't been hashed.
-            APP_CODE.note_unloaded(*await asyncio.to_thread(APP_CODE.read_disk))
+            # This pass had no reason to look at the disk (only stops, or an invalid config), but found an instance
+            # that should be running and isn't. Nothing may import a file that hasn't been hashed.
+            APP_CODE.record_hashes(*await asyncio.to_thread(APP_CODE.read_disk))
         await self._start_planned(plans.values())
 
-        if bootstrap or work.rebootstrap is not None:
+        starts_afresh = bootstrap or work.rebootstrap is not None
+        if starts_afresh:
             self._log_bootstrap()
         self._log_pass(plans.values(), work, refresh, swap=swap, bootstrap=bootstrap)
         changed = any(plan.changes_anything for plan in plans.values())
-        if bootstrap or work.rebootstrap is not None or (refresh is not None and (refresh.differs or changed)):
+        dashboard_out_of_date = refresh is not None and (refresh.differs or changed)
+        if starts_afresh or dashboard_out_of_date:
             await self.hassette.send_event(
                 HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED)
             )
@@ -359,7 +371,7 @@ class AppChangeReconcilerMixin:
         still_eligible = {app_key for app_key in registry.enabled_manifests if not registry.is_blocked(app_key)}
         removed = before.keys() - registry.manifests.keys()
         return ConfigRefresh(
-            differs=before != registry.manifests, left=frozenset((eligible - still_eligible) | removed)
+            differs=before != registry.manifests, departed=frozenset((eligible - still_eligible) | removed)
         )
 
     async def _apply_manifests(self) -> None:
@@ -373,6 +385,7 @@ class AppChangeReconcilerMixin:
         manifest = self.registry.get_manifest(app_key)
         if manifest is None:
             return {}
+        # Plans are made before the swap, so this is the number swap() will set.
         code_version = APP_CODE.version_for(app_key) + (1 if swap else 0)
         return {
             name: InstanceInputs(
@@ -415,7 +428,8 @@ class AppChangeReconcilerMixin:
     def _plan_app(self, app_key: str, request: ActionRequest | None, *, swap: bool, may_start: bool) -> AppPlan:
         """Compare one app's tracked instances with what should run, and plan the difference.
 
-        A failed instance is retried only when its inputs changed or a request asks for it.
+        A failed instance is retried only when its inputs changed or a request asks for it. A change that a hand stop or
+        a needs-restart flag holds back is reported here, and recorded so the next pass doesn't report it again.
         """
         names = self.registry.display_names(app_key)
         if request is not None and request.instance_name is not None and request.instance_name not in names:
@@ -424,7 +438,7 @@ class AppChangeReconcilerMixin:
         plan = AppPlan(app_key, ActionOutcomes(names), inputs, request)
         for name in names:
             self._plan_instance(plan, name, may_start=may_start)
-        if held_back := self.registry.intents.take_held_back(app_key, inputs):
+        if held_back := self.registry.intents.take_unreported_changes(app_key, inputs):
             self.logger.info(
                 "App '%s' changed, but %s was stopped by hand and stays stopped until you start it",
                 app_key,
@@ -453,8 +467,13 @@ class AppChangeReconcilerMixin:
             if entry is None:
                 if action is Action.STOP:
                     plan.outcomes.succeeded(name, ALREADY_STOPPED_REASON)
-            elif entry.holds_app or action is Action.STOP or not self._is_held_stopped(plan.app_key, name):
-                plan.stop.append(name)
+            else:
+                # A failure left behind by a hand stop stays visible until someone acts on it.
+                keep_failure = (
+                    not entry.holds_app and action is not Action.STOP and self._stopped_by_hand(plan.app_key, name)
+                )
+                if not keep_failure:
+                    plan.stop.append(name)
             return
 
         if not may_start:
@@ -471,15 +490,15 @@ class AppChangeReconcilerMixin:
         elif action is Action.START:
             plan.outcomes.succeeded(name, ALREADY_RUNNING_REASON)
 
-    def _is_held_stopped(self, app_key: str, name: str) -> bool:
-        """Whether a hand stop is why the instance isn't wanted, so a failure that stop left stays visible."""
+    def _stopped_by_hand(self, app_key: str, name: str) -> bool:
+        """Whether a hand stop is why the instance shouldn't run, and not the ``--app`` filter or the config."""
         return (
             self.registry.intents.get(app_key, name) is Intent.STOPPED
             and not self.registry.is_blocked(app_key)
             and name in self.registry.configured_names(app_key)
         )
 
-    async def _stop_planned(self, plans: Iterable[AppPlan], *, left: frozenset[str]) -> None:
+    async def _stop_planned(self, plans: Iterable[AppPlan], *, departed: frozenset[str]) -> None:
         """Run every stop in the pass concurrently, then clean up after what left the config."""
         plans = list(plans)
         try:
@@ -488,18 +507,18 @@ class AppChangeReconcilerMixin:
                 name="app:stop",
             )
         finally:
-            for app_key in left:
-                # Its debug routes now answer 404, so nothing could end a capture left behind (spec 148 D8),
-                # including on an instance the stop failed to remove or a stop cancelled partway.
+            for app_key in departed:
+                # The app is no longer meant to run, so end its debug capture (spec 148 D8), including on an instance
+                # the stop failed to remove or a stop cancelled partway.
                 for survivor in self.registry.get_live_apps(app_key).values():
                     survivor.set_debug_capture(False)
                 self.registry.clear_debug_capture(app_key)
         for plan in plans:
             if plan.changes_anything or plan.request is not None:
                 self.registry.prune_stale_debug_capture(plan.app_key, plan.inputs)
-        if left or any(name not in plan.inputs for plan in plans for name in plan.stop):
-            # Its listeners' rows stay active until something retires them. This runs on the database's write queue,
-            # which the pass doesn't wait on.
+        if departed or any(name not in plan.inputs for plan in plans for name in plan.stop):
+            # A removed instance's listener rows stay active until something retires them. This runs on the
+            # database's write queue, which the pass doesn't wait on.
             if not self.hassette.database_service.enqueue_retire_unconfigured_instances():
                 self.logger.warning(
                     "Dropped the queued retire of removed instances' rows; the next retention cycle does it"
@@ -513,7 +532,7 @@ class AppChangeReconcilerMixin:
         """
         try:
             APP_CODE.swap()
-            APP_CODE.note_unloaded(*await asyncio.to_thread(APP_CODE.read_disk))
+            APP_CODE.record_hashes(*await asyncio.to_thread(APP_CODE.read_disk))
         except Exception:
             self.logger.exception("Could not swap the app code; apps start on whatever is loaded")
 
@@ -545,23 +564,23 @@ class AppChangeReconcilerMixin:
             return
 
         if self.registry.get_manifest(app_key) is None:
-            error = AppRemovedError(f"App {app_key!r} is not configured", outcomes=outcomes.snapshot(names))
-        elif self.registry.is_blocked(app_key):
-            error = AppBlockedError(
-                f"App {app_key!r} is blocked by the --app filter", outcomes=outcomes.snapshot(names)
-            )
-        else:
-            if request.instance_name is not None and request.instance_name not in plan.inputs:
-                outcomes.failed(request.instance_name, NOT_IN_CONFIG_REASON)
-            if request.action is Action.START and request.instance_name is None:
-                names = [name for name in names if name in plan.inputs]
-            if newer_on_disk:
-                for name in names:
-                    outcomes.note_success(name, NEWER_CODE_NOTE)
-            request.result.set_result(outcomes.finish(names))
+            request.reject(AppRemovedError(f"App {app_key!r} is not configured", outcomes=outcomes.snapshot(names)))
             return
-        request.result.set_exception(error)
-        request.result.exception()  # marks it retrieved, in case the caller is gone
+        if self.registry.is_blocked(app_key):
+            request.reject(
+                AppBlockedError(f"App {app_key!r} is blocked by the --app filter", outcomes=outcomes.snapshot(names))
+            )
+            return
+
+        if request.instance_name is not None and request.instance_name not in plan.inputs:
+            outcomes.failed(request.instance_name, NOT_IN_CONFIG_REASON)
+        if request.action is Action.START and request.instance_name is None:
+            # A name outside the config can't be started, and its entry is none of a start's business.
+            names = [name for name in names if name in plan.inputs]
+        if newer_on_disk:
+            for name in names:
+                outcomes.add_note(name, NEWER_CODE_NOTE)
+        request.result.set_result(outcomes.finish(names))
 
     def _log_bootstrap(self) -> None:
         if not self.registry.manifests:
@@ -589,7 +608,12 @@ class AppChangeReconcilerMixin:
             )
             if not plan.changes_anything:
                 continue
-            (restarted if plan.stop and plan.create else started if plan.create else stopped).append(plan.app_key)
+            if plan.stop and plan.create:
+                restarted.append(plan.app_key)
+            elif plan.create:
+                started.append(plan.app_key)
+            else:
+                stopped.append(plan.app_key)
             if any(item.result is OutcomeResult.FAILED for item in outcomes):
                 failed.append(plan.app_key)
         if not (started or restarted or stopped):

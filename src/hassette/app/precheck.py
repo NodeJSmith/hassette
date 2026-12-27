@@ -87,7 +87,7 @@ def import_enabled_apps(config: "HassetteConfig") -> None:
     """
     APP_CODE.track(app_roots(config))
     # Read before the first import: an import runs helper files too, so they can't be hashed one by one.
-    APP_CODE.note_unloaded(*APP_CODE.read_disk())
+    APP_CODE.record_hashes(*APP_CODE.read_disk())
 
     for app_manifest in config.apps.manifests.values():
         if not app_manifest.enabled:

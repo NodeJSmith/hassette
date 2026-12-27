@@ -12,7 +12,7 @@ from pydantic.fields import FieldInfo
 from hassette.app.app_config import AppConfig
 from hassette.app.loader import cached_load_error, load_app_class_from_manifest
 from hassette.core.app_lifecycle.common import CLASS_LOAD_FAILED_PREFIX, failure_reason
-from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, normalize_app_config
+from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configs_by_name
 from hassette.utils.exception_utils import get_short_traceback
 
 SUGGESTION_CUTOFF = 0.5
@@ -93,8 +93,7 @@ class AppFactory:
             The new instance, or the exception that stopped it.
         """
         # Each instance config's name is set by AppManifest.model_post_init (resolve_instance_name).
-        configs = normalize_app_config(manifest.app_config)
-        config_dict = {config[INSTANCE_NAME_KEY]: config for config in configs}[instance_name]
+        config_dict = configs_by_name(manifest.app_config)[instance_name]
 
         try:
             validated = app_class.app_config_cls.model_validate(config_dict)
