@@ -91,8 +91,9 @@ async def _execute_target_delete(
 def _target_failure_reasons(failed_labels: set[str], incomplete_labels: set[str]) -> list[str]:
     """Format a retention-cleanup cycle's failed/incomplete targets for a log message.
 
-    Shared by the parent-guard skip warning and the cycle summary log in
-    ``_do_run_retention_cleanup()`` — both need the same "failed: X; incomplete: Y" phrasing.
+    Shared by the parent-guard skip warning in ``_record_parent_guard_skip()`` and the cycle
+    summary log in ``_do_run_retention_cleanup()`` — both need the same "failed: X; incomplete: Y"
+    phrasing.
     """
     reasons: list[str] = []
     if failed_labels:
@@ -234,7 +235,7 @@ class DatabaseRetentionMixin:
             # Every batch ran full-sized, but that doesn't prove rows past the cutoff remain —
             # the final full batch may have removed the last one. Check before declaring the
             # target incomplete; an unnecessary "incomplete" here skips otherwise-safe
-            # parent-guard cleanup and emits a false backlog warning for the next hour.
+            # parent-guard cleanup and emits a false backlog warning until the next cleanup cycle.
             where, params = build_age_where(target, cutoff)
             try:
                 stale_cursor = await self.db.execute(f"SELECT 1 FROM {target.table} WHERE {where} LIMIT 1", params)

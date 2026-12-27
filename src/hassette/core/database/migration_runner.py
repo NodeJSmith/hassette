@@ -1,8 +1,8 @@
 """PRAGMA user_version migration runner.
 
-Replaces Alembic. Applies numbered .sql files from the migrations_sql/ directory
-using SQLite's native PRAGMA user_version for version tracking. Each migration
-runs inside BEGIN IMMEDIATE / COMMIT — crash-safe atomic application.
+Applies numbered .sql files from the migrations_sql/ directory using SQLite's native
+PRAGMA user_version for version tracking. Each migration runs inside BEGIN IMMEDIATE /
+COMMIT — crash-safe atomic application.
 """
 
 import contextlib

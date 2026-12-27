@@ -234,7 +234,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         self._db = await connect_daemon(self._db_path, isolation_level=None)
         self._db.row_factory = aiosqlite.Row
 
-        # Open a dedicated read connection on a separate WAL snapshot (F1).
+        # Open a dedicated read connection on a separate WAL snapshot.
         # This ensures read queries never block the write worker.
         self._read_db = await connect_daemon(self._db_path, isolation_level=None)
         self._read_db.row_factory = aiosqlite.Row
@@ -422,7 +422,8 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             return
 
         self.logger.warning(
-            "Database has no schema version (expected %d) — recreating database (no production data to preserve).",
+            "Database has no schema version (expected %d) — deleting and recreating it; "
+            "any telemetry history in it is lost",
             expected_head,
         )
         try:
