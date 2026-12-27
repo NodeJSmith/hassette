@@ -192,7 +192,23 @@ See also: [App Store](core-concepts/store/patterns.md#troubleshooting).
 
 The log line names the file: `<path>` is `{data_dir}/{app_key}/{instance_name}/store/store.db`, or `{data_dir}/{store_key}/store/store.db` when the app sets `store_key`. It keeps two companion files beside it, `store.db-wal` and `store.db-shm`. Restore all three from the same backup, or delete all three together. A backup with no `-wal` or `-shm` file means deleting the current ones before restoring, or SQLite can replay a stale `-wal` onto the restored file.
 
-In Docker, `data_dir` is the `/data` volume. In the Home Assistant add-on, it is the `data` folder in the add-on's config folder, which Samba and the editors reach under `app_configs/` (see [Data Folder](getting-started/addon/configuration.md#data-folder)). Stop the add-on from its page first. The add-on also keeps a `store.snapshot.db` beside each store file for its backups, and restores it at start whenever `store.db` is missing. The snapshot holds the store as of the last backup. Deleting only the other three rolls the store back to it at the next start. If that backup ran after the file went bad, or while a newer Hassette ran, the restored copy is refused too. To start the store empty, delete `store.snapshot.db` too. Restoring a Home Assistant backup of the add-on also restores its store files.
+**In Docker**, `data_dir` is the `/data` volume. The commands below use the store of app `my_app`, instance `kitchen`. Replace `/data/my_app/kitchen/store` with the folder from the log line. To delete the store's files:
+
+```bash
+--8<-- "pages/snippets/troubleshooting/store_delete_docker.sh"
+```
+
+Each deleted file prints a `removed` line. If none prints, the path is wrong and nothing was deleted.
+
+To restore them instead, put the backup's `store.db`, and its `-wal` and `-shm` files if it has them, in an empty `backup` folder beside `docker-compose.yml`. The container's user (UID 1000) must be able to read them. Then run:
+
+```bash
+--8<-- "pages/snippets/troubleshooting/store_restore_docker.sh"
+```
+
+Each restored file prints a line with its old and new path.
+
+**In the Home Assistant add-on**, `data_dir` is the `data` folder in the add-on's config folder, which Samba and the editors reach under `app_configs/` (see [Data Folder](getting-started/addon/configuration.md#data-folder)). Stop the add-on from its page first. The add-on also keeps a `store.snapshot.db` beside each store file for its backups, and restores it at start whenever `store.db` is missing. The snapshot holds the store as of the last backup. Deleting only the other three rolls the store back to it at the next start. If that backup ran after the file went bad, or while a newer Hassette ran, the restored copy is refused too. To start the store empty, delete `store.snapshot.db` too. Restoring a Home Assistant backup of the add-on also restores its store files.
 
 **A store call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
 
@@ -207,7 +223,23 @@ In Docker, `data_dir` is the `/data` volume. In the Home Assistant add-on, it is
 To fix it by hand, stop Hassette first. Deleting the file while Hassette runs changes nothing you can see: Hassette keeps writing to the open file. Then do one of these:
 
 - Restore `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` from the same backup. If the backup has no `-wal` or `-shm` file, delete the current one first, or SQLite can replay a stale `-wal` onto the restored file.
+
+    In Docker, put the backup's files in an empty `backup` folder beside `docker-compose.yml`, readable by the container's user (UID 1000). These commands clear the old `-wal` and `-shm` files, then copy the backup into the `/data` volume:
+
+    ```bash
+    --8<-- "pages/snippets/troubleshooting/entity_state_restore_docker.sh"
+    ```
+
 - Reset every declared value: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm` together. Apps set their values again when they start. In the Home Assistant add-on, delete `hassette-state.snapshot.db` too, or the add-on restores it at the next start.
+
+    In Docker, run:
+
+    ```bash
+    --8<-- "pages/snippets/troubleshooting/entity_state_delete_docker.sh"
+    ```
+
+    Each deleted file prints a `removed` line.
+
 - Roll back to the last backup, in the Home Assistant add-on only: delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm`, and keep `hassette-state.snapshot.db`. The next start restores the snapshot, which holds the values as of the last backup. If that backup ran after the file went bad, or while a newer Hassette ran, the restored copy is refused too.
 - Reset one instance's values, using the `app_key` and `instance_name` from the error. Python's built-in `sqlite3` module makes the change, so you don't need the `sqlite3` tool (use `python3` where `python` isn't found). Replace `/path/to/data_dir` with your `data_dir`, which `hassette.toml` sets and which has a platform-specific default (see [Data Directory and Upgrades](core-concepts/configuration/index.md#data-directory-and-upgrades)). `mode=rw` makes a wrong path fail instead of creating an empty file, and `as_uri()` encodes characters like `#` and `?` in the path so SQLite doesn't misread them:
 
@@ -224,6 +256,20 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
     docker compose run --rm --entrypoint python hassette -c "import pathlib, sqlite3; p = pathlib.Path('/data/hassette-state.db'); c = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True); print(c.execute(\"DELETE FROM entities WHERE app_key = 'my_app' AND instance_name = 'kitchen'\").rowcount); c.commit()"
     docker compose start hassette
     ```
+
+    In the Home Assistant add-on, edit a copy of the file on a computer that has Python 3:
+
+    1. Stop the add-on from its page.
+    2. Over Samba, copy `hassette-state.db` from the add-on's `data` folder into an empty folder on your computer. Copy `hassette-state.db-wal` and `hassette-state.db-shm` too, if they exist.
+    3. Open a terminal in that folder and run this, with your own `app_key` and `instance_name`. It prints the number of rows it deleted, as above:
+
+        ```bash
+        --8<-- "pages/snippets/troubleshooting/entity_state_reset_instance_copy.sh"
+        ```
+
+    4. In the add-on's `data` folder, delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm`. Keep `hassette-state.snapshot.db`.
+    5. Copy `hassette-state.db` back from your computer. The command normally merges the `-wal` and `-shm` files into it and removes them. If they are still there, copy them back too.
+    6. Start the add-on.
 
 A refused instance that is no longer in your configuration logs its ERROR at every start until you remove its stored entities this way.
 
