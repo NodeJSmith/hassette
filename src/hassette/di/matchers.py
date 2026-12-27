@@ -13,7 +13,6 @@ from warnings import warn
 from hassette.utils.stack_frames import HASSETTE_PACKAGE_DIR
 from hassette.utils.type_utils import (
     get_type_and_details,
-    is_annotated_type,
     is_subclass_of,
     is_union,
     normalize_annotation,
@@ -89,14 +88,7 @@ class AnnotatedMatcher:
             converter, or `None` when the parameter is unannotated, not `Annotated`, or carries
             metadata that is neither `AnnotationDetails` nor callable (the last case also warns).
         """
-        annotation = param.annotation
-        if annotation is inspect.Parameter.empty:
-            return None
-
-        if not is_annotated_type(annotation):
-            return None
-
-        type_details = get_type_and_details(annotation)
+        type_details = get_type_and_details(param.annotation)
         if type_details is None:
             return None
 
