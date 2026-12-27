@@ -16,7 +16,7 @@ from typing import Any, Literal, NoReturn, TypeVar, overload
 from urllib.parse import quote
 
 import httpx2 as httpx
-from hassette_wire import LENIENT_CONTEXT, ActionResponse, AppAction, AppInstance, AppListResponse
+from hassette_wire import LENIENT_CONTEXT, ActionResponse, AppAction, AppInstance, AppListResponse, ReloadAllResponse
 from pydantic import BaseModel, ValidationError
 
 import hassette.cli.output as cli_output
@@ -163,24 +163,26 @@ class HassetteCLIClient:
         params: dict[str, Any] | None = None,
         body: BaseModel | None = None,
         timeout_hint: str = "",
+        timeout: httpx.Timeout | None = None,
     ) -> httpx.Response:
         """Perform an HTTP request, translating transport failures into a usage-error exit.
 
-        Shared by :meth:`get`, :meth:`post` and :meth:`put` — the only difference between the verbs
+        Shared by :meth:`get`, :meth:`post`, :meth:`put` and :meth:`post_reload_all` — the only difference between them
         is what happens to the response afterward (status/503 handling, deserialization
         target), not how connection failures become a ``SystemExit``. :meth:`try_fetch_app_list`
         is the one intentional exception: it needs failures to return ``None`` rather than exit,
         so it calls ``self._client`` directly instead of going through this method.
         """
+        request_timeout = timeout or self.timeout
         try:
             if method == "GET":
-                response = self._client.get(path, params=params, timeout=self.timeout)
+                response = self._client.get(path, params=params, timeout=request_timeout)
             elif method == "PUT":
                 content = body.model_dump_json() if body is not None else None
                 headers = {"Content-Type": "application/json"}
-                response = self._client.put(path, content=content, headers=headers, timeout=self.timeout)
+                response = self._client.put(path, content=content, headers=headers, timeout=request_timeout)
             else:
-                response = self._client.post(path, timeout=self.timeout)
+                response = self._client.post(path, timeout=request_timeout)
         except httpx.ConnectError as exc:
             self.errors.handle_network_error(f"Connection refused: {self.display_url} ({exc})")
         except httpx.TimeoutException:
@@ -320,6 +322,15 @@ class HassetteCLIClient:
             ActionResponse,
             timeout_hint=ACTION_TIMEOUT_HINT,
         )
+
+    def post_reload_all(self) -> ReloadAllResponse:
+        """POST the reload of every app, and wait for its answer however long the apps take.
+
+        Connecting still fails after ``self.timeout``. Reading has no limit, so the CLI never gives up on a slow
+        reload itself; interrupting it doesn't stop the reload.
+        """
+        response = self._send("POST", f"{APPS_PATH}/reload", timeout=httpx.Timeout(self.timeout, read=None))
+        return self._parse_mutation(response, ReloadAllResponse)
 
     def get_with_app_routing(
         self,

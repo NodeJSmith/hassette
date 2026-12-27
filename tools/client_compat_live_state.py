@@ -22,7 +22,12 @@ from hassette_wire import AppStatus, ExecutionStatus, ResourceStatus, StackFrame
 from seed_scenarios.base import MONKEYPATCH_TIER, REASON_ATTRIBUTED, WATCHDOG_TIER, SeedContext, make_instance_name
 from whenever import Instant, ZonedDateTime
 
-from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, TelemetryUnavailableError
+from hassette.exceptions import (
+    AppBlockedError,
+    AppBootstrapNotReleasedError,
+    ReloadConfigInvalidError,
+    TelemetryUnavailableError,
+)
 from hassette.integration.declarations import (
     UNAVAILABLE_STATE,
     CommittedEntity,
@@ -211,6 +216,12 @@ def hold_bootstrap(hassette: MagicMock) -> None:
     not_released = AppBootstrapNotReleasedError("app bootstrap has not been released")
     hassette._app_handler.start_app.side_effect = not_released
     hassette._app_handler.reload_app.side_effect = not_released
+    hassette._app_handler.reload_all.side_effect = not_released
+
+
+def break_config(hassette: MagicMock) -> None:
+    """The config on disk is invalid, so a reload of every app answers ``reload_config_invalid``."""
+    hassette._app_handler.reload_all.side_effect = ReloadConfigInvalidError("The configuration is invalid")
 
 
 def fail_activity_buckets(hassette: MagicMock) -> None:

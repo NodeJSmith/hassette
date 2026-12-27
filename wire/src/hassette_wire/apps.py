@@ -177,11 +177,11 @@ class AppListResponse(BaseModel):
 class InstanceOutcome(BaseModel):
     """What one start, stop or reload did to one instance it targeted.
 
-    Listed in ``ActionResponse.outcomes``, and in ``ProblemDetail.outcomes`` when the action answers with an
-    error. Valid pairs: ``succeeded`` with ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this
-    action left the instance needing a hassette restart) or false; ``refused`` with ``needs_restart`` true (the
-    instance was already flagged, so nothing was done to it). A client that meets an unknown ``result`` must not
-    assume success.
+    Listed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of every app, and in
+    ``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with
+    ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a
+    hassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so
+    nothing was done to it). A client that meets an unknown ``result`` must not assume success.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
@@ -214,6 +214,46 @@ class ActionResponse(BaseModel):
 
     A name a config change adds during the action comes last, so match outcomes to instances by ``instance_name``.
     """
+
+
+class AppReloadResult(BaseModel):
+    """One app's part of a reload of every app."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    app_key: str
+    action: OpenAppAction
+    """What was done to the app: ``start`` (it wasn't running and now should be, such as an app the config added),
+    ``stop`` (it was stopped because it should no longer run, such as an app the config removed), or ``reload`` for
+    anything else, including an app that was only refused."""
+    result: OpenInstanceResult
+    """The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else
+    ``succeeded``. ``ReloadAllResponse.counts`` tallies apps by this."""
+    outcomes: list[InstanceOutcome]
+    """One entry per instance that was acted on, as in ``ActionResponse.outcomes``."""
+
+
+class ReloadAllCounts(BaseModel):
+    """How many apps a reload of every app left in each result."""
+
+    succeeded: int
+    failed: int
+    refused: int
+
+
+class ReloadAllResponse(BaseModel):
+    """Response for a reload of every app that ran: sent with 200 even when some apps failed.
+
+    Every app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the
+    config is invalid, or apps can't start yet) answers with a problem instead.
+    """
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    apps: list[AppReloadResult]
+    """One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left
+    alone, such as one stopped by hand, isn't listed."""
+    counts: ReloadAllCounts
 
 
 class AppConfigResponse(BaseModel):

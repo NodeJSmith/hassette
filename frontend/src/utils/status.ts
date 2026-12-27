@@ -90,9 +90,6 @@ export const INACTIVE_STATUSES: ReadonlySet<AppStatus | ResourceStatus | Shuttin
 /**
  * True for statuses that still have live instances worth reloading — a degraded app has some
  * failed instances but isn't fully down, so reload remains a meaningful recovery action.
- *
- * Shared by the per-app ActionButtons reload control and the "Reload all apps" bulk command so
- * the two selection sets can't silently diverge (they did once, for "degraded").
  */
 export function isReloadableStatus(status: AppStatus | ResourceStatus): boolean {
   return status === "running" || status === "degraded";

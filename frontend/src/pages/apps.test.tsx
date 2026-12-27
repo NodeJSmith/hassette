@@ -351,7 +351,7 @@ describe("AppsPage", () => {
       const filterBtn = await findByRole("button", { name: /filter status/i });
       await user.click(filterBtn);
       // Popover should now be open and show filter options
-      expect(await findByText(/all/i)).toBeDefined();
+      expect(await findByText(/^all\b(?! apps)/i)).toBeDefined();
     });
   });
 

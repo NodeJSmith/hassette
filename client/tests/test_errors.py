@@ -35,6 +35,7 @@ CODE_STATUS: dict[ProblemCode, int] = {
     ProblemCode.APP_NOT_FOUND: 404,
     ProblemCode.INSTANCE_NOT_FOUND: 404,
     ProblemCode.BOOTSTRAP_NOT_RELEASED: 409,
+    ProblemCode.RELOAD_CONFIG_INVALID: 409,
     ProblemCode.APP_BLOCKED: 409,
     ProblemCode.NEEDS_RESTART: 409,
     ProblemCode.ACTION_FAILED: 500,

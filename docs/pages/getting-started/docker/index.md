@@ -98,7 +98,7 @@ Hassette runs only the apps that `hassette.toml` names. Create `config/hassette.
 
 `my_app` is a name you choose for the app. `filename` is the file's path inside `config/apps/`, and `class_name` is the class to run. If you forget this section, startup logs a warning with the section to paste.
 
-Restart the container to pick up the new app:
+Restart the container to pick up the new app. Once Hassette is running, [**Reload all**](../../web-ui/manage-apps.md#reload-all) in the web UI does the same without a restart:
 
 ```bash
 docker compose restart hassette

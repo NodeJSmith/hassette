@@ -18,7 +18,7 @@ from hassette.config.models import DEFAULT_WEB_API_PORT
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.integration.declarations import CommandDispatchResult, CommittedEntity, IntegrationPlatform
-from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
+from hassette.schemas.app_outcomes import AppReload, InstanceOutcome, OutcomeResult
 from hassette.schemas.app_snapshots import AppManifestInfo, AppStatusSnapshot
 from hassette.schemas.summary_models import AppHealthAggregates
 from hassette.testing._ws_mocks import configure_ready_websocket_mock
@@ -270,6 +270,7 @@ def wire_app_handler(
         succeeded = (InstanceOutcome(instance_name="instance_0", result=OutcomeResult.SUCCEEDED),)
         for name in ("start_app", "stop_app", "reload_app", "start_instance", "stop_instance", "reload_instance"):
             setattr(handler, name, AsyncMock(return_value=succeeded))
+        handler.reload_all = AsyncMock(return_value=(AppReload("my_app", "reload", succeeded),))
         # The debug-capture toggle reports the requested state on the instance it targeted, or on instance_0.
         handler.set_debug_capture = MagicMock(
             side_effect=lambda _app_key, instance_name, enabled: {instance_name or "instance_0": enabled}

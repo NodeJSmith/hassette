@@ -294,6 +294,13 @@ class AppBlockedError(ConflictError):
     """409 ``app_blocked``: the server's ``--app`` filter excludes this app."""
 
 
+class ReloadConfigInvalidError(ConflictError):
+    """409 ``reload_config_invalid``: the configuration on the server's disk is invalid, so no app was reloaded.
+
+    ``problem.detail`` names what is wrong. Retry once it is fixed.
+    """
+
+
 class NeedsRestartError(ConflictError):
     """409 ``needs_restart``: an instance the action targeted needs a hassette restart, so nothing was done to it.
 
@@ -370,6 +377,7 @@ CODE_ERRORS: Mapping[ProblemCode, type[HassetteHTTPError]] = {
     ProblemCode.APP_NOT_FOUND: AppNotFoundError,
     ProblemCode.INSTANCE_NOT_FOUND: InstanceNotFoundError,
     ProblemCode.BOOTSTRAP_NOT_RELEASED: BootstrapNotReleasedError,
+    ProblemCode.RELOAD_CONFIG_INVALID: ReloadConfigInvalidError,
     ProblemCode.APP_BLOCKED: AppBlockedError,
     ProblemCode.NEEDS_RESTART: NeedsRestartError,
     ProblemCode.ACTION_FAILED: ActionFailedError,

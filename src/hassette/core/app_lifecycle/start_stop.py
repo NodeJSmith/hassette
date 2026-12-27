@@ -26,7 +26,7 @@ if typing.TYPE_CHECKING:
     from hassette.core.app_lifecycle.factory import AppFactory
     from hassette.core.app_lifecycle.registry import AppRegistry
     from hassette.resources.shutdown_outcome import ShutdownOutcome
-    from hassette.schemas.app_outcomes import InstanceOutcome
+    from hassette.schemas.app_outcomes import AppReload, InstanceOutcome
 
 
 class AppStartStopMixin:
@@ -118,9 +118,9 @@ class AppStartStopMixin:
         return await self._request(Action.RELOAD, app_key, instance_name)
 
     async def stop_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
-        """Stop an app, and keep it stopped until it is started or reloaded by hand or its ``enabled`` setting changes.
+        """Stop an app, and keep it stopped until it is started or reloaded by name or its ``enabled`` setting changes.
 
-        Works before bootstrap release too, when it keeps the app from starting.
+        ``reload_all`` leaves it stopped. Works before bootstrap release too, when it keeps the app from starting.
 
         Args:
             app_key: The app to stop.
@@ -150,39 +150,66 @@ class AppStartStopMixin:
         """
         return await self._request(Action.STOP, app_key, instance_name)
 
+    async def reload_all(self) -> "tuple[AppReload, ...]":
+        """Re-read the config, import all the app code again, and restart every running or failed app.
+
+        It restarts them even when no file changed. The config decides the rest, as after a file change: an app it
+        added starts, and one it removed or disabled stops. An app stopped by hand stays stopped.
+
+        Returns:
+            One entry per app that was stopped, started, restarted or refused, sorted by app key. An app that was
+            left alone isn't listed.
+
+        Raises:
+            ReloadConfigInvalidError: The config on disk is invalid, so no app was reloaded.
+            AppBootstrapNotReleasedError: Home Assistant hasn't connected yet, so no app may start.
+            AppActionFromHookError: Called from an app's lifecycle hook.
+            AppActionsClosedError: Hassette is shutting down.
+        """
+        self._require_accepted("reload every app")
+        if not self.bootstrap_coordinator.is_released():
+            raise AppBootstrapNotReleasedError("Apps cannot be reloaded before bootstrap release")
+        result = self.queue.add_reload_all()
+        self._log_wait("reload of every app")
+        return await asyncio.shield(result)
+
+    def _require_accepted(self, what: str) -> None:
+        """Raise unless the caller may ask a pass for ``what``."""
+        if (hook_of := active_hook()) is not None:
+            # The pass that would serve this waits for the hook, which would be waiting for the pass.
+            raise AppActionFromHookError(
+                f"Can't {what} from a lifecycle hook of app instance {hook_of!r}: Hassette is waiting for that "
+                "hook to finish first. Do it from an event handler or a scheduled job instead."
+            )
+        self.queue.require_open()
+
     async def _request(
         self, action: Action, app_key: str, instance_name: str | None = None
     ) -> "tuple[InstanceOutcome, ...]":
         """Queue one action and wait for its outcome, after the checks that need no pass."""
-        if (hook_of := active_hook()) is not None:
-            # The pass that would serve this waits for the hook, which would be waiting for the pass.
-            raise AppActionFromHookError(
-                f"Can't {action} app {app_key!r} from a lifecycle hook of app instance {hook_of!r}: Hassette is "
-                "waiting for that hook to finish first. Do it from an event handler or a scheduled job instead."
-            )
-        self.queue.require_open()
+        self._require_accepted(f"{action} app {app_key!r}")
         if action is not Action.STOP:
             if self.registry.get_manifest(app_key) is None:
                 raise AppRemovedError(f"App {app_key!r} is not configured")
             if not self.bootstrap_coordinator.is_released():
                 raise AppBootstrapNotReleasedError(f"App {app_key!r} cannot start before bootstrap release")
         result = self.queue.add_action(action, app_key, instance_name)
-        if self.queue.pass_running:
-            self._log_wait(action, app_key, instance_name)
+        instance = f" (instance '{instance_name}')" if instance_name is not None else ""
+        self._log_wait(f"{action} of app '{app_key}'{instance}")
         # Shielded: the result can be shared with other callers, and the action runs whoever is left waiting.
         return await asyncio.shield(result)
 
-    def _log_wait(self, action: Action, app_key: str, instance_name: str | None) -> None:
-        """Log that an action has to wait, naming any apps starting or stopping now, to explain a caller that timed out.
+    def _log_wait(self, what: str) -> None:
+        """If a pass is running, log that ``what`` has to wait for it, to explain a caller that timed out.
 
-        No app is named while the pass is only reading files or swapping code.
+        Names any apps starting or stopping now. No app is named while the pass is only reading files or swapping code.
         """
+        if not self.queue.pass_running:
+            return
         busy = [f"'{key}'" for key in self.registry.transitioning_app_keys()]
         self.logger.info(
-            "The %s of app '%s'%s is waiting for the app changes in progress%s",
-            action,
-            app_key,
-            f" (instance '{instance_name}')" if instance_name is not None else "",
+            "The %s is waiting for the app changes in progress%s",
+            what,
             f" (starting or stopping: {', '.join(busy)})" if busy else "",
         )
 

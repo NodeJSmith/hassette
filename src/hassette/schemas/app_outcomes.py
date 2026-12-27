@@ -7,6 +7,8 @@ Produced by ``core``'s lifecycle methods (through ``ActionOutcomes``) and mapped
 from dataclasses import dataclass
 from enum import StrEnum
 
+from hassette_wire import AppAction
+
 
 class OutcomeResult(StrEnum):
     """What an action did to one instance."""
@@ -41,3 +43,22 @@ class InstanceOutcome:
     def is_newly_flagged(self) -> bool:
         """Whether this action flagged the instance: a failure that left it needing a restart."""
         return self.result is OutcomeResult.FAILED and self.needs_restart
+
+
+@dataclass(frozen=True)
+class AppReload:
+    """One app's part of a reload-all: what the pass did to it, and to each instance it acted on."""
+
+    app_key: str
+    action: AppAction
+    """``stop`` or ``start`` when the pass did only that to the app's instances, otherwise ``reload``."""
+    outcomes: tuple[InstanceOutcome, ...]
+
+    @property
+    def result(self) -> OutcomeResult:
+        """The app's worst instance result."""
+        results = {outcome.result for outcome in self.outcomes}
+        for worst in (OutcomeResult.FAILED, OutcomeResult.REFUSED):
+            if worst in results:
+                return worst
+        return OutcomeResult.SUCCEEDED

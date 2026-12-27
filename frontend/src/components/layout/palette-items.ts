@@ -1,16 +1,10 @@
-import {
-  type AppManifest,
-  type AppStatus,
-  type ListenerData,
-  reloadApp,
-  type ResourceStatus,
-  stopApp,
-} from "@/api/endpoints";
+import { type AppManifest, type AppStatus, type ListenerData, type ResourceStatus, stopApp } from "@/api/endpoints";
 import type { LiveAppStatus } from "@/state/store";
 import { appLiveStatus, instanceLiveStatus } from "@/utils/app-data";
 import { appDetailPath, handlerPath, NAV_PAGES } from "@/utils/app-routes";
 import { DOCS_URL } from "@/utils/constants";
-import { isFailureStatus, isReloadableStatus } from "@/utils/status";
+import { reloadAllWithToast } from "@/utils/reload-all";
+import { isFailureStatus } from "@/utils/status";
 
 export type PaletteItemKind = "page" | "app" | "instance" | "handler" | "action";
 
@@ -62,9 +56,7 @@ export function buildActionItems(
       kind: "action",
       label: "Reload all apps",
       action: () => {
-        // Live status, not m.status — see appLiveStatus for why the cached manifest can be stale.
-        const reloadable = active.filter((m) => isReloadableStatus(appLiveStatus(appStatuses, m)));
-        void Promise.allSettled(reloadable.map((m) => reloadApp(m.app_key)));
+        void reloadAllWithToast();
         onClose();
       },
     },
@@ -73,8 +65,7 @@ export function buildActionItems(
       kind: "action",
       label: "Stop all failing",
       action: () => {
-        // Not isReloadableStatus's stop-side counterpart — this targets apps recovery should
-        // stop (any failure status), not "is stop meaningful for this app" (which running is too).
+        // Live status, not m.status — see appLiveStatus for why the cached manifest can be stale.
         const failing = active.filter((m) => isFailureStatus(appLiveStatus(appStatuses, m)));
         void Promise.allSettled(failing.map((m) => stopApp(m.app_key)));
         onClose();

@@ -36,7 +36,7 @@ NO_OUTCOME_REASON = "no outcome was recorded"
 NOT_IN_CONFIG_REASON = "the instance is no longer in the app's config"
 """A target's failure reason when its instance was removed from the app's config."""
 
-NEWER_CODE_NOTE = "newer app code is on disk but not loaded; restart Hassette to load it"
+NEWER_CODE_NOTE = "newer app code is on disk but not loaded; reload all apps to load it"
 """Added to a start's or reload's outcome when a loaded app file has changed on disk since it was imported."""
 
 STOPPED_BEFORE_INIT_REASON = "stopped before it was initialized"
@@ -144,7 +144,7 @@ def log_refusals(logger: Logger, app_key: str, outcomes: Iterable[InstanceOutcom
     """Log one ERROR per refused instance, for a start or reload that has no response to carry the refusal.
 
     HTTP actions report refusals in their response and never log them. A pass logs the ones no request asked
-    for here.
+    for, unless it ran a reload of every app, whose result lists them.
     """
     for outcome in outcomes:
         if outcome.result is OutcomeResult.REFUSED:

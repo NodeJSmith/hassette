@@ -1,6 +1,8 @@
 """App CLI commands: the ``hassette app`` listing, instances, health, activity, config, source, actions, debug."""
 
 import sys
+from collections import Counter
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from hassette_wire import (
@@ -13,25 +15,27 @@ from hassette_wire import (
     AppSummary,
     DebugCaptureRequest,
     DebugCaptureResponse,
+    ReloadAllResponse,
 )
 
 import hassette.cli.formatters as cli_formatters
 import hassette.cli.output as cli_output
 from hassette.cli.client import (
     APP_GRID_PATH,
+    HassetteCLIClient,
     app_route_path,
     make_client,
     parse_wire_list,
     query_params,
     telemetry_app_path,
 )
-from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
-from hassette.cli.types import InstanceActionArg, InstanceArg, LimitArg, SinceArg, SourceTierArg, YesArg
+from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContext, CLIContextParam
+from hassette.cli.types import AllAppsArg, InstanceActionArg, InstanceArg, LimitArg, SinceArg, SourceTierArg, YesArg
 from hassette.const.misc import SECONDS_PER_HOUR
 
 #: Past-tense verb used in success messages, keyed by action. Lowercase for CLI message
 #: construction; ``hassette.web.routes.apps`` keeps a capitalized copy for its log lines.
-ACTION_PAST_TENSE: dict[AppAction, str] = {"start": "started", "stop": "stopped", "reload": "reloaded"}
+ACTION_PAST_TENSE: Mapping[str, str] = {"start": "started", "stop": "stopped", "reload": "reloaded"}
 
 #: Actions that require interactive confirmation before executing. Kept in sync by hand with the
 #: frontend's per-action `ACTIONS` map (``frontend/src/components/shared/action-buttons.tsx``,
@@ -193,6 +197,22 @@ def action_message(action: AppAction, key: str, instance: str | None) -> str:
     return f"App {key!r} {verb}"
 
 
+def confirm_or_exit(client: HassetteCLIClient, action: AppAction, question: str, ctx: CLIContext) -> None:
+    """Ask ``question`` and exit 0 unless the answer is yes. In ``--json`` mode, exit with a usage error instead."""
+    if ctx.json_mode:
+        # input() always writes its prompt to stdout, which would corrupt the
+        # single-JSON-document stdout contract in --json mode. Require --yes instead of
+        # ever prompting when JSON output is requested.
+        client.error_usage(f"--yes is required to {action} in --json mode")
+    try:
+        answer = input(f"{question} [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() != "y":
+        cli_output.stderr_console.print("Aborted.")
+        sys.exit(0)
+
+
 def run_app_action(key: str, action: AppAction, instance: str | None, yes: bool, ctx: CLIContextParam) -> None:
     """Shared implementation for ``start``/``stop``/``reload``: confirm, POST, render result."""
     client = make_client(ctx)
@@ -200,18 +220,7 @@ def run_app_action(key: str, action: AppAction, instance: str | None, yes: bool,
         client.require_known_instance(key, instance)
 
     if action in ACTIONS_REQUIRING_CONFIRMATION and not yes:
-        if ctx.json_mode:
-            # input() always writes its prompt to stdout, which would corrupt the
-            # single-JSON-document stdout contract in --json mode. Require --yes instead of
-            # ever prompting when JSON output is requested.
-            client.error_usage(f"--yes is required to {action} in --json mode")
-        try:
-            answer = input(f"{confirmation_prompt(action, key, instance)} [y/N] ")
-        except EOFError:
-            answer = ""
-        if answer.strip().lower() != "y":
-            cli_output.stderr_console.print("Aborted.")
-            sys.exit(0)
+        confirm_or_exit(client, action, confirmation_prompt(action, key, instance), ctx)
 
     result = client.post_with_instance_routing(key, action, instance)
     warn_on_instance_mismatch(key, instance, result.instance_name)
@@ -263,14 +272,60 @@ def cmd_app_stop(
 
 
 def cmd_app_reload(
-    key: str,
+    key: str | None = None,
     instance: InstanceActionArg = None,
+    all_apps: AllAppsArg = False,
     yes: YesArg = False,
     *,
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
-    """Reload an app or app instance (POST /api/apps/{key}/reload)."""
+    """Reload an app or app instance (POST /api/apps/{key}/reload), or every app with --all (POST /api/apps/reload).
+
+    Naming an app restarts it on the code already loaded. ``--all`` reads the config and all app code from disk again,
+    then restarts every running or failed app. It exits 1 when any app failed, or was refused because
+    it needs a hassette restart.
+    """
+    if all_apps:
+        if key is not None or instance is not None:
+            make_client(ctx).error_usage("--all reloads every app, so it takes no app key or --instance")
+        run_reload_all(yes=yes, ctx=ctx)
+        return
+    if key is None:
+        make_client(ctx).error_usage("Name an app to reload, or pass --all to reload every app")
     run_app_action(key, "reload", instance, yes=yes, ctx=ctx)
+
+
+def run_reload_all(*, yes: bool, ctx: CLIContext) -> None:
+    """Confirm, reload every app and render the result; exit 1 unless every app succeeded."""
+    client = make_client(ctx)
+    if not yes:
+        confirm_or_exit(client, "reload", "Reload every app?", ctx)
+    result = client.post_reload_all()
+    detail = result.model_dump(mode="json") if ctx.json_mode else {"message": reload_all_message(result)}
+    cli_output.render_detail_dict(detail, "Reload All", json_mode=ctx.json_mode)
+    # A newer server's unknown result counts as a problem too, though it raises neither failure count.
+    if any(app.result != "succeeded" for app in result.apps):
+        sys.exit(1)
+
+
+def reload_all_message(result: ReloadAllResponse) -> str:
+    """What the reload did to how many apps, then a line for each app that didn't succeed."""
+    # An action or result this CLI doesn't know prints as sent.
+    tally = Counter(
+        ACTION_PAST_TENSE.get(app.action, app.action) if app.result == "succeeded" else app.result
+        for app in result.apps
+    )
+    parts = [f"{count} {word}" for word, count in tally.items()]
+    lines = [f"Apps: {', '.join(parts)}" if parts else "No apps to reload"]
+    for app in result.apps:
+        if app.result != "succeeded":
+            reasons = "; ".join(
+                f"{outcome.instance_name}: {outcome.reason}"
+                for outcome in app.outcomes
+                if outcome.result != "succeeded"
+            )
+            lines.append(f"{app.app_key} {app.result}{f': {reasons}' if reasons else ''}")
+    return "\n".join(lines)
 
 
 def cmd_app_debug(

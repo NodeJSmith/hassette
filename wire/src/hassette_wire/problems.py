@@ -30,6 +30,10 @@ class ProblemCode(StrEnum):
     APP_BLOCKED = "app_blocked"
     """409: the app is excluded by the ``--app`` filter. Retrying won't help."""
 
+    RELOAD_CONFIG_INVALID = "reload_config_invalid"
+    """409: a reload of every app found the configuration on disk invalid, so no app was reloaded. Retry once it is
+    fixed."""
+
     NEEDS_RESTART = "needs_restart"
     """409: an instance the start, stop, or reload targeted needs a hassette restart, so nothing was done to it.
     Retrying won't help until hassette restarts."""

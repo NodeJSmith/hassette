@@ -151,7 +151,7 @@ A running handler holds its slot until it returns or reaches `lifecycle.event_ha
 
 `web_api.ui_hot_reload` pushes live reloads to the browser when web UI static files change. It serves framework contributors working on the UI itself, not app authors.
 
-`allow_reload_in_prod` enables the file watcher's automatic app reloads outside `dev_mode`. Manual app management (start/stop/reload via the API or web UI) works regardless of this setting.
+`allow_reload_in_prod` enables the file watcher's automatic app reloads outside `dev_mode`. Starting, stopping and reloading apps by hand works regardless of this setting, and [Reload all](../../web-ui/manage-apps.md#reload-all) loads edits without it.
 
 ### File Watcher
 

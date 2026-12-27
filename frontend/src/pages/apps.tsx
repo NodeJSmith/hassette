@@ -5,6 +5,7 @@ import { ApiError } from "@/api/client";
 import { getAppGrid } from "@/api/endpoints";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorAlert } from "@/components/shared/error-alert";
+import { ReloadAllButton } from "@/components/shared/reload-all-button";
 import { ARIA_SORT_FOR_DIRECTION, SortHeader } from "@/components/shared/sort-header";
 import { Spinner } from "@/components/shared/spinner";
 import { StatsStrip, type StatsStripCell } from "@/components/shared/stats-strip";
@@ -336,6 +337,7 @@ export function AppsPage() {
       {/* Header */}
       <div className={PAGE_HEADER_CLASS}>
         <h1 className={PAGE_TITLE_CLASS}>apps</h1>
+        <ReloadAllButton />
       </div>
 
       <div className={TABLE_SECTION_CLASS}>

@@ -36,6 +36,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `instance_not_found` | 404 | The app's current config has no instance with this name. |
 | `bootstrap_not_released` | 409 | App bootstrap prerequisites aren't ready yet. Retry the start or reload later. |
 | `app_blocked` | 409 | The app is excluded by the [`--app` option of `hassette run`](../cli/commands.md#hassette-run), which runs only the named apps. Retrying won't help: restart Hassette with this app included in `--app`, or without the option. |
+| `reload_config_invalid` | 409 | `POST /api/apps/reload` found `hassette.toml` or another config source invalid, so no app was reloaded. `detail` names each setting to fix. It never shows the value of a secret setting such as `token`, but it can quote another rejected value, such as an unknown time zone. |
 | `needs_restart` | 409 | A targeted instance needs a Hassette restart, so the start, stop, or reload did nothing to it. Retrying won't help until Hassette restarts. |
 | `action_failed` | 500 | A start, stop, or reload failed on at least one targeted instance. `detail` names each one with its failure. |
 | `telemetry_unavailable` | 503 | The telemetry database could not be read. |
@@ -52,6 +53,8 @@ The three `409` codes on the app action endpoints (`POST /api/apps/{app_key}/sta
 An action is never rejected because another one is running. It waits for the work already running, on any app, and for earlier actions on the same app. Actions queued together, on any app, finish together. A client that times out first doesn't cancel the action, so it can still run. The app's status shows whether a start or stop ran, and Hassette's log shows whether a reload did.
 
 The two `409` codes on the entity command endpoints (`POST /api/apps/{app_key}/instances/{instance_name}/buttons/{key}/press` and `.../switches/{key}/turn_on` or `/turn_off`) differ in whether a retry can help. `instance_not_running` clears once the instance starts again, for example after a reload finishes. It doesn't clear for a disabled app or one the `--app` filter excludes, since those don't start until their config or the filter changes, so check the app's `status` before retrying. `entity_not_declared` does not clear until the instance's declarations change. An app or instance that doesn't exist at all answers `app_not_found` or `instance_not_found` instead.
+
+`POST /api/apps/reload`, which reloads every running or failed app, returns `bootstrap_not_released` or `reload_config_invalid` when it reloaded nothing. Otherwise it answers `200`, even when some apps failed. See [Reload all outcomes](#reload-all-outcomes).
 
 ## App action outcomes
 
@@ -89,6 +92,33 @@ So a whole-app action that worked on two instances and failed on a third answers
 ```
 
 An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries them only when a config change picked up together with the request stopped the app. An `internal_error` has no `outcomes` either, but the action may have stopped or started some instances before it failed. The app's status shows what it is now. The remaining errors from these endpoints are answered before any instance is touched, and have no `outcomes`.
+
+## Reload all outcomes
+
+`POST /api/apps/reload` answers `200` once every restart has finished or failed. The status is `200` even when apps failed or were refused, and the body reports them:
+
+```json
+{
+  "apps": [
+    {
+      "app_key": "garage_door",
+      "action": "reload",
+      "result": "failed",
+      "outcomes": [
+        {
+          "instance_name": "garage_door",
+          "result": "failed",
+          "needs_restart": false,
+          "reason": "the app class failed to load: No module named 'notify'"
+        }
+      ]
+    }
+  ],
+  "counts": { "succeeded": 0, "failed": 1, "refused": 0 }
+}
+```
+
+Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand, isn't listed. An app that [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart) is still listed after it leaves the config, unless you stopped it by hand. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that was stopped because it should no longer run. It is `reload` otherwise, including for an app that was only refused. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
 
 ## Codes any endpoint can return
 

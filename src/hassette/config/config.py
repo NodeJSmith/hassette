@@ -63,7 +63,7 @@ from hassette.config.sources import (
     SnapshotEnvSettingsSource,
     anchor_paths,
 )
-from hassette.exceptions import ConfigError
+from hassette.exceptions import ConfigError, InvalidAppConfigError
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX, AppDict, is_framework_key
 
@@ -591,7 +591,7 @@ def validate_app_manifests(cleaned_apps: dict[str, AppDict]) -> dict[str, AppMan
         try:
             manifests[k] = AppManifest.model_validate(v)
         except ValidationError as exc:
-            raise ConfigError(f"Invalid app {k!r}: {exc}") from exc
+            raise InvalidAppConfigError(k, exc) from exc
     check_unique_instance_names(manifests)
     return manifests
 

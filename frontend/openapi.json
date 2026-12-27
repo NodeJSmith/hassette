@@ -198,6 +198,42 @@
         }
       }
     },
+    "/api/apps/reload": {
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Reload All Apps",
+        "description": "Re-read the config, import all app code again and restart every running or failed app.\n\nAn app stopped by hand stays stopped. Answers 200 once every restart has finished or failed: see ``counts``.\nWhen the config is invalid, answers 409 and reloads nothing.",
+        "operationId": "reload_all_apps_api_apps_reload_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReloadAllResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `reload_config_invalid`: the configuration on disk is invalid, so no app was reloaded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "bootstrap_not_released",
+              "reload_config_invalid"
+            ]
+          }
+        }
+      }
+    },
     "/api/apps/{app_key}/start": {
       "post": {
         "tags": [
@@ -4067,6 +4103,51 @@
         "title": "AppListResponse",
         "description": "Response for ``GET /api/apps``: every app with status counts.\n\n``boot_id`` and ``entity_revision`` order the declared entities it carries (``AppInstance.entities``) against\nother listings. An instance's availability follows its ``status``, ordered by ``AppSummary.status_revision``."
       },
+      "AppReloadResult": {
+        "properties": {
+          "app_key": {
+            "type": "string",
+            "title": "App Key"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "stop",
+              "reload"
+            ],
+            "title": "Action",
+            "description": "What was done to the app: ``start`` (it wasn't running and now should be, such as an app the config added),\n``stop`` (it was stopped because it should no longer run, such as an app the config removed), or ``reload`` for\nanything else, including an app that was only refused."
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "failed",
+              "refused"
+            ],
+            "title": "Result",
+            "description": "The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else\n``succeeded``. ``ReloadAllResponse.counts`` tallies apps by this."
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceOutcome"
+            },
+            "type": "array",
+            "title": "Outcomes",
+            "description": "One entry per instance that was acted on, as in ``ActionResponse.outcomes``."
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_key",
+          "action",
+          "result",
+          "outcomes"
+        ],
+        "title": "AppReloadResult",
+        "description": "One app's part of a reload of every app."
+      },
       "AppSource": {
         "properties": {
           "app_key": {
@@ -5272,7 +5353,7 @@
           "result"
         ],
         "title": "InstanceOutcome",
-        "description": "What one start, stop or reload did to one instance it targeted.\n\nListed in ``ActionResponse.outcomes``, and in ``ProblemDetail.outcomes`` when the action answers with an\nerror. Valid pairs: ``succeeded`` with ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this\naction left the instance needing a hassette restart) or false; ``refused`` with ``needs_restart`` true (the\ninstance was already flagged, so nothing was done to it). A client that meets an unknown ``result`` must not\nassume success."
+        "description": "What one start, stop or reload did to one instance it targeted.\n\nListed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of every app, and in\n``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with\n``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a\nhassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so\nnothing was done to it). A client that meets an unknown ``result`` must not assume success."
       },
       "JobSummary": {
         "properties": {
@@ -6338,6 +6419,7 @@
           "instance_not_found",
           "bootstrap_not_released",
           "app_blocked",
+          "reload_config_invalid",
           "needs_restart",
           "action_failed",
           "telemetry_unavailable",
@@ -6435,6 +6517,52 @@
         ],
         "title": "ReadinessResponse",
         "description": "Response model for GET /api/health/ready."
+      },
+      "ReloadAllCounts": {
+        "properties": {
+          "succeeded": {
+            "type": "integer",
+            "title": "Succeeded"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "succeeded",
+          "failed",
+          "refused"
+        ],
+        "title": "ReloadAllCounts",
+        "description": "How many apps a reload of every app left in each result."
+      },
+      "ReloadAllResponse": {
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/AppReloadResult"
+            },
+            "type": "array",
+            "title": "Apps",
+            "description": "One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left\nalone, such as one stopped by hand, isn't listed."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ReloadAllCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "apps",
+          "counts"
+        ],
+        "title": "ReloadAllResponse",
+        "description": "Response for a reload of every app that ran: sent with 200 even when some apps failed.\n\nEvery app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the\nconfig is invalid, or apps can't start yet) answers with a problem instead."
       },
       "ResourceStatus": {
         "type": "string",
