@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal, TypeVar, overload
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote
 
 import aiohttp
 from hassette_wire import ProblemDetail
@@ -43,6 +43,9 @@ MAX_BODY_EXCERPT_BYTES = 200
 
 JSON_MEDIA_TYPE = re.compile(r"^application/(?:[\w.+-]+?\+)?json")
 """aiohttp's own test for a JSON media type in ``ClientResponse.json()``."""
+
+URL_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
+"""A URL's leading scheme and ``://``, whether or not the scheme is a real one."""
 
 DOT_SEGMENTS = frozenset({".", ".."})
 """Path segments that URL normalization drops or climbs."""
@@ -399,15 +402,15 @@ def media_kind(media_type: str | None) -> MediaKind:
 
 
 def redact_userinfo(url: str) -> str:
-    """``url`` without any ``user:password@``, for messages and logs."""
-    try:
-        parts = urlsplit(url)
-    except ValueError:
-        return "<invalid URL>"
-    if not parts.netloc:
-        # A missing or mistyped scheme, such as "user:password@host", leaves any userinfo in the scheme and path.
-        return url.rpartition("@")[2]
-    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+    """``url`` without any ``user:password@``, for messages and logs.
+
+    Cuts at the last ``@`` instead of parsing: a missing, mistyped or doubled scheme, or an unquoted ``/`` in
+    the password, moves the userinfo out of the parsed netloc. A URL with ``@`` in its path therefore loses
+    its host here too, since the two can't be told apart.
+    """
+    match = URL_SCHEME.match(url)
+    scheme = match.group() if match else ""
+    return scheme + url.removeprefix(scheme).rpartition("@")[2]
 
 
 def path_segment(value: str | int) -> str:
