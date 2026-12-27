@@ -106,8 +106,10 @@ async def test_malformed_base_url_raises_connection_error_without_echoing_it(
         ("htp://", "htp://myhost:8126"),
         ("http:/", "myhost:8126"),
         ("http://http://", "http://myhost:8126"),
+        # An unquoted "/" ends the netloc early, so the rest of the userinfo lands in the path.
+        ("htp://someuser:hunter2/", "htp://myhost:8126"),
     ],
-    ids=["missing", "mistyped", "missing-slash", "doubled"],
+    ids=["missing", "mistyped", "missing-slash", "doubled", "mistyped-with-slash-in-password"],
 )
 async def test_wrong_scheme_keeps_credentials_out_of_the_error_and_log(
     session: aiohttp.ClientSession, caplog: pytest.LogCaptureFixture, scheme: str, shown_url: str
