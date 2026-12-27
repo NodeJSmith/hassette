@@ -54,7 +54,7 @@ An action is never rejected because another one is running. It waits for the wor
 
 The two `409` codes on the entity command endpoints (`POST /api/apps/{app_key}/instances/{instance_name}/buttons/{key}/press` and `.../switches/{key}/turn_on` or `/turn_off`) differ in whether a retry can help. `instance_not_running` clears once the instance starts again, for example after a reload finishes. It doesn't clear for a disabled app or one the `--app` filter excludes, since those don't start until their config or the filter changes, so check the app's `status` before retrying. `entity_not_declared` does not clear until the instance's declarations change. An app or instance that doesn't exist at all answers `app_not_found` or `instance_not_found` instead.
 
-`POST /api/apps/reload`, which reloads every running or failed app, or only the changed ones, returns `bootstrap_not_released` or `reload_config_invalid` when it reloaded nothing. Otherwise it answers `200`, even when some apps failed. See [Reload outcomes](#reload-outcomes).
+`POST /api/apps/reload`, which reloads every running or failed app, or only the changed ones, returns `bootstrap_not_released` or `reload_config_invalid` when the reload couldn't run. Otherwise it answers `200`, even when some apps failed or nothing had changed. See [Reload outcomes](#reload-outcomes).
 
 ## App action outcomes
 
@@ -120,7 +120,7 @@ Either way it answers `200` once every restart has finished or failed. The statu
 }
 ```
 
-Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand or one no edit affects, isn't listed. With `changed_only`, `apps` is empty when nothing changed. A reload of every app still lists an app that [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart) after it leaves the config, unless you stopped it by hand. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that was stopped because it should no longer run. It is `reload` otherwise, including for an app that was only refused. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
+Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand or one no edit affects, isn't listed. With `changed_only`, `apps` is empty when nothing changed. A reload of every app also lists an app that [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart) after you remove or disable it in the config. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that was stopped because it should no longer run. It is `reload` otherwise, including for an app that was only refused. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
 
 ## Codes any endpoint can return
 

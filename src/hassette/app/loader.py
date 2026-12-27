@@ -7,13 +7,22 @@ import typing
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
+from importlib.machinery import NamespaceLoader
 from logging import getLogger
 from pathlib import Path
 
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
 from hassette.app.discovery import APP_SCAN_EXCLUDE_DIRS
-from hassette.app.import_graph import ImportRoots, SourceFile, SourceFiles, affected_by, find_importers, read_source
+from hassette.app.import_graph import (
+    ImportRoots,
+    SourceFile,
+    SourceFiles,
+    affected_by,
+    find_importers,
+    read_source,
+    with_parents,
+)
 from hassette.app.module_setup import (
     ensure_namespace_package,
     ensure_on_sys_path,
@@ -339,7 +348,7 @@ class CodeGeneration:
 
         For each module loaded from one, under whatever name, this removes its ``sys.modules`` entry and record, the
         attribute its parent package holds, and its cached bytecode. A namespace package has no file and stays, so
-        later imports still resolve under it, unless an ``__init__.py`` was added to it.
+        later imports still resolve under it, unless it gained an ``__init__.py`` or a package above it was evicted.
 
         ``affected`` must include every importer of each file in it, or an importer left loaded keeps the old module.
         The caller has stopped every app that runs on them, and calls ``prepare_for_import`` with a new read of the disk
@@ -349,14 +358,20 @@ class CodeGeneration:
         # instances it is about to start.
         self.swaps += 1
         self.versions |= dict.fromkeys(affected, self.swaps)
-        for name in self.namespaces_given_an_init(affected):
+        evicted = set(self.namespaces_given_an_init(affected))
+        for name in evicted:
             evict_module(name)
         for name, (_, file) in app_code_modules(self.roots, sys.modules.copy()).items():
             if file not in affected:
                 continue
             evict_module(name)
+            evicted.add(name)
             if file.suffix == ".py":
                 remove_cached_bytecode(file)
+        # A nested namespace finds its files through its parent package, so it can't outlive it.
+        for name, module in sys.modules.copy().items():
+            if getattr(module, "__file__", None) is None and not evicted.isdisjoint(with_parents(name)):
+                evict_module(name)
         for path, record in list(APP_MODULES.items()):
             if path.resolve() in affected:
                 clear_app_module(path, record.name)
@@ -368,13 +383,16 @@ class CodeGeneration:
         Hassette makes for the app roots stay: they hold every root, and no init is run for them.
         """
         directories = {file.parent for file in affected if file.name == "__init__.py"}
+        if not directories:
+            return []
         return [
             name
             for name, module in sys.modules.copy().items()
-            if directories
-            and name not in self.packages
-            and getattr(module, "__file__", None) is None
-            and any(Path(entry).resolve() in directories for entry in getattr(module, "__path__", ()))
+            if name not in self.packages
+            and isinstance(getattr(getattr(module, "__spec__", None), "loader", None), NamespaceLoader)
+            # Reading the path of a nested namespace looks its parent up in sys.modules, and raises if it is gone.
+            and all(parent in sys.modules for parent in with_parents(name))
+            and any(Path(entry).resolve() in directories for entry in module.__path__)
         ]
 
     def mark_applied(self, disk: SourceFiles) -> None:

@@ -4,6 +4,7 @@ import importlib
 import logging
 import os
 import py_compile
+import shutil
 import sys
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -358,10 +359,7 @@ class TestCodeGeneration:
             target = sandbox.write(f"release_{release}.py", TWO_APPS_SOURCE, value=release)
             link.unlink(missing_ok=True)
             link.symlink_to(target)
-            disk, _ = code.read_disk()
-            code.swap(code.changes_since_refresh(disk).affected)
-            code.prepare_for_import(*code.read_disk())
-            code.mark_applied(disk)
+            self.refresh(code)
             versions.append(code.version_for(link.resolve()))
 
         assert len(set(versions)) == 3
@@ -380,6 +378,56 @@ class TestCodeGeneration:
 
         assert init.resolve() in change.affected
         assert sys.modules[f"{sandbox.pkg_name}.bare"].ADDED
+
+    def refresh(self, code: CodeGeneration) -> None:
+        """What a pass does with the code: plan from one read, swap, and read again."""
+        disk, _ = code.read_disk()
+        code.swap(code.changes_since_refresh(disk).affected)
+        code.prepare_for_import(*code.read_disk())
+        code.mark_applied(disk)
+
+    def deploy_nested_namespace(self, sandbox: AppSandbox) -> tuple[CodeGeneration, Path]:
+        """An app that imports ``pkg.sub.values``, where ``pkg`` has an init and ``pkg/sub`` has none."""
+        (sandbox.app_dir / "pkg" / "sub").mkdir(parents=True)
+        sandbox.write("pkg/__init__.py", "VERSION = 1\n")
+        sandbox.write("pkg/sub/values.py", "VALUE = 1\n")
+        main = sandbox.write("main.py", IMPORTS_FROM_PACKAGE.replace("PKG.shared", f"{sandbox.pkg_name}.pkg.sub"))
+        code = sandbox.track()
+        sandbox.load(main, "MainApp")
+        return code, main
+
+    def test_an_edited_init_leaves_a_namespace_below_it_importable(self, sandbox: AppSandbox) -> None:
+        code, main = self.deploy_nested_namespace(sandbox)
+
+        sandbox.write("pkg/__init__.py", "VERSION = 2\n")
+        self.refresh(code)
+        sandbox.load(main, "MainApp")
+
+        assert sys.modules[f"{sandbox.pkg_name}.pkg"].VERSION == 2
+
+    def test_a_deleted_package_with_a_namespace_below_it_does_not_block_later_swaps(self, sandbox: AppSandbox) -> None:
+        code, main = self.deploy_nested_namespace(sandbox)
+        main.write_text(TWO_APPS_SOURCE.format(runs=str(sandbox.runs_file), value=1))
+        shutil.rmtree(sandbox.app_dir / "pkg")
+        self.refresh(code)
+        assert not [name for name in sys.modules if name.startswith(f"{sandbox.pkg_name}.pkg")]
+
+        (sandbox.app_dir / "other").mkdir()
+        sandbox.write("other/__init__.py", "")
+        self.refresh(code)
+
+        assert sandbox.load(main, "FirstApp").__name__ == "FirstApp"
+
+    def test_a_namespace_whose_parent_is_gone_does_not_break_a_swap(self, sandbox: AppSandbox) -> None:
+        """Code outside Hassette's control can leave one behind."""
+        code, _ = self.deploy_nested_namespace(sandbox)
+        sys.modules.pop(f"{sandbox.pkg_name}.pkg")
+        (sandbox.app_dir / "other").mkdir()
+        sandbox.write("other/__init__.py", "")
+
+        self.refresh(code)
+
+        assert code.changes_since_refresh(code.read_disk()[0]).affected == frozenset()
 
     def test_a_file_in_a_linked_directory_is_tied_to_what_imports_it_through_the_link(
         self, sandbox: AppSandbox
