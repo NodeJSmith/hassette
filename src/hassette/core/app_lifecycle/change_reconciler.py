@@ -463,7 +463,7 @@ class AppChangeReconcilerMixin:
             plan.create.append(name)
         elif (
             action is Action.RELOAD
-            or entry.inputs != plan.inputs[name]
+            or (entry.inputs is not None and entry.inputs != plan.inputs[name])
             or (action is Action.START and not entry.holds_app)
         ):
             plan.stop.append(name)

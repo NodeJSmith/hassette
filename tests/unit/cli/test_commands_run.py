@@ -13,7 +13,7 @@ import pytest
 from hassette.cli import app
 from hassette.cli.commands.run import cmd_run
 from hassette.cli.context import CLIContext
-from hassette.exceptions import AppPrecheckFailedError, ConfigError, FatalError
+from hassette.exceptions import ConfigError, FatalError
 from hassette.server import EX_CONFIG
 from tests.support.helpers import write_app
 from tests.unit.cli.conftest import capture_stderr
@@ -41,15 +41,8 @@ class TestCmdRun:
             cmd_run()
         assert exc_info.value.code == 1
 
-    @pytest.mark.parametrize(
-        "failure",
-        [
-            pytest.param(AppPrecheckFailedError("bad app"), id="precheck-failure"),
-            pytest.param(ConfigError("reserved app key"), id="manifest-validation"),
-        ],
-    )
-    def test_config_failure_during_startup_exits_78(self, mock_run_server: AsyncMock, failure: Exception) -> None:
-        mock_run_server.side_effect = failure
+    def test_config_failure_during_startup_exits_78(self, mock_run_server: AsyncMock) -> None:
+        mock_run_server.side_effect = ConfigError("reserved app key")
         with pytest.raises(SystemExit) as exc_info:
             cmd_run()
         assert exc_info.value.code == EX_CONFIG

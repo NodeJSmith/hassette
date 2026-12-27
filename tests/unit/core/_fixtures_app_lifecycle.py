@@ -1,6 +1,7 @@
 """AppLifecycleService fixtures and mock factories for tests/unit/core/."""
 
 import asyncio
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
@@ -14,6 +15,7 @@ from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.testing import EventCapture
 from hassette.types import Topic
+from hassette.utils.service_utils import cancel_and_drain
 from tests.support.mock_hassette import make_mock_hassette
 
 # Shared fixture/factory config values — named so re-tuning is a single-site edit.
@@ -32,6 +34,7 @@ def mock_hassette() -> AsyncMock:
     hassette.send_event = AsyncMock()
     hassette.command_executor = MagicMock()
     hassette.command_executor.reconcile_registrations = AsyncMock()
+    hassette.command_executor.upsert_app_manifest = AsyncMock()
     hassette.bus_service = MagicMock()
     hassette.bus_service.router = MagicMock()
     hassette.bus_service.router.get_listeners_by_owner = Mock(return_value=[])
@@ -170,11 +173,8 @@ def mock_registry() -> MagicMock:
     set_registry_apps(registry, {})
     registry.manifests = {}
     registry.enabled_manifests = {}
-    registry.active_manifests = {}
-    registry.autostart_manifests = {}
     registry.only_apps = frozenset()
     registry.get_snapshot = Mock()
-    registry.stale_failed_names = Mock(return_value=[])
     registry.display_names = Mock(return_value=["test_instance"])
     registry.tracked_names = Mock(return_value=set())
     registry.block_app = Mock()
@@ -187,12 +187,14 @@ def mock_registry() -> MagicMock:
 def mock_factory() -> MagicMock:
     """Create a mock AppFactory.
 
-    ``create_instances`` returns a new App under the default instance name, so it is treated as newly
-    created — the "fresh start" default.  Tests verifying the pre-existing guard override this with a
-    specific return value (e.g. ``Mock(return_value={"other": app})``).
+    ``create_instances`` returns a new App for each name it is asked for.
     """
     factory = MagicMock()
-    factory.create_instances = Mock(return_value={"test_instance": make_mock_app_instance()})
+    factory.create_instances = Mock(
+        side_effect=lambda _app_key, _manifest, names, **_: {
+            name: make_mock_app_instance(instance_name=name) for name in names
+        }
+    )
     return factory
 
 
@@ -264,3 +266,12 @@ def real_registry_service(mock_hassette: MagicMock, mock_factory: MagicMock) -> 
         service = AppLifecycleService(mock_hassette, parent=None, registry=AppRegistry())
     service.factory = mock_factory
     return service
+
+
+@pytest.fixture
+async def serving_service(real_registry_service: AppLifecycleService) -> AsyncIterator[AppLifecycleService]:
+    """``real_registry_service`` past bootstrap, with a task running its passes, so its public actions are served."""
+    real_registry_service._bootstrapped.set()
+    passes = asyncio.create_task(real_registry_service.run_passes())
+    yield real_registry_service
+    await cancel_and_drain(passes)

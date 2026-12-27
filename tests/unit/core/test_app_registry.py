@@ -219,34 +219,6 @@ class TestAppRegistry:
         assert entries["my_app_1"].status == ResourceStatus.FAILED
         assert entries["my_app_1"].error is error
 
-    def test_stale_failed_names_lists_failures_the_config_lacks(self, registry: AppRegistry) -> None:
-        """A config shrink (3 instances -> 1) leaves failed entries under the now-removed names
-        stranded in the registry unless something prunes them — create_instances() only
-        ever touches names within the *current* config. The read changes nothing; the caller
-        writes STOPPED for each name, so each removal sends its own event.
-        """
-        seed_failed(registry, "my_app", "a", ValueError("still fails"))
-        seed_failed(registry, "my_app", "b", ValueError("stale - instance removed"))
-        seed_failed(registry, "my_app", "c", ValueError("stale - instance removed"))
-
-        stale = registry.stale_failed_names("my_app", ["a"])
-
-        assert sorted(stale) == ["b", "c"]
-        assert set(registry.get_instances("my_app")) == {"a", "b", "c"}
-
-    def test_stale_failed_names_leaves_out_running_and_flagged_entries(self, registry: AppRegistry) -> None:
-        """An orphaned running instance needs a real shutdown, and only clear_all removes a flagged entry."""
-        seed_running(registry, "my_app", MagicMock(instance_name="a"))
-        seed_failed(registry, "my_app", "b", ValueError("stale"))
-        seed_failed(registry, "my_app", "c", ValueError("stale"), needs_restart="work still running")
-
-        assert registry.stale_failed_names("my_app", []) == ["b"]
-
-    def test_stale_failed_names_empty_for_unknown_app(self, registry: AppRegistry) -> None:
-        """No entries for the app_key at all — an empty list, not an error."""
-        assert registry.stale_failed_names("unknown_app", []) == []
-        assert registry.get_instances("unknown_app") == {}
-
     def test_clear_failures_and_iter_all_instances_removed(self, registry: AppRegistry) -> None:
         """clear_failures() and iter_all_instances() no longer exist."""
         assert not hasattr(registry, "clear_failures")
@@ -449,26 +421,6 @@ class TestAppRegistry:
         result = registry.enabled_manifests
         assert "app1" in result
         assert "app2" not in result
-
-    def test_active_manifests_narrows_to_only_apps(self, registry: AppRegistry) -> None:
-        """active_manifests keeps every key in the filter and drops the rest."""
-        manifests = {}
-        for key in ("app1", "app2", "app3"):
-            manifest = MagicMock()
-            manifest.enabled = True
-            manifests[key] = manifest
-        registry.set_manifests(manifests)
-        registry.set_only_apps(["app1", "app3"])
-
-        assert set(registry.active_manifests) == {"app1", "app3"}
-
-    def test_active_manifests_unfiltered_when_only_apps_empty(self, registry: AppRegistry) -> None:
-        """An empty filter means every enabled app is active."""
-        manifest = MagicMock()
-        manifest.enabled = True
-        registry.set_manifests({"app1": manifest, "app2": manifest})
-
-        assert set(registry.active_manifests) == {"app1", "app2"}
 
 
 def test_a_failed_entry_records_a_wrapped_failures_root() -> None:

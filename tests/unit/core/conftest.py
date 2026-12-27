@@ -10,7 +10,6 @@ from ._fixtures_app_lifecycle import (
     app_handler,
     app_handler_mock_hassette,
     app_state_payloads,
-    assert_acquires_app_key_lock_once,
     assert_load_completed_count,
     failure_writes,
     fake_set_status,
@@ -22,9 +21,9 @@ from ._fixtures_app_lifecycle import (
     mock_manifest,
     mock_registry,
     real_registry_service,
+    serving_service,
     set_registry_apps,
     status_writes,
-    stub_detected_changes,
 )
 from ._fixtures_app_registry import make_app_instance, make_manifest_obj
 from ._fixtures_blocking_io import make_blocking_io_hassette, make_marker_executor
@@ -68,7 +67,6 @@ __all__ = [
     "app_handler",
     "app_handler_mock_hassette",
     "app_state_payloads",
-    "assert_acquires_app_key_lock_once",
     "assert_job_count",
     "assert_listener_count",
     "assert_load_completed_count",
@@ -104,9 +102,9 @@ __all__ = [
     "run_cleanup",
     "run_core_running_gate",
     "serve_until_parked",
+    "serving_service",
     "set_registry_apps",
     "status_writes",
-    "stub_detected_changes",
     "stub_refused_attempts",
     "telemetry_db",
     "telemetry_repo",

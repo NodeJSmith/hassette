@@ -5,8 +5,11 @@ shared fixtures live in ``_fixtures_app_lifecycle.py`` via ``conftest.py``.
 """
 
 import asyncio
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, Mock
+
+import pytest
 
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.types.enums import BlockReason
@@ -52,15 +55,14 @@ class TestReconcileBlockedApps:
         mock_registry.enabled_manifests = {"app_a": MagicMock(), "app_b": MagicMock()}
         mock_registry.unblock_apps = Mock(return_value={"app_b"})
 
-        result = lifecycle_service.reconcile_blocked_apps()
+        lifecycle_service.reconcile_blocked_apps()
 
         mock_registry.unblock_apps.assert_called_once_with(BlockReason.ONLY_APP)
         mock_registry.block_app.assert_not_called()
-        assert result == {"app_b"}
 
 
 class TestResolveOnlyApps:
-    async def test_config_keys_set_the_filter(
+    def test_config_keys_set_the_filter(
         self,
         lifecycle_service: AppLifecycleService,
         mock_hassette: MagicMock,
@@ -70,11 +72,11 @@ class TestResolveOnlyApps:
         mock_hassette.config.only_apps = ("app_a", "app_b")
         mock_registry.enabled_manifests = {"app_a": MagicMock(), "app_b": MagicMock(), "app_c": MagicMock()}
 
-        await lifecycle_service.resolve_only_apps()
+        lifecycle_service.resolve_only_apps()
 
         mock_registry.set_only_apps.assert_called_with({"app_a", "app_b"})
 
-    async def test_unknown_key_still_filters_everything_out(
+    def test_unknown_key_still_filters_everything_out(
         self,
         lifecycle_service: AppLifecycleService,
         mock_hassette: MagicMock,
@@ -84,11 +86,11 @@ class TestResolveOnlyApps:
         mock_hassette.config.only_apps = ("app_typo",)
         mock_registry.enabled_manifests = {"app_a": MagicMock()}
 
-        await lifecycle_service.resolve_only_apps()
+        lifecycle_service.resolve_only_apps()
 
         mock_registry.set_only_apps.assert_called_with({"app_typo"})
 
-    async def test_honored_in_prod_mode(
+    def test_honored_in_prod_mode(
         self,
         lifecycle_service: AppLifecycleService,
         mock_hassette: MagicMock,
@@ -99,28 +101,29 @@ class TestResolveOnlyApps:
         mock_hassette.config.only_apps = ("app_a",)
         mock_registry.enabled_manifests = {"app_a": MagicMock(), "app_b": MagicMock()}
 
-        await lifecycle_service.resolve_only_apps()
+        lifecycle_service.resolve_only_apps()
 
         mock_registry.set_only_apps.assert_called_with({"app_a"})
 
 
 class TestRefreshConfig:
-    async def test_reloads_config_and_returns_before_after(
-        self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_registry: MagicMock
+    async def test_an_error_while_reloading_leaves_the_apps_as_they_were(
+        self,
+        real_registry_service: AppLifecycleService,
+        mock_hassette: MagicMock,
+        mock_manifest: MagicMock,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Calls config.reload() and returns original and current manifests."""
-        manifest1 = MagicMock()
-        manifest1.enabled = True
-        mock_registry.manifests = {"app_a": manifest1}
-        mock_hassette.config.apps.manifests = {"app_a": manifest1}
-        reload_mock = Mock()
-        object.__setattr__(mock_hassette.config, "reload", reload_mock)
+        """An error that isn't an invalid config is a bug, so it is logged with its traceback too."""
+        registry = real_registry_service.registry
+        registry.set_manifests({"app_a": mock_manifest})
+        object.__setattr__(mock_hassette.config, "reload", Mock(side_effect=RuntimeError("disk error")))
 
-        original, current = await lifecycle_service.refresh_config()
+        assert await real_registry_service.refresh_config() is None
 
-        reload_mock.assert_called_once()
-        assert "app_a" in original
-        assert "app_a" in current
+        assert list(registry.manifests) == ["app_a"]
+        (record,) = [r for r in caplog.records if "Config reload rejected" in r.message]
+        assert record.exc_info
 
     async def test_only_apps_filter_is_restored_before_manifests_persist(
         self, real_registry_service: AppLifecycleService, mock_hassette: MagicMock
@@ -176,6 +179,84 @@ class TestReconcileAppRegistrations:
         instances = {"test_instance": mock_app_instance}
 
         await lifecycle_service.reconcile_app_registrations("test_app", instances)
+
+
+async def reconcile_one_instance(
+    lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, instance: AsyncMock
+) -> Any:
+    """Reconcile registrations for a single app instance and return the recorded executor call.
+
+    Every test below asserts on one positional or keyword argument of the resulting
+    `command_executor.reconcile_registrations` call, so returning `call_args` directly keeps each
+    test to its own arrangement plus its own assertion.
+    """
+    await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": instance})
+    return mock_hassette.command_executor.reconcile_registrations.call_args
+
+
+class TestReconcileAppRegistrationsDegradedPaths:
+    @pytest.mark.parametrize(
+        "break_read",
+        [
+            pytest.param(
+                lambda _hassette, inst: setattr(inst.bus, "get_listeners", Mock(side_effect=RuntimeError("bus"))),
+                id="bus_listeners",
+            ),
+            pytest.param(
+                lambda hassette, _inst: setattr(
+                    hassette.bus_service.router, "get_listeners_by_owner", Mock(side_effect=RuntimeError("router"))
+                ),
+                id="router_listeners",
+            ),
+            pytest.param(
+                lambda _hassette, inst: setattr(
+                    inst.scheduler, "get_job_db_ids", Mock(side_effect=RuntimeError("scheduler"))
+                ),
+                id="scheduler_jobs",
+            ),
+        ],
+    )
+    async def test_failed_live_id_read_skips_reconcile(
+        self,
+        lifecycle_service: AppLifecycleService,
+        mock_hassette: MagicMock,
+        mock_app_instance: AsyncMock,
+        break_read: Callable[[MagicMock, AsyncMock], None],
+    ) -> None:
+        """A failed live-ID read skips the reconcile instead of retiring rows from a partial set."""
+        mock_app_instance.bus.get_listeners = Mock(return_value=[MagicMock(db_id=1)])
+        mock_hassette.bus_service.router.get_listeners_by_owner = Mock(return_value=[])
+        mock_app_instance.scheduler.get_job_db_ids = Mock(return_value=[7])
+        break_read(mock_hassette, mock_app_instance)
+
+        await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": mock_app_instance})
+        mock_hassette.command_executor.reconcile_registrations.assert_not_called()
+
+    async def test_router_safety_guard_unions_listener_ids(
+        self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_app_instance: AsyncMock
+    ) -> None:
+        """Router-known listener IDs are unioned in; a router listener with no db_id is excluded."""
+        mock_app_instance.bus.get_listeners = Mock(return_value=[MagicMock(db_id=1)])
+        mock_hassette.bus_service.router.get_listeners_by_owner = Mock(
+            return_value=[MagicMock(db_id=2), MagicMock(db_id=None)]
+        )
+
+        call_kwargs = await reconcile_one_instance(lifecycle_service, mock_hassette, mock_app_instance)
+        # Bus-collected (1) unioned with router-collected (2); the None-db_id router listener excluded.
+        assert set(call_kwargs.args[1]) == {1, 2}
+
+    async def test_collects_live_listener_and_job_ids(
+        self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_app_instance: AsyncMock
+    ) -> None:
+        """Listener IDs with a db_id are collected; None db_ids are excluded. Job IDs pass through."""
+        listener_with_id = MagicMock(db_id=42)
+        listener_without_id = MagicMock(db_id=None)
+        mock_app_instance.bus.get_listeners = Mock(return_value=[listener_with_id, listener_without_id])
+        mock_app_instance.scheduler.get_job_db_ids = Mock(return_value=[7, 8])
+
+        call_kwargs = await reconcile_one_instance(lifecycle_service, mock_hassette, mock_app_instance)
+        assert set(call_kwargs.args[1]) == {42}
+        assert call_kwargs.args[2] == [7, 8]
 
 
 class TestSetAppsConfigs:

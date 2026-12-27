@@ -110,10 +110,3 @@ class TestPerInstanceRecordsFollowTheName:
         seed_failed(registry, APP_KEY, "downstairs", needs_restart="work still running")
 
         assert registry.refusal_reason("other_app", "downstairs") is None
-
-    def test_prune_keeps_configured_names_and_running_orphans(self, registry: AppRegistry) -> None:
-        seed_failed(registry, APP_KEY, "upstairs", ValueError("boom"))
-        seed_failed(registry, APP_KEY, "attic", ValueError("boom"))
-        seed_running(registry, APP_KEY, make_app_instance(APP_KEY, "zed"))
-
-        assert registry.stale_failed_names(APP_KEY, ["upstairs", "downstairs"]) == ["attic"]

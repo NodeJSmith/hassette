@@ -112,10 +112,9 @@ class TestBlockRows:
         block_rows.clear()
 
         self.configure(real_registry_service, enabled={"a", "b"}, only=set())
-        left = real_registry_service.reconcile_blocked_apps()
+        real_registry_service.reconcile_blocked_apps()
 
         assert block_rows == [("b", "unblocked"), ("c", "removed")]
-        assert left == {"b", "c"}  # the return value still includes removed apps
 
 
 def test_mock_registry_service_still_reconciles(
@@ -126,5 +125,6 @@ def test_mock_registry_service_still_reconciles(
     mock_registry.enabled_manifests = {"a": MagicMock()}
     mock_registry.unblock_apps = Mock(return_value={"a", "gone"})
 
-    assert lifecycle_service.reconcile_blocked_apps() == {"a", "gone"}
+    lifecycle_service.reconcile_blocked_apps()
+
     assert block_rows == [("a", "unblocked"), ("gone", "removed")]

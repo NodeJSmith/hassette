@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
-from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.core.app_lifecycle.change_reconciler import PassWork
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from tests.support.outcomes import AnyNameOutcomes
 
@@ -36,13 +36,16 @@ async def test_app_start_logs_at_info(
 
 
 async def test_bootstrap_summary_logs_at_info(
-    lifecycle_service: AppLifecycleService, mock_registry: MagicMock, caplog: pytest.LogCaptureFixture
+    real_registry_service: AppLifecycleService,
+    mock_hassette: MagicMock,
+    mock_manifest: MagicMock,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    mock_registry.manifests = {"app_a": MagicMock()}
-    mock_registry.get_snapshot = Mock(return_value=MagicMock(running_count=1, failed_count=0))
+    mock_hassette.config.apps.manifests = {"test_app": mock_manifest}
+    object.__setattr__(mock_hassette.config, "reload", Mock())
 
     with caplog.at_level(logging.DEBUG):
-        await lifecycle_service.bootstrap_apps(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
+        await real_registry_service.run_pass(PassWork(), bootstrap=True)
 
     assert levels_logged(caplog, "Initialized %d apps successfully, %d failed to start") == [logging.INFO]
 

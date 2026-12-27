@@ -148,11 +148,12 @@ async def test_build_harness_reloads_config_when_stop_fails(tmp_path: Path) -> N
 
     async def stop_then_fail() -> None:
         await real_stop()
+        reload.reset_mock()  # the bootstrap pass reads the config too
         raise ExceptionGroup("errors during harness teardown", [RuntimeError("teardown blew up")])
 
     with (
-        patch.object(harness, "stop", stop_then_fail),
         patch.object(type(harness.config), "reload", autospec=True) as reload,
+        patch.object(harness, "stop", stop_then_fail),
         pytest.raises(ExceptionGroup, match="errors during harness teardown"),
     ):
         async with build_harness(harness):

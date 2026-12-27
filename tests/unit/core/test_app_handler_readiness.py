@@ -10,10 +10,9 @@ from unittest.mock import AsyncMock, MagicMock
 from hassette_wire import ResourceStatus
 
 from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
-from hassette.core.app_lifecycle.common import AppAdmissionMode
 from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.resources.lifecycle import mark_ready
-from hassette.testing import wait_for
+from hassette.utils.service_utils import cancel_and_drain
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 
@@ -27,65 +26,37 @@ class TestAppHandlerReadiness:
 
         assert not app_handler.is_ready()
 
-    async def test_ready_after_initialize_before_bootstrap(self, app_handler: AppHandler) -> None:
-        """after_initialize marks AppHandler ready; bootstrap runs later, in serve()."""
-        app_handler.lifecycle.bootstrap_apps = AsyncMock()
+    async def test_ready_while_serve_waits_for_the_release(
+        self, app_handler: AppHandler, app_handler_mock_hassette: AsyncMock
+    ) -> None:
+        """AppHandler is ready before Home Assistant connects, and serve() starts nothing until then."""
+        waiting = asyncio.Event()
+
+        async def never_released() -> None:
+            waiting.set()
+            await asyncio.Event().wait()
+
+        app_handler_mock_hassette.app_bootstrap_coordinator.is_released.return_value = False
+        app_handler_mock_hassette.app_bootstrap_coordinator.wait_released = AsyncMock(side_effect=never_released)
 
         await app_handler.after_initialize()
+        serve_task = asyncio.create_task(app_handler.serve())
+        await asyncio.wait_for(waiting.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         assert app_handler.is_ready()
-        app_handler.lifecycle.bootstrap_apps.assert_not_awaited()
-
-    async def test_serve_bootstraps_then_waits_for_shutdown(self, app_handler: AppHandler) -> None:
-        app_handler.lifecycle.bootstrap_apps = AsyncMock()
-
-        serve_task = asyncio.create_task(app_handler.serve())
-        await wait_for(app_handler.has_bootstrapped, desc="bootstrap completed")
-
-        assert not serve_task.done(), "serve() parks until shutdown after bootstrapping"
-        app_handler.lifecycle.bootstrap_apps.assert_awaited_once_with(admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
-
-        app_handler.shutdown_event.set()
-        await asyncio.wait_for(serve_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
-
-    async def test_ready_while_bootstrap_in_progress(self, app_handler: AppHandler) -> None:
-        """AppHandler stays ready while bootstrap is still waiting on release."""
-        gate = asyncio.Event()
-        started = asyncio.Event()
-
-        async def gated_bootstrap(*, admission_mode: AppAdmissionMode) -> None:
-            assert admission_mode is AppAdmissionMode.WAIT_FOR_RELEASE
-            started.set()
-            await gate.wait()
-
-        app_handler.lifecycle.bootstrap_apps = gated_bootstrap
-
-        await app_handler.after_initialize()
-        serve_task = asyncio.create_task(app_handler.serve())
-        await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-
-        assert app_handler.is_ready(), "Should be ready while bootstrap is gated"
         assert app_handler.has_bootstrapped() is False
-
-        gate.set()
-        await wait_for(app_handler.has_bootstrapped, desc="bootstrap completed")
-        app_handler.shutdown_event.set()
-        await asyncio.wait_for(serve_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert not serve_task.done()
+        await cancel_and_drain(serve_task)
 
     async def test_failed_bootstrap_is_reported_as_this_required_service_failing(
         self, app_handler: AppHandler, app_handler_mock_hassette: AsyncMock
     ) -> None:
         """A bootstrap failure ends serve(), so it reaches Hassette as an ordinary failure report (spec 134 D14)."""
         error = RuntimeError("app init exploded")
-
-        async def failing_bootstrap(*, admission_mode: AppAdmissionMode) -> None:
-            assert admission_mode is AppAdmissionMode.WAIT_FOR_RELEASE
-            raise error
-
-        app_handler.lifecycle.bootstrap_apps = failing_bootstrap
+        app_handler.lifecycle.run_pass = AsyncMock(side_effect=error)
         mark_ready(app_handler, reason="wired")
 
-        await app_handler._serve_wrapper()
+        await asyncio.wait_for(app_handler._serve_wrapper(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
         app_handler_mock_hassette.report_service_failure.assert_called_once_with(app_handler, error)
         assert app_handler.status == ResourceStatus.FAILED

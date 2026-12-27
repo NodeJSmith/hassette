@@ -635,19 +635,6 @@ class AppRegistry:
         """All enabled app manifests, regardless of the exclusive-app filter."""
         return {k: v for k, v in self.manifests.items() if v.enabled}
 
-    @property
-    def active_manifests(self) -> dict[str, "AppManifest"]:
-        """All active app manifests, considering the exclusive-app filter."""
-        enabled_apps = self.enabled_manifests
-        if self._only_apps:
-            enabled_apps = {k: v for k, v in enabled_apps.items() if k in self._only_apps}
-        return enabled_apps
-
-    @property
-    def autostart_manifests(self) -> dict[str, "AppManifest"]:
-        """Active manifests that should start automatically at boot."""
-        return {k: v for k, v in self.active_manifests.items() if v.autostart}
-
 
 def overlay_runtime_state(db_rows: list[dict[str, Any]], registry: AppRegistry) -> list[AppManifestInfo]:
     """Merge DB-persisted manifest rows with in-memory runtime state.

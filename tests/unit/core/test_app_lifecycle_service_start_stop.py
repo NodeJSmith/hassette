@@ -1,4 +1,4 @@
-"""Unit tests for AppLifecycleService — whole-app start and stop operations.
+"""Unit tests for AppLifecycleService — start, stop and reload requests, and the stop and create steps.
 
 Part of the AppLifecycleService unit-test family (``test_app_lifecycle_service*.py``);
 shared fixtures live in ``_fixtures_app_lifecycle.py`` via ``conftest.py``.
@@ -6,85 +6,85 @@ shared fixtures live in ``_fixtures_app_lifecycle.py`` via ``conftest.py``.
 
 import asyncio
 import typing
-from unittest.mock import ANY, AsyncMock, MagicMock, Mock
+from collections import defaultdict
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 import structlog
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_lifecycle.common import AppAdmissionMode
+from hassette.clock import Clock
+from hassette.core.app_lifecycle.change_reconciler import PassWork
+from hassette.core.app_lifecycle.common import (
+    ALREADY_RUNNING_REASON,
+    CLEARED_FAILURE_REASON,
+    NOT_IN_CONFIG_REASON,
+    STOP_FAILED_PREFIX,
+)
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.app_lifecycle.service import AppLifecycleService
-from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
+from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.resources.shutdown_outcome import ShutdownOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
+from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.testing import EventCapture, wait_for
 from hassette.types import Topic
+from hassette.types.enums import BlockReason
 from tests.support.app_registry_helpers import seed_failed, seed_running
-from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.outcomes import AnyNameOutcomes
 from tests.unit.core._fixtures_app_lifecycle import make_mock_app_instance
 
 from .conftest import app_state_payloads
 
+ANY_INPUTS: typing.Any = defaultdict(Mock)
+"""For steps that store each instance's inputs without reading them."""
 
-class TestStartApp:
-    async def test_wait_mode_awaits_release_before_creating_instances(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
-        mock_hassette: MagicMock,
+
+@pytest.fixture
+def configured_service(serving_service: AppLifecycleService, mock_manifest: MagicMock) -> AppLifecycleService:
+    """``serving_service`` with ``test_app`` configured as instances ``a`` and ``b``, started only by hand."""
+    mock_manifest.app_config = [{"instance_name": "a"}, {"instance_name": "b"}]
+    mock_manifest.autostart = False
+    serving_service.registry.set_manifests({"test_app": mock_manifest})
+    return serving_service
+
+
+class TestAdmission:
+    @pytest.mark.parametrize("action", ["start_app", "reload_app"])
+    async def test_an_unreleased_bootstrap_rejects_at_once(
+        self, configured_service: AppLifecycleService, mock_factory: MagicMock, mock_hassette: MagicMock, action: str
     ) -> None:
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
-        mock_registry.get_live_apps = Mock(return_value={})
-        mock_hassette.app_bootstrap_coordinator.is_released.return_value = False
-
-        await lifecycle_service.start_app("test_app", admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
-
-        mock_hassette.app_bootstrap_coordinator.wait_released.assert_awaited_once_with()
-        mock_factory.create_instances.assert_called_once_with(
-            "test_app", mock_manifest, force_reload=False, outcomes=ANY
-        )
-
-    async def test_rejects_when_unreleased_in_manual_mode(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
-        mock_hassette: MagicMock,
-    ) -> None:
-        """REJECT_IF_UNRELEASED fails immediately and retains no waiting task."""
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
         mock_hassette.app_bootstrap_coordinator.is_released.return_value = False
 
         with pytest.raises(AppBootstrapNotReleasedError):
-            await lifecycle_service.start_app("test_app")
+            await getattr(configured_service, action)("test_app")
 
         mock_factory.create_instances.assert_not_called()
-        # The manual-mode admission check must never await the release latch — that would
-        # retain a waiting task instead of failing immediately.
-        mock_hassette.app_bootstrap_coordinator.wait_released.assert_not_awaited()
 
-    async def test_creates_instances_via_factory(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
+    async def test_a_stop_before_the_release_is_accepted(
+        self, configured_service: AppLifecycleService, mock_hassette: MagicMock
     ) -> None:
-        """Calls factory.create_instances with correct app_key."""
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
-        mock_registry.get_live_apps = Mock(return_value={})
+        mock_hassette.app_bootstrap_coordinator.is_released.return_value = False
 
-        await lifecycle_service.start_app("test_app")
+        outcomes = await configured_service.stop_instance("test_app", "a")
 
-        mock_factory.create_instances.assert_called_once_with(
-            "test_app", mock_manifest, force_reload=False, outcomes=ANY
-        )
+        assert [(o.instance_name, o.result) for o in outcomes] == [("a", OutcomeResult.SUCCEEDED)]
 
+    @pytest.mark.parametrize("action", ["start_app", "reload_app"])
+    async def test_an_app_without_a_manifest_is_rejected(
+        self, serving_service: AppLifecycleService, action: str
+    ) -> None:
+        with pytest.raises(AppRemovedError):
+            await getattr(serving_service, action)("unknown_app")
+
+    async def test_actions_after_shutdown_are_rejected(self, real_registry_service: AppLifecycleService) -> None:
+        real_registry_service.queue.close()
+
+        with pytest.raises(AppActionsClosedError):
+            await real_registry_service.stop_app("test_app")
+
+
+class TestStart:
     async def test_a_first_start_registers_without_a_not_started_event(
         self, real_registry_service: AppLifecycleService, mock_hassette: MagicMock, event_capture: EventCapture
     ) -> None:
@@ -92,7 +92,9 @@ class TestStartApp:
         event_capture.install(mock_hassette)
         app = make_mock_app_instance(instance_name="a")
 
-        registered = await real_registry_service._record_created("test_app", {"a": app}, outcomes=AnyNameOutcomes())
+        registered = await real_registry_service._record_created(
+            "test_app", {"a": app}, inputs=ANY_INPUTS, outcomes=AnyNameOutcomes()
+        )
 
         assert registered == {"a"}
         assert real_registry_service.registry.get("test_app", "a") is app
@@ -106,7 +108,7 @@ class TestStartApp:
         seed_failed(real_registry_service.registry, "test_app", "a")
 
         await real_registry_service._record_created(
-            "test_app", {"a": make_mock_app_instance(instance_name="a")}, outcomes=AnyNameOutcomes()
+            "test_app", {"a": make_mock_app_instance(instance_name="a")}, inputs=ANY_INPUTS, outcomes=AnyNameOutcomes()
         )
 
         assert [p.instance_name for p in app_state_payloads(event_capture, ResourceStatus.NOT_STARTED)] == ["a"]
@@ -128,149 +130,16 @@ class TestStartApp:
 
         mock_hassette.send_event = AsyncMock(side_effect=send_while_capture_turns_on_for_b)
 
-        await real_registry_service._record_created("test_app", {"a": a, "b": b}, outcomes=AnyNameOutcomes())
+        await real_registry_service._record_created(
+            "test_app", {"a": a, "b": b}, inputs=ANY_INPUTS, outcomes=AnyNameOutcomes()
+        )
 
         a.set_debug_capture.assert_not_called()
         b.set_debug_capture.assert_called_once_with(True)
 
-    async def test_reconcile_registrations_called_after_init(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_app_instance: AsyncMock,
-        mock_hassette: MagicMock,
-    ) -> None:
-        """reconcile_registrations() is called after instances are initialized (not before)."""
-        initialize_order: list[str] = []
-
-        async def _track_initialize() -> None:
-            initialize_order.append("initialize")
-
-        async def _track_reconcile(*_args: object, **_kwargs: object) -> None:
-            initialize_order.append("reconcile")
-
-        mock_app_instance.initialize = AsyncMock(side_effect=_track_initialize)
-        mock_hassette.command_executor.reconcile_registrations = AsyncMock(side_effect=_track_reconcile)
-
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
-        mock_registry.get_live_apps = Mock(return_value={"test_instance": mock_app_instance})
-
-        await lifecycle_service.start_app("test_app")
-
-        assert initialize_order == ["initialize", "reconcile"]
-
-    async def test_rejects_disabled_app(
-        self, lifecycle_service: AppLifecycleService, mock_registry: MagicMock, mock_factory: MagicMock
-    ) -> None:
-        """An app with no manifest (disabled or unknown) raises AppRemovedError rather than reporting no outcomes."""
-        mock_registry.get_manifest = Mock(return_value=None)
-
-        with pytest.raises(AppRemovedError):
-            await lifecycle_service.start_app("disabled_app")
-
-        mock_factory.create_instances.assert_not_called()
-
-    async def test_skips_blocked_app(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
-    ) -> None:
-        """A manual start_app() for an app excluded by the --app filter must not bypass that
-        exclusion — regression test for the P1 finding on PR #1873: the
-        manifest for a blocked app still exists and still reports a configured instance count,
-        so nothing else in start_app()/_start_app_unlocked() would otherwise stop it.
-
-        Raises AppBlockedError rather than silently no-op'ing (P2 follow-up finding on the
-        same PR) — a plain no-op would let the web route respond 202 "accepted" for a request
-        nothing acted on.
-        """
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
-        mock_registry.is_blocked = Mock(return_value=True)
-
-        with pytest.raises(AppBlockedError):
-            await lifecycle_service.start_app("blocked_app")
-
-        mock_factory.create_instances.assert_not_called()
-
-    async def test_prunes_stale_failed_instances_before_creating_instances(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
-    ) -> None:
-        """A config shrink (e.g. 3 configured instances -> 1) must prune failed entries of the
-        now-removed names before create_instances() runs. Pruning happens here (not inside
-        AppFactory.create_instances()) so it applies uniformly even when class-loading itself
-        fails, and so each pruned entry is a STOPPED write that reaches WS subscribers (see the next
-        test) instead of a silent discard.
-        """
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
-        mock_registry.get_live_apps = Mock(return_value={})
-
-        await lifecycle_service.start_app("test_app")
-
-        mock_registry.stale_failed_names.assert_called_once_with("test_app", ["test_instance"])
-
-    async def test_prunes_before_creating_instances_not_after(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
-    ) -> None:
-        """Pruning must run before create_instances(), not after — create_instances() returns
-        early without running its own instance loop when class-loading fails, so pruning could
-        never reliably run afterward for that path.
-        """
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
-        mock_registry.get_live_apps = Mock(return_value={})
-        call_order: list[str] = []
-
-        def _record_prune(*_args: object, **_kwargs: object) -> list[str]:
-            call_order.append("prune")
-            return []
-
-        def _record_create_instances(*_args: object, **_kwargs: object) -> dict[str, object]:
-            call_order.append("create_instances")
-            return {}
-
-        mock_registry.stale_failed_names = Mock(side_effect=_record_prune)
-        mock_factory.create_instances = Mock(side_effect=_record_create_instances)
-
-        await lifecycle_service.start_app("test_app")
-
-        assert call_order == ["prune", "create_instances"]
-
-    async def test_emits_stopped_event_for_pruned_stale_failed_entries(
-        self,
-        real_registry_service: AppLifecycleService,
-        mock_manifest: MagicMock,
-        mock_hassette: MagicMock,
-        event_capture: EventCapture,
-    ) -> None:
-        """Pruned entries must not be discarded silently — without a STOPPED event, the WS
-        status cache for that instance stays on FAILED until a refetched snapshot outranks it —
-        the same vulnerability shape as the discarded-on-stop bug this mirrors.
-        """
-        event_capture.install(mock_hassette)
-        registry = real_registry_service.registry
-        registry.set_manifests({"test_app": mock_manifest})
-        seed_failed(registry, "test_app", "stale_instance")
-
-        await real_registry_service.start_app("test_app")
-
-        stopped_payloads = app_state_payloads(event_capture, ResourceStatus.STOPPED)
-        assert [(p.app_key, p.instance_name) for p in stopped_payloads] == [("test_app", "stale_instance")]
-        assert stopped_payloads[0].previous_status is ResourceStatus.FAILED
-        assert "stale_instance" not in registry.tracked_names("test_app")
-
     async def test_emits_state_event_for_pre_instantiation_failure(
         self,
-        real_registry_service: AppLifecycleService,
+        serving_service: AppLifecycleService,
         mock_manifest: MagicMock,
         mock_factory: MagicMock,
         mock_hassette: MagicMock,
@@ -281,115 +150,172 @@ class TestStartApp:
         through the one write path, so it reaches WS subscribers as an ordinary transition (spec 154 D1).
         """
         event_capture.install(mock_hassette)
-        real_registry_service.registry.set_manifests({"test_app": mock_manifest})
-        mock_factory.create_instances = Mock(return_value={"test_app.0": ValueError("bad config")})
+        serving_service.registry.set_manifests({"test_app": mock_manifest})
+        mock_factory.create_instances = Mock(return_value={"test_instance": ValueError("bad config")})
 
-        await real_registry_service.start_app("test_app")
+        await serving_service.start_app("test_app")
 
         failed_payloads = app_state_payloads(event_capture, ResourceStatus.FAILED)
         assert len(failed_payloads) == 1
         payload = failed_payloads[0]
         assert payload.app_key == "test_app"
-        assert payload.instance_name == "test_app.0"
+        assert payload.instance_name == "test_instance"
         assert payload.previous_status is ResourceStatus.NOT_STARTED
         assert payload.exception == "bad config"
 
-    async def test_handles_factory_load_error(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
+    async def test_registrations_are_reconciled_after_initialize(
+        self, configured_service: AppLifecycleService, mock_factory: MagicMock, mock_hassette: MagicMock
     ) -> None:
-        """Handles exception from factory.create_instances gracefully."""
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
-        mock_factory.create_instances.side_effect = RuntimeError("Load failed")
-
-        # Should not raise
-        await lifecycle_service.start_app("test_app")
-
-        mock_registry.get_live_apps.assert_not_called()
-
-    async def test_does_not_reinitialize_pre_existing_instances(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
-        mock_hassette: MagicMock,
-    ) -> None:
-        """Calling start_app() when some instances are already running must not re-initialize
-        the pre-existing instances — only newly created ones get on_initialize(). Without this
-        guard, the preserved instance would have listeners, jobs, and tasks duplicated (#1688).
-        """
-        mock_registry.get_manifest = Mock(return_value=mock_manifest)
-
-        existing_app = make_mock_app_instance(instance_name="existing")
-        new_app = make_mock_app_instance(instance_name="new")
-
-        # Factory reports only "new" was created; "existing" was pre-existing.
-        mock_factory.create_instances = Mock(return_value={"new": new_app})
-
-        # Registry returns both: "existing" (pre-existing) and "new" (newly created).
-        mock_registry.get_live_apps = Mock(return_value={"existing": existing_app, "new": new_app})
-
-        await lifecycle_service.start_app("test_app")
-
-        # Only the newly created instance should be initialized.
-        new_app.initialize.assert_awaited_once()
-        existing_app.initialize.assert_not_awaited()
-
-
-class TestStartAppStaleManifestRace:
-    """Pin: a manifest removed while start_app() is parked in _admit_start() must not be used.
-
-    _admit_start() can block indefinitely (WAIT_FOR_RELEASE awaits AppBootstrapCoordinator's
-    release latch). If start_app() captures ``app_manifest`` before that wait and never
-    rechecks, a concurrent file-watcher event that removes the manifest while the wait is
-    parked leaves start_app() creating instances from a manifest that no longer exists in
-    the registry.
-    """
-
-    async def test_manifest_removed_during_admission_wait_is_not_used(
-        self,
-        lifecycle_service: AppLifecycleService,
-        mock_registry: MagicMock,
-        mock_manifest: MagicMock,
-        mock_factory: MagicMock,
-        mock_hassette: MagicMock,
-    ) -> None:
-        gate = asyncio.Event()
-        entered = asyncio.Event()
-        manifest_removed = False
-
-        def get_manifest_side_effect(_key: str) -> MagicMock | None:
-            return None if manifest_removed else mock_manifest
-
-        mock_registry.get_manifest = Mock(side_effect=get_manifest_side_effect)
-        mock_registry.get_live_apps = Mock(return_value={})
-
-        async def blocked_wait_released() -> None:
-            entered.set()  # signal the moment the admission wait is entered
-            await gate.wait()
-
-        mock_hassette.app_bootstrap_coordinator.wait_released = AsyncMock(side_effect=blocked_wait_released)
-
-        task = asyncio.create_task(
-            lifecycle_service.start_app("test_app", admission_mode=AppAdmissionMode.WAIT_FOR_RELEASE)
+        order: list[str] = []
+        app = make_mock_app_instance(instance_name="a")
+        app.initialize = AsyncMock(side_effect=lambda: order.append("initialize"))
+        mock_factory.create_instances = Mock(return_value={"a": app})
+        mock_hassette.command_executor.reconcile_registrations = AsyncMock(
+            side_effect=lambda *_args, **_kwargs: order.append("reconcile")
         )
-        await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        assert not task.done()  # confirms the gate is actually blocking start_app()
 
-        # Simulate a concurrent file-watcher reconciliation removing the app's manifest
-        # while start_app() is parked in the admission wait.
-        manifest_removed = True
+        await configured_service.start_instance("test_app", "a")
 
-        gate.set()
-        with pytest.raises(AppRemovedError):
-            await asyncio.wait_for(task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert order == ["initialize", "reconcile"]
 
-        # The stale, pre-admission manifest must never reach the factory.
+    async def test_an_unexpected_factory_error_fails_every_target(
+        self, configured_service: AppLifecycleService, mock_factory: MagicMock
+    ) -> None:
+        mock_factory.create_instances = Mock(side_effect=RuntimeError("factory blew up"))
+
+        outcomes = await configured_service.start_app("test_app")
+
+        assert [(o.instance_name, o.result, o.reason) for o in outcomes] == [
+            ("a", OutcomeResult.FAILED, "factory blew up"),
+            ("b", OutcomeResult.FAILED, "factory blew up"),
+        ]
+
+    async def test_a_running_instance_is_not_initialized_again(
+        self, configured_service: AppLifecycleService, mock_factory: MagicMock
+    ) -> None:
+        """A second ``on_initialize`` would duplicate the instance's listeners, jobs and tasks (#1688)."""
+        running = register_mock_instance(configured_service.registry, "test_app", "a")
+
+        outcomes = await configured_service.start_app("test_app")
+
+        assert mock_factory.create_instances.call_args.args[2] == ["b"]
+        running.initialize.assert_not_awaited()
+        assert [(o.instance_name, o.reason) for o in outcomes] == [("a", ALREADY_RUNNING_REASON), ("b", None)]
+
+    async def test_a_name_outside_the_config_is_a_failed_outcome(
+        self, configured_service: AppLifecycleService, mock_factory: MagicMock
+    ) -> None:
+        outcomes = await configured_service.start_instance("test_app", "nonexistent")
+
         mock_factory.create_instances.assert_not_called()
+        assert [(o.instance_name, o.reason) for o in outcomes] == [("nonexistent", NOT_IN_CONFIG_REASON)]
+
+    async def test_starting_one_instance_leaves_its_sibling_alone(
+        self, configured_service: AppLifecycleService
+    ) -> None:
+        await configured_service.start_instance("test_app", "b")
+
+        assert configured_service.registry.tracked_names("test_app") == {"b"}
+
+
+class TestReload:
+    async def test_a_blocked_app_is_stopped_but_not_started_again(
+        self, configured_service: AppLifecycleService, mock_factory: MagicMock
+    ) -> None:
+        registry = configured_service.registry
+        register_mock_instance(registry, "test_app", "a")
+        registry.block_app("test_app", BlockReason.ONLY_APP)
+
+        with pytest.raises(AppBlockedError) as excinfo:
+            await configured_service.reload_app("test_app")
+
+        mock_factory.create_instances.assert_not_called()
+        assert registry.tracked_names("test_app") == set()
+        assert [(o.instance_name, o.result) for o in excinfo.value.outcomes] == [("a", OutcomeResult.SUCCEEDED)]
+
+    async def test_a_stop_error_stays_in_the_reason_of_the_instance_that_started(
+        self, configured_service: AppLifecycleService
+    ) -> None:
+        register_mock_instance(configured_service.registry, "test_app", "a")
+        configured_service.shutdown_instances = AsyncMock(side_effect=RuntimeError("stop blew up"))
+
+        (outcome,) = await configured_service.reload_instance("test_app", "a")
+
+        assert outcome.result is OutcomeResult.SUCCEEDED
+        assert outcome.reason == f"{STOP_FAILED_PREFIX}stop blew up"
+
+
+class TestNeedsRestart:
+    @pytest.mark.parametrize("action", ["start_instance", "reload_instance", "stop_instance"])
+    async def test_an_action_on_a_flagged_instance_is_refused_in_its_outcome_only(
+        self,
+        configured_service: AppLifecycleService,
+        mock_factory: MagicMock,
+        action: str,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The response carries the refusal, so it isn't logged too, and the instance keeps its original error."""
+        registry = configured_service.registry
+        seed_failed(registry, "test_app", "a", RuntimeError("zombie failed"), needs_restart="work still running")
+
+        outcomes = await getattr(configured_service, action)("test_app", "a")
+
+        mock_factory.create_instances.assert_not_called()
+        assert [(o.result, o.needs_restart, o.reason) for o in outcomes] == [
+            (OutcomeResult.REFUSED, True, registry.refusal_reason("test_app", "a"))
+        ]
+        assert registry.get_instances("test_app")["a"].error_message == "zombie failed"
+        assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+    async def test_a_name_flagged_while_it_was_created_is_not_initialized(
+        self, configured_service: AppLifecycleService, mock_factory: MagicMock
+    ) -> None:
+        """Process exit flags names without waiting for the pass. The registry would refuse the new ``App``, which
+        would then run with nothing able to stop it.
+        """
+        registry = configured_service.registry
+        new_app = make_mock_app_instance(instance_name="a")
+
+        def flag_then_create(*_args: object, **_kwargs: object) -> dict[str, AsyncMock]:
+            seed_failed(registry, "test_app", "a", RuntimeError("hung"), needs_restart="work still running")
+            return {"a": new_app}
+
+        mock_factory.create_instances = Mock(side_effect=flag_then_create)
+
+        (outcome,) = await configured_service.start_instance("test_app", "a")
+
+        new_app.initialize.assert_not_awaited()
+        assert registry.get("test_app", "a") is None
+        assert (outcome.result, outcome.reason) == (
+            OutcomeResult.REFUSED,
+            registry.refusal_reason("test_app", "a"),
+        )
+
+    async def test_a_changed_config_logs_the_refusal_once(
+        self, configured_service: AppLifecycleService, mock_manifest: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """No response carries it, so it is logged: once per change, not on every pass after it."""
+        registry = configured_service.registry
+        await configured_service.start_instance("test_app", "a")
+        registry.set_status(
+            "test_app",
+            "a",
+            ResourceStatus.FAILED,
+            error=RuntimeError("hung"),
+            needs_restart=NeedsRestartInfo(reason="work still running", pending_tasks=(), flagged_at=Clock().now()),
+        )
+
+        def refusals() -> int:
+            return len([r for r in caplog.records if r.levelname == "ERROR" and "Not starting a" in r.message])
+
+        await configured_service.run_pass(PassWork())
+        assert refusals() == 0, "nothing changed yet"
+
+        mock_manifest.app_config = [{"instance_name": "a", "speed": 2}, {"instance_name": "b"}]
+        await configured_service.run_pass(PassWork())
+        await configured_service.run_pass(PassWork())
+
+        assert refusals() == 1
 
 
 def register_mock_instance(registry: AppRegistry, app_key: str, name: str) -> AsyncMock:
@@ -402,21 +328,21 @@ def register_mock_instance(registry: AppRegistry, app_key: str, name: str) -> As
 
 
 class TestStopApp:
-    async def test_shuts_down_and_unregisters(self, real_registry_service: AppLifecycleService) -> None:
+    async def test_shuts_down_and_unregisters(self, serving_service: AppLifecycleService) -> None:
         """Shuts down the app's instances and leaves nothing registered."""
-        registry = real_registry_service.registry
+        registry = serving_service.registry
         inst = register_mock_instance(registry, "test_app", "test_app.0")
 
-        await real_registry_service.stop_app("test_app")
+        await serving_service.stop_app("test_app")
 
         inst.shutdown.assert_awaited_once()
         assert registry.tracked_names("test_app") == set()
 
     async def test_instance_stays_registered_until_its_teardown_finishes(
-        self, real_registry_service: AppLifecycleService
+        self, serving_service: AppLifecycleService
     ) -> None:
         """While ``on_shutdown`` runs, readers see the instance itself, not a STOPPED placeholder."""
-        registry = real_registry_service.registry
+        registry = serving_service.registry
         inst = register_mock_instance(registry, "test_app", "test_app.0")
         seen_during_teardown: list[object] = []
 
@@ -426,35 +352,31 @@ class TestStopApp:
 
         inst.shutdown = AsyncMock(side_effect=teardown)
 
-        await real_registry_service.stop_app("test_app")
+        await serving_service.stop_app("test_app")
 
         assert seen_during_teardown == [inst]
         assert registry.get("test_app", "test_app.0") is None
 
-    async def test_warns_if_not_found(self, real_registry_service: AppLifecycleService) -> None:
-        """An app key with nothing tracked is "not found" and shuts nothing down."""
-        real_registry_service.shutdown_instances = AsyncMock()
-
-        await real_registry_service.stop_app("missing_app")
-
-        real_registry_service.shutdown_instances.assert_not_called()
-
-    async def test_no_shutdown_when_only_failed_entries_existed(
-        self, real_registry_service: AppLifecycleService
+    async def test_warns_if_not_found(
+        self, serving_service: AppLifecycleService, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A failed-only app is not "not found": its entries are discarded and nothing is shut down."""
-        registry = real_registry_service.registry
+        """An app key with nothing tracked is "not found" and has no outcomes."""
+        assert await serving_service.stop_app("missing_app") == ()
+
+        assert "Cannot stop app missing_app, not found" in caplog.text
+
+    async def test_a_failure_with_nothing_running_is_cleared(self, serving_service: AppLifecycleService) -> None:
+        registry = serving_service.registry
         seed_failed(registry, "failed_only_app", "failed_only_app.0", ValueError("bad config"))
-        real_registry_service.shutdown_instances = AsyncMock()
 
-        await real_registry_service.stop_app("failed_only_app")
+        outcomes = await serving_service.stop_app("failed_only_app")
 
-        real_registry_service.shutdown_instances.assert_not_called()
+        assert [(o.result, o.reason) for o in outcomes] == [(OutcomeResult.SUCCEEDED, CLEARED_FAILURE_REASON)]
         assert registry.tracked_names("failed_only_app") == set()
 
     async def test_emits_stopped_event_for_discarded_failed_entries(
         self,
-        real_registry_service: AppLifecycleService,
+        serving_service: AppLifecycleService,
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
@@ -462,11 +384,11 @@ class TestStopApp:
         forever, even for a mixed-status app whose running instances emit their own events.
         """
         event_capture.install(mock_hassette)
-        registry = real_registry_service.registry
+        registry = serving_service.registry
         register_mock_instance(registry, "mixed_app", "mixed_app.0")
         seed_failed(registry, "mixed_app", "mixed_app.1", ValueError("bad config"))
 
-        await real_registry_service.stop_app("mixed_app")
+        await serving_service.stop_app("mixed_app")
 
         stopped_payloads = [
             p for p in app_state_payloads(event_capture, ResourceStatus.STOPPED) if p.instance_name == "mixed_app.1"
@@ -477,16 +399,16 @@ class TestStopApp:
 
     async def test_flagged_instance_keeps_its_entry_and_sends_no_event(
         self,
-        real_registry_service: AppLifecycleService,
+        serving_service: AppLifecycleService,
         mock_hassette: MagicMock,
         event_capture: EventCapture,
     ) -> None:
         """A stop leaves a flagged instance's FAILED entry in place (only clear_all removes it) and refuses it."""
         event_capture.install(mock_hassette)
-        registry = real_registry_service.registry
+        registry = serving_service.registry
         seed_failed(registry, "test_app", "test_app.0", TimeoutError("stop timed out"), needs_restart="work running")
 
-        outcomes = await real_registry_service.stop_app("test_app")
+        outcomes = await serving_service.stop_app("test_app")
 
         assert event_capture.payloads(Topic.HASSETTE_EVENT_APP_STATE_CHANGED) == []
         assert [o.result for o in outcomes if o.instance_name == "test_app.0"] == [OutcomeResult.REFUSED]
@@ -498,13 +420,13 @@ class TestStopApp:
 
 class TestExitReachesInFlightStops:
     async def test_shutdown_all_reaches_a_runtime_stop_still_in_flight(
-        self, real_registry_service: AppLifecycleService
+        self, serving_service: AppLifecycleService
     ) -> None:
         """A runtime stop keeps its instance registered until the teardown ends, so process exit reaches it
         instead of leaving it unrecorded. Joining that attempt (one body run for both callers) is the
         coordinator's job and is pinned by the resource lifecycle tests; the mock here counts calls only.
         """
-        registry = real_registry_service.registry
+        registry = serving_service.registry
         inst = register_mock_instance(registry, "test_app", "test_app.0")
         entered = asyncio.Event()
         release = asyncio.Event()
@@ -515,10 +437,10 @@ class TestExitReachesInFlightStops:
             return ShutdownOutcome()
 
         inst.shutdown = AsyncMock(side_effect=slow_teardown)
-        runtime_stop = asyncio.create_task(real_registry_service.stop_app("test_app"))
+        runtime_stop = asyncio.create_task(serving_service.stop_app("test_app"))
         await asyncio.wait_for(entered.wait(), timeout=5)
 
-        exit_stop = asyncio.create_task(real_registry_service.shutdown_all())
+        exit_stop = asyncio.create_task(serving_service.shutdown_all())
         await wait_for(lambda: inst.shutdown.await_count == 2, desc="exit joined the in-flight stop")
         release.set()
         await asyncio.wait_for(asyncio.gather(runtime_stop, exit_stop), timeout=5)

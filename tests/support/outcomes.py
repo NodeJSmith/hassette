@@ -12,10 +12,11 @@ class AnyNameOutcomes(ActionOutcomes):
     """
 
     def __init__(self) -> None:
-        super().__init__({})
+        super().__init__(())
 
     def target(self, name: str) -> None:
-        self.add_targets([name])
+        if name not in self._targets:
+            self._targets.append(name)
 
     def succeeded(self, name: str, reason: str | None = None) -> None:
         self.target(name)
