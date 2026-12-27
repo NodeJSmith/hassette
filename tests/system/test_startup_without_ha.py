@@ -16,6 +16,7 @@ import pytest
 from .conftest import (
     dashboard_ready_without_apps,
     make_web_system_config,
+    rebuild_config,
     startup_context,
     wait_for_web_server,
     with_app_entries,
@@ -42,7 +43,7 @@ async def test_starts_and_serves_without_ha(tmp_path, system_app_dir) -> None:
     """
     config, base_url = make_web_system_config(UNREACHABLE_HA_URL, tmp_path)
     config = with_app_entries(config, system_app_dir)
-    config.lifecycle.startup_timeout_seconds = STARTUP_TIMEOUT_SECONDS
+    config = rebuild_config(config, lifecycle={"startup_timeout_seconds": STARTUP_TIMEOUT_SECONDS})
 
     async with startup_context(
         config, timeout=STARTUP_TIMEOUT_SECONDS, ready_check=dashboard_ready_without_apps

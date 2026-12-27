@@ -337,8 +337,20 @@ def make_system_config(ha_url: str, tmp_path: Path) -> HassetteConfig:
     )
 
 
-def app_entries(app_dir: Path) -> dict[str, RawAppDict]:
+def rebuild_config(config: HassetteConfig, **overrides: Any) -> HassetteConfig:
+    """Build a new config from the arguments ``config`` was built with, plus ``overrides`` (each a whole field).
+
+    Assigning to a built config isn't enough: the bootstrap pass reloads it, which replays the constructor's
+    arguments and drops anything set since.
+    """
+    init_kwargs = config._load_inputs.init_kwargs  # pyright: ignore[reportPrivateUsage]
+    return type(config)(**{**init_kwargs, **overrides})
+
+
+def app_entries(app_dir: Path, **instance_config: Any) -> dict[str, RawAppDict]:
     """An app entry for every app class in `app_dir`, keyed by class name so a class-name lookup finds its key.
+
+    `instance_config` is added to each app's own config.
 
     Reuses the unconfigured-app scan with nothing configured, so every class it finds gets an entry, named the
     way the scan's warning would suggest; the scan's own behavior is pinned in
@@ -352,18 +364,16 @@ def app_entries(app_dir: Path) -> dict[str, RawAppDict]:
         entries[class_name] = RawAppDict(
             filename=path.relative_to(app_dir.resolve()).as_posix(),
             class_name=class_name,
-            config={"instance_name": name},
+            config={"instance_name": name, **instance_config},
         )
     return entries
 
 
-def with_app_entries(config: HassetteConfig, app_dir: Path) -> HassetteConfig:
-    """Return a deep copy of `config` reading `app_dir`, with an entry for every app class in it."""
-    config = config.model_copy(deep=True)
-    config.apps = AppsConfig.model_validate(
-        {"directory": app_dir, "warn_unconfigured": config.apps.warn_unconfigured, **app_entries(app_dir)}
-    )
-    return config
+def with_app_entries(config: HassetteConfig, app_dir: Path, **instance_config: Any) -> HassetteConfig:
+    """Rebuild `config` to read `app_dir`, with an entry from `app_entries` for every app class in it."""
+    entries = app_entries(app_dir, **instance_config)
+    apps = {"directory": app_dir, "warn_unconfigured": config.apps.warn_unconfigured, **entries}
+    return rebuild_config(config, apps=apps)
 
 
 def get_scheduler(hassette: Hassette) -> Scheduler:

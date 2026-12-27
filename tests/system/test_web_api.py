@@ -14,7 +14,14 @@ from hassette.testing import wait_for
 from hassette.testing.config import WEB_API_TEST_TOKEN
 from hassette.web.config_view import MASK_SENTINEL
 
-from .conftest import HA_TOKEN, live_web_client, live_web_server, make_web_system_config, toggle_and_capture
+from .conftest import (
+    HA_TOKEN,
+    live_web_client,
+    live_web_server,
+    make_web_system_config,
+    rebuild_config,
+    toggle_and_capture,
+)
 
 pytestmark = [pytest.mark.system]
 
@@ -94,13 +101,9 @@ async def test_config_endpoint_masks_auth_token(ha_container: str, tmp_path: Pat
     """
     config, base_url = make_web_system_config(ha_container, tmp_path)
     web_auth_token = WEB_API_TEST_TOKEN
-    # WebApiConfig.model_validate() (not model_copy(update=...), which skips validation and
-    # would leave auth_token as a plain str instead of coercing it to SecretStr) rebuilds the
-    # nested group with auth re-enabled and a known token.
-    validated_web_api = type(config.web_api).model_validate(
-        {**config.web_api.model_dump(), "auth_enabled": True, "auth_token": web_auth_token}
+    config = rebuild_config(
+        config, web_api={**config.web_api.model_dump(), "auth_enabled": True, "auth_token": web_auth_token}
     )
-    config = config.model_copy(update={"web_api": validated_web_api})
     headers = {"Authorization": f"Bearer {web_auth_token}"}
     async with live_web_client(config, base_url, headers=headers) as client:
         r = await client.get("/api/config")
@@ -116,7 +119,7 @@ async def test_telemetry_after_activity(ha_container: str, tmp_path) -> None:
     config, base_url = make_web_system_config(ha_container, tmp_path)
     # toggle_and_capture registers directly on hassette.bus, so its listener is
     # framework-tier and filtered out by the default sample rate (0.0) unless raised.
-    config.database.framework_record_sample_rate = 1.0
+    config = rebuild_config(config, database={"framework_record_sample_rate": 1.0})
     async with live_web_server(config, base_url) as hassette:
         bus = hassette.bus
         app_key = hassette.app_key

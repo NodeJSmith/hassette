@@ -80,6 +80,8 @@ This applies when upgrading from 0.72 or earlier. App code and apps now change t
 
 **Clients of the web API:** an action on a busy app now waits its turn instead of answering `409` `action_in_progress`. That code is gone, and so is `ActionInProgressError` in `hassette-client`. Remove any handling for it, and allow a longer timeout for actions that may wait.
 
+**Programs and tests that build the config themselves:** Hassette re-reads the config when Home Assistant first connects, before any app starts. That replays the arguments `HassetteConfig()` was built with and drops anything assigned to the object afterwards. Pass every setting as an argument, or put it in `hassette.toml`.
+
 **Code that catches `AppPrecheckFailedError`:** the exception is gone, because an app that can't load no longer stops startup.
 
 [Manage Apps](../web-ui/manage-apps.md#when-code-edits-take-effect) describes the new behavior in full.

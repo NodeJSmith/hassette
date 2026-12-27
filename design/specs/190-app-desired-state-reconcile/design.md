@@ -493,6 +493,7 @@ The same call from a handler or job is accepted, because no pass waits on those.
 - An action that has to wait for a running pass logs one INFO line, naming any apps that are starting or stopping, on top of the Posture's one line per pass (ship-time challenge).
 - `CommandExecutor.execute` clears D15's marker, because a handler or job that a hook sets off inherits it but no pass waits for it.
 - Every config change queues the row retire, not only one that stopped something, so an instance that wasn't running is cleaned up too (D13).
+- D11's re-read at release drops anything an embedding program assigned to the config after building it, as a file-watcher reload always has. The upgrade notes say to pass settings to the constructor.
 - Two exceptions are new: `AppActionFromHookError` (D15) and `AppActionsClosedError` (D8, a request at or after shutdown).
 
 ## Addendum
