@@ -282,7 +282,8 @@ def cmd_app_reload(
     """Reload an app or app instance (POST /api/apps/{key}/reload), or every app with --all (POST /api/apps/reload).
 
     Naming an app restarts it on the code already loaded. ``--all`` reads the config and all app code from disk again,
-    then restarts every running or failed app. It exits 1 when any app failed, or needs a hassette restart.
+    then restarts every running or failed app. It exits 1 when any app failed, or was refused because
+    it needs a hassette restart.
     """
     if all_apps:
         if key is not None or instance is not None:
@@ -309,14 +310,12 @@ def run_reload_all(*, yes: bool, ctx: CLIContext) -> None:
 
 def reload_all_message(result: ReloadAllResponse) -> str:
     """What the reload did to how many apps, then a line for each app that didn't succeed."""
-    # An action this CLI doesn't know prints as sent.
-    done = Counter(ACTION_PAST_TENSE.get(app.action, app.action) for app in result.apps if app.result == "succeeded")
-    parts = [f"{count} {verb}" for verb, count in done.items()]
-    parts += [
-        f"{count} {word}"
-        for word, count in (("failed", result.counts.failed), ("refused", result.counts.refused))
-        if count
-    ]
+    # An action or result this CLI doesn't know prints as sent.
+    tally = Counter(
+        ACTION_PAST_TENSE.get(app.action, app.action) if app.result == "succeeded" else app.result
+        for app in result.apps
+    )
+    parts = [f"{count} {word}" for word, count in tally.items()]
     lines = [f"Apps: {', '.join(parts)}" if parts else "No apps to reload"]
     for app in result.apps:
         if app.result != "succeeded":
@@ -325,7 +324,7 @@ def reload_all_message(result: ReloadAllResponse) -> str:
                 for outcome in app.outcomes
                 if outcome.result != "succeeded"
             )
-            lines.append(f"{app.app_key} {app.result}: {reasons}")
+            lines.append(f"{app.app_key} {app.result}{f': {reasons}' if reasons else ''}")
     return "\n".join(lines)
 
 

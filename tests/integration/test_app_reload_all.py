@@ -166,7 +166,9 @@ class TestReloadAll(AppPassTestBase):
         assert "Not starting" not in caplog.text  # the result already says so
 
     @pytest.mark.parametrize("disable", [True, False], ids=["disabled", "removed"])
-    async def test_an_instance_that_needs_a_restart_is_refused_after_leaving_the_config(self, disable: bool) -> None:
+    async def test_an_instance_that_needs_a_restart_is_refused_once_the_config_stops_running_it(
+        self, disable: bool
+    ) -> None:
         self.write_helper("VALUE = 1\n")
         flagged, sound = await self.deploy("rgone", "rstays", helpers={"rgone": "helper_that_does_not_exist"})
         seed_failed(self.handler.registry, flagged.app_key, flagged.app_key, needs_restart="left work running")
@@ -174,7 +176,10 @@ class TestReloadAll(AppPassTestBase):
 
         for _ in range(2):
             reloads = await self.reload_all()
-            assert reloads[flagged.app_key].result is OutcomeResult.REFUSED
+            assert (reloads[flagged.app_key].action, reloads[flagged.app_key].result) == (
+                "reload",
+                OutcomeResult.REFUSED,
+            )
             assert reloads[sound.app_key].result is OutcomeResult.SUCCEEDED
 
     async def test_an_instance_that_needs_a_restart_is_left_out_once_stopped_by_hand(self) -> None:

@@ -95,7 +95,7 @@ An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries
 
 ## Reload all outcomes
 
-`POST /api/apps/reload` answers `200` once every restart has finished or failed. The `counts` field reports failed apps, since the status is `200` even then:
+`POST /api/apps/reload` answers `200` once every restart has finished or failed. The status is `200` even when apps failed or were refused, and the body reports them:
 
 ```json
 {
@@ -118,7 +118,7 @@ An `app_blocked` or `app_not_found` answer usually has no `outcomes`. It carries
 }
 ```
 
-Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand, isn't listed. An app that [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart) is listed as `refused`, even after it leaves the config. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that should no longer run, and `reload` otherwise. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
+Each entry in `apps` is one app the reload acted on. An app it left alone, such as one stopped by hand, isn't listed. An app that [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart) is still listed after it leaves the config, unless you stopped it by hand. `action` is `start` for an app that wasn't running and now should be, such as one the config added. It is `stop` for an app that was stopped because it should no longer run. It is `reload` otherwise, including for an app that was only refused. `result` is the app's worst instance result, and `counts` tallies the apps by it. `outcomes` has the same members as [above](#app-action-outcomes).
 
 ## Codes any endpoint can return
 

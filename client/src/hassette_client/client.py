@@ -223,7 +223,8 @@ class HassetteClient:
         take longer than the client's ``request_timeout``: use a second client with a longer ``request_timeout`` on
         the same session for it.
 
-        It answers normally even when some apps failed, so check ``counts.failed`` and ``counts.refused``.
+        It answers normally even when some apps failed, so check that every entry in ``apps`` has the
+        result ``succeeded``.
 
         After a timeout or connection error the outcome is unknown, and the reload may still be waiting or running.
         Sending it again can restart every app a second time, so check ``get_apps()`` first.

@@ -221,8 +221,8 @@ Reload an app or app instance (POST /api/apps/{key}/reload), or every app with -
 /api/apps/reload).
 
 Naming an app restarts it on the code already loaded. --all reads the config and all app code from
-disk again, then restarts every running or failed app. It exits 1 when any app failed, or needs a
-hassette restart.
+disk again, then restarts every running or failed app. It exits 1 when any app failed, or was
+refused because it needs a hassette restart.
 
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
 │ KEY --key                                                                                        │

@@ -224,8 +224,8 @@ class AppReloadResult(BaseModel):
     app_key: str
     action: OpenAppAction
     """What was done to the app: ``start`` (it wasn't running and now should be, such as an app the config added),
-    ``stop`` (it should no longer run, such as an app the config removed), or ``reload`` for anything else, including a
-    restart that was refused."""
+    ``stop`` (it was stopped because it should no longer run, such as an app the config removed), or ``reload`` for
+    anything else, including an app that was only refused."""
     result: OpenInstanceResult
     """The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else
     ``succeeded``. ``ReloadAllResponse.counts`` tallies apps by this."""
@@ -244,8 +244,8 @@ class ReloadAllCounts(BaseModel):
 class ReloadAllResponse(BaseModel):
     """Response for a reload of every app that ran: sent with 200 even when some apps failed.
 
-    Read ``counts.failed`` and ``counts.refused``, not the status, to see whether every app came back. A reload that
-    didn't run (the config is invalid, or apps can't start yet) answers with a problem instead.
+    Every app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the
+    config is invalid, or apps can't start yet) answers with a problem instead.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)

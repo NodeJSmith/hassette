@@ -366,10 +366,10 @@ class AppChangeReconcilerMixin:
         for request in work.requests.values():
             self._record_intent(request, swap=swap)
         app_keys = sorted({*self.registry.manifests, *self.registry.tracked_app_keys(), *work.requests})
-        reload_all = work.reload_all is not None and refresh is not None
+        reloading_all = work.reload_all is not None and refresh is not None
         plans = {
             app_key: self._plan_app(
-                app_key, work.requests.get(app_key), swap=swap, may_start=may_start, reload_all=reload_all
+                app_key, work.requests.get(app_key), swap=swap, may_start=may_start, reloading_all=reloading_all
             )
             for app_key in app_keys
         }
@@ -386,7 +386,7 @@ class AppChangeReconcilerMixin:
         starts_afresh = bootstrap or work.rebootstrap is not None
         if starts_afresh:
             self._log_bootstrap()
-        self._log_pass(plans.values(), work, refresh, swap=swap, bootstrap=bootstrap)
+        self._log_pass(plans.values(), work, refresh, swap=swap, bootstrap=bootstrap, reloading_all=reloading_all)
         changed = any(plan.changes_anything for plan in plans.values())
         dashboard_out_of_date = refresh is not None and (refresh.differs or changed)
         if starts_afresh or dashboard_out_of_date:
@@ -485,7 +485,7 @@ class AppChangeReconcilerMixin:
         return manifest.enabled and (manifest.autostart or instance_name in self.registry.tracked_names(app_key))
 
     def _plan_app(
-        self, app_key: str, request: ActionRequest | None, *, swap: bool, may_start: bool, reload_all: bool
+        self, app_key: str, request: ActionRequest | None, *, swap: bool, may_start: bool, reloading_all: bool
     ) -> AppPlan:
         """Compare one app's tracked instances with what should run, and plan the difference.
 
@@ -498,7 +498,7 @@ class AppChangeReconcilerMixin:
         inputs = self._current_inputs(app_key, swap=swap)
         plan = AppPlan(app_key, ActionOutcomes(names), inputs, request)
         for name in names:
-            self._plan_instance(plan, name, may_start=may_start, reload_all=reload_all)
+            self._plan_instance(plan, name, may_start=may_start, reloading_all=reloading_all)
         if held_back := self.registry.intents.take_unreported_changes(app_key, inputs):
             self.logger.info(
                 "App '%s' changed, but %s was stopped by hand and stays stopped until you start it",
@@ -507,7 +507,7 @@ class AppChangeReconcilerMixin:
             )
         return plan
 
-    def _plan_instance(self, plan: AppPlan, name: str, *, may_start: bool, reload_all: bool) -> None:
+    def _plan_instance(self, plan: AppPlan, name: str, *, may_start: bool, reloading_all: bool) -> None:
         """Add one instance to its app's plan, or record its outcome when there is nothing to do."""
         entry = self.registry.get_instances(plan.app_key).get(name)
         action = plan.request.action if plan.request is not None and plan.is_requested(name) else None
@@ -518,9 +518,9 @@ class AppChangeReconcilerMixin:
         if (refusal := self.registry.refusal_reason(plan.app_key, name)) is not None:
             # Its old instance may still be running work, so nothing replaces it until Hassette restarts.
             out_of_date = wanted and entry is not None and entry.inputs != plan.inputs[name]
-            # A reload of every app also reports one that left the config, whose old work may still be running.
-            left_config = reload_all and not wanted and not self._stopped_by_hand(plan.app_key, name)
-            if action is not None or out_of_date or left_config:
+            # A reload of every app also reports one the config no longer runs, whose old work may still be running.
+            no_longer_run = reloading_all and not wanted and not self._stopped_by_hand(plan.app_key, name)
+            if action is not None or out_of_date or no_longer_run:
                 plan.outcomes.refused(name, refusal)
             if out_of_date:  # recorded so the refusal is logged once per change, not on every pass
                 self.registry.set_inputs(plan.app_key, name, plan.inputs[name])
@@ -682,7 +682,14 @@ class AppChangeReconcilerMixin:
         )
 
     def _log_pass(
-        self, plans: Iterable[AppPlan], work: PassWork, refresh: ConfigRefresh | None, *, swap: bool, bootstrap: bool
+        self,
+        plans: Iterable[AppPlan],
+        work: PassWork,
+        refresh: ConfigRefresh | None,
+        *,
+        swap: bool,
+        bootstrap: bool,
+        reloading_all: bool,
     ) -> None:
         """Log one line for a pass that changed something, and each refusal that no response carries."""
         started: list[str] = []
@@ -691,7 +698,7 @@ class AppChangeReconcilerMixin:
         failed: list[str] = []
         for plan in plans:
             outcomes = plan.outcomes.snapshot()
-            if work.reload_all is None or refresh is None:  # else its response lists every refusal
+            if not reloading_all:  # else its response lists every refusal
                 log_refusals(
                     self.logger, plan.app_key, [item for item in outcomes if not plan.is_requested(item.instance_name)]
                 )
