@@ -12,7 +12,7 @@ LIGHT = "light.kitchen"
 
 
 class NarrowedLightState(LightState):
-    """A light state an app narrows, declaring no ``domain`` of its own."""
+    """A narrowed light state with no ``domain`` of its own, so the state registry never picks it for a light."""
 
     @property
     def is_dim(self) -> bool:
