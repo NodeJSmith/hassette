@@ -63,7 +63,7 @@ lights = ["light.entry"]
 
 Environment variables override individual `config` values at startup on an app with a single `config` table. The pattern is `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>`. For example, `HASSETTE__APPS__PRESENCE__CONFIG__MOTION_SENSOR=binary_sensor.hall_v2` overrides `motion_sensor` for the `presence` app. Environment variable values take precedence over TOML.
 
-This override breaks an app with `[[hassette.apps.<key>.config]]` blocks ([Multiple Instances](#multiple-instances)). The variable replaces every block with one table holding only that field. That table has no `instance_name`, so config load fails. No variable targets a single block, so per-instance values belong in `hassette.toml`.
+Hassette refuses to start when such a variable targets an app with `[[hassette.apps.<key>.config]]` blocks ([Multiple Instances](#multiple-instances)), and the error names the variable. No variable targets a single block, so per-instance values belong in `hassette.toml`.
 
 ## Multiple Instances
 

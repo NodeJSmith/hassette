@@ -43,7 +43,7 @@ Choose a prefix that doesn't start with `HASSETTE__`. Hassette reads its own set
 
 Hassette's own variables can still carry app config, through the app's entry in `hassette.toml`. `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides one `config` value for an app registered with a single `[hassette.apps.<APP_KEY>.config]` table: `HASSETTE__APPS__MY_MONITOR__CONFIG__LOCATION_NAME=Kitchen` sets `location_name` for a `my_monitor` app registered that way. Hassette reads that variable itself and passes the value to the app, so it works whatever the app's `env_prefix` is. Use it to override a value set in `hassette.toml` for one deployment; use the app's own prefix for values the app should read straight from the environment, such as secrets. See [App Configuration](configuration.md) for the TOML side.
 
-This override breaks an app with `[[hassette.apps.<APP_KEY>.config]]` blocks, even one block like the [TOML Registration](#toml-registration) example below. The variable replaces every block with one table holding only that field. That table has no `instance_name`, so config load fails. No variable targets a single block, so per-instance values belong in `hassette.toml`.
+Hassette refuses to start when such a variable targets an app with `[[hassette.apps.<APP_KEY>.config]]` blocks, even one block like the [TOML Registration](#toml-registration) example below. The error names the variable. No variable targets a single block, so per-instance values belong in `hassette.toml`.
 
 ### Base Fields
 
