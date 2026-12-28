@@ -27,7 +27,12 @@ from pydantic_settings import (
 from hassette import context as ctx
 from hassette.config.app_entries import clean_app
 from hassette.config.build import ACTIVE_BUILD, ConfigBuild, default_build_data_dir, open_build
-from hassette.config.checks import check_config_dir_not_in_files, check_explicit_locations, check_unknown_keys
+from hassette.config.checks import (
+    check_config_dir_not_in_files,
+    check_env_overrides_of_instance_blocks,
+    check_explicit_locations,
+    check_unknown_keys,
+)
 from hassette.config.classes import (
     AppManifest,
     ExcludeExtrasMixin,
@@ -395,9 +400,9 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
                 pin its own with ``model_config["toml_file"]``; an empty list reads none.
             env_file: ``.env`` file(s) to read instead of searching (``--env-file``), pinned the same
                 way with ``model_config["env_file"]``.
-            strict_inputs: Reject explicit locations that don't exist, keys that match no setting, and
-                ``config_dir`` set in a file. CLI client commands pass False so a typo doesn't stop
-                ``hassette status``.
+            strict_inputs: Reject explicit locations that don't exist, keys that match no setting,
+                ``config_dir`` set in a file, and env vars that would replace an app's instance blocks. CLI
+                client commands pass False so a typo doesn't stop ``hassette status``.
             cwd: Directory every relative input (location arguments, env and init-kwarg paths)
                 resolves against. Defaults to the current directory now; `reload` reuses it.
             **kwargs: Setting values, the highest-priority source. A ``config_dir`` here is explicit.
@@ -441,6 +446,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         if strict_inputs:
             check_config_dir_not_in_files(build)
             check_unknown_keys(type(self), build)
+            check_env_overrides_of_instance_blocks(type(self), build)
 
         # Swap raw secrets for their validated SecretStr so the plaintext isn't kept alive in a
         # second, unmasked place for the life of the config. SecretStr round-trips as an init kwarg.
