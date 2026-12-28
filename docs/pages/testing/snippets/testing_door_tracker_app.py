@@ -12,11 +12,11 @@ class DoorOpening:
     context_id: str
 
 
-class DoorHistoryConfig(AppConfig):
+class DoorTrackerConfig(AppConfig):
     door_entity: str
 
 
-class DoorHistory(App[DoorHistoryConfig]):
+class DoorTracker(App[DoorTrackerConfig]):
     async def on_initialize(self):
         self.openings: list[DoorOpening] = []
         self.bus.on_state_change(

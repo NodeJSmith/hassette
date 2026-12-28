@@ -181,14 +181,14 @@ service calls via `harness.api` or state it stored. The event is useful when
 you need to tie a result back to the exact event that caused it, for example
 by matching its context ID.
 
-`DoorHistory` keeps a list of door openings in `self.openings`. Its handler
+`DoorTracker` keeps a list of door openings in `self.openings`. Its handler
 stores the event's context ID, `event.payload.context.id`, with each one:
 
-```python title="my_apps/door_history.py"
---8<-- "pages/testing/snippets/testing_door_history_app.py"
+```python title="my_apps/door_tracker.py"
+--8<-- "pages/testing/snippets/testing_door_tracker_app.py"
 ```
 
-The test imports `DoorHistory` from `my_apps.door_history`. It compares the
+The test imports `DoorTracker` from `my_apps.door_tracker`. It compares the
 stored context ID with the one on the returned event:
 
 ```python
