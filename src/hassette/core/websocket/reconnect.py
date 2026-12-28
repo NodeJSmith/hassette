@@ -239,9 +239,9 @@ class OutageLog:
 
     An episode starts at the first failure after a stable connection (or at startup), or at a
     core-state wait when none is open, and lasts until a connection survives
-    ``STABLE_CONNECTION_SECONDS``, so a flapping link stays one episode. A wait isn't a failure:
-    the first failure after it still logs as the episode's first. Callers pass ``now`` (a
-    ``time.monotonic()`` reading) so pacing is testable.
+    ``STABLE_CONNECTION_SECONDS``, so a flapping link stays one episode. A wait doesn't
+    count as a failure, so in an episode that a wait opened, the first failure still logs as the
+    episode's first. Callers pass ``now`` (a ``time.monotonic()`` reading) so pacing is testable.
     """
 
     logger: logging.Logger
@@ -253,6 +253,7 @@ class OutageLog:
     gap_after_flap: bool = False
     """The current gap began with a flap, so its recovery is logged at DEBUG (the summary counts it)."""
     attempts: int = 0
+    """Failures recorded in this episode; a core-state wait adds none."""
     flaps: int = 0
     repeated_unexpected: int = 0
     seen_tracebacks: set[tuple[str, str]] = field(default_factory=set)
