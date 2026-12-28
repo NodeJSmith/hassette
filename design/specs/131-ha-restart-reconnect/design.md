@@ -348,3 +348,4 @@ Close code 1009 is the WebSocket "Message Too Big" code (RFC 6455): aiohttp clos
 ## Addendum
 
 - **2026-10-25:** D9's Propagate row no longer lists `InvalidLifecycleTransitionError`. #3211 made `set_connection_state` warn and apply in every mode, and nothing reachable from `run_connection()` or `handle_connection_failure()` assigns `ResourceStatus`, so the error can't reach the loop. `PROPAGATED_EXCEPTIONS` is `(MemoryError,)`. Spec 134 D18 removes `strict_lifecycle` entirely.
+- **2026-12-27:** A flap is a connection that dropped inside an open episode that already has a failure. A D12 core wait can open an episode too, so the first failure after one logs as the episode's first, per D11 (#5196).
