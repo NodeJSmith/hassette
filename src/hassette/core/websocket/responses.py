@@ -6,8 +6,8 @@ write from registration, or a non-retried write whose caller stopped waiting (ti
 cancellation). A background entry stays until its reply, the connection's end, or eviction.
 
 An entry may carry a resolve callback, which owns the outcome of the API write record it was
-registered for (design/specs/149-api-write-records D1): the reply, ``fail_all`` or eviction calls it
-exactly once, and the entry leaves the table at the same moment.
+registered for (design/specs/149-api-write-records D1): the reply, a failed send (``resolve_unsent``),
+``fail_all`` or eviction calls it exactly once, and the entry leaves the table at the same moment.
 """
 
 import logging
@@ -37,7 +37,8 @@ An entry whose caller is still waiting never counts toward the cap and is never 
 class ResolveCallback(Protocol):
     """Resolves the API write record an entry was registered for.
 
-    Called once, synchronously on the event loop: by the reply, ``fail_all``, or eviction.
+    Called once, synchronously on the event loop: by the reply, a failed send (``resolve_unsent``),
+    ``fail_all``, or eviction.
     """
 
     def __call__(
@@ -212,7 +213,7 @@ class PendingResponses:
 
     def rejection(self, message: dict, error_envelope: dict, code: Any) -> CommandRejectedError:
         """Build the exception an awaited caller gets for an error reply."""
-        # HA error envelope shape (see design/specs/2037-helper-crud-api/design.md):
+        # HA error envelope shape (see design/specs/031-helper-crud-api/design.md):
         #   {"type": "result", "success": false, "error": {"code": "<code>", "message": "<msg>"}}
         err = error_envelope.get("message", "Unknown error")
         if code is None and error_envelope:
