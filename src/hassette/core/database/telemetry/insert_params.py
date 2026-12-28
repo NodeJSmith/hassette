@@ -153,7 +153,7 @@ def listener_insert_params(registration: ListenerRegistration) -> dict[str, Any]
         "human_description": registration.human_description,
         "source_location": registration.source_location,
         "registration_source": registration.registration_source,
-        "name": registration.name or "",
+        "name": registration.name,
         "source_tier": registration.source_tier,
         "immediate": registration.immediate,
         "duration": registration.duration,
@@ -180,6 +180,7 @@ LISTENER_UPSERT_SQL = build_upsert_sql(
             human_description=None,
             source_location="",
             registration_source=None,
+            name="",
             source_tier="framework",
         )
     ),

@@ -110,9 +110,7 @@ class TelemetryRepository:
         Mutable fields are updated on conflict; identity fields are left unchanged.
         ``retired_at`` is reset to NULL when a retired row is re-registered.
 
-        Both once=True and once=False listeners participate in the same upsert path.
-        The unique index covers all listeners; once=True listeners with a non-empty
-        stable name can still benefit from ID preservation across restarts.
+        ``once=True`` listeners use the same upsert.
 
         Args:
             registration: The listener registration data.

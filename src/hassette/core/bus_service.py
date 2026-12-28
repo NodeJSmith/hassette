@@ -33,6 +33,7 @@ from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.dispatch_slots import CURRENT_DISPATCH_SLOT, DispatchSlots
 from hassette.event_handling.predicates import summarize_top_level
 from hassette.events import AnyEvent, HassPayload, RawStateChangeEvent
+from hassette.exceptions import ListenerNameRequiredError
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.schemas.live_counts import LiveCounts
@@ -191,9 +192,16 @@ class BusService(Service):
     def build_registration(self, listener: Listener) -> ListenerRegistration:
         """Build a ``ListenerRegistration`` struct from listener identity and options.
 
-        Runs user-extensible predicate descriptions and checks the stored instance name, so it raises before a
-        registration changes any state.
+        Runs user-extensible predicate descriptions and checks the name and the stored instance name, so it raises
+        before a registration changes any state.
+
+        Raises:
+            ListenerNameRequiredError: If the listener has no name.
+            ValueError: If an app-tier listener has no instance name.
         """
+        name = listener.identity.name
+        if not name:
+            raise ListenerNameRequiredError(handler_method=listener.identity.handler_name, topic=listener.topic)
         registration_source: str | None = listener.identity.registration_source or None
         human_description: str | None = None
         predicate = listener.full_predicate
@@ -211,7 +219,7 @@ class BusService(Service):
             human_description=human_description,
             source_location=listener.identity.source_location,
             registration_source=registration_source,
-            name=listener.identity.name,
+            name=name,
             source_tier=listener.identity.source_tier,
             immediate=listener.entity_watch.immediate if listener.entity_watch else False,
             duration=listener.entity_watch.duration if listener.entity_watch else None,

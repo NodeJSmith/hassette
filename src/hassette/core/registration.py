@@ -46,8 +46,8 @@ class ListenerRegistration:
     registration_source: str | None
     """Source code snippet of the registration call, or None if unavailable."""
 
-    name: str | None = None
-    """Optional stable name for the listener, used as the natural key escape hatch."""
+    name: str
+    """The listener's name, part of the row's natural key."""
 
     source_tier: SourceTier = "app"
     """Whether this listener originates from a user app or the framework itself."""
