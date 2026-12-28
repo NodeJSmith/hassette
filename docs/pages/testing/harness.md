@@ -179,7 +179,17 @@ working unchanged.
 Most tests don't need the returned event. Assert on what the app did, such as
 service calls via `harness.api` or state it stored. The event is useful when
 you need to tie a result back to the exact event that caused it, for example
-by matching its context ID:
+by matching its context ID.
+
+`DoorHistory` keeps a list of door openings in `self.openings`. Its handler
+stores the event's context ID, `event.payload.context.id`, with each one:
+
+```python title="my_apps/door_history.py"
+--8<-- "pages/testing/snippets/testing_door_history_app.py"
+```
+
+The test imports `DoorHistory` from `my_apps.door_history`. It compares the
+stored context ID with the one on the returned event:
 
 ```python
 --8<-- "pages/testing/snippets/testing_simulate_return_event.py"
