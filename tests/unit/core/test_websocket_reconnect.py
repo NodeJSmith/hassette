@@ -382,6 +382,38 @@ class TestOutageLog:
 
         logger.log.assert_not_called()
 
+    def test_first_failure_after_a_core_wait_logs_the_first_connect_hint(self) -> None:
+        log, logger = self.make_log_with_mock()
+        log.record_core_wait("STARTING", now=0.0, has_ever_connected=False)
+
+        log.record_failure(
+            refused(),
+            RetryPlan(Disposition.FAST, 1.0, "refused"),
+            now=10.0,
+            connected_for=None,
+            has_ever_connected=False,
+        )
+
+        logger.error.assert_called_once()
+        assert FIRST_CONNECT_HINT in logger.error.call_args.args
+
+    def test_first_drop_after_a_core_wait_is_not_a_flap(self) -> None:
+        log, logger = self.make_log_with_mock()
+        plan = RetryPlan(Disposition.FAST, 1.0, "closed")
+        log.record_core_wait("STARTING", now=0.0, has_ever_connected=False)
+        log.record_connected(now=10.0, was_ever_connected=False)
+
+        log.record_failure(refused(), plan, now=70.0, connected_for=60.0, has_ever_connected=True)
+
+        logger.warning.assert_called_once()
+        assert "Lost connection" in logger.warning.call_args.args[0]
+        assert log.flaps == 0
+
+        log.record_connected(now=75.0, was_ever_connected=True)
+
+        assert logger.log.call_args.args[0] == logging.INFO
+        assert "Reconnected" in logger.log.call_args.args[1]
+
     @staticmethod
     def make_log_with_mock() -> tuple[OutageLog, Mock]:
         logger = Mock(spec=logging.Logger)
