@@ -115,6 +115,8 @@ class HassetteTomlConfigSettingsSource(TomlConfigSettingsSource):
                 LOGGER.debug("Applying local TOML overlay %s", overlay)
                 self.toml_data = dict(merge({}, self.toml_data, self.read_table(settings_cls, overlay, build)))
 
+        build.toml_data = self.toml_data
+
         # need to call InitSettingSource directly, as super() expects a file path
         # as the second argument
         InitSettingsSource.__init__(self, settings_cls, self.toml_data)

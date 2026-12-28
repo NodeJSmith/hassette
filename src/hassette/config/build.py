@@ -54,6 +54,8 @@ class ConfigBuild:
     locations: ConfigLocations
     env_keys: list[EnvKey] = field(default_factory=list)
     toml_tables: list[TomlTable] = field(default_factory=list)
+    toml_data: Mapping[str, Any] = field(default_factory=dict)
+    """Every TOML file merged, with relative paths anchored: what the TOML source hands to pydantic-settings."""
 
 
 ACTIVE_BUILD: ContextVar[ConfigBuild | None] = ContextVar("hassette_active_config_build", default=None)

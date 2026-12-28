@@ -114,6 +114,12 @@ A function you pass for `entity_id`, or any other condition such as `C.IsOrConta
 
 [Identity Extractors](../core-concepts/bus/dependency-injection.md#identity-extractors) covers the three annotations.
 
+||||||| e16a27a49
+
+## Environment Overrides on Instance Blocks Stop Startup
+
+This applies when upgrading from 0.72 or earlier, to apps configured with `[[hassette.apps.<key>.config]]` blocks. An environment variable that sets part of such an app's `config`, such as `HASSETTE__APPS__PRESENCE__CONFIG__INSTANCE_NAME`, replaced every block, so the app could start as a single instance. Hassette now refuses to start and names the variable. Remove it and set the value in the app's blocks in `hassette.toml`.
+
 ## An App Can't Shut Itself Down
 
 This applies when upgrading from 0.71 or earlier, to apps that call `self.shutdown()` or `self.initialize()` from their own handler, job, or task. The call now raises [`LifecycleReentryError`][hassette.exceptions.LifecycleReentryError] and the app keeps running. Before, `self.shutdown()` stopped the app but cancelled the code that called it partway through, and `self.initialize()` did nothing on a running app. The same applies to a custom `Service` or other `Resource` that calls these on itself, such as from `serve()`.
