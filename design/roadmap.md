@@ -3,7 +3,7 @@
 The single place that says what's being worked on, what's next, and what order actually
 matters. Update it when an initiative changes column — not per issue.
 
-Last reviewed: 2026-12-26
+Last reviewed: 2026-12-28
 
 ## How the pieces fit
 
@@ -47,9 +47,9 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 ## Now
 
-| Initiative | Milestone | Note |
-|---|---|---|
-| **App reload without restart** | *App Reload Without Restart* (briefs: `design/research/2026-11-27-helper-module-reload/`; reload-all prior art linked from #4527) | A downstream app restarts its container on every deploy (a ~16 s listener gap; one restart dropped a button press). The app-lifecycle reconcile rework (#4527) comes first and starts with a sketch, because PR #4525 kept hitting that foundation when it built reload-all (#4498) without it. Then #4498 is rebuilt on top. The precise dependency reload (#4141) follows it, and no release ships between the first of the three merging and the last. Promoted 2026-12-26 when Runtime Correctness closed, ahead of DB retention, because it keeps causing friction |
+Nothing is being built. *App Reload Without Restart* is all on `main` and is being tried in a
+downstream app before it's released. If the trial finds a problem, fixing it comes first. Once the
+release is out, close the milestone and move **DB retention** here.
 
 ## Next
 
@@ -81,7 +81,6 @@ all breaking changes ──> v1.0 tag
 #2992, #1446, #2991 job timing, #2555 apps cleanup ──> #2993 apps from DB ──> #2996 snapshot mode
 #1446 projector ──> #2890 mixed-instance scenario ──> #2996 snapshot mode
 #2989 seed anchor ──> #2996 snapshot mode
-#1697 import semantics ──> #4527 reconcile rework ──> #4498 reload-all ──> #4141 dependency reload
 ```
 
 Remove a chain once every step on it has closed.
