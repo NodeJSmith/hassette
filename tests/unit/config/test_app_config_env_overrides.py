@@ -107,6 +107,18 @@ def test_json_that_states_every_block_replaces_them(tmp_path: Path) -> None:
     assert presence_instances(config) == [{"instance_name": "z"}]
 
 
+def test_a_dotenv_value_the_environment_replaces_is_ignored(tmp_path: Path) -> None:
+    name = "HASSETTE__APPS__PRESENCE"
+    config = load(
+        tmp_path,
+        TWO_BLOCKS,
+        dotenv=f"""{name}='{{"config": {{"instance_name": "old"}}}}'\n""",
+        env={name: '{"config": [{"instance_name": "z"}]}'},
+    )
+
+    assert presence_instances(config) == [{"instance_name": "z"}]
+
+
 def test_cli_client_load_is_not_stopped(tmp_path: Path) -> None:
     """A client command such as ``hassette status`` runs with ``strict_inputs=False`` and never loads the apps."""
     load(tmp_path, TWO_BLOCKS, env={FIELD_VAR: "s9"}, strict_inputs=False)

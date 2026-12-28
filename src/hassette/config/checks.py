@@ -105,9 +105,11 @@ def check_env_overrides_of_instance_blocks(settings_cls: type[BaseSettings], bui
     """
     env_names = EnvNames.for_settings(settings_cls)
     toml_apps = build.toml_data.get("apps", {})
+    # Sources are read highest priority first, so a variable set in several counts only where it takes effect.
+    effective_keys = {key.name.upper(): key for key in reversed(build.env_keys)}
     conflicts = [
         f"  - {key.name} (from {key.source}) would replace every [[hassette.apps.{app_key}.config]] block"
-        for key in build.env_keys
+        for key in effective_keys.values()
         for app_key in env_names.apps_given_config(key.name, key.value)
         if isinstance(entry := toml_apps.get(app_key), dict) and isinstance(entry.get("config"), list)
     ]
