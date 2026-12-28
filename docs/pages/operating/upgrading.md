@@ -99,6 +99,21 @@ This applies when upgrading from 0.72 or earlier. An edited file is now loaded a
 
 [Manage Apps](../web-ui/manage-apps.md#when-code-edits-take-effect) describes the new behavior in full.
 
+## Service Call Listeners Match Lists of Entities
+
+This applies when upgrading from 0.72 or earlier, to listeners on service calls. A call can name its entities as a string, a list or a comma-separated string, and an ID passed in `target` always arrives as a list. Entity filters compared the whole value, so they missed lists.
+
+- **Filters** (`where={"entity_id": "light.kitchen"}`, `P.ServiceDataWhere` and `P.EntityMatches`) now match when any entity in the call matches. That covers a string, a glob, and `C.Glob`, `C.StartsWith`, `C.EndsWith`, `C.Contains`, `C.Regex` or `C.IsIn`. Listeners that use them can run for calls they missed before. Each filter names one entity or a glob: a comma-separated string of IDs no longer matches.
+- **`D.EntityId` and `D.MaybeEntityId`** now deliver the ID when a list holds one entity. Before, the handler got the text `"['light.kitchen']"`. When the call names several entities, the handler is skipped and an error is logged. Use the new `D.EntityIds` to receive all of them as a list.
+- **`A.get_entity_id`** returns the ID, not a list, when a list holds one entity, and splits a comma-separated string into a list. The new `A.get_entity_ids` returns a list even for one entity. Both return `MISSING_VALUE` when the call names no entity.
+- **Entity IDs from a service call** are now lowercased, as Home Assistant does. Compare them against lowercase IDs, and write the arguments of `C.*` conditions in lowercase.
+
+**Check handlers that call the service they listen for.** If a `light.turn_on` listener calls `self.api.turn_on` itself, that call's event carries a list, so the listener may now match it and run again without end. If the handler skips its own calls by comparing `service_data["entity_id"]` to a string, that check misses a list too. Use `P.EntityMatches("light.accent")(event)` instead.
+
+A function you pass for `entity_id`, or any other condition such as `C.IsOrContains`, still gets the value as the caller sent it.
+
+[Identity Extractors](../core-concepts/bus/dependency-injection.md#identity-extractors) covers the three annotations.
+
 ## Environment Overrides on Instance Blocks Stop Startup
 
 This applies when upgrading from 0.72 or earlier, to apps configured with `[[hassette.apps.<key>.config]]` blocks. An environment variable that sets part of such an app's `config`, such as `HASSETTE__APPS__PRESENCE__CONFIG__INSTANCE_NAME`, replaced every block, so the app could start as a single instance. Hassette now refuses to start and names the variable. Remove it and set the value in the app's blocks in `hassette.toml`.

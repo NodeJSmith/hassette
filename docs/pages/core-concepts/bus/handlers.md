@@ -29,8 +29,11 @@ This pattern works with all [subscription methods](methods.md).
 to type `T`. [`D.EntityId`](dependency-injection.md) delivers the entity ID
 string.
 
-The same pattern works with `on_call_service`. `D.EntityId` extracts the
-entity the service call targeted.
+The same pattern works with `on_call_service`. A service call can target
+several entities at once, so `D.EntityIds` delivers them as a list. Use
+`D.EntityId` when the handler only expects calls that target one entity: a
+call that targets several skips the handler and logs an error. Both skip a
+call with no `entity_id`, such as one that targets only an area.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/handlers_service_extract.py"
@@ -71,7 +74,7 @@ a raw state change event into a typed version with both old and new states as ty
 This pattern works only with state change events. They come from `on_state_change`,
 `on_attribute_change`, or [`on()`](methods.md#ontopic) with a state change topic such as `Topic.HASS_EVENT_STATE_CHANGED`.
 Service call handlers use the [extracted data](#extracted-data-recommended)
-pattern with [`D.EntityId`](dependency-injection.md) instead.
+pattern with [`D.EntityIds`](dependency-injection.md) instead.
 
 ## Choosing a Pattern
 

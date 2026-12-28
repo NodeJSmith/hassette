@@ -15,13 +15,13 @@ Examples:
     from hassette import A
     from hassette import P
 
-    value_is = P.ValueIs(source=A.get_service_data_key("entity_id"), condition="light.living_room")
+    value_is = P.ValueIs(source=A.get_service_data_key("brightness_pct"), condition=100)
 
     self.bus.on_call_service(
         "light.turn_on",
         handler=handler,
         where=value_is,
-        name="living_room_turn_on",
+        name="full_brightness_turn_on",
     )
     ```
 
@@ -55,6 +55,7 @@ from glom import PathAccessError, glom
 
 from hassette.const.misc import MISSING_VALUE, FalseySentinel
 from hassette.events import CallServiceEvent, RawStateChangeEvent
+from hassette.utils.hass_utils import parse_entity_ids
 
 if typing.TYPE_CHECKING:
     from hassette.events import HassContext, HassEvent, HassStateDict
@@ -217,8 +218,8 @@ def get_all_attrs_old_new(
 def get_domain(event: "HassEvent") -> str | FalseySentinel:
     """Get the domain from the event payload.
 
-    Tries `payload.data.domain` first, then the prefix of `get_entity_id(event)`. A field that is `None` counts as
-    missing.
+    Tries `payload.data.domain` first, then the prefix of `get_entity_id(event)`. A field that is `None`, or an
+    event that names several entities without a domain, counts as missing.
     """
     domain = DOMAIN_GETTER(event)
     if domain is not None and domain is not MISSING_VALUE:
@@ -231,20 +232,32 @@ def get_domain(event: "HassEvent") -> str | FalseySentinel:
     return MISSING_VALUE
 
 
-def get_entity_id(event: "HassEvent") -> str | FalseySentinel:
-    """Get the entity_id from the event payload.
+def get_entity_ids(event: "HassEvent") -> list[str] | FalseySentinel:
+    """Get every entity ID the event names, as a list even when there is only one.
 
-    Tries `payload.data.entity_id` first, then `service_data["entity_id"]` for a `CallServiceEvent`. A
-    `payload.data.entity_id` that is `None` counts as missing.
+    Tries `payload.data.entity_id` first, then `service_data["entity_id"]` for a `CallServiceEvent`, whose IDs are
+    split and lowercased the way Home Assistant does. A value that is `None` or empty counts as missing. Entities a
+    service call reaches through an area, device or label target aren't included.
     """
     entity_id = ENTITY_ID_GETTER(event)
-    if entity_id is not None and entity_id is not MISSING_VALUE:
-        return entity_id
+    if entity_id and isinstance(entity_id, str):  # every state change; skips the parsing below
+        return [entity_id]
 
-    if isinstance(event, CallServiceEvent):
-        return event.payload.data.service_data.get("entity_id", MISSING_VALUE)
+    if not entity_id and isinstance(event, CallServiceEvent):
+        entity_id = event.payload.data.service_data.get("entity_id")
+    return (parse_entity_ids(entity_id) if entity_id else []) or MISSING_VALUE
 
-    return MISSING_VALUE
+
+def get_entity_id(event: "HassEvent") -> str | list[str] | FalseySentinel:
+    """Get the entity ID the event names, or the list of them when a service call targets several.
+
+    Reads the same places as `get_entity_ids`, which returns a list even for one ID. Both return `MISSING_VALUE` when
+    the event names no entity. To filter service calls by entity, use `P.EntityMatches`, which checks each ID.
+    """
+    entity_ids = get_entity_ids(event)
+    if isinstance(entity_ids, list) and len(entity_ids) == 1:
+        return entity_ids[0]
+    return entity_ids
 
 
 def get_context(event: "HassEvent") -> "HassContext":
@@ -326,7 +339,7 @@ def get_service_data_key(key: str) -> "Callable[[CallServiceEvent], Any]":
         Basic equality against a literal
 
         ```python
-        ValueIs(source=get_service_data_key("entity_id"), condition="light.living_room")
+        ValueIs(source=get_service_data_key("brightness_pct"), condition=100)
         ```
 
         Callable condition (value must be an int > 200)

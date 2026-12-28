@@ -208,7 +208,7 @@ A dict passed to `where=` matches keys and values in the service data.
 
 ### `P.ServiceDataWhere`
 
-`P.ServiceDataWhere` provides structured access to service data fields. Each field takes a literal, a glob string, a callable, or a condition. Pass the fields as a dict (`P.ServiceDataWhere({"entity_id": "scene.evening"})`) or, when every key is a valid Python identifier, as keyword arguments with `P.ServiceDataWhere.from_kwargs(entity_id="scene.evening")`. The two forms behave identically.
+`P.ServiceDataWhere` provides structured access to service data fields. Each field takes a literal, a glob string, a callable, or a condition. For `entity_id`, a literal, a glob, or a condition that tests one ID (`C.Glob`, `C.StartsWith`, `C.EndsWith`, `C.Contains`, `C.Regex`, `C.IsIn`) matches when any entity the call targets matches. Any other callable or condition gets the value as the caller sent it, a string or a list. A negated predicate (`~P.ServiceDataWhere({"entity_id": C.IsIn(["light.kitchen"])})`) excludes entities. `C.NotIn` isn't a substitute, because it doesn't look inside a list. Pass the fields as a dict (`P.ServiceDataWhere({"entity_id": "scene.evening"})`) or, when every key is a valid Python identifier, as keyword arguments with `P.ServiceDataWhere.from_kwargs(entity_id="scene.evening")`. The two forms behave identically.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/filtering_service_predicates.py"

@@ -150,7 +150,8 @@ AppDaemon uses `self.listen_event("call_service", ...)` with a callback that rec
 These are the values Hassette can inject into service-call handler parameters — declare the ones the handler needs. `A` is `hassette.event_handling.accessors`, field extractors; `Annotated[str, A.get_service]` means "a `str`, extracted by `A.get_service`":
 
 - `D.Domain`, the service domain (e.g., `"light"`)
-- `D.EntityId` / `D.MaybeEntityId`, entity ID from the service data (`Maybe` allows calls where it's absent)
+- `D.EntityIds`, the entity IDs from the service data as a list
+- `D.EntityId` / `D.MaybeEntityId`, the entity ID of a call that targets one entity (`Maybe` allows calls where it's absent)
 - `D.EventContext`, the HA event context object
 - `Annotated[str, A.get_service]`, the service name
 - `Annotated[Any, A.get_service_data]`, the full service data dict

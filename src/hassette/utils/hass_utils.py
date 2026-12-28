@@ -78,3 +78,12 @@ def context_id_of(state_or_result: Any) -> str | None:
     context = state_or_result.get("context") if isinstance(state_or_result, dict) else None
     context_id = context.get("id") if isinstance(context, dict) else None
     return context_id if isinstance(context_id, str) else None
+
+
+def parse_entity_ids(value: Any) -> list[str]:
+    """Return the IDs in a service call's ``entity_id`` value, split and lowercased as Home Assistant's validator does.
+
+    Home Assistant accepts a string, a list, or a comma-separated string.
+    """
+    items = value if isinstance(value, list | tuple) else [value]
+    return [part.strip().lower() for item in items for part in str(item).split(",") if part.strip()]

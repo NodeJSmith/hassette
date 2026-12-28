@@ -28,8 +28,8 @@ def _match_annotated(annotation: Any, source_type: type = Event) -> InjectionPar
 class TestTypeAliasExtractors:
     """Test pre-defined type alias extractors (EntityId, Domain, etc.)."""
 
-    def test_entity_id_extractor(self, all_events: list[AnyEvent]):
-        """Test EntityId type alias extracts entity_id."""
+    def test_entity_ids_extractor(self, all_events: list[AnyEvent]):
+        """EntityIds finds the entities of every event type that has them."""
         # get an event of each type
         event_types: defaultdict[type[AnyEvent], list[AnyEvent]] = defaultdict(list)
         for event in all_events:
@@ -45,13 +45,13 @@ class TestTypeAliasExtractors:
 
             for event in events:
                 # Match the Annotated type via AnnotatedMatcher
-                result = _match_annotated(D.EntityId)
+                result = _match_annotated(D.EntityIds)
                 assert result is not None
                 extracted = result.extractor(event)
 
                 # check only for "not MISSING_VALUE", as we get entity_id from a few different places
                 # and the test shouldn't need to be aware of that
-                assert extracted is not MISSING_VALUE, f"EntityId extractor returned MISSING_VALUE for event: {event}"
+                assert extracted is not MISSING_VALUE, f"EntityIds extractor returned MISSING_VALUE for event: {event}"
 
     def test_entity_id_with_call_service_event_with_empty_data_returns_missing_value(
         self, other_events: list[AnyEvent]

@@ -289,8 +289,8 @@ The equivalence covers what the service receives, not the `call_service` event a
 `bus.on_call_service` listener sees. That event carries the data before the service validates
 it, and Home Assistant only normalizes `target`. A single ID passed in `target` arrives in the
 event as a list (`"entity_id": ["light.porch"]`), while the same ID passed as a keyword argument
-stays a string (`"entity_id": "light.porch"`). A listener that reads `entity_id` from service
-data should accept both shapes.
+stays a string (`"entity_id": "light.porch"`). `P.EntityMatches`, a string or glob for `entity_id` in `where=`,
+and [`D.EntityIds`](../bus/dependency-injection.md#identity-extractors) handle both shapes. A listener that reads `entity_id` from the service data itself should accept both.
 
 #### Passing secrets
 
