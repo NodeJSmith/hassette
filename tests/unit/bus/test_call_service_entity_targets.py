@@ -26,6 +26,10 @@ TWO_ENTITIES = [
     pytest.param("light.a, light.b", id="comma-separated"),
     pytest.param(["Light.A", "light.b"], id="mixed-case"),
 ]
+MATCH_IS_SECOND = [
+    pytest.param(["switch.b", "light.a"], id="list-match-second"),
+    pytest.param("switch.b, light.a", id="comma-separated-match-second"),
+]
 NO_ENTITY = [
     pytest.param({}, id="no-key"),
     pytest.param({"entity_id": None}, id="none"),
@@ -53,7 +57,7 @@ def wants_all(entity_ids: D.EntityIds) -> None: ...
 
 
 class TestFilters:
-    @pytest.mark.parametrize("target", [*ONE_ENTITY, *TWO_ENTITIES])
+    @pytest.mark.parametrize("target", [*ONE_ENTITY, *TWO_ENTITIES, *MATCH_IS_SECOND])
     @pytest.mark.parametrize("pattern", ["light.a", "light.*"])
     def test_matches_when_any_target_matches(self, target: str | list[str], pattern: str) -> None:
         event = turn_on({"entity_id": target})

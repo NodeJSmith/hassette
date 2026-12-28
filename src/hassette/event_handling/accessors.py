@@ -251,8 +251,8 @@ def get_entity_ids(event: "HassEvent") -> list[str] | FalseySentinel:
 def get_entity_id(event: "HassEvent") -> str | list[str] | FalseySentinel:
     """Get the entity ID the event names, or the list of them when a service call targets several.
 
-    Reads the same places as `get_entity_ids`, which always returns a list. To filter service calls by entity, use
-    `P.EntityMatches`, which checks each ID.
+    Reads the same places as `get_entity_ids`, which returns a list even for one ID. Both return `MISSING_VALUE` when
+    the event names no entity. To filter service calls by entity, use `P.EntityMatches`, which checks each ID.
     """
     entity_ids = get_entity_ids(event)
     if isinstance(entity_ids, list) and len(entity_ids) == 1:
