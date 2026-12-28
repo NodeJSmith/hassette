@@ -38,8 +38,11 @@ class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
 
         Raises:
             RuntimeError: if the entity has no bound ``Api`` and no Hassette instance is active in the current context.
+            ValidationError: if the fetched data doesn't fit the entity's ``state`` type. ``state`` is left unchanged.
         """
-        self.state = cast("StateT", await self.api.get_state(self.entity_id))
+        raw = await self.api.get_state_raw(self.entity_id)
+        # Validate through the entity class, as Api.get_entity does, so a subclass's narrower ``state`` type is kept.
+        self.state = type(self).model_validate({"state": raw}).state
         return self.state
 
     @property
