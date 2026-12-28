@@ -99,6 +99,10 @@ This applies when upgrading from 0.72 or earlier. An edited file is now loaded a
 
 [Manage Apps](../web-ui/manage-apps.md#when-code-edits-take-effect) describes the new behavior in full.
 
+## Environment Overrides on Instance Blocks Stop Startup
+
+This applies when upgrading from 0.72 or earlier, to apps configured with `[[hassette.apps.<key>.config]]` blocks. An environment variable that sets part of such an app's `config`, such as `HASSETTE__APPS__PRESENCE__CONFIG__INSTANCE_NAME`, replaced every block, so the app could start as a single instance. Hassette now refuses to start and names the variable. Remove it and set the value in the app's blocks in `hassette.toml`.
+
 ## An App Can't Shut Itself Down
 
 This applies when upgrading from 0.71 or earlier, to apps that call `self.shutdown()` or `self.initialize()` from their own handler, job, or task. The call now raises [`LifecycleReentryError`][hassette.exceptions.LifecycleReentryError] and the app keeps running. Before, `self.shutdown()` stopped the app but cancelled the code that called it partway through, and `self.initialize()` did nothing on a running app. The same applies to a custom `Service` or other `Resource` that calls these on itself, such as from `serve()`.
@@ -481,7 +485,7 @@ If the container isn't running, `docker compose run --rm --entrypoint hassette h
 
 ### Unknown Keys
 
-**Unknown keys are startup errors.** A `HASSETTE__*` environment variable or `hassette.toml` key that matches no setting stops `hassette run` with exit code 78. Earlier versions ignored these silently. App definitions are checked too. Each key in a `[hassette.apps.<key>]` table must be an [app registration field](../core-concepts/apps/configuration.md#passing-configuration), and so must the `<FIELD>` in each `HASSETTE__APPS__<APP_KEY>__<FIELD>` variable. Any other key stops startup. Only the app's own `config` table and its `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides go unchecked for unknown names. An override on an app with `[[hassette.apps.<key>.config]]` blocks also stops startup.
+**Unknown keys are startup errors.** A `HASSETTE__*` environment variable or `hassette.toml` key that matches no setting stops `hassette run` with exit code 78. Earlier versions ignored these silently. App definitions are checked too. Each key in a `[hassette.apps.<key>]` table must be an [app registration field](../core-concepts/apps/configuration.md#passing-configuration), and so must the `<FIELD>` in each `HASSETTE__APPS__<APP_KEY>__<FIELD>` variable. Any other key stops startup. Only the app's own `config` table and its `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides go unchecked.
 
 **Retired items** fail as unknown keys. `config_dir` in a config file is the exception: it fails with its own message. Both exit with code 78. Replace each one:
 
