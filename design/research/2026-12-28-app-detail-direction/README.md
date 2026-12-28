@@ -1,9 +1,9 @@
 # App Detail direction
 
 **Date:** 2026-12-28
-**Status:** Approved for App Detail. Not built. Other pages haven't been designed in this look yet.
+**Status:** Structure approved for App Detail. Theme, colors, fonts and spacing are provisional and still need their own review. Not built. Other pages haven't been designed in this look yet.
 
-`mockup.html` is the approved page, with made-up data. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
+`mockup.html` shows the approved structure, with made-up data. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
 
 ## What the page is for
 
@@ -29,6 +29,7 @@ The page was tested against a running instance with 69 app instances.
 
 ## Still open
 
+- **Theme, colors, fonts and spacing.** The approval was for the structure. Review these on their own before finalizing anything.
 - **Gone quiet.** An app can report no failures while a handler that usually runs has stopped firing. The page shows the old date but doesn't point it out.
 - **Names Hassette can't put into words.** Custom events and lambda conditions have nothing readable to show.
 - **Headline wording** for each situation (never ran, stopped, cut off from Home Assistant) is settled in spirit, not word for word.

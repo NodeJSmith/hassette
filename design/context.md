@@ -22,23 +22,23 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, starting with App Detail. **It isn't built yet.** The sections after this one describe the UI as it ships today.
+This is the direction for the redesign, starting with App Detail. **It isn't built yet.** The App Detail structure is approved. Theme, colors, fonts and spacing are provisional: they get their own review before any redesigned page ships, so don't turn them into global tokens yet. The sections after this one describe the UI as it ships today.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
 - **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
 - **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. The mock-up's sidebar is only a picture, so scope new styles to the page and leave the shell alone.
 
-`design/research/2026-12-28-app-detail-direction/mockup.html` is the reference for App Detail, and holds the exact sizes, colors and spacing until they become tokens. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up yet, so get one approved before building it.
+`design/research/2026-12-28-app-detail-direction/mockup.html` is the reference for App Detail. It holds the provisional sizes, colors and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up yet, so get one approved before building it.
 
-**The look**
+**The look (provisional)**
 
-- One sans family throughout, Schibsted Grotesk. No serif titles, and no monospace outside code.
+- One sans family throughout, Schibsted Grotesk in the mock-up. No serif titles, and no monospace outside code.
 - Light by default, with soft charcoal text and very faint lines. Dark mode stays and follows the same rules, but it has no mock-up yet. Secondary text still meets 4.5:1.
 - Color is for problems. Healthy rows are grey, and only failures and refused calls stand out. The one exception is the small dot for running and connected.
 - Size and weight make the hierarchy, not boxes, badges or charts. A picture that has to be decoded doesn't belong.
 
-**App Detail**
+**App Detail (approved structure)**
 
 People come here because something happened that shouldn't have, or something didn't happen that should have. The page answers that before it reports general health.
 
