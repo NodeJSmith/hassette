@@ -10,5 +10,5 @@ class LightControlApp(App[AppConfig]):
             name="light_turn_on",
         )
 
-    async def on_light_turn_on(self, entity_id: D.EntityId) -> None:
-        self.logger.info("Light turned on: %s", entity_id)
+    async def on_light_turn_on(self, entity_ids: D.EntityIds) -> None:
+        self.logger.info("Lights turned on: %s", ", ".join(entity_ids))

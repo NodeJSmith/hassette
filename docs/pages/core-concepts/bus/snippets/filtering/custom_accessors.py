@@ -4,9 +4,9 @@ from hassette.events import CallServiceEvent, RawStateChangeEvent
 
 class MyApp(App[AppConfig]):
     async def on_initialize(self) -> None:
-        # Only handle turn_on calls targeting a specific entity
-        entity_match = P.ValueIs(source=A.get_service_data_key("entity_id"), condition="light.living_room")
-        self.bus.on_call_service(domain="light", service="turn_on", handler=self.on_living_room_on, where=entity_match, name="living_room_turn_on")
+        # Only handle turn_on calls that ask for full brightness
+        full_brightness = P.ValueIs(source=A.get_service_data_key("brightness_pct"), condition=100)
+        self.bus.on_call_service(domain="light", service="turn_on", handler=self.on_full_brightness, where=full_brightness, name="full_brightness_turn_on")
 
         # Check a nested attribute value using a dotted path
         city_match = P.ValueIs(
@@ -22,5 +22,5 @@ class MyApp(App[AppConfig]):
             name="device_location",
         )
 
-    async def on_living_room_on(self, event: CallServiceEvent) -> None: ...
+    async def on_full_brightness(self, event: CallServiceEvent) -> None: ...
     async def on_location_change(self, event: RawStateChangeEvent) -> None: ...

@@ -76,6 +76,7 @@ from . import accessors as A
 
 if typing.TYPE_CHECKING:
     from hassette.events import (
+        HassEvent,
         RawStateChangeEvent,  # noqa: F401  # used as forward ref in AnnotationDetails["RawStateChangeEvent"]
     )
 
@@ -100,12 +101,27 @@ def ensure_present(accessor: Callable[[EventT], ReturnT]) -> Callable[[EventT], 
 
         if result is None or result is MISSING_VALUE:
             raise DependencyResolutionError(
-                f"Required dependency {accessor_name} returned {type(result).__name__}, expected a value"
+                f"The event has no value for a required handler parameter (read with {accessor_name})"
             )
 
         return result
 
     return wrapper
+
+
+def get_single_entity_id(event: "HassEvent") -> str | FalseySentinel:
+    """Get the event's entity ID, raising when a service call targets several.
+
+    Raises:
+        DependencyResolutionError: The event names more than one entity.
+    """
+    entity_id = A.get_entity_id(event)
+    if isinstance(entity_id, list):
+        raise DependencyResolutionError(
+            f"The service call targets {len(entity_id)} entities ({', '.join(map(str, entity_id))}), but the handler "
+            "asks for one entity ID. Annotate the parameter with D.EntityIds to receive all of them"
+        )
+    return entity_id
 
 
 TypedStateChangeEvent: TypeAlias = Annotated[
@@ -175,10 +191,11 @@ async def handler(old_state: D.MaybeStateOld[states.LightState]):
 ```
 """
 
-EntityId: TypeAlias = Annotated[str, AnnotationDetails(ensure_present(A.get_entity_id))]
+EntityId: TypeAlias = Annotated[str, AnnotationDetails(ensure_present(get_single_entity_id))]
 """Extract the entity_id from a HassEvent.
 
-Returns the entity ID string (e.g., "light.bedroom").
+Returns the entity ID string (e.g., "light.bedroom"). A service call that targets several entities skips the handler;
+use `EntityIds` to handle those.
 
 Example:
 ```python
@@ -187,8 +204,25 @@ async def handler(entity_id: D.EntityId):
 ```
 """
 
-MaybeEntityId: TypeAlias = Annotated[str | FalseySentinel, AnnotationDetails(A.get_entity_id)]
-"""Extract the entity_id from a HassEvent, returning MISSING_VALUE sentinel if not present."""
+MaybeEntityId: TypeAlias = Annotated[str | FalseySentinel, AnnotationDetails(get_single_entity_id)]
+"""Extract the entity_id from a HassEvent, returning MISSING_VALUE sentinel if not present.
+
+A service call that targets several entities skips the handler, as with `EntityId`.
+"""
+
+EntityIds: TypeAlias = Annotated[list[str], AnnotationDetails(ensure_present(A.get_entity_ids))]
+"""Extract every entity ID a HassEvent names, always as a list.
+
+A service call can target several entities at once. Entities it reaches through an area, device or label target aren't
+included.
+
+Example:
+```python
+async def handler(entity_ids: D.EntityIds):
+    for entity_id in entity_ids:
+        self.logger.info("Entity: %s", entity_id)
+```
+"""
 
 Domain: TypeAlias = Annotated[str, AnnotationDetails(ensure_present(A.get_domain))]
 """Extract the domain from a HassEvent.

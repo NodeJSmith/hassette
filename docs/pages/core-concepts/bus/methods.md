@@ -82,6 +82,7 @@ Annotating a handler parameter with one of these [`D`](#helper-modules-d-c-and-p
 | `D.MaybeStateOld[T]` | Previous state object or `None` if not present. |
 | `D.EntityId` | Entity ID string. Raises if absent. |
 | `D.MaybeEntityId` | Entity ID string or missing-value sentinel. |
+| `D.EntityIds` | The entity ID in a list. Useful for service calls, which can target several. |
 | `D.Domain` | Domain string (e.g., `"light"`). Raises if absent. |
 | `D.MaybeDomain` | Domain string or missing-value sentinel. |
 | `D.TypedStateChangeEvent[T]` | Full event with new/old states converted to type `T`. |
@@ -157,7 +158,7 @@ Fires when Home Assistant calls a service.
 | `service` | `str \| None` | `None` | Service name to match (e.g., `"turn_on"`). `None` matches all services in the domain. |
 | `where` | `Predicate \| Sequence[Predicate] \| Mapping[str, ChangeType] \| None` | `None` | Additional predicates, or a dict for service data matching. |
 
-`where=` accepts a plain `dict` mapping service data fields to expected values. `{"entity_id": "light.kitchen"}` matches only calls targeting `light.kitchen`. This dict form is unique to `on_call_service`. `on_service_registered` does not support it.
+`where=` accepts a plain `dict` mapping service data fields to expected values. `{"entity_id": "light.kitchen"}` matches only calls targeting `light.kitchen`, alone or among other entities. A call that reaches the light through an area, device, label or `entity_id: all` doesn't match, because the event doesn't list the entities. This dict form is unique to `on_call_service`. `on_service_registered` does not support it.
 
 No `changed`, `changed_from`, `changed_to`, `immediate`, or `duration` parameters.
 
@@ -165,8 +166,9 @@ No `changed`, `changed_from`, `changed_to`, `immediate`, or `duration` parameter
 
 | Annotation | Provides |
 |---|---|
-| `D.EntityId` | Entity ID from the service call. Raises if absent. |
-| `D.MaybeEntityId` | Entity ID or missing-value sentinel. |
+| `D.EntityIds` | Every ID in the call's `entity_id`, as a list. Entities reached through an area, device or label aren't listed. Raises if the call has no `entity_id`. |
+| `D.EntityId` | The one entity ID the call targets. Raises if absent, or if the call targets several. |
+| `D.MaybeEntityId` | The one entity ID, or missing-value sentinel. Raises if the call targets several. |
 | `D.EventContext` | HA event context. |
 
 ## `on_service_registered(domain, service)`

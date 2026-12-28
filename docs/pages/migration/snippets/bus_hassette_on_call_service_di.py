@@ -22,9 +22,9 @@ class MyApp(App[MyConfig]):
     async def minimal_callback(
         self,
         domain: D.Domain,
+        entity_ids: D.EntityIds,
         service: Annotated[str, A.get_service],
         service_data: Annotated[Any, A.get_service_data],
     ) -> None:
-        entity_id = service_data.get("entity_id", "unknown")
-        self.logger.info("Button %s pressed (domain=%s, service=%s)", entity_id, domain, service)
+        self.logger.info("Pressed %s (domain=%s, service=%s)", ", ".join(entity_ids), domain, service)
         self.logger.info("Service data: %s", service_data)
