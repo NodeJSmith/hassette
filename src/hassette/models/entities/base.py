@@ -41,8 +41,12 @@ class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
             ValidationError: if the fetched data doesn't fit the entity's ``state`` type. ``state`` is left unchanged.
         """
         raw = await self.api.get_state_raw(self.entity_id)
-        # Validate through the entity class, as Api.get_entity does, so a subclass's narrower ``state`` type is kept.
-        self.state = type(self).model_validate({"state": raw}).state
+        # Validate ``raw`` as the declared ``state`` field only: ``model_validate({"state": raw})`` would fail for a
+        # subclass with other required fields. Pydantic sets the field before it runs a model's "after" validators, so
+        # this works on a copy, and one that raises leaves this entity's ``state`` alone.
+        updated = self.model_copy()
+        type(self).__pydantic_validator__.validate_assignment(updated, "state", raw)
+        self.state = updated.state
         return self.state
 
     @property
