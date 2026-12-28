@@ -122,6 +122,9 @@ def sandbox(tmp_path: Path) -> Iterator[AppSandbox]:
     yield AppSandbox(app_dir=app_dir, pkg_name=pkg_name, runs_file=tmp_path / "runs.txt", config=config)
     clear_app_modules(under=tmp_path)
     sys.modules.pop(pkg_name, None)
+    # Left in place, a later test's monkeypatch.syspath_prepend saves these entries and restores them after the loader
+    # has dropped them, and their modules then shadow another sandbox's.
+    module_setup.drop_from_sys_path(unless_in=())
 
 
 def plant_stale_bytecode(sandbox: AppSandbox, module_path: Path, stat: os.stat_result) -> None:
