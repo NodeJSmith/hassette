@@ -1,13 +1,13 @@
 ---
 schema_version: 1
-updated_at: 2026-09-28
+updated_at: 2026-12-28
 ---
 
 # Hassette Design Context
 
 This document defines the durable visual and interaction direction for Hassette's web UI, and the concrete rules that apply that direction to specific UI patterns (typography, spacing, tables, color, motion, and so on). It is the single design reference for the frontend — there is no separate implementation-rules file. It is not a pixel specification or an exhaustive catalog of every CSS value; where a rule cites a token or class, that's because the token is the stable thing to reference, not because every value is pinned here. The generated screenshots and the running frontend show the current baseline; this document explains what should remain recognizable as the interface improves, and gives concrete rules so agents don't have to invent conventions ad hoc.
 
-Every rule below uses specific tokens, components, or values found in `frontend/src/global.css` and `frontend/src/components/` — check those files, not this document, when a rule and the running code disagree.
+Every rule below uses specific tokens, components, or values found in `frontend/src/global.css` and `frontend/src/components/` — check those files, not this document, when a rule and the running code disagree. Target Direction is the exception: it isn't built yet, so it disagrees with the code on purpose.
 
 ## Users & Purpose
 
@@ -20,7 +20,39 @@ Hassette's primary user is a developer or homelab operator checking Home Assista
 
 The interface is an operational and diagnostic tool. It should make a quick health check easy without hiding the evidence needed for deeper investigation.
 
+## Target Direction
+
+This is the direction for the redesign, starting with App Detail. **It isn't built yet.** The App Detail structure is approved. Theme, colors, fonts and spacing are provisional: they get their own review before any redesigned page ships, so don't turn them into global tokens yet. The sections after this one describe the UI as it ships today.
+
+- **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
+- **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
+- **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
+- **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. The mock-up's sidebar is only a picture, so scope new styles to the page and leave the shell alone.
+
+`design/research/2026-12-28-app-detail-direction/mockup.html` is the reference for App Detail. It holds the provisional sizes, colors and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up yet, so get one approved before building it.
+
+**The look (provisional)**
+
+- One sans family throughout, Schibsted Grotesk in the mock-up. No serif titles, and no monospace outside code.
+- Light by default, with soft charcoal text and very faint lines. Dark mode stays and follows the same rules, but it has no mock-up yet. Secondary text still meets 4.5:1.
+- Color is for problems. Healthy rows are grey, and only failures and refused calls stand out. The one exception is the small dot for running and connected.
+- Size and weight make the hierarchy, not boxes, badges or charts. A picture that has to be decoded doesn't belong.
+
+**App Detail (approved structure)**
+
+People come here because something happened that shouldn't have, or something didn't happen that should have. The page answers that before it reports general health.
+
+- The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. It reports failures first, then refused calls. The headline or its detail line names the handler. With neither, it says there were no failures in the time range.
+- The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
+- An app is a collection of handlers and jobs. Each handler or job method gets one line: its name first, what triggers it in plain words underneath, and its own status on the right.
+- "What happened" follows, newest first. Every run gets a row, with quick repeats grouped, except successful runs of interval jobs, which are counted in one line. Near misses get rows too.
+- A near miss is an event whose change matched but which a further condition turned away. Other mismatches are only counted.
+- Opening a row shows what set it off, what it asked Home Assistant to do with each answer, and what it logged.
+- Activity replaces the Overview and Handlers tabs. Logs, Code and Config stay.
+
 ## Visual Baseline
+
+This is the baseline for pages that haven't moved to the Target Direction.
 
 The generated `docs/_static/web_ui_*.png` images are the source of truth for the established direction. `docs/screenshots.yml` defines the standard capture set. Representative anchors include:
 
