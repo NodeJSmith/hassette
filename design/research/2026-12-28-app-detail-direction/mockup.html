@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App Detail direction</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root,:root[data-theme]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e9ebef;color:#3e424c;font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:start}button:focus-visible{outline:2px solid #3567d6;outline-offset:2px}
+p{margin:0}
+.top{max-width:1300px;margin:auto;padding:20px 20px 16px}.top h1{font-size:26px;line-height:1.15;margin:0 0 4px}.top p{max-width:76ch}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:14px}fieldset{border:0;margin:0;padding:0}legend{font-size:14px;padding:0 0 4px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{background:#fff;border:1px solid #cfd3da;border-radius:7px;padding:8px 13px;min-height:44px;font-size:15px}.seg button[aria-pressed=true]{background:#3e424c;border-color:#3e424c;color:#fff}
+#w{max-width:1340px;margin:auto;padding:0 20px 60px}
+#f{background:#fff;border-radius:12px;overflow:hidden;container-type:inline-size}#f.phone{max-width:390px;margin:auto}
+.app{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:820px}
+.side{border-inline-end:1px solid #e8e9ec;padding:20px 14px;display:flex;flex-direction:column;gap:2px;font-size:15px}.side b{font-size:18px;padding:0 8px 14px}.side span{padding:6px 8px;border-radius:6px;color:#5f6470}.side .on{color:inherit;font-weight:600;background:#f6f6f7}.side .cn{margin-top:auto;font-size:14px}
+i.ok{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:7px;background:#4caf7a}
+.pg{padding:32px 48px 64px;max-width:1140px}
+.hd{display:flex;flex-wrap:wrap;gap:10px 20px;justify-content:space-between}.nm{font-weight:600;font-size:18px}.dim{color:#5f6470}.sm{font-size:14px}
+.pill{display:flex;flex-wrap:wrap;gap:8px}.pill span,.clr{border:1px solid #d9dce3;border-radius:99px;padding:6px 13px;font-size:14px;align-self:start}.pill .on{background:#f6f6f7;font-weight:600}
+.tabs{display:flex;gap:24px;border-bottom:1px solid #e8e9ec;margin:18px 0 0}.tabs span{padding:7px 0;color:#5f6470}.tabs .on{color:inherit;font-weight:600;box-shadow:inset 0 -2px}
+h2{font-size:clamp(27px,4.1cqw,42px);line-height:1.12;letter-spacing:-.022em;font-weight:600;max-width:24ch;margin:34px 0 0;text-wrap:balance;overflow-wrap:anywhere}
+.dt{font-size:18px;line-height:1.45;color:#5f6470;margin:14px 0 42px;max-width:62ch;overflow-wrap:anywhere}
+h3{font-size:21px;margin:0}
+.ln{width:100%;display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:2px 28px;padding:13px 8px;border-top:1px solid #e8e9ec;align-items:baseline}
+.ln:hover,.rw:hover{background:#f6f6f7}.ln[aria-pressed=true]{background:#eef0f3}
+.ln b{display:block;font-size:17px;font-weight:600;overflow-wrap:anywhere}.ln .r{text-align:end;font-size:15px;color:#5f6470}.warn{color:#8a5700;font-weight:600}.badt{color:#b8372d;font-weight:600}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:50px 0 12px}.bar h3{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.clr{font-weight:400}
+.it{position:relative}.it::before{content:"";position:absolute;inset-inline-start:157px;top:0;bottom:0;width:2px;background:#e8e9ec}
+.rw{width:100%;display:grid;grid-template-columns:124px 20px minmax(0,1fr) auto;gap:0 14px;padding:13px 8px;align-items:start;position:relative}
+.tm{font-weight:600;text-align:end}.nd{width:14px;height:14px;border-radius:50%;background:#a9aeb9;margin:5px 0 0 3px;box-shadow:0 0 0 4px #fff}
+.w .nd{background:#e0a02c}.f .nd{background:#d1402f}.t .nd{background:#fff;box-shadow:inset 0 0 0 2px #a9aeb9,0 0 0 4px #fff}.s .nd{width:8px;height:8px;margin:8px 0 0 6px}
+.hl{font-size:17px;font-weight:600;overflow-wrap:anywhere}.t .hl,.s .hl{font-weight:400}
+.wh .dim{overflow-wrap:anywhere}
+.bd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px 36px;padding:4px 8px 22px 188px;font-size:14px}
+.bd h4{font-size:14px;margin:0 0 5px}.bd section+section{margin-top:16px}
+.cl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;padding:6px 0;border-top:1px solid #e8e9ec;overflow-wrap:anywhere}.cl span:last-child{text-align:end;max-width:200px}
+.cl span.er:last-child{grid-column:1/-1;text-align:start;max-width:none;font-weight:400}
+.lg{padding:2px 0;overflow-wrap:anywhere}
+.ft{color:#5f6470;font-size:15px;margin-top:20px;max-width:80ch;padding-inline-start:188px}
+@container (max-width:760px){
+.app{display:block}.side{flex-direction:row;align-items:center;border:0;border-bottom:1px solid #e8e9ec;padding:10px 16px}.side b{padding:0}.side span:not(.cn){display:none}.side .cn{margin:0 0 0 auto;padding:0}
+.pg{padding:18px 16px 40px}.tabs{justify-content:space-between;gap:8px}.dt{font-size:16px;margin-bottom:32px}
+.ln{grid-template-columns:minmax(0,1fr)}.ln .r{text-align:start}
+.rw{grid-template-columns:20px minmax(0,1fr)}.tm{grid-column:2;grid-row:1;text-align:start;font-size:15px}.nd{grid-row:1;margin-top:4px}.wh,.rw .fl{grid-column:2}
+.it::before{inset-inline-start:17px}.bd{grid-template-columns:minmax(0,1fr);padding-inline:42px 8px}.ft{padding-inline-start:42px}}
+@media(max-width:600px){.top{padding-inline:14px}#w{padding-inline:0}}
+</style></head><body>
+<div class="top"><h1>App Detail direction</h1>
+<p>The approved look for App Detail. The apps and events are made up. Pick a handler to filter What happened, and pick a row to open it. Buttons, tabs and time ranges are only pictures.</p>
+<div class="ctl"><fieldset><legend>App</legend><div class="seg" id="ap"></div></fieldset><fieldset><legend>Width</legend><div class="seg" id="wd"></div></fieldset></div></div>
+<div id="w"><div id="f"></div></div>
+<script>{
+const $=s=>document.querySelector(s),A=[{"name":"Plant watering","up":"today at 03:12","head":["Home Assistant refused 1 of 4 calls today at 10:05.","water_if_dry asked for valve.open_valve on greenhouse_valve. Device is offline."],"things":[{"m":"water_if_dry","w":"When Soil moisture goes down (if is_dry_enough says yes)","last":"today 10:05","warn":"1 call refused"},{"m":"rain_expected","w":"When Rain forecast changes to rainy","last":"yesterday 18:20"}],"rows":[{"t":"14:41:18","h":"water_if_dry","k":"t","d":["Soil moisture 31 → 30"],"why":"is_dry_enough said no","n":1},{"t":"10:05:33","h":"water_if_dry","k":"w","d":["Soil moisture 19 → 17"],"calls":[["valve.open_valve","greenhouse_valve","rejected","Device is offline",null],["valve.open_valve","patio_valve","success","",44],["switch.turn_on","garden_pump","success","",31],["input_text.set_value","last_watering","success","",26]],"logs":[["10:05:33","","Soil is dry, watering 2 zones"],["10:05:33","","Opened valve.greenhouse_valve"]],"n":1,"ref":1},{"t":"03:12:40","h":null,"k":"s","d":["Hassette started"],"n":1},{"t":"Yesterday 18:20","h":"rain_expected","k":"r","d":["Rain forecast cloudy → rainy"],"calls":[],"logs":[],"n":1,"ref":0}],"routine":[],"other":5},{"name":"Stair lights","up":"today at 03:12","head":["light_the_stairs failed at 15:22:09.","EntityNotFoundError: light.stair_lamp"],"things":[{"m":"light_the_stairs","w":"When Stair motion changes to on","last":"today 15:22","failed":true},{"m":"darken_the_stairs","w":"When Stair motion changes to off and stays that way for 4 minutes","last":"today 14:12"},{"m":"pick_brightness","w":"When Outdoor light level changes","last":"today 13:40"},{"m":"audit_bulbs","w":"Every 10 minutes","last":"today 16:10"}],"rows":[{"t":"15:22:09","h":"light_the_stairs","k":"f","d":["Stair motion off → on"],"calls":[["light.turn_on","stair_ceiling","success","",35]],"logs":[["15:22:09","","Motion, turning on 2 lights"]],"n":1,"ref":0,"err":"EntityNotFoundError"},{"t":"14:12:40","h":"darken_the_stairs","k":"r","d":["Stair motion on → off"],"calls":[["light.turn_off","stair_ceiling","success","",28]],"logs":[],"n":1,"ref":0},{"t":"14:08:12","h":"light_the_stairs","k":"r","d":["Stair motion off → on","Stair motion off → on"],"calls":[["light.turn_on","stair_ceiling","success","",33],["light.turn_on","stair_ceiling","success","",33]],"logs":[],"n":2,"ref":0},{"t":"13:40:00","h":"pick_brightness","k":"r","d":["Outdoor light level 900 → 640"],"calls":[],"logs":[],"n":1,"ref":0},{"t":"03:12:40","h":null,"k":"s","d":["Hassette started"],"n":1}],"routine":[["audit_bulbs",143]],"other":18},{"name":"Nightly backup","up":"Dec 26 at 11:30","head":["No failures in the last 24 hours.","copy_offsite was the last to run, today at 02:25."],"things":[{"m":"make_backup","w":"At 02:15 every day","last":"today 02:15"},{"m":"copy_offsite","w":"When Backup status changes to done","last":"today 02:25"},{"m":"prune_old_copies","w":"When you start one of its 3 jobs by hand","last":null}],"rows":[{"t":"02:25:12","h":"copy_offsite","k":"r","d":["Backup status running → done"],"calls":[["shell_command.copy_backup","","success","",890]],"logs":[["02:25:12","","Copied the backup offsite"]],"n":1,"ref":0},{"t":"02:15:00","h":"make_backup","k":"r","d":["At 02:15 every day"],"calls":[["backup.create","","success","",22]],"logs":[],"n":1,"ref":0}],"routine":[],"other":0}];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),num=n=>n.toLocaleString('en-US');
+const st={a:0,w:'desk',h:null,o:null};
+const OUT={success:'Accepted',rejected:'Refused',connection_lost:'No answer, connection lost',unresolved:'No answer',not_sent:'Never sent',pending:'Waiting'};
+const ms=n=>n==null?'':n>=1000?`, ${(n/1000).toFixed(1)} s`:`, ${n} ms`;
+const call=c=>{const bad=!['success','pending'].includes(c[2]);return `<div class="cl"><span>${esc(c[0])}<br><span class="dim">${esc(c[1])}</span></span><span class="${bad?'badt':'dim'}">${OUT[c[2]]||esc(c[2])}${bad?'':ms(c[4])}</span>${bad?`<span class="er badt">${esc(c[3])}</span>`:''}</div>`};
+function body(r){const s=(h,b)=>`<section><h4>${h}</h4>${b}</section>`;
+ const cs=(r.calls||[]).slice().sort((a,b)=>(a[2]==='success')-(b[2]==='success'));
+ let a=s(r.n>1&&r.d.length>1?'What set them off':'What set it off',r.d.map(x=>`<div class="lg">${esc(x)}</div>`).join(''));
+ if(r.k==='t')return `<div class="bd"><div>${a}</div><div>${s('Why it was turned away',`<div>${esc(r.why)}</div>`)}</div></div>`;
+ if(r.logs)a+=s('What it logged',r.logs.length?r.logs.map(l=>`<div class="lg"><span class="dim">${esc(l[0])}</span> ${esc(l[2])}</div>`).join(''):'<p class="dim">Nothing.</p>');
+ return `<div class="bd"><div>${a}</div><div>${s('What it asked Home Assistant to do',cs.length?cs.slice(0,8).map(call).join('')+(cs.length>8?`<div class="cl dim">and ${cs.length-8} more</div>`:''):'<p class="dim">Nothing.</p>')}</div></div>`}
+function row(r,i){const o=st.o===i,n=(r.calls||[]).length;
+ const hl=r.k==='s'?r.d[0]:r.k==='t'?`${r.h} was turned away, ${r.why}`:r.h;
+ const sub=r.k==='s'?'':(r.d.length>1?`${r.d[0]}, and ${r.d.length-1} more`:r.d[0])+(n?`. ${n} call${n>1?'s':''} to Home Assistant`:'');
+ const x=`<span class="tm">${esc(r.t)}</span><span class="nd"></span><span class="wh"><span class="hl">${r.k==='f'?'Failed: ':''}${esc(hl)}${r.n>1?` ×${r.n}`:''}</span><br><span class="dim">${esc(sub)}</span></span><span class="fl ${r.k==='f'?'badt':'warn'}">${r.k==='w'?`${r.ref} call${r.ref>1?'s':''} refused`:esc(r.err||'')}</span>`;
+ return `<div class="it ${r.k}">${r.k==='s'?`<div class="rw">${x}</div>`:`<button class="rw" data-r="${i}" aria-expanded="${o}">${x}</button>${o?body(r):''}`}</div>`}
+function draw(){const a=A[st.a];if(st.o===null)st.o=a.rows.findIndex(r=>'fw'.includes(r.k));
+ const rows=a.rows.map((r,i)=>st.h&&r.h!==st.h&&r.k!=='s'?'':row(r,i)).join('');
+ const none=st.h&&!a.rows.some(r=>r.h===st.h)?`<p class="dim" style="padding:8px">${esc(st.h)} has nothing to show in the last 24 hours besides what's below.</p>`:'';
+ const rt=a.routine.filter(([h])=>!st.h||h===st.h).map(([h,n])=>`${num(n)} of ${h}`);
+ const ft=[rt.length?`Not listed: routine runs with no problems (${rt.join(', ')}).`:'',a.other&&!st.h?`${a.other} change${a.other>1?'s':''} didn't match what a handler listens for.`:''].filter(Boolean).join(' ');
+ $('#f').className=st.w==='phone'?'phone':'';
+ $('#f').innerHTML=`<div class="app"><div class="side"><b>Hassette</b><span class="on">Apps</span><span>Handlers</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="cn"><i class="ok"></i>Connected</span></div><div class="pg">
+ <div class="hd"><div><div class="nm">${esc(a.name)}</div><div class="dim sm"><i class="ok"></i>Running since ${esc(a.up)}</div></div><div class="pill"><span>Reload</span><span>Stop</span><span>Capture debug logs</span></div></div>
+ <div class="tabs"><span class="on">Activity</span><span>Logs</span><span>Code</span><span>Config</span></div>
+ <h2>${esc(a.head[0])}</h2><p class="dt">${esc(a.head[1])}</p>
+ ${a.things.map(x=>`<button class="ln" data-h="${esc(x.m)}" aria-pressed="${st.h===x.m}"><span><b>${esc(x.m)}</b><span class="dim">${esc(x.w)}</span></span><span class="r">${x.failed?`<span class="badt">Failed ${esc(x.last)}</span>`:x.last?`Ran ${esc(x.last)}`:'No runs on record'}${x.warn?`<br><span class="warn">${esc(x.warn)}</span>`:''}</span></button>`).join('')}
+ <div class="bar"><h3>What happened ${st.h?'<button class="clr" data-all>Show everything</button>':''}</h3><div class="pill"><span class="on">24 hours</span><span>7 days</span><span>Pick a time</span></div></div>
+ ${rows}${none}<p class="ft">${esc(ft)}</p></div></div>`;
+ for(const [el,k,o] of [['#ap','a',Object.fromEntries(A.map((x,i)=>[i,x.name]))],['#wd','w',{desk:'Desktop',phone:'Phone'}]])$(el).innerHTML=Object.entries(o).map(([v,t])=>`<button data-k="${k}" data-v="${v}" aria-pressed="${String(st[k])===v}">${esc(t)}</button>`).join('')}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const q=b.dataset;let s;
+ if(q.k){st[q.k]=q.k==='a'?+q.v:q.v;if(q.k==='a'){st.h=null;st.o=null}s=`[data-k="${q.k}"][data-v="${q.v}"]`}
+ else if('all' in q)st.h=null;else if(q.h){st.h=st.h===q.h?null:q.h;s=`[data-h="${q.h}"]`}else if(q.r){st.o=st.o===+q.r?-1:+q.r;s=`[data-r="${q.r}"]`}else return;
+ draw();if(s)$(s)?.focus({preventScroll:true})});
+draw();
+}</script></body></html>
