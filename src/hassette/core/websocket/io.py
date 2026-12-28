@@ -1,7 +1,9 @@
 """Message send, receive, and inbound dispatch for :class:`~hassette.core.websocket.service.WebsocketService`.
 
 The mixin owns no connection state: it reads the socket, send gate, and pending-responses
-table its host provides, and never transitions ``ConnectionState``.
+table its host provides, and never transitions ``ConnectionState``. ``dispatch_hass_event`` hands a
+``homeassistant_started`` caught before CONNECTED to the host by storing it in ``_held_started_event``
+and setting ``_core_started_event``.
 """
 
 import asyncio

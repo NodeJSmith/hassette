@@ -431,8 +431,8 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
             The recv loop task.
         """
         self._held_started_event = None  # one held over from a failed attempt belongs to that attempt
-        # start reader first so send_and_wait can get replies; assign to self immediately
-        # so partial_cleanup can cancel it if a later step (subscribe, event) raises
+        # Start the reader first so subscribe_events can get its reply. Assign to self immediately
+        # so partial_cleanup can cancel it if subscribing raises.
         recv_task = self.task_bucket.spawn(self.recv_loop(), name="ws:recv")
         self._recv_task = recv_task
         recv_task.add_done_callback(self._handle_recv_task_done)
