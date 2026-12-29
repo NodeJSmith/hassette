@@ -10,10 +10,12 @@ from hassette_wire import (
     AppGridEntry,
     AppGridResponse,
     AppHealth,
+    AppRunResult,
     AppSource,
     AppSummary,
     ConfigSchemaResponse,
     LastErrorResult,
+    RefusedCalls,
     SystemStatusResponse,
     TelemetryStatusResponse,
 )
@@ -74,7 +76,7 @@ def make_app_activity(
     total_job_timed_out: int = 0,
     health: AppHealth | None = None,
 ) -> AppActivity:
-    """Build an AppActivity with every part computed: no buckets, no last error, no blocking events.
+    """Build an AppActivity with every part computed: no buckets, last error, blocking events, runs or refused calls.
 
     To model a part whose enrichment failed or didn't run, null it on the result:
     ``make_app_activity().model_copy(update={"stats": None})``.
@@ -92,8 +94,11 @@ def make_app_activity(
             health=health if health is not None else make_app_health(),
         ),
         activity_buckets=[],
-        last_error=LastErrorResult(error=None),
+        last_error=LastErrorResult(error=None, failed_instances=[]),
         blocking_event_count=0,
+        newest_run=AppRunResult(run=None),
+        last_action=AppRunResult(run=None),
+        refused_calls=RefusedCalls(count=0, latest=None, instances=[]),
     )
 
 

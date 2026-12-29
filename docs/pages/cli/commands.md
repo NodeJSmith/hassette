@@ -98,14 +98,19 @@ $ hassette app
 └─────────────────┴─────────┴─────────────────┴───────────┴─────────┴───────┴────────────────┴─────────┴───────────┴────────────────────┘
 ```
 
-`--json` prints one object per app with two keys: `app` (the app's identity, status and instances) and `activity` (what it did over the last hour). `activity` has four parts:
+`--json` prints one object per app with two keys: `app` (the app's identity, status and instances) and `activity` (what it did). `activity` has these parts, all covering the last hour except the two runs:
 
 - `stats`: run and error counts, plus the health rating.
 - `activity_buckets`: run and error counts per time slice, as drawn in the web UI's sparkline.
-- `last_error`: the most recent error, if any.
-- `blocking_event_count`: how many times the app's code [blocked the event loop](#hassette-blocking).
+- `last_error`: the most recent error, if any, with the handler or job it came from and the names of the instances that failed.
+- `blocking_event_count`: how many times the app's code [blocked the event loop](#hassette-blocking), counting only what `hassette blocking` reports.
+- `newest_run`: the most recent run of any of the app's handlers or jobs, with the service calls and other changes it sent to Home Assistant (the first 100 in `calls`, the total in `call_count`). Runs a job's predicate skipped don't count.
+- `last_action`: the most recent run that sent Home Assistant a service call or another change (such as firing an event or setting a state), or that failed. Reading states or history doesn't count, and neither does a call made through another app's `self.api`. It's often older than `newest_run`, because many runs end up doing nothing.
+- `refused_calls`: how many calls Home Assistant rejected, or that got no answer or were never sent. It also holds the latest one, with its error, and the names of the instances that made them.
 
-A part is `null` when the server couldn't compute it. The table shows that as a blank cell rather than `0`, and a one-line warning on stderr names the missing parts.
+`newest_run` and `last_action` go back as far as the [kept history](../core-concepts/database-telemetry.md), and never show a run that's still going. Each holds `{"run": null}` when the app has no such run on record.
+
+A part is `null` when the server couldn't compute it. Where the table shows a value from that part, the cell is blank rather than `0`, and a one-line warning on stderr names the missing parts.
 
 ### Subcommands
 
@@ -516,7 +521,7 @@ $ hassette dashboard
 └─────────────────┴─────────┴─────────────┴────────┴─────────────┴─────────┴─────────────┴───────────┘
 ```
 
-`--json` rows have the same `app` and `activity` keys as [`hassette app`](#hassette-app). If the server couldn't compute an app's counts and health, those cells are blank (never `0` or `excellent`) and a warning on stderr names the missing parts. `activity_buckets` and `last_error` only exist for a time window, so they are always `null` here.
+`--json` rows have the same `app` and `activity` keys as [`hassette app`](#hassette-app). If the server couldn't compute an app's counts and health, those cells are blank (never `0` or `excellent`) and a warning on stderr names the missing parts. `activity_buckets` and `last_error` only exist for a time window, so they are always `null` here. `refused_calls` covers all kept history.
 
 **API endpoint:** `GET /api/telemetry/app-grid`
 

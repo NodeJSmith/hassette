@@ -3,12 +3,12 @@
 import asyncio
 import contextlib
 import sqlite3
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Mapping
 from contextlib import AbstractAsyncContextManager
 from typing import Any, assert_never
 
 import aiosqlite
-from hassette_wire import QueryAuthor, QuerySourceTier
+from hassette_wire import HandlerRef, QueryAuthor, QuerySourceTier
 
 from hassette.types.types import APP_SOURCE_TIER, ERROR_AND_ABOVE_LEVEL_NAMES
 
@@ -28,6 +28,9 @@ SQL_STATUS_SKIPPED = "'skipped'"
 SQL_FAILED_STATUSES = f"({SQL_STATUS_ERROR}, {SQL_STATUS_TIMED_OUT})"
 """``IN`` list of ``executions.status`` values counted as failures."""
 
+SQL_REFUSED_OUTCOMES = "('rejected', 'connection_lost', 'unresolved', 'not_sent')"
+"""``IN`` list of ``api_writes.outcome`` values counted as refused calls; see ``RefusedCalls``."""
+
 SQL_KIND_HANDLER = "'handler'"
 SQL_KIND_JOB = "'job'"
 
@@ -39,6 +42,12 @@ SQL_HANDLER_ROW_ID_PREFIX = "'h-'"
 
 SQL_JOB_ROW_ID_PREFIX = "'j-'"
 """Synthetic activity-feed ``row_id`` prefix for job rows with no ``execution_id``."""
+
+SQL_HANDLER_REF_COLUMNS = (
+    "e.listener_id, e.job_id, l.name AS listener_name, l.handler_method AS listener_method, "
+    "sj.job_name, sj.handler_method AS job_method"
+)
+"""The columns ``handler_ref`` reads, from ``executions e`` left-joined to ``listeners l`` and ``scheduled_jobs sj``."""
 
 SQL_NO_FILTER = "1=1"
 """Always-true ``WHERE`` body used when a query has no optional filter clauses."""
@@ -62,6 +71,30 @@ query's ``WHERE`` provably implies the index's, and a bound parameter never does
 def row_to_dict(row: aiosqlite.Row) -> dict[str, Any]:
     """Convert an aiosqlite Row to a plain dict."""
     return dict(zip(row.keys(), tuple(row), strict=False))
+
+
+def handler_ref(row: Mapping[str, Any]) -> HandlerRef | None:
+    """The listener or job whose execution produced ``row``, or ``None`` when it didn't resolve.
+
+    ``row`` carries ``SQL_HANDLER_REF_COLUMNS`` and an ``instance_name``.
+    """
+    if row["listener_id"] is not None and row["listener_name"] is not None:
+        return HandlerRef(
+            kind="handler",
+            id=row["listener_id"],
+            name=row["listener_name"],
+            handler_method=row["listener_method"],
+            instance_name=row["instance_name"],
+        )
+    if row["job_id"] is not None and row["job_name"] is not None:
+        return HandlerRef(
+            kind="job",
+            id=row["job_id"],
+            name=row["job_name"],
+            handler_method=row["job_method"],
+            instance_name=row["instance_name"],
+        )
+    return None
 
 
 async def run_read_cleanup(cleanup: Coroutine[Any, Any, Any], deadline: asyncio.Timeout) -> None:

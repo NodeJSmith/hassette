@@ -1,25 +1,43 @@
 """Execution-level telemetry query methods against the unified executions table."""
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-from hassette_wire import ActivityFeedEntry, ApiWrite, CausingWrite, Execution, ExecutionTrigger, QuerySourceTier
+from hassette_wire import (
+    ActivityFeedEntry,
+    ApiWrite,
+    AppRun,
+    AppRunResult,
+    CausingWrite,
+    Execution,
+    ExecutionTrigger,
+    LastError,
+    LastErrorResult,
+    QuerySourceTier,
+    RefusedCall,
+    RefusedCalls,
+)
 
 from hassette.core.database.telemetry.helpers import (
     SQL_FAILED_STATUSES,
+    SQL_HANDLER_REF_COLUMNS,
     SQL_HANDLER_ROW_ID_PREFIX,
     SQL_JOB_ROW_ID_PREFIX,
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
     SQL_NO_FILTER,
+    SQL_REFUSED_OUTCOMES,
+    SQL_SOURCE_TIER_APP,
+    SQL_STATUS_SKIPPED,
     SQL_STATUS_SUCCESS,
     fetch_all_as_dicts,
     handler_job_union_arms,
+    handler_ref,
     row_to_dict,
     since_clause,
+    source_tier_clause,
 )
-from hassette.schemas.execution_models import AppLastError
-from hassette.schemas.query_constants import DEFAULT_QUERY_LIMIT, DEFAULT_SPARKLINE_BUCKETS
+from hassette.schemas.query_constants import APP_RUN_CALL_LIMIT, DEFAULT_QUERY_LIMIT, DEFAULT_SPARKLINE_BUCKETS
 from hassette.types.types import APP_SOURCE_TIER
 
 if TYPE_CHECKING:
@@ -72,6 +90,87 @@ _API_WRITE_COLUMNS = (
     "write_id, app_key, instance_name, execution_id, kind, operation, target, data, outcome, "
     "error_code, error_message, context_id, sent_ts, resolved_ts"
 )
+
+_FAILED_EXECUTIONS_FROM = f"""
+    FROM executions e INDEXED BY idx_exec_status_time
+    LEFT JOIN listeners l ON l.id = e.listener_id
+    LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+    WHERE e.status IN {SQL_FAILED_STATUSES}
+"""
+"""Failed runs with their registrations. Left alone, SQLite picks the source-tier index and reads every run in the
+window; failures are few, so the status index reads almost nothing."""
+
+_NEWEST_RUN_CANDIDATES = f"""
+    SELECT l.app_key, e.id AS run_id, e.execution_start_ts AS start_ts
+    FROM listeners l
+    JOIN executions e ON e.id = (
+        SELECT x.id FROM executions x
+        WHERE x.listener_id = l.id AND x.status != {SQL_STATUS_SKIPPED}
+        ORDER BY x.execution_start_ts DESC LIMIT 1
+    )
+    WHERE l.source_tier = {SQL_SOURCE_TIER_APP}
+
+    UNION ALL
+
+    SELECT sj.app_key, e.id, e.execution_start_ts
+    FROM scheduled_jobs sj
+    JOIN executions e ON e.id = (
+        SELECT x.id FROM executions x
+        WHERE x.job_id = sj.id AND x.status != {SQL_STATUS_SKIPPED}
+        ORDER BY x.execution_start_ts DESC LIMIT 1
+    )
+    WHERE sj.source_tier = {SQL_SOURCE_TIER_APP}
+"""
+"""The newest run of each handler and job, removed ones included: one index lookup each."""
+
+_APP_CALLS_WITH_RUNS = """
+    FROM api_writes w
+    CROSS JOIN executions x ON x.execution_id = w.execution_id
+    LEFT JOIN listeners l ON l.id = x.listener_id
+    LEFT JOIN scheduled_jobs sj ON sj.id = x.job_id
+    WHERE w.app_key = {app}.app_key AND COALESCE(l.app_key, sj.app_key) = w.app_key
+"""
+"""An app's calls joined to the runs that made them, formatted with ``app``: the alias of the row naming the app.
+
+CROSS JOIN makes SQLite walk the calls first, so it can stop at the newest. A run calling through another app's
+``Api`` stores its call under that other app, whose run it isn't; the last condition leaves it out."""
+
+_LAST_ACTION_CANDIDATES = f"""
+    SELECT calling_app.app_key, e.id AS run_id, e.execution_start_ts AS start_ts
+    FROM (
+        SELECT a.app_key, (
+            SELECT x.execution_start_ts {_APP_CALLS_WITH_RUNS.format(app="a")}
+            ORDER BY w.sent_ts DESC LIMIT 1
+        ) AS newest_call_run_start_ts
+        FROM (
+            SELECT app_key FROM listeners WHERE source_tier = {SQL_SOURCE_TIER_APP}
+            UNION
+            SELECT app_key FROM scheduled_jobs WHERE source_tier = {SQL_SOURCE_TIER_APP}
+        ) a
+    ) calling_app
+    JOIN executions e ON e.id = (
+        SELECT x.id {_APP_CALLS_WITH_RUNS.format(app="calling_app")}
+            AND w.sent_ts >= calling_app.newest_call_run_start_ts
+        ORDER BY x.execution_start_ts DESC LIMIT 1
+    )
+
+    UNION ALL
+
+    SELECT COALESCE(l.app_key, sj.app_key), e.id, e.execution_start_ts
+    {_FAILED_EXECUTIONS_FROM} AND e.source_tier = {SQL_SOURCE_TIER_APP}
+"""
+"""Each app's latest-started run that made a call, and every failed run.
+
+Runs overlap, so the run behind an app's newest call may not be the one that started last. A run that started later
+can only have sent calls after its own start, so checking the calls sent since the first run's start finds it. An
+app with no recorded call has a NULL ``newest_call_run_start_ts``, which matches no call and drops it."""
+
+
+class RunCalls(NamedTuple):
+    """The calls listed for one run, and how many it made in all."""
+
+    listed: list[ApiWrite]
+    total: int
 
 
 class ExecutionQueriesMixin:
@@ -303,43 +402,117 @@ class ExecutionQueriesMixin:
         self,
         since: float | None = None,
         source_tier: QuerySourceTier = APP_SOURCE_TIER,
-    ) -> dict[str, AppLastError]:
-        """Return the most recent error per app_key.
+    ) -> dict[str, LastErrorResult]:
+        """Return each app's most recent failure, with the handler or job it came from, and its failing instances.
 
         Returns:
-            Dict mapping app_key to ``AppLastError``.
-            Only apps with at least one error in the window are included.
+            Dict mapping app_key to ``LastErrorResult``.
+            Only apps with at least one failure in the window are included.
         """
-        handler_select = "SELECT l.app_key, e_h.error_message, e_h.error_type, e_h.execution_start_ts"
-        job_select = "SELECT sj.app_key, e_j.error_message, e_j.error_type, e_j.execution_start_ts"
-        union_fragment, union_params = handler_job_union_arms(
-            handler_select,
-            job_select,
-            extra_handler_where=f"AND e_h.status IN {SQL_FAILED_STATUSES}",
-            extra_job_where=f"AND e_j.status IN {SQL_FAILED_STATUSES}",
-            since=since,
-            source_tier=source_tier,
-        )
-
+        tier_sql, tier_params = source_tier_clause(source_tier, "e")
+        since_sql, since_params = since_clause(since, "e.execution_start_ts")
+        # One row per instance. MAX() is the query's only aggregate, so SQLite reads the other columns from the
+        # row holding it: that instance's latest failure. group_by_app orders the instances by latest_ts.
         query = f"""
-            SELECT app_key, error_message, error_type, execution_start_ts
-            FROM (
-                SELECT
-                    app_key, error_message, error_type, execution_start_ts,
-                    ROW_NUMBER() OVER (PARTITION BY app_key ORDER BY execution_start_ts DESC) AS rn
-                FROM (
-                    {union_fragment}
-                ) combined_inner
-            )
-            WHERE rn = 1
+            SELECT COALESCE(l.app_key, sj.app_key) AS app_key,
+                   COALESCE(l.instance_name, sj.instance_name) AS instance_name,
+                   MAX(e.execution_start_ts) AS latest_ts,
+                   e.error_message, e.error_type, {SQL_HANDLER_REF_COLUMNS}
+            {_FAILED_EXECUTIONS_FROM} {tier_sql} {since_sql}
+            GROUP BY 1, 2
         """
-        params: dict[str, Any] = {**union_params}
-        async with self.execute(query, params) as cursor:
-            rows = await cursor.fetchall()
-        return {
-            row["app_key"]: AppLastError(row["error_message"] or "", row["error_type"], row["execution_start_ts"])
-            for row in rows
-        }
+        rows = await fetch_all_as_dicts(self.execute(query, {**tier_params, **since_params}))
+        return {app_key: last_error_result_from_rows(app_rows) for app_key, app_rows in group_by_app(rows).items()}
+
+    async def get_per_app_newest_runs(self) -> dict[str, AppRunResult]:
+        """Return each app's run that started last, skipped ones aside. Apps with no run on record are absent."""
+        return await self.fetch_app_runs(_NEWEST_RUN_CANDIDATES)
+
+    async def get_per_app_last_actions(self) -> dict[str, AppRunResult]:
+        """Return each app's run that started last among those that made a call or failed.
+
+        Apps with no such run on record are absent.
+        """
+        return await self.fetch_app_runs(_LAST_ACTION_CANDIDATES)
+
+    async def fetch_app_runs(self, candidates: str) -> dict[str, AppRunResult]:
+        """Load the latest-started candidate run of each app, with the calls it made.
+
+        Args:
+            candidates: A SELECT of ``app_key``, ``run_id`` (an ``executions`` row id) and ``start_ts``.
+        """
+        # MAX() is the only aggregate, so SQLite reads run_id from the row holding it.
+        query = f"""
+            WITH picked AS (
+                SELECT app_key, run_id, MAX(start_ts) FROM ({candidates}) GROUP BY app_key
+            )
+            SELECT {_EXECUTION_SELECT_COLUMNS},
+                   p.app_key,
+                   COALESCE(l.instance_name, sj.instance_name) AS instance_name,
+                   {SQL_HANDLER_REF_COLUMNS},
+                   sj.trigger_type AS job_trigger_type, sj.trigger_label AS job_trigger_label
+            FROM picked p
+            JOIN executions e ON e.id = p.run_id
+            LEFT JOIN listeners l ON l.id = e.listener_id
+            LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+        """
+        rows = await fetch_all_as_dicts(self.execute(query))
+        calls = await self.fetch_run_calls([row["execution_id"] for row in rows if row["execution_id"] is not None])
+        return {row["app_key"]: AppRunResult(run=app_run_from_row(row, calls)) for row in rows}
+
+    async def fetch_run_calls(self, execution_ids: list[str]) -> dict[str, RunCalls]:
+        """Return each run's first ``APP_RUN_CALL_LIMIT`` calls, oldest first, and how many it made in all.
+
+        Runs with no recorded call are absent.
+        """
+        query = f"""
+            SELECT * FROM (
+                SELECT {_API_WRITE_COLUMNS},
+                       ROW_NUMBER() OVER (PARTITION BY execution_id ORDER BY sent_ts, id) AS position,
+                       COUNT(*) OVER (PARTITION BY execution_id) AS call_count
+                FROM api_writes
+                WHERE execution_id IN (SELECT value FROM json_each(:execution_ids))
+            )
+            WHERE position <= :limit
+            ORDER BY execution_id, position
+        """
+        params = {"execution_ids": json.dumps(execution_ids), "limit": APP_RUN_CALL_LIMIT}
+        rows = await fetch_all_as_dicts(self.execute(query, params))
+        calls: dict[str, RunCalls] = {}
+        for row in rows:
+            run_calls = calls.setdefault(row["execution_id"], RunCalls(listed=[], total=row["call_count"]))
+            run_calls.listed.append(api_write_from_row(row))
+        return calls
+
+    async def get_per_app_refused_calls(self, *, since: float | None) -> dict[str, RefusedCalls]:
+        """Return each app's refused calls: how many, the latest one, and the instances that made them.
+
+        Apps with no refused call in the window are absent.
+
+        Args:
+            since: Only calls sent at or after this Unix epoch time; ``None`` for all kept history.
+        """
+        since_sql, since_params = since_clause(since, "sent_ts")
+        # One row per instance. MAX() is the only MIN/MAX aggregate, so SQLite reads the other columns from the
+        # row holding it: that instance's latest refused call. group_by_app orders the instances by latest_ts.
+        # A call counts for the app whose Api sent it. When another app's run made it, the app_key conditions keep
+        # that run's handler from being reported as this app's.
+        query = f"""
+            WITH refused AS (
+                SELECT {_API_WRITE_COLUMNS}, COUNT(*) AS refused_count, MAX(sent_ts) AS latest_ts
+                FROM api_writes
+                WHERE outcome IN {SQL_REFUSED_OUTCOMES} {since_sql}
+                GROUP BY app_key, instance_name
+            )
+            SELECT refused.*, {SQL_HANDLER_REF_COLUMNS},
+                   COALESCE(l.instance_name, sj.instance_name) AS handler_instance_name
+            FROM refused
+            LEFT JOIN executions e ON e.execution_id = refused.execution_id
+            LEFT JOIN listeners l ON l.id = e.listener_id AND l.app_key = refused.app_key
+            LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id AND sj.app_key = refused.app_key
+        """
+        rows = await fetch_all_as_dicts(self.execute(query, since_params))
+        return {app_key: refused_calls_from_rows(app_rows) for app_key, app_rows in group_by_app(rows).items()}
 
     async def check_execution_predates_retention_cutoff(self, execution_id: str, cutoff: float) -> bool:
         """Check if an execution predates the retention cutoff.
@@ -380,3 +553,55 @@ def api_write_from_row(row: dict[str, Any]) -> ApiWrite:
     """Build the wire ``ApiWrite`` from an ``api_writes`` row, decoding the JSON ``target``."""
     target = row["target"]
     return ApiWrite.model_validate({**row, "target": json.loads(target) if target is not None else None})
+
+
+def group_by_app(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Group per-instance rows by ``app_key``, each app's rows latest first (by ``latest_ts``)."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in sorted(rows, key=lambda row: row["latest_ts"], reverse=True):
+        grouped.setdefault(row["app_key"], []).append(row)
+    return grouped
+
+
+def last_error_result_from_rows(rows: list[dict[str, Any]]) -> LastErrorResult:
+    """Build one app's last-error result from its failing instances' rows, latest first."""
+    latest = rows[0]
+    return LastErrorResult(
+        error=LastError(
+            error_message=latest["error_message"] or "",
+            error_type=latest["error_type"],
+            ts=latest["latest_ts"],
+            handler=handler_ref(latest),
+        ),
+        failed_instances=sorted(row["instance_name"] for row in rows),
+    )
+
+
+def refused_calls_from_rows(rows: list[dict[str, Any]]) -> RefusedCalls:
+    """Build one app's refused calls from the rows of the instances that made them, latest first."""
+    latest = rows[0]
+    return RefusedCalls(
+        count=sum(row["refused_count"] for row in rows),
+        latest=RefusedCall(
+            call=api_write_from_row(latest),
+            handler=handler_ref({**latest, "instance_name": latest["handler_instance_name"]}),
+        ),
+        instances=sorted(row["instance_name"] for row in rows),
+    )
+
+
+def app_run_from_row(row: dict[str, Any], calls: dict[str, RunCalls]) -> AppRun:
+    """Build the wire ``AppRun`` from a run's row and the calls ``fetch_run_calls`` found, keyed by execution id."""
+    handler = handler_ref(row)
+    if handler is None:
+        # Unreachable while the executions table requires every run to have a listener or a job.
+        raise RuntimeError(f"Run {row['execution_id']} has no listener or job")
+    run_calls = calls.get(row["execution_id"], RunCalls(listed=[], total=0))
+    return AppRun(
+        execution=execution_from_row(row),
+        handler=handler,
+        trigger_type=row["job_trigger_type"],
+        trigger_label=row["job_trigger_label"],
+        calls=run_calls.listed,
+        call_count=run_calls.total,
+    )

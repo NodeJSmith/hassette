@@ -209,9 +209,12 @@ The approved Apps page (`design/context.md`, Target Direction; mock-up in `desig
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
 - `HandlerRef.kind` and the grid's runs say "handler" while URLs say "listener", so the frontend converts in one named function, `urlKindFor`: the two vocabularies were easy to confuse when the conversion was inline.
+- A run counts as an app's last action only if the app's own handler or job ran it: an app that calls Home Assistant through another app's `Api` stores the call under that other app, whose row would otherwise show a run it never made. Such a run is missed for the app that did run it. A refused call made that way still counts for the app whose `Api` sent it, with no handler named. No call in about 102,000 downstream came from one.
+- `get_per_app_last_errors` now reads failures through the status index and returns the wire's `LastErrorResult`. It read every run in the window before, about 317 ms for 7 days and 1,076 ms for 30 downstream, against under 1 ms. `AppLastError` and its mapper only copied fields across, so they're gone.
+- The refused-call query scans `api_writes`, which is within the no-new-index stance: 63 ms for all 102,000 calls downstream, 12 ms for a day.

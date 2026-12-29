@@ -257,6 +257,20 @@ class TestAppActivity:
         body = {"stats": None, "activity_buckets": None, "last_error": None, "blocking_event_count": None}
         assert AppActivity.model_validate(body).stats is None
 
+    @pytest.mark.parametrize("part", ["newest_run", "last_action", "refused_calls"])
+    def test_a_part_an_older_server_lacks_reads_as_none_and_unset(self, part: str) -> None:
+        body = {"stats": None, "activity_buckets": None, "last_error": None, "blocking_event_count": None}
+        activity = AppActivity.model_validate(body)
+        assert getattr(activity, part) is None
+        assert part not in activity.model_fields_set
+
+    def test_an_older_servers_last_error_reads_the_new_fields_as_none(self) -> None:
+        """Never an empty list: that would claim no instance failed."""
+        result = LastErrorResult.model_validate({"error": {"error_message": "boom", "ts": 1.0}})
+        assert result.failed_instances is None
+        assert result.error is not None
+        assert result.error.handler is None
+
     @pytest.mark.parametrize("field", ["total_timed_out", "total_job_timed_out"])
     def test_stats_timeout_counts_are_required(self, field: str) -> None:
         """A missing count fails validation instead of reading as a real zero inside a populated part."""

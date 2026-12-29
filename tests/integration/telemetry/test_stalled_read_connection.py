@@ -136,6 +136,9 @@ async def test_grid_enrichments_read_correctly_when_run_concurrently(
             query_service.get_per_app_activity_buckets(BASE_TS, BASE_TS + 10, num_buckets=5, source_tier="app"),
             query_service.get_per_app_last_errors(since=BASE_TS, source_tier="app"),
             query_service.get_blocking_event_counts(since=BASE_TS),
+            query_service.get_per_app_newest_runs(),
+            query_service.get_per_app_last_actions(),
+            query_service.get_per_app_refused_calls(since=BASE_TS),
         ]
 
     sequential = [await read for read in reads()]

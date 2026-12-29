@@ -20,7 +20,6 @@ Modules:
 - ``live_counts.py`` — live execution counts for bus listeners
 - ``query_constants.py`` — telemetry query row limits
 - ``listener_models.py`` — per-listener summaries and slow-handler records
-- ``execution_models.py`` — the latest-error record read per app by the execution queries
 - ``summary_models.py`` — app-health aggregates
 - ``log_models.py`` — blocking events
 - ``ws_queue.py`` — items on a ``/ws`` client queue (``WsClientSignal``, ``WsQueueItem``)

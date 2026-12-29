@@ -21,6 +21,9 @@ const ACTIVITY_PART_KEYS: Record<keyof AppActivity, true> = {
   activity_buckets: true,
   last_error: true,
   blocking_event_count: true,
+  newest_run: true,
+  last_action: true,
+  refused_calls: true,
 };
 // `Object.keys` returns `string[]`; this guard narrows it back to the part names without a cast.
 const isActivityPart = (key: string): key is keyof AppActivity =>

@@ -13,6 +13,7 @@ from hassette.core.database.telemetry.blocking_findings import (
     summarize_unattributed,
 )
 from hassette.core.database.telemetry.helpers import (
+    SQL_HANDLER_REF_COLUMNS,
     SQL_SOURCE_TIER_APP,
     SQL_SOURCE_TIER_FRAMEWORK,
     fetch_all_as_dicts,
@@ -41,9 +42,7 @@ RECENT_UNATTRIBUTED_LIMIT = 20
 # GROUP BY lists every non-aggregated SELECT column; keep the two in step.
 _FINDING_GROUPS_QUERY = f"""
     SELECT be.app_key, be.instance_name, be.tier, be.primitive, be.frames,
-           e.listener_id, e.job_id,
-           l.name AS listener_name, l.handler_method AS listener_method,
-           sj.job_name, sj.handler_method AS job_method,
+           {SQL_HANDLER_REF_COLUMNS},
            COUNT(*) AS event_count,
            MAX(be.stall_duration_ms) AS max_stall_ms,
            SUM(be.stall_duration_ms) AS stall_sum_ms,

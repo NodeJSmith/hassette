@@ -142,6 +142,20 @@ class TestCmdApp:
         assert "stats, last_error, blocking_event_count" in runner.stderr(client, cmd_app)
         assert "last_error" not in runner.stdout(client, cmd_app)
 
+    def test_a_part_an_older_server_never_sent_is_not_reported_as_failed(
+        self, cli_client_factory: CLIClientFactory
+    ) -> None:
+        body = grid_body_with_null_parts("refused_calls")
+        for part in ("newest_run", "last_action"):
+            del body["apps"][0]["activity"][part]
+        client = cli_client_factory.build_with_routes([("GET", APP_GRID_ENDPOINT, 200, body)])
+
+        warning = runner.stderr(client, cmd_app)
+
+        assert "refused_calls" in warning
+        assert "newest_run" not in warning
+        assert "last_action" not in warning
+
     def test_missing_parts_warn_in_json_mode_without_touching_stdout(
         self, cli_client_factory: CLIClientFactory
     ) -> None:

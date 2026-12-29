@@ -25,6 +25,7 @@ from hassette_wire import (
     UnattributedStall,
 )
 
+from hassette.core.database.telemetry.helpers import handler_ref
 from hassette.utils.stack_frames import FrameClassifier, decode_frames
 
 LOGGER = getLogger(__name__)
@@ -86,27 +87,6 @@ class FindingBuilder:
             last_seen_ts=self.last_seen_ts,
             latest_stack=self.latest_stack,
         )
-
-
-def handler_ref(row: Mapping[str, Any]) -> HandlerRef | None:
-    """The listener or job whose execution produced ``row``, or ``None`` when it didn't resolve."""
-    if row["listener_id"] is not None and row["listener_name"] is not None:
-        return HandlerRef(
-            kind="handler",
-            id=row["listener_id"],
-            name=row["listener_name"],
-            handler_method=row["listener_method"],
-            instance_name=row["instance_name"],
-        )
-    if row["job_id"] is not None and row["job_name"] is not None:
-        return HandlerRef(
-            kind="job",
-            id=row["job_id"],
-            name=row["job_name"],
-            handler_method=row["job_method"],
-            instance_name=row["instance_name"],
-        )
-    return None
 
 
 def all_apps_classifier(app_dirs: Mapping[str, PurePath]) -> FrameClassifier:
