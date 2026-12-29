@@ -172,9 +172,8 @@ code { font: inherit; }
 /* The device a run acted on stands out more than the one that triggered it. */
 .ent.acted, .call .ent { font-weight: 600; color: var(--ink); }
 .did { display: block; }
-/* Mock-up only: three ways to style a handler's trigger line. */
-[data-lines="fewer"] .page .val, [data-lines="one"] .page :is(.trig, .opened) .val { font: inherit; letter-spacing: inherit; background: none; padding: 0; color: inherit; }
-[data-lines="one"] .page .trig :is(code, .ent, .val) { font: inherit; font-weight: 600; letter-spacing: inherit; background: none; padding: 0; color: var(--ink); }
+/* Bold is a device and code font is a name from the code. Values, times and True or False are plain. */
+.page :is(.trig, .opened) .val { font: inherit; letter-spacing: inherit; background: none; padding: 0; color: inherit; }
 
 /* Activity */
 .event { position: relative; }
@@ -302,7 +301,6 @@ const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", 
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
-  lines: ["Handler lines", { fewer: "Devices bold, code in code font", one: "All bold", now: "As it was" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -317,7 +315,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", lines: "fewer", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
 const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -337,28 +335,26 @@ const trigger = (text) => rich(text)
   .replace(/(for |^Every |^At )(\d+ minutes|\d\d:\d\d)/, (_, before, time) => before + val(time));
 // Stand-in: the page uses the friendly name Home Assistant gives the entity.
 const nameOf = (id) => id.split(".").pop().replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()).replace(/\btv\b/i, "TV");
-const refused = (outcome) => outcome !== undefined && outcome !== "success" && outcome !== "pending";
 
 /** A call acts on no device, one, or several. */
 const targets = (target) => [target || []].flat();
 
-/** What a run called, naming up to two devices, refused ones first. Repeats of the same call count once. */
+/** What a run called, naming up to two devices. Repeats of the same call count once. */
 function calledText(calls, more = 0) {
-  const distinct = [...new Map(calls.map((call) => [`${call[0]} ${call[1]}`, call])).values()].sort((a, b) => refused(b[2]) - refused(a[2]));
+  const distinct = [...new Map(calls.map((call) => [`${call[0]} ${call[1]}`, call])).values()];
   const [operation] = distinct[0];
   const same = distinct.filter((call) => call[0] === operation);
-  const devices = same.flatMap(([, target, outcome]) => targets(target).map((id) => `<span class="ent acted">${esc(nameOf(id))}</span>${refused(outcome) ? ' <span class="warn">(refused)</span>' : ""}`));
+  const devices = same.flatMap(([, target]) => targets(target).map((id) => `<span class="ent acted">${esc(nameOf(id))}</span>`));
   const unnamed = devices.length - 2;
   const on = unnamed > 0 ? `${devices[0]}, ${devices[1]} and ${plural(unnamed, "other device")}` : devices.join(" and ");
   const others = distinct.length - same.length + more;
-  return `Called <code>${esc(operation)}</code>${on ? ` on ${on}` : ""}${others ? `, plus ${plural(others, "other call")}` : ""}`;
+  return `called <code>${esc(operation)}</code>${on ? ` on ${on}` : ""}${others ? `, plus ${plural(others, "other call")}` : ""}`;
 }
 
-/** A run in words, the same on both pages: what triggered it, then what it called. Apps names the handler; App Detail's row already has. */
+/** An app's run in words: what triggered it, then which handler ran and what it called. */
 function runLine(cause, calls, more, handler) {
-  const did = calls.length ? calledText(calls, more) : "Made no calls";
-  const text = handler ? `<code>${esc(handler)}</code> ${did[0].toLowerCase()}${did.slice(1)}` : did;
-  return calls.length ? `${cause}<span class="did">${text}</span>` : `${cause}. ${text}`;
+  const name = `<code>${esc(handler)}</code>`;
+  return calls.length ? `${cause}<span class="did">${name} ${calledText(calls, more)}</span>` : `${cause}. ${name} made no calls`;
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const icon = (kind) => `<span class="icon" style="--c:var(--icon-${kind});--b:var(--icon-${kind}-bg)" aria-hidden="true"><svg viewBox="0 0 24 24">${SHAPES[kind]}</svg></span>`;
@@ -401,7 +397,8 @@ function openedRun(run) {
 function runRow(run, index) {
   const title = run.k === "s" ? run.d[0] : run.k === "t" ? `${run.h} did not pass filter` : run.h;
   const cause = run.d.length > 1 ? `${run.d[0]}, and ${run.d.length - 1} more` : run.d[0];
-  const line = run.calls ? runLine(rich(cause), run.calls) : rich(cause);
+  // Opening the row lists the calls, so the row only counts them.
+  const line = run.calls ? `${rich(cause)}. Made ${plural(run.calls.length || "no", "call")}` : rich(cause);
   const flag = run.k === "f" ? `<span class="flag bad">${rich(run.err)}</span>` : run.k === "w" ? `<span class="flag warn">${plural(run.ref, "call")} refused</span>` : "";
   const inner = `<span class="time">${esc(run.t)}</span><span class="dot"></span>
     <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${rich(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${"st".includes(run.k) ? "" : `<br><span class="dim">${line}</span>`}</span>${flag}`;
@@ -581,7 +578,6 @@ function appsPage() {
 
 function draw() {
   document.documentElement.dataset.look = state.look;
-  document.documentElement.dataset.lines = state.lines;
   $("#frame").className = state.width === "phone" ? "phone" : "";
   $("#frame").innerHTML = `<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
     <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
